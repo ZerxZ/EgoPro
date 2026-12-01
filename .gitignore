@@ -1,0 +1,28 @@
+# Godot 4+ specific ignores
+.godot/
+.mono/
+/android/
+data_*/
+
+# 外部参考仓库与本地编辑器 AI 调试插件（仅本地环境使用，不入库）
+.external/
+addons/ziva_agent/
+.mcp.json
+
+# .NET / C# build & test outputs
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+
+# 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
+external_data/
+user_data/
+**/cards.cdb
+**/*.ypk
+**/pics/
+mods/*/diy/
+mods/*/assets/pics/

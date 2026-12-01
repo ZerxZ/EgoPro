@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "ziva-godot": {
+      "url": "http://127.0.0.1:7012/api/mcp"
+    }
+  }
+}

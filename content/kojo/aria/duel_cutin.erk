@@ -1,0 +1,31 @@
+// EgoPro 决斗中实时口上联动脚本（EraScript v1.0 统一点号表情语法）
+
+@EVENT("duel_start")
+@KOJO on_duel_start
+    aria.excited: 决斗盘投影展开完毕！这一局也请多指教啦！
+    leon.smirk: 别大意了，用真正的实力一决胜负吧。
+    @RETURN true
+
+@EVENT("duel_ace_summon")
+@KOJO on_ace_summon
+    aria.smile: 星芒回路全开——交给我来开辟胜利的道路吧！
+    @DO aria.favor += 3
+    @RETURN true
+
+@EVENT("duel_heavy_damage")
+@KOJO on_heavy_damage
+    aria.surprised: 唔……冲击力好强！但还没结束，我们还能反击！
+    @RETURN true
+
+@EVENT("duel_victory")
+@KOJO on_duel_victory
+    aria.excited: 太棒啦！漂亮的决胜一击，好感与默契又提升了不少呢！
+    @DO aria.favor += 5
+    @RETURN true
+
+@EVENT("duel_defeat")
+@KOJO on_duel_defeat
+    leon.smirk: 还差一点火候，调整好构筑随时再来挑战我吧。
+    aria.normal: 没关系，复盘一下刚才的连锁时点，下一局一定赢回来！
+    @DO aria.favor += 1
+    @RETURN true

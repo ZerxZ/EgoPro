@@ -1,0 +1,795 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://frontend/duel/duel_stage.gd" id="1_stage"]
+[ext_resource type="Script" path="res://frontend/duel/duel_board_3d.gd" id="2_board"]
+[ext_resource type="Script" path="res://frontend/duel/hand_card_fan.gd" id="3_hand"]
+
+[node name="DuelStage" type="Node"]
+script = ExtResource("1_stage")
+
+[node name="DuelBoard3D" type="Node3D" parent="."]
+script = ExtResource("2_board")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="RootMargin" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FpsLabel" type="Label" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 20.0
+offset_top = 12.0
+offset_right = 92.0
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 0.95)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 24
+text = "60"
+
+[node name="OppHudRoot" type="HBoxContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -332.0
+offset_top = 10.0
+offset_right = -12.0
+offset_bottom = 88.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="OppBannerPanel" type="PanelContainer" parent="HUD/RootMargin/OppHudRoot"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(236, 72)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="OppVBox" type="VBoxContainer" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="OppNameLabel" type="Label" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel/OppVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "试作型决斗机 · 雷欧"
+clip_text = true
+
+[node name="OppTeamBar" type="ColorRect" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel/OppVBox"]
+custom_minimum_size = Vector2(0, 3)
+layout_mode = 2
+color = Color(0.92, 0.22, 0.28, 0.95)
+
+[node name="OppLpRow" type="HBoxContainer" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel/OppVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="OppLpTag" type="Label" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel/OppVBox/OppLpRow"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 0.95)
+theme_override_font_sizes/font_size = 18
+text = "LP"
+
+[node name="OppLpValueLabel" type="Label" parent="HUD/RootMargin/OppHudRoot/OppBannerPanel/OppVBox/OppLpRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "8000"
+horizontal_alignment = 2
+
+[node name="OppAvatarSlot" type="CenterContainer" parent="HUD/RootMargin/OppHudRoot"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="OppLpDeltaLabel" type="Label" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -280.0
+offset_top = 88.0
+offset_right = -90.0
+offset_bottom = 124.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(1, 0.34, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 24
+text = "-1500"
+horizontal_alignment = 2
+
+[node name="SelfHudRoot" type="HBoxContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -90.0
+offset_right = 334.0
+offset_bottom = -12.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="SelfAvatarSlot" type="CenterContainer" parent="HUD/RootMargin/SelfHudRoot"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SelfBannerPanel" type="PanelContainer" parent="HUD/RootMargin/SelfHudRoot"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(238, 72)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="SelfVBox" type="VBoxContainer" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="SelfNameRow" type="HBoxContainer" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox"]
+layout_mode = 2
+
+[node name="SelfNameLabel" type="Label" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox/SelfNameRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "Duelist"
+clip_text = true
+
+[node name="FavorBadgeLabel" type="Label" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox/SelfNameRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.66, 0.84, 1)
+theme_override_font_sizes/font_size = 12
+text = "♥50"
+
+[node name="SelfTeamBar" type="ColorRect" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox"]
+custom_minimum_size = Vector2(0, 3)
+layout_mode = 2
+color = Color(0.14, 0.58, 0.98, 0.95)
+
+[node name="SelfLpRow" type="HBoxContainer" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SelfLpTag" type="Label" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox/SelfLpRow"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.86, 0.92, 0.98, 0.95)
+theme_override_font_sizes/font_size = 18
+text = "LP"
+
+[node name="SelfLpValueLabel" type="Label" parent="HUD/RootMargin/SelfHudRoot/SelfBannerPanel/SelfVBox/SelfLpRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "8000"
+horizontal_alignment = 2
+
+[node name="SelfLpDeltaLabel" type="Label" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 100.0
+offset_top = -128.0
+offset_right = 290.0
+offset_bottom = -92.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.34, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 24
+text = "-1500"
+
+[node name="EraCutinPanel" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -196.0
+offset_right = 336.0
+offset_bottom = -102.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="CutinVBox" type="VBoxContainer" parent="HUD/RootMargin/EraCutinPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="EraCutinSpeaker" type="Label" parent="HUD/RootMargin/EraCutinPanel/CutinVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.68, 0.86, 1)
+theme_override_font_sizes/font_size = 13
+text = "✦ 艾莉娅"
+
+[node name="EraCutinText" type="Label" parent="HUD/RootMargin/EraCutinPanel/CutinVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "决斗开始！"
+autowrap_mode = 3
+
+[node name="PhaseOrbSlot" type="CenterContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.77
+anchor_top = 0.455
+anchor_right = 0.77
+anchor_bottom = 0.455
+offset_left = -58.0
+offset_top = -58.0
+offset_right = 58.0
+offset_bottom = 58.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HandCardFan" type="Control" parent="HUD/RootMargin"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 340.0
+offset_top = -220.0
+offset_right = -340.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("3_hand")
+
+[node name="BottomRightCluster" type="VBoxContainer" parent="HUD/RootMargin"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -268.0
+offset_top = -124.0
+offset_right = -14.0
+offset_bottom = -12.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="PlaybackPillWrap" type="HBoxContainer" parent="HUD/RootMargin/BottomRightCluster"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="PlaybackPillPanel" type="PanelContainer" parent="HUD/RootMargin/BottomRightCluster/PlaybackPillWrap"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PlaybackRow" type="HBoxContainer" parent="HUD/RootMargin/BottomRightCluster/PlaybackPillWrap/PlaybackPillPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PauseBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/PlaybackPillWrap/PlaybackPillPanel/PlaybackRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "暂停 / 继续演出推进"
+theme_override_font_sizes/font_size = 15
+text = "⏸"
+
+[node name="SpeedBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/PlaybackPillWrap/PlaybackPillPanel/PlaybackRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "切换动画倍速 (1x / 2x)"
+theme_override_font_sizes/font_size = 14
+text = "⏩"
+
+[node name="UtilityCirclesRow" type="HBoxContainer" parent="HUD/RootMargin/BottomRightCluster"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="ChainModeBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/UtilityCirclesRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+tooltip_text = "切换连锁时点模式 (Auto / On / Off)"
+theme_override_font_sizes/font_size = 14
+text = "Auto"
+
+[node name="LogToggleBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/UtilityCirclesRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+tooltip_text = "展开 / 收起右侧决斗记录抽屉"
+theme_override_font_sizes/font_size = 20
+text = "≡"
+
+[node name="InfoToggleBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/UtilityCirclesRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+tooltip_text = "展开 / 收起左侧卡片详情与墓地检视器"
+theme_override_font_sizes/font_size = 20
+text = "i"
+
+[node name="MenuToggleBtn" type="Button" parent="HUD/RootMargin/BottomRightCluster/UtilityCirclesRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+tooltip_text = "对局设置 / 更换卡组 / 观战 / 投降"
+theme_override_font_sizes/font_size = 20
+text = "⚙"
+
+[node name="RightLogDrawer" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -308.0
+offset_top = 98.0
+offset_right = -12.0
+offset_bottom = -80.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="LogScroll" type="ScrollContainer" parent="HUD/RootMargin/RightLogDrawer"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="LogEntryList" type="VBoxContainer" parent="HUD/RootMargin/RightLogDrawer/LogScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="LeftInspectorDrawer" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 56.0
+offset_right = 312.0
+offset_bottom = -104.0
+grow_vertical = 2
+
+[node name="InspectVBox" type="VBoxContainer" parent="HUD/RootMargin/LeftInspectorDrawer"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InspectHeaderRow" type="HBoxContainer" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+layout_mode = 2
+
+[node name="InspectHeaderTag" type="Label" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox/InspectHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.68, 0.86, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "卡片与墓地/除外检视"
+
+[node name="CloseInspectBtn" type="Button" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox/InspectHeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 26)
+layout_mode = 2
+text = "✕"
+
+[node name="InspectArt" type="TextureRect" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 182)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="InspectTitle" type="Label" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 15
+text = "悬停或点击任意卡片查看详情"
+autowrap_mode = 3
+
+[node name="InspectMeta" type="Label" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.84, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "点击场地墓地/除外石井可展开卡片列表"
+
+[node name="InspectDesc" type="RichTextLabel" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/normal_font_size = 12
+text = "将鼠标移至手牌、场上卡片或右侧战报条目即可实时阅读完整效果文本。"
+
+[node name="HSep" type="HSeparator" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+layout_mode = 2
+
+[node name="PileTitleLabel" type="Label" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.78, 0.98, 1)
+theme_override_font_sizes/font_size = 13
+text = "区域列表（点击 GY / BAN / EX）"
+
+[node name="PileScroll" type="ScrollContainer" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox"]
+custom_minimum_size = Vector2(0, 128)
+layout_mode = 2
+
+[node name="PileListBox" type="VBoxContainer" parent="HUD/RootMargin/LeftInspectorDrawer/InspectVBox/PileScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StepBannerPanel" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 42.0
+offset_right = 220.0
+offset_bottom = 96.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="StepBannerLabel" type="Label" parent="HUD/RootMargin/StepBannerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "TURN 1 · Main1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CardContextPopup" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 560.0
+offset_top = 480.0
+offset_right = 790.0
+offset_bottom = 600.0
+
+[node name="CtxVBox" type="VBoxContainer" parent="HUD/RootMargin/CardContextPopup"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="ContextCardTitle" type="Label" parent="HUD/RootMargin/CardContextPopup/CtxVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.92, 0.58, 1)
+theme_override_font_sizes/font_size = 13
+text = "选择操作"
+horizontal_alignment = 1
+
+[node name="ContextBtnBox" type="VBoxContainer" parent="HUD/RootMargin/CardContextPopup/CtxVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="PhaseSelectBackdrop" type="ColorRect" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.62)
+
+[node name="PhaseSelectModal" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -490.0
+offset_top = -150.0
+offset_right = 490.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PhaseModalVBox" type="VBoxContainer" parent="HUD/RootMargin/PhaseSelectModal"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="PhaseHeaderBar" type="PanelContainer" parent="HUD/RootMargin/PhaseSelectModal/PhaseModalVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+
+[node name="PhaseHeaderLabel" type="Label" parent="HUD/RootMargin/PhaseSelectModal/PhaseModalVBox/PhaseHeaderBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "请选择前往的阶段"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PhaseNodesRow" type="HBoxContainer" parent="HUD/RootMargin/PhaseSelectModal/PhaseModalVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="PhaseFooterCenter" type="CenterContainer" parent="HUD/RootMargin/PhaseSelectModal/PhaseModalVBox"]
+layout_mode = 2
+
+[node name="PhaseCancelBtn" type="Button" parent="HUD/RootMargin/PhaseSelectModal/PhaseModalVBox/PhaseFooterCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "取消"
+
+[node name="ModalBackdrop" type="ColorRect" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.01, 0.02, 0.04, 0.64)
+
+[node name="ModalPanel" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -440.0
+offset_top = -210.0
+offset_right = 440.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ModalVBox" type="VBoxContainer" parent="HUD/RootMargin/ModalPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ModalHeaderBar" type="PanelContainer" parent="HUD/RootMargin/ModalPanel/ModalVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+
+[node name="ModalTitleLabel" type="Label" parent="HUD/RootMargin/ModalPanel/ModalVBox/ModalHeaderBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(680, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "请选择操作"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="ModalSubLabel" type="Label" parent="HUD/RootMargin/ModalPanel/ModalVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.84, 0.98, 1)
+theme_override_font_sizes/font_size = 13
+text = "点击任一选项立即确认"
+horizontal_alignment = 1
+
+[node name="ModalScroll" type="ScrollContainer" parent="HUD/RootMargin/ModalPanel/ModalVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ModalChoicesGrid" type="GridContainer" parent="HUD/RootMargin/ModalPanel/ModalVBox/ModalScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="ModalFooter" type="HBoxContainer" parent="HUD/RootMargin/ModalPanel/ModalVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="ModalCancelBtn" type="Button" parent="HUD/RootMargin/ModalPanel/ModalVBox/ModalFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(176, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "取消"
+
+[node name="ModalConfirmBtn" type="Button" parent="HUD/RootMargin/ModalPanel/ModalVBox/ModalFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "确认选择"
+
+[node name="PeekBoardBtn" type="Button" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -196.0
+offset_top = 104.0
+offset_right = -20.0
+offset_bottom = 144.0
+text = "👁 查看场地"
+
+[node name="SettingsBackdrop" type="ColorRect" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.58)
+
+[node name="SettingsModal" type="PanelContainer" parent="HUD/RootMargin"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -185.0
+offset_right = 310.0
+offset_bottom = 185.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="SettingsVBox" type="VBoxContainer" parent="HUD/RootMargin/SettingsModal"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SettingsHeader" type="Label" parent="HUD/RootMargin/SettingsModal/SettingsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 19
+text = "对局控制与卡组选择"
+horizontal_alignment = 1
+
+[node name="MountStatusLabel" type="Label" parent="HUD/RootMargin/SettingsModal/SettingsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.84, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "正在扫描外部卡库..."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="DeckGrid" type="GridContainer" parent="HUD/RootMargin/SettingsModal/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="PDeckTag" type="Label" parent="HUD/RootMargin/SettingsModal/SettingsVBox/DeckGrid"]
+layout_mode = 2
+text = "我方使用卡组："
+
+[node name="PlayerDeckSelect" type="OptionButton" parent="HUD/RootMargin/SettingsModal/SettingsVBox/DeckGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="BDeckTag" type="Label" parent="HUD/RootMargin/SettingsModal/SettingsVBox/DeckGrid"]
+layout_mode = 2
+text = "对手 AI 卡组："
+
+[node name="BotDeckSelect" type="OptionButton" parent="HUD/RootMargin/SettingsModal/SettingsVBox/DeckGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="ActionBtnsRow1" type="HBoxContainer" parent="HUD/RootMargin/SettingsModal/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="NewDuelBtn" type="Button" parent="HUD/RootMargin/SettingsModal/SettingsVBox/ActionBtnsRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 40)
+layout_mode = 2
+text = "▶ 开始 1v1 对局"
+
+[node name="SpectateBtn" type="Button" parent="HUD/RootMargin/SettingsModal/SettingsVBox/ActionBtnsRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 40)
+layout_mode = 2
+text = "📺 AI vs AI 观战"
+
+[node name="AutoStepBtn" type="Button" parent="HUD/RootMargin/SettingsModal/SettingsVBox/ActionBtnsRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+text = "⚡ 代打一步"
+
+[node name="ActionBtnsRow2" type="HBoxContainer" parent="HUD/RootMargin/SettingsModal/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="SurrenderBtn" type="Button" parent="HUD/RootMargin/SettingsModal/SettingsVBox/ActionBtnsRow2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 38)
+layout_mode = 2
+text = "🏳 投降本局"
+
+[node name="CloseSettingsBtn" type="Button" parent="HUD/RootMargin/SettingsModal/SettingsVBox/ActionBtnsRow2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 38)
+layout_mode = 2
+text = "返回决斗场"

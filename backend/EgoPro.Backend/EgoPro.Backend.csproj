@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>EgoPro.Backend</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Abstractions\YGOProSharp.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Core\YGOProSharp.Core.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Protocol\YGOProSharp.Protocol.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.NativeApi\YGOProSharp.NativeApi.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Server\YGOProSharp.Server.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.WindBot\YGOProSharp.WindBot.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.AgentBridge\YGOProSharp.AgentBridge.csproj" />
+
+    <ProjectReference Include="..\..\..\EraScript\src\EraScript\EraScript.csproj" />
+    <ProjectReference Include="..\..\..\EraScript\src\EraScript.Runtime\EraScript.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\EraScript\src\EraScript.Generators\EraScript.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>
