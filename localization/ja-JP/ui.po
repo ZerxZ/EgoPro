@@ -1,0 +1,24 @@
+msgid ""
+msgstr ""
+"Language: ja-JP\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "ui.start_duel"
+msgid "开始决斗"
+msgstr "デュエル開始"
+
+msgctxt "ui.hot_reload"
+msgid "热重载"
+msgstr "ホットリロード"
+
+msgctxt "ui.settings"
+msgid "设置"
+msgstr "設定"
+
+msgctxt "duel.welcome"
+msgid "外部项目脚本已载入！祝决斗顺利！"
+msgstr "外部プロジェクトのスクリプトを読み込みました！良いデュエルを！"
+
+msgctxt "duel.turn_banner"
+msgid "我方回合"
+msgstr "自分のターン"

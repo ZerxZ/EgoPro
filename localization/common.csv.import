@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b3ic4d8df5fo1"
+
+[deps]
+
+files=["res://localization/common.zh_CN.translation", "res://localization/common.en_US.translation", "res://localization/common.ja_JP.translation"]
+
+source_file="res://localization/common.csv"
+dest_files=["res://localization/common.zh_CN.translation", "res://localization/common.en_US.translation", "res://localization/common.ja_JP.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -1,0 +1,728 @@
+using EgoGui.Core;
+using Godot;
+
+namespace EgoPro.GodotBridge.UI;
+
+/// <summary>
+/// MDPro3 / Master Duel / YGOPro2 specialized prompt modals &amp; Boss Summon Cut-In overlay.
+/// Modeled directly on MDPro3's <c>PopupDuelSelectCard.prefab</c>, <c>PopupDuelSelectCardItem.prefab</c>,
+/// <c>PopupDuelYesOrNo.prefab</c>, and <c>PopupDuelPosition.prefab</c>.
+/// </summary>
+public static class DuelHudPrompts
+{
+	private static readonly EgoColor BgModal = EgoColor.FromRgba(9, 14, 25, 252);
+	private static readonly EgoColor BgHeader = EgoColor.FromRgba(5, 9, 18, 252);
+	private static readonly EgoColor BgScrim = EgoColor.FromRgba(2, 5, 12, 118);
+	private static readonly EgoColor BgCard = EgoColor.FromRgba(26, 39, 62, 248);
+	private static readonly EgoColor BgWell = EgoColor.FromRgba(14, 22, 38, 245);
+	private static readonly EgoColor BorderCyan = EgoColor.FromHex("#52B2EB");
+	private static readonly EgoColor BorderGold = EgoColor.FromHex("#ECC76B");
+	private static readonly EgoColor ColorSelf = EgoColor.FromHex("#56CFE1");
+	private static readonly EgoColor ColorOpp = EgoColor.FromHex("#F4845F");
+	private static readonly EgoColor ColorSubBright = EgoColor.FromHex("#D6E7FF");
+	private static readonly EgoColor ColorLime = EgoColor.FromHex("#E2FF70");
+	private static readonly EgoColor PrimaryBtnBg = EgoColor.FromHex("#145C6E");
+	private static readonly EgoColor PrimaryBtnBorder = EgoColor.FromHex("#6FF2C6");
+	private static readonly EgoColor SecondaryBtnBg = EgoColor.FromHex("#2E4366");
+	private static readonly EgoColor SecondaryBtnBorder = EgoColor.FromHex("#82ACE2");
+	private static readonly EgoColor CancelBtnBg = EgoColor.FromHex("#3A4761");
+	private static readonly EgoColor CancelBtnBorder = EgoColor.FromHex("#8FA5C9");
+
+	public static EgoColor GetCardFrameBg(int cardType, bool hidden = false)
+	{
+		if (hidden || cardType == 0) return BgCard;
+		if ((cardType & 0x4) != 0) return EgoColor.FromRgba(94, 30, 70, 246);        // Trap (品红紫)
+		if ((cardType & 0x2) != 0) return EgoColor.FromRgba(18, 76, 66, 246);        // Spell (翠青绿)
+		if ((cardType & 0x4000000) != 0) return EgoColor.FromRgba(17, 52, 102, 248); // Link (连接蓝)
+		if ((cardType & 0x800000) != 0) return EgoColor.FromRgba(24, 28, 42, 250);   // Xyz (超量黑)
+		if ((cardType & 0x2000) != 0) return EgoColor.FromRgba(74, 84, 102, 246);    // Synchro (同调银白)
+		if ((cardType & 0x40) != 0) return EgoColor.FromRgba(72, 36, 114, 248);      // Fusion (融合紫)
+		if ((cardType & 0x80) != 0) return EgoColor.FromRgba(28, 58, 108, 248);      // Ritual (仪式蓝)
+		if ((cardType & 0x20) != 0) return EgoColor.FromRgba(92, 52, 26, 248);       // Effect Monster (效果橙棕)
+		return EgoColor.FromRgba(96, 78, 34, 248);                                   // Normal Monster (通常金黄)
+	}
+
+	public static EgoColor GetCardFrameBorder(int cardType, bool hidden = false)
+	{
+		if (hidden || cardType == 0) return BorderCyan;
+		if ((cardType & 0x4) != 0) return EgoColor.FromHex("#E675BA");
+		if ((cardType & 0x2) != 0) return EgoColor.FromHex("#44E0C0");
+		if ((cardType & 0x4000000) != 0) return EgoColor.FromHex("#4AC8FF");
+		if ((cardType & 0x800000) != 0) return EgoColor.FromHex("#F4CF72");
+		if ((cardType & 0x2000) != 0) return EgoColor.FromHex("#E2ECFA");
+		if ((cardType & 0x40) != 0) return EgoColor.FromHex("#C68CFF");
+		if ((cardType & 0x80) != 0) return EgoColor.FromHex("#78B8FF");
+		if ((cardType & 0x20) != 0) return EgoColor.FromHex("#F2A358");
+		return EgoColor.FromHex("#F0CD6E");
+	}
+
+	private static void RenderModalScrim(EgoUi ui)
+	{
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		using (ui.Div("modal_scrim")
+			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(92)
+			.Bg(BgScrim).CapturePointer())
+		{
+		}
+	}
+
+	/// <summary>
+	/// Master Duel / MDPro3 dramatic diagonal Summon Cut-In banner for Fusion/Synchro/Xyz/Link/Ritual/Pendulum/Ace summons.
+	/// </summary>
+	public static void RenderSummonCutIn(EgoUi ui, DuelHudState s)
+	{
+		if (s.SummonCutInTimer <= 0f || string.IsNullOrWhiteSpace(s.SummonCutInName))
+			return;
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float total = MathF.Max(0.45f, s.SummonCutInDuration);
+		float elapsed = Math.Clamp(total - s.SummonCutInTimer, 0f, total);
+		float inF = Math.Clamp(elapsed / MathF.Max(0.10f, total * 0.18f), 0f, 1f);
+		float outF = Math.Clamp(s.SummonCutInTimer / MathF.Max(0.12f, total * 0.22f), 0f, 1f);
+		float inEase = 1f - (1f - inF) * (1f - inF);
+		float outEase = 1f - (1f - outF) * (1f - outF);
+		float alpha = MathF.Min(inEase, outEase);
+		float slideX = (1f - inEase) * -180f + (1f - outEase) * 180f;
+
+		EgoColor accent = s.SummonCutInCategory switch
+		{
+			"fusion" => EgoColor.FromHex("#C77DFF"),
+			"synchro" => EgoColor.FromHex("#5CE8B6"),
+			"xyz" => EgoColor.FromHex("#F4C95D"),
+			"link" => EgoColor.FromHex("#38C8FF"),
+			"ritual" => EgoColor.FromHex("#5E9EFF"),
+			"pendulum" => EgoColor.FromHex("#3EE6C4"),
+			"tribute_high" or "tribute_mid" => EgoColor.FromHex("#F4A261"),
+			_ => BorderGold,
+		};
+
+		float bw = MathF.Min(680f, vpW - 120f);
+		float bh = 136f;
+		float topY = vpH * 0.27f;
+		float leftX = (vpW - bw) * 0.5f + slideX;
+
+		using (ui.Row("summon_cutin")
+			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(bw, bh).Pad(12f, 20f).Gap(16f).ZIndex(88)
+			.Align(EgoAlign.Center)
+			.Bg(EgoColor.FromFloats(0.04f, 0.07f, 0.14f, 0.96f * alpha))
+			.Border(2.5f, EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, alpha))
+			.Radius(10f).Chamfer(24f, 0f, 24f, 0f))
+		{
+			if (s.SummonCutInTexId != 0)
+			{
+				bool sq = s.SummonCutInAspect >= 0.85f;
+				float aw = sq ? 106f : 76f;
+				float ah = sq ? 106f : 110f;
+				using (ui.Div("sc_art_box").Size(aw + 4f, ah + 4f).Pad(2f).Shrink(0f)
+					.Bg(EgoColor.FromFloats(0.06f, 0.09f, 0.18f, alpha))
+					.Border(1.5f, EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, alpha)).Radius(4f))
+				{
+					ui.Image("sc_art", s.SummonCutInTexId).Size(aw, ah);
+				}
+			}
+
+			using (ui.Column("sc_txt").Grow(1f).Gap(5f))
+			{
+				ui.Label("sc_badge", s.SummonCutInBadge).Bold().FontSize(15f).Color(EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, alpha));
+				ui.Label("sc_name", s.SummonCutInName).Bold().FontSize(24f).Color(EgoColor.FromFloats(1f, 0.98f, 0.92f, alpha));
+				if (!string.IsNullOrWhiteSpace(s.SummonCutInStats))
+					ui.Label("sc_stats", s.SummonCutInStats).Bold().FontSize(16f).Color(EgoColor.FromFloats(0.76f, 0.93f, 1f, alpha));
+			}
+		}
+	}
+
+	public static void RenderDecisionModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+
+		if (s.ModalPeeking)
+		{
+			using (ui.Row("peek_bar")
+				.Position(EgoPosition.Fixed).Inset(vpH - 134f, (vpW - 260f) * 0.5f).Width(260f).Height(48f).ZIndex(95))
+			{
+				if (ui.Button("btn_unpeek", "▲ 返回选择窗口")
+					.Bg(PrimaryBtnBg).Border(2f, PrimaryBtnBorder).Color(ColorLime).Bold().Grow(1f).Clicked())
+					s.ModalPeeking = false;
+			}
+			return;
+		}
+
+		switch (s.ModalMode)
+		{
+			case "effect_yn":
+				RenderEffectYnModal(ui, s, in cb);
+				break;
+			case "yes_no":
+				RenderYesNoModal(ui, s, in cb);
+				break;
+			case "position":
+				RenderPositionModal(ui, s, in cb);
+				break;
+			case "option_list":
+				RenderOptionListModal(ui, s, in cb);
+				break;
+			default:
+				RenderCardStripModal(ui, s, in cb);
+				break;
+		}
+	}
+
+	/// <summary>
+	/// MDPro3 / Master Duel SelectEffectYn: ONE crisp highlighted card + effect text + explicit [发动效果] / [不发动] buttons.
+	/// </summary>
+	private static void RenderEffectYnModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		if (s.ModalChoices.Count == 0) return;
+		RenderModalScrim(ui);
+
+		var card = s.ModalChoices[0];
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float mw = MathF.Min(720f, vpW - 80f);
+		float mh = 344f;
+		bool isSq = card.TextureAspect >= 0.85f;
+		float artW = isSq ? 172f : 128f;
+		float artH = isSq ? 172f : 186f;
+		float rightW = mw - 36f - artW - 26f;
+
+		using (ui.Column("eff_yn_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.50f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 16f, 0f, 0f).Shadow(0f, 14f, 34f).CapturePointer())
+		{
+			using (ui.Row("eyn_hdr").Pad(10f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("eyn_title", s.ModalTitle).Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("eyn_peek", "查看场地").Bg(SecondaryBtnBg).Border(1.5f, SecondaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
+					s.ModalPeeking = true;
+			}
+
+			using (ui.Row("eyn_body").Grow(1f).Pad(14f, 16f).Gap(16f).Align(EgoAlign.Stretch))
+			{
+				using (var artCol = ui.Column("eyn_art_col").Width(artW + 12f).Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+				{
+					if (!string.IsNullOrEmpty(card.Badge))
+					{
+						EgoColor pillBg = card.IsOpponent ? EgoColor.FromHex("#B02830") : EgoColor.FromHex("#1D5F9C");
+						using (ui.Row("eyn_loc").Pad(3f, 10f).Justify(EgoJustify.Center).Bg(pillBg).Radius(5f))
+							ui.Label("eyn_loc_t", card.Badge).Bold().FontSize(12f).Color(EgoColor.White);
+					}
+					using (ui.Div("eyn_frame").Size(artW + 8f, artH + 8f).Pad(4f)
+						.Bg(GetCardFrameBg(card.CardType)).Border(2f, GetCardFrameBorder(card.CardType)).Radius(6f))
+					{
+						if (card.TextureId != 0)
+							ui.Image("eyn_img", card.TextureId).Size(artW, artH).Interactive();
+					}
+					if (artCol.ContainsPointer() && card.CardDetail.Count > 0)
+					{
+						s.InspectorOpen = true;
+						cb.InspectCard(card.CardDetail);
+					}
+				}
+
+				using (ui.Column("eyn_info").Width(rightW).Grow(1f).Gap(8f))
+				{
+					ui.Label("eyn_name", card.Label).Bold().Width(rightW).FontSize(19f).Color(EgoColor.White);
+					if (!string.IsNullOrEmpty(card.StatLine))
+						ui.Label("eyn_stat", card.StatLine).Bold().Width(rightW).FontSize(14f).Color(ColorSelf);
+					using (ui.Scroll("eyn_scroll").Grow(1f).Pad(8f)
+						.Bg(BgWell).Border(1.2f, EgoColor.FromRgba(92, 152, 224, 150)).Radius(6f))
+					{
+						string descTxt = !string.IsNullOrWhiteSpace(s.ModalContext)
+							? s.ModalContext
+							: (!string.IsNullOrWhiteSpace(card.HoverDesc) ? card.HoverDesc : s.ModalSub);
+						ui.Label("eyn_desc", descTxt).Width(rightW - 22f).FontSize(14.5f).Color(EgoColor.FromHex("#F0F6FF"));
+					}
+
+					using (ui.Row("eyn_btns").Gap(12f).Shrink(0f).Justify(EgoJustify.End))
+					{
+						if (ui.Button("eyn_yes", "✓ 发动效果 [1 / Enter]").Bold()
+							.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
+						{
+							s.ModalOpen = false;
+							cb.SubmitSingle(s.ModalPromptId, card.ActionIndex);
+						}
+						if (s.ModalCancelIdx != -999 && ui.Button("eyn_no", "不发动 [2 / ESC]").Bold()
+							.Bg(CancelBtnBg).Border(1.5f, CancelBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+						{
+							s.ModalOpen = false;
+							cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// MDPro3 PopupDuelYesOrNo / YGOPro2 RMSshow_yesOrNo: compact opaque Yes/No confirmation box.
+	/// </summary>
+	private static void RenderYesNoModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float mw = MathF.Min(560f, vpW - 80f);
+		float mh = 228f;
+		int yesIdx = s.ModalChoices.Count > 0 ? s.ModalChoices[0].ActionIndex : 0;
+
+		using (ui.Column("yn_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 14f, 0f, 0f).Shadow(0f, 14f, 32f).CapturePointer())
+		{
+			using (ui.Row("yn_hdr").Pad(10f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("yn_title", s.ModalTitle).Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("yn_peek", "查看场地").Bg(SecondaryBtnBg).Border(1.5f, SecondaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
+					s.ModalPeeking = true;
+			}
+			using (ui.Column("yn_body").Grow(1f).Pad(14f, 18f).Gap(12f))
+			{
+				using (ui.Scroll("yn_scroll").Grow(1f))
+				{
+					ui.Label("yn_txt", string.IsNullOrWhiteSpace(s.ModalContext) ? s.ModalSub : s.ModalContext)
+						.Width(mw - 42f).FontSize(15.5f).Color(EgoColor.FromHex("#F4F8FF"));
+				}
+				using (ui.Row("yn_btns").Gap(12f).Shrink(0f).Justify(EgoJustify.End))
+				{
+					if (ui.Button("yn_yes", "✓ 是 · 确认 [1 / Enter]").Bold()
+						.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, yesIdx);
+					}
+					if (s.ModalCancelIdx != -999 && ui.Button("yn_no", "否 · 取消 [2 / ESC]").Bold()
+						.Bg(CancelBtnBg).Border(1.5f, CancelBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// MDPro3 PopupDuelPosition / YGOPro2 RMSshow_position: visual upright Attack / 90° horizontal Defense / Set card tiles.
+	/// </summary>
+	private static void RenderPositionModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float mw = MathF.Min(MathF.Max(480f, s.ModalChoices.Count * 204f + 64f), vpW - 80f);
+		float mh = 326f;
+
+		using (ui.Column("pos_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.50f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 16f, 0f, 0f).Shadow(0f, 14f, 34f).CapturePointer())
+		{
+			using (ui.Row("pos_hdr").Pad(10f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("pos_title", s.ModalTitle).Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("pos_peek", "查看场地").Bg(SecondaryBtnBg).Border(1.5f, SecondaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
+					s.ModalPeeking = true;
+			}
+
+			using (ui.Row("pos_row").Grow(1f).Pad(16f).Gap(18f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+			{
+				for (int i = 0; i < s.ModalChoices.Count; i++)
+				{
+					var item = s.ModalChoices[i];
+					bool isDef = item.Badge.Contains("守备", StringComparison.Ordinal);
+					bool isDown = item.Badge.Contains("里侧", StringComparison.Ordinal);
+					EgoColor tint = isDown
+						? EgoColor.FromHex("#B794FF")
+						: (isDef ? ColorSelf : EgoColor.FromHex("#FF966E"));
+
+					float boxW = isDef ? 136f : 98f;
+					float boxH = isDef ? 98f : 136f;
+
+					using (ui.Key(item.ActionIndex))
+					using (var tile = ui.Column("pos_tile").Width(178f).Height(228f).Pad(10f).Gap(10f)
+						.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive()
+						.Bg(GetCardFrameBg(item.CardType, isDown)).Border(2f, tint).Radius(10f))
+					{
+						using (ui.Div("pos_orient").Size(boxW, boxH).Pad(3f)
+							.Bg(EgoColor.FromRgba(8, 12, 22, 235)).Border(1.5f, tint).Radius(5f))
+						{
+							if (item.TextureId != 0)
+								ui.Image("pos_img", item.TextureId).Size(boxW - 6f, boxH - 6f).Interactive();
+						}
+
+						using (ui.Row("pos_pill").Pad(5f, 10f).Justify(EgoJustify.Center)
+							.Bg(EgoColor.FromRgba(12, 18, 32, 240)).Border(1.2f, tint).Radius(6f))
+						{
+							ui.Label("pos_lbl", $"[{i + 1}] {item.Badge}").Bold().FontSize(13.5f).Color(tint);
+						}
+
+						if (tile.ContainsPointer() && item.CardDetail.Count > 0)
+						{
+							s.InspectorOpen = true;
+							cb.InspectCard(item.CardDetail);
+						}
+						if (tile.Clicked())
+						{
+							s.ModalOpen = false;
+							cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// MDPro3 <c>PopupDuelSelectCard.prefab</c> + <c>PopupDuelSelectCardItem.prefab</c>:
+	/// Opaque high-contrast panel, centered card strip (no empty black void!), borderless crisp card titles
+	/// (NO dark buttons fused into card frames!), clear ATK/DEF/Level badges, hover-to-aim field reticle,
+	/// and vivid Master Duel lime-cyan confirm buttons.
+	/// </summary>
+	private static void RenderCardStripModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		bool isUnselect = string.Equals(s.ModalPromptType, "select_unselect", StringComparison.Ordinal);
+		int count = s.ModalChoices.Count;
+		bool useCenteredRow = count > 0 && count <= 6;
+
+		float mw = useCenteredRow
+			? Math.Clamp(count * 176f + 76f, 470f, MathF.Min(1100f, vpW - 84f))
+			: MathF.Min(1080f, vpW - 84f);
+		float mh = MathF.Min(useCenteredRow ? 428f : 464f, vpH - 136f);
+		float topY = MathF.Max(82f, (vpH - mh) * 0.54f);
+
+		string progressTitle = s.ModalMulti
+			? $"{s.ModalTitle}  ({s.ModalSelected.Count} / {(s.ModalMinSel == s.ModalMaxSel ? $"{s.ModalMaxSel}" : $"{s.ModalMinSel}~{s.ModalMaxSel}")})"
+			: s.ModalTitle;
+
+		// Accurate sub-instruction (never promise a finish button when select_unselect hasn't unlocked finish yet!)
+		string subLine = s.ModalSub;
+		if (isUnselect)
+		{
+			subLine = s.ModalFinishIdx != -999
+				? "可继续点击增减素材，或点击右下角【完成选择】立即确认"
+				: "请直接点击下方卡片选入素材 / 目标（悬停可在左侧查看完整效果）";
+		}
+
+		string hoveredZoneThisFrame = "";
+
+		using (ui.Column("card_strip_modal")
+			.Position(EgoPosition.Fixed).Inset(topY, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 16f, 0f, 0f).Shadow(0f, 16f, 38f).CapturePointer())
+		{
+			// Crisp MDPro3 Top Header Bar
+			using (ui.Row("cs_hdr").Pad(10f, 16f).Gap(10f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("cs_title", progressTitle).Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("cs_peek", "查看场地").Bold()
+					.Bg(SecondaryBtnBg).Border(1.5f, SecondaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
+					s.ModalPeeking = true;
+			}
+
+			using (ui.Column("cs_inner").Grow(1f).Pad(10f, 16f).Gap(8f))
+			{
+				if (!string.IsNullOrWhiteSpace(subLine))
+					ui.Label("cs_sub", subLine).FontSize(13.5f).Color(ColorSubBright).Shrink(0f);
+
+				using (ui.Scroll("cs_scroll").Grow(1f).Pad(4f))
+				{
+					if (useCenteredRow)
+					{
+						using (ui.Row("cs_center_row").Gap(14f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
+						{
+							for (int i = 0; i < count; i++)
+								RenderChoiceCardTile(ui, s, i, isUnselect, 158f, in cb, ref hoveredZoneThisFrame);
+						}
+					}
+					else
+					{
+						var cols = EgoGridTemplate.AutoFill(154f);
+						using (ui.Grid("cs_grid", cols).Gap(10f))
+						{
+							for (int i = 0; i < count; i++)
+								RenderChoiceCardTile(ui, s, i, isUnselect, 0f, in cb, ref hoveredZoneThisFrame);
+						}
+					}
+				}
+
+				// Crisp high-contrast 2-line hovered card summary strip
+				if (!string.IsNullOrWhiteSpace(s.ModalHoverDesc))
+				{
+					string summary = s.ModalHoverDesc.Replace("\r", "").Replace("\n", "  ");
+					if (summary.Length > 128) summary = summary[..128] + "…";
+					using (ui.Row("cs_hover_well").Pad(6f, 10f).Shrink(0f)
+						.Bg(BgWell).Border(1f, EgoColor.FromRgba(88, 146, 214, 150)).Radius(6f))
+					{
+						ui.Label("cs_hover", summary).Width(mw - 56f).FontSize(13f).Color(EgoColor.FromHex("#ECF4FF"));
+					}
+				}
+
+				// Always-clear Footer Bar with elevated MDPro3 Confirm/Cancel buttons
+				using (ui.Row("cs_footer").Gap(10f).Shrink(0f).Justify(EgoJustify.End).Align(EgoAlign.Center))
+				{
+					if (s.ModalMulti)
+					{
+						bool ready = s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
+						if (ui.Button("cs_confirm_m", $"✓ 确认选择 ({s.ModalSelected.Count}/{s.ModalMinSel}) [Enter]").Bold()
+							.Bg(ready ? PrimaryBtnBg : EgoColor.FromHex("#243045"))
+							.Border(1.8f, ready ? PrimaryBtnBorder : EgoColor.FromHex("#526480"))
+							.Color(ready ? ColorLime : EgoColor.FromHex("#9EB2CC")).Pad(9f).Clicked() && ready)
+						{
+							s.ModalOpen = false;
+							cb.SubmitMulti(s.ModalPromptId, s.ModalSelectedOrder.ToArray());
+						}
+					}
+					else if (!isUnselect && s.ModalSinglePickedIdx >= 0)
+					{
+						if (ui.Button("cs_confirm_s", "✓ 确认选择 [Enter]").Bold()
+							.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
+						{
+							s.ModalOpen = false;
+							cb.SubmitSingle(s.ModalPromptId, s.ModalSinglePickedIdx);
+						}
+					}
+					else if (isUnselect && s.ModalFinishIdx == -999)
+					{
+						ui.Label("cs_pick_tip", "✦ 点击上方卡片立即选入").Bold().FontSize(13f).Color(ColorLime).Grow(1f);
+					}
+
+					if (s.ModalFinishIdx != -999 && ui.Button("cs_finish", $"✓ {s.ModalFinishLabel} [Enter]").Bold()
+						.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, s.ModalFinishIdx);
+					}
+
+					if (s.ModalCancelIdx != -999 && ui.Button("cs_cancel", $"{s.ModalCancelLabel} [ESC]").Bold()
+						.Bg(CancelBtnBg).Border(1.5f, CancelBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
+					}
+				}
+			}
+		}
+
+		if (!string.Equals(hoveredZoneThisFrame, s.ModalLastHoveredZone, StringComparison.Ordinal))
+		{
+			s.ModalLastHoveredZone = hoveredZoneThisFrame;
+			cb.HoverPromptZone(hoveredZoneThisFrame);
+		}
+	}
+
+	private static void RenderChoiceCardTile(
+		EgoUi ui,
+		DuelHudState s,
+		int i,
+		bool isUnselect,
+		float fixedWidth,
+		in DuelHudViews.Callbacks cb,
+		ref string hoveredZoneThisFrame)
+	{
+		var item = s.ModalChoices[i];
+		bool picked = s.ModalMulti
+			? s.ModalSelected.Contains(item.ActionIndex)
+			: (s.ModalSinglePickedIdx == item.ActionIndex || item.PreSelected);
+		int orderNum = s.ModalMulti ? (s.ModalSelectedOrder.IndexOf(item.ActionIndex) + 1) : 0;
+
+		EgoColor frameBg = GetCardFrameBg(item.CardType);
+		EgoColor frameBorder = picked
+			? ColorLime
+			: (item.PreSelected ? EgoColor.FromHex("#52F2AE") : GetCardFrameBorder(item.CardType));
+
+		using (ui.Key(item.ActionIndex))
+		{
+			var tileScope = ui.Column("choice_card").Pad(7f).Gap(5f).Align(EgoAlign.Center).Interactive()
+				.Bg(picked ? EgoColor.FromRgba(26, 78, 96, 252) : frameBg)
+				.Border(picked ? 2.8f : 1.8f, frameBorder).Radius(9f);
+			if (fixedWidth > 0f) tileScope.Width(fixedWidth).Shrink(0f);
+
+			using (tileScope)
+			{
+				// MDPro3 PopupDuelSelectCardItem top location header pill (Blue=Self, Red=Opponent)
+				if (!string.IsNullOrEmpty(item.Badge))
+				{
+					EgoColor pillBg = item.IsOpponent ? EgoColor.FromHex("#B5242E") : EgoColor.FromHex("#195E9E");
+					using (ui.Row("loc_pill").Pad(3f, 8f).Justify(EgoJustify.Center).Bg(pillBg).Radius(5f))
+						ui.Label("loc_t", item.Badge).Bold().FontSize(11.5f).Color(EgoColor.White);
+				}
+
+				if (item.PreSelected)
+					ui.Label("pre_lbl", "✓ 已选 · 点此取消").Bold().FontSize(11.5f).Color(ColorLime);
+				else if (orderNum > 0)
+					ui.Label("ord_lbl", $"✓ 已选 #{orderNum}").Bold().FontSize(12f).Color(ColorLime);
+
+				bool imgHovered = false;
+				bool imgClicked = false;
+				if (item.TextureId != 0)
+				{
+					bool isSq = item.TextureAspect >= 0.85f;
+					float aw = isSq ? 118f : 94f;
+					float ah = isSq ? 118f : 134f;
+					using (ui.Div("art_well").Size(aw + 4f, ah + 4f).Pad(2f)
+						.Bg(EgoColor.FromRgba(6, 10, 18, 238)).Border(1.2f, frameBorder).Radius(5f))
+					{
+						var ih = ui.Image("art", item.TextureId).Size(aw, ah).Interactive();
+						imgHovered = ih.Hovered();
+						imgClicked = ih.Clicked();
+					}
+				}
+
+				// Clean borderless nameplate integrated directly into the card frame (ZERO dark button box!)
+				string keyPrefix = (!s.ModalMulti && i < 6) ? $"[{i + 1}] " : "";
+				float nameW = fixedWidth > 0f ? (fixedWidth - 18f) : 138f;
+				using (ui.Column("name_band").Width(nameW).Pad(3f, 4f).Gap(2f).Align(EgoAlign.Center)
+					.Bg(EgoColor.FromRgba(6, 10, 18, 120)).Radius(4f))
+				{
+					ui.Label("card_title", $"{keyPrefix}{item.Label}").Bold().Width(nameW - 6f).FontSize(13f).Color(EgoColor.White);
+					if (!string.IsNullOrEmpty(item.StatLine))
+						ui.Label("stat", item.StatLine).Bold().Width(nameW - 6f).FontSize(12f).Color(EgoColor.FromHex("#FFE89C"));
+				}
+
+				bool isHoveringCard = tileScope.ContainsPointer() || imgHovered;
+				if (isHoveringCard)
+				{
+					s.ModalHoverDesc = item.HoverDesc;
+					if (item.CardDetail.Count > 0)
+					{
+						s.InspectorOpen = true;
+						cb.InspectCard(item.CardDetail);
+					}
+					if (!string.IsNullOrEmpty(item.ZoneKey)) hoveredZoneThisFrame = item.ZoneKey;
+				}
+
+				bool isClickedCard = imgClicked || tileScope.Clicked();
+				if (isClickedCard)
+				{
+					if (isUnselect)
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+					}
+					else if (s.ModalMulti)
+					{
+						if (s.ModalSelected.Add(item.ActionIndex))
+						{
+							if (s.ModalSelected.Count > s.ModalMaxSel)
+							{
+								int oldest = s.ModalSelectedOrder[0];
+								s.ModalSelectedOrder.RemoveAt(0);
+								s.ModalSelected.Remove(oldest);
+							}
+							s.ModalSelectedOrder.Add(item.ActionIndex);
+						}
+						else
+						{
+							s.ModalSelected.Remove(item.ActionIndex);
+							s.ModalSelectedOrder.Remove(item.ActionIndex);
+						}
+					}
+					else if (s.ModalSinglePickedIdx == item.ActionIndex)
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+					}
+					else
+					{
+						s.ModalSinglePickedIdx = item.ActionIndex;
+						if (item.CardDetail.Count > 0)
+						{
+							s.InspectorOpen = true;
+							cb.InspectCard(item.CardDetail);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// MDPro3 PopupDuelSelection: crisp vertical option chooser (select_option, RPS, turn order, announce_*).
+	/// </summary>
+	private static void RenderOptionListModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float mw = MathF.Min(580f, vpW - 80f);
+		float mh = Math.Clamp(156f + s.ModalChoices.Count * 58f, 240f, MathF.Min(500f, vpH - 130f));
+
+		using (ui.Column("opt_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 14f, 0f, 0f).Shadow(0f, 14f, 34f).CapturePointer())
+		{
+			using (ui.Row("opt_hdr").Pad(10f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("opt_title", s.ModalTitle).Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("opt_peek", "查看场地").Bg(SecondaryBtnBg).Border(1.5f, SecondaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
+					s.ModalPeeking = true;
+			}
+
+			using (ui.Column("opt_body").Grow(1f).Pad(12f, 16f).Gap(10f))
+			{
+				if (!string.IsNullOrWhiteSpace(s.ModalSub))
+					ui.Label("opt_sub", s.ModalSub).FontSize(13.5f).Color(ColorSubBright).Shrink(0f);
+
+				using (ui.Scroll("opt_scroll").Grow(1f).Gap(8f))
+				{
+					for (int i = 0; i < s.ModalChoices.Count; i++)
+					{
+						var item = s.ModalChoices[i];
+						bool picked = s.ModalMulti && s.ModalSelected.Contains(item.ActionIndex);
+						string prefix = (!s.ModalMulti && i < 6) ? $"[{i + 1}] " : "";
+						using (ui.Key(item.ActionIndex))
+						{
+							var btn = ui.Button("opt_btn", $"{prefix}{item.Label}").Bold()
+								.Bg(picked ? PrimaryBtnBg : SecondaryBtnBg)
+								.Border(1.5f, picked ? PrimaryBtnBorder : SecondaryBtnBorder)
+								.Color(picked ? ColorLime : EgoColor.White).Pad(10f);
+							if (btn.Clicked())
+							{
+								if (s.ModalMulti)
+								{
+									if (s.ModalSelected.Add(item.ActionIndex)) s.ModalSelectedOrder.Add(item.ActionIndex);
+									else { s.ModalSelected.Remove(item.ActionIndex); s.ModalSelectedOrder.Remove(item.ActionIndex); }
+								}
+								else
+								{
+									s.ModalOpen = false;
+									cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+								}
+							}
+						}
+					}
+				}
+
+				using (ui.Row("opt_footer").Gap(10f).Shrink(0f).Justify(EgoJustify.End))
+				{
+					if (s.ModalMulti)
+					{
+						bool ready = s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
+						if (ui.Button("opt_ok", $"✓ 确认 ({s.ModalSelected.Count}/{s.ModalMinSel})").Bold()
+							.Bg(ready ? PrimaryBtnBg : EgoColor.FromHex("#243045"))
+							.Border(1.8f, ready ? PrimaryBtnBorder : EgoColor.FromHex("#526480"))
+							.Color(ready ? ColorLime : EgoColor.FromHex("#9EB2CC")).Pad(9f).Clicked() && ready)
+						{
+							s.ModalOpen = false;
+							cb.SubmitMulti(s.ModalPromptId, s.ModalSelectedOrder.ToArray());
+						}
+					}
+					if (s.ModalCancelIdx != -999 && ui.Button("opt_cancel", s.ModalCancelLabel).Bold()
+						.Bg(CancelBtnBg).Border(1.5f, CancelBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
+					}
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,23 @@
+// EgoPro 原创 EraScript 逻辑脚本示例 (.ers)
+// 编译至零内置库 Lua 沙箱，严禁访问 os / io / debug
+
+export function calc_duel_favor_reward(won: bool, turns: int, remaining_lp: int): int {
+    let reward: int = won ? 6 : 2
+    if (turns >= 5) {
+        reward += 2
+    }
+    if (won && remaining_lp >= 6000) {
+        reward += 3
+    }
+    return reward
+}
+
+export function describe_duel_mood(favor: int, lp_ratio: float): string {
+    if (lp_ratio <= 0.25) {
+        return favor >= 60 ? "worried_cheer" : "tense"
+    }
+    if (lp_ratio >= 0.85) {
+        return "proud_smile"
+    }
+    return "focused"
+}

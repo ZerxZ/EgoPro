@@ -1,0 +1,261 @@
+using EgoGui.Core;
+using Godot;
+
+namespace EgoPro.GodotBridge.UI;
+
+/// <summary>
+/// Clean state container for Duel HUD sub-views (separates view-model state from EgoGui rendering and Godot bridge signals).
+/// </summary>
+public sealed class DuelHudState
+{
+	public sealed record DeckItem(string Id, string Name);
+	public sealed record ContextAction(int ActionIndex, string Kind, string Verb);
+	public sealed record ModalChoiceItem(
+		int ActionIndex,
+		string Kind,
+		string Label,
+		string Badge,
+		ulong TextureId,
+		float TextureAspect,
+		string HoverDesc,
+		Godot.Collections.Dictionary CardDetail,
+		bool IsOpponent = false,
+		bool PreSelected = false,
+		string ZoneKey = "",
+		string StatLine = "",
+		int CardType = 0);
+	public sealed record LogItem(string Side, string CardTitle, string Summary, string ZoneTag, ulong TextureId, float TextureAspect, Godot.Collections.Dictionary CardData, bool IsHeader = false, bool IsChainIndent = false);
+	public sealed record PileItem(string Name, string Meta, ulong TextureId, float TextureAspect, bool IsHidden, Godot.Collections.Dictionary CardData, int CardType = 0);
+	public sealed record ChainLinkItem(int ChainIndex, string Side, string CardName, ulong TextureId, float TextureAspect = 1f, int CardType = 0);
+
+	public static readonly string[] PhaseOrder = ["Draw", "Standby", "Main1", "Battle", "Main2", "End"];
+	public static readonly (string Key, string Short)[] PhaseChips =
+	[
+		("Draw", "DP"), ("Standby", "SP"), ("Main1", "M1"),
+		("Battle", "BP"), ("Main2", "M2"), ("End", "EP"),
+	];
+
+	public string SelfName = "玩家";
+	public string PlayerGender = "male";
+	public string PlayerGenderLabel = "男性";
+	public bool HasExternalEraScript;
+	public string LauncherNotice = "仅供学习与免费游玩（严禁商用）· 零科乐美素材 · EraScript 剧本外置于外部项目";
+	public string OppName = "试作型决斗机 · 雷欧";
+	public float SelfLpDisplay = 8000f;
+	public int SelfLpTarget = 8000;
+	public float OppLpDisplay = 8000f;
+	public int OppLpTarget = 8000;
+	public int AriaFavor = 50;
+	public int TurnCount = 1;
+	public string Phase = "Main1";
+	public bool IsSelfTurn = true;
+	public string ChainMode = "auto";
+	public string ChainHoldOverride = "";
+	public bool IsPaused;
+	public bool IsFast;
+	public bool Is2DView;
+	public bool ShowReturnToMaker;
+
+	public string SelfLpDeltaText = "";
+	public bool SelfLpDeltaHeal;
+	public float SelfLpDeltaTimer;
+	public string OppLpDeltaText = "";
+	public bool OppLpDeltaHeal;
+	public float OppLpDeltaTimer;
+	public string BannerText = "";
+	public float BannerTimer;
+	public float BannerTotalDuration = 0.9f;
+
+	// MDPro3 smooth drawer slide animations [0..1]
+	public float InspectorSlide01;
+	public float PileSlide01;
+	public float LogSlide01;
+
+	// MDPro3 DamageFrame + Action Hint + PlaceCount Hover Tooltip
+	public float DamageFlashTimer;
+	public bool DamageFlashHeal;
+	public float DamageFlashIntensity;
+	public float LowLpPulseClock;
+	public string ActionHintText = "";
+	public bool HoverTooltipVisible;
+	public string HoverTooltipText = "";
+	public EgoVec2 HoverTooltipPos;
+
+	public bool BoardPromptVisible;
+	public int BoardPromptId;
+	public string BoardPromptText = "";
+	public bool BoardPromptShowConfirm;
+	public bool BoardPromptConfirmEnabled;
+	public int BoardPromptCancelIdx = -999;
+	public bool BoardPromptCanSwitchList;
+	public string BoardPromptConfirmLabel = "确认选择";
+
+	// MDPro3 Boss / Extra Deck Summon Cut-In Banner
+	public float SummonCutInTimer;
+	public float SummonCutInDuration = 1.0f;
+	public string SummonCutInCategory = "";
+	public string SummonCutInBadge = "";
+	public string SummonCutInName = "";
+	public string SummonCutInStats = "";
+	public ulong SummonCutInTexId;
+	public float SummonCutInAspect = 1f;
+
+	// MDPro3 Turn Transition Slash Banner (DuelTurnChange00 / 01)
+	public float TurnBannerTimer;
+	public float TurnBannerDuration = 0.95f;
+	public int TurnBannerNumber = 1;
+	public bool TurnBannerIsSelf = true;
+
+	// MDPro3 Chain Resolution Highlight (ShowChainResolve / Negate)
+	public int SolvingChainIndex;
+	public float ChainSolveTimer;
+	public string ChainSolveCardName = "";
+	public bool ChainSolveNegated;
+
+	// MDPro3 Direct Attack & Final Blow Callout (DuelFinalBlow)
+	public float BattleCalloutTimer;
+	public float BattleCalloutDuration = 0.85f;
+	public string BattleCalloutTitle = "";
+	public string BattleCalloutSub = "";
+	public bool BattleCalloutIsFinalBlow;
+
+	// MDPro3 ConfirmCards / Revealed Card Showcase Toast
+	public float RevealToastTimer;
+	public string RevealToastTitle = "";
+	public readonly List<PileItem> RevealCards = [];
+
+	// MDPro3 Turn Clock & Opponent Thinking Pulse
+	public int RemainingTimeSeconds = -1;
+	public bool HasPendingAction;
+	public float WaitingPulseClock;
+
+	// MDPro3 Victory / Defeat / Draw Full Settlement Screen
+	public bool DuelResultOpen;
+	public bool DuelResultWon;
+	public bool DuelResultDraw;
+	public string DuelResultTitle = "";
+	public string DuelResultReason = "";
+	public int DuelResultTurns;
+	public int DuelResultSelfLp;
+	public int DuelResultOppLp;
+	public int DuelResultSummons;
+	public int DuelResultChains;
+	public int DuelResultAttacks;
+	public int DuelResultAriaFavor;
+
+	public bool ContextVisible;
+	public int ContextPromptId;
+	public string ContextTitle = "";
+	public EgoVec2 ContextAnchor;
+	public readonly List<ContextAction> ContextActions = [];
+
+	public bool PhaseModalOpen;
+	public int PhasePromptId;
+	public readonly Dictionary<string, int> PhaseTransitions = new(StringComparer.Ordinal);
+
+	public bool ModalOpen;
+	public bool ModalPeeking;
+	public int ModalPromptId;
+	public string ModalMode = "card_strip"; // "effect_yn" | "yes_no" | "position" | "card_strip" | "option_list"
+	public string ModalPromptType = "";
+	public string ModalTitle = "";
+	public string ModalSub = "";
+	public string ModalContext = "";
+	public string ModalHoverDesc = "";
+	public bool ModalCardGallery;
+	public bool ModalMulti;
+	public int ModalMinSel = 1;
+	public int ModalMaxSel = 1;
+	public int ModalCancelIdx = -999;
+	public string ModalCancelLabel = "取消 / 跳过";
+	public int ModalFinishIdx = -999;
+	public string ModalFinishLabel = "完成选择";
+	public int ModalSinglePickedIdx = -1; // For MDPro3 single-click preview + confirm / double-click fast submit
+	public string ModalLastHoveredZone = "";
+	public readonly List<ModalChoiceItem> ModalChoices = [];
+	public readonly List<int> ModalSelectedOrder = [];
+	public readonly HashSet<int> ModalSelected = [];
+
+	public bool SettingsOpen;
+	public bool HasExternalData;
+	public string ExternalClientKind = "内置原创星光卡包";
+	public string ExternalMountStats = "";
+	public string ExternalMountFeedback = "";
+	public string ActiveLocale = "zh-CN";
+	public readonly List<string> AvailableLocales = ["zh-CN", "en-US", "ja-JP"];
+	public string MountStatus = "正在扫描卡库...";
+	public readonly List<DeckItem> PlayerDecks = [];
+	public readonly List<DeckItem> BotDecks = [];
+	public int SelectedPlayerDeckIdx;
+	public int SelectedBotDeckIdx;
+
+	public int SelfDeckCount = 40;
+	public int SelfExtraCount = 15;
+	public int SelfGraveCount;
+	public int SelfBanishedCount;
+	public int OppDeckCount = 40;
+	public int OppExtraCount = 15;
+	public int OppGraveCount;
+	public int OppBanishedCount;
+	public bool SelfExtraActionable;
+	public bool SelfGraveActionable;
+	public bool SelfBanishedActionable;
+	public readonly List<ChainLinkItem> ActiveChains = [];
+
+	public bool InspectorOpen;
+	public bool CardDetailLightboxOpen;
+	public string CardTitle = "点击或悬停任意卡片查看完整效果";
+	public string CardMeta = "EgoGui 零 GC 大字检视器";
+	public string CardStatBadge = "";
+	public int CardStatTrend; // +1 = cyan buffed, -1 = red debuffed, 0 = base
+	public string CardDesc = "将鼠标移至手牌或点击场上任意卡片即可查看完整效果。";
+	public ulong CardArtTextureId;
+	public float CardArtAspect = 1f;
+	public int CardArtType;
+
+	public bool PileModalOpen;
+	public bool PileThreeCol = true;
+	public string ActivePileKey = "self:GY";
+	public string PileTitle = "区域查看器";
+	public string PileSubtitle = "";
+	public readonly List<PileItem> PileItems = [];
+	public int PileActionPromptId;
+	public readonly Dictionary<int, List<ContextAction>> PileActionsByCode = new();
+
+	public bool LogOpen;
+	public readonly List<LogItem> LogItems = [];
+
+	// MDPro3 CardList sits on the right side without blocking the 3D field or hand cards!
+	public bool IsAnyModalOpen => (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || CardDetailLightboxOpen || DuelResultOpen;
+
+	public void TickTimers(float dt)
+	{
+		float k = MathF.Min(1f, dt * 16f);
+		SelfLpDisplay += (SelfLpTarget - SelfLpDisplay) * MathF.Min(1f, dt * 10f);
+		OppLpDisplay += (OppLpTarget - OppLpDisplay) * MathF.Min(1f, dt * 10f);
+		if (SelfLpDeltaTimer > 0f) SelfLpDeltaTimer = MathF.Max(0f, SelfLpDeltaTimer - dt);
+		if (OppLpDeltaTimer > 0f) OppLpDeltaTimer = MathF.Max(0f, OppLpDeltaTimer - dt);
+		if (BannerTimer > 0f) BannerTimer = MathF.Max(0f, BannerTimer - dt);
+		if (SummonCutInTimer > 0f) SummonCutInTimer = MathF.Max(0f, SummonCutInTimer - dt);
+		if (TurnBannerTimer > 0f) TurnBannerTimer = MathF.Max(0f, TurnBannerTimer - dt);
+		if (ChainSolveTimer > 0f)
+		{
+			ChainSolveTimer = MathF.Max(0f, ChainSolveTimer - dt);
+			if (ChainSolveTimer <= 0f) { SolvingChainIndex = 0; ChainSolveNegated = false; }
+		}
+		if (BattleCalloutTimer > 0f) BattleCalloutTimer = MathF.Max(0f, BattleCalloutTimer - dt);
+		if (RevealToastTimer > 0f) RevealToastTimer = MathF.Max(0f, RevealToastTimer - dt);
+		if (DamageFlashTimer > 0f) DamageFlashTimer = MathF.Max(0f, DamageFlashTimer - dt);
+		if (SelfLpTarget > 0 && SelfLpTarget <= 2000) LowLpPulseClock += dt * 3.6f;
+		else LowLpPulseClock = 0f;
+		WaitingPulseClock += dt * 3.2f;
+
+		// Smooth MDPro3-style slide-in / slide-out drawer interpolation
+		InspectorSlide01 += ((InspectorOpen ? 1f : 0f) - InspectorSlide01) * k;
+		PileSlide01 += ((PileModalOpen ? 1f : 0f) - PileSlide01) * k;
+		LogSlide01 += (((LogOpen && !PileModalOpen) ? 1f : 0f) - LogSlide01) * k;
+		if (!InspectorOpen && InspectorSlide01 < 0.01f) InspectorSlide01 = 0f;
+		if (!PileModalOpen && PileSlide01 < 0.01f) PileSlide01 = 0f;
+		if ((!LogOpen || PileModalOpen) && LogSlide01 < 0.01f) LogSlide01 = 0f;
+	}
+}

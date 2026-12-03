@@ -1,0 +1,267 @@
+using System.IO.Compression;
+using System.Text;
+using Xunit;
+
+namespace EgoPro.Backend.Tests;
+
+public sealed class ExternalProjectHotReloadAndLocalizationTests
+{
+    private static string CreateTempDir(string prefix)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"egopro_test_{prefix}_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void TryDeleteDir(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+
+    [Fact]
+    public void CreateExternalProjectScaffold_CreatesCanonicalFiveFoldersAndLocalizationExamples()
+    {
+        string root = CreateTempDir("scaffold");
+        try
+        {
+            EgoProWorkspaceLocator ws = EgoProWorkspaceLocator.CreateExternalProjectScaffold(
+                root,
+                title: "测试外部工程",
+                author: "Tester");
+
+            Assert.Equal(2, ws.Manifest.SchemaVersion);
+            Assert.True(ws.Manifest.HotReloadEnabled);
+            Assert.True(Directory.Exists(ws.ScriptsRoot));
+            Assert.True(Directory.Exists(ws.DataRoot));
+            Assert.True(Directory.Exists(ws.LocalizationRoot));
+            Assert.True(Directory.Exists(ws.PackageRoot));
+            Assert.True(Directory.Exists(ws.ModsRoot));
+            Assert.True(Directory.Exists(ws.SavesRoot));
+            Assert.True(Directory.Exists(ws.ExternalDataRoot));
+
+            IReadOnlyList<string> scripts = ws.EnumerateEraScriptFiles();
+            Assert.True(scripts.Count >= 2);
+            // .ers 模块应排在 .erk 口上之前加载
+            int ersIdx = scripts.ToList().FindIndex(static s => s.EndsWith(".ers", StringComparison.OrdinalIgnoreCase));
+            int erkIdx = scripts.ToList().FindIndex(static s => s.EndsWith(".erk", StringComparison.OrdinalIgnoreCase));
+            Assert.True(ersIdx >= 0 && erkIdx > ersIdx);
+
+            IReadOnlyList<string> dataFiles = ws.EnumerateDataFiles();
+            Assert.Contains(dataFiles, static f => f.EndsWith("monster_genders.json", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(dataFiles, static f => f.EndsWith("characters.erc", StringComparison.OrdinalIgnoreCase));
+
+            IReadOnlyList<string> locFiles = ws.EnumerateLocalizationFiles();
+            Assert.Contains(locFiles, static f => f.EndsWith("common.csv", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(locFiles, static f => f.Replace('\\', '/').EndsWith("en-US/ui.json", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(locFiles, static f => f.Replace('\\', '/').EndsWith("ja-JP/ui.po", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            TryDeleteDir(root);
+        }
+    }
+
+    [Fact]
+    public void Localization_LoadsEnglishJapaneseCsvPoJsonAndZipPacks_WithModOverride()
+    {
+        string root = CreateTempDir("loc_zip");
+        try
+        {
+            EgoProWorkspaceLocator ws = EgoProWorkspaceLocator.CreateExternalProjectScaffold(root);
+            var loc = new ExternalLocalizationManager("zh-CN");
+            loc.ReloadFromFiles(ws.EnumerateLocalizationFiles(), ws.GameRoot);
+
+            // 英语 ParaTranz JSON + 多语种 CSV
+            Assert.Equal("Start Duel", loc.Translate("ui.start_duel", null, "en-US"));
+            Assert.Equal("Player", loc.Translate("role.player", null, "en-US"));
+            Assert.Equal("Futanari", loc.Translate("gender.futanari", null, "en-US"));
+            Assert.Equal("Genderless", loc.Translate("gender.genderless", null, "en-US"));
+
+            // 日语 GNU Gettext .po + 多语种 CSV
+            Assert.Equal("デュエル開始", loc.Translate("ui.start_duel", null, "ja-JP"));
+            Assert.Equal("プレイヤー", loc.Translate("role.player", null, "ja-JP"));
+            Assert.Equal("ふたなり", loc.Translate("gender.futanari", null, "ja-JP"));
+            Assert.Equal("無性別", loc.Translate("gender.genderless", null, "ja-JP"));
+
+            // 导出 ja-JP 为 .zip 语言包，然后删除散文件验证纯 .zip 直读
+            string jaZipPath = Path.Combine(ws.LocalizationRoot, "ja-JP-pack.zip");
+            (bool ok, string outZip, int fileCount, _) = ExternalLocalizationManager.ExportLocaleToZip(ws.LocalizationRoot, "ja-JP", jaZipPath);
+            Assert.True(ok);
+            Assert.True(File.Exists(outZip));
+            Assert.True(fileCount >= 2);
+
+            Directory.Delete(Path.Combine(ws.LocalizationRoot, "ja-JP"), recursive: true);
+            File.Delete(Path.Combine(ws.LocalizationRoot, "common.csv"));
+
+            loc.ReloadFromFiles(ws.EnumerateLocalizationFiles(), ws.GameRoot);
+            Assert.Equal(1, loc.ZipPackCount);
+            Assert.Equal("デュエル開始", loc.Translate("ui.start_duel", null, "ja-JP"));
+            Assert.Equal("ふたなり", loc.Translate("gender.futanari", null, "ja-JP"));
+
+            // Mod .zip 覆盖基础语言包
+            string modLocDir = Path.Combine(ws.ModsRoot, "jp_mod", "localization");
+            Directory.CreateDirectory(modLocDir);
+            string modZip = Path.Combine(modLocDir, "ja-JP-override.zip");
+            using (ZipArchive z = ZipFile.Open(modZip, ZipArchiveMode.Create))
+            {
+                ZipArchiveEntry e = z.CreateEntry("ja-JP/override.json");
+                using var sw = new StreamWriter(e.Open(), new UTF8Encoding(false));
+                sw.Write("{\"ui.start_duel\": \"モッド・デュエル開始！\"}");
+            }
+
+            loc.ReloadFromFiles(ws.EnumerateLocalizationFiles(), ws.GameRoot);
+            Assert.Equal(2, loc.ZipPackCount);
+            Assert.Equal("モッド・デュエル開始！", loc.Translate("ui.start_duel", null, "ja-JP"));
+        }
+        finally
+        {
+            TryDeleteDir(root);
+        }
+    }
+
+    [Fact]
+    public async Task DuelBackendService_HotReloadsScriptsDataAndLocalizationLive_WithSyntaxRollbackSafety()
+    {
+        string root = CreateTempDir("hot_reload");
+        try
+        {
+            EgoProWorkspaceLocator ws = EgoProWorkspaceLocator.CreateExternalProjectScaffold(root);
+            using var svc = new DuelBackendService(workspace: ws);
+
+            Assert.True(svc.HasExternalEraScript);
+            Assert.True(svc.IsHotReloadEnabled);
+
+            // 1. 默认怪兽性别为无性别，且 EraScript 可通过 tr(...) 读取英语/日语翻译
+            Assert.Equal("genderless", svc.GetCardDetail(90000101)["gender"]);
+
+            svc.SetLocale("en-US");
+            IReadOnlyList<EraCutinMessage> enMsgs = await svc.TriggerEraCutinAsync("duel_start");
+            Assert.NotEmpty(enMsgs);
+            Assert.Contains("External project scripts loaded!", enMsgs[0].Text);
+
+            svc.SetLocale("ja-JP");
+            IReadOnlyList<EraCutinMessage> jaMsgs = await svc.TriggerEraCutinAsync("duel_start");
+            Assert.NotEmpty(jaMsgs);
+            Assert.Contains("外部プロジェクトのスクリプトを読み込みました", jaMsgs[0].Text);
+
+            // 2. 模拟外部编辑器保存 data/monster_genders.json + scripts/duel_events.erk + localization/ja-JP-hot.zip，测试 FileSystemWatcher 自动热重载
+            File.WriteAllText(
+                Path.Combine(ws.DataRoot, "monster_genders.json"),
+                "{\"default_monster_gender\":\"genderless\",\"overrides\":{\"90000101\":\"female\"}}",
+                Encoding.UTF8);
+
+            string hotZip = Path.Combine(ws.LocalizationRoot, "ja-JP-hot.zip");
+            using (ZipArchive z = ZipFile.Open(hotZip, ZipArchiveMode.Create))
+            {
+                ZipArchiveEntry e = z.CreateEntry("ja-JP/hot.json");
+                using var sw = new StreamWriter(e.Open(), new UTF8Encoding(false));
+                sw.Write("{\"duel.hot_tag\": \"ホットリロード成功！\"}");
+            }
+
+            File.WriteAllText(
+                Path.Combine(ws.ScriptsRoot, "duel_events.erk"),
+                "@EVENT(\"duel_start\")\r\n" +
+                "@KOJO on_duel_start\r\n" +
+                "\tplayer.normal: V2:${tr(\"duel.hot_tag\", \"fallback\")}:${monster_gender(90000101)}:${monster_gender(90000102)}\r\n" +
+                "\t@RETURN true\r\n",
+                Encoding.UTF8);
+
+            // 等待防抖自动热重载完成（最多 2.5 秒）
+            bool sawHotReloadEvent = false;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2.5);
+            while (DateTime.UtcNow < deadline && !sawHotReloadEvent)
+            {
+                while (svc.TryDequeueEvent(out BackendOutboundEvent? ev))
+                {
+                    if (ev?.EventType == "project_hot_reloaded" &&
+                        ev.Payload.TryGetValue("success", out object? okVal) && okVal is true &&
+                        svc.MonsterGenders.GetMonsterGender(90000101) == EraGender.Female &&
+                        svc.Localization.ZipPackCount >= 1)
+                    {
+                        sawHotReloadEvent = true;
+                        break;
+                    }
+                }
+                if (!sawHotReloadEvent)
+                    await Task.Delay(50);
+            }
+
+            Assert.True(sawHotReloadEvent, "修改外部脚本/数据/.zip 后应自动触发防抖热重载事件");
+            Assert.True(svc.HotReloadCount >= 1);
+            Assert.Equal("female", svc.GetCardDetail(90000101)["gender"]);
+            Assert.Equal("genderless", svc.GetCardDetail(90000102)["gender"]);
+
+            IReadOnlyList<EraCutinMessage> v2Msgs = await svc.TriggerEraCutinAsync("duel_start");
+            Assert.NotEmpty(v2Msgs);
+            Assert.Contains("V2:ホットリロード成功！:female:genderless", v2Msgs[0].Text);
+
+            // 3. 写入语法错误脚本时应安全报错并保留上一个可用运行时不中断
+            File.WriteAllText(
+                Path.Combine(ws.ScriptsRoot, "broken_syntax.ers"),
+                "export function broken( { @@@ invalid",
+                Encoding.UTF8);
+
+            ExternalProjectReloadResult failedRes = svc.TriggerHotReloadNow();
+            Assert.False(failedRes.Success);
+            Assert.False(string.IsNullOrWhiteSpace(failedRes.ErrorMessage));
+
+            IReadOnlyList<EraCutinMessage> stillAlive = await svc.TriggerEraCutinAsync("duel_start");
+            Assert.NotEmpty(stillAlive);
+            Assert.Contains("V2:ホットリロード成功！:female:genderless", stillAlive[0].Text);
+        }
+        finally
+        {
+            TryDeleteDir(root);
+        }
+    }
+
+    [Fact]
+    public void GameDeployService_DeploysFiveFoldersIncludingZipAndPck_AndBlocksKonamiAssets()
+    {
+        string srcRoot = CreateTempDir("deploy_src");
+        string outRoot = CreateTempDir("deploy_out");
+        try
+        {
+            EgoProWorkspaceLocator ws = EgoProWorkspaceLocator.CreateExternalProjectScaffold(srcRoot, "绿包五目录测试", "Tester");
+            File.WriteAllBytes(Path.Combine(ws.PackageRoot, "original_theme.pck"), [0x47, 0x44, 0x50, 0x43]);
+            ExternalLocalizationManager.ExportLocaleToZip(ws.LocalizationRoot, "en-US", Path.Combine(ws.LocalizationRoot, "en-US-pack.zip"));
+
+            // 故意混入违规文件以测试零科乐美过滤器
+            File.WriteAllText(Path.Combine(ws.DataRoot, "cards.cdb"), "forbidden");
+            File.WriteAllText(Path.Combine(ws.ModsRoot, "bad.ypk"), "forbidden");
+            Directory.CreateDirectory(Path.Combine(ws.DataRoot, "pics"));
+            File.WriteAllText(Path.Combine(ws.DataRoot, "pics", "12345.jpg"), "forbidden");
+
+            DeployGameResult res = GameDeployService.DeployGame(new DeployGameOptions(
+                SourceProjectRoot: srcRoot,
+                OutputDirectory: outRoot,
+                GameTitle: "绿包五目录测试",
+                IncludeModsFolder: true,
+                IncludeByodPlaceholder: true));
+
+            Assert.True(res.Success);
+            Assert.True(File.Exists(Path.Combine(outRoot, "scripts", "duel_events.erk")));
+            Assert.True(File.Exists(Path.Combine(outRoot, "data", "monster_genders.json")));
+            Assert.True(File.Exists(Path.Combine(outRoot, "localization", "en-US-pack.zip")));
+            Assert.True(File.Exists(Path.Combine(outRoot, "localization", "ja-JP", "ui.po")));
+            Assert.True(File.Exists(Path.Combine(outRoot, "package", "original_theme.pck")));
+            Assert.True(Directory.Exists(Path.Combine(outRoot, "mods")));
+
+            Assert.False(File.Exists(Path.Combine(outRoot, "data", "cards.cdb")));
+            Assert.False(File.Exists(Path.Combine(outRoot, "mods", "bad.ypk")));
+            Assert.False(Directory.Exists(Path.Combine(outRoot, "data", "pics")));
+        }
+        finally
+        {
+            TryDeleteDir(srcRoot);
+            TryDeleteDir(outRoot);
+        }
+    }
+}

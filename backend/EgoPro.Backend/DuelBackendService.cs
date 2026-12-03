@@ -26,38 +26,57 @@ public sealed record BackendOutboundEvent(
 	IReadOnlyDictionary<string, object?> Payload);
 
 public sealed record StartDuelRequest(
-	string PlayerName = "Player",
+	string PlayerName = EraGenderRules.DefaultPlayerName,
 	string? PlayerDeckId = null,
 	string? BotDeckId = null,
 	string OpponentName = "雷欧 (WindBot)",
 	string ChainMode = "auto",
-	bool AiVsAiSpectate = false);
+	bool AiVsAiSpectate = false,
+	bool EnableInteractiveVn = false,
+	EraGender PlayerGender = EraGenderRules.DefaultPlayerGender);
 
 /// <summary>
 /// 纯 C# 决斗后端编排服务（零 Godot 依赖）：
 /// 组合 <see cref="ExternalDataMount"/>、<see cref="YGOProSharpServerHost"/>、<see cref="WindBotService"/>、
 /// <see cref="AgentDuelSession"/> 与 <see cref="EraDuelCutinEngine"/>，向前端提供线程安全的事件流与操作响应通道。
 /// </summary>
-public sealed class DuelBackendService : IDisposable, IAsyncDisposable
+public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 {
 	public const uint ProtocolClientVersion = 0x1362;
 
 	private readonly ExternalDataMount _mount;
 	private readonly INamedCardRepository _namedCards;
 	private readonly ICardRepository _baseAndOriginalCards;
+	private readonly EraMonsterGenderRegistry _monsterGenders = new();
+	private readonly ExternalLocalizationManager _localization;
 	private readonly EraDuelCutinEngine _cutinEngine;
+	private readonly EgoProWorkspaceLocator? _workspace;
+	private readonly ExternalProjectHotReloader? _hotReloader;
 	private readonly ConcurrentQueue<BackendOutboundEvent> _outbound = new();
 	private readonly SemaphoreSlim _sessionGate = new(1, 1);
 
 	private int _presentationSeq;
+	private int _eraViewSeq;
+	private int _talkCount;
+	private bool _interactiveVnEnabled;
+	private EraPlayerProfile _playerProfile = new();
 	private ActiveDuelInstance? _activeDuel;
 	private bool _disposed;
 
-	public DuelBackendService(string? explicitExternalRoot = null, string? kojoFilePath = null, string locale = "zh-CN")
+	public DuelBackendService(
+		string? explicitExternalRoot = null,
+		string? kojoFilePath = null,
+		string locale = "zh-CN",
+		EgoProWorkspaceLocator? workspace = null,
+		bool allowAutoDetectExternal = true,
+		string? extraExpansionsDir = null)
 	{
 		OcgNativeResolver.EnsureInitialized();
 
-		_mount = new ExternalDataMount(explicitExternalRoot, locale);
+		_workspace = workspace;
+		_localization = new ExternalLocalizationManager(
+			!string.IsNullOrWhiteSpace(workspace?.Manifest.DefaultLocale) ? workspace!.Manifest.DefaultLocale : locale);
+		_mount = new ExternalDataMount(explicitExternalRoot, _localization.ActiveLocale, allowAutoDetectExternal, extraExpansionsDir);
 
 		var dbManager = new SqliteCardDatabaseManager();
 		INamedCardRepository diskNamed = _mount.DatabasePaths.Count > 0
@@ -74,12 +93,144 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 			OriginalStarlightPack.CreateCardRepository(),
 			diskCards);
 
-		_cutinEngine = new EraDuelCutinEngine(kojoFilePath);
+		IReadOnlyList<string>? initialScripts = null;
+		if (workspace is not null)
+		{
+			_monsterGenders.ReloadFromDataFiles(workspace.EnumerateDataFiles());
+			_localization.ReloadFromFiles(workspace.EnumerateLocalizationFiles(), workspace.GameRoot);
+			bool loadWorkspaceScripts = workspace.IsExternalProjectSource ||
+										!string.IsNullOrWhiteSpace(workspace.Manifest.EntryKojo) ||
+										Directory.Exists(workspace.ScriptsRoot);
+			if (loadWorkspaceScripts)
+			{
+				IReadOnlyList<string> discovered = workspace.EnumerateEraScriptFiles();
+				if (discovered.Count > 0)
+					initialScripts = discovered;
+			}
+		}
+
+		_cutinEngine = new EraDuelCutinEngine(kojoFilePath, _monsterGenders, _playerProfile, initialScripts, _localization);
+		_cutinEngine.VnEventEmitted += EnqueueEraView;
+
+		if (workspace is not null)
+		{
+			_hotReloader = new ExternalProjectHotReloader(
+				workspace,
+				PerformWorkspaceHotReload,
+				debounceMs: 180,
+				startImmediately: workspace.Manifest.HotReloadEnabled);
+			_hotReloader.Reloaded += OnHotReloadCompleted;
+		}
 	}
 
 	public ExternalDataMount Mount => _mount;
 	public INamedCardRepository NamedCards => _namedCards;
+	public EraMonsterGenderRegistry MonsterGenders => _monsterGenders;
+	public ExternalLocalizationManager Localization => _localization;
+	public EraPlayerProfile PlayerProfile => _playerProfile;
+	public string ActiveLocale => _localization.ActiveLocale;
+	public bool HasExternalEraScript => _cutinEngine.HasExternalScriptLoaded;
+	public bool IsHotReloadEnabled => _hotReloader?.IsEnabled ?? false;
+	public int HotReloadCount => _hotReloader?.ReloadCount ?? 0;
 	public int AriaFavor => _cutinEngine.CurrentAriaFavor;
+
+	public void SetLocale(string locale)
+	{
+		_localization.SetLocale(locale);
+		EnqueueSystem("locale_changed", new Dictionary<string, object?>
+		{
+			["locale"] = _localization.ActiveLocale,
+			["available_locales"] = _localization.GetAvailableLocales().Cast<object?>().ToList(),
+		});
+	}
+
+	public string Translate(string key, string? fallback = null, string? explicitLocale = null) =>
+		_localization.Translate(key, fallback, explicitLocale);
+
+	public void SetHotReloadEnabled(bool enabled) => _hotReloader?.SetEnabled(enabled);
+
+	public ExternalProjectReloadResult TriggerHotReloadNow()
+	{
+		if (_hotReloader is not null)
+			return _hotReloader.TriggerManualReload();
+
+		return new ExternalProjectReloadResult(
+			Success: true,
+			ReloadNumber: 0,
+			ChangedFiles: [],
+			ScriptsCount: _cutinEngine.LoadedScriptCount,
+			DataCount: 0,
+			PackageCount: 0,
+			ModsCount: 0,
+			ErrorMessage: "未绑定外部项目工作区");
+	}
+
+	private ExternalProjectReloadResult PerformWorkspaceHotReload(IReadOnlyList<string> changedFiles)
+	{
+		EgoProWorkspaceLocator ws = _workspace!;
+		IReadOnlyList<string> dataFiles = ws.EnumerateDataFiles();
+		IReadOnlyList<string> locFiles = ws.EnumerateLocalizationFiles();
+		IReadOnlyList<string> scriptFiles = ws.EnumerateEraScriptFiles();
+		IReadOnlyList<string> pckFiles = ws.EnumeratePackagePckFiles();
+		IReadOnlyList<string> modDirs = ws.EnumerateModDirectories();
+
+		_monsterGenders.ReloadFromDataFiles(dataFiles);
+		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
+
+		bool shouldLoadScripts = ws.IsExternalProjectSource ||
+								 !string.IsNullOrWhiteSpace(ws.Manifest.EntryKojo) ||
+								 Directory.Exists(ws.ScriptsRoot);
+		(bool ok, int loadedScripts, string err) = shouldLoadScripts
+			? _cutinEngine.ReloadExternalScripts(scriptFiles)
+			: (true, 0, "");
+
+		return new ExternalProjectReloadResult(
+			Success: ok,
+			ReloadNumber: (_hotReloader?.ReloadCount ?? 0) + (ok ? 1 : 0),
+			ChangedFiles: changedFiles,
+			ScriptsCount: loadedScripts,
+			DataCount: dataFiles.Count,
+			PackageCount: pckFiles.Count,
+			ModsCount: modDirs.Count,
+			ErrorMessage: err,
+			LocalizationCount: locSnap.Sources.Count,
+			LocalizationZipCount: locSnap.ZipPackCount,
+			LocalizationEntryCount: locSnap.TotalEntryCount);
+	}
+
+	private void OnHotReloadCompleted(ExternalProjectReloadResult res)
+	{
+		EnqueueSystem("project_hot_reloaded", new Dictionary<string, object?>
+		{
+			["success"] = res.Success,
+			["reload_count"] = res.ReloadNumber,
+			["changed_files"] = res.ChangedFiles.Cast<object?>().ToList(),
+			["scripts_count"] = res.ScriptsCount,
+			["data_count"] = res.DataCount,
+			["localization_count"] = res.LocalizationCount,
+			["localization_zip_count"] = res.LocalizationZipCount,
+			["localization_entries_count"] = res.LocalizationEntryCount,
+			["package_count"] = res.PackageCount,
+			["mods_count"] = res.ModsCount,
+			["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
+			["locale"] = _localization.ActiveLocale,
+			["available_locales"] = _localization.GetAvailableLocales().Cast<object?>().ToList(),
+			["error"] = res.ErrorMessage,
+		});
+	}
+
+	public void SetPlayerProfile(string? name, EraGender gender)
+	{
+		string cleanName = string.IsNullOrWhiteSpace(name) ? EraGenderRules.DefaultPlayerName : name.Trim();
+		_playerProfile = new EraPlayerProfile(cleanName, gender);
+		_cutinEngine.SetPlayerProfile(cleanName, gender);
+		EnqueueSystem("player_profile_changed", new Dictionary<string, object?>
+		{
+			["player_name"] = cleanName,
+			["player_gender"] = gender.ToKey(),
+			["player_gender_label"] = gender.ToDisplayName(),
+		});
+	}
 
 	public bool TryDequeueEvent(out BackendOutboundEvent? ev) => _outbound.TryDequeue(out ev);
 
@@ -89,8 +240,35 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 		{
 			["has_external_data"] = _mount.HasExternalData,
 			["mounted_root"] = _mount.MountedRoot ?? "",
+			["external_client_kind"] = _mount.DetectedClientKind,
+			["external_db_count"] = _mount.DatabasePaths.Count,
+			["external_archive_count"] = _mount.ScriptArchives.Count,
+			["external_art_dir_count"] = _mount.ArtDirectories.Count,
+			["external_archive_art_count"] = _mount.ArchiveArtEntryCount,
+			["external_sound_dir_count"] = _mount.SoundDirectories.Count,
+			["card_back_path"] = _mount.CardBackPath ?? "",
 			["total_card_count"] = _namedCards.GetAllCards().Count,
 			["aria_favor"] = _cutinEngine.CurrentAriaFavor,
+			["player_name"] = _playerProfile.Name,
+			["player_gender"] = _playerProfile.Gender.ToKey(),
+			["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
+			["default_monster_gender"] = EraGenderRules.DefaultMonsterGender.ToKey(),
+			["default_monster_gender_label"] = EraGenderRules.DefaultMonsterGender.ToDisplayName(),
+			["monster_gender_override_count"] = _monsterGenders.OverrideCount,
+			["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
+			["loaded_scripts_count"] = _cutinEngine.LoadedScriptCount,
+			["hot_reload_enabled"] = IsHotReloadEnabled,
+			["hot_reload_count"] = HotReloadCount,
+			["scripts_count"] = _workspace?.EnumerateEraScriptFiles().Count ?? _cutinEngine.LoadedScriptCount,
+			["data_count"] = _workspace?.EnumerateDataFiles().Count ?? 0,
+			["localization_count"] = _localization.LoadedSourceCount,
+			["localization_zip_count"] = _localization.ZipPackCount,
+			["localization_entries_count"] = _localization.TotalEntryCount,
+			["locale"] = _localization.ActiveLocale,
+			["available_locales"] = _localization.GetAvailableLocales().Cast<object?>().ToList(),
+			["package_count"] = _workspace?.EnumeratePackagePckFiles().Count ?? 0,
+			["mods_count"] = _workspace?.EnumerateModDirectories().Count ?? 0,
+			["launcher_notice"] = EraGenderRules.LauncherComplianceNotice,
 			["player_decks"] = _mount.PlayerDecks.Select(static d => (object?)new Dictionary<string, object?>
 			{
 				["id"] = d.Id,
@@ -180,6 +358,13 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 				DuelStartChatDelayMilliseconds = 400,
 			});
 
+			// 同步本次对局玩家身份与性别（玩家始终是玩家，支持四性别自由切换）
+			string resolvedPlayerName = string.IsNullOrWhiteSpace(request.PlayerName)
+				? EraGenderRules.DefaultPlayerName
+				: request.PlayerName.Trim();
+			_playerProfile = new EraPlayerProfile(resolvedPlayerName, request.PlayerGender);
+			_cutinEngine.SetPlayerProfile(resolvedPlayerName, request.PlayerGender);
+
 			// Seat 0: 人类玩家（或 AI 观战模式下的首名 AI）
 			AgentDuelSession? humanSession = null;
 			if (request.AiVsAiSpectate)
@@ -188,7 +373,7 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 				InMemoryNetworkTransport bot1Transport = host.CreateLocalTransport();
 				windBotService.StartBot(new WindBotInfo
 				{
-					Name = string.IsNullOrWhiteSpace(request.PlayerName) ? "艾莉娅 (AI)" : request.PlayerName,
+					Name = string.IsNullOrWhiteSpace(request.PlayerName) ? "玩家 (AI托管)" : request.PlayerName.Trim(),
 					Deck = GuessExecutorHint(request.PlayerDeckId, playerYdk.Name),
 					DeckFile = p1YdkPath,
 					Dialog = "default",
@@ -206,7 +391,7 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 				humanSession = new AgentDuelSession(
 					sessionId: Guid.NewGuid().ToString("N"),
 					ownerTokenId: Guid.Empty,
-					playerName: string.IsNullOrWhiteSpace(request.PlayerName) ? "Player" : request.PlayerName.Trim(),
+					playerName: resolvedPlayerName,
 					roomName: "local",
 					joinSpec: "",
 					transport: playerTransport,
@@ -267,7 +452,16 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 				await humanSession.SetReadyAsync(ready: true, startIfHost: true, AgentObservationDetail.Standard, ct).ConfigureAwait(false);
 			}
 
-			var instance = new ActiveDuelInstance(ocgRuntime, host, windBotService, humanSession!, request.ChainMode);
+			_interactiveVnEnabled = request.EnableInteractiveVn;
+			_talkCount = 0;
+			var instance = new ActiveDuelInstance(
+				ocgRuntime,
+				host,
+				windBotService,
+				humanSession!,
+				request.ChainMode,
+				request.AiVsAiSpectate ? [] : playerYdk.Main.ToArray(),
+				request.AiVsAiSpectate ? [] : playerYdk.Extra.ToArray());
 			_activeDuel = instance;
 			instance.PumpTask = Task.Run(() => RunDuelMonitorLoopAsync(instance, instance.Cts.Token), CancellationToken.None);
 
@@ -384,8 +578,49 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 		if (duel is null)
 			return;
 
+		_cutinEngine.SkipVn();
 		duel.Session.Surrender();
 		duel.WakeMonitor();
+	}
+
+	/// <summary>
+	/// 决斗中随时由前端触发一次交互式 Gal 剧情/对话（支持 EraScript <c>@CHOICE</c> 分支选项与好感实时写回）。
+	/// </summary>
+	public Task<bool> TriggerInteractiveVnAsync(string eventName = "duel_talk", CancellationToken ct = default)
+	{
+		if (string.Equals(eventName, "duel_talk", StringComparison.Ordinal))
+			Interlocked.Increment(ref _talkCount);
+
+		DuelEraContext ctx = CaptureDuelEraContext();
+		return _cutinEngine.RunInteractiveVnEventAsync(eventName, ctx, ct);
+	}
+
+	/// <summary>
+	/// 触发非阻塞 EraScript 侧边事件演出（并返回生成的台词列表，方便 UI 与自动化测试直接校验热重载效果）。
+	/// </summary>
+	public Task<IReadOnlyList<EraCutinMessage>> TriggerEraCutinAsync(string eventName, CancellationToken ct = default)
+	{
+		DuelEraContext ctx = CaptureDuelEraContext();
+		return _cutinEngine.TriggerEventAsync(eventName, ctx, ct);
+	}
+
+	public void AdvanceEraVn() => _cutinEngine.AdvanceVn();
+	public void SubmitEraVnChoice(string choiceId) => _cutinEngine.SubmitVnChoice(choiceId);
+	public void SkipEraVn() => _cutinEngine.SkipVn();
+
+	private DuelEraContext CaptureDuelEraContext(AgentObservation? obs = null)
+	{
+		obs ??= _activeDuel?.Session.GetObservation(AgentObservationDetail.Minimal);
+		if (obs is null)
+			return new DuelEraContext(TalkCount: Volatile.Read(ref _talkCount));
+
+		return new DuelEraContext(
+			Turn: Math.Max(1, obs.TurnCount),
+			SelfLp: obs.SelfSide.LifePoints,
+			OppLp: obs.OpponentSide.LifePoints,
+			Phase: string.IsNullOrWhiteSpace(obs.CurrentPhase) ? "Main1" : obs.CurrentPhase,
+			HandCount: obs.SelfSide.HandCount,
+			TalkCount: Volatile.Read(ref _talkCount));
 	}
 
 	public async Task StopDuelAsync()
@@ -407,506 +642,9 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 	public AgentObservation? GetCurrentObservation() =>
 		_activeDuel?.Session.GetObservation(AgentObservationDetail.Standard);
 
-	private async Task RunDuelMonitorLoopAsync(ActiveDuelInstance duel, CancellationToken ct)
-	{
-		bool firedStartCutin = false;
-		bool firedAceCutin = false;
-		bool firedEndCutin = false;
-		int prevSelfLp = 8000;
-		long lastEmittedEventSeq = -1;
-		string lastBoardDigest = string.Empty;
-
-		try
-		{
-			while (!ct.IsCancellationRequested)
-			{
-				AgentObservation obs = duel.Session.GetObservation(AgentObservationDetail.Standard);
-
-				// 1. 首次进入对局时触发 Era 开局口上
-				if (!firedStartCutin && obs.State == AgentSessionState.InDuel && obs.TurnCount >= 1)
-				{
-					firedStartCutin = true;
-					prevSelfLp = obs.SelfSide.LifePoints;
-					await EmitEraCutinsAsync("duel_start", ct).ConfigureAwait(false);
-				}
-
-				// 2. 检测大额伤害触发 Era 受击鼓舞口上
-				if (firedStartCutin && obs.State == AgentSessionState.InDuel)
-				{
-					int lpDrop = prevSelfLp - obs.SelfSide.LifePoints;
-					prevSelfLp = obs.SelfSide.LifePoints;
-					if (lpDrop >= 1500)
-						await EmitEraCutinsAsync("duel_heavy_damage", ct).ConfigureAwait(false);
-
-					// 检测王牌或高星怪兽登场触发 Era 召唤口上
-					if (!firedAceCutin && obs.SelfSide.MonsterZone.Any(m => !m.IsHidden && (m.Code == OriginalStarlightPack.AriaAceCode || (m.Attack ?? 0) >= 2400)))
-					{
-						firedAceCutin = true;
-						await EmitEraCutinsAsync("duel_ace_summon", ct).ConfigureAwait(false);
-					}
-				}
-
-				// 3. 推送增量日志与盘面状态快照
-				string digest = BuildQuickStateSignature(obs);
-				if (obs.LastEventSeq != lastEmittedEventSeq || !string.Equals(digest, lastBoardDigest, StringComparison.Ordinal))
-				{
-					lastEmittedEventSeq = obs.LastEventSeq;
-					lastBoardDigest = digest;
-					EnqueuePresentation("board_updated", BuildBoardSnapshotPayload(obs, duel.ChainMode));
-				}
-
-				// 4. 推送待决玩家询问（如猜拳、先后攻、主阶操作、连锁、选卡、选位置等）
-				if (obs.HasPendingAction && obs.PendingPrompt is not null)
-				{
-					EmitPromptEvent(duel, obs.PendingPrompt, forceReemit: false);
-				}
-
-				// 5. 对局结束结算
-				if (obs.State is AgentSessionState.DuelEnded or AgentSessionState.Disconnected)
-				{
-					if (!firedEndCutin)
-					{
-						firedEndCutin = true;
-						bool won = (obs.DuelResult ?? string.Empty).Contains("Win", StringComparison.OrdinalIgnoreCase) ||
-								   (obs.DuelResult ?? string.Empty).Contains("胜", StringComparison.OrdinalIgnoreCase);
-						await EmitEraCutinsAsync(won ? "duel_victory" : "duel_defeat", ct).ConfigureAwait(false);
-					}
-
-					EnqueuePresentation("duel_ended", new Dictionary<string, object?>
-					{
-						["result"] = obs.DuelResult ?? "Duel Ended",
-						["turn_count"] = obs.TurnCount,
-						["self_lp"] = obs.SelfSide.LifePoints,
-						["oppo_lp"] = obs.OpponentSide.LifePoints,
-						["aria_favor"] = _cutinEngine.CurrentAriaFavor,
-					});
-					break;
-				}
-
-				await duel.WaitTickOrWakeAsync(35, ct).ConfigureAwait(false);
-			}
-		}
-		catch (OperationCanceledException) when (ct.IsCancellationRequested)
-		{
-		}
-		catch (Exception ex)
-		{
-			EnqueueSystem("duel_runtime_error", new Dictionary<string, object?>
-			{
-				["message"] = ex.Message,
-			});
-		}
-	}
-
-	private void EmitPromptEvent(ActiveDuelInstance duel, AgentPendingPrompt prompt, bool forceReemit)
-	{
-		if (!forceReemit && duel.LastEmittedPromptId == prompt.PromptId)
-			return;
-
-		duel.LastEmittedPromptId = prompt.PromptId;
-
-		List<object?> choices = new(prompt.Choices.Count);
-		foreach (AgentLegalActionChoice c in prompt.Choices)
-		{
-			string? artPath = null;
-			if (c.CardCode is > 0)
-			{
-				int alias = _namedCards.TryGetCard(c.CardCode.Value, out NamedCard? nc) ? nc.Alias : 0;
-				artPath = _mount.ResolveCardArtPath(c.CardCode.Value, alias);
-			}
-
-			choices.Add(new Dictionary<string, object?>
-			{
-				["action_index"] = c.ActionIndex,
-				["kind"] = c.Kind,
-				["label"] = c.Label,
-				["card_code"] = c.CardCode ?? 0,
-				["card_name"] = c.CardName ?? "",
-				["zone"] = c.Zone ?? "",
-				["effect_description"] = c.EffectDescription ?? 0,
-				["attack"] = c.Attack ?? -1,
-				["defense"] = c.Defense ?? -1,
-				["short_effect"] = c.ShortEffect ?? "",
-				["effect_text"] = c.EffectText ?? "",
-				["art_path"] = artPath ?? "",
-			});
-		}
-
-		var payload = new Dictionary<string, object?>
-		{
-			["prompt_id"] = (int)prompt.PromptId,
-			["prompt_type"] = prompt.PromptType,
-			["hint_text"] = prompt.HintText,
-			["can_cancel"] = prompt.CanCancel,
-			["min_select"] = prompt.MinSelect,
-			["max_select"] = prompt.MaxSelect,
-			["supports_multi_select"] = prompt.SupportsMultiSelect,
-			["submit_field"] = prompt.SubmitField,
-			["after_seq_id"] = Volatile.Read(ref _presentationSeq),
-			["choices"] = choices,
-		};
-
-		_outbound.Enqueue(new BackendOutboundEvent(
-			BackendEventChannel.DuelPrompt,
-			(int)prompt.PromptId,
-			prompt.PromptType,
-			payload));
-	}
-
-	private async Task EmitEraCutinsAsync(string eventName, CancellationToken ct)
-	{
-		IReadOnlyList<EraCutinMessage> cutins = await _cutinEngine.TriggerEventAsync(eventName, ct).ConfigureAwait(false);
-		foreach (EraCutinMessage msg in cutins)
-		{
-			EnqueuePresentation("era_duel_cutin", new Dictionary<string, object?>
-			{
-				["speaker_key"] = msg.SpeakerKey,
-				["speaker_name"] = msg.SpeakerName,
-				["expression"] = msg.Expression,
-				["text"] = msg.Text,
-				["aria_favor"] = msg.AriaFavor,
-				["favor_delta"] = msg.FavorDelta,
-			});
-		}
-	}
-
-	private Dictionary<string, object?> BuildBoardSnapshotPayload(AgentObservation obs, string chainMode)
-	{
-		return new Dictionary<string, object?>
-		{
-			["state"] = obs.State.ToString(),
-			["turn_count"] = obs.TurnCount,
-			["phase"] = obs.CurrentPhase,
-			["turn_owner"] = obs.CurrentTurnOwner,
-			["duel_result"] = obs.DuelResult ?? "",
-			["last_error"] = obs.LastError ?? "",
-			["chain_mode"] = chainMode,
-			["aria_favor"] = _cutinEngine.CurrentAriaFavor,
-			["self"] = BuildFieldSideDict(obs.SelfSide),
-			["opponent"] = BuildFieldSideDict(obs.OpponentSide),
-			["chain"] = obs.CurrentChain.Select(c => (object?)new Dictionary<string, object?>
-			{
-				["chain_index"] = c.ChainIndex,
-				["side"] = c.Side,
-				["card_code"] = c.CardCode,
-				["card_name"] = c.CardName ?? "",
-				["location"] = c.Location,
-				["effect_text"] = c.EffectText ?? "",
-			}).ToList(),
-			["new_events"] = (obs.NewEvents ?? []).Cast<object?>().ToList(),
-			["recent_events"] = obs.RecentEvents.TakeLast(24).Cast<object?>().ToList(),
-			["chats"] = (obs.RecentChats ?? []).TakeLast(8).Select(static ch => (object?)new Dictionary<string, object?>
-			{
-				["speaker"] = ch.SpeakerName,
-				["relation"] = ch.SpeakerRelation,
-				["text"] = ch.Text,
-			}).ToList(),
-		};
-	}
-
-	private Dictionary<string, object?> BuildFieldSideDict(AgentFieldSideView side)
-	{
-		return new Dictionary<string, object?>
-		{
-			["lp"] = side.LifePoints,
-			["deck_count"] = side.DeckCount,
-			["hand_count"] = side.HandCount,
-			["extra_count"] = side.ExtraCount,
-			["faceup_extra_count"] = side.FaceUpExtraCount,
-			["grave_count"] = side.GraveCount,
-			["banished_count"] = side.BanishedCount,
-			["hand"] = side.Hand.Select(EnrichCardView).ToList(),
-			["monsters"] = side.MonsterZone.Select(EnrichCardView).ToList(),
-			["spells"] = side.SpellZone.Select(EnrichCardView).ToList(),
-			["graveyard"] = (side.Graveyard ?? []).Select(EnrichCardView).ToList(),
-			["banished"] = (side.Banished ?? []).Select(EnrichCardView).ToList(),
-			["known_extra"] = (side.KnownExtraDeck ?? []).Select(EnrichCardView).ToList(),
-		};
-	}
-
-	private object? EnrichCardView(AgentCardView cv)
-	{
-		NamedCard? nc = null;
-		if (cv.Code > 0)
-			_namedCards.TryGetCard(cv.Code, out nc);
-
-		int alias = nc?.Alias ?? 0;
-		string? artPath = cv.Code > 0 ? _mount.ResolveCardArtPath(cv.Code, alias) : null;
-		string? closeupPath = cv.Code > 0 ? _mount.ResolveCloseupPath(cv.Code, alias) : null;
-
-		return new Dictionary<string, object?>
-		{
-			["index"] = cv.Index,
-			["code"] = cv.Code,
-			["name"] = cv.Name ?? nc?.Name ?? (cv.IsHidden ? "里侧表示" : $"#{cv.Code}"),
-			["location"] = cv.Location,
-			["sequence"] = cv.Sequence,
-			["position"] = cv.Position,
-			["is_hidden"] = cv.IsHidden,
-			["attack"] = cv.Attack ?? nc?.Attack ?? 0,
-			["defense"] = cv.Defense ?? nc?.Defense ?? 0,
-			["base_attack"] = nc?.Attack ?? 0,
-			["base_defense"] = nc?.Defense ?? 0,
-			["level"] = cv.Level ?? (nc is not null ? (nc.Level & 0xFF) : 0),
-			["type"] = nc?.Type ?? 0,
-			["attribute"] = nc?.Attribute ?? 0,
-			["race"] = nc?.Race ?? 0,
-			["link_marker"] = nc?.LinkMarker ?? 0,
-			["l_scale"] = nc?.LScale ?? 0,
-			["r_scale"] = nc?.RScale ?? 0,
-			["overlay_count"] = cv.OverlayCount,
-			["short_effect"] = cv.ShortEffect ?? "",
-			["desc"] = nc?.Description ?? cv.ShortEffect ?? "",
-			["art_path"] = artPath ?? "",
-			["closeup_path"] = closeupPath ?? "",
-		};
-	}
-
-	private Dictionary<string, object?> BuildCardMetadataDict(NamedCard card)
-	{
-		return new Dictionary<string, object?>
-		{
-			["code"] = card.Id,
-			["found"] = true,
-			["name"] = card.Name,
-			["desc"] = card.Description,
-			["type"] = card.Type,
-			["attribute"] = card.Attribute,
-			["race"] = card.Race,
-			["level"] = card.Level & 0xFF,
-			["l_scale"] = card.LScale,
-			["r_scale"] = card.RScale,
-			["link_marker"] = card.LinkMarker,
-			["attack"] = card.Attack,
-			["defense"] = card.Defense,
-			["art_path"] = _mount.ResolveCardArtPath(card.Id, card.Alias) ?? "",
-			["closeup_path"] = _mount.ResolveCloseupPath(card.Id, card.Alias) ?? "",
-		};
-	}
-
-	private static string BuildQuickStateSignature(AgentObservation obs)
-	{
-		return $"{obs.State}|{obs.TurnCount}|{obs.CurrentPhase}|{obs.CurrentTurnOwner}|" +
-			   $"{obs.SelfSide.LifePoints}:{obs.SelfSide.HandCount}:{obs.SelfSide.MonsterZone.Count}:{obs.SelfSide.SpellZone.Count}:{obs.SelfSide.GraveCount}:{obs.SelfSide.BanishedCount}|" +
-			   $"{obs.OpponentSide.LifePoints}:{obs.OpponentSide.HandCount}:{obs.OpponentSide.MonsterZone.Count}:{obs.OpponentSide.SpellZone.Count}:{obs.OpponentSide.GraveCount}:{obs.OpponentSide.BanishedCount}|" +
-			   $"C{obs.CurrentChain.Count}|P{obs.PendingPrompt?.PromptId ?? -1}";
-	}
-
-	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)
-	{
-		string normalized = (chainMode ?? "auto").Trim().ToLowerInvariant();
-		switch (normalized)
-		{
-			case "off":
-				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 99);
-				break;
-			case "on":
-				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: false, silenceChainPrompts: 0);
-				break;
-			default: // "auto"
-				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 0);
-				break;
-		}
-	}
-
-	private static string GuessExecutorHint(string? deckId, string? ydkName)
-	{
-		if (!string.IsNullOrWhiteSpace(deckId))
-		{
-			int colon = deckId.IndexOf(':');
-			string raw = colon >= 0 ? deckId[(colon + 1)..] : deckId;
-			if (!string.IsNullOrWhiteSpace(raw) && !raw.StartsWith("starlight", StringComparison.OrdinalIgnoreCase) && !raw.StartsWith("vanguard", StringComparison.OrdinalIgnoreCase))
-				return raw;
-		}
-
-		if (!string.IsNullOrWhiteSpace(ydkName) && ydkName.StartsWith("AI_", StringComparison.OrdinalIgnoreCase))
-			return ydkName;
-
-		return "Lucky";
-	}
-
-	private void HandleServerPublicDuelEvent(DuelPublicActionEventArgs e)
-	{
-		string side = e.LobbyTeamId == 0 ? "self" : "oppo";
-		string actor = string.IsNullOrWhiteSpace(e.ActorName)
-			? (side == "self" ? "我方" : "对手")
-			: e.ActorName!;
-
-		switch (e.Kind)
-		{
-			case "duel.turn":
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "turn_start",
-					["turn_count"] = e.TurnCount,
-					["side"] = side,
-					["actor_name"] = actor,
-					["duration_ms"] = 850,
-				});
-				break;
-
-			case "duel.phase":
-			{
-				string phaseLabel = DecodePhaseMask(e.Value);
-				if (phaseLabel is "BattleStep" or "Damage" or "DamageCal")
-					return;
-				int dur = phaseLabel is "Main1" or "Battle" or "Main2" or "End" ? 340 : 150;
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "phase_change",
-					["turn_count"] = e.TurnCount,
-					["side"] = side,
-					["phase"] = phaseLabel,
-					["duration_ms"] = dur,
-				});
-				break;
-			}
-
-			case "duel.summon":
-			case "duel.spsummon":
-			case "duel.flipsummon":
-			{
-				string sumType = e.Kind switch
-				{
-					"duel.spsummon" => "special",
-					"duel.flipsummon" => "flip",
-					_ => "normal",
-				};
-				Dictionary<string, object?> cardMeta = LookupCardStepDict(e.CardCode);
-				string zoneKey = ResolveMonsterZoneKey(side, e.Sequence);
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "summon",
-					["summon_type"] = sumType,
-					["side"] = side,
-					["actor_name"] = actor,
-					["zone_key"] = zoneKey,
-					["sequence"] = e.Sequence,
-					["card"] = cardMeta,
-					["duration_ms"] = sumType == "special" ? 780 : 640,
-				});
-				break;
-			}
-
-			case "duel.chain":
-			{
-				Dictionary<string, object?> cardMeta = LookupCardStepDict(e.CardCode);
-				string effHint = "";
-				if (e.CardCode > 0 && e.Value >= 10000 && (e.Value >> 4) == e.CardCode && _namedCards.TryGetCard(e.CardCode, out NamedCard? nc))
-					effHint = nc.GetEffectString(e.Value & 0xF) ?? "";
-
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "chain_activate",
-					["side"] = side,
-					["actor_name"] = actor,
-					["location"] = e.Location,
-					["effect_hint"] = effHint,
-					["card"] = cardMeta,
-					["duration_ms"] = 700,
-				});
-				break;
-			}
-
-			case "duel.attack":
-			{
-				string atkZone = ResolveMonsterZoneKey(side, e.Sequence);
-				bool isDirect = e.Location == 0;
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "attack",
-					["side"] = side,
-					["actor_name"] = actor,
-					["attacker_zone"] = atkZone,
-					["is_direct"] = isDirect,
-					["duration_ms"] = 580,
-				});
-				break;
-			}
-
-			case "duel.damage":
-			case "duel.pay_lp":
-			case "duel.recover":
-			{
-				string lpKind = e.Kind switch
-				{
-					"duel.recover" => "recover",
-					"duel.pay_lp" => "cost",
-					_ => "damage",
-				};
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "lp_change",
-					["lp_kind"] = lpKind,
-					["side"] = side,
-					["amount"] = e.Value,
-					["self_lp"] = e.Team0Lp,
-					["oppo_lp"] = e.Team1Lp,
-					["duration_ms"] = 480,
-				});
-				break;
-			}
-		}
-	}
-
-	private Dictionary<string, object?> LookupCardStepDict(int code)
-	{
-		if (code > 0 && _namedCards.TryGetCard(code, out NamedCard? card))
-			return BuildCardMetadataDict(card);
-
-		return new Dictionary<string, object?>
-		{
-			["code"] = code,
-			["found"] = false,
-			["name"] = code > 0 ? $"Card #{code}" : "神秘卡片",
-			["desc"] = "",
-			["type"] = 0,
-			["attribute"] = 0,
-			["level"] = 0,
-			["attack"] = 0,
-			["defense"] = 0,
-			["art_path"] = "",
-			["closeup_path"] = "",
-		};
-	}
-
-	private static string ResolveMonsterZoneKey(string side, int seq)
-	{
-		if (seq is >= 0 and <= 4)
-			return $"{side}:M{seq + 1}";
-		if (side == "self")
-			return seq == 5 ? "shared:EMZ_L" : "shared:EMZ_R";
-		return seq == 5 ? "shared:EMZ_R" : "shared:EMZ_L";
-	}
-
-	private static string DecodePhaseMask(int phase) => phase switch
-	{
-		0x01 => "Draw",
-		0x02 => "Standby",
-		0x04 => "Main1",
-		0x08 => "Battle",
-		0x10 => "BattleStep",
-		0x20 => "Damage",
-		0x40 => "DamageCal",
-		0x80 => "Battle",
-		0x100 => "Main2",
-		0x200 => "End",
-		_ => $"Phase({phase})",
-	};
-
-	private void EnqueuePresentation(string eventType, IReadOnlyDictionary<string, object?> payload)
-	{
-		int seq = Interlocked.Increment(ref _presentationSeq);
-		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPresentation, seq, eventType, payload));
-	}
-
-	private void EnqueueSystem(string eventType, IReadOnlyDictionary<string, object?> payload)
-	{
-		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.System, 0, eventType, payload));
-	}
-
 	private async Task StopActiveDuelUnsafeAsync()
 	{
+		_cutinEngine.SkipVn();
 		ActiveDuelInstance? prev = Interlocked.Exchange(ref _activeDuel, null);
 		if (prev is null)
 			return;
@@ -920,6 +658,12 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 			return;
 
 		_disposed = true;
+		if (_hotReloader is not null)
+		{
+			_hotReloader.Reloaded -= OnHotReloadCompleted;
+			_hotReloader.Dispose();
+		}
+		_cutinEngine.VnEventEmitted -= EnqueueEraView;
 		StopActiveDuelUnsafeAsync().GetAwaiter().GetResult();
 		_cutinEngine.Dispose();
 		_sessionGate.Dispose();
@@ -931,6 +675,12 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 			return;
 
 		_disposed = true;
+		if (_hotReloader is not null)
+		{
+			_hotReloader.Reloaded -= OnHotReloadCompleted;
+			_hotReloader.Dispose();
+		}
+		_cutinEngine.VnEventEmitted -= EnqueueEraView;
 		await StopActiveDuelUnsafeAsync().ConfigureAwait(false);
 		_cutinEngine.Dispose();
 		_sessionGate.Dispose();
@@ -941,7 +691,9 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 		YGOProSharpServerHost host,
 		WindBotService windBotService,
 		AgentDuelSession session,
-		string chainMode) : IAsyncDisposable
+		string chainMode,
+		int[] playerMainDeckCodes,
+		int[] playerExtraDeckCodes) : IAsyncDisposable
 	{
 		private readonly SemaphoreSlim _wakeSignal = new(0, 1);
 
@@ -949,10 +701,17 @@ public sealed class DuelBackendService : IDisposable, IAsyncDisposable
 		public YGOProSharpServerHost Host { get; } = host;
 		public WindBotService WindBotService { get; } = windBotService;
 		public AgentDuelSession Session { get; } = session;
+		public IReadOnlyList<int> PlayerMainDeckCodes { get; } = playerMainDeckCodes;
+		public IReadOnlyList<int> PlayerExtraDeckCodes { get; } = playerExtraDeckCodes;
 		public CancellationTokenSource Cts { get; } = new();
 		public Task? PumpTask { get; set; }
 		public string ChainMode { get; set; } = chainMode;
 		public long LastEmittedPromptId { get; set; } = -1;
+		public int TotalSummons;
+		public int TotalChains;
+		public int TotalAttacks;
+		public int ActiveChainCounter;
+		public volatile AgentObservation? LatestObservation;
 
 		public void WakeMonitor()
 		{

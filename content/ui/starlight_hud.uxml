@@ -1,0 +1,28 @@
+<EgoUI styleSheet="content/ui/starlight_theme.ess">
+  <Panel name="root-hud" class="glass-panel" style="flex-grow: 1;">
+    <Row style="height: 30px; gap: 10px;">
+      <Label text="{player_name}" class="title" style="flex-grow: 1;" />
+      <Label text="{favor_text}" style="font-size: 14px; color: #F472B6;" />
+    </Row>
+
+    <ProgressBar name="lp-bar" class="accent-bar" min="0" max="8000" value="{lp_value}" title="{lp_text}" />
+
+    <TabView name="main-tabs" active="0" style="flex-grow: 1;">
+      <Column name="tab-card" tab-title="卡片效果" style="gap: 8px; padding: 8px;">
+        <Label text="{card_title}" class="title" />
+        <Label text="{card_desc}" class="body-text" wrap="true" />
+        <Button name="btn-test-toast" text="✦ 触发 EgoUI 交互通知 (Toast)" class="primary-btn" />
+      </Column>
+
+      <Column name="tab-settings" tab-title="快捷设置" style="gap: 10px; padding: 8px;">
+        <Toggle name="opt-cutin" label="启用 Era 决斗口上立绘演出" value="true" />
+        <Slider name="opt-speed" label="演出倍速" min="1" max="4" value="2" whole-numbers="true" />
+        <Dropdown name="opt-chain" choices="智能连锁 (Auto),全程询问 (ON),静默跳过 (OFF)" index="0" />
+        <TextField name="opt-note" value="" placeholder="输入自定义备注（支持纯 CanvasItem 原生 IME）..." />
+        <Foldout title="高级引擎参数" expanded="true">
+          <Label text="渲染内核：Pure CanvasItem RID（零 Godot Control）" class="subtitle" wrap="true" />
+        </Foldout>
+      </Column>
+    </TabView>
+  </Panel>
+</EgoUI>

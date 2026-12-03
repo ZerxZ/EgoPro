@@ -1,0 +1,7 @@
+[
+  { "key": "ui.start_duel", "original": "开始决斗", "translation": "Start Duel", "stage": 1 },
+  { "key": "ui.hot_reload", "original": "热重载", "translation": "Hot Reload", "stage": 1 },
+  { "key": "ui.settings", "original": "设置", "translation": "Settings", "stage": 1 },
+  { "key": "duel.welcome", "original": "外部项目脚本已载入！祝决斗顺利！", "translation": "External project scripts loaded! Have a great duel!", "stage": 1 },
+  { "key": "duel.turn_banner", "original": "我方回合", "translation": "YOUR TURN", "stage": 1 }
+]

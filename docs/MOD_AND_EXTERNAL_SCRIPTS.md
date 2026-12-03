@@ -6,35 +6,33 @@
 
 ---
 
-## 1. 标准 Mod 目录结构与清单（`mod.json`）
+## 1. 外部工程标准 5 目录规范与 Mod 结构（支持热重载与 `.zip` 语言包）
 
-游戏启动时按 `<game_root>/mods/` 与 `user://mods/` 自动发现并解析每个 Mod 目录：
+EgoPro 本体是中立启动器 / 规则模拟器，所有具体游戏工程与 Mod 统一采用以下开放目录规范（支持 `FileSystemWatcher` 实时防抖热重载与 `F5` 手动热载）：
 
 ```text
-mods/example_starlight_mod/
-├── mod.json                     # 元数据、版本、依赖与加载顺序
-├── data/                        # .erc 静态数据（角色、素質、道具、地点、体素布景、卡包）
-│   ├── traits.erc
-│   ├── locations/starlight_cafe.erc
-│   └── chara/aria.erc
-├── scripts/                     # .ers 外部逻辑脚本（事件计算、自定义规则/系统辅助）
-│   └── cafe_logic.ers
-├── kojo/                        # .erk 角色文本优先口上（统一 @ 大写指令）
-│   └── aria/
-│       ├── daily_talk.erk
-│       └── duel_hooks.erk
-├── diy/                         # YGOProSharp DIY 卡包（原生 OCG 规则扩展）
-│   ├── cards.cdb
-│   └── script/c99000001.lua
-├── i18n/                        # 多格式本地化包（ParaTranz JSON / .po / .csv / .tsv / Godot .csv）
-│   ├── zh_CN.paratranz.json
-│   └── en.paratranz.json
-└── assets/                      # 运行时直读外部资产（零 Godot 导入 / 零 .pck）
-    ├── voxels/                  # MagicaVoxel 导出的 .glb 体素建筑、家具与决斗场台座
-    ├── sprites/                 # HD-2D 2D 像素行走精灵（.png，运行时强制 Nearest 滤波）
-    ├── portraits/               # 高清 2D 角色差分立绘（.png / .webp）
-    ├── pics/                    # DIY 卡图（<card_code>.png / .jpg）
-    └── audio/                   # 外部 BGM / SE（.ogg / .mp3 / .wav）
+MyExternalGame/
+├── egopro.project.json          # 外部工程清单（Schema v2）
+├── scripts/                     # 全部游戏 EraScript 脚本（.ers 通用逻辑 + .erk 口上事件）
+│   ├── game_rules.ers
+│   └── duel_events.erk
+├── data/                        # 全部游戏静态数据（.erc / .json / monster_genders.json）
+│   ├── characters.erc
+│   └── monster_genders.json     # 怪兽性别覆写表（未列出默认全部无性别）
+├── localization/                # 本地化目录（支持散文件 + .zip 语言压缩包，详情见 LOCALIZATION_GUIDE.md）
+│   ├── common.csv               # 多语种矩阵（zh-CN / en-US / ja-JP）
+│   ├── en-US/ui.json            # 英语 ParaTranz JSON 示例
+│   ├── ja-JP/ui.po              # 日语 GNU Gettext .po 示例
+│   └── ja-JP-pack.zip           # 免解压直读的 .zip 语言包
+├── package/                     # 可选 Godot .pck 资源包（启动器按字母顺序自动 LoadResourcePack）
+│   └── custom_theme.pck
+└── mods/
+    └── example_starlight_mod/   # 开放模组目录（后加载覆盖基础工程，同样支持热重载）
+        ├── mod.json
+        ├── scripts/             # .ers / .erk
+        ├── data/                # .erc / .json / monster_genders.json
+        ├── localization/        # 散文件或 .zip 翻译覆盖包
+        └── package/             # 可选模组 .pck 资源包
 ```
 
 ### `mod.json` 最小契约

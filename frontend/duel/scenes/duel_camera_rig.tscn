@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://frontend/duel/components/duel_camera_rig.gd" id="1_rig"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd" id="2_host"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="3_pcam"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd" id="4_camres"]
+
+[sub_resource type="Resource" id="Resource_duel_cam"]
+script = ExtResource("4_camres")
+fov = 30.0
+
+[node name="DuelCameraRig" type="Node3D"]
+script = ExtResource("1_rig")
+
+[node name="MainCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.358368, 0.93358, 0, -0.93358, 0.358368, 0, 11.2, 4.45)
+current = true
+fov = 30.0
+
+[node name="PhantomCameraHost" type="Node" parent="MainCamera"]
+script = ExtResource("2_host")
+
+[node name="OverviewPCam" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.358368, 0.93358, 0, -0.93358, 0.358368, 0, 11.2, 4.45)
+script = ExtResource("3_pcam")
+priority = 10
+camera_3d_resource = SubResource("Resource_duel_cam")
+
+[node name="SummonFocusPCam" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.358368, 0.93358, 0, -0.93358, 0.358368, 0, 9.6, 3.85)
+script = ExtResource("3_pcam")
+camera_3d_resource = SubResource("Resource_duel_cam")

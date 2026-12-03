@@ -46,6 +46,17 @@
 | **视觉与日程** | `schedule: { ... }` | NPC 行动日程 | 按时段配置默认出没地点（如 `{ morning: "academy", night: "card_shop" }`） |
 | **动态生命周期** | `on_init: c => { ... }` / `on_day_start` | 新档初始化脚本 | 角色首次加入存档或每日结算时的自定义 `.ers` 逻辑 |
 
+### 2.3 玩家身份与统一四性别规范
+
+- **玩家身份铁律**：玩家永远是独立「玩家」（`player` / `self`，默认显示名 `"玩家"`），绝非任何固定 NPC 角色。
+- **统一四性别枚举（`EraGender`）**：
+  - `male`：**男性**
+  - `female`：**女性**
+  - `futanari`：**扶她**
+  - `genderless`：**无性别**
+- **怪兽默认性别铁律**：所有怪兽卡片在未声明覆写时**默认均为 `genderless`（无性别）**；外部 EraScript 项目可通过 `chara` 声明或 `EraMonsterGenderRegistry` 按需为特定卡片指定性别。
+- **外部脚本分离**：所有 `.erc` / `.erk` / `.ers` 游戏内容脚本均存放于**外部独立内容项目**，EgoPro 启动器本体仅提供中立模拟与运行环境（仅供学习与免费游玩，零科乐美素材）。
+
 ---
 
 ## 3. 实战示例
@@ -238,7 +249,7 @@ aria.excited("{player}已经连胜 {streak} 场了，好厉害！", {
 
 针对多语言复数/性别差异，支持轻量 ICU 风格选择子句（可选按需开启）：
 - 复数：`"{count, plural, one {# card} other {# cards}}"`
-- 玩家称谓/性别：`"{gender, select, male {他} female {她} other {TA}}"`
+- 玩家称谓/性别（严格覆盖四性别）：`"{gender, select, male {他} female {她} futanari {她} genderless {TA} other {TA}}"`
 
 ---
 

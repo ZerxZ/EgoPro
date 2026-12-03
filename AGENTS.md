@@ -13,7 +13,7 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 | **前端表现层** | **GDScript (Godot 4.7.2 Forward+，美术风格：HD-2D + Voxel)** | Voxel 3D 箱庭与立体决斗场渲染、HD-2D `Sprite3D` 角色/怪兽投影、`PhantomCamera3D` 移轴景深运镜、高清 2D 差分立绘舞台、富文本文字流、动画队列、Shader、音效与输入采集 | **严禁**编写 OCG 规则判定、Era 数值公式、SQLite 访问、直接 P/Invoke 或持有权威游戏状态 |
 | **桥接适配层** | **Godot C# (`EgoPro.GodotBridge`)** | 轻量 Autoload 单例，将后台线程的事件队列通过主线程安全派发为 Godot `[Signal]`，将 GDScript 指令转发给纯 C# 后端 | **严禁**在桥接节点中堆砌业务逻辑或复杂状态机 |
 | **后端核心层** | **纯 C# 14 / .NET 10 (`EgoPro.Backend.*`，单向引用独立仓库 `EraScript` 与 `YGOProSharp`)** | Era 数值与世界仿真、三态存档持久化、接入独立 `EraScript`（`.ers`）编译器/工作台/零内置库 Lua 运行时、`YGOProSharp` 决斗核心与 WindBot AI、Era↔Duel 联动桥 | **严禁**引用 `Godot.*` 命名空间，保持可独立 `dotnet test` 无头测试 |
-| **内容与 Mod 层** | **开放目录 `mods/<id>/` + `EraScript` (`.erc` / `.erk` / `.ers`) + OCG DIY 卡包 + 运行时外部资产 (`.glb` / `.png` / `.ogg`)** | 角色/素質/道具/地点/体素布景（`.erc`）、`@` 统一指令角色口上（`.erk`）、外部逻辑脚本（`.ers`）、多格式翻译包、DIY 卡包（`.cdb` + `.lua`）、外部体素 `.glb` / HD-2D 精灵与立绘 `.png` / 音频 `.ogg` | **严禁**硬编码 `res://` 路径或要求 Mod 打包 `.pck`；外部脚本必须在零内置库沙箱 + `EraSandboxLimits` 配额下运行，禁止 `os`/`io`/`debug`/`package` 与 `ERA223` 底层元表/泛型体操 |
+| **内容与 Mod 层** | **外置 5 目录规范：`scripts/` + `data/` + `localization/`（含 `.zip`）+ `package/`（`.pck`）+ `mods/<id>/`** | EraScript 剧本与逻辑（`scripts/` `.ers`/`.erk`）、游戏静态数据与怪兽性别表（`data/` `.erc`/`.json`）、多语种本地化散文件与 `.zip` 语言包（`localization/`，支持中/英/日 ParaTranz JSON/`.po`/`.csv`/`.tsv`）、可选资源包（`package/*.pck`）与开放模组（`mods/<id>/`），全目录支持热重载 | **严禁**硬编码 `res://` 路径或将外部 EraScript 脚本锁死在启动器内部；外部脚本必须在零内置库沙箱 + `EraSandboxLimits` 配额下运行，禁止 `os`/`io`/`debug`/`package` 与 `ERA223` 底层元表/泛型体操 |
 
 ---
 
@@ -33,12 +33,32 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 ---
 
-## 3. 版权与法律合规红线（零科乐美素材铁律）
+## 3. 版权、法律合规与项目定位红线（铁律）
 
-- **严禁包含任何科乐美（Konami）版权素材与材料**：本仓库（含源码、文档、示例内容、测试用例、`.gitignore` 追踪目录与官方发行包）**绝不包含**任何第三方受版权保护的资产，包括但不限于：
+- **启动器 / 规则模拟器打包壳定位（外部 EraScript 项目分离）**：
+  - 本仓库（**EgoPro**）定位为 **中立启动器、OCG/Era 通用规则模拟器与绿色打包外壳**；
+  - 所有具体的 **EraScript 游戏剧本、角色档案、口上与世界玩法脚本（`.erc` / `.erk` / `.ers`）均放在外部独立项目或外部 `mods/` 目录中**，通过 `--project <dir>`、拖放项目文件夹或 `EGOPRO_PROJECT_DIR` 动态加载；启动器本体严禁写死特定剧情或把某个固定 NPC 当成玩家。
+- **仅供学习与免费游玩（非商业用途声明）**：
+  - 本启动器与模拟器**仅供个人学习、技术研究与免费游玩，严禁用于任何商业用途、付费分发或盈利活动**。
+- **严禁包含任何科乐美（Konami）版权素材与材料**：本仓库（含源码、文档、示例内容、测试用例、`.gitignore` 追踪目录与打包发行物）**绝不包含**任何科乐美或第三方受版权保护的资产，包括但不限于：
   - 官方 `cards.cdb` 卡库、官方卡片 `.lua` 脚本、官方卡图（`pics/`）、卡背、决斗盘造型/商标/Logo、官方音频；
-  - 任何受版权保护的角色名、怪兽名、卡名、官方卡号或剧情文本（统一使用 **100% 原创角色/原创卡号段 `90000001+`/原创或 CC0 占位美术**）。
-- **BYOD（Bring Your Own Data）中立引擎定位**：EgoPro 本体仅为开源通用卡牌规则 + Era 叙事养成 + HD-2D Voxel 引擎框架；外部卡库、DIY 卡包、角色与美术素材均由用户通过 `mods/` 或本地外部目录自行导入，项目本身不分发、不内置、不附带任何第三方版权材料。
+  - 任何受版权保护的角色名、怪兽名、卡名、官方卡号或剧情文本（本体测试占位统一使用 **100% 原创卡号段 `90000001+` / 程序化几何占位美术**）。
+- **BYOD（Bring Your Own Data）中立设计**：外部卡库、DIY 卡包、EraScript 剧本与美术素材均由用户通过外部项目、`mods/` 或本地外部目录自行挂载，启动器本体不分发、不内置、不附带任何第三方版权材料。
+
+---
+
+## 3.5 玩家身份与四性别系统规范（铁律）
+
+- **玩家永远是「玩家」（Player），绝非 Alice / Aria 或任何固定 NPC**：
+  - 后端、桥接层、HUD 与 EraScript 宿主环境中，`player` / `self` 统一指向独立玩家档案（默认名 `"玩家"`），严禁把任何 NPC 角色表绑定为 `self` 或把玩家写死为特定角色名。
+- **统一四性别体系（`EraGender`）**：
+  - 全系统严格支持且仅定义为以下 4 种性别：
+    1. **男性**（`male` / `EraGender.Male`）
+    2. **女性**（`female` / `EraGender.Female`）
+    3. **扶她**（`futanari` / `EraGender.Futanari`）
+    4. **无性别**（`genderless` / `EraGender.Genderless`）
+- **默认所有怪兽为无性别**：
+  - 规则引擎与卡片序列化中，**所有怪兽卡片默认性别为 `无性别`（`genderless` / `EraGender.Genderless`）**；仅当外部 EraScript 项目或 Mod 在 `EraMonsterGenderRegistry` / 外部脚本中显式覆写特定卡号时才变更。
 
 ---
 
@@ -55,7 +75,11 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 - 总体愿景与系统架构：[docs/VISION_AND_ARCHITECTURE.md](docs/VISION_AND_ARCHITECTURE.md)
 - **美术风格与渲染规范（HD-2D + Voxel / Godot 4.7 Forward+）**：[docs/ART_STYLE_HD2D_VOXEL.md](docs/ART_STYLE_HD2D_VOXEL.md)
-- **Mod 与外部脚本架构规范（零 `.pck` + 外部资产 VFS + 沙箱隔离）**：[docs/MOD_AND_EXTERNAL_SCRIPTS.md](docs/MOD_AND_EXTERNAL_SCRIPTS.md)
+- **Mod 与外部脚本架构规范（外置 5 目录 + 热重载 + 沙箱隔离）**：[docs/MOD_AND_EXTERNAL_SCRIPTS.md](docs/MOD_AND_EXTERNAL_SCRIPTS.md)
+- **本地化指南与多语种示例（`localization/` + 英/日示例 + `.zip` 语言包）**：[docs/LOCALIZATION_GUIDE.md](docs/LOCALIZATION_GUIDE.md)
+- **EgoProMaker 类 RPG Maker 可视化创作工作台架构**：[docs/EGOPROMAKER_ARCHITECTURE.md](docs/EGOPROMAKER_ARCHITECTURE.md)
+- **EgoUI 纯 C# ImGui + Flex 自研 UI 与 UML 引擎架构**：[docs/EGOUI_ARCHITECTURE.md](docs/EGOUI_ARCHITECTURE.md)
+- **EgoGui 跨平台语言无关独立 UI 引擎总规划（融合 PanGui + ImGui + React Hooks + HTML/CSS + UXML）**：[docs/EGOGUI_PLAN.md](docs/EGOGUI_PLAN.md)
 - GDScript 前端 ↔ C# 后端契约：[docs/GDS_CSHARP_CONTRACT.md](docs/GDS_CSHARP_CONTRACT.md)
 - **EraScript 语言、Jai 特性与编译器规范（主方案：现代 C#/TS + Jai → 零内置库 Lua + Roslyn 生成器）**：[docs/ERASCRIPT_SPEC.md](docs/ERASCRIPT_SPEC.md)
 - 角色建模、自动绑定与全链路 i18n / ParaTranz 方案：[docs/CHARACTER_DSL_AND_I18N.md](docs/CHARACTER_DSL_AND_I18N.md)

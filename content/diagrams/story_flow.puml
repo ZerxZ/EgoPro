@@ -1,0 +1,39 @@
+@startuml EgoPro 剧情与架构 UML 示例
+' 支持在 EgoProMaker 中实时矢量渲染，按住鼠标左键可拖动画布！
+
+class DuelBackendService <<Backend>> {
+  +StartDuelAsync()
+  +SubmitPromptResponseAsync()
+  -ExternalDataMount _mount
+  -EraDuelCutinEngine _cutinEngine
+}
+
+class EgoUiContext <<EgoUI>> {
+  +BeginFrame(input)
+  +EndFrame()
+  +Button(id, label)
+  +UmlDiagramView(id, diagram)
+}
+
+interface ITextMeasurer {
+  +MeasureText(text, fontSize)
+}
+
+class EgoProMakerUiHost <<Maker>> {
+  +BuildMakerUi(ui)
+  +ExecuteDeploy()
+}
+
+state duel_start <<EVENT>> {
+  开场艾莉娅立绘台词
+}
+
+state duel_talk <<CHOICE>> {
+  决斗中 Gal 分支对话
+}
+
+EgoUiContext --> ITextMeasurer : 字体测量
+EgoProMakerUiHost --> EgoUiContext : 即时模式绘制
+EgoProMakerUiHost ..> DuelBackendService : 打包与试玩
+duel_start --> duel_talk : 点击 ♥ 触发
+@enduml

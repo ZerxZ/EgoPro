@@ -1,0 +1,50 @@
+/* EgoPro Unity UI Toolkit 风格样式表 (.ess / USS 语法) */
+
+.glass-panel {
+    background-color: rgba(14, 21, 34, 0.94);
+    border-color: #38BDF8;
+    border-width: 1.5px;
+    border-radius: 10px;
+    padding: 12px 14px;
+    gap: 10px;
+}
+
+.title {
+    font-size: 19px;
+    color: #FACC15;
+}
+
+.subtitle {
+    font-size: 14px;
+    color: #38BDF8;
+}
+
+.body-text {
+    font-size: 15px;
+    color: #EFF4FC;
+}
+
+.primary-btn {
+    background-color: #1D4ED8;
+    border-color: #60A5FA;
+    border-width: 1.5px;
+    border-radius: 6px;
+    color: #FFFFFF;
+    font-size: 14px;
+    height: 36px;
+}
+
+.primary-btn:hover {
+    background-color: #2563EB;
+    border-color: #93C5FD;
+}
+
+.primary-btn:active {
+    background-color: #1E40AF;
+}
+
+.accent-bar {
+    accent-color: #22D3EE;
+    height: 20px;
+    border-radius: 6px;
+}

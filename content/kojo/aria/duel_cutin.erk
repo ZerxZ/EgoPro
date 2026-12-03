@@ -1,31 +1,78 @@
-// EgoPro 决斗中实时口上联动脚本（EraScript v1.0 统一点号表情语法）
+// EgoPro 决斗中实时 Gal / Era 口上联动脚本（EraScript v1.0 统一点号表情 + 原生 @CHOICE 分支语法）
+// 支持实时读取决斗上下文：duel.turn / duel.self_lp / duel.opp_lp / duel.phase / duel.hand_count / duel.talk_count
 
 @EVENT("duel_start")
 @KOJO on_duel_start
-    aria.excited: 决斗盘投影展开完毕！这一局也请多指教啦！
-    leon.smirk: 别大意了，用真正的实力一决胜负吧。
-    @RETURN true
+	aria.excited: 决斗盘投影展开完毕！这一局也请多指教啦！
+	leon.smirk: 别大意了，用真正的实力一决胜负吧。
+	@RETURN true
 
 @EVENT("duel_ace_summon")
 @KOJO on_ace_summon
-    aria.smile: 星芒回路全开——交给我来开辟胜利的道路吧！
-    @DO aria.favor += 3
-    @RETURN true
+	aria.smile: 星芒回路全开——交给我来开辟胜利的道路吧！
+	@DO aria.favor += 3
+	@RETURN true
 
 @EVENT("duel_heavy_damage")
 @KOJO on_heavy_damage
-    aria.surprised: 唔……冲击力好强！但还没结束，我们还能反击！
-    @RETURN true
+	aria.surprised: 唔……冲击力好强！但还没结束，我们还能反击！
+	@RETURN true
+
+// 决斗中点击左下/右下「💬 互动」随时触发的交互式 Gal 剧情分支！
+@EVENT("duel_talk")
+@KOJO on_duel_talk
+	@IF duel.self_lp <= 3500
+		aria.surprised: 现在是第 ${duel.turn} 回合，我方生命值只剩 ${duel.self_lp} 了……不过我还能继续战斗！
+	@ELSE
+		aria.smile: 第 ${duel.turn} 回合（${duel.phase}），我方 LP ${duel.self_lp}、手牌 ${duel.hand_count} 张！指挥官，有什么战术指示吗？
+	@CHOICE "encourage" 「相信你的卡组，下一抽一定能创造奇迹！」
+		aria.excited: 嘿嘿，只要听见你这么说，星芒回路就瞬间充满力量了！
+		leon.smirk: 哼，靠气势可赢不了真正的决斗……不过这股干劲倒也不错。
+		@DO aria.favor += 4
+	@CHOICE "tactics" 「先冷静观察对手的后场盖卡与墓地资源。」
+		aria.normal: 明白！我已经把对方的关键连锁点记下来了，绝对不会落入陷阱。
+		aria.smile: 有你在一旁冷静判断，胜率一下就高了好多呢。
+		@DO aria.favor += 2
+	@CHOICE "affection" 「（轻声说）决斗结束后，一起去喝热可可吧。」
+		aria.blush: 突、突然在决斗中途约我这种事……会让我脸红到看错效果文本的啦！
+		aria.excited: 唔……那、那为了这杯热可可，这一局我绝对要赢下来！
+		@DO aria.favor += 5
+	@RETURN true
+
+// 我方 LP 首次跌破 3500 时自动触发的危机 Gal 剧情对话
+@EVENT("duel_low_lp")
+@KOJO on_duel_low_lp
+	aria.surprised: 唔……LP 已经掉到 ${duel.self_lp} 了！雷欧的攻势真的好猛烈……
+	leon.smirk: 还没打算投降吗？真正的逆转剧，可是只属于永不放弃的决斗者。
+	@CHOICE "comeback" 「别怕，越是绝境越能抽出命运的那张卡！」
+		aria.excited: 嗯！只要你还相信我，我的手就不会颤抖！
+		aria.smile: 准备好了吗？反击从这一回合正式开始！
+		@DO aria.favor += 5
+	@CHOICE "steady" 「深呼吸，重新盘点手牌与额外卡组的突破口。」
+		aria.normal: 呼……冷静下来了。确实，只要拆掉对方的前场压制就有机会。
+		@DO aria.favor += 3
+	@RETURN true
 
 @EVENT("duel_victory")
 @KOJO on_duel_victory
-    aria.excited: 太棒啦！漂亮的决胜一击，好感与默契又提升了不少呢！
-    @DO aria.favor += 5
-    @RETURN true
+	aria.excited: 太棒啦！漂亮的决胜一击，我们配合得越来越默契了呢！
+	leon.smirk: 漂亮的一局，我输得心服口服。下次我会带着更强的构筑再来挑战。
+	@CHOICE "praise" 「多亏了艾莉娅的发挥，真是精彩的胜利！」
+		aria.blush: 诶嘿嘿……被你这样直白地夸奖，都有点不好意思了啦！
+		@DO aria.favor += 5
+	@CHOICE "review" 「趁热复盘一下刚才的关键连锁，准备下一战吧。」
+		aria.smile: 嗯！随时都可以开启下一场决斗哦！
+		@DO aria.favor += 3
+	@RETURN true
 
 @EVENT("duel_defeat")
 @KOJO on_duel_defeat
-    leon.smirk: 还差一点火候，调整好构筑随时再来挑战我吧。
-    aria.normal: 没关系，复盘一下刚才的连锁时点，下一局一定赢回来！
-    @DO aria.favor += 1
-    @RETURN true
+	leon.smirk: 还差一点火候，调整好构筑随时再来挑战我吧。
+	aria.surprised: 唔……输掉了呢。抱歉，是我刚才判断得还不够果断……
+	@CHOICE "comfort" 「没关系，刚才那局已经打得很精彩了，下局赢回来！」
+		aria.smile: 嗯！谢谢你没有责怪我……下一次，我一定会为你拿下胜利的！
+		@DO aria.favor += 3
+	@CHOICE "rematch" 「不服气的话，立刻再来一局吧！」
+		aria.excited: 正合我意！星芒回路重新充能，随时可以再战！
+		@DO aria.favor += 2
+	@RETURN true

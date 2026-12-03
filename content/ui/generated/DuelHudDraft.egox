@@ -1,0 +1,14 @@
+<component name="DuelHudDraft" props="string title, float lpRatio">
+  <div id="root_panel" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #182030; border-radius: 10px">
+    <row id="row_1" style="flex-direction: row; gap: 8px; padding: 8px; background: #1F2A3F; border-radius: 8px; chamfer: 0 12 0 0">
+      <span id="span_2">星芒决斗 HUD</span>
+      <progress id="progress_3" value="{lpRatio}" style="height: 12px" />
+      <button id="button_4" on:click="{triggerEffect}">发动效果</button>
+      <scroll id="scroll_5">
+        <column id="column_6" style="flex-direction: column; gap: 8px; padding: 10px; background: #1F2A3F; border-radius: 8px">
+          <row id="row_7" style="flex-direction: row; gap: 8px; padding: 8px; background: #1F2A3F; border-radius: 8px" />
+        </column>
+      </scroll>
+    </row>
+  </div>
+</component>

@@ -3,7 +3,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 
 instance uniform vec4 zone_tint : source_color = vec4(0.62, 0.60, 0.54, 1.0);
 instance uniform int highlight_mode = 0; // 0=idle, 1=action(cyan), 2=select(gold), 3=attack(red)
-instance uniform int emblem_kind = 0;    // 0=monster, 1=spell_self_barrier, 2=pendulum, 3=emz
+instance uniform int emblem_kind = 0;    // 0=monster, 1=spell_self_barrier, 2=pendulum, 3=emz, 4=field_spell
 
 void fragment() {
 	vec2 uv = UV;
@@ -45,6 +45,17 @@ void fragment() {
 	} else if (emblem_kind == 3) {
 		float cross_line = (1.0 - smoothstep(0.025, 0.055, min(p.x, p.y))) * step(sq_edge, 0.62);
 		col = mix(col, stone_base * 0.72, cross_line * 0.6);
+	} else if (emblem_kind == 4) {
+		// 场地魔法格专属翠绿罗盘菱环与魔力微光
+		float d = p.x + p.y;
+		float outer_dia = smoothstep(0.50, 0.54, d) * (1.0 - smoothstep(0.58, 0.62, d));
+		float inner_ring = smoothstep(0.22, 0.25, length(p)) * (1.0 - smoothstep(0.28, 0.31, length(p)));
+		float compass = (1.0 - smoothstep(0.018, 0.042, min(p.x, p.y))) * step(d, 0.54);
+		float f_mask = clamp(outer_dia + inner_ring + compass * 0.75, 0.0, 1.0) * slab_mask;
+		vec3 field_col = vec3(0.24, 0.90, 0.62);
+		float rim_glow = smoothstep(0.76, 0.92, oct_dist) * slab_mask;
+		col = mix(col, field_col, f_mask * 0.62 + rim_glow * 0.22);
+		emit += field_col * (f_mask * 0.55 + rim_glow * 0.25);
 	}
 
 	// 4. 可行动 / 选中 / 攻击 脉冲高亮光环

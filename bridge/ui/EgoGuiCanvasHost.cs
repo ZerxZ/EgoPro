@@ -1,0 +1,429 @@
+using EgoGui.Core;
+using EgoGui.Markup;
+using Godot;
+
+namespace EgoPro.GodotBridge.UI;
+
+/// <summary>
+/// Godot 4.7 <c>[Tool]</c> <see cref="Control"/>（继承 <see cref="CanvasItem"/>）根宿主，直连独立零 GC 引擎 <see cref="EgoUi"/>：
+/// <para>
+/// • 纯 <c>_Draw()</c> 最底层 GPU 三角合批渲染（<see cref="EgoGuiLowLevelDrawer"/> + <see cref="RenderingServer.CanvasItemAddTriangleArray"/>），
+///   零子 <c>CanvasItem</c> RID、零每框 <c>ShaderMaterial</c> 开销、严格画家顺序；
+/// • 启用 <c>[Tool]</c>，在 Godot 编辑器 2D 视口中实时可见真实 UI 画面，不再空白；
+/// • 支持外部 <c>.egox</c>/<c>.html</c>/<c>.uxml</c> 文件监听热重载与稳定纹理注册表。
+/// </para>
+/// </summary>
+[Tool]
+[GlobalClass]
+public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
+{
+	private readonly EgoUi _ui;
+	private readonly EgoGuiLowLevelDrawer _drawer = new();
+	private readonly Dictionary<ulong, Texture2D> _textures = new(64);
+	private readonly Dictionary<string, ulong> _textureKeyToId = new(StringComparer.Ordinal);
+	private ulong _nextTextureId = 1;
+
+	private static SystemFont? _sharedRegularFont;
+	private static SystemFont? _sharedBoldFont;
+
+	private Font? _defaultFont;
+	private Font? _boldFont;
+	private readonly TextParagraph _measurePara = new();
+	private EgoUiBlueprint? _loadedBlueprint;
+	private DateTime _blueprintLastWriteUtc;
+	private double _hotReloadTimer;
+	private double _editorRefreshTimer;
+	private Vector2 _lastViewportSize;
+	private bool _hasFrameData;
+
+	private Vector2 _mousePos = new(-9999f, -9999f);
+	private Vector2 _prevMousePos = new(-9999f, -9999f);
+	private Vector2 _scrollDelta;
+	private bool _leftDown;
+	private bool _leftPressed;
+	private bool _leftReleased;
+	private bool _rightDown;
+	private bool _rightPressed;
+	private EgoKey _pressedKey;
+	private EgoKeyModifiers _modifiers;
+	private char _typedChar;
+
+	public EgoGuiCanvasHost()
+	{
+		_ui = new EgoUi(this);
+		_ui.DrawBuffer.EmitTessellatedMesh = false;
+		// MDPro3 / Master Duel high-contrast elevated button palette (never blends into dark glass panels)
+		_ui.Theme
+			.SetColor("--bg-card", EgoColor.FromHex("#2A3E5E"))
+			.SetColor("--bg-card-hover", EgoColor.FromHex("#3A5784"))
+			.SetColor("--border-subtle", EgoColor.FromHex("#6B95CC"))
+			.SetColor("--accent-primary", EgoColor.FromHex("#4EA8DE"))
+			.SetColor("--text-primary", EgoColor.FromHex("#F4F8FF"));
+	}
+
+	[Export] public string ExternalBlueprintPath { get; set; } = string.Empty;
+	[Export] public bool AutoFullRect { get; set; } = true;
+	[Export] public bool RenderInEditor { get; set; } = true;
+
+	public EgoUi Ui => _ui;
+	public Action<EgoUi>? RenderCallback { get; set; }
+	public IReadOnlyDictionary<string, object?>? BlueprintBindings { get; set; }
+	public Action<string>? OnBlueprintEvent { get; set; }
+
+	public bool WantCaptureMouse => _ui.WantCaptureMouse;
+	public bool WantCaptureKeyboard => _ui.WantCaptureKeyboard;
+
+	public override void _Ready()
+	{
+		if (AutoFullRect && !Engine.IsEditorHint())
+			SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+		MouseFilter = MouseFilterEnum.Ignore;
+		EnsureFonts();
+		TryReloadBlueprint(force: true);
+
+		if (Engine.IsEditorHint() && RenderInEditor)
+		{
+			BuildUiFrame(0.016f);
+			QueueRedraw();
+		}
+	}
+
+	public override void _Notification(int what)
+	{
+		base._Notification(what);
+		if (what is (int)NotificationResized or (int)NotificationVisibilityChanged)
+		{
+			if (Engine.IsEditorHint() && RenderInEditor)
+				BuildUiFrame(0.016f);
+			QueueRedraw();
+		}
+	}
+
+	public ulong RegisterTexture(string key, Texture2D? tex)
+	{
+		if (string.IsNullOrEmpty(key) || tex is null)
+			return 0UL;
+
+		if (!_textureKeyToId.TryGetValue(key, out var id))
+		{
+			id = _nextTextureId++;
+			_textureKeyToId[key] = id;
+		}
+		_textures[id] = tex;
+		return id;
+	}
+
+	public ulong GetTextureId(string key) =>
+		!string.IsNullOrEmpty(key) && _textureKeyToId.TryGetValue(key, out var id) ? id : 0UL;
+
+	public float GetTextureAspect(ulong texId)
+	{
+		if (texId == 0UL || !_textures.TryGetValue(texId, out Texture2D? tex) || tex is null)
+			return 1f;
+		Vector2 sz = tex.GetSize();
+		return sz.Y > 0.5f ? (sz.X / sz.Y) : 1f;
+	}
+
+	private void EnsureFonts()
+	{
+		if (_sharedRegularFont is null)
+		{
+			string[] families = ["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Sans-Serif"];
+			_sharedRegularFont = new SystemFont
+			{
+				FontNames = families,
+				FontWeight = 400,
+				Antialiasing = TextServer.FontAntialiasing.Gray,
+				Hinting = TextServer.Hinting.Light,
+				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+			};
+			_sharedBoldFont = new SystemFont
+			{
+				FontNames = families,
+				FontWeight = 700,
+				Antialiasing = TextServer.FontAntialiasing.Gray,
+				Hinting = TextServer.Hinting.Light,
+				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+			};
+		}
+		_defaultFont ??= _sharedRegularFont ?? ThemeDB.FallbackFont;
+		_boldFont ??= _sharedBoldFont ?? _defaultFont;
+	}
+
+	public override void _Input(InputEvent @event)
+	{
+		if (Engine.IsEditorHint() || !IsVisibleInTree())
+			return;
+
+		switch (@event)
+		{
+			case InputEventMouseMotion mm:
+				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
+				break;
+			case InputEventMouseButton mb:
+				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
+				if (mb.ButtonIndex == MouseButton.Left)
+				{
+					_leftDown = mb.Pressed;
+					if (mb.Pressed) _leftPressed = true;
+					else _leftReleased = true;
+				}
+				else if (mb.ButtonIndex == MouseButton.Right)
+				{
+					_rightDown = mb.Pressed;
+					if (mb.Pressed) _rightPressed = true;
+				}
+				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp)
+				{
+					_scrollDelta.Y += 1f;
+				}
+				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown)
+				{
+					_scrollDelta.Y -= 1f;
+				}
+				break;
+			case InputEventKey key when key.Pressed:
+				_modifiers = MapModifiers(key);
+				_pressedKey = MapKey(key.Keycode);
+				if (key.Unicode >= 32 && key.Unicode <= char.MaxValue)
+					_typedChar = (char)key.Unicode;
+				break;
+		}
+	}
+
+	public override void _Process(double delta)
+	{
+		if (!IsVisibleInTree())
+			return;
+
+		if (Engine.IsEditorHint())
+		{
+			if (!RenderInEditor) return;
+			_editorRefreshTimer += delta;
+			Vector2 curSize = ResolveHostViewportSize();
+			if (_editorRefreshTimer >= 0.25 || curSize != _lastViewportSize || !_hasFrameData)
+			{
+				_editorRefreshTimer = 0.0;
+				TryReloadBlueprint(force: false);
+				BuildUiFrame(0.016f);
+				QueueRedraw();
+			}
+			return;
+		}
+
+		if (!string.IsNullOrWhiteSpace(ExternalBlueprintPath))
+		{
+			_hotReloadTimer += delta;
+			if (_hotReloadTimer >= 0.35)
+			{
+				_hotReloadTimer = 0.0;
+				TryReloadBlueprint(force: false);
+			}
+		}
+
+		if (RenderCallback is null && _loadedBlueprint is null)
+			return;
+
+		BuildUiFrame((float)Math.Clamp(delta, 0.0001, 0.05));
+		QueueRedraw();
+	}
+
+	public override void _Draw()
+	{
+		if (Engine.IsEditorHint() && !RenderInEditor)
+			return;
+
+		EnsureFonts();
+		if (!_hasFrameData && (RenderCallback is not null || _loadedBlueprint is not null))
+			BuildUiFrame(0.016f);
+
+		if (!_hasFrameData)
+			return;
+
+		Vector2 vp = ResolveHostViewportSize();
+		_drawer.Execute(this, _ui, _defaultFont, _boldFont, _textures, new EgoVec2(vp.X, vp.Y));
+	}
+
+	protected void RequestEditorPreviewRefresh()
+	{
+		if (!Engine.IsEditorHint()) return;
+		_hasFrameData = false;
+		QueueRedraw();
+	}
+
+	protected void ClearRegisteredTextures()
+	{
+		_textures.Clear();
+		_textureKeyToId.Clear();
+	}
+
+	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity)
+	{
+		if (text.IsEmpty)
+			return new EgoVec2(0f, fontSize * 1.32f);
+		EnsureFonts();
+		Font? font = (bold ? _boldFont : _defaultFont) ?? ThemeDB.FallbackFont;
+		if (font is null)
+			return DefaultTextMeasurer.Instance.MeasureText(text, fontSize, bold, maxWidth);
+
+		int fsize = Math.Max(8, (int)MathF.Round(fontSize));
+		string str = text.ToString();
+		bool bounded = float.IsFinite(maxWidth) && maxWidth > 1f && maxWidth < 100_000f;
+
+		if (!bounded && !str.Contains('\n'))
+		{
+			Vector2 sz = font.GetStringSize(str, HorizontalAlignment.Left, -1f, fsize);
+			return new EgoVec2(MathF.Ceiling(sz.X + 2f), MathF.Ceiling(MathF.Max(sz.Y, fsize * 1.32f)));
+		}
+
+		_measurePara.Clear();
+		_measurePara.BreakFlags = EgoGuiLowLevelDrawer.CjkBreakFlags;
+		_measurePara.JustificationFlags = TextServer.JustificationFlag.None;
+		_measurePara.Width = bounded ? MathF.Max(8f, maxWidth) : -1f;
+		_measurePara.AddString(str, font, fsize);
+
+		int lineCount = _measurePara.GetLineCount();
+		if (lineCount <= 0)
+			return new EgoVec2(0f, MathF.Ceiling(fsize * 1.32f));
+
+		float maxLineW = 0f;
+		float totalH = 0f;
+		for (int i = 0; i < lineCount; i++)
+		{
+			Vector2 ls = _measurePara.GetLineSize(i);
+			if (ls.X > maxLineW) maxLineW = ls.X;
+			totalH += ls.Y;
+			if (i + 1 < lineCount) totalH += EgoGuiLowLevelDrawer.LineGapPx;
+		}
+		return new EgoVec2(MathF.Ceiling(maxLineW + 2f), MathF.Ceiling(MathF.Max(totalH, fsize * 1.32f)));
+	}
+
+	private void BuildUiFrame(float dt)
+	{
+		if (RenderCallback is null && _loadedBlueprint is null)
+			return;
+
+		EnsureFonts();
+		Vector2 hostSize = ResolveHostViewportSize();
+		_lastViewportSize = hostSize;
+
+		bool isEditor = Engine.IsEditorHint();
+		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : _mousePos - _prevMousePos;
+		if (!isEditor) _prevMousePos = _mousePos;
+
+		var input = new EgoInputFrame
+		{
+			ViewportSize = new EgoVec2(MathF.Max(1f, hostSize.X), MathF.Max(1f, hostSize.Y)),
+			DeltaTime = dt,
+			DpiScale = isEditor ? 1f : DisplayServer.ScreenGetScale(),
+			PointerPos = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y),
+			PointerDelta = new EgoVec2(mouseDelta.X, mouseDelta.Y),
+			ScrollDelta = isEditor ? EgoVec2.Zero : new EgoVec2(_scrollDelta.X, _scrollDelta.Y),
+			PointerDown = !isEditor && _leftDown,
+			PointerPressed = !isEditor && _leftPressed,
+			PointerReleased = !isEditor && _leftReleased,
+			RightPointerDown = !isEditor && _rightDown,
+			RightPointerPressed = !isEditor && _rightPressed,
+			PressedKey = isEditor ? EgoKey.None : _pressedKey,
+			Modifiers = isEditor ? EgoKeyModifiers.None : _modifiers,
+			TypedChar = isEditor ? '\0' : _typedChar,
+		};
+
+		_leftPressed = false;
+		_leftReleased = false;
+		_rightPressed = false;
+		_scrollDelta = Vector2.Zero;
+		_pressedKey = EgoKey.None;
+		_typedChar = '\0';
+
+		_ui.BeginFrame(input);
+		if (RenderCallback is not null)
+			RenderCallback(_ui);
+		else if (_loadedBlueprint is not null)
+			EgoBlueprintRunner.Render(_ui, _loadedBlueprint, BlueprintBindings, OnBlueprintEvent);
+
+		_ui.EndFrame();
+		_hasFrameData = true;
+	}
+
+	private Vector2 ResolveHostViewportSize()
+	{
+		Vector2 s = Size;
+		if (s.X >= 32f && s.Y >= 32f)
+			return s;
+
+		if (!Engine.IsEditorHint())
+		{
+			Vector2 vp = GetViewportRect().Size;
+			if (vp.X >= 32f && vp.Y >= 32f)
+				return vp;
+		}
+
+		// In Godot Editor when a standalone Control scene has unset Size, use project viewport dimensions for crisp WYSIWYG preview.
+		float pw = ProjectSettings.HasSetting("display/window/size/viewport_width")
+			? (float)ProjectSettings.GetSetting("display/window/size/viewport_width").AsDouble()
+			: 1600f;
+		float ph = ProjectSettings.HasSetting("display/window/size/viewport_height")
+			? (float)ProjectSettings.GetSetting("display/window/size/viewport_height").AsDouble()
+			: 900f;
+		return new Vector2(MathF.Max(320f, pw), MathF.Max(240f, ph));
+	}
+
+	private void TryReloadBlueprint(bool force)
+	{
+		if (string.IsNullOrWhiteSpace(ExternalBlueprintPath))
+			return;
+
+		string resolved = ExternalBlueprintPath.StartsWith("res://", StringComparison.OrdinalIgnoreCase)
+			? ProjectSettings.GlobalizePath(ExternalBlueprintPath)
+			: ExternalBlueprintPath;
+
+		if (!File.Exists(resolved))
+			return;
+
+		DateTime writeUtc = File.GetLastWriteTimeUtc(resolved);
+		if (!force && writeUtc == _blueprintLastWriteUtc)
+			return;
+
+		try
+		{
+			string text = File.ReadAllText(resolved);
+			_loadedBlueprint = EgoMarkupParser.ParseEgox(text, Path.GetFileNameWithoutExtension(resolved));
+			_blueprintLastWriteUtc = writeUtc;
+		}
+		catch (Exception ex)
+		{
+			GD.PushWarning($"[EgoGuiCanvasHost] Failed to hot-reload '{resolved}': {ex.Message}");
+		}
+	}
+
+	private static EgoKeyModifiers MapModifiers(InputEventKey k)
+	{
+		var m = EgoKeyModifiers.None;
+		if (k.ShiftPressed) m |= EgoKeyModifiers.Shift;
+		if (k.CtrlPressed) m |= EgoKeyModifiers.Ctrl;
+		if (k.AltPressed) m |= EgoKeyModifiers.Alt;
+		if (k.MetaPressed) m |= EgoKeyModifiers.Super;
+		return m;
+	}
+
+	private static EgoKey MapKey(Key code) => code switch
+	{
+		Key.Tab => EgoKey.Tab,
+		Key.Enter or Key.KpEnter => EgoKey.Enter,
+		Key.Escape => EgoKey.Escape,
+		Key.Backspace => EgoKey.Backspace,
+		Key.Delete => EgoKey.Delete,
+		Key.Space => EgoKey.Space,
+		Key.Left => EgoKey.Left,
+		Key.Right => EgoKey.Right,
+		Key.Up => EgoKey.Up,
+		Key.Down => EgoKey.Down,
+		Key.Home => EgoKey.Home,
+		Key.End => EgoKey.End,
+		Key.Pageup => EgoKey.PageUp,
+		Key.Pagedown => EgoKey.PageDown,
+		_ => EgoKey.None,
+	};
+}

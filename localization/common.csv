@@ -1,0 +1,8 @@
+keys,zh-CN,en-US,ja-JP
+role.player,玩家,Player,プレイヤー
+gender.male,男性,Male,男性
+gender.female,女性,Female,女性
+gender.futanari,扶她,Futanari,ふたなり
+gender.genderless,无性别,Genderless,無性別
+rule.monster_default_gender,默认所有怪兽均为无性别,All monsters default to Genderless,デフォルトではすべてのモンスターが無性別です
+notice.free_learning_only,仅供个人学习与免费游玩，零科乐美素材,For personal learning & free play only (Zero Konami assets),個人学習および無料プレイ専用（コナミ公式素材不使用）

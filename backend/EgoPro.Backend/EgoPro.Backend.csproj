@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\..\EraScript\src\EraScript.Generators\EraScript.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\EgoGui\src\EgoGui.Core\EgoGui.Core.csproj" />
   </ItemGroup>
 
 </Project>

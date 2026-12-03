@@ -3,6 +3,7 @@
 .mono/
 /android/
 data_*/
+build/
 
 # 外部参考仓库与本地编辑器 AI 调试插件（仅本地环境使用，不入库）
 .external/
@@ -12,6 +13,8 @@ addons/ziva_agent/
 # .NET / C# build & test outputs
 bin/
 obj/
+dist/
+templates/
 TestResults/
 *.user
 *.suo

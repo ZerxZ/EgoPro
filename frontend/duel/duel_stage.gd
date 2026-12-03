@@ -1,167 +1,130 @@
 extends Node
-## DuelStage — 对齐参考图布局的沉浸式决斗 HUD + 阶段圆环弹窗 + 右侧结构化卡片记录抽屉 + 演出队列缓冲控制
-
-const PHASE_ORDER := ["Draw", "Standby", "Main1", "Battle", "Main2", "End"]
+## DuelStage — 组件化决斗舞台编排器（连接 BackendBridge ↔ DuelBoard3D 子场景 ↔ HandCardFan Control ↔ DuelHud/Vn EgoGui Control）
 
 @onready var _board_3d: DuelBoard3D = $DuelBoard3D
-@onready var _hand_fan: HandCardFan = $HUD/RootMargin/HandCardFan
-@onready var _fps_label: Label = %FpsLabel
+@onready var _board_2d: DuelBoard2D = $UILayer/DuelBoard2D
+@onready var _hand_fan: HandCardFan = $UILayer/HandCardFan
+@onready var _hud: Control = $UILayer/DuelHudEgoUiHost
+@onready var _vn: Control = $UILayer/DuelVnEgoUiHost
 
-# 左下我方与右上对手斜切 LP 铭牌
-@onready var _self_banner_panel: PanelContainer = %SelfBannerPanel
-@onready var _self_avatar_slot: CenterContainer = %SelfAvatarSlot
-@onready var _self_name_label: Label = %SelfNameLabel
-@onready var _self_lp_value_label: Label = %SelfLpValueLabel
-@onready var _self_lp_delta_label: Label = %SelfLpDeltaLabel
-@onready var _favor_badge_label: Label = %FavorBadgeLabel
+var _is_2d_view: bool = false
 
-@onready var _opp_banner_panel: PanelContainer = %OppBannerPanel
-@onready var _opp_avatar_slot: CenterContainer = %OppAvatarSlot
-@onready var _opp_name_label: Label = %OppNameLabel
-@onready var _opp_lp_value_label: Label = %OppLpValueLabel
-@onready var _opp_lp_delta_label: Label = %OppLpDeltaLabel
-
-# 中右部圆形 Turn/Phase 晶球槽位
-@onready var _phase_orb_slot: CenterContainer = %PhaseOrbSlot
-var _phase_orb_btn: DuelUiFactory.PhaseOrbButton
-
-# 右下角播放控制胶囊 + 四枚圆形功能钮 (Auto / Log / Info / Settings)
-@onready var _playback_pill_panel: PanelContainer = %PlaybackPillPanel
-@onready var _pause_btn: Button = %PauseBtn
-@onready var _speed_btn: Button = %SpeedBtn
-@onready var _chain_mode_btn: Button = %ChainModeBtn
-@onready var _log_toggle_btn: Button = %LogToggleBtn
-@onready var _info_toggle_btn: Button = %InfoToggleBtn
-@onready var _menu_toggle_btn: Button = %MenuToggleBtn
-
-# 右侧侧滑结构化卡片战报抽屉 (Screenshot 3)
-@onready var _right_log_drawer: PanelContainer = %RightLogDrawer
-@onready var _log_scroll: ScrollContainer = %LogScroll
-@onready var _log_entry_list: VBoxContainer = %LogEntryList
-
-# 左侧浮动卡片详情与墓地/除外查看器
-@onready var _left_inspector_drawer: PanelContainer = %LeftInspectorDrawer
-@onready var _close_inspect_btn: Button = %CloseInspectBtn
-@onready var _inspect_art: TextureRect = %InspectArt
-@onready var _inspect_title: Label = %InspectTitle
-@onready var _inspect_meta: Label = %InspectMeta
-@onready var _inspect_desc: RichTextLabel = %InspectDesc
-@onready var _pile_title_label: Label = %PileTitleLabel
-@onready var _pile_list_box: VBoxContainer = %PileListBox
-
-# Era 伙伴口上气泡 & 中央步骤横幅 & 卡片上下文操作菜单
-@onready var _cutin_panel: PanelContainer = %EraCutinPanel
-@onready var _cutin_speaker: Label = %EraCutinSpeaker
-@onready var _cutin_text: Label = %EraCutinText
-@onready var _step_banner_panel: PanelContainer = %StepBannerPanel
-@onready var _step_banner_label: Label = %StepBannerLabel
-@onready var _context_popup: PanelContainer = %CardContextPopup
-@onready var _context_title: Label = %ContextCardTitle
-@onready var _context_btn_box: VBoxContainer = %ContextBtnBox
-
-# 阶段选择模态窗 (Screenshot 2: Draw - Standby - Main1 - Battle - Main2 - End)
-@onready var _phase_select_backdrop: ColorRect = %PhaseSelectBackdrop
-@onready var _phase_select_modal: PanelContainer = %PhaseSelectModal
-@onready var _phase_header_bar: PanelContainer = %PhaseHeaderBar
-@onready var _phase_nodes_row: HBoxContainer = %PhaseNodesRow
-@onready var _phase_cancel_btn: Button = %PhaseCancelBtn
-var _phase_node_buttons: Dictionary = {} # phase_id -> DuelUiFactory.PhaseNodeButton
-
-# 通用决策弹窗 (猜拳/先后攻/连锁/选卡)
-@onready var _modal_backdrop: ColorRect = %ModalBackdrop
-@onready var _modal_card: PanelContainer = %ModalPanel
-@onready var _modal_header_bar: PanelContainer = %ModalHeaderBar
-@onready var _modal_title: Label = %ModalTitleLabel
-@onready var _modal_sub: Label = %ModalSubLabel
-@onready var _modal_choices_grid: GridContainer = %ModalChoicesGrid
-@onready var _modal_confirm_btn: Button = %ModalConfirmBtn
-@onready var _modal_cancel_btn: Button = %ModalCancelBtn
-@onready var _peek_board_btn: Button = %PeekBoardBtn
-
-# 设置与换卡组弹窗 (点击右下 ⚙ 打开)
-@onready var _settings_backdrop: ColorRect = %SettingsBackdrop
-@onready var _settings_modal: PanelContainer = %SettingsModal
-@onready var _mount_status_label: Label = %MountStatusLabel
-@onready var _player_deck_opt: OptionButton = %PlayerDeckSelect
-@onready var _bot_deck_opt: OptionButton = %BotDeckSelect
-@onready var _new_duel_btn: Button = %NewDuelBtn
-@onready var _spectate_btn: Button = %SpectateBtn
-@onready var _auto_step_btn: Button = %AutoStepBtn
-@onready var _surrender_btn: Button = %SurrenderBtn
-@onready var _close_settings_btn: Button = %CloseSettingsBtn
-
-var _player_decks: Array = []
-var _bot_decks: Array = []
 var _latest_snapshot: Dictionary = {}
 var _current_prompt: Dictionary = {}
 var _idle_actions_by_hand: Dictionary = {}
 var _idle_actions_by_zone: Dictionary = {}
-var _phase_transition_actions: Dictionary = {} # "Battle" | "Main2" | "End" -> action_index
-var _multi_selected_indices: Array[int] = []
-var _chain_mode: String = "auto"
-var _is_peeking_board: bool = false
+var _idle_zone_highlights: Dictionary = {}
+var _phase_transitions: Dictionary = {}
+var _pending_drop_zone_key: String = ""
 
-# 演出队列与节奏状态（彻底解决瞬间闪过看不清的问题！）
+var _board_select_mode: String = ""
+var _board_select_actions_by_zone: Dictionary = {}
+var _board_select_cancel_idx: int = -999
+var _board_select_finish_idx: int = -999
+var _board_select_picked_zones: Array[String] = []
+var _multi_selected_indices: Array[int] = []
+
 var _event_queue: Array[Dictionary] = []
 var _step_wait_remaining: float = 0.0
 var _is_paused: bool = false
 var _speed_mult: float = 1.0
-var _displayed_self_lp: float = 8000.0
-var _target_self_lp: int = 8000
-var _displayed_opp_lp: float = 8000.0
-var _target_opp_lp: int = 8000
+var _chain_mode: String = "auto"
+
+var _self_name: String = "玩家"
+var _player_gender: String = "male"
+var _has_external_era_script: bool = false
+var _opp_name: String = "试作型决斗机 · 雷欧"
+var _self_lp: int = 8000
+var _opp_lp: int = 8000
+var _aria_favor: int = 50
 var _current_turn: int = 1
 var _current_phase: String = "Main1"
 var _is_self_turn: bool = true
-var _cutin_hide_timer: float = 0.0
-var _banner_hide_timer: float = 0.0
 var _prev_self_hand_codes: Array[int] = []
 var _prev_opp_hand_count: int = 0
+var _last_hud_sync_sig: String = ""
+
+# MDPro3 interaction state: Battle drag-to-attack, double-click quick play, RMB chain suppress
+var _attack_drag_zone: String = ""
+var _attack_drag_start: Vector2 = Vector2.ZERO
+var _rmb_chain_holding: bool = false
+var _saved_chain_mode: String = "auto"
+var _last_click_time_ms: int = 0
+var _last_click_target: String = ""
 
 
 func _ready() -> void:
-	_apply_visual_theme_styles()
-	_build_phase_orb_and_modal_nodes()
-	_wire_ui_signals()
-	_connect_bridge_signals()
-	_load_catalog_and_populate_decks()
-	call_deferred("_start_selected_duel", false)
+	if not get_tree().root.has_meta("egopro_playtest_from_maker") and BackendBridge.is_maker_launch_requested():
+		call_deferred("_redirect_to_standalone_maker")
+		return
+
+	_hud.call("set_show_return_to_maker", get_tree().root.has_meta("egopro_playtest_from_maker"))
+	_wire_signals()
+	_load_catalog_and_decks()
+	call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
 
 
 func _exit_tree() -> void:
-	_disconnect_bridge_signals()
+	if BackendBridge.DuelPresentationEmitted.is_connected(_on_duel_presentation_emitted):
+		BackendBridge.DuelPresentationEmitted.disconnect(_on_duel_presentation_emitted)
+	if BackendBridge.DuelPromptRequested.is_connected(_on_duel_prompt_requested):
+		BackendBridge.DuelPromptRequested.disconnect(_on_duel_prompt_requested)
+	if BackendBridge.EraViewUpdated.is_connected(_on_era_view_updated):
+		BackendBridge.EraViewUpdated.disconnect(_on_era_view_updated)
+	if BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
+		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
+
+
+func _redirect_to_standalone_maker() -> void:
+	get_tree().change_scene_to_file("res://frontend/maker/standalone_maker.tscn")
+
+
+func _wire_signals() -> void:
+	_hud.connect("HudActionRequested", Callable(self, "_on_hud_action"))
+	_hud.connect("PromptActionSubmitted", Callable(self, "_submit_single_action"))
+	_hud.connect("PromptMultiSubmitted", Callable(self, "_submit_multi_action"))
+	_hud.connect("StartDuelRequested", Callable(self, "_start_duel"))
+	_hud.connect("InspectCardRequested", Callable(self, "_show_card_in_inspector"))
+	_hud.connect("PromptHoverZoneChanged", Callable(self, "_on_prompt_hover_zone_changed"))
+
+	_vn.connect("FavorChanged", Callable(self, "_on_vn_favor_changed"))
+
+	_hand_fan.hand_card_clicked.connect(_on_hand_card_clicked)
+	_hand_fan.hand_card_hovered.connect(_show_card_in_inspector)
+	_hand_fan.hand_drag_started.connect(_on_hand_drag_started)
+	_hand_fan.hand_drag_moved.connect(_on_hand_drag_moved)
+	_hand_fan.hand_drag_dropped.connect(_on_hand_drag_dropped)
+	_hand_fan.hand_drag_cancelled.connect(_on_hand_drag_cancelled)
+
+	_board_3d.zone_hovered.connect(_show_card_in_inspector)
+	_board_2d.zone_hovered.connect(_show_card_in_inspector)
+
+	BackendBridge.DuelPresentationEmitted.connect(_on_duel_presentation_emitted)
+	BackendBridge.DuelPromptRequested.connect(_on_duel_prompt_requested)
+	BackendBridge.EraViewUpdated.connect(_on_era_view_updated)
+	BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
 
 
 func _process(delta: float) -> void:
-	_fps_label.text = str(Engine.get_frames_per_second())
+	var vn_active: bool = bool(_vn.call("is_vn_active"))
+	var modal_active: bool = bool(_hud.call("is_any_modal_open"))
+	_hand_fan.set_input_blocked(vn_active or modal_active)
 
-	# LP 数字平滑滚动跳字
-	if absf(_displayed_self_lp - float(_target_self_lp)) > 0.5:
-		_displayed_self_lp = lerpf(_displayed_self_lp, float(_target_self_lp), minf(1.0, delta * 9.5))
-		_self_lp_value_label.text = "%d" % roundi(_displayed_self_lp)
-	else:
-		_displayed_self_lp = float(_target_self_lp)
-		_self_lp_value_label.text = "%d" % _target_self_lp
+	var hud_sig: String = "%s|%d|%s|%d|%d|%d|%s|%s|%s|%s|%s" % [
+		_self_name, _self_lp, _opp_name, _opp_lp, _aria_favor,
+		_current_turn, _current_phase, str(_is_self_turn),
+		_chain_mode, str(_is_paused), str(_speed_mult > 1.5),
+	]
+	if hud_sig != _last_hud_sync_sig:
+		_last_hud_sync_sig = hud_sig
+		_hud.call(
+			"sync_hud_state",
+			_self_name, _self_lp, _opp_name, _opp_lp, _aria_favor,
+			_current_turn, _current_phase, _is_self_turn,
+			_chain_mode, _is_paused, _speed_mult > 1.5
+		)
 
-	if absf(_displayed_opp_lp - float(_target_opp_lp)) > 0.5:
-		_displayed_opp_lp = lerpf(_displayed_opp_lp, float(_target_opp_lp), minf(1.0, delta * 9.5))
-		_opp_lp_value_label.text = "%d" % roundi(_displayed_opp_lp)
-	else:
-		_displayed_opp_lp = float(_target_opp_lp)
-		_opp_lp_value_label.text = "%d" % _target_opp_lp
-
-	if _cutin_hide_timer > 0.0:
-		_cutin_hide_timer -= delta
-		if _cutin_hide_timer <= 0.0 and is_instance_valid(_cutin_panel):
-			_cutin_panel.visible = false
-
-	if _banner_hide_timer > 0.0:
-		_banner_hide_timer -= delta
-		if _banner_hide_timer <= 0.0 and is_instance_valid(_step_banner_panel):
-			_step_banner_panel.visible = false
-
-	# 顺序消费演出队列（支持 ⏸ 暂停阅读与 ⏩ 二倍速）
-	if not _is_paused:
+	if not _is_paused and not vn_active:
 		if _step_wait_remaining > 0.0:
 			_step_wait_remaining -= delta * _speed_mult
 		while _step_wait_remaining <= 0.0 and not _event_queue.is_empty():
@@ -170,930 +133,1490 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		_context_popup.visible = false
-		if _phase_select_modal.visible:
-			_close_phase_modal()
+	# Always honor RMB release & attack-drag release even if cursor moved over HUD
+	if event is InputEventMouseButton and not event.pressed:
+		var mb_up := event as InputEventMouseButton
+		if mb_up.button_index == MOUSE_BUTTON_RIGHT and _rmb_chain_holding:
+			_rmb_chain_holding = false
+			_chain_mode = _saved_chain_mode
+			BackendBridge.set_chain_mode(_chain_mode)
+			_hud.call("set_chain_hold_override", "")
+		elif mb_up.button_index == MOUSE_BUTTON_LEFT and _attack_drag_zone != "":
+			_finish_attack_drag(mb_up.position)
+			return
 
-
-# ---------------- 1. 样式装配与阶段晶球/六圆节点构建 ----------------
-
-func _apply_visual_theme_styles() -> void:
-	_self_avatar_slot.add_child(DuelUiFactory.HexAvatarBadge.new(true))
-	_opp_avatar_slot.add_child(DuelUiFactory.HexAvatarBadge.new(false))
-	_self_banner_panel.add_theme_stylebox_override("panel", DuelUiFactory.make_lp_banner_style(true))
-	_opp_banner_panel.add_theme_stylebox_override("panel", DuelUiFactory.make_lp_banner_style(false))
-
-	# 右下角半透明胶囊播放框 + 四枚圆形发光按钮
-	var pill_sb := DuelUiFactory.make_glass_panel(Color(0.86, 0.90, 0.95, 0.36), Color(0.95, 0.98, 1.0, 0.55), 22, 1, 10, 5)
-	_playback_pill_panel.add_theme_stylebox_override("panel", pill_sb)
-	DuelUiFactory.style_round_icon_button(_pause_btn, 36.0, Color(0.75, 0.82, 0.90), Color(0.14, 0.17, 0.22, 0.88))
-	DuelUiFactory.style_round_icon_button(_speed_btn, 36.0, Color(0.75, 0.82, 0.90), Color(0.14, 0.17, 0.22, 0.88))
-
-	DuelUiFactory.style_round_icon_button(_chain_mode_btn, 52.0, DuelUiFactory.COL_CYAN)
-	DuelUiFactory.style_round_icon_button(_log_toggle_btn, 52.0, DuelUiFactory.COL_CYAN)
-	DuelUiFactory.style_round_icon_button(_info_toggle_btn, 52.0, DuelUiFactory.COL_CYAN)
-	DuelUiFactory.style_round_icon_button(_menu_toggle_btn, 52.0, DuelUiFactory.COL_CYAN)
-
-	# 右侧战报抽屉、左侧检视抽屉与浮窗
-	_right_log_drawer.add_theme_stylebox_override(
-		"panel",
-		DuelUiFactory.make_glass_panel(Color(0.02, 0.03, 0.06, 0.91), Color(0.72, 0.80, 0.90, 0.78), 2, 2, 4, 4)
-	)
-	_left_inspector_drawer.add_theme_stylebox_override(
-		"panel",
-		DuelUiFactory.make_glass_panel(Color(0.025, 0.04, 0.08, 0.93), Color(0.42, 0.72, 0.96, 0.78), 6, 2, 12, 10)
-	)
-	_cutin_panel.add_theme_stylebox_override(
-		"panel",
-		DuelUiFactory.make_glass_panel(Color(0.08, 0.04, 0.12, 0.92), Color(0.96, 0.52, 0.78, 0.85), 8, 2, 12, 8)
-	)
-	_step_banner_panel.add_theme_stylebox_override(
-		"panel",
-		DuelUiFactory.make_glass_panel(Color(0.02, 0.06, 0.12, 0.88), DuelUiFactory.COL_CYAN, 6, 2, 20, 8)
-	)
-	_context_popup.add_theme_stylebox_override(
-		"panel",
-		DuelUiFactory.make_glass_panel(Color(0.03, 0.05, 0.10, 0.95), DuelUiFactory.COL_GOLD, 6, 2, 10, 8)
-	)
-
-	# 阶段选择模态窗与通用决策模态窗（对齐 Screenshot 2 深青扫描线底板 + 银白折角框）
-	var modal_sb := DuelUiFactory.make_glass_panel(DuelUiFactory.COL_BG_MODAL, Color(0.76, 0.84, 0.94, 0.85), 4, 2, 24, 18)
-	_phase_select_modal.add_theme_stylebox_override("panel", modal_sb)
-	_modal_card.add_theme_stylebox_override("panel", modal_sb)
-	_settings_modal.add_theme_stylebox_override("panel", modal_sb)
-
-	var hdr_sb := DuelUiFactory.make_glass_panel(Color(0.01, 0.015, 0.025, 0.96), Color(0.32, 0.45, 0.62, 0.45), 2, 1, 12, 6)
-	_phase_header_bar.add_theme_stylebox_override("panel", hdr_sb)
-	_modal_header_bar.add_theme_stylebox_override("panel", hdr_sb)
-
-	DuelUiFactory.style_cancel_bevel_button(_phase_cancel_btn)
-	DuelUiFactory.style_cancel_bevel_button(_modal_cancel_btn)
-	DuelUiFactory.style_button(_modal_confirm_btn, DuelUiFactory.COL_LIME)
-	DuelUiFactory.style_button(_peek_board_btn, DuelUiFactory.COL_CYAN)
-	DuelUiFactory.style_button(_close_inspect_btn, DuelUiFactory.COL_SILVER)
-	DuelUiFactory.style_button(_new_duel_btn, DuelUiFactory.COL_CYAN)
-	DuelUiFactory.style_button(_spectate_btn, DuelUiFactory.COL_GOLD)
-	DuelUiFactory.style_button(_auto_step_btn, DuelUiFactory.COL_LIME)
-	DuelUiFactory.style_button(_surrender_btn, DuelUiFactory.COL_CRIMSON)
-	DuelUiFactory.style_cancel_bevel_button(_close_settings_btn)
-
-
-func _build_phase_orb_and_modal_nodes() -> void:
-	_phase_orb_btn = DuelUiFactory.PhaseOrbButton.new()
-	_phase_orb_btn.pressed.connect(_open_phase_modal)
-	_phase_orb_slot.add_child(_phase_orb_btn)
-
-	for i in range(PHASE_ORDER.size()):
-		var pid: String = PHASE_ORDER[i]
-		var pbtn := DuelUiFactory.PhaseNodeButton.new(pid)
-		pbtn.pressed.connect(func() -> void: _on_phase_node_clicked(pid))
-		_phase_nodes_row.add_child(pbtn)
-		_phase_node_buttons[pid] = pbtn
-
-		if i < PHASE_ORDER.size() - 1:
-			var dash := Label.new()
-			dash.text = "—"
-			dash.add_theme_color_override("font_color", Color(0.52, 0.60, 0.70, 0.75))
-			dash.add_theme_font_size_override("font_size", 18)
-			_phase_nodes_row.add_child(dash)
-
-
-func _wire_ui_signals() -> void:
-	_pause_btn.pressed.connect(_toggle_pause)
-	_speed_btn.pressed.connect(_cycle_speed)
-	_chain_mode_btn.pressed.connect(_cycle_chain_mode)
-	_log_toggle_btn.pressed.connect(_toggle_right_log_drawer)
-	_info_toggle_btn.pressed.connect(_toggle_left_inspector)
-	_close_inspect_btn.pressed.connect(func() -> void: _left_inspector_drawer.visible = false)
-	_menu_toggle_btn.pressed.connect(func() -> void: _set_settings_modal_open(not _settings_modal.visible))
-	_close_settings_btn.pressed.connect(func() -> void: _set_settings_modal_open(false))
-
-	_phase_cancel_btn.pressed.connect(_close_phase_modal)
-	_phase_select_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_close_phase_modal()
-	)
-	_settings_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_set_settings_modal_open(false)
-	)
-
-	_new_duel_btn.pressed.connect(func() -> void:
-		_set_settings_modal_open(false)
-		_start_selected_duel(false)
-	)
-	_spectate_btn.pressed.connect(func() -> void:
-		_set_settings_modal_open(false)
-		_start_selected_duel(true)
-	)
-	_auto_step_btn.pressed.connect(func() -> void:
-		_set_settings_modal_open(false)
-		BackendBridge.auto_step_duel()
-	)
-	_surrender_btn.pressed.connect(func() -> void:
-		_set_settings_modal_open(false)
-		BackendBridge.surrender_duel()
-	)
-
-	_hand_fan.hand_card_hovered.connect(_show_card_in_inspector)
-	_hand_fan.hand_card_clicked.connect(_on_hand_card_clicked)
-	_board_3d.zone_hovered.connect(_show_card_in_inspector)
-	_board_3d.zone_clicked.connect(_on_board_zone_clicked)
-
-	_peek_board_btn.pressed.connect(_toggle_peek_board)
-	_modal_confirm_btn.pressed.connect(_submit_multi_select_modal)
-	_modal_cancel_btn.pressed.connect(_cancel_current_modal)
-
-
-func _connect_bridge_signals() -> void:
-	if BackendBridge == null:
+	if bool(_vn.call("is_vn_active")) or _hand_fan.is_dragging():
 		return
-	BackendBridge.DuelPresentationEmitted.connect(_on_duel_presentation_emitted)
-	BackendBridge.DuelPromptRequested.connect(_on_duel_prompt_requested)
-	BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
 
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_ESCAPE:
+			if bool(_hud.call("is_card_detail_open")):
+				_hud.call("close_card_detail_lightbox")
+				return
+			if bool(_hud.call("is_pile_modal_open")):
+				_hud.call("close_pile_viewer")
+				return
+		var modal_open: bool = bool(_hud.call("is_any_modal_open"))
+		if modal_open:
+			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				if bool(_hud.call("trigger_modal_confirm")):
+					return
+			elif kc == KEY_ESCAPE or kc == KEY_SPACE:
+				if bool(_hud.call("trigger_modal_cancel")):
+					return
+			elif kc >= KEY_1 and kc <= KEY_6:
+				if bool(_hud.call("trigger_modal_quick_pick", int(kc - KEY_1))):
+					return
+		else:
+			match kc:
+				KEY_V:
+					_set_view_mode_2d(not _is_2d_view)
+					return
+				KEY_TAB:
+					_hud.call("set_inspector_visible", not bool(_hud.call("is_inspector_visible")))
+					return
+				KEY_L:
+					_hud.call("close_pile_viewer")
+					_hud.call("toggle_log_drawer")
+					return
+				KEY_G:
+					_populate_pile("self:GY", true)
+					return
+				KEY_E:
+					_populate_pile("self:EX", true)
+					return
+				KEY_B:
+					_populate_pile("self:BAN", true)
+					return
+				KEY_D:
+					_populate_pile("self:DECK", true)
+					return
+				KEY_C:
+					_on_hud_action("cycle_chain")
+					return
+				KEY_F:
+					_on_hud_action("toggle_speed")
+					return
+				KEY_P:
+					_trigger_quick_next_phase()
+					return
+				KEY_F5:
+					var reload_res: Dictionary = BackendBridge.reload_external_project()
+					if bool(reload_res.get("success", false)):
+						_hud.call("flash_step_banner", "✦ 手动热载完成：脚本 %d · 数据 %d · 本地化 %d(%d zip) · 模组 %d" % [
+							int(reload_res.get("scripts_count", 0)),
+							int(reload_res.get("data_count", 0)),
+							int(reload_res.get("localization_count", 0)),
+							int(reload_res.get("localization_zip_count", 0)),
+							int(reload_res.get("mods_count", 0)),
+						], 2.0)
+					else:
+						_hud.call("flash_step_banner", "热载失败（已回滚旧脚本）：%s" % String(reload_res.get("error", "")), 2.8)
+					return
+				KEY_SPACE:
+					_on_hud_action("toggle_pause")
+					return
 
-func _disconnect_bridge_signals() -> void:
-	if BackendBridge == null:
+	if event is InputEventMouseMotion and _attack_drag_zone != "":
+		var mm_atk := event as InputEventMouseMotion
+		var from_pt: Vector2 = _active_board().call("get_zone_screen_pos", _attack_drag_zone)
+		_hand_fan.set_attack_arrow(true, from_pt, mm_atk.position)
 		return
-	if BackendBridge.DuelPresentationEmitted.is_connected(_on_duel_presentation_emitted):
-		BackendBridge.DuelPresentationEmitted.disconnect(_on_duel_presentation_emitted)
-	if BackendBridge.DuelPromptRequested.is_connected(_on_duel_prompt_requested):
-		BackendBridge.DuelPromptRequested.disconnect(_on_duel_prompt_requested)
-	if BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
-		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
+
+	if bool(_hud.call("wants_capture_mouse")):
+		_hud.call("set_hover_tooltip", false, "", Vector2.ZERO)
+		return
+
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_hud.call("close_context_menu")
+			_hud.call("close_phase_modal")
+			if bool(_hud.call("is_pile_modal_open")):
+				_hud.call("close_pile_viewer")
+			if _board_select_mode != "" and _board_select_cancel_idx != -999:
+				_submit_single_action(int(_current_prompt.get("prompt_id", 0)), _board_select_cancel_idx)
+			elif not _rmb_chain_holding and _chain_mode != "off":
+				_saved_chain_mode = _chain_mode
+				_rmb_chain_holding = true
+				BackendBridge.set_chain_mode("off")
+				_hud.call("set_chain_hold_override", "OFF(按住)")
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if _hand_fan.is_pointer_over_hand(mb.position):
+				return
+			var filter: Array[String] = []
+			if _board_select_mode != "":
+				for k in _board_select_actions_by_zone.keys():
+					filter.append(String(k))
+			var zk: String = _active_board().call("pick_zone_at_screen_pos", mb.position, filter)
+			if zk != "":
+				# MDPro3 Battle Phase drag-to-attack targeting arrow
+				if _board_select_mode == "" and String(_current_prompt.get("prompt_type", "")) == "select_battle_cmd" and _has_attack_action(zk):
+					_attack_drag_zone = zk
+					_attack_drag_start = mb.position
+					var from_pt: Vector2 = _active_board().call("get_zone_screen_pos", zk)
+					_hand_fan.set_attack_arrow(true, from_pt, mb.position)
+					return
+				_on_board_zone_clicked(zk, _active_board().call("get_zone_card_data", zk))
+			else:
+				_hud.call("close_context_menu")
+
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		var zk: String = _active_board().call("pick_zone_at_screen_pos", mm.position)
+		_active_board().call("set_hovered_zone", zk)
+		_update_pile_hover_tooltip(zk, mm.position)
+		if zk != "" and bool(_hud.call("is_inspector_visible")):
+			var cdata: Dictionary = _active_board().call("get_zone_card_data", zk)
+			if not cdata.is_empty():
+				_show_card_in_inspector(cdata)
 
 
-func _load_catalog_and_populate_decks() -> void:
-	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
-	var has_ext := bool(cat.get("has_external_data", false))
-	var root_path := String(cat.get("mounted_root", ""))
-	var total_cards := int(cat.get("total_card_count", 0))
-	var favor := int(cat.get("aria_favor", 50))
+func _has_attack_action(zone_key: String) -> bool:
+	if not _idle_actions_by_zone.has(zone_key):
+		return false
+	for item in _idle_actions_by_zone[zone_key]:
+		if item is Dictionary and String(item.get("kind", "")) == "attack":
+			return true
+	return false
 
-	if has_ext:
-		_mount_status_label.text = "外部卡库已挂载: %s (%d 张卡)" % [root_path, total_cards]
+
+func _finish_attack_drag(release_pos: Vector2) -> void:
+	var attacker := _attack_drag_zone
+	var drag_dist := release_pos.distance_to(_attack_drag_start)
+	_attack_drag_zone = ""
+	_hand_fan.set_attack_arrow(false, Vector2.ZERO, Vector2.ZERO)
+	_board_3d.call("set_attack_drag", false, "", Vector2.ZERO)
+	_board_2d.call("set_attack_drag", false, "", Vector2.ZERO)
+
+	if attacker == "":
+		return
+	var target_zk: String = _active_board().call("pick_zone_at_screen_pos", release_pos)
+	var vp_h: float = get_viewport().get_visible_rect().size.y
+	var dragged_to_opp: bool = drag_dist >= 28.0 and (target_zk.begins_with("oppo:") or target_zk.begins_with("shared:EMZ") or release_pos.y < vp_h * 0.56)
+	if dragged_to_opp:
+		for item in _idle_actions_by_zone.get(attacker, []):
+			if item is Dictionary and String(item.get("kind", "")) == "attack":
+				_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int(item.get("action_index", 0)))
+				return
+	elif drag_dist < 28.0:
+		_on_board_zone_clicked(attacker, _active_board().call("get_zone_card_data", attacker))
+
+
+func _trigger_quick_next_phase() -> void:
+	var pid: int = int(_current_prompt.get("prompt_id", 0))
+	if pid <= 0 or _phase_transitions.is_empty():
+		return
+	for ph in PackedStringArray(["Battle", "Main2", "End"]):
+		if _phase_transitions.has(ph):
+			_submit_single_action(pid, int(_phase_transitions[ph]))
+			return
+
+
+func _update_pile_hover_tooltip(zk: String, screen_pos: Vector2) -> void:
+	if zk == "" or not (zk.ends_with(":GY") or zk.ends_with(":BAN") or zk.ends_with(":EX") or zk.ends_with(":DECK")):
+		_hud.call("set_hover_tooltip", false, "", Vector2.ZERO)
+		return
+	var is_self := zk.begins_with("self:")
+	var side_dict: Dictionary = _latest_snapshot.get("self" if is_self else "opponent", {})
+	var prefix := "我方" if is_self else "对手"
+	var tip := ""
+	if zk.ends_with(":GY"):
+		tip = "%s墓地：%d 张（点击查看）" % [prefix, int(side_dict.get("grave_count", 0))]
+	elif zk.ends_with(":BAN"):
+		tip = "%s除外区：%d 张（点击查看）" % [prefix, int(side_dict.get("banished_count", 0))]
+	elif zk.ends_with(":EX"):
+		tip = "%s额外卡组：%d 张（点击查看）" % [prefix, int(side_dict.get("extra_count", 0))]
+	elif zk == "self:DECK":
+		tip = "我方主卡组：%d 张（点击查看剩余构成）" % int(side_dict.get("deck_count", 0))
 	else:
-		_mount_status_label.text = "原创星光卡包模式 (%d 张卡 · 零第三方版权资产)" % total_cards
-	_favor_badge_label.text = "♥%d" % favor
-
-	_player_decks = cat.get("player_decks", [])
-	_bot_decks = cat.get("bot_decks", [])
-
-	_player_deck_opt.clear()
-	for i in range(_player_decks.size()):
-		var d: Dictionary = _player_decks[i]
-		_player_deck_opt.add_item(String(d.get("name", "Deck")), i)
-
-	_bot_deck_opt.clear()
-	for i in range(_bot_decks.size()):
-		var d: Dictionary = _bot_decks[i]
-		_bot_deck_opt.add_item(String(d.get("name", "AI Deck")), i)
-		if _bot_deck_opt.selected == 0 and String(d.get("source", "")) == "external_ai":
-			_bot_deck_opt.select(i)
+		tip = "对手主卡组：%d 张" % int(side_dict.get("deck_count", 0))
+	_hud.call("set_hover_tooltip", true, tip, screen_pos)
 
 
-func _start_selected_duel(spectate: bool) -> void:
+func _active_board() -> Node:
+	return _board_2d if _is_2d_view else _board_3d
+
+
+func _set_view_mode_2d(enable_2d: bool) -> void:
+	_is_2d_view = enable_2d
+	_board_2d.visible = enable_2d
+	_board_3d.visible = not enable_2d
+	_hud.call("set_view_mode_2d", enable_2d)
+	if not _latest_snapshot.is_empty():
+		_board_2d.apply_board_snapshot(_latest_snapshot)
+	_sync_all_board_highlights(_idle_zone_highlights)
+
+
+func _sync_all_board_highlights(hl: Dictionary) -> void:
+	_board_3d.set_zone_highlights(hl)
+	_board_2d.set_zone_highlights(hl)
+
+
+# ---------------- 1. 目录与对局控制 ----------------
+
+func _load_catalog_and_decks() -> void:
+	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	var total_cards: int = int(cat.get("total_card_count", 0))
+	var mounted_root: String = String(cat.get("mounted_root", ""))
+	var has_ext: bool = bool(cat.get("has_external_data", false))
+	var client_kind: String = String(cat.get("external_client_kind", "内置原创星光卡包"))
+	var db_cnt: int = int(cat.get("external_db_count", 0))
+	var arc_cnt: int = int(cat.get("external_archive_count", 0))
+	var art_dirs: int = int(cat.get("external_art_dir_count", 0))
+	var arc_arts: int = int(cat.get("external_archive_art_count", 0))
+	var snd_dirs: int = int(cat.get("external_sound_dir_count", 0))
+	var card_back_path: String = String(cat.get("card_back_path", ""))
+
+	CardTextureCache.set_custom_sleeve_path(card_back_path)
+
+	var mount_txt: String = ("目录：%s（共 %d 张卡）" % [mounted_root, total_cards]) if has_ext else ("内置 100% 原创星光卡组（%d 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro" % total_cards)
+	var stats_txt: String = ("卡库 %d · 扩展/脚本包 %d · 卡图目录 %d (包内卡图 %d) · 音频目录 %d" % [db_cnt, arc_cnt, art_dirs, arc_arts, snd_dirs]) if has_ext else ""
+
+	var p_decks: Array = cat.get("player_decks", [])
+	var b_decks: Array = cat.get("bot_decks", [])
+	_self_name = String(cat.get("player_name", "玩家"))
+	_player_gender = String(cat.get("player_gender", "male"))
+	_has_external_era_script = bool(cat.get("has_external_era_script", false))
+	_hud.call("set_player_gender_ui", _player_gender, String(cat.get("player_gender_label", "男性")))
+	_hud.call("set_launcher_meta", _has_external_era_script, String(cat.get("launcher_notice", "")))
+	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, "")
+	_hud.call("set_locale_ui", String(cat.get("locale", "zh-CN")), cat.get("available_locales", []))
+	_hud.call("set_catalog_decks", mount_txt, p_decks, b_decks)
+
+
+func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) -> void:
+	_clear_prompt_ui()
+	_hud.call("hide_duel_result")
+	_hud.call("clear_chain_solve")
 	_event_queue.clear()
 	_step_wait_remaining = 0.0
 	_prev_self_hand_codes.clear()
 	_prev_opp_hand_count = 0
-	_clear_prompt_ui()
-	_clear_log_entries()
-
-	var p_name := "艾莉娅 (AI)" if spectate else "Duelist"
-	var o_name := "试作型决斗机 · 雷欧"
-	_self_name_label.text = p_name
-	_opp_name_label.text = o_name
-	_target_self_lp = 8000
-	_displayed_self_lp = 8000.0
-	_target_opp_lp = 8000
-	_displayed_opp_lp = 8000.0
-
-	var p_id := ""
-	if _player_deck_opt.selected >= 0 and _player_deck_opt.selected < _player_decks.size():
-		p_id = String(_player_decks[_player_deck_opt.selected].get("id", ""))
-
-	var b_id := ""
-	if _bot_deck_opt.selected >= 0 and _bot_deck_opt.selected < _bot_decks.size():
-		b_id = String(_bot_decks[_bot_deck_opt.selected].get("id", ""))
+	_hud.call("clear_log_entries")
+	_self_lp = 8000
+	_opp_lp = 8000
+	_current_turn = 1
+	_current_phase = "Main1"
 
 	BackendBridge.start_duel({
-		"player_name": p_name,
-		"player_deck_id": p_id,
-		"bot_deck_id": b_id,
-		"opponent_name": o_name,
+		"player_name": _self_name,
+		"player_gender": _player_gender,
+		"player_deck_id": player_deck_id,
+		"bot_deck_id": bot_deck_id,
+		"opponent_name": _opp_name,
 		"chain_mode": _chain_mode,
 		"spectate": spectate,
+		"ai_vs_ai_spectate": spectate,
+		"enable_interactive_vn": false,
 	})
 
 
-# ---------------- 2. 顺序演出队列：让每一步召唤、连锁、攻击、抽卡、扣血都有清晰节奏 ----------------
+func _on_hud_action(action: String) -> void:
+	if action.begins_with("set_player_gender:"):
+		var gk := action.substr(18)
+		_player_gender = gk
+		BackendBridge.set_player_gender(gk)
+		return
+	if action.begins_with("set_locale:"):
+		var loc := action.substr(11)
+		BackendBridge.set_locale(loc)
+		return
+	if action.begins_with("open_pile:"):
+		var zk := action.substr(10)
+		_hud.call("close_context_menu")
+		_populate_pile(zk, true)
+		return
+	match action:
+		"pick_external_data_folder":
+			BackendBridge.pick_external_data_folder_async()
+		"pick_external_archive":
+			BackendBridge.pick_external_archive_file_async()
+		"reload_external_data":
+			BackendBridge.reload_external_data()
+		"clear_external_data":
+			BackendBridge.clear_external_data_root()
+		"hot_reload_project":
+			BackendBridge.reload_external_project()
+		"toggle_view_2d":
+			_set_view_mode_2d(not _is_2d_view)
+		"toggle_pause":
+			_is_paused = not _is_paused
+		"toggle_speed":
+			_speed_mult = 2.0 if _speed_mult < 1.5 else 1.0
+		"gal_talk":
+			_hud.call("close_context_menu")
+			if not _has_external_era_script:
+				_hud.call("flash_step_banner", "纯净启动器模式：请通过 --project 挂载外部 EraScript 项目以启用剧情", 2.2)
+				return
+			BackendBridge.trigger_era_talk("duel_talk")
+		"cycle_chain":
+			if _chain_mode == "auto": _chain_mode = "on"
+			elif _chain_mode == "on": _chain_mode = "off"
+			else: _chain_mode = "auto"
+			BackendBridge.set_chain_mode(_chain_mode)
+		"auto_step":
+			BackendBridge.auto_step_duel()
+		"surrender":
+			BackendBridge.surrender_duel()
+		"board_confirm":
+			var pid_bc := int(_current_prompt.get("prompt_id", 0))
+			if _board_select_finish_idx != -999:
+				_submit_single_action(pid_bc, _board_select_finish_idx)
+			else:
+				var arr: Array = []
+				for i in _multi_selected_indices:
+					arr.append(i)
+				_submit_multi_action(pid_bc, arr)
+		"switch_select_to_modal":
+			if not _current_prompt.is_empty():
+				_board_select_mode = ""
+				_board_select_actions_by_zone.clear()
+				_hud.call("hide_board_prompt_bar")
+				_sync_all_board_highlights({})
+				_present_modal_prompt(String(_current_prompt.get("prompt_type", "")), _current_prompt)
+		"rematch":
+			_hud.call("hide_duel_result")
+			_start_duel(_hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
+		"rematch_spectate":
+			_hud.call("hide_duel_result")
+			_start_duel(_hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), true)
+		"return_to_maker":
+			BackendBridge.stop_duel()
+			get_tree().root.remove_meta("egopro_playtest_from_maker")
+			get_tree().change_scene_to_file("res://frontend/maker/standalone_maker.tscn")
+
+
+func _on_vn_favor_changed(total_f: int, _delta_f: int) -> void:
+	_aria_favor = total_f
+
+
+# ---------------- 2. 后端事件队列消费 ----------------
 
 func _on_duel_presentation_emitted(seq_id: int, event_type: String, payload: Dictionary) -> void:
-	_event_queue.append({
-		"kind": "presentation",
-		"seq_id": seq_id,
-		"event_type": event_type,
-		"payload": payload,
-	})
+	_event_queue.append({"kind": "presentation", "seq_id": seq_id, "event_type": event_type, "payload": payload})
 
 
 func _on_duel_prompt_requested(prompt_id: int, prompt_type: String, payload: Dictionary) -> void:
-	# 询问进入同一顺序队列，确保前置召唤/发动动画全部播完后再亮起按钮或弹窗！
-	_event_queue.append({
-		"kind": "prompt",
-		"prompt_id": prompt_id,
-		"prompt_type": prompt_type,
-		"payload": payload,
-	})
+	_event_queue.append({"kind": "prompt", "prompt_id": prompt_id, "prompt_type": prompt_type, "payload": payload})
 
 
-func _execute_queued_item(item: Dictionary) -> float:
-	var kind := String(item.get("kind", ""))
-	if kind == "prompt":
-		_present_prompt_now(String(item.get("prompt_type", "")), item.get("payload", {}))
-		return 0.0
-
-	var seq_id := int(item.get("seq_id", 0))
-	var ev_type := String(item.get("event_type", ""))
-	var payload: Dictionary = item.get("payload", {})
-	var wait_sec := 0.0
-
-	match ev_type:
-		"duel_step":
-			wait_sec = _play_duel_step_animation(payload)
-		"board_updated":
-			wait_sec = _apply_board_state(payload)
-		"era_duel_cutin":
-			_show_era_cutin(payload)
-			wait_sec = 0.42
-		"duel_ended":
-			_on_duel_ended(payload)
-			wait_sec = 0.50
-
-	BackendBridge.ack_duel_presentation(seq_id)
-	return wait_sec
-
-
-func _play_duel_step_animation(step: Dictionary) -> float:
-	var skind := String(step.get("step_kind", ""))
-	var side := String(step.get("side", "self"))
-	var dur_sec := clampf(float(step.get("duration_ms", 420)) / 1000.0, 0.16, 0.95)
-
-	match skind:
-		"turn_start":
-			_current_turn = maxi(1, int(step.get("turn_count", 1)))
-			_is_self_turn = (side == "self")
-			_current_phase = "Draw"
-			_refresh_phase_orb()
-			var side_cn := "我方回合" if _is_self_turn else "对手回合"
-			_flash_step_banner("TURN %d  —  %s" % [_current_turn, side_cn], 1.1)
-			return dur_sec
-
-		"phase_change":
-			_current_phase = String(step.get("phase", _current_phase))
-			_is_self_turn = (side == "self")
-			_refresh_phase_orb()
-			_flash_step_banner("Turn %d · %s" % [_current_turn, _current_phase], 0.65)
-			return dur_sec
-
-		"summon":
-			var zkey := String(step.get("zone_key", ""))
-			var stype := String(step.get("summon_type", "normal"))
-			var card: Dictionary = step.get("card", {})
-			var cname := String(card.get("name", "怪兽"))
-			_board_3d.play_summon_vfx(zkey, stype == "special")
-			var verb := "✦ 特殊召唤" if stype == "special" else ("↻ 反转召唤" if stype == "flip" else "★ 通常召唤")
-			_flash_step_banner("%s：%s" % [verb, cname], 0.85)
-			_append_card_log_entry(side, card, verb, zkey)
-			return dur_sec
-
-		"chain_activate":
-			var card: Dictionary = step.get("card", {})
-			var cname := String(card.get("name", "卡片"))
-			var hint := String(step.get("effect_hint", ""))
-			var act_txt := "发动效果" if hint == "" else ("发动: " + hint)
-			_flash_step_banner("⚡ %s" % cname, 0.80)
-			_append_card_log_entry(side, card, act_txt, "")
-			return dur_sec
-
-		"attack":
-			var atk_zone := String(step.get("attacker_zone", ""))
-			var is_direct := bool(step.get("is_direct", false))
-			_board_3d.play_attack_vfx(atk_zone, side, is_direct)
-			var atk_txt := "⚔ 直接攻击！" if is_direct else "⚔ 宣言攻击"
-			_flash_step_banner(atk_txt, 0.72)
-			_append_card_log_entry(side, {}, atk_txt, atk_zone)
-			return dur_sec
-
-		"lp_change":
-			var lp_kind := String(step.get("lp_kind", "damage"))
-			var amt := int(step.get("amount", 0))
-			_target_self_lp = maxi(0, int(step.get("self_lp", _target_self_lp)))
-			_target_opp_lp = maxi(0, int(step.get("oppo_lp", _target_opp_lp)))
-			_show_lp_delta_popup(side == "self", amt, lp_kind == "recover")
-			if lp_kind != "recover" and amt >= 500:
-				_board_3d.add_camera_trauma(clampf(float(amt) / 3000.0, 0.25, 0.85))
-			var prefix := "+" if lp_kind == "recover" else "-"
-			var reason := "回复 LP" if lp_kind == "recover" else ("支付 LP" if lp_kind == "cost" else "战斗/效果伤害")
-			_append_card_log_entry(side, {}, "%s %s%d" % [reason, prefix, amt], "")
-			return dur_sec
-
-	return 0.20
-
-
-func _apply_board_state(snap: Dictionary) -> float:
-	_latest_snapshot = snap
-	_board_3d.apply_board_snapshot(snap)
-
-	var self_side: Dictionary = snap.get("self", {})
-	var opp_side: Dictionary = snap.get("opponent", {})
-
-	_target_self_lp = maxi(0, int(self_side.get("lp", 8000)))
-	_target_opp_lp = maxi(0, int(opp_side.get("lp", 8000)))
-
-	var turn_cnt := int(snap.get("turn_count", 0))
-	if turn_cnt > 0:
-		_current_turn = turn_cnt
-	var phase := String(snap.get("phase", ""))
-	if phase != "" and phase != "Lobby":
-		_current_phase = phase
-	var owner := String(snap.get("turn_owner", ""))
-	if owner != "":
-		_is_self_turn = (owner == "self")
-	_refresh_phase_orb()
-
-	_favor_badge_label.text = "♥%d" % int(snap.get("aria_favor", 50))
-
-	# 检测我方新抽上手的卡与对手抽卡，生成类似 Screenshot 3 的卡片抽卡记录条目！
-	var hand_cards: Array = self_side.get("hand", [])
-	_record_hand_draw_logs(hand_cards, int(opp_side.get("hand_count", 0)))
-	_hand_fan.rebuild_hand(hand_cards)
-
-	var ptype := String(_current_prompt.get("prompt_type", ""))
-	if ptype == "select_idle_cmd" or ptype == "select_battle_cmd":
-		_present_idle_or_battle_prompt(_current_prompt)
-
-	return 0.14
-
-
-func _record_hand_draw_logs(self_hand: Array, opp_hand_cnt: int) -> void:
-	var new_codes: Array[int] = []
-	for item in self_hand:
-		if item is Dictionary:
-			new_codes.append(int(item.get("code", 0)))
-
-	if new_codes.size() > _prev_self_hand_codes.size():
-		for idx in range(_prev_self_hand_codes.size(), new_codes.size()):
-			var cdict: Dictionary = self_hand[idx] if idx < self_hand.size() and self_hand[idx] is Dictionary else {}
-			_append_card_log_entry("self", cdict, "抽卡", "")
-	_prev_self_hand_codes = new_codes
-
-	if opp_hand_cnt > _prev_opp_hand_count:
-		var drawn := opp_hand_cnt - _prev_opp_hand_count
-		var summary := ("抽卡 x %d" % drawn) if drawn > 1 else "抽卡"
-		_append_card_log_entry("oppo", {"code": 0, "is_hidden": true, "name": ""}, summary, "")
-	_prev_opp_hand_count = opp_hand_cnt
-
-
-# ---------------- 3. 阶段跳转模态窗 (Screenshot 2) 与右侧记录抽屉 (Screenshot 3) ----------------
-
-func _refresh_phase_orb() -> void:
-	if is_instance_valid(_phase_orb_btn):
-		_phase_orb_btn.set_orb_state(
-			_current_turn,
-			_current_phase,
-			_is_self_turn,
-			not _phase_transition_actions.is_empty()
-		)
-
-
-func _open_phase_modal() -> void:
-	_context_popup.visible = false
-	for pid in PHASE_ORDER:
-		var pbtn: DuelUiFactory.PhaseNodeButton = _phase_node_buttons[pid]
-		if pid == _current_phase:
-			pbtn.set_phase_state(1) # 荧光黄绿当前阶段
-		elif _phase_transition_actions.has(pid):
-			pbtn.set_phase_state(2) # 纯白发光可跳转目标阶段
-		else:
-			pbtn.set_phase_state(0) # 灰暗不可选阶段
-
-	_phase_select_backdrop.visible = true
-	_phase_select_modal.visible = true
-	_phase_select_modal.scale = Vector2(0.94, 0.94)
-	var tw := create_tween()
-	tw.tween_property(_phase_select_modal, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func _close_phase_modal() -> void:
-	_phase_select_backdrop.visible = false
-	_phase_select_modal.visible = false
-
-
-func _on_phase_node_clicked(target_phase: String) -> void:
-	if not _phase_transition_actions.has(target_phase):
-		return
-	var act_idx := int(_phase_transition_actions[target_phase])
-	var prompt_id := int(_current_prompt.get("prompt_id", 0))
-	_close_phase_modal()
-	_submit_single_action(prompt_id, act_idx)
-
-
-func _toggle_right_log_drawer() -> void:
-	var open_now := not _right_log_drawer.visible
-	_right_log_drawer.visible = open_now
-	# 对齐 Screenshot 1 vs Screenshot 3：展开时按钮图标变为向右收起箭头 ▶，关闭时恢复列表 ≡！
-	_log_toggle_btn.text = "▶" if open_now else "≡"
-
-
-func _toggle_left_inspector() -> void:
-	_left_inspector_drawer.visible = not _left_inspector_drawer.visible
-
-
-func _set_settings_modal_open(open_now: bool) -> void:
-	_settings_backdrop.visible = open_now
-	_settings_modal.visible = open_now
-
-
-func _toggle_pause() -> void:
-	_is_paused = not _is_paused
-	_pause_btn.text = "▶" if _is_paused else "⏸"
-	DuelUiFactory.style_round_icon_button(
-		_pause_btn,
-		36.0,
-		DuelUiFactory.COL_LIME if _is_paused else Color(0.75, 0.82, 0.90),
-		Color(0.14, 0.17, 0.22, 0.92)
-	)
-
-
-func _cycle_speed() -> void:
-	if _speed_mult < 1.5:
-		_speed_mult = 2.2
-		_speed_btn.text = "2x"
-		DuelUiFactory.style_round_icon_button(_speed_btn, 36.0, DuelUiFactory.COL_LIME, Color(0.14, 0.20, 0.14, 0.92))
-	else:
-		_speed_mult = 1.0
-		_speed_btn.text = "⏩"
-		DuelUiFactory.style_round_icon_button(_speed_btn, 36.0, Color(0.75, 0.82, 0.90), Color(0.14, 0.17, 0.22, 0.88))
-
-
-# ---------------- 4. 询问路由与上下文动作菜单 ----------------
-
-func _present_prompt_now(prompt_type: String, payload: Dictionary) -> void:
-	_current_prompt = payload
-	_context_popup.visible = false
-	_is_peeking_board = false
-	_peek_board_btn.visible = false
-	_close_phase_modal()
-
-	if prompt_type == "select_idle_cmd" or prompt_type == "select_battle_cmd":
-		_modal_backdrop.visible = false
-		_modal_card.visible = false
-		_present_idle_or_battle_prompt(payload)
-	else:
-		_phase_transition_actions.clear()
-		_refresh_phase_orb()
-		_hand_fan.set_actionable_hand_sequences({})
-		_board_3d.set_zone_highlights({})
-		_present_modal_prompt(payload)
-
-
-func _present_idle_or_battle_prompt(prompt: Dictionary) -> void:
-	_idle_actions_by_hand.clear()
-	_idle_actions_by_zone.clear()
-	_phase_transition_actions.clear()
-
-	var hand_hl := {}
-	var zone_hl := {}
-	var choices: Array = prompt.get("choices", [])
-
-	for item in choices:
-		if not (item is Dictionary):
-			continue
-		var c: Dictionary = item
-		var kind := String(c.get("kind", ""))
-		var zone_raw := String(c.get("zone", ""))
-		var act_idx := int(c.get("action_index", 0))
-
-		# 阶段切换绑定到中右部圆形 Phase Orb 与六圆阶段弹窗！
-		if kind == "to_battle_phase":
-			_phase_transition_actions["Battle"] = act_idx
-			continue
-		if kind == "to_m2":
-			_phase_transition_actions["Main2"] = act_idx
-			continue
-		if kind == "to_end_phase":
-			_phase_transition_actions["End"] = act_idx
-			continue
-
-		if zone_raw.begins_with("Hand["):
-			var seq := _extract_bracket_index(zone_raw)
-			if not _idle_actions_by_hand.has(seq):
-				_idle_actions_by_hand[seq] = []
-			_idle_actions_by_hand[seq].append(c)
-			hand_hl[seq] = "activate" if kind == "activate" else "summon"
-		elif zone_raw.begins_with("MonsterZone["):
-			var seq := _extract_bracket_index(zone_raw)
-			var zk := ("self:M%d" % (seq + 1)) if seq <= 4 else ("shared:EMZ_L" if seq == 5 else "shared:EMZ_R")
-			if not _idle_actions_by_zone.has(zk):
-				_idle_actions_by_zone[zk] = []
-			_idle_actions_by_zone[zk].append(c)
-			zone_hl[zk] = "attack" if kind == "attack" else "action"
-		elif zone_raw.begins_with("SpellZone["):
-			var seq := _extract_bracket_index(zone_raw)
-			var zk := "self:F" if seq == 5 else ("self:S%d" % (seq + 1))
-			if not _idle_actions_by_zone.has(zk):
-				_idle_actions_by_zone[zk] = []
-			_idle_actions_by_zone[zk].append(c)
-			zone_hl[zk] = "action"
-		else:
-			var pile_zk := "self:EX"
-			if zone_raw.begins_with("Grave"):
-				pile_zk = "self:GY"
-			elif zone_raw.begins_with("Removed"):
-				pile_zk = "self:BAN"
-			if not _idle_actions_by_zone.has(pile_zk):
-				_idle_actions_by_zone[pile_zk] = []
-			_idle_actions_by_zone[pile_zk].append(c)
-			zone_hl[pile_zk] = "select"
-
-	_refresh_phase_orb()
-	_hand_fan.set_actionable_hand_sequences(hand_hl)
-	_board_3d.set_zone_highlights(zone_hl)
-
-
-func _present_modal_prompt(prompt: Dictionary) -> void:
-	_multi_selected_indices.clear()
-	for ch in _modal_choices_grid.get_children():
-		ch.queue_free()
-
-	var prompt_id := int(prompt.get("prompt_id", 0))
-	var ptype := String(prompt.get("prompt_type", ""))
-	var hint := String(prompt.get("hint_text", "请做出选择"))
-	var supports_multi := bool(prompt.get("supports_multi_select", false))
-	var min_sel := int(prompt.get("min_select", 1))
-	var max_sel := int(prompt.get("max_select", 1))
-	var choices: Array = prompt.get("choices", [])
-
-	_modal_title.text = hint
-	_modal_sub.text = ("请选择 %d ~ %d 项后点击【确认选择】" % [min_sel, max_sel]) if supports_multi else "点击任一选项立即确认"
-	_modal_choices_grid.columns = 2 if choices.size() <= 4 else 3
-
-	var cancel_action_idx := -999
-	for item in choices:
-		if not (item is Dictionary):
-			continue
-		var c: Dictionary = item
-		var act_idx := int(c.get("action_index", 0))
-		var kind := String(c.get("kind", ""))
-		var label_txt := String(c.get("label", ""))
-		var code := int(c.get("card_code", 0))
-		var art_path := String(c.get("art_path", ""))
-
-		if kind in ["pass_chain", "cancel", "no"] and cancel_action_idx == -999:
-			cancel_action_idx = act_idx
-
-		var btn := _build_modal_choice_card(act_idx, label_txt, code, art_path, supports_multi, prompt_id)
-		_modal_choices_grid.add_child(btn)
-
-	_modal_confirm_btn.visible = supports_multi
-	_modal_confirm_btn.disabled = supports_multi and (min_sel > 0)
-	_modal_cancel_btn.visible = (cancel_action_idx != -999)
-	_modal_cancel_btn.set_meta("cancel_idx", cancel_action_idx)
-	_modal_cancel_btn.set_meta("prompt_id", prompt_id)
-
-	_modal_backdrop.visible = true
-	_modal_card.visible = true
-	_peek_board_btn.visible = (ptype != "select_rps" and ptype != "select_tp")
-	_peek_board_btn.text = "👁 查看场地"
-
-
-func _build_modal_choice_card(act_idx: int, label_txt: String, code: int, art_path: String, is_multi: bool, prompt_id: int) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(260, 74)
-	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.text = label_txt
-	DuelUiFactory.style_button(btn, DuelUiFactory.COL_CYAN)
-
-	if code > 0:
-		var detail: Dictionary = BackendBridge.get_card_detail(code)
-		var ctype := int(detail.get("type", 0))
-		var attr := int(detail.get("attribute", 0))
-		btn.icon = CardTextureCache.get_card_art(code, art_path, ctype, attr)
-		btn.expand_icon = true
-		btn.mouse_entered.connect(func() -> void: _show_card_in_inspector(detail))
-
-	if is_multi:
-		btn.toggle_mode = true
-		btn.toggled.connect(func(pressed: bool) -> void:
-			var max_sel := int(_current_prompt.get("max_select", 1))
-			var min_sel := int(_current_prompt.get("min_select", 1))
-			if pressed:
-				if not _multi_selected_indices.has(act_idx):
-					_multi_selected_indices.append(act_idx)
-				if _multi_selected_indices.size() > max_sel:
-					btn.set_pressed_no_signal(false)
-					_multi_selected_indices.erase(act_idx)
-			else:
-				_multi_selected_indices.erase(act_idx)
-			_modal_confirm_btn.disabled = (_multi_selected_indices.size() < min_sel or _multi_selected_indices.size() > max_sel)
-			_modal_sub.text = "已选 %d / %d~%d 项" % [_multi_selected_indices.size(), min_sel, max_sel]
-		)
-	else:
-		btn.pressed.connect(func() -> void: _submit_single_action(prompt_id, act_idx))
-	return btn
-
-
-# ---------------- 5. 交互回调、LP 飘字、口上与记录抽屉写入 ----------------
-
-func _on_hand_card_clicked(hand_seq: int, card_data: Dictionary, global_anchor: Vector2) -> void:
-	_show_card_in_inspector(card_data)
-	if not _idle_actions_by_hand.has(hand_seq):
-		_context_popup.visible = false
-		return
-	var acts: Array = _idle_actions_by_hand[hand_seq]
-	_open_context_menu(String(card_data.get("name", "手牌操作")), acts, global_anchor)
-
-
-func _on_board_zone_clicked(zone_key: String, card_data: Dictionary) -> void:
-	if not card_data.is_empty():
-		_show_card_in_inspector(card_data)
-
-	if zone_key.ends_with(":GY") or zone_key.ends_with(":BAN") or zone_key.ends_with(":EX"):
-		_populate_pile_browser(zone_key)
-		_left_inspector_drawer.visible = true
-
-	if _idle_actions_by_zone.has(zone_key):
-		var acts: Array = _idle_actions_by_zone[zone_key]
-		var mouse_pos := get_viewport().get_mouse_position()
-		_open_context_menu(zone_key, acts, mouse_pos - Vector2(0, 24))
-	else:
-		_context_popup.visible = false
-
-
-func _open_context_menu(title_str: String, actions: Array, anchor_pos: Vector2) -> void:
-	for ch in _context_btn_box.get_children():
-		ch.queue_free()
-
-	_context_title.text = title_str
-	var prompt_id := int(_current_prompt.get("prompt_id", 0))
-	for item in actions:
-		var c: Dictionary = item
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(210, 36)
-		b.text = _short_action_verb(String(c.get("kind", "")), String(c.get("label", "")))
-		DuelUiFactory.style_button(b, DuelUiFactory.COL_GOLD if String(c.get("kind", "")) == "activate" else DuelUiFactory.COL_CYAN)
-		var act_idx := int(c.get("action_index", 0))
-		b.pressed.connect(func() -> void:
-			_context_popup.visible = false
-			_submit_single_action(prompt_id, act_idx)
-		)
-		_context_btn_box.add_child(b)
-
-	var vp_size := get_viewport().get_visible_rect().size
-	var px := clampf(anchor_pos.x - 110.0, 24.0, vp_size.x - 340.0)
-	var py := clampf(anchor_pos.y - float(actions.size()) * 42.0 - 40.0, 60.0, vp_size.y - 250.0)
-	_context_popup.position = Vector2(px, py)
-	_context_popup.visible = true
-
-
-func _toggle_peek_board() -> void:
-	_is_peeking_board = not _is_peeking_board
-	_modal_backdrop.visible = not _is_peeking_board
-	_modal_card.visible = not _is_peeking_board
-	_peek_board_btn.text = "↩ 返回决策" if _is_peeking_board else "👁 查看场地"
-
-
-func _submit_single_action(prompt_id: int, action_idx: int) -> void:
-	_clear_prompt_ui()
-	BackendBridge.submit_duel_response(prompt_id, {"action_index": action_idx})
-
-
-func _submit_multi_select_modal() -> void:
-	var prompt_id := int(_current_prompt.get("prompt_id", 0))
-	var picks := _multi_selected_indices.duplicate()
-	_clear_prompt_ui()
-	BackendBridge.submit_duel_response(prompt_id, {"indices": picks})
-
-
-func _cancel_current_modal() -> void:
-	var cancel_idx := int(_modal_cancel_btn.get_meta("cancel_idx", -999))
-	var prompt_id := int(_modal_cancel_btn.get_meta("prompt_id", 0))
-	if cancel_idx != -999:
-		_submit_single_action(prompt_id, cancel_idx)
-
-
-func _cycle_chain_mode() -> void:
-	match _chain_mode:
-		"auto":
-			_chain_mode = "on"
-			_chain_mode_btn.text = "On"
-			DuelUiFactory.style_round_icon_button(_chain_mode_btn, 52.0, DuelUiFactory.COL_LIME)
-		"on":
-			_chain_mode = "off"
-			_chain_mode_btn.text = "Off"
-			DuelUiFactory.style_round_icon_button(_chain_mode_btn, 52.0, Color(0.45, 0.50, 0.58))
-		_:
-			_chain_mode = "auto"
-			_chain_mode_btn.text = "Auto"
-			DuelUiFactory.style_round_icon_button(_chain_mode_btn, 52.0, DuelUiFactory.COL_CYAN)
-	BackendBridge.set_chain_mode(_chain_mode)
-
-
-func _show_era_cutin(payload: Dictionary) -> void:
-	var speaker := String(payload.get("speaker_name", "艾莉娅"))
-	var expr := String(payload.get("expression", "normal"))
-	var txt := String(payload.get("text", ""))
-	var delta_f := int(payload.get("favor_delta", 0))
-	var total_f := int(payload.get("aria_favor", 50))
-
-	_favor_badge_label.text = "♥%d" % total_f
-	var suffix := (" [+%d]" % delta_f) if delta_f > 0 else ""
-	_cutin_speaker.text = "✦ %s (%s)%s" % [speaker, expr, suffix]
-	_cutin_text.text = txt
-	_cutin_panel.visible = true
-	_cutin_hide_timer = 4.5
-
-	_append_card_log_entry("era", {"code": 90000001, "name": speaker}, txt, suffix)
-
-
-func _on_duel_ended(payload: Dictionary) -> void:
-	_clear_prompt_ui()
-	var res := String(payload.get("result", "对局结束"))
-	var turns := int(payload.get("turn_count", 0))
-	_flash_step_banner("对局结算：%s（Turn %d）" % [res, turns], 5.0)
-	_append_card_log_entry("self", {}, "=== %s（共 %d 回合）===" % [res, turns], "")
+func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
+	_vn.call("handle_era_view_event", event_type, payload)
 
 
 func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 	match event_type:
 		"duel_session_created":
-			_flash_step_banner("%s  VS  %s" % [
-				String(payload.get("player_deck", "")),
-				String(payload.get("bot_deck", "")),
-			], 1.2)
+			_hud.call("flash_step_banner", "%s  VS  %s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", ""))], 1.2)
 		"duel_action_rejected":
-			_flash_step_banner("提示：%s" % String(payload.get("message", "")), 1.6)
+			_hud.call("flash_step_banner", "提示：%s" % String(payload.get("message", "")), 1.6)
 		"duel_runtime_error":
-			_flash_step_banner("异常：%s" % String(payload.get("message", "")), 2.5)
+			_hud.call("flash_step_banner", "异常：%s" % String(payload.get("message", "")), 2.5)
+		"project_hot_reloaded":
+			_has_external_era_script = bool(payload.get("has_external_era_script", _has_external_era_script))
+			_hud.call("set_launcher_meta", _has_external_era_script, "")
+			if bool(payload.get("success", false)):
+				_hud.call("flash_step_banner", "✦ 热重载 #%d：脚本 %d · 数据 %d · 本地化 %d(%d zip) · Mod %d" % [
+					int(payload.get("reload_count", 0)),
+					int(payload.get("scripts_count", 0)),
+					int(payload.get("data_count", 0)),
+					int(payload.get("localization_count", 0)),
+					int(payload.get("localization_zip_count", 0)),
+					int(payload.get("mods_count", 0)),
+				], 2.1)
+			else:
+				_hud.call("flash_step_banner", "热重载失败（旧脚本继续运行）：%s" % String(payload.get("error", "")), 3.0)
+		"locale_changed":
+			_hud.call("flash_step_banner", "✦ 语言已切换为：%s" % String(payload.get("locale", "zh-CN")), 1.6)
+		"external_data_changed":
+			CardTextureCache.clear_art_cache()
+			_hud.call("clear_card_texture_bindings")
+			_load_catalog_and_decks()
+			var ext_msg: String = String(payload.get("message", "外部素材挂载已更新"))
+			_hud.call("set_external_mount_feedback", "✓ " + ext_msg)
+			_hud.call("flash_step_banner", "✦ " + ext_msg, 2.2)
+		"external_data_error":
+			var err_msg: String = String(payload.get("message", "外部目录无效"))
+			_hud.call("set_external_mount_feedback", "✖ " + err_msg)
+			_hud.call("flash_step_banner", "导入提示：" + err_msg, 2.6)
 
 
-func _flash_step_banner(text_str: String, duration: float) -> void:
-	_step_banner_label.text = text_str
-	_step_banner_panel.visible = true
-	_banner_hide_timer = duration
+func _execute_queued_item(item: Dictionary) -> float:
+	var kind: String = String(item.get("kind", ""))
+	if kind == "prompt":
+		_present_prompt(String(item.get("prompt_type", "")), item.get("payload", {}))
+		return 0.0
+
+	var seq_id: int = int(item.get("seq_id", 0))
+	var ev_type: String = String(item.get("event_type", ""))
+	var payload: Dictionary = item.get("payload", {})
+	BackendBridge.ack_duel_presentation(seq_id)
+
+	match ev_type:
+		"board_updated":
+			return _apply_board_state(payload)
+		"duel_step":
+			return _play_duel_step(payload)
+		"era_duel_cutin":
+			_vn.call("show_side_cutin", payload)
+			return 0.0
+		"duel_ended":
+			_clear_prompt_ui()
+			var res: String = String(payload.get("result", "对局结束"))
+			var won: bool = bool(payload.get("won", false))
+			var is_draw: bool = bool(payload.get("is_draw", false))
+			var turns: int = int(payload.get("turn_count", _current_turn))
+			var slp: int = int(payload.get("self_lp", _self_lp))
+			var olp: int = int(payload.get("oppo_lp", _opp_lp))
+			var sums: int = int(payload.get("total_summons", 0))
+			var chs: int = int(payload.get("total_chains", 0))
+			var atks: int = int(payload.get("total_attacks", 0))
+			var fav: int = int(payload.get("aria_favor", _aria_favor))
+			_hud.call("show_duel_result", won, is_draw, res, turns, slp, olp, sums, chs, atks, fav)
+			_append_log("self", {}, "=== %s（共 %d 回合）===" % [res, turns], "")
+			return 0.5
+	return 0.0
 
 
-func _show_lp_delta_popup(is_self: bool, amount: int, is_recover: bool) -> void:
-	var lbl := _self_lp_delta_label if is_self else _opp_lp_delta_label
-	lbl.text = ("%s%d" % ["+" if is_recover else "-", amount])
-	lbl.add_theme_color_override("font_color", DuelUiFactory.COL_LIME if is_recover else Color(1.0, 0.32, 0.34))
-	lbl.visible = true
-	lbl.modulate.a = 1.0
-	var tw := create_tween()
-	tw.tween_interval(0.55)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(func() -> void: lbl.visible = false)
+func _play_duel_step(step: Dictionary) -> float:
+	var skind: String = String(step.get("step_kind", ""))
+	var side: String = String(step.get("side", "self"))
+	var dur: float = clampf(float(step.get("duration_ms", 420)) / 1000.0, 0.14, 1.1)
+
+	match skind:
+		"turn_start":
+			_current_turn = int(step.get("turn_count", _current_turn))
+			_is_self_turn = (side == "self")
+			var turn_hdr := "TURN %d · %s" % [_current_turn, "我方回合" if _is_self_turn else "对手回合"]
+			_hud.call("show_turn_banner", _current_turn, _is_self_turn, 0.92)
+			_hud.call("append_log_header", turn_hdr)
+			_hud.call("set_action_hint", "对手思考中..." if not _is_self_turn else "我方回合 · 准备操作")
+			var gmode := "self" if _is_self_turn else "oppo"
+			_board_3d.call("set_playable_guide_mode", gmode)
+			_board_2d.call("set_playable_guide_mode", gmode)
+			return dur
+		"phase_change":
+			_current_phase = String(step.get("phase", _current_phase))
+			var ph_hdr := "TURN %d · %s" % [_current_turn, _current_phase]
+			_hud.call("flash_step_banner", ph_hdr, 0.55)
+			_hud.call("append_log_header", ph_hdr)
+			return dur
+		"summon":
+			var card: Dictionary = step.get("card", {})
+			var zk: String = String(step.get("zone_key", ""))
+			var stype: String = String(step.get("summon_type", "normal"))
+			var sum_cat: String = String(step.get("summon_category", "special" if stype == "special" else ("flip" if stype == "flip" else "normal")))
+			var is_ace: bool = bool(step.get("is_ace_summon", false))
+			_active_board().call("play_summon_vfx", zk, sum_cat, is_ace)
+			if not card.is_empty():
+				_show_card_in_inspector(card)
+			var verb: String = _summon_category_label(sum_cat)
+			var cname: String = String(card.get("name", "怪兽"))
+			if is_ace or sum_cat in ["fusion", "synchro", "xyz", "link", "ritual", "pendulum", "tribute_high"]:
+				var code := int(card.get("code", 0))
+				var ctype := int(card.get("type", 0))
+				var attr := int(card.get("attribute", 0))
+				var tex: Texture2D = CardTextureCache.get_card_art(code, String(card.get("art_path", "")), ctype, attr)
+				var is_link := (ctype & 0x4000000) != 0
+				var atk := int(card.get("attack", 0))
+				var def_v := int(card.get("defense", 0))
+				var stat_txt := ("LINK · ATK %d" % atk) if is_link else ("ATK %d / DEF %d" % [atk, def_v])
+				_hud.call("show_summon_cutin", sum_cat, "✦ %s" % verb, cname, stat_txt, tex, 0.95)
+			else:
+				_hud.call("flash_step_banner", "✦ %s：%s" % [verb, cname], 0.80)
+			_append_log(side, card, verb, zk)
+			return dur
+		"chain_activate":
+			var card: Dictionary = step.get("card", {})
+			var hint: String = String(step.get("effect_hint", ""))
+			var chain_zk: String = String(step.get("zone_key", ""))
+			var chain_idx: int = maxi(1, int(step.get("chain_index", 1)))
+			_active_board().call("play_chain_vfx", chain_zk, side, chain_idx)
+			_board_3d.call("set_playable_guide_mode", "chain")
+			_board_2d.call("set_playable_guide_mode", "chain")
+			if not card.is_empty():
+				_show_card_in_inspector(card)
+			_hud.call("flash_step_banner", "⚡ 连锁 %d · %s" % [chain_idx, String(card.get("name", "卡片"))], 0.78)
+			_append_log(side, card, "发动效果" if hint == "" else ("发动: " + hint), chain_zk)
+			return dur
+		"chain_solve":
+			var card: Dictionary = step.get("card", {})
+			var cidx: int = maxi(1, int(step.get("chain_index", 1)))
+			var cname: String = String(card.get("name", "效果"))
+			var negated: bool = bool(step.get("negated", false))
+			_hud.call("show_chain_solve", cidx, cname, negated, 0.62)
+			_active_board().call("play_chain_solve_vfx", String(step.get("zone_key", "")), side, negated)
+			if not card.is_empty():
+				_show_card_in_inspector(card)
+			return dur
+		"chain_end":
+			_hud.call("clear_chain_solve")
+			var gmode_end := "self" if _is_self_turn else "oppo"
+			_board_3d.call("set_playable_guide_mode", gmode_end)
+			_board_2d.call("set_playable_guide_mode", gmode_end)
+			return dur
+		"confirm_cards":
+			var rcards: Array = step.get("cards", [])
+			var rtitle: String = String(step.get("title", "公开卡片确认"))
+			if not rcards.is_empty():
+				_hud.call("show_reveal_cards", rtitle, rcards, 2.8)
+				if rcards[0] is Dictionary:
+					_show_card_in_inspector(rcards[0])
+					_append_log(side, rcards[0], rtitle, "")
+			return dur
+		"attack":
+			var atk_zone: String = String(step.get("attacker_zone", ""))
+			var target_zone: String = String(step.get("target_zone", ""))
+			var is_direct: bool = bool(step.get("is_direct", false))
+			var is_final_blow: bool = bool(step.get("is_final_blow", false))
+			var atk_val: int = int(step.get("attacker_atk", 0))
+			var atk_card: Dictionary = step.get("card", {})
+			_active_board().call("play_attack_vfx", atk_zone, side, is_direct, target_zone, is_final_blow)
+			if is_final_blow:
+				var fb_sub := "%s · ATK %d" % [String(atk_card.get("name", "决胜一击")), atk_val] if atk_val > 0 else "致命直接攻击！"
+				_hud.call("show_battle_callout", "✦ FINAL BLOW · 终结一击！", fb_sub, true, 0.95)
+			elif is_direct:
+				var da_sub := "%s · ATK %d" % [String(atk_card.get("name", "直接攻击")), atk_val] if atk_val > 0 else ""
+				_hud.call("show_battle_callout", "⚔ DIRECT ATTACK · 直接攻击！", da_sub, false, 0.72)
+			else:
+				_hud.call("flash_step_banner", "⚔ 宣言攻击：%s" % String(atk_card.get("name", atk_zone)), 0.65)
+			_append_log(side, atk_card, "终结一击" if is_final_blow else ("直接攻击" if is_direct else "宣言攻击"), atk_zone)
+			return dur
+		"lp_change":
+			var lp_kind: String = String(step.get("lp_kind", "damage"))
+			var amt: int = int(step.get("amount", 0))
+			_self_lp = maxi(0, int(step.get("self_lp", _self_lp)))
+			_opp_lp = maxi(0, int(step.get("oppo_lp", _opp_lp)))
+			_hud.call("show_lp_delta", side == "self", amt, lp_kind == "recover")
+			if lp_kind != "recover" and amt >= 500:
+				_active_board().call("add_camera_trauma", clampf(float(amt) / 3000.0, 0.25, 0.85))
+			_append_log(side, {}, "%s %s%d" % ["回复 LP" if lp_kind == "recover" else "LP 变动", "+" if lp_kind == "recover" else "-", amt], "")
+			return dur
+	return 0.16
 
 
-func _append_card_log_entry(side: String, card_data: Dictionary, action_summary: String, zone_tag: String) -> void:
-	var code := int(card_data.get("code", 0))
-	var is_hidden := bool(card_data.get("is_hidden", false)) or code <= 0
-	var cname := "" if is_hidden else String(card_data.get("name", ""))
-	var ctype := int(card_data.get("type", 0))
-	var attr := int(card_data.get("attribute", 0))
-	var art_path := String(card_data.get("art_path", ""))
-	var tex: Texture2D = CardTextureCache.get_sleeve_texture() if is_hidden else CardTextureCache.get_card_art(code, art_path, ctype, attr)
+func _apply_board_state(snap: Dictionary) -> float:
+	_latest_snapshot = snap
+	_board_3d.apply_board_snapshot(snap)
+	_board_2d.apply_board_snapshot(snap)
+	_hud.call("sync_chain_stack", snap.get("chain", []))
 
-	var inspect_cb := func() -> void:
-		if not is_hidden and code > 0:
-			_show_card_in_inspector(card_data)
-			_left_inspector_drawer.visible = true
+	var self_side: Dictionary = snap.get("self", {})
+	var opp_side: Dictionary = snap.get("opponent", {})
+	_self_lp = maxi(0, int(self_side.get("lp", 8000)))
+	_opp_lp = maxi(0, int(opp_side.get("lp", 8000)))
+	var tc: int = int(snap.get("turn_count", 0))
+	if tc > 0: _current_turn = tc
+	var ph: String = String(snap.get("phase", ""))
+	if ph != "" and ph != "Lobby": _current_phase = ph
+	var turn_owner_str: String = String(snap.get("turn_owner", ""))
+	if turn_owner_str != "": _is_self_turn = (turn_owner_str == "self")
+	_aria_favor = int(snap.get("aria_favor", _aria_favor))
+	_hud.call("sync_turn_runtime", int(snap.get("remaining_time_seconds", -1)), bool(snap.get("has_pending_action", false)))
+	var chains_arr: Array = snap.get("chain", [])
+	var gmode_snap := "chain" if not chains_arr.is_empty() else ("self" if _is_self_turn else "oppo")
+	_board_3d.call("set_playable_guide_mode", gmode_snap)
+	_board_2d.call("set_playable_guide_mode", gmode_snap)
 
-	var row := DuelUiFactory.create_log_entry_row(side, cname, action_summary, tex, zone_tag, inspect_cb)
-	_log_entry_list.add_child(row)
+	var hand_cards: Array = self_side.get("hand", [])
+	_record_draw_logs(hand_cards, int(opp_side.get("hand_count", 0)))
+	_hand_fan.rebuild_hand(hand_cards)
 
-	# 保持上限避免超长对局堆积过多节点，并自动滚至底部
-	if _log_entry_list.get_child_count() > 80:
-		var oldest := _log_entry_list.get_child(0)
-		oldest.queue_free()
+	_hud.call(
+		"sync_pile_counts",
+		int(self_side.get("deck_count", 0)),
+		int(self_side.get("extra_count", 0)),
+		int(self_side.get("grave_count", 0)),
+		int(self_side.get("banished_count", 0)),
+		int(opp_side.get("deck_count", 0)),
+		int(opp_side.get("extra_count", 0)),
+		int(opp_side.get("grave_count", 0)),
+		int(opp_side.get("banished_count", 0))
+	)
+	if bool(_hud.call("is_pile_modal_open")):
+		_populate_pile(String(_hud.call("get_active_pile_key")), false)
 
-	call_deferred("_scroll_log_to_bottom")
+	var ptype: String = String(_current_prompt.get("prompt_type", ""))
+	if (ptype == "select_idle_cmd" or ptype == "select_battle_cmd") and not _hand_fan.is_dragging():
+		_present_idle_or_battle(_current_prompt)
+	return 0.10
 
 
-func _scroll_log_to_bottom() -> void:
-	if is_instance_valid(_log_scroll):
-		var vbar := _log_scroll.get_v_scroll_bar()
-		if vbar != null:
-			_log_scroll.scroll_vertical = int(vbar.max_value)
+func _record_draw_logs(self_hand: Array, opp_cnt: int) -> void:
+	var new_codes: Array[int] = []
+	for item in self_hand:
+		if item is Dictionary:
+			new_codes.append(int(item.get("code", 0)))
+	if new_codes.size() > _prev_self_hand_codes.size():
+		var drawn_self: int = new_codes.size() - _prev_self_hand_codes.size()
+		_active_board().call("play_draw_flight", "self", mini(drawn_self, 5))
+		for idx in range(_prev_self_hand_codes.size(), new_codes.size()):
+			var cdict: Dictionary = self_hand[idx] if idx < self_hand.size() and self_hand[idx] is Dictionary else {}
+			_append_log("self", cdict, "抽卡", "")
+	_prev_self_hand_codes = new_codes
+	if opp_cnt > _prev_opp_hand_count:
+		var drawn: int = opp_cnt - _prev_opp_hand_count
+		_active_board().call("play_draw_flight", "oppo", mini(drawn, 5))
+		_append_log("oppo", {"code": 0, "is_hidden": true}, ("抽卡 x %d" % drawn) if drawn > 1 else "抽卡", "")
+	_prev_opp_hand_count = opp_cnt
 
 
-func _clear_log_entries() -> void:
-	for ch in _log_entry_list.get_children():
-		ch.queue_free()
+# ---------------- 3. 手牌拖拽与棋盘直点交互 ----------------
+
+func _on_hand_drag_started(hand_seq: int, card_data: Dictionary) -> void:
+	_hud.call("close_context_menu")
+	_show_card_in_inspector(card_data)
+	_refresh_drag_highlights(hand_seq, card_data, get_viewport().get_mouse_position(), false)
 
 
-# ---------------- 6. 左侧检视器与墓地/除外列表 ----------------
+func _on_hand_drag_moved(hand_seq: int, card_data: Dictionary, screen_pos: Vector2, is_set_mode: bool) -> void:
+	_refresh_drag_highlights(hand_seq, card_data, screen_pos, is_set_mode)
 
-func _show_card_in_inspector(card_data: Dictionary) -> void:
-	if card_data.is_empty():
+
+func _on_hand_drag_cancelled(_hand_seq: int) -> void:
+	_board_3d.set_drag_hover_zone("", false, false, {})
+	_board_2d.set_drag_hover_zone("", false, false, {})
+	_sync_all_board_highlights(_idle_zone_highlights)
+
+
+func _on_hand_drag_dropped(hand_seq: int, card_data: Dictionary, screen_pos: Vector2, is_set_mode: bool) -> void:
+	_board_3d.set_drag_hover_zone("", false, false, {})
+	_board_2d.set_drag_hover_zone("", false, false, {})
+	var valid_zones: Array[String] = _get_valid_drop_zones(hand_seq, card_data, is_set_mode)
+	var dropped_zone: String = _active_board().call("pick_zone_at_screen_pos", screen_pos, valid_zones)
+	_sync_all_board_highlights(_idle_zone_highlights)
+	if dropped_zone == "":
 		return
-	var code := int(card_data.get("code", 0))
-	var is_hidden := bool(card_data.get("is_hidden", false)) and code <= 0
-	if is_hidden:
-		_inspect_art.texture = CardTextureCache.get_sleeve_texture()
-		_inspect_title.text = "里侧表示卡片"
-		_inspect_meta.text = "未公开情报（战争迷雾保护）"
-		_inspect_desc.text = "对手里侧盖放或未公开的手牌/场上卡片。"
+
+	var acts: Array = _idle_actions_by_hand.get(hand_seq, [])
+	var chosen: Dictionary = _pick_drag_action(acts, dropped_zone, is_set_mode)
+	if chosen.is_empty():
 		return
 
-	var full: Dictionary = card_data
-	if not full.has("desc") or String(full.get("desc", "")) == "":
-		full = BackendBridge.get_card_detail(code)
+	_pending_drop_zone_key = dropped_zone
+	_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int(chosen.get("action_index", 0)))
 
-	var ctype := int(full.get("type", 0))
-	var attr := int(full.get("attribute", 0))
-	var art_path := String(full.get("art_path", ""))
-	_inspect_art.texture = CardTextureCache.get_card_art(code, art_path, ctype, attr)
-	_inspect_title.text = "%s" % String(full.get("name", ""))
 
-	if (ctype & 0x1) != 0:
-		_inspect_meta.text = "怪兽 | ★%d | ATK %d / DEF %d" % [
-			int(full.get("level", 0)),
-			int(full.get("attack", 0)),
-			int(full.get("defense", 0)),
-		]
-	elif (ctype & 0x2) != 0:
-		_inspect_meta.text = "魔法卡 (Spell)"
-	elif (ctype & 0x4) != 0:
-		_inspect_meta.text = "陷阱卡 (Trap)"
+func _refresh_drag_highlights(hand_seq: int, card_data: Dictionary, screen_pos: Vector2, is_set_mode: bool) -> void:
+	var valid_zones: Array[String] = _get_valid_drop_zones(hand_seq, card_data, is_set_mode)
+	var hl: Dictionary = {}
+	var tag: String = "select" if is_set_mode else "action"
+	for zk in valid_zones:
+		hl[zk] = tag
+	var hovered: String = _active_board().call("pick_zone_at_screen_pos", screen_pos, valid_zones)
+	_sync_all_board_highlights(hl)
+	_active_board().call("set_drag_hover_zone", hovered, is_set_mode, hovered.begins_with("self:M"), card_data)
+
+
+func _get_valid_drop_zones(hand_seq: int, card_data: Dictionary, is_set_mode: bool) -> Array[String]:
+	var res: Array[String] = []
+	var acts: Array = _idle_actions_by_hand.get(hand_seq, [])
+	if acts.is_empty():
+		return res
+
+	var ctype: int = int(card_data.get("type", 0))
+	var is_field: bool = (ctype & 0x80000) != 0
+	var is_monster: bool = (ctype & 0x1) != 0
+	var want_m: bool = false
+	var want_s: bool = false
+	var want_f: bool = false
+
+	for item in acts:
+		var k: String = String((item as Dictionary).get("kind", ""))
+		if is_set_mode:
+			if k == "set_monster": want_m = true
+			elif k == "set_spell":
+				if is_field: want_f = true
+				else: want_s = true
+		else:
+			if k == "summon" or k == "spsummon": want_m = true
+			elif k == "activate":
+				if is_field: want_f = true
+				elif is_monster: want_m = true
+				else: want_s = true
+
+	if want_m:
+		var empties: Array = _active_board().call("get_empty_self_monster_zones")
+		if empties.is_empty():
+			for i in range(1, 6): res.append("self:M%d" % i)
+		else:
+			for z in empties: res.append(String(z))
+	if want_s:
+		for z in _active_board().call("get_empty_self_spell_zones"): res.append(String(z))
+	if want_f:
+		res.append("self:F")
+	return res
+
+
+func _pick_drag_action(acts: Array, dropped_zone: String, is_set_mode: bool) -> Dictionary:
+	var is_m: bool = dropped_zone.begins_with("self:M")
+	var desired: PackedStringArray
+	if is_m:
+		desired = PackedStringArray(["set_monster"]) if is_set_mode else PackedStringArray(["summon", "spsummon", "activate"])
 	else:
-		_inspect_meta.text = "卡片 #%d" % code
+		desired = PackedStringArray(["set_spell"]) if is_set_mode else PackedStringArray(["activate", "set_spell"])
+	for want in desired:
+		for item in acts:
+			if item is Dictionary and String(item.get("kind", "")) == want:
+				return item
+	return {}
 
-	_inspect_desc.text = String(full.get("desc", ""))
+
+func _is_double_click(target_id: String) -> bool:
+	var now: int = Time.get_ticks_msec()
+	var dbl: bool = (_last_click_target == target_id and (now - _last_click_time_ms) <= 320)
+	_last_click_target = "" if dbl else target_id
+	_last_click_time_ms = 0 if dbl else now
+	return dbl
 
 
-func _populate_pile_browser(zone_key: String) -> void:
-	for ch in _pile_list_box.get_children():
-		ch.queue_free()
+func _pick_primary_quick_action(acts: Array) -> Dictionary:
+	for want in PackedStringArray(["attack", "summon", "spsummon", "activate", "repos", "set_spell", "set_monster"]):
+		for item in acts:
+			if item is Dictionary and String(item.get("kind", "")) == want:
+				return item
+	return acts[0] if not acts.is_empty() and acts[0] is Dictionary else {}
 
-	var is_self := zone_key.begins_with("self:")
-	var side_dict: Dictionary = _latest_snapshot.get("self" if is_self else "opponent", {})
-	var side_label := "我方" if is_self else "对手"
-	var list_data: Array = []
 
-	if zone_key.ends_with(":GY"):
-		_pile_title_label.text = "%s墓地 (%d)" % [side_label, int(side_dict.get("grave_count", 0))]
-		list_data = side_dict.get("graveyard", [])
-	elif zone_key.ends_with(":BAN"):
-		_pile_title_label.text = "%s除外区 (%d)" % [side_label, int(side_dict.get("banished_count", 0))]
-		list_data = side_dict.get("banished", [])
+func _on_hand_card_clicked(hand_seq: int, card_data: Dictionary, anchor: Vector2) -> void:
+	_show_card_in_inspector(card_data)
+	if not _idle_actions_by_hand.has(hand_seq):
+		_hud.call("close_context_menu")
+		_hud.call("set_inspector_visible", true)
+		return
+	var acts: Array = _idle_actions_by_hand[hand_seq]
+	if _is_double_click("hand:%d" % hand_seq):
+		var primary: Dictionary = _pick_primary_quick_action(acts)
+		if not primary.is_empty():
+			_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int(primary.get("action_index", 0)))
+			return
+	_hud.call("open_context_menu", int(_current_prompt.get("prompt_id", 0)), String(card_data.get("name", "手牌")), acts, anchor)
+
+
+func _on_board_zone_clicked(zone_key: String, card_data: Dictionary) -> void:
+	if _board_select_mode != "":
+		if _board_select_actions_by_zone.has(zone_key):
+			var act_idx: int = int(_board_select_actions_by_zone[zone_key])
+			var pid: int = int(_current_prompt.get("prompt_id", 0))
+			var multi: bool = bool(_current_prompt.get("supports_multi_select", false))
+			if not multi:
+				_submit_single_action(pid, act_idx)
+			else:
+				var min_sel: int = int(_current_prompt.get("min_select", 1))
+				var max_sel: int = int(_current_prompt.get("max_select", 1))
+				if _multi_selected_indices.has(act_idx):
+					_multi_selected_indices.erase(act_idx)
+					_board_select_picked_zones.erase(zone_key)
+				elif _multi_selected_indices.size() < max_sel:
+					_multi_selected_indices.append(act_idx)
+					_board_select_picked_zones.append(zone_key)
+				var ok: bool = _multi_selected_indices.size() >= min_sel and _multi_selected_indices.size() <= max_sel
+				_hud.call("show_board_prompt_bar", pid, "已选 %d / %d~%d（点击确认）" % [_multi_selected_indices.size(), min_sel, max_sel], true, ok, _board_select_cancel_idx)
+				var hl: Dictionary = {}
+				for zk in _board_select_actions_by_zone.keys():
+					var zs: String = String(zk)
+					hl[zs] = "attack" if _board_select_picked_zones.has(zs) else "select"
+				_sync_all_board_highlights(hl)
+		return
+
+	if not card_data.is_empty():
+		_show_card_in_inspector(card_data)
+
+	if zone_key.ends_with(":GY") or zone_key.ends_with(":BAN") or zone_key.ends_with(":EX") or zone_key == "self:DECK":
+		_hud.call("close_context_menu")
+		_populate_pile(zone_key, true)
+		return
+
+	if _idle_actions_by_zone.has(zone_key):
+		var acts: Array = _idle_actions_by_zone[zone_key]
+		if acts.size() == 1 and String((acts[0] as Dictionary).get("kind", "")) == "attack":
+			_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int((acts[0] as Dictionary).get("action_index", 0)))
+			return
+		if _is_double_click("zone:%s" % zone_key):
+			var primary: Dictionary = _pick_primary_quick_action(acts)
+			if not primary.is_empty():
+				_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int(primary.get("action_index", 0)))
+				return
+		var anchor: Vector2 = _active_board().call("get_zone_screen_pos", zone_key)
+		if anchor == Vector2.ZERO:
+			anchor = get_viewport().get_mouse_position()
+		else:
+			anchor += Vector2(0.0, -28.0)
+		_hud.call("open_context_menu", int(_current_prompt.get("prompt_id", 0)), String(card_data.get("name", zone_key)), acts, anchor)
 	else:
-		_pile_title_label.text = "%s已知额外 (%d)" % [side_label, int(side_dict.get("extra_count", 0))]
-		list_data = side_dict.get("known_extra", [])
+		_hud.call("close_context_menu")
+		if not card_data.is_empty():
+			_hud.call("set_inspector_visible", true)
 
-	for item in list_data:
+
+# ---------------- 4. 询问路由（全部交由纯 C# EgoUI 呈现） ----------------
+
+func _present_prompt(prompt_type: String, payload: Dictionary) -> void:
+	_clear_prompt_ui()
+	_current_prompt = payload
+
+	if prompt_type == "select_idle_cmd" or prompt_type == "select_battle_cmd":
+		_pending_drop_zone_key = ""
+		_present_idle_or_battle(payload)
+		return
+
+	if prompt_type == "select_place" or prompt_type == "select_disfield":
+		_present_board_place_prompt(payload)
+		return
+
+	if (prompt_type == "select_card" or prompt_type == "select_tribute" or prompt_type == "select_unselect") and _try_present_board_card_prompt(payload):
+		return
+
+	_pending_drop_zone_key = ""
+	_present_modal_prompt(prompt_type, payload)
+
+
+func _present_idle_or_battle(payload: Dictionary) -> void:
+	_idle_actions_by_hand.clear()
+	_idle_actions_by_zone.clear()
+	_idle_zone_highlights.clear()
+	_phase_transitions.clear()
+
+	var hand_seq_hl: Dictionary = {}
+	var hand_caps: Dictionary = {}
+	var pile_actions_by_code: Dictionary = {}
+	var choices: Array = payload.get("choices", [])
+
+	for item in choices:
 		if not (item is Dictionary):
 			continue
 		var c: Dictionary = item
-		var b := Button.new()
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "• %s" % String(c.get("name", "未知卡"))
-		DuelUiFactory.style_button(b, DuelUiFactory.COL_SILVER)
-		b.pressed.connect(func() -> void: _show_card_in_inspector(c))
-		_pile_list_box.add_child(b)
+		var kind: String = String(c.get("kind", ""))
+		var act_idx: int = int(c.get("action_index", 0))
+		var zone_raw: String = String(c.get("zone", ""))
+
+		if kind == "to_battle_phase":
+			_phase_transitions["Battle"] = act_idx
+			continue
+		if kind == "to_m2":
+			_phase_transitions["Main2"] = act_idx
+			continue
+		if kind == "to_end_phase":
+			_phase_transitions["End"] = act_idx
+			continue
+
+		var enriched: Dictionary = c.duplicate()
+		enriched["verb"] = _short_verb(kind, String(c.get("label", "")))
+
+		if zone_raw.contains("Hand["):
+			var seq: int = _extract_bracket_index(zone_raw)
+			if not _idle_actions_by_hand.has(seq):
+				_idle_actions_by_hand[seq] = []
+			(_idle_actions_by_hand[seq] as Array).append(enriched)
+			var hl_tag: String = "activate" if kind == "activate" else ("set" if (kind == "set_monster" or kind == "set_spell") else "summon")
+			if not hand_seq_hl.has(seq) or hl_tag == "activate":
+				hand_seq_hl[seq] = hl_tag
+			if not hand_caps.has(seq):
+				hand_caps[seq] = {"can_faceup": false, "can_set": false, "is_monster": (kind == "summon" or kind == "spsummon" or kind == "set_monster")}
+			var cap: Dictionary = hand_caps[seq]
+			if kind == "set_monster" or kind == "set_spell": cap["can_set"] = true
+			else: cap["can_faceup"] = true
+		else:
+			var zk: String = _parse_zone_key(zone_raw)
+			if zk != "":
+				if not _idle_actions_by_zone.has(zk):
+					_idle_actions_by_zone[zk] = []
+				(_idle_actions_by_zone[zk] as Array).append(enriched)
+				_idle_zone_highlights[zk] = "attack" if kind == "attack" else "action"
+				if zk == "self:EX" or zk == "self:GY" or zk == "self:BAN":
+					var pcode: int = int(c.get("card_code", 0))
+					if pcode > 0:
+						if not pile_actions_by_code.has(pcode):
+							pile_actions_by_code[pcode] = []
+						(pile_actions_by_code[pcode] as Array).append(enriched)
+
+	var pid: int = int(payload.get("prompt_id", 0))
+	_hand_fan.set_actionable_hand_sequences(hand_seq_hl, hand_caps)
+	_sync_all_board_highlights(_idle_zone_highlights)
+	_hud.call(
+		"sync_pile_actionable",
+		_idle_actions_by_zone.has("self:EX"),
+		_idle_actions_by_zone.has("self:GY"),
+		_idle_actions_by_zone.has("self:BAN")
+	)
+	_hud.call("set_pile_card_actions", pid, pile_actions_by_code)
+	_hud.call("set_phase_transitions", pid, _phase_transitions)
+	var ptype_h := String(payload.get("prompt_type", ""))
+	if ptype_h == "select_battle_cmd":
+		_hud.call("set_action_hint", "战斗阶段 · 拖拽或点击发光怪兽攻击（按住右键跳过连锁 · P 切换阶段）")
+	else:
+		_hud.call("set_action_hint", "主要阶段 · 拖拽/双击发光手牌上场（V 2D/3D · G/E/B/D 区域 · C 连锁 · P 阶段）")
+
+
+func _present_board_place_prompt(payload: Dictionary) -> void:
+	var pid: int = int(payload.get("prompt_id", 0))
+	var choices: Array = payload.get("choices", [])
+	var hl: Dictionary = {}
+	_board_select_actions_by_zone.clear()
+	_board_select_cancel_idx = -999
+	_board_select_finish_idx = -999
+
+	for item in choices:
+		if not (item is Dictionary): continue
+		var c: Dictionary = item
+		var kind: String = String(c.get("kind", ""))
+		var act_idx: int = int(c.get("action_index", 0))
+		if kind == "cancel":
+			_board_select_cancel_idx = act_idx
+			continue
+		var zk: String = _parse_zone_key(String(c.get("zone", "")))
+		if zk != "":
+			_board_select_actions_by_zone[zk] = act_idx
+			hl[zk] = "select"
+
+	# 拖牌精确落格自动提交，零弹窗！
+	if _pending_drop_zone_key != "" and _board_select_actions_by_zone.has(_pending_drop_zone_key):
+		var picked: int = int(_board_select_actions_by_zone[_pending_drop_zone_key])
+		_pending_drop_zone_key = ""
+		_submit_single_action(pid, picked)
+		return
+
+	_pending_drop_zone_key = ""
+	_board_select_mode = "place"
+	_sync_all_board_highlights(hl)
+	_hud.call("show_board_prompt_bar", pid, "请点击棋盘上发光的空位落子", false, false, _board_select_cancel_idx)
+
+
+func _try_present_board_card_prompt(payload: Dictionary) -> bool:
+	var choices: Array = payload.get("choices", [])
+	var zone_map: Dictionary = {}
+	var preselected_zones: Dictionary = {}
+	var cancel_idx: int = -999
+	var finish_idx: int = -999
+	for item in choices:
+		if not (item is Dictionary): continue
+		var c: Dictionary = item
+		var kind: String = String(c.get("kind", ""))
+		var act_idx: int = int(c.get("action_index", 0))
+		if kind == "cancel":
+			cancel_idx = act_idx
+			continue
+		if kind == "finish":
+			var lbl := String(c.get("label", ""))
+			if lbl.contains("完成"):
+				finish_idx = act_idx
+			else:
+				cancel_idx = act_idx
+			continue
+		var zk: String = _parse_zone_key(String(c.get("zone", "")))
+		if zk == "" or zk.ends_with(":GY") or zk.ends_with(":BAN") or zk.ends_with(":EX") or zk.ends_with(":DECK") or zone_map.has(zk):
+			return false
+		zone_map[zk] = act_idx
+		if kind == "unselect_card":
+			preselected_zones[zk] = true
+
+	if zone_map.is_empty():
+		return false
+
+	_board_select_mode = "card"
+	_board_select_actions_by_zone = zone_map
+	_board_select_cancel_idx = cancel_idx
+	_board_select_finish_idx = finish_idx
+	_multi_selected_indices.clear()
+	_board_select_picked_zones.clear()
+
+	var hl: Dictionary = {}
+	for zk in zone_map.keys():
+		var zstr := String(zk)
+		hl[zstr] = "attack" if preselected_zones.has(zstr) else "select"
+	_sync_all_board_highlights(hl)
+
+	var pid: int = int(payload.get("prompt_id", 0))
+	var multi: bool = bool(payload.get("supports_multi_select", false))
+	var show_confirm := multi or finish_idx != -999
+	var confirm_enabled := finish_idx != -999
+	var confirm_label := "完成选择" if finish_idx != -999 else "确认选择"
+	var hint: String = _sanitize_player_hint(String(payload.get("hint_text", "请点击棋盘上发光的目标卡片")))
+	_hud.call("show_board_prompt_bar", pid, hint, show_confirm, confirm_enabled, cancel_idx, true, confirm_label)
+	return true
+
+
+func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
+	var pid: int = int(payload.get("prompt_id", 0))
+	var hint: String = _sanitize_player_hint(String(payload.get("hint_text", "请选择操作")))
+	var multi: bool = bool(payload.get("supports_multi_select", false))
+	var min_sel: int = int(payload.get("min_select", 1))
+	var max_sel: int = int(payload.get("max_select", 1))
+	var choices: Array = payload.get("choices", [])
+
+	# 1. MDPro3 SelectEffectYn: ONE featured card + explicit [发动效果] / [不发动] buttons!
+	if ptype == "select_effect_yn" or ptype == "select_effectyn":
+		var yes_item: Dictionary = {}
+		var no_idx: int = -999
+		for item in choices:
+			if not (item is Dictionary): continue
+			var c: Dictionary = item
+			var k := String(c.get("kind", ""))
+			if k == "no" or k == "cancel":
+				no_idx = int(c.get("action_index", 1))
+			elif yes_item.is_empty():
+				yes_item = c
+		if not yes_item.is_empty():
+			var built := _build_modal_choice_item(yes_item, ptype)
+			var zk := String(built.get("zone_key", ""))
+			if zk != "":
+				_sync_all_board_highlights({zk: "action"})
+			var eff_txt := String(yes_item.get("effect_text", "")).strip_edges()
+			var ctx_body := eff_txt if eff_txt != "" else String(built.get("hover_desc", hint))
+			var clean_title := "是否发动「%s」的效果？" % String(built.get("label", "卡片"))
+			_hud.call("open_decision_modal_v2", pid, "effect_yn", ptype, clean_title, "", ctx_body, true, false, 1, 1, no_idx, "不发动", -999, "", [built])
+			return
+
+	# 2. MDPro3 PopupDuelYesOrNo / YGOPro2 RMSshow_yesOrNo
+	if ptype == "select_yes_no" or ptype == "select_yesno":
+		var yes_c: Dictionary = {}
+		var no_idx2: int = -999
+		for item in choices:
+			if not (item is Dictionary): continue
+			var c: Dictionary = item
+			var k := String(c.get("kind", ""))
+			if k == "no" or k == "cancel":
+				no_idx2 = int(c.get("action_index", 1))
+			elif yes_c.is_empty():
+				yes_c = c
+		var yn_items: Array = []
+		if not yes_c.is_empty():
+			yn_items.append({"action_index": int(yes_c.get("action_index", 0)), "kind": "yes", "label": "是", "badge": "", "card_code": 0, "art_path": "", "hover_desc": "", "detail": {}})
+		_hud.call("open_decision_modal_v2", pid, "yes_no", ptype, "◈ 效果确认", "", hint, false, false, 1, 1, no_idx2, "否", -999, "", yn_items)
+		return
+
+	# 3. MDPro3 PopupDuelPosition / YGOPro2 RMSshow_position (visual Attack / Defense / Set tiles!)
+	if ptype == "select_position":
+		var pos_items: Array = []
+		for item in choices:
+			if not (item is Dictionary): continue
+			var c: Dictionary = item
+			var raw_lbl := String(c.get("label", ""))
+			var code := int(c.get("card_code", 0))
+			var detail: Dictionary = BackendBridge.get_card_detail(code) if code > 0 else {}
+			var pos_badge := "表侧攻击表示"
+			var use_sleeve := false
+			if raw_lbl.contains("FaceDownDefence") or raw_lbl.contains("里侧守备"):
+				pos_badge = "里侧守备盖放"
+				use_sleeve = true
+			elif raw_lbl.contains("FaceUpDefence") or raw_lbl.contains("表侧守备"):
+				pos_badge = "表侧守备表示"
+			elif raw_lbl.contains("FaceDownAttack") or raw_lbl.contains("里侧攻击"):
+				pos_badge = "里侧攻击表示"
+				use_sleeve = true
+			pos_items.append({
+				"action_index": int(c.get("action_index", 0)),
+				"kind": "position",
+				"label": String(detail.get("name", c.get("card_name", "怪兽"))),
+				"badge": pos_badge,
+				"card_code": code,
+				"type": int(detail.get("type", c.get("type", 0))),
+				"attribute": int(detail.get("attribute", c.get("attribute", 0))),
+				"art_path": String(c.get("art_path", "")),
+				"use_sleeve": use_sleeve,
+				"hover_desc": String(detail.get("desc", "")),
+				"detail": detail,
+			})
+		_hud.call("open_decision_modal_v2", pid, "position", ptype, hint, "", "", true, false, 1, 1, -999, "", -999, "", pos_items)
+		return
+
+	# 4. General CardStrip vs OptionList routing
+	var cancel_idx: int = -999
+	var cancel_label: String = "取消 / 跳过"
+	var finish_idx: int = -999
+	var finish_label: String = "完成选择"
+	var modal_items: Array = []
+	var has_card_art: bool = false
+
+	for item in choices:
+		if not (item is Dictionary): continue
+		var c: Dictionary = item
+		var kind: String = String(c.get("kind", ""))
+		var act_idx: int = int(c.get("action_index", 0))
+		if kind == "pass_chain":
+			cancel_idx = act_idx
+			cancel_label = "不连锁 / 放弃时点"
+			continue
+		if kind == "cancel":
+			cancel_idx = act_idx
+			cancel_label = "取消选择"
+			continue
+		if kind == "finish":
+			var flbl := String(c.get("label", ""))
+			if flbl.contains("完成"):
+				finish_idx = act_idx
+				finish_label = "完成选择"
+			else:
+				cancel_idx = act_idx
+				cancel_label = "取消选择"
+			continue
+
+		var built := _build_modal_choice_item(c, ptype)
+		if int(built.get("card_code", 0)) > 0:
+			has_card_art = true
+		modal_items.append(built)
+
+	var force_option_list := ptype in ["select_option", "rock_paper_scissors", "select_turn_order", "announce_attrib", "announce_race", "announce_number", "sort_card"]
+	var modal_mode := "option_list" if (force_option_list or not has_card_art) else "card_strip"
+	var short_title := _short_modal_title(ptype, hint)
+	var sub_txt := ""
+	if ptype == "select_chain":
+		sub_txt = hint
+	elif ptype == "select_unselect":
+		sub_txt = "点击卡片加入或取消选择，满足条件后点击【完成选择】"
+	elif multi:
+		sub_txt = "点击卡片勾选（共需 %d~%d 张），选好后点击【确认选择】" % [min_sel, max_sel]
+	elif modal_mode == "card_strip":
+		sub_txt = "单击预览并定位场地卡片，双击或按【Enter / 数字键】确认"
+	else:
+		sub_txt = "点击选项或按数字键确认"
+
+	_hud.call("open_decision_modal_v2", pid, modal_mode, ptype, short_title, sub_txt, "", modal_mode == "card_strip", multi, min_sel, max_sel, cancel_idx, cancel_label, finish_idx, finish_label, modal_items)
+
+
+func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
+	var kind: String = String(c.get("kind", ""))
+	var act_idx: int = int(c.get("action_index", 0))
+	var code: int = int(c.get("card_code", 0))
+	var zone_raw: String = String(c.get("zone", ""))
+	var detail: Dictionary = BackendBridge.get_card_detail(code) if code > 0 else {}
+	var ctype: int = int(detail.get("type", c.get("type", 0)))
+	var attr: int = int(detail.get("attribute", c.get("attribute", 0)))
+	var lvl: int = int(detail.get("level", c.get("level", 0)))
+
+	var card_name: String = String(detail.get("name", ""))
+	if card_name == "" or card_name.begins_with("Card #"):
+		var fallback_n := String(c.get("card_name", ""))
+		if fallback_n != "":
+			card_name = fallback_n
+	if card_name == "":
+		card_name = String(c.get("label", ""))
+	var clean_label: String = card_name if (code > 0 and ptype != "select_option") else _clean_option_label(String(c.get("label", "")))
+
+	var eff_text := String(c.get("effect_text", "")).strip_edges()
+	var desc_clean := String(detail.get("desc", "")).strip_edges()
+	var hover_txt := ("【%s】%s\n%s" % [card_name, (" — " + eff_text) if eff_text != "" else "", desc_clean]) if desc_clean != "" else clean_label
+
+	var stat_line := ""
+	if code > 0:
+		if (ctype & 0x1) != 0:
+			var atk := int(c.get("attack", detail.get("attack", 0)))
+			var def_v := int(c.get("defense", detail.get("defense", 0)))
+			if (ctype & 0x4000000) != 0:
+				stat_line = "LINK-%d · ATK %d" % [lvl, atk]
+			else:
+				var star := "☆" if (ctype & 0x800000) != 0 else "★"
+				stat_line = "%s%d · %d/%d" % [star, lvl, atk, def_v]
+		elif (ctype & 0x2) != 0:
+			stat_line = "魔法卡"
+		elif (ctype & 0x4) != 0:
+			stat_line = "陷阱卡"
+
+	var zk := _parse_zone_key(zone_raw)
+	return {
+		"action_index": act_idx,
+		"kind": kind,
+		"label": clean_label,
+		"badge": _format_zone_badge(kind, zone_raw),
+		"card_code": code,
+		"type": ctype,
+		"attribute": attr,
+		"art_path": String(c.get("art_path", "")),
+		"hover_desc": hover_txt,
+		"detail": detail,
+		"is_opponent": zone_raw.begins_with("对方") or zone_raw.begins_with("1:"),
+		"pre_selected": kind == "unselect_card",
+		"zone_key": zk,
+		"stat_line": stat_line,
+	}
+
+
+func _clean_option_label(raw: String) -> String:
+	var s := raw.strip_edges()
+	var colon := s.find("：")
+	if s.begins_with("选项 #") and colon > 0:
+		return s.substr(colon + 1).strip_edges()
+	return s
+
+
+func _on_prompt_hover_zone_changed(zone_key: String) -> void:
+	if zone_key == "":
+		_sync_all_board_highlights({})
+	else:
+		_sync_all_board_highlights({zone_key: "attack"})
+
+
+func _summon_category_label(cat: String) -> String:
+	match cat:
+		"fusion": return "融合召唤 · FUSION"
+		"synchro": return "同调召唤 · SYNCHRO"
+		"xyz": return "超量召唤 · XYZ"
+		"link": return "连接召唤 · LINK"
+		"ritual": return "仪式召唤 · RITUAL"
+		"pendulum": return "灵摆召唤 · PENDULUM"
+		"tribute_high", "tribute_mid": return "上级召唤 · TRIBUTE"
+		"flip": return "反转召唤 · FLIP"
+		"special", "special_high": return "特殊召唤 · SPECIAL"
+		_: return "通常召唤 · SUMMON"
+
+
+func _submit_single_action(prompt_id: int, action_index: int) -> void:
+	_clear_prompt_ui()
+	BackendBridge.submit_duel_action(prompt_id, action_index)
+
+
+func _submit_multi_action(prompt_id: int, indices: Array) -> void:
+	_clear_prompt_ui()
+	BackendBridge.submit_duel_multi_action(prompt_id, indices)
 
 
 func _clear_prompt_ui() -> void:
 	_current_prompt = {}
 	_idle_actions_by_hand.clear()
 	_idle_actions_by_zone.clear()
-	_phase_transition_actions.clear()
-	_context_popup.visible = false
-	_modal_backdrop.visible = false
-	_modal_card.visible = false
-	_peek_board_btn.visible = false
-	_close_phase_modal()
-	_refresh_phase_orb()
-	if is_instance_valid(_hand_fan):
-		_hand_fan.set_actionable_hand_sequences({})
-	if is_instance_valid(_board_3d):
-		_board_3d.set_zone_highlights({})
+	_idle_zone_highlights.clear()
+	_phase_transitions.clear()
+	_board_select_mode = ""
+	_board_select_actions_by_zone.clear()
+	_board_select_picked_zones.clear()
+	_multi_selected_indices.clear()
+	_board_select_cancel_idx = -999
+	_board_select_finish_idx = -999
+	_hud.call("clear_all_prompts")
+	_hud.call("sync_pile_actionable", false, false, false)
+	_hand_fan.cancel_active_drag()
+	_hand_fan.set_actionable_hand_sequences({})
+	_attack_drag_zone = ""
+	_hand_fan.set_attack_arrow(false, Vector2.ZERO, Vector2.ZERO)
+	_board_3d.call("set_attack_drag", false, "", Vector2.ZERO)
+	_board_2d.call("set_attack_drag", false, "", Vector2.ZERO)
+	_board_3d.set_drag_hover_zone("", false, false, {})
+	_board_2d.set_drag_hover_zone("", false, false, {})
+	_sync_all_board_highlights({})
 
 
-func _extract_bracket_index(zone_raw: String) -> int:
-	var lb := zone_raw.find("[")
-	var rb := zone_raw.find("]")
+# ---------------- 5. 检视器、墓地与日志工具 ----------------
+
+func _show_card_in_inspector(card_data: Dictionary) -> void:
+	if card_data.is_empty():
+		return
+	var code: int = int(card_data.get("code", 0))
+	var is_hidden: bool = bool(card_data.get("is_hidden", false)) and code <= 0
+	if is_hidden:
+		_hud.call("update_inspected_card", "里侧表示卡片", "未公开情报（战争迷雾保护）", "对手里侧盖放或未公开的手牌/场上卡片。", CardTextureCache.get_sleeve_texture())
+		return
+
+	var full: Dictionary = card_data
+	if not full.has("desc") or String(full.get("desc", "")) == "":
+		full = BackendBridge.get_card_detail(code)
+
+	var ctype: int = int(full.get("type", 0))
+	var attr: int = int(full.get("attribute", 0))
+	var race: int = int(full.get("race", 0))
+	var art_path: String = String(full.get("art_path", ""))
+	var tex: Texture2D = CardTextureCache.get_card_art(code, art_path, ctype, attr)
+	var pos_str: String = String(card_data.get("position", "")).to_lower()
+	var title_str: String = "%s%s" % [String(full.get("name", "")), " [里侧盖放]" if pos_str.contains("down") else ""]
+
+	var meta_str: String = _format_card_meta_mdpro3(ctype, attr, race, full)
+	var stat_badge: String = ""
+	var stat_trend: int = 0
+	if (ctype & 0x1) != 0:
+		var atk: int = int(card_data.get("attack", full.get("attack", 0)))
+		var def_v: int = int(card_data.get("defense", full.get("defense", 0)))
+		var base_atk: int = int(card_data.get("base_attack", full.get("attack", atk)))
+		var base_def: int = int(card_data.get("base_defense", full.get("defense", def_v)))
+		var is_link: bool = (ctype & 0x4000000) != 0
+		var ov: int = int(card_data.get("overlay_count", 0))
+		stat_badge = ("ATK %d" % atk) if is_link else ("ATK %d / DEF %d" % [atk, def_v])
+		if ov > 0:
+			stat_badge += " · ✦超量素材×%d" % ov
+		if atk > base_atk or (not is_link and def_v > base_def):
+			stat_trend = 1
+		elif atk < base_atk or (not is_link and def_v < base_def):
+			stat_trend = -1
+
+	_hud.call("update_inspected_card_rich", title_str, meta_str, stat_badge, stat_trend, String(full.get("desc", "")), tex, ctype)
+
+
+func _format_card_meta_mdpro3(ctype: int, attr: int, race: int, full: Dictionary) -> String:
+	if (ctype & 0x1) != 0:
+		var attr_name := _decode_attribute(attr)
+		var race_name := _decode_race(race)
+		var sub := _decode_monster_subtype(ctype)
+		var lvl := int(full.get("level", 0))
+		var g_lbl := String(full.get("gender_label", "无性别"))
+		if g_lbl == "":
+			g_lbl = "无性别"
+		if (ctype & 0x4000000) != 0:
+			return "%s · %s · %s · LINK-%d %s · %s" % [attr_name, race_name, sub, lvl, _decode_link_arrows(int(full.get("link_marker", 0))), g_lbl]
+		var star := "☆" if (ctype & 0x800000) != 0 else "★"
+		var pen := ""
+		if (ctype & 0x1000000) != 0:
+			pen = " · 灵摆 ◁%d/%d▷" % [int(full.get("l_scale", 0)), int(full.get("r_scale", 0))]
+		return "%s · %s · %s · %s%d%s · %s" % [attr_name, race_name, sub, star, lvl, pen, g_lbl]
+	if (ctype & 0x2) != 0:
+		if (ctype & 0x10000) != 0: return "速攻魔法 (Quick-Play)"
+		if (ctype & 0x20000) != 0: return "永续魔法 (Continuous)"
+		if (ctype & 0x40000) != 0: return "装备魔法 (Equip)"
+		if (ctype & 0x80000) != 0: return "场地魔法 (Field)"
+		if (ctype & 0x80) != 0: return "仪式魔法 (Ritual)"
+		return "通常魔法 (Normal Spell)"
+	if (ctype & 0x4) != 0:
+		if (ctype & 0x20000) != 0: return "永续陷阱 (Continuous Trap)"
+		if (ctype & 0x100000) != 0: return "反击陷阱 (Counter Trap)"
+		return "通常陷阱 (Normal Trap)"
+	return "卡片"
+
+
+func _decode_attribute(a: int) -> String:
+	match a:
+		0x01: return "地"
+		0x02: return "水"
+		0x04: return "炎"
+		0x08: return "风"
+		0x10: return "光"
+		0x20: return "暗"
+		0x40: return "神"
+		_: return "无属性"
+
+
+func _decode_race(r: int) -> String:
+	match r:
+		0x1: return "战士族"
+		0x2: return "魔法师族"
+		0x4: return "天使族"
+		0x8: return "恶魔族"
+		0x10: return "不死族"
+		0x20: return "机械族"
+		0x40: return "水族"
+		0x80: return "炎族"
+		0x100: return "岩石族"
+		0x200: return "鸟兽族"
+		0x400: return "植物族"
+		0x800: return "昆虫族"
+		0x1000: return "雷族"
+		0x2000: return "龙族"
+		0x4000: return "兽族"
+		0x8000: return "兽战士族"
+		0x10000: return "恐龙族"
+		0x20000: return "鱼族"
+		0x40000: return "海龙族"
+		0x80000: return "爬虫类族"
+		0x100000: return "念动力族"
+		0x200000: return "幻神兽族"
+		0x400000: return "创造神族"
+		0x800000: return "幻龙族"
+		0x1000000: return "电子界族"
+		0x2000000: return "幻想魔族"
+		_: return "未知种族"
+
+
+func _decode_monster_subtype(t: int) -> String:
+	var tags: PackedStringArray = []
+	if (t & 0x40) != 0: tags.append("融合")
+	if (t & 0x80) != 0: tags.append("仪式")
+	if (t & 0x2000) != 0: tags.append("同调")
+	if (t & 0x800000) != 0: tags.append("超量")
+	if (t & 0x1000000) != 0: tags.append("灵摆")
+	if (t & 0x4000000) != 0: tags.append("连接")
+	if (t & 0x1000) != 0: tags.append("调整")
+	if (t & 0x20) != 0: tags.append("效果")
+	elif (t & 0x10) != 0: tags.append("通常")
+	return "/".join(tags) if tags.size() > 0 else "怪兽"
+
+
+func _decode_link_arrows(mask: int) -> String:
+	var arrows: PackedStringArray = []
+	if (mask & 0x040) != 0: arrows.append("↖")
+	if (mask & 0x080) != 0: arrows.append("↑")
+	if (mask & 0x100) != 0: arrows.append("↗")
+	if (mask & 0x008) != 0: arrows.append("←")
+	if (mask & 0x020) != 0: arrows.append("→")
+	if (mask & 0x001) != 0: arrows.append("↙")
+	if (mask & 0x002) != 0: arrows.append("↓")
+	if (mask & 0x004) != 0: arrows.append("↘")
+	return ("[" + "".join(arrows) + "]") if arrows.size() > 0 else ""
+
+
+func _populate_pile(zone_key: String, open_modal: bool = true) -> void:
+	var is_self: bool = zone_key.begins_with("self:")
+	var side_dict: Dictionary = _latest_snapshot.get("self" if is_self else "opponent", {})
+	var prefix: String = "我方" if is_self else "对手"
+	if zone_key.ends_with(":GY"):
+		var cnt: int = int(side_dict.get("grave_count", 0))
+		_hud.call("open_pile_viewer", zone_key, "%s墓地 (%d)" % [prefix, cnt], "最新送墓卡片排在最上方", side_dict.get("graveyard", []), open_modal)
+	elif zone_key.ends_with(":BAN"):
+		var cnt: int = int(side_dict.get("banished_count", 0))
+		_hud.call("open_pile_viewer", zone_key, "%s除外区 (%d)" % [prefix, cnt], "表侧除外卡片可点击检视，里侧除外保持隐藏", side_dict.get("banished", []), open_modal)
+	elif zone_key == "self:DECK":
+		var cnt: int = int(side_dict.get("deck_count", 0))
+		_hud.call("open_pile_viewer", zone_key, "我方主卡组 (%d)" % cnt, "剩余主卡组构成（按卡号排序，不暴露抽卡顺序）", side_dict.get("deck", []), open_modal)
+	else:
+		var cnt: int = int(side_dict.get("extra_count", 0))
+		var sub: String = "我方全部额外卡组卡片" if is_self else "仅显示对手表侧公开的额外卡组卡片"
+		_hud.call("open_pile_viewer", zone_key, "%s额外卡组 (%d)" % [prefix, cnt], sub, side_dict.get("known_extra", []), open_modal)
+
+
+func _append_log(side: String, card_data: Dictionary, summary: String, zone_tag: String) -> void:
+	var code: int = int(card_data.get("code", 0))
+	var is_hidden: bool = bool(card_data.get("is_hidden", false)) or code <= 0
+	var cname: String = "" if is_hidden else String(card_data.get("name", ""))
+	var tex: Texture2D = CardTextureCache.get_sleeve_texture() if is_hidden else CardTextureCache.get_card_art(code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0)))
+	_hud.call("append_log_entry", side, cname, summary, zone_tag, tex, card_data)
+
+
+func _parse_zone_key(zone_raw: String) -> String:
+	if zone_raw == "": return ""
+	var side_prefix: String = "self"
+	var body: String = zone_raw
+	if zone_raw.begins_with("对方."):
+		side_prefix = "oppo"
+		body = zone_raw.substr(3)
+	elif zone_raw.begins_with("我方."):
+		body = zone_raw.substr(3)
+	elif zone_raw.begins_with("1:"):
+		side_prefix = "oppo"
+		body = zone_raw.substr(2)
+	elif zone_raw.begins_with("0:"):
+		body = zone_raw.substr(2)
+
+	var seq: int = _extract_bracket_index(body)
+	if body.begins_with("MonsterZone["):
+		if seq >= 0 and seq <= 4: return "%s:M%d" % [side_prefix, seq + 1]
+		if side_prefix == "self": return "shared:EMZ_L" if seq == 5 else "shared:EMZ_R"
+		return "shared:EMZ_R" if seq == 5 else "shared:EMZ_L"
+	if body.begins_with("SpellZone["):
+		return ("%s:F" % side_prefix) if seq == 5 else ("%s:S%d" % [side_prefix, seq + 1])
+	if body.begins_with("Grave"): return "%s:GY" % side_prefix
+	if body.begins_with("Removed"): return "%s:BAN" % side_prefix
+	if body.begins_with("Extra"): return "%s:EX" % side_prefix
+	if body.begins_with("Deck"): return "%s:DECK" % side_prefix
+	return ""
+
+
+func _extract_bracket_index(s: String) -> int:
+	var lb: int = s.find("[")
+	var rb: int = s.find("]")
 	if lb >= 0 and rb > lb + 1:
-		return int(zone_raw.substr(lb + 1, rb - lb - 1))
+		return int(s.substr(lb + 1, rb - lb - 1))
 	return 0
 
 
-func _short_action_verb(kind: String, full_label: String) -> String:
+func _sanitize_player_hint(raw: String) -> String:
+	var s := raw.strip_edges()
+	var cut_idx := s.find("（可传")
+	if cut_idx >= 0:
+		s = s.substr(0, cut_idx).strip_edges()
+	var cut_idx2 := s.find("(可传")
+	if cut_idx2 >= 0:
+		s = s.substr(0, cut_idx2).strip_edges()
+	return s if s != "" else "请选择目标卡片"
+
+
+func _short_verb(kind: String, full_label: String) -> String:
 	match kind:
 		"summon": return "★ 通常召唤"
 		"spsummon": return "✦ 特殊召唤"
@@ -1102,9 +1625,39 @@ func _short_action_verb(kind: String, full_label: String) -> String:
 		"repos": return "↻ 改变表示形式"
 		"attack": return "⚔ 宣言攻击"
 		"activate":
-			var dash := full_label.find("—")
-			if dash >= 0:
-				return "⚡ 发动: " + full_label.substr(dash + 1).strip_edges()
-			return "⚡ 发动效果"
+			var dash: int = full_label.find("—")
+			return ("⚡ 发动: " + full_label.substr(dash + 1).strip_edges()) if dash >= 0 else "⚡ 发动效果"
 		_:
 			return full_label
+
+
+func _short_modal_title(ptype: String, hint: String) -> String:
+	match ptype:
+		"select_chain": return "连锁响应确认"
+		"select_effect_yn", "select_effectyn": return "是否发动卡片效果"
+		"select_yes_no", "select_yesno": return "效果确认"
+		"select_card": return hint if hint.length() <= 34 else "请选择卡片"
+		"select_tribute": return "选择上级召唤的解放祭品"
+		"select_unselect": return "选择素材 / 目标卡片"
+		"select_sum": return hint if hint.length() <= 38 else "选择卡片凑足等级/数值"
+		"select_position": return "选择怪兽表示形式"
+		"select_option": return "选择发动的效果"
+		"rock_paper_scissors": return "猜拳决定先后攻"
+		"select_turn_order": return "选择先攻 / 后攻"
+		_: return hint.substr(0, 34)
+
+
+func _format_zone_badge(kind: String, z: String) -> String:
+	var is_opp := z.begins_with("对方") or z.begins_with("1:")
+	var prefix := "对方·" if is_opp else "我方·"
+	var loc: String = ""
+	if z.contains("Hand"): loc = prefix + "手牌"
+	elif z.contains("MonsterZone"): loc = prefix + "怪兽区"
+	elif z.contains("SpellZone"): loc = prefix + "魔陷区"
+	elif z.contains("Grave"): loc = prefix + "墓地"
+	elif z.contains("Removed"): loc = prefix + "除外区"
+	elif z.contains("Extra"): loc = prefix + "额外卡组"
+	elif z.contains("Deck"): loc = prefix + "卡组"
+	if kind == "chain_activate" or kind == "activate":
+		return ("%s · 发动" % loc) if loc != "" else "发动效果"
+	return loc if loc != "" else "选项"

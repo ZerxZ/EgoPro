@@ -8,11 +8,54 @@ var _art_cache: Dictionary = {}
 var _art_lru: Array[String] = []
 var _closeup_cache: Dictionary = {}
 var _sleeve_tex: ImageTexture = null
+var _custom_sleeve_path: String = ""
+var _ui_font_regular: Font = null
+var _ui_font_bold: Font = null
+
+
+func clear_art_cache() -> void:
+	_art_cache.clear()
+	_art_lru.clear()
+	_closeup_cache.clear()
+
+
+func set_custom_sleeve_path(path: String) -> void:
+	if path == _custom_sleeve_path:
+		return
+	_custom_sleeve_path = path
+	_sleeve_tex = null
+
+
+func get_ui_font(bold: bool = false) -> Font:
+	if bold:
+		if _ui_font_bold == null:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Sans-Serif"])
+			sf.font_weight = 700
+			sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			sf.hinting = TextServer.HINTING_LIGHT
+			sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+			_ui_font_bold = sf
+		return _ui_font_bold
+	if _ui_font_regular == null:
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Sans-Serif"])
+		sf.font_weight = 400
+		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		sf.hinting = TextServer.HINTING_LIGHT
+		sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		_ui_font_regular = sf
+	return _ui_font_regular
 
 
 func get_sleeve_texture() -> ImageTexture:
 	if _sleeve_tex != null:
 		return _sleeve_tex
+	if _custom_sleeve_path != "" and FileAccess.file_exists(_custom_sleeve_path):
+		var ext_img := Image.new()
+		if ext_img.load(_custom_sleeve_path) == OK and not ext_img.is_empty():
+			_sleeve_tex = ImageTexture.create_from_image(ext_img)
+			return _sleeve_tex
 	var img := Image.create(128, 186, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.08, 0.09, 0.14, 1.0))
 	_draw_rect_border(img, Rect2i(4, 4, 120, 178), Color(0.78, 0.62, 0.28, 1.0), 3)

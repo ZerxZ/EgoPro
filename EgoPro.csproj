@@ -12,6 +12,12 @@
 
   <ItemGroup>
     <ProjectReference Include="backend\EgoPro.Backend\EgoPro.Backend.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Codegen\EgoGui.Codegen.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Designer\EgoGui.Designer.csproj" />
+    <ProjectReference Include="..\EgoGui\src\EgoGui.Diagrams\EgoGui.Diagrams.csproj" />
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

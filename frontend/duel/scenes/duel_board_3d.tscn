@@ -1,0 +1,24 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://frontend/duel/duel_board_3d.gd" id="1_board"]
+[ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_camera_rig.tscn" id="2_cam"]
+[ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_arena_env.tscn" id="3_env"]
+[ext_resource type="Script" path="res://frontend/duel/components/duel_zone_grid.gd" id="4_grid"]
+[ext_resource type="Script" path="res://frontend/duel/components/duel_vfx_director.gd" id="5_vfx"]
+[ext_resource type="Script" path="res://frontend/duel/components/duel_drag_ghost.gd" id="6_ghost"]
+
+[node name="DuelBoard3D" type="Node3D"]
+script = ExtResource("1_board")
+
+[node name="DuelCameraRig" parent="." instance=ExtResource("2_cam")]
+
+[node name="DuelArenaEnv" parent="." instance=ExtResource("3_env")]
+
+[node name="DuelZoneGrid" type="Node3D" parent="."]
+script = ExtResource("4_grid")
+
+[node name="DuelVfxDirector" type="Node3D" parent="."]
+script = ExtResource("5_vfx")
+
+[node name="DuelDragGhost" type="Node3D" parent="."]
+script = ExtResource("6_ghost")

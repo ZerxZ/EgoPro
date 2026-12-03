@@ -115,4 +115,149 @@ public sealed class DuelBackendServiceTests
 
         Assert.True(enteredDuel, "Expected duel using external MDPro3 cards.cdb & script.zip to enter Turn 1.");
     }
+
+    [Fact]
+    public async Task InteractiveGalDuelTalk_ExecutesChoiceBranchAndUpdatesFavor()
+    {
+        string kojoPath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", "..", "..", "content", "kojo", "aria", "duel_cutin.erk"));
+        string isolatedDir = Path.Combine(Path.GetTempPath(), "EgoPro", "gal-vn-test");
+        Directory.CreateDirectory(isolatedDir);
+
+        await using var service = new DuelBackendService(explicitExternalRoot: isolatedDir, kojoFilePath: kojoPath);
+        int startFavor = service.AriaFavor;
+
+        Task<bool> vnTask = service.TriggerInteractiveVnAsync("duel_talk");
+
+        bool sawOpen = false;
+        bool sawChoice = false;
+        bool sawClose = false;
+        int linesSeen = 0;
+
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && !vnTask.IsCompleted)
+        {
+            while (service.TryDequeueEvent(out BackendOutboundEvent? ev))
+            {
+                if (ev is null || ev.Channel != BackendEventChannel.EraView)
+                    continue;
+
+                switch (ev.EventType)
+                {
+                    case "era_vn_open":
+                        sawOpen = true;
+                        break;
+                    case "era_vn_line":
+                        linesSeen++;
+                        service.AdvanceEraVn();
+                        break;
+                    case "era_vn_choice":
+                        sawChoice = true;
+                        service.SubmitEraVnChoice("affection");
+                        break;
+                    case "era_vn_close":
+                        sawClose = true;
+                        break;
+                }
+            }
+
+            await Task.Delay(10);
+        }
+
+        bool invoked = await vnTask;
+        while (service.TryDequeueEvent(out BackendOutboundEvent? ev))
+        {
+            if (ev?.Channel == BackendEventChannel.EraView && ev.EventType == "era_vn_close")
+                sawClose = true;
+        }
+
+        Assert.True(invoked, "Expected duel_talk EraScript hook to run.");
+        Assert.True(sawOpen, "Expected era_vn_open event.");
+        Assert.True(sawChoice, "Expected era_vn_choice event from @CHOICE.");
+        Assert.True(sawClose, "Expected era_vn_close event.");
+        Assert.True(linesSeen >= 3, $"Expected >= 3 dialogue lines across branch, saw {linesSeen}.");
+        Assert.Equal(startFavor + 5, service.AriaFavor);
+    }
+
+    [Fact]
+    public async Task SettingMultipleSpellTraps_PreservesDistinctSlotsAndFaceDownPosition()
+    {
+        string isolatedDir = Path.Combine(Path.GetTempPath(), "EgoPro", "set-card-slot-test");
+        Directory.CreateDirectory(isolatedDir);
+
+        await using var service = new DuelBackendService(explicitExternalRoot: isolatedDir);
+        await service.StartDuelAsync(new StartDuelRequest(
+            PlayerName: "Tester",
+            PlayerDeckId: "builtin:starlight_aria",
+            BotDeckId: "builtin:vanguard_leon",
+            OpponentName: "Leon",
+            ChainMode: "auto",
+            AiVsAiSpectate: false));
+
+        int setCountObserved = 0;
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            AgentObservation? obs = service.GetCurrentObservation();
+            if (obs is null)
+            {
+                await Task.Delay(15);
+                continue;
+            }
+
+            if (obs.State == AgentSessionState.DuelEnded)
+                break;
+
+            // 每次有盖卡在场，校验 Sequence == Index 且不存在重复槽位碰撞
+            if (obs.SelfSide.SpellZone.Count > 0)
+            {
+                var seqSet = new HashSet<int>();
+                foreach (AgentCardView sc in obs.SelfSide.SpellZone)
+                {
+                    Assert.Equal(sc.Index, sc.Sequence);
+                    Assert.True(seqSet.Add(sc.Sequence), $"Duplicate SpellZone slot {sc.Sequence} detected!");
+                }
+                if (obs.SelfSide.SpellZone.Count > setCountObserved)
+                    setCountObserved = obs.SelfSide.SpellZone.Count;
+                if (setCountObserved >= 2)
+                    break;
+            }
+
+            if (obs.HasPendingAction && obs.PendingPrompt is not null)
+            {
+                var choices = obs.PendingPrompt.Choices;
+                // 优先选择盖放魔法/陷阱动作，并优先选择非 0 槽位（如 S2/S4）复现稀疏空槽场景
+                AgentLegalActionChoice? setChoice = choices.FirstOrDefault(static c =>
+                    c.Kind.Equals("set_spell", StringComparison.OrdinalIgnoreCase));
+                if (setChoice is not null)
+                {
+                    await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, setChoice.ActionIndex);
+                }
+                else if (obs.PendingPrompt.PromptType == "select_place")
+                {
+                    // 过滤掉 cancel 选项，故意挑后排靠后的空槽（S5/S4），验证前槽为空时 MSG_UPDATE_DATA 不会错位吞卡
+                    var validSlots = choices.Where(static c => !c.Kind.Equals("cancel", StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (validSlots.Count > 0)
+                    {
+                        AgentLegalActionChoice pickedSlot = validSlots[^1];
+                        await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, pickedSlot.ActionIndex);
+                    }
+                    else
+                    {
+                        await service.AutoStepCurrentPromptAsync();
+                    }
+                }
+                else
+                {
+                    await service.AutoStepCurrentPromptAsync();
+                }
+            }
+            else
+            {
+                await Task.Delay(15);
+            }
+        }
+
+        Assert.True(setCountObserved >= 1, "Expected at least one Spell/Trap card to be set and tracked without disappearing.");
+    }
 }

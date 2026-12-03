@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "project_id": "egopro_launcher",
+  "title": "EgoPro 启动器与规则模拟器",
+  "version": "0.2.0",
+  "author": "EgoPro Contributors",
+  "description": "开源卡牌规则模拟器与外部 EraScript 项目启动器（仅供学习与免费游玩，零科乐美素材；外部项目统一采用 scripts/ + data/ + localization/ + package/ + mods/ 结构并支持热重载与 .zip 语言包）",
+  "scripts_dir": "scripts",
+  "data_dir": "data",
+  "localization_dir": "localization",
+  "package_dir": "package",
+  "mods_dir": "mods",
+  "default_locale": "zh-CN",
+  "content_dir": "content",
+  "saves_dir": "saves",
+  "external_data_dir": "external_data",
+  "entry_kojo": "",
+  "default_player_deck": "builtin:starlight_aria",
+  "default_bot_deck": "builtin:vanguard_leon",
+  "package_mode": "open_folder",
+  "launcher_mode": "external_script_simulator",
+  "hot_reload_enabled": true,
+  "default_monster_gender": "genderless",
+  "supported_genders": [
+    "male",
+    "female",
+    "futanari",
+    "genderless"
+  ],
+  "zero_konami_compliant": true,
+  "non_commercial_learning_only": true
+}

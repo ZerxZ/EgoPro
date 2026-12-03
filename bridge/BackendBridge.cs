@@ -20,7 +20,30 @@ public partial class BackendBridge : Node
 	public delegate void SystemEventEmittedEventHandler(string eventType, Godot.Collections.Dictionary payload);
 
 	private DuelBackendService? _service;
+	private EgoProWorkspaceLocator? _workspace;
+	private LauncherUserSettings _userSettings = new();
+	private readonly HashSet<string> _mountedPckPaths = new(StringComparer.OrdinalIgnoreCase);
 	private int _lastAckSeqId;
+
+	public DuelBackendService? Service
+	{
+		get
+		{
+			EnsureBackendInitialized();
+			return _service;
+		}
+	}
+
+	public EgoProWorkspaceLocator? Workspace
+	{
+		get
+		{
+			EnsureBackendInitialized();
+			return _workspace;
+		}
+	}
+
+	public IReadOnlyCollection<string> MountedPackages => _mountedPckPaths;
 
 	public override void _Ready()
 	{
@@ -52,6 +75,8 @@ public partial class BackendBridge : Node
 					EmitSignal(SignalName.DuelPromptRequested, ev.Id, ev.EventType, gdPayload);
 					break;
 				case BackendEventChannel.System:
+					if (ev.EventType == "project_hot_reloaded" && _workspace is not null)
+						MountWorkspacePackages(_workspace);
 					EmitSignal(SignalName.SystemEventEmitted, ev.EventType, gdPayload);
 					break;
 			}
@@ -84,12 +109,15 @@ public partial class BackendBridge : Node
 		EnsureBackendInitialized();
 		DuelBackendService svc = _service!;
 
-		string playerName = ReadString(options, "player_name", "Player");
+		string playerName = ReadString(options, "player_name", EraGenderRules.DefaultPlayerName);
+		string playerGenderRaw = ReadString(options, "player_gender", EraGenderRules.DefaultPlayerGender.ToKey());
+		EraGender playerGender = EraGenderRules.Parse(playerGenderRaw, EraGenderRules.DefaultPlayerGender);
 		string playerDeckId = ReadString(options, "player_deck_id", "");
 		string botDeckId = ReadString(options, "bot_deck_id", "");
 		string opponentName = ReadString(options, "opponent_name", "雷欧 (WindBot)");
 		string chainMode = ReadString(options, "chain_mode", "auto");
-		bool spectate = ReadBool(options, "spectate", false);
+		bool spectate = ReadBool(options, "spectate", false) || ReadBool(options, "ai_vs_ai_spectate", false);
+		bool enableInteractiveVn = ReadBool(options, "enable_interactive_vn", true);
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -97,7 +125,9 @@ public partial class BackendBridge : Node
 			BotDeckId: string.IsNullOrWhiteSpace(botDeckId) ? null : botDeckId,
 			OpponentName: opponentName,
 			ChainMode: chainMode,
-			AiVsAiSpectate: spectate);
+			AiVsAiSpectate: spectate,
+			EnableInteractiveVn: enableInteractiveVn,
+			PlayerGender: playerGender);
 
 		_ = Task.Run(async () =>
 		{
@@ -141,6 +171,34 @@ public partial class BackendBridge : Node
 		});
 	}
 
+	public void submit_duel_action(int promptId, int actionIndex)
+	{
+		if (_service is null)
+			return;
+
+		DuelBackendService svc = _service;
+		_ = Task.Run(async () =>
+		{
+			await svc.SubmitPromptResponseAsync(promptId, actionIndex, null).ConfigureAwait(false);
+		});
+	}
+
+	public void submit_duel_multi_action(int promptId, Godot.Collections.Array indices)
+	{
+		if (_service is null)
+			return;
+
+		DuelBackendService svc = _service;
+		var list = new List<int>(indices.Count);
+		foreach (Variant item in indices)
+			list.Add(item.AsInt32());
+
+		_ = Task.Run(async () =>
+		{
+			await svc.SubmitPromptResponseAsync(promptId, null, list).ConfigureAwait(false);
+		});
+	}
+
 	public void auto_step_duel()
 	{
 		if (_service is null)
@@ -175,6 +233,39 @@ public partial class BackendBridge : Node
 			_lastAckSeqId = seqId;
 	}
 
+	public void trigger_era_talk(string eventName = "duel_talk")
+	{
+		EnsureBackendInitialized();
+		DuelBackendService svc = _service!;
+		string ev = string.IsNullOrWhiteSpace(eventName) ? "duel_talk" : eventName;
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await svc.TriggerInteractiveVnAsync(ev).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				GD.PushError($"[BackendBridge] TriggerInteractiveVn failed: {ex}");
+			}
+		});
+	}
+
+	public void advance_era_vn()
+	{
+		_service?.AdvanceEraVn();
+	}
+
+	public void submit_era_vn_choice(string choiceId)
+	{
+		_service?.SubmitEraVnChoice(choiceId);
+	}
+
+	public void skip_era_vn()
+	{
+		_service?.SkipEraVn();
+	}
+
 	public void dispatch_system_command(string action, Godot.Collections.Dictionary args)
 	{
 		switch (action)
@@ -197,13 +288,545 @@ public partial class BackendBridge : Node
 		}
 	}
 
+	public void set_player_gender(string genderKey)
+	{
+		EnsureBackendInitialized();
+		EraGender parsed = EraGenderRules.Parse(genderKey, EraGenderRules.DefaultPlayerGender);
+		_service!.SetPlayerProfile(_service.PlayerProfile.Name, parsed);
+		_userSettings.PlayerGender = parsed.ToKey();
+		SaveUserSettingsSafe();
+	}
+
+	public Godot.Collections.Dictionary get_workspace_info()
+	{
+		EnsureBackendInitialized();
+		EgoProWorkspaceLocator ws = _workspace!;
+		DuelBackendService svc = _service!;
+		var mounted = new Godot.Collections.Array();
+		foreach (string p in _mountedPckPaths.OrderBy(static s => s, StringComparer.OrdinalIgnoreCase))
+			mounted.Add(p);
+		var locales = new Godot.Collections.Array();
+		foreach (string loc in svc.Localization.GetAvailableLocales())
+			locales.Add(loc);
+
+		return new Godot.Collections.Dictionary
+		{
+			["game_root"] = ws.GameRoot,
+			["scripts_root"] = ws.ScriptsRoot,
+			["data_root"] = ws.DataRoot,
+			["localization_root"] = ws.LocalizationRoot,
+			["package_root"] = ws.PackageRoot,
+			["mods_root"] = ws.ModsRoot,
+			["content_root"] = ws.ContentRoot,
+			["saves_root"] = ws.SavesRoot,
+			["external_data_root"] = ws.ExternalDataRoot,
+			["entry_kojo"] = ws.ResolveEntryKojoPath(),
+			["title"] = ws.Manifest.Title,
+			["version"] = ws.Manifest.Version,
+			["author"] = ws.Manifest.Author,
+			["package_mode"] = ws.Manifest.PackageMode,
+			["resolution_source"] = ws.ResolutionSource,
+			["hot_reload_enabled"] = svc.IsHotReloadEnabled,
+			["hot_reload_count"] = svc.HotReloadCount,
+			["locale"] = svc.ActiveLocale,
+			["available_locales"] = locales,
+			["scripts_count"] = ws.EnumerateEraScriptFiles().Count,
+			["data_count"] = ws.EnumerateDataFiles().Count,
+			["localization_count"] = svc.Localization.LoadedSourceCount,
+			["localization_zip_count"] = svc.Localization.ZipPackCount,
+			["localization_entries_count"] = svc.Localization.TotalEntryCount,
+			["package_count"] = ws.EnumeratePackagePckFiles().Count,
+			["mods_count"] = ws.EnumerateModDirectories().Count,
+			["mounted_packages"] = mounted,
+		};
+	}
+
+	public Godot.Collections.Dictionary reload_external_project()
+	{
+		EnsureBackendInitialized();
+		int newlyMounted = _workspace is not null ? MountWorkspacePackages(_workspace) : 0;
+		ExternalProjectReloadResult res = _service!.TriggerHotReloadNow();
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = res.Success,
+			["reload_count"] = res.ReloadNumber,
+			["scripts_count"] = res.ScriptsCount,
+			["data_count"] = res.DataCount,
+			["localization_count"] = res.LocalizationCount,
+			["localization_zip_count"] = res.LocalizationZipCount,
+			["localization_entries_count"] = res.LocalizationEntryCount,
+			["package_count"] = res.PackageCount,
+			["mods_count"] = res.ModsCount,
+			["mounted_new_packages"] = newlyMounted,
+			["error"] = res.ErrorMessage,
+		};
+	}
+
+	public void set_hot_reload_enabled(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_service!.SetHotReloadEnabled(enabled);
+	}
+
+	public string set_locale(string locale)
+	{
+		EnsureBackendInitialized();
+		_service!.SetLocale(locale);
+		_userSettings.Locale = _service.ActiveLocale;
+		SaveUserSettingsSafe();
+		return _service.ActiveLocale;
+	}
+
+	// ---------------- BYOD MDPro3 / YGOPro 外部素材导入与持久化设置 ----------------
+
+	public Godot.Collections.Dictionary set_external_data_root(string folderPath)
+	{
+		EnsureBackendInitialized();
+		ExternalFolderInspection inspect = ExternalDataMount.InspectExternalFolder(folderPath, _service!.ActiveLocale);
+		if (!inspect.IsValid)
+		{
+			var errPayload = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = folderPath ?? "",
+				["message"] = inspect.Summary,
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
+			return errPayload;
+		}
+
+		_userSettings.ExternalDataRoot = inspect.NormalizedRoot;
+		_userSettings.DisableAutoDetectExternalData = false;
+		SaveUserSettingsSafe();
+
+		RebuildBackendServicePreservingWorkspace();
+		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(inspect.Summary);
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+		return payload;
+	}
+
+	public Godot.Collections.Dictionary clear_external_data_root()
+	{
+		EnsureBackendInitialized();
+		_userSettings.ExternalDataRoot = "";
+		_userSettings.DisableAutoDetectExternalData = true;
+		SaveUserSettingsSafe();
+
+		RebuildBackendServicePreservingWorkspace();
+		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload("已切换回内置 100% 原创星光卡包（已卸载外部卡库）");
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+		return payload;
+	}
+
+	public Godot.Collections.Dictionary reload_external_data()
+	{
+		EnsureBackendInitialized();
+		RebuildBackendServicePreservingWorkspace();
+		string msg = _service!.Mount.HasExternalData
+			? $"已重新扫描外部素材（{_service.Mount.DetectedClientKind} · {_service.NamedCards.GetAllCards().Count} 张卡）"
+			: "重新扫描完成：当前使用内置 100% 原创星光卡包";
+		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(msg);
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+		return payload;
+	}
+
+	public Godot.Collections.Dictionary import_external_archive(string archivePath)
+	{
+		EnsureBackendInitialized();
+		ExternalArchiveImportResult res = ExternalDataMount.ImportExternalArchive(archivePath, _workspace!.ExternalDataRoot);
+		if (!res.Success)
+		{
+			var errPayload = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = archivePath ?? "",
+				["message"] = res.Message,
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
+			return errPayload;
+		}
+
+		_userSettings.DisableAutoDetectExternalData = false;
+		SaveUserSettingsSafe();
+		RebuildBackendServicePreservingWorkspace();
+		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(res.Message);
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+		return payload;
+	}
+
+	public void pick_external_data_folder_async()
+	{
+		EnsureBackendInitialized();
+		string startDir = !string.IsNullOrWhiteSpace(_service?.Mount.MountedRoot) && System.IO.Directory.Exists(_service.Mount.MountedRoot)
+			? _service.Mount.MountedRoot
+			: _workspace!.GameRoot;
+
+		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
+		{
+			DisplayServer.FileDialogShow(
+				"选择本机 MDPro3 / YGOPro / YGOPro2 目录（只读挂载，绝不修改原目录）",
+				startDir,
+				"",
+				false,
+				DisplayServer.FileDialogMode.OpenDir,
+				[],
+				Callable.From<bool, string[], int>((status, selectedPaths, _) =>
+				{
+					if (!status || selectedPaths.Length == 0 || string.IsNullOrWhiteSpace(selectedPaths[0]))
+						return;
+					CallDeferred(MethodName.OnPickedExternalDataFolder, selectedPaths[0]);
+				}));
+			return;
+		}
+
+		ShowFallbackFileDialog(
+			"选择本机 MDPro3 / YGOPro 目录",
+			startDir,
+			FileDialog.FileModeEnum.OpenDir,
+			[],
+			path => OnPickedExternalDataFolder(path));
+	}
+
+	public void pick_external_archive_file_async()
+	{
+		EnsureBackendInitialized();
+		string startDir = !string.IsNullOrWhiteSpace(_service?.Mount.MountedRoot) && System.IO.Directory.Exists(_service.Mount.MountedRoot)
+			? _service.Mount.MountedRoot
+			: _workspace!.GameRoot;
+
+		string[] filters = ["*.ypk,*.zip ; YGOPro / MDPro3 扩展卡包 (*.ypk, *.zip)"];
+		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
+		{
+			DisplayServer.FileDialogShow(
+				"导入 YGOPro / MDPro3 扩展卡包 (.ypk / .zip)",
+				startDir,
+				"",
+				false,
+				DisplayServer.FileDialogMode.OpenFile,
+				filters,
+				Callable.From<bool, string[], int>((status, selectedPaths, _) =>
+				{
+					if (!status || selectedPaths.Length == 0 || string.IsNullOrWhiteSpace(selectedPaths[0]))
+						return;
+					CallDeferred(MethodName.OnPickedExternalArchiveFile, selectedPaths[0]);
+				}));
+			return;
+		}
+
+		ShowFallbackFileDialog(
+			"导入 YGOPro / MDPro3 扩展卡包 (.ypk / .zip)",
+			startDir,
+			FileDialog.FileModeEnum.OpenFile,
+			filters,
+			path => OnPickedExternalArchiveFile(path));
+	}
+
+	private void OnPickedExternalDataFolder(string folderPath) => set_external_data_root(folderPath);
+	private void OnPickedExternalArchiveFile(string archivePath) => import_external_archive(archivePath);
+
+	private void ShowFallbackFileDialog(
+		string title,
+		string startDir,
+		FileDialog.FileModeEnum mode,
+		string[] filters,
+		Action<string> onSelected)
+	{
+		var dlg = new FileDialog
+		{
+			Title = title,
+			Access = FileDialog.AccessEnum.Filesystem,
+			FileMode = mode,
+			CurrentDir = startDir,
+			Filters = filters,
+		};
+		if (mode == FileDialog.FileModeEnum.OpenDir)
+		{
+			dlg.DirSelected += dir =>
+			{
+				dlg.QueueFree();
+				onSelected(dir);
+			};
+		}
+		else
+		{
+			dlg.FileSelected += file =>
+			{
+				dlg.QueueFree();
+				onSelected(file);
+			};
+		}
+		dlg.Canceled += () => dlg.QueueFree();
+		GetTree().Root.AddChild(dlg);
+		dlg.PopupCentered(new Vector2I(780, 520));
+	}
+
+	private Godot.Collections.Dictionary BuildExternalMountEventPayload(string message)
+	{
+		DuelBackendService svc = _service!;
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = true,
+			["has_external_data"] = svc.Mount.HasExternalData,
+			["mounted_root"] = svc.Mount.MountedRoot ?? "",
+			["external_client_kind"] = svc.Mount.DetectedClientKind,
+			["total_card_count"] = svc.NamedCards.GetAllCards().Count,
+			["card_back_path"] = svc.Mount.CardBackPath ?? "",
+			["message"] = message,
+		};
+	}
+
+	private void RebuildBackendServicePreservingWorkspace()
+	{
+		if (_workspace is null)
+			return;
+
+		DuelBackendService? oldSvc = _service;
+		_service = null;
+		oldSvc?.Dispose();
+
+		InitializeServiceFromWorkspace(_workspace);
+	}
+
+	private void SaveUserSettingsSafe()
+	{
+		if (_workspace is null)
+			return;
+		try { _userSettings.Save(_workspace.SavesRoot); }
+		catch { }
+	}
+
+	public string translate_key(string key, string fallback = "")
+	{
+		EnsureBackendInitialized();
+		return _service!.Translate(key, string.IsNullOrEmpty(fallback) ? null : fallback);
+	}
+
+	public Godot.Collections.Dictionary export_localization_zip(string locale, string outputZipPath)
+	{
+		EnsureBackendInitialized();
+		string targetZip = string.IsNullOrWhiteSpace(outputZipPath)
+			? System.IO.Path.Combine(_workspace!.LocalizationRoot, $"{(string.IsNullOrWhiteSpace(locale) ? "all" : ExternalLocalizationManager.NormalizeLocale(locale))}-pack.zip")
+			: outputZipPath;
+		(bool ok, string outPath, int count, string msg) = ExternalLocalizationManager.ExportLocaleToZip(_workspace!.LocalizationRoot, locale, targetZip);
+		if (ok)
+			_service!.TriggerHotReloadNow();
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = ok,
+			["output_path"] = outPath,
+			["file_count"] = count,
+			["message"] = msg,
+		};
+	}
+
+	public Godot.Collections.Dictionary create_external_project(string targetDir, string title, string author, bool switchToProject = true)
+	{
+		if (string.IsNullOrWhiteSpace(targetDir))
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = "目标工程路径不能为空。",
+			};
+		}
+
+		try
+		{
+			EgoProWorkspaceLocator created = EgoProWorkspaceLocator.CreateExternalProjectScaffold(targetDir, title, author);
+			if (switchToProject)
+				return switch_project_root(created.GameRoot);
+
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = true,
+				["game_root"] = created.GameRoot,
+				["message"] = $"已创建外部工程：{created.GameRoot}",
+			};
+		}
+		catch (Exception ex)
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = ex.Message,
+			};
+		}
+	}
+
+	public bool is_maker_launch_requested()
+	{
+		string exeName = System.IO.Path.GetFileNameWithoutExtension(OS.GetExecutablePath()) ?? string.Empty;
+		if (exeName.Contains("Maker", StringComparison.OrdinalIgnoreCase))
+			return true;
+
+		foreach (string arg in OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()))
+		{
+			if (string.Equals(arg, "--maker", StringComparison.OrdinalIgnoreCase))
+				return true;
+		}
+
+		return false;
+	}
+
+	public Godot.Collections.Dictionary switch_project_root(string projectDir)
+	{
+		if (string.IsNullOrWhiteSpace(projectDir) || !System.IO.Directory.Exists(projectDir))
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = $"目录不存在：{projectDir}",
+			};
+		}
+
+		DuelBackendService? oldSvc = _service;
+		_service = null;
+		oldSvc?.Dispose();
+
+		_workspace = EgoProWorkspaceLocator.Resolve(explicitProjectRoot: projectDir);
+		InitializeServiceFromWorkspace(_workspace);
+
+		Godot.Collections.Dictionary info = get_workspace_info();
+		info["success"] = true;
+		return info;
+	}
+
+	public Godot.Collections.Dictionary deploy_game(Godot.Collections.Dictionary options)
+	{
+		EnsureBackendInitialized();
+		string srcRoot = ReadString(options, "source_root", _workspace!.GameRoot);
+		string outDir = ReadString(options, "output_dir", "");
+		string title = ReadString(options, "title", _workspace.Manifest.Title);
+		string version = ReadString(options, "version", _workspace.Manifest.Version);
+		string author = ReadString(options, "author", _workspace.Manifest.Author);
+		string exeName = ReadString(options, "exe_name", "EgoPro");
+		string pkgMode = ReadString(options, "package_mode", "open_folder");
+		string templateDir = ReadString(options, "runtime_template_dir", "");
+		bool includeMods = ReadBool(options, "include_mods", true);
+		bool includeByod = ReadBool(options, "include_byod", true);
+		bool cleanOut = ReadBool(options, "clean_output", false);
+
+		DeployGameResult res = GameDeployService.DeployGame(new DeployGameOptions(
+			SourceProjectRoot: srcRoot,
+			OutputDirectory: outDir,
+			GameTitle: title,
+			Version: version,
+			Author: author,
+			ExecutableBaseName: exeName,
+			PackageMode: pkgMode,
+			RuntimeTemplateDir: string.IsNullOrWhiteSpace(templateDir) ? null : templateDir,
+			IncludeModsFolder: includeMods,
+			IncludeByodPlaceholder: includeByod,
+			CleanOutputBeforeCopy: cleanOut));
+
+		var warns = new Godot.Collections.Array();
+		foreach (string w in res.Warnings)
+			warns.Add(w);
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = res.Success,
+			["output_directory"] = res.OutputDirectory,
+			["copied_content_files"] = res.CopiedContentFiles,
+			["copied_mod_files"] = res.CopiedModFiles,
+			["copied_runtime_files"] = res.CopiedRuntimeFiles,
+			["has_executable_runtime"] = res.HasExecutableRuntime,
+			["warnings"] = warns,
+			["summary"] = res.Summary,
+		};
+	}
+
 	private void EnsureBackendInitialized()
 	{
 		if (_service is not null)
 			return;
 
-		string kojoGlobalPath = ProjectSettings.GlobalizePath("res://content/kojo/aria/duel_cutin.erk");
-		_service = new DuelBackendService(explicitExternalRoot: null, kojoFilePath: kojoGlobalPath, locale: "zh-CN");
+		string exeDir = System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory;
+		string? godotRoot = OS.HasFeature("editor") ? ProjectSettings.GlobalizePath("res://") : null;
+		string[] allArgs = OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()).ToArray();
+
+		_workspace = EgoProWorkspaceLocator.Resolve(
+			explicitProjectRoot: null,
+			executableDir: exeDir,
+			godotProjectRoot: godotRoot,
+			commandLineArgs: allArgs);
+
+		InitializeServiceFromWorkspace(_workspace);
+	}
+
+	private void InitializeServiceFromWorkspace(EgoProWorkspaceLocator ws)
+	{
+		MountWorkspacePackages(ws);
+		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
+
+		// EgoPro 本体是中立启动器 / 规则模拟器：仅当挂载了外部 EraScript 项目（--project / EGOPRO_PROJECT_DIR / 同级绿包项目）
+		// 或项目清单显式声明了 entry_kojo 时才加载外部剧本，不向启动器本体硬编码角色剧情。
+		string? kojoPath = (ws.IsExternalProjectSource || !string.IsNullOrWhiteSpace(ws.Manifest.EntryKojo))
+			? ws.ResolveEntryKojoPath()
+			: null;
+
+		bool allowAutoDetect = !_userSettings.DisableAutoDetectExternalData;
+		string? explicitExt = null;
+		if (!string.IsNullOrWhiteSpace(_userSettings.ExternalDataRoot) &&
+			System.IO.Directory.Exists(_userSettings.ExternalDataRoot))
+		{
+			explicitExt = _userSettings.ExternalDataRoot;
+		}
+		else if (allowAutoDetect &&
+				 System.IO.Directory.Exists(ws.ExternalDataRoot) &&
+				 ExternalDataMount.LooksLikeCardDataDir(ws.ExternalDataRoot))
+		{
+			explicitExt = ws.ExternalDataRoot;
+		}
+
+		string? extraExpansionsDir = allowAutoDetect
+			? System.IO.Path.Combine(ws.ExternalDataRoot, "expansions")
+			: null;
+
+		string initLocale = !string.IsNullOrWhiteSpace(_userSettings.Locale)
+			? _userSettings.Locale
+			: (string.IsNullOrWhiteSpace(ws.Manifest.DefaultLocale) ? "zh-CN" : ws.Manifest.DefaultLocale);
+
+		_service = new DuelBackendService(
+			explicitExternalRoot: explicitExt,
+			kojoFilePath: kojoPath,
+			locale: initLocale,
+			workspace: ws,
+			allowAutoDetectExternal: allowAutoDetect,
+			extraExpansionsDir: extraExpansionsDir);
+
+		EraGender savedGender = EraGenderRules.Parse(_userSettings.PlayerGender, EraGenderRules.DefaultPlayerGender);
+		string savedName = string.IsNullOrWhiteSpace(_userSettings.PlayerName)
+			? EraGenderRules.DefaultPlayerName
+			: _userSettings.PlayerName;
+		_service.SetPlayerProfile(savedName, savedGender);
+	}
+
+	private int MountWorkspacePackages(EgoProWorkspaceLocator ws)
+	{
+		if (Engine.IsEditorHint())
+			return 0;
+
+		int newlyMounted = 0;
+		foreach (string pckPath in ws.EnumeratePackagePckFiles())
+		{
+			if (_mountedPckPaths.Contains(pckPath) || !System.IO.File.Exists(pckPath))
+				continue;
+			try
+			{
+				if (ProjectSettings.LoadResourcePack(pckPath, replaceFiles: true))
+				{
+					_mountedPckPaths.Add(pckPath);
+					newlyMounted++;
+				}
+			}
+			catch (Exception ex)
+			{
+				GD.PushWarning($"[BackendBridge] Failed to mount package .pck '{pckPath}': {ex.Message}");
+			}
+		}
+
+		return newlyMounted;
 	}
 
 	private static string ReadString(Godot.Collections.Dictionary dict, string key, string fallback)

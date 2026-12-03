@@ -1,0 +1,345 @@
+using YGOProSharp.AgentBridge;
+using YGOProSharp.Core.Cards;
+
+namespace EgoPro.Backend;
+
+public sealed partial class DuelBackendService
+{
+	private Dictionary<string, object?> BuildBoardSnapshotPayload(AgentObservation obs, ActiveDuelInstance duel) => new()
+	{
+		["state"] = obs.State.ToString(),
+		["turn_count"] = obs.TurnCount,
+		["phase"] = obs.CurrentPhase,
+		["turn_owner"] = obs.CurrentTurnOwner,
+		["remaining_time_seconds"] = obs.RemainingTimeSeconds ?? -1,
+		["has_pending_action"] = obs.HasPendingAction,
+		["duel_result"] = obs.DuelResult ?? "",
+		["last_error"] = obs.LastError ?? "",
+		["chain_mode"] = duel.ChainMode,
+		["aria_favor"] = _cutinEngine.CurrentAriaFavor,
+		["player_name"] = _playerProfile.Name,
+		["player_gender"] = _playerProfile.Gender.ToKey(),
+		["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
+		["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
+		["self"] = BuildFieldSideDict(obs.SelfSide, isSelf: true, duel),
+		["opponent"] = BuildFieldSideDict(obs.OpponentSide, isSelf: false, duel),
+		["chain"] = obs.CurrentChain.Select(c =>
+		{
+			NamedCard? cnc = null;
+			if (c.CardCode > 0) _namedCards.TryGetCard(c.CardCode, out cnc);
+			string? cArt = c.CardCode > 0 ? _mount.ResolveCardArtPath(c.CardCode, cnc?.Alias ?? 0) : null;
+			return (object?)new Dictionary<string, object?>
+			{
+				["chain_index"] = c.ChainIndex,
+				["side"] = c.Side,
+				["card_code"] = c.CardCode,
+				["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (cnc?.Name ?? ""),
+				["location"] = c.Location,
+				["effect_text"] = c.EffectText ?? "",
+				["type"] = cnc?.Type ?? 0,
+				["attribute"] = cnc?.Attribute ?? 0,
+				["art_path"] = cArt ?? "",
+			};
+		}).ToList(),
+		["new_events"] = (obs.NewEvents ?? []).Cast<object?>().ToList(),
+		["recent_events"] = obs.RecentEvents.TakeLast(24).Cast<object?>().ToList(),
+		["chats"] = (obs.RecentChats ?? []).TakeLast(8).Select(static ch => (object?)new Dictionary<string, object?>
+		{
+			["speaker"] = ch.SpeakerName,
+			["relation"] = ch.SpeakerRelation,
+			["text"] = ch.Text,
+		}).ToList(),
+	};
+
+	private Dictionary<string, object?> BuildFieldSideDict(AgentFieldSideView side, bool isSelf, ActiveDuelInstance duel)
+	{
+		List<object?> knownExtra = (side.KnownExtraDeck ?? []).Select(EnrichCardView).ToList();
+		if (isSelf && knownExtra.Count == 0 && side.ExtraCount > 0 && duel.PlayerExtraDeckCodes.Count > 0)
+		{
+			knownExtra = BuildDeckCodesCardList(duel.PlayerExtraDeckCodes, "Extra");
+		}
+
+		List<object?> selfDeckRemaining = isSelf && duel.PlayerMainDeckCodes.Count > 0
+			? BuildRemainingSelfMainDeckList(side, duel.PlayerMainDeckCodes)
+			: [];
+
+		return new()
+		{
+			["lp"] = side.LifePoints,
+			["deck_count"] = side.DeckCount,
+			["hand_count"] = side.HandCount,
+			["extra_count"] = side.ExtraCount,
+			["faceup_extra_count"] = side.FaceUpExtraCount,
+			["grave_count"] = side.GraveCount,
+			["banished_count"] = side.BanishedCount,
+			["hand"] = side.Hand.Select(EnrichCardView).ToList(),
+			["monsters"] = side.MonsterZone.Select(EnrichCardView).ToList(),
+			["spells"] = side.SpellZone.Select(EnrichCardView).ToList(),
+			["graveyard"] = (side.Graveyard ?? []).Select(EnrichCardView).ToList(),
+			["banished"] = (side.Banished ?? []).Select(EnrichCardView).ToList(),
+			["known_extra"] = knownExtra,
+			["deck"] = selfDeckRemaining,
+		};
+	}
+
+	/// <summary>
+	/// 计算我方主卡组剩余构成（按卡号排序，绝不暴露真实洗牌/抽卡顺序，严守战争迷雾公平规则）。
+	/// </summary>
+	private List<object?> BuildRemainingSelfMainDeckList(AgentFieldSideView selfSide, IReadOnlyList<int> submittedMain)
+	{
+		var counts = new Dictionary<int, int>(64);
+		foreach (int code in submittedMain)
+		{
+			if (code <= 0) continue;
+			counts[code] = counts.TryGetValue(code, out int c) ? c + 1 : 1;
+		}
+
+		static void SubtractZone(Dictionary<int, int> map, IReadOnlyList<AgentCardView>? cards)
+		{
+			if (cards is null) return;
+			foreach (AgentCardView cv in cards)
+			{
+				if (cv.Code > 0 && map.TryGetValue(cv.Code, out int c) && c > 0)
+					map[cv.Code] = c - 1;
+			}
+		}
+
+		SubtractZone(counts, selfSide.Hand);
+		SubtractZone(counts, selfSide.MonsterZone);
+		SubtractZone(counts, selfSide.SpellZone);
+		SubtractZone(counts, selfSide.Graveyard);
+		SubtractZone(counts, selfSide.Banished);
+
+		var remaining = new List<int>(Math.Max(0, selfSide.DeckCount));
+		foreach (KeyValuePair<int, int> kv in counts.OrderBy(static k => k.Key))
+		{
+			for (int i = 0; i < kv.Value; i++)
+				remaining.Add(kv.Key);
+		}
+
+		return BuildDeckCodesCardList(remaining, "Deck");
+	}
+
+	private List<object?> BuildDeckCodesCardList(IReadOnlyList<int> codes, string location)
+	{
+		var result = new List<object?>(codes.Count);
+		for (int i = 0; i < codes.Count; i++)
+		{
+			int code = codes[i];
+			NamedCard? nc = null;
+			if (code > 0)
+				_namedCards.TryGetCard(code, out nc);
+
+			int alias = nc?.Alias ?? 0;
+			string? artPath = code > 0 ? _mount.ResolveCardArtPath(code, alias) : null;
+			string? closeupPath = code > 0 ? _mount.ResolveCloseupPath(code, alias) : null;
+
+			int ctype = nc?.Type ?? 0;
+			bool isMonster = (ctype & 0x1) != 0;
+			EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(code) : EraGender.Genderless;
+
+			result.Add(new Dictionary<string, object?>
+			{
+				["index"] = i,
+				["code"] = code,
+				["name"] = nc?.Name ?? $"#{code}",
+				["location"] = location,
+				["sequence"] = i,
+				["position"] = "FaceDown",
+				["is_hidden"] = false,
+				["attack"] = nc?.Attack ?? 0,
+				["defense"] = nc?.Defense ?? 0,
+				["base_attack"] = nc?.Attack ?? 0,
+				["base_defense"] = nc?.Defense ?? 0,
+				["level"] = nc is not null ? (nc.Level & 0xFF) : 0,
+				["type"] = ctype,
+				["attribute"] = nc?.Attribute ?? 0,
+				["race"] = nc?.Race ?? 0,
+				["link_marker"] = nc?.LinkMarker ?? 0,
+				["l_scale"] = nc?.LScale ?? 0,
+				["r_scale"] = nc?.RScale ?? 0,
+				["overlay_count"] = 0,
+				["gender"] = isMonster ? mGender.ToKey() : "",
+				["gender_label"] = isMonster ? mGender.ToDisplayName() : "",
+				["short_effect"] = "",
+				["desc"] = nc?.Description ?? "",
+				["art_path"] = artPath ?? "",
+				["closeup_path"] = closeupPath ?? "",
+			});
+		}
+
+		return result;
+	}
+
+	private object? EnrichCardView(AgentCardView cv)
+	{
+		NamedCard? nc = null;
+		if (cv.Code > 0)
+			_namedCards.TryGetCard(cv.Code, out nc);
+
+		int alias = nc?.Alias ?? 0;
+		string? artPath = cv.Code > 0 ? _mount.ResolveCardArtPath(cv.Code, alias) : null;
+		string? closeupPath = cv.Code > 0 ? _mount.ResolveCloseupPath(cv.Code, alias) : null;
+		int effectiveSeq = cv.Location is "MonsterZone" or "SpellZone" ? cv.Index : cv.Sequence;
+		int ctype = nc?.Type ?? 0;
+		bool isMonster = (ctype & 0x1) != 0;
+		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(cv.Code) : EraGender.Genderless;
+
+		return new Dictionary<string, object?>
+		{
+			["index"] = cv.Index,
+			["code"] = cv.Code,
+			["name"] = cv.Name ?? nc?.Name ?? (cv.IsHidden ? "里侧表示" : $"#{cv.Code}"),
+			["location"] = cv.Location,
+			["sequence"] = effectiveSeq,
+			["position"] = cv.Position,
+			["is_hidden"] = cv.IsHidden,
+			["attack"] = cv.Attack ?? nc?.Attack ?? 0,
+			["defense"] = cv.Defense ?? nc?.Defense ?? 0,
+			["base_attack"] = nc?.Attack ?? 0,
+			["base_defense"] = nc?.Defense ?? 0,
+			["level"] = cv.Level ?? (nc is not null ? (nc.Level & 0xFF) : 0),
+			["type"] = ctype,
+			["attribute"] = nc?.Attribute ?? 0,
+			["race"] = nc?.Race ?? 0,
+			["link_marker"] = nc?.LinkMarker ?? 0,
+			["l_scale"] = nc?.LScale ?? 0,
+			["r_scale"] = nc?.RScale ?? 0,
+			["overlay_count"] = cv.OverlayCount,
+			["gender"] = isMonster ? mGender.ToKey() : "",
+			["gender_label"] = isMonster ? mGender.ToDisplayName() : "",
+			["short_effect"] = cv.ShortEffect ?? "",
+			["desc"] = nc?.Description ?? cv.ShortEffect ?? "",
+			["art_path"] = artPath ?? "",
+			["closeup_path"] = closeupPath ?? "",
+		};
+	}
+
+	private Dictionary<string, object?> BuildCardMetadataDict(NamedCard card)
+	{
+		bool isMonster = (card.Type & 0x1) != 0;
+		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(card.Id) : EraGender.Genderless;
+		return new()
+		{
+			["code"] = card.Id,
+			["found"] = true,
+			["name"] = card.Name,
+			["desc"] = card.Description,
+			["type"] = card.Type,
+			["attribute"] = card.Attribute,
+			["race"] = card.Race,
+			["level"] = card.Level & 0xFF,
+			["l_scale"] = card.LScale,
+			["r_scale"] = card.RScale,
+			["link_marker"] = card.LinkMarker,
+			["attack"] = card.Attack,
+			["defense"] = card.Defense,
+			["gender"] = isMonster ? mGender.ToKey() : "",
+			["gender_label"] = isMonster ? mGender.ToDisplayName() : "",
+			["art_path"] = _mount.ResolveCardArtPath(card.Id, card.Alias) ?? "",
+			["closeup_path"] = _mount.ResolveCloseupPath(card.Id, card.Alias) ?? "",
+		};
+	}
+
+	private Dictionary<string, object?> LookupCardStepDict(int code)
+	{
+		if (code > 0 && _namedCards.TryGetCard(code, out NamedCard? card))
+			return BuildCardMetadataDict(card);
+
+		return new Dictionary<string, object?>
+		{
+			["code"] = code,
+			["found"] = false,
+			["name"] = code > 0 ? $"Card #{code}" : "神秘卡片",
+			["desc"] = "",
+			["type"] = 0,
+			["attribute"] = 0,
+			["level"] = 0,
+			["attack"] = 0,
+			["defense"] = 0,
+			["art_path"] = "",
+			["closeup_path"] = "",
+		};
+	}
+
+	private static string BuildQuickStateSignature(AgentObservation obs)
+	{
+		static string ZoneSig(IReadOnlyList<AgentCardView> cards) =>
+			cards.Count == 0
+				? "-"
+				: string.Join(',', cards.Select(static c => $"{c.Index}:{c.Code}:{c.Position}:{c.Attack ?? -1}:{c.Defense ?? -1}:{c.OverlayCount}"));
+
+		return $"{obs.State}|{obs.TurnCount}|{obs.CurrentPhase}|{obs.CurrentTurnOwner}|" +
+			   $"{obs.SelfSide.LifePoints}:{obs.SelfSide.HandCount}:M[{ZoneSig(obs.SelfSide.MonsterZone)}]:S[{ZoneSig(obs.SelfSide.SpellZone)}]:{obs.SelfSide.GraveCount}:{obs.SelfSide.BanishedCount}|" +
+			   $"{obs.OpponentSide.LifePoints}:{obs.OpponentSide.HandCount}:M[{ZoneSig(obs.OpponentSide.MonsterZone)}]:S[{ZoneSig(obs.OpponentSide.SpellZone)}]:{obs.OpponentSide.GraveCount}:{obs.OpponentSide.BanishedCount}|" +
+			   $"C{obs.CurrentChain.Count}|P{obs.PendingPrompt?.PromptId ?? -1}";
+	}
+
+	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)
+	{
+		switch ((chainMode ?? "auto").Trim().ToLowerInvariant())
+		{
+			case "off":
+				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 99);
+				break;
+			case "on":
+				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: false, silenceChainPrompts: 0);
+				break;
+			default:
+				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 0);
+				break;
+		}
+	}
+
+	private static string GuessExecutorHint(string? deckId, string? ydkName)
+	{
+		if (!string.IsNullOrWhiteSpace(deckId))
+		{
+			int colon = deckId.IndexOf(':');
+			string raw = colon >= 0 ? deckId[(colon + 1)..] : deckId;
+			if (!string.IsNullOrWhiteSpace(raw) && !raw.StartsWith("starlight", StringComparison.OrdinalIgnoreCase) && !raw.StartsWith("vanguard", StringComparison.OrdinalIgnoreCase))
+				return raw;
+		}
+
+		return !string.IsNullOrWhiteSpace(ydkName) && ydkName.StartsWith("AI_", StringComparison.OrdinalIgnoreCase)
+			? ydkName
+			: "Lucky";
+	}
+
+	private static string ResolveMonsterZoneKey(string side, int seq)
+	{
+		if (seq is >= 0 and <= 4) return $"{side}:M{seq + 1}";
+		if (side == "self") return seq == 5 ? "shared:EMZ_L" : "shared:EMZ_R";
+		return seq == 5 ? "shared:EMZ_R" : "shared:EMZ_L";
+	}
+
+	private static string ResolveLocationZoneKey(string side, int location, int seq)
+	{
+		int loc = location & 0x7F;
+		return loc switch
+		{
+			0x04 => ResolveMonsterZoneKey(side, seq),
+			0x08 => seq == 5 ? $"{side}:F" : $"{side}:S{Math.Clamp(seq + 1, 1, 5)}",
+			0x10 => $"{side}:GY",
+			0x20 => $"{side}:BAN",
+			0x40 => $"{side}:EX",
+			0x01 => $"{side}:DECK",
+			_ => "",
+		};
+	}
+
+	private static string DecodePhaseMask(int phase) => phase switch
+	{
+		0x01 => "Draw",
+		0x02 => "Standby",
+		0x04 => "Main1",
+		0x08 => "Battle",
+		0x10 => "BattleStep",
+		0x20 => "Damage",
+		0x40 => "DamageCal",
+		0x80 => "Battle",
+		0x100 => "Main2",
+		0x200 => "End",
+		_ => $"Phase({phase})",
+	};
+}
