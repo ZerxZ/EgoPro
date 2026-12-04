@@ -103,7 +103,7 @@ public sealed class ExternalDataMount
     public int PackDeckCount { get; private set; }
     public DuelSkinProfile Skin { get; private set; } = DuelSkinProfile.BuiltInDefault;
     public DuelAudioCatalog Audio { get; private set; } = DuelAudioCatalog.Empty;
-    public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0);
+    public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0 || _archiveArtIndex.Count > 0);
     public string TempWorkingRoot => _tempWorkDir;
 
     public IReadOnlyList<string> DatabasePaths => _databasePaths;
@@ -220,11 +220,71 @@ public sealed class ExternalDataMount
     }
 
     /// <summary>
-    /// 规范化用户通过文件夹选择器点选的目录：若用户误选了 <c>Data/</c>、<c>Expansions/</c> 或 <c>pics/</c> 子目录，自动上探一层识别根目录。
+    /// 将 Android SAF 文件夹选择器返回的 <c>content://com.android.externalstorage.documents/tree/primary%3A...</c>
+    /// URI 解码为真实文件系统路径（如 <c>/storage/emulated/0/YGOMobile</c>），供 <c>System.IO</c> 与 SQLite 只读挂载。
+    /// </summary>
+    public static string TryConvertAndroidContentUriToPath(string rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return rawPath;
+
+        string trimmed = rawPath.Trim().Trim('"');
+        if (!trimmed.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+
+        string decoded;
+        try { decoded = Uri.UnescapeDataString(trimmed); }
+        catch { decoded = trimmed; }
+
+        // 常见格式：
+        // content://com.android.externalstorage.documents/tree/primary:YGOMobile
+        // content://com.android.externalstorage.documents/tree/primary:YGOMobile/document/primary:YGOMobile
+        int primaryIdx = decoded.LastIndexOf("primary:", StringComparison.OrdinalIgnoreCase);
+        if (primaryIdx >= 0)
+        {
+            string rel = decoded[(primaryIdx + "primary:".Length)..].Trim('/');
+            return string.IsNullOrEmpty(rel)
+                ? "/storage/emulated/0"
+                : "/storage/emulated/0/" + rel;
+        }
+
+        // 外置 SD 卡卷 ID：.../tree/XXXX-XXXX:YGOMobile
+        int treeIdx = decoded.LastIndexOf("/tree/", StringComparison.OrdinalIgnoreCase);
+        if (treeIdx >= 0)
+        {
+            string tail = decoded[(treeIdx + "/tree/".Length)..];
+            int docIdx = tail.IndexOf("/document/", StringComparison.OrdinalIgnoreCase);
+            if (docIdx >= 0)
+                tail = tail[(docIdx + "/document/".Length)..];
+
+            int colon = tail.IndexOf(':');
+            if (colon > 0)
+            {
+                string volume = tail[..colon].Trim('/');
+                string rel = tail[(colon + 1)..].Trim('/');
+                if (!string.IsNullOrWhiteSpace(volume))
+                {
+                    return string.IsNullOrEmpty(rel)
+                        ? $"/storage/{volume}"
+                        : $"/storage/{volume}/{rel}";
+                }
+            }
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// 规范化用户通过文件夹选择器点选的目录：支持 Android SAF <c>content://</c> 解码，
+    /// 若用户误选了 <c>Data/</c>、<c>Expansions/</c>、<c>scripts/</c>、<c>conf/</c> 或 <c>pics/</c> 子目录，自动上探一层识别根目录。
     /// </summary>
     public static string NormalizeSelectedRoot(string selectedPath)
     {
-        string full = Path.GetFullPath(selectedPath.Trim().Trim('"'));
+        string converted = TryConvertAndroidContentUriToPath(selectedPath);
+        if (converted.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
+            return converted;
+
+        string full = Path.GetFullPath(converted);
         if (!Directory.Exists(full))
             return full;
 
@@ -235,6 +295,9 @@ public sealed class ExternalDataMount
             name.Equals("Picture", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("Deck", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("script", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("scripts", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("conf", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("fonts", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("textures", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("sound", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("WindBot", StringComparison.OrdinalIgnoreCase) ||
@@ -282,17 +345,20 @@ public sealed class ExternalDataMount
             : (probe.ScriptDirectories.Count > 0
                 ? $"散装脚本目录 {probe.ScriptDirectories.Count}"
                 : $"扩展/脚本包 {probe.ScriptArchives.Count}");
+        string artInfo = probe.ArchiveArtEntryCount > 0
+            ? $"卡图包 {probe.ArchiveArtEntryCount}张" + (probe.ArtDirectories.Count > 0 ? $" + 目录 {probe.ArtDirectories.Count}" : "")
+            : $"卡图目录 {probe.ArtDirectories.Count}";
         string audioInfo = probe.Audio.SfxCount > 0 || probe.Audio.BgmCount > 0
             ? $" · 音效 {probe.Audio.SfxCount}/BGM {probe.Audio.BgmCount}"
             : "";
-        string summary = $"已识别 {probe.DetectedClientKind}：数据库 {probe.DatabasePaths.Count} · {scriptInfo} · 卡图目录 {probe.ArtDirectories.Count}{audioInfo} · 卡组 {userDecks}";
+        string summary = $"已识别 {probe.DetectedClientKind}：数据库 {probe.DatabasePaths.Count} · {scriptInfo} · {artInfo}{audioInfo} · 卡组 {userDecks}";
         return new ExternalFolderInspection(
             true,
             normalized,
             probe.DetectedClientKind,
             probe.DatabasePaths.Count,
             probe.ScriptArchives.Count + probe.ScriptDirectories.Count,
-            probe.ArtDirectories.Count,
+            probe.ArtDirectories.Count + (probe.ArchiveArtEntryCount > 0 ? 1 : 0),
             probe.SoundDirectories.Count,
             userDecks,
             summary);
@@ -416,11 +482,13 @@ public sealed class ExternalDataMount
         foreach (string expDir in expDirs.Distinct(s_pathComparer))
             ScanExpansionsDirectory(expDir);
 
-        // 3. 基础脚本压缩包（兼容 MDPro3 Data/script.zip 与 YGOMobile scripts.zip，排在 Expansions/*.ypk 之后）
+        // 3. 基础脚本压缩包与脚本目录（兼容 MDPro3 Data/script.zip、YGOPro script/ 以及 YGOMobile scripts/ + scripts/*.zip）
         string[] baseScriptZips =
         [
             Path.Combine(fullRoot, "Data", "script.zip"),
             Path.Combine(fullRoot, "Data", "scripts.zip"),
+            Path.Combine(fullRoot, "scripts", "scripts.zip"),
+            Path.Combine(fullRoot, "scripts", "script.zip"),
             Path.Combine(fullRoot, "script.zip"),
             Path.Combine(fullRoot, "scripts.zip"),
         ];
@@ -430,21 +498,61 @@ public sealed class ExternalDataMount
                 AddUnique(_scriptArchives, sz);
         }
 
+        // YGOMobile 的 scripts/ 目录内可能存放额外 .zip/.ypk 脚本包或 script/ 子目录或散装 .lua
+        string pluralScriptsDir = Path.Combine(fullRoot, "scripts");
+        if (Directory.Exists(pluralScriptsDir))
+        {
+            try
+            {
+                foreach (string sz in Directory.EnumerateFiles(pluralScriptsDir, "*.*", SearchOption.TopDirectoryOnly)
+                             .Where(static p => p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".ypk", StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+                {
+                    AddUnique(_scriptArchives, sz);
+                }
+
+                string nestedScript = Path.Combine(pluralScriptsDir, "script");
+                if (Directory.Exists(nestedScript))
+                    AddUnique(_scriptDirectories, nestedScript);
+                AddUnique(_scriptDirectories, pluralScriptsDir);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
         string rootScriptDir = Path.Combine(fullRoot, "script");
         if (Directory.Exists(rootScriptDir))
             AddUnique(_scriptDirectories, rootScriptDir);
 
-        // 根目录/Data 目录可选 pics.zip（支持 YGOMobile/YGOPro 将卡图打包为单个 pics.zip 免解压懒读取）
-        foreach (string pzip in new[] { Path.Combine(fullRoot, "pics.zip"), Path.Combine(fullRoot, "Data", "pics.zip") })
+        // 根目录 / Data / pics 目录可选 pics.zip（支持 YGOMobile/YGOPro 将卡图打包为单个 pics.zip 免解压懒读取）
+        foreach (string pzip in new[]
+        {
+            Path.Combine(fullRoot, "pics.zip"),
+            Path.Combine(fullRoot, "Data", "pics.zip"),
+            Path.Combine(fullRoot, "pics", "pics.zip"),
+        })
         {
             if (File.Exists(pzip))
                 IndexArchiveArtEntries(pzip);
         }
 
-        // 4. 禁限卡表
+        string rootPicsDir = Path.Combine(fullRoot, "pics");
+        if (Directory.Exists(rootPicsDir))
+        {
+            try
+            {
+                foreach (string pz in Directory.EnumerateFiles(rootPicsDir, "*.zip", SearchOption.TopDirectoryOnly))
+                    IndexArchiveArtEntries(pz);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
+        // 4. 禁限卡表（兼容 MDPro3 Data/、YGOPro 根目录、YGOMobile conf/）
         string[] banCandidates =
         [
             Path.Combine(fullRoot, "Data", "lflist.conf"),
+            Path.Combine(fullRoot, "conf", "lflist.conf"),
             Path.Combine(fullRoot, "lflist.conf"),
             Path.Combine(fullRoot, "expansions", "lflist.conf"),
         ];
@@ -494,15 +602,19 @@ public sealed class ExternalDataMount
                 AddUnique(_fieldArtDirs, dir);
         }
 
-        // 标准 YGOPro 扩展资源：strings.conf、single/*.lua 残局、replay/、pack/*.ydk
-        string stringsConf = Path.Combine(fullRoot, "strings.conf");
-        if (File.Exists(stringsConf))
-            StringsConfPath = Path.GetFullPath(stringsConf);
-        else
+        // 标准 YGOPro / YGOMobile 扩展资源：strings.conf（含 conf/strings.conf）、single/*.lua 残局、replay/、pack/*.ydk
+        foreach (string sc in new[]
         {
-            string mdStrings = Path.Combine(fullRoot, "Data", "locales", Locale, "strings.conf");
-            if (File.Exists(mdStrings))
-                StringsConfPath = Path.GetFullPath(mdStrings);
+            Path.Combine(fullRoot, "strings.conf"),
+            Path.Combine(fullRoot, "conf", "strings.conf"),
+            Path.Combine(fullRoot, "Data", "locales", Locale, "strings.conf"),
+        })
+        {
+            if (File.Exists(sc))
+            {
+                StringsConfPath = Path.GetFullPath(sc);
+                break;
+            }
         }
 
         string singleDir = Path.Combine(fullRoot, "single");
@@ -538,7 +650,7 @@ public sealed class ExternalDataMount
                 AddUnique(_soundDirs, dir);
         }
 
-        // 6. 玩家卡组（Deck/*.ydk）与 WindBot AI 卡组（Data/Windbot/Decks/*.ydk）
+        // 6. 玩家卡组（Deck/*.ydk）与 WindBot AI 卡组（兼容 MDPro3 / YGOPro / YGOMobile 小写 windbot/）
         string[] playerDeckDirs =
         [
             Path.Combine(fullRoot, "Deck"),
@@ -549,8 +661,17 @@ public sealed class ExternalDataMount
             if (!Directory.Exists(deckDir))
                 continue;
 
-            foreach (string ydk in Directory.EnumerateFiles(deckDir, "*.ydk", SearchOption.AllDirectories)
-                         .OrderBy(static p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase))
+            IEnumerable<string> ydks;
+            try
+            {
+                ydks = Directory.EnumerateFiles(deckDir, "*.ydk", SearchOption.AllDirectories)
+                    .OrderBy(static p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (UnauthorizedAccessException) { continue; }
+            catch (IOException) { continue; }
+
+            foreach (string ydk in ydks)
             {
                 string stem = Path.GetFileNameWithoutExtension(ydk).Trim();
                 if (string.IsNullOrWhiteSpace(stem))
@@ -565,21 +686,37 @@ public sealed class ExternalDataMount
             }
         }
 
-        // 解析 YGOPro bot.conf（DeckKey -> 显示名，精准映射 WindBot AI 名称与执行器）
-        Dictionary<string, string> botDisplayNames = ParseYgoProBotConf(Path.Combine(fullRoot, "bot.conf"));
+        // 解析 YGOPro / YGOMobile bot.conf（DeckKey -> 显示名，精准映射 WindBot AI 名称与执行器）
+        string botConfPath = File.Exists(Path.Combine(fullRoot, "bot.conf"))
+            ? Path.Combine(fullRoot, "bot.conf")
+            : Path.Combine(fullRoot, "conf", "bot.conf");
+        Dictionary<string, string> botDisplayNames = ParseYgoProBotConf(botConfPath);
 
         string[] windbotDeckDirs =
         [
             Path.Combine(fullRoot, "Data", "Windbot", "Decks"),
             Path.Combine(fullRoot, "WindBot", "Decks"),
+            Path.Combine(fullRoot, "WindBot", "decks"),
+            Path.Combine(fullRoot, "windbot", "Decks"),
+            Path.Combine(fullRoot, "windbot", "decks"),
+            Path.Combine(fullRoot, "windbot"),
         ];
         foreach (string wbDir in windbotDeckDirs.Distinct(s_pathComparer))
         {
             if (!Directory.Exists(wbDir))
                 continue;
 
-            foreach (string ydk in Directory.EnumerateFiles(wbDir, "*.ydk", SearchOption.TopDirectoryOnly)
-                         .OrderBy(static p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase))
+            IEnumerable<string> ydks;
+            try
+            {
+                ydks = Directory.EnumerateFiles(wbDir, "*.ydk", SearchOption.TopDirectoryOnly)
+                    .OrderBy(static p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (UnauthorizedAccessException) { continue; }
+            catch (IOException) { continue; }
+
+            foreach (string ydk in ydks)
             {
                 string stem = Path.GetFileNameWithoutExtension(ydk).Trim();
                 if (string.IsNullOrWhiteSpace(stem))
@@ -830,6 +967,12 @@ public sealed class ExternalDataMount
         if (Directory.Exists(Path.Combine(root, "Data", "locales")) ||
             Directory.Exists(Path.Combine(root, "Picture", "Art")))
             return "MDPro3";
+        if (File.Exists(Path.Combine(root, "cards.cdb")) &&
+            (Directory.Exists(Path.Combine(root, "scripts")) ||
+             Directory.Exists(Path.Combine(root, "conf")) ||
+             File.Exists(Path.Combine(root, "pics.zip")) ||
+             File.Exists(Path.Combine(root, "pack.db.sql"))))
+            return "YGOMobile";
         if (File.Exists(Path.Combine(root, "YGOPro.exe")) ||
             (File.Exists(Path.Combine(root, "cards.cdb")) && Directory.Exists(Path.Combine(root, "script")) && Directory.Exists(Path.Combine(root, "textures"))))
             return "YGOPro (标准客户端)";
@@ -893,6 +1036,15 @@ public sealed class ExternalDataMount
             envRoot ?? string.Empty,
             Path.Combine(AppContext.BaseDirectory, "external_data"),
             Path.Combine(Directory.GetCurrentDirectory(), "external_data"),
+            // Android 常见 BYOD / YGOMobile / YGOPro / MDPro3 共享存储路径
+            "/storage/emulated/0/EgoPro/external_data",
+            "/storage/emulated/0/YGOMobile",
+            "/storage/emulated/0/ygocore",
+            "/storage/emulated/0/YGOPro",
+            "/storage/emulated/0/MDPro3",
+            "/storage/emulated/0/Documents/YGOMobile",
+            "/storage/emulated/0/Android/data/cn.garymb.ygomobile/files/ygocore",
+            "/storage/emulated/0/Android/data/org.egopro.launcher/files/external_data",
             @"C:\Game\MDPro3",
             localAppDataYgoPro,
             @"C:\YGOPro",
@@ -901,20 +1053,86 @@ public sealed class ExternalDataMount
 
         foreach (string candidate in candidates)
         {
-            if (string.IsNullOrWhiteSpace(candidate) || !Directory.Exists(candidate))
+            if (string.IsNullOrWhiteSpace(candidate))
                 continue;
-            if (LooksLikeCardDataDir(candidate))
-                return Path.GetFullPath(candidate);
+            try
+            {
+                if (!Directory.Exists(candidate))
+                    continue;
+                if (LooksLikeCardDataDir(candidate) && HasReadablePayload(candidate))
+                    return Path.GetFullPath(candidate);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
         }
 
         return null;
     }
 
+    /// <summary>
+    /// 校验目录内至少存在一个实际可读的文件（排除 Android 11+ 未授予「所有文件访问权限」时仅可见空子文件夹、文件全部不可见的假阳性）。
+    /// </summary>
+    public static bool HasReadablePayload(string dir)
+    {
+        try
+        {
+            if (File.Exists(Path.Combine(dir, "cards.cdb")) ||
+                File.Exists(Path.Combine(dir, "pics.zip")) ||
+                File.Exists(Path.Combine(dir, "scripts.zip")) ||
+                File.Exists(Path.Combine(dir, "script.zip")) ||
+                File.Exists(Path.Combine(dir, "Data", "script.zip")) ||
+                File.Exists(Path.Combine(dir, "Data", "scripts.zip")) ||
+                File.Exists(Path.Combine(dir, "scripts", "scripts.zip")) ||
+                File.Exists(Path.Combine(dir, "scripts", "script.zip")) ||
+                File.Exists(Path.Combine(dir, "Data", "locales", "zh-CN", "cards.cdb")) ||
+                File.Exists(Path.Combine(dir, "Data", "locales", "en-US", "cards.cdb")) ||
+                File.Exists(Path.Combine(dir, "Data", "locales", "ja-JP", "cards.cdb")))
+            {
+                return true;
+            }
+
+            string[] subDirs =
+            [
+                Path.Combine(dir, "expansions"),
+                Path.Combine(dir, "Expansions"),
+                Path.Combine(dir, "scripts"),
+                Path.Combine(dir, "script"),
+                Path.Combine(dir, "pics"),
+                Path.Combine(dir, "Picture", "Art"),
+                Path.Combine(dir, "Picture", "Card"),
+                Path.Combine(dir, "deck"),
+                Path.Combine(dir, "Deck"),
+                Path.Combine(dir, "Data", "locales"),
+            ];
+            foreach (string sub in subDirs)
+            {
+                if (!Directory.Exists(sub))
+                    continue;
+                if (Directory.EnumerateFiles(sub, "*", SearchOption.AllDirectories).Any())
+                    return true;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     public static bool LooksLikeCardDataDir(string dir) =>
         File.Exists(Path.Combine(dir, "cards.cdb")) ||
+        File.Exists(Path.Combine(dir, "pics.zip")) ||
+        File.Exists(Path.Combine(dir, "scripts.zip")) ||
         Directory.Exists(Path.Combine(dir, "Data")) ||
         Directory.Exists(Path.Combine(dir, "Picture")) ||
         Directory.Exists(Path.Combine(dir, "pics")) ||
+        Directory.Exists(Path.Combine(dir, "scripts")) ||
+        Directory.Exists(Path.Combine(dir, "conf")) ||
         Directory.Exists(Path.Combine(dir, "Expansions")) ||
         Directory.Exists(Path.Combine(dir, "expansions")) ||
         Directory.Exists(Path.Combine(dir, "Deck")) ||

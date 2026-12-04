@@ -1035,35 +1035,39 @@ public static class DuelHudViews
 						cb.EmitHudAction("hot_reload_project");
 				}
 
-				// 5. BYOD MDPro3 / YGOPro / .ypk 外部素材导入与挂载区
+				// 5. BYOD YGOMobile / MDPro3 / YGOPro / .ypk 外部素材导入与挂载区
 				EgoColor extBorder = s.HasExternalData ? EgoColor.FromHex("#3CD099") : EgoColor.FromHex("#4EA8DE");
-				using (ui.Column("ext_mount_box").Shrink(0f).Pad(9f, 12f).Gap(5f)
+				using (ui.Column("ext_mount_box").Shrink(0f).Pad(10f, 12f).Gap(6f)
 					.Bg(EgoColor.FromRgba(14, 23, 39, 245)).Border(1.4f, extBorder).Radius(8f))
 				{
 					string badgeTxt = s.HasExternalData
 						? $"◆ BYOD 外部素材已挂载：{s.ExternalClientKind}"
-						: "◆ BYOD 外部素材（MDPro3 / YGOPro / .ypk）· 当前内置原创";
-					ui.Label("eh_t", badgeTxt).Bold().FontSize(13f)
+						: "◆ BYOD 外部素材（YGOMobile / MDPro3 / YGOPro / .ypk）· 当前内置原创";
+					ui.Label("eh_t", badgeTxt).Bold().FontSize(13.5f)
 						.Color(s.HasExternalData ? ColorLime : BorderGold);
 
-					ui.Label("set_mount", s.MountStatus).Width(mw - 76f).FontSize(12f).Color(EgoColor.FromHex("#D8E7FF"));
+					ui.Label("set_mount", s.MountStatus).Width(mw - 76f).FontSize(12.5f).Color(EgoColor.FromHex("#D8E7FF"));
 					if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
-						ui.Label("set_ext_stats", s.ExternalMountStats).Width(mw - 76f).FontSize(11.6f).Color(ColorSelf);
+						ui.Label("set_ext_stats", s.ExternalMountStats).Width(mw - 76f).FontSize(12f).Color(ColorSelf);
 					if (!string.IsNullOrWhiteSpace(s.ExternalMountFeedback))
-						ui.Label("set_ext_fb", s.ExternalMountFeedback).Width(mw - 76f).FontSize(11.6f).Color(BorderGold);
+						ui.Label("set_ext_fb", s.ExternalMountFeedback).Width(mw - 76f).FontSize(12.2f).Color(BorderGold);
 
-					using (ui.Row("ext_actions").Wrap().Gap(6f).Align(EgoAlign.Center))
+					using (ui.Row("ext_actions").Wrap().Gap(7f).Align(EgoAlign.Center))
 					{
-						if (ui.Button("btn_pick_ext_dir", "选择 MDPro3 / YGOPro 目录...")
-							.Bold().Bg(EgoColor.FromHex("#1D4E89")).Border(1.4f, EgoColor.FromHex("#74C7FF")).FontSize(12f).Pad(5f).Clicked())
+						if (ui.Button("btn_scan_ygomobile", "✦ 一键读取 YGOMobile / 授权存储")
+							.Bold().Bg(PrimaryBtnBg).Border(1.6f, PrimaryBtnBorder).Color(ColorLime).FontSize(13f).Pad(8f).Clicked())
+							cb.EmitHudAction("scan_mobile_ygomobile");
+
+						if (ui.Button("btn_pick_ext_dir", "选择目录...")
+							.Bold().Bg(EgoColor.FromHex("#1D4E89")).Border(1.4f, EgoColor.FromHex("#74C7FF")).FontSize(13f).Pad(8f).Clicked())
 							cb.EmitHudAction("pick_external_data_folder");
 
-						if (ui.Button("btn_pick_ypk", "导入 .ypk / .zip 卡包...")
-							.Bold().Bg(EgoColor.FromHex("#1D5C54")).Border(1.4f, EgoColor.FromHex("#5AE0C8")).FontSize(12f).Pad(5f).Clicked())
+						if (ui.Button("btn_pick_ypk", "导入 .ypk / .zip...")
+							.Bold().Bg(EgoColor.FromHex("#1D5C54")).Border(1.4f, EgoColor.FromHex("#5AE0C8")).FontSize(13f).Pad(8f).Clicked())
 							cb.EmitHudAction("pick_external_archive");
 
 						if (ui.Button("btn_rescan_ext", "重新扫描")
-							.Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
+							.Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(13f).Pad(8f).Clicked())
 							cb.EmitHudAction("reload_external_data");
 
 						if (s.HasExternalData &&

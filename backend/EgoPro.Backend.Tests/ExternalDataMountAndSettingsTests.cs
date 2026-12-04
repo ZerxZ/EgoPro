@@ -276,4 +276,94 @@ public sealed class ExternalDataMountAndSettingsTests
             TryDeleteDir(tempRoot);
         }
     }
+
+    [Fact]
+    public void ExternalDataMount_YgoMobileAndroidLayout_LoadsScriptsZipPicsZipConfAndWindbot()
+    {
+        string tempRoot = CreateTempDir("ygomobile_android");
+        try
+        {
+            // 模拟 Android /storage/emulated/0/YGOMobile 目录结构（100% 原创卡号段 90000201+）
+            File.WriteAllBytes(Path.Combine(tempRoot, "cards.cdb"), [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+            File.WriteAllText(Path.Combine(tempRoot, "pack.db.sql"), "-- empty");
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "conf"));
+            File.WriteAllText(Path.Combine(tempRoot, "conf", "lflist.conf"), "#2026.01\n");
+            File.WriteAllText(Path.Combine(tempRoot, "conf", "strings.conf"), "!setname 0x999 星光\n");
+
+            // YGOMobile: pics.zip 在根目录 + scripts/scripts.zip 在复数 scripts/ 子目录
+            using (ZipArchive picsZip = ZipFile.Open(Path.Combine(tempRoot, "pics.zip"), ZipArchiveMode.Create))
+            {
+                ZipArchiveEntry e = picsZip.CreateEntry("pics/90000201.jpg");
+                using Stream s = e.Open();
+                s.Write([0xFF, 0xD8, 0xFF, 0xE0]);
+            }
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "scripts"));
+            using (ZipArchive scZip = ZipFile.Open(Path.Combine(tempRoot, "scripts", "scripts.zip"), ZipArchiveMode.Create))
+            {
+                ZipArchiveEntry e = scZip.CreateEntry("script/c90000201.lua");
+                using var sw = new StreamWriter(e.Open());
+                sw.Write("-- original script");
+            }
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "deck"));
+            File.WriteAllText(Path.Combine(tempRoot, "deck", "PhoneDeck.ydk"), "#main\n90000201\n#extra\n!side\n");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "windbot", "decks"));
+            File.WriteAllText(Path.Combine(tempRoot, "windbot", "decks", "AI_Starlight.ydk"), "#main\n90000201\n#extra\n!side\n");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "textures"));
+            File.WriteAllBytes(Path.Combine(tempRoot, "textures", "cover.jpg"), [0xFF, 0xD8, 0xFF]);
+
+            Assert.True(ExternalDataMount.HasReadablePayload(tempRoot));
+            Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "scripts")));
+            Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "conf")));
+
+            var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
+            Assert.True(mount.HasExternalData);
+            Assert.Equal("YGOMobile", mount.DetectedClientKind);
+            Assert.Single(mount.DatabasePaths);
+            Assert.Contains(mount.ScriptArchives, p => p.EndsWith("scripts.zip", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(1, mount.ArchiveArtEntryCount);
+            Assert.NotNull(mount.ResolveCardArtPath(90000201));
+            Assert.NotEmpty(mount.BanlistPaths);
+            Assert.NotNull(mount.StringsConfPath);
+            Assert.Contains(mount.PlayerDecks, d => d.DisplayName.Contains("PhoneDeck"));
+            Assert.Contains(mount.BotDecks, d => d.WindBotExecutorHint == "Starlight");
+        }
+        finally
+        {
+            TryDeleteDir(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void ExternalDataMount_AndroidContentUriAndPermissionEmptyDir_AreHandledSafely()
+    {
+        Assert.Equal(
+            "/storage/emulated/0/YGOMobile",
+            ExternalDataMount.TryConvertAndroidContentUriToPath(
+                "content://com.android.externalstorage.documents/tree/primary%3AYGOMobile"));
+        Assert.Equal(
+            "/storage/emulated/0/YGOMobile",
+            ExternalDataMount.TryConvertAndroidContentUriToPath(
+                "content://com.android.externalstorage.documents/tree/primary%3AYGOMobile/document/primary%3AYGOMobile"));
+        Assert.Equal(
+            "/storage/1A2B-3C4D/YGOMobile",
+            ExternalDataMount.TryConvertAndroidContentUriToPath(
+                "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AYGOMobile"));
+
+        // 模拟 Android 11+ 未授予 MANAGE_EXTERNAL_STORAGE 时仅可见空子目录、文件全不可见的假阳性场景
+        string emptyPermDir = CreateTempDir("android_no_perm");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(emptyPermDir, "pics"));
+            Directory.CreateDirectory(Path.Combine(emptyPermDir, "scripts"));
+            Directory.CreateDirectory(Path.Combine(emptyPermDir, "conf"));
+            Assert.False(ExternalDataMount.HasReadablePayload(emptyPermDir));
+        }
+        finally
+        {
+            TryDeleteDir(emptyPermDir);
+        }
+    }
 }

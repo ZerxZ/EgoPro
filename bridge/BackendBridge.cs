@@ -514,12 +514,135 @@ public partial class BackendBridge : Node
 		return _service.ActiveLocale;
 	}
 
-	// ---------------- BYOD MDPro3 / YGOPro 外部素材导入与持久化设置 ----------------
+	// ---------------- BYOD MDPro3 / YGOPro / YGOMobile 外部素材导入与持久化设置 ----------------
+
+	private static bool IsAndroidPlatform() =>
+		OS.HasFeature("android") || string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase);
+
+	private static bool HasAndroidAllFilesAccess()
+	{
+		if (!IsAndroidPlatform())
+			return true;
+
+		try
+		{
+			string[] granted = OS.GetGrantedPermissions();
+			if (granted.Any(static p =>
+				    p.Equals("android.permission.MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase) ||
+				    p.EndsWith(".MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase)))
+			{
+				return true;
+			}
+		}
+		catch { }
+
+		// 兜底探测：部分国产 ROM 即使已授权，GetGrantedPermissions() 也不列出 MANAGE_EXTERNAL_STORAGE，直接验证可读文件
+		string[] probes =
+		[
+			"/storage/emulated/0/YGOMobile",
+			"/storage/emulated/0/ygocore",
+			"/storage/emulated/0/YGOPro",
+			"/storage/emulated/0/MDPro3",
+			"/storage/emulated/0/EgoPro/external_data",
+		];
+		foreach (string p in probes)
+		{
+			if (System.IO.Directory.Exists(p) && ExternalDataMount.HasReadablePayload(p))
+				return true;
+		}
+
+		return false;
+	}
+
+	public bool has_external_data_mounted()
+	{
+		EnsureBackendInitialized();
+		return _service!.Mount.HasExternalData;
+	}
+
+	public Godot.Collections.Dictionary scan_or_authorize_mobile_external_data()
+	{
+		EnsureBackendInitialized();
+		if (IsAndroidPlatform() && !HasAndroidAllFilesAccess())
+		{
+			bool alreadyGranted = false;
+			try
+			{
+				alreadyGranted = OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
+				if (!alreadyGranted)
+					OS.RequestPermissions();
+			}
+			catch { }
+
+			if (!alreadyGranted && !HasAndroidAllFilesAccess())
+			{
+				const string msg = "请在弹出的系统页开启「允许管理所有文件」，切回 EgoPro 后将自动读取 /storage/emulated/0/YGOMobile！";
+				var waitPayload = new Godot.Collections.Dictionary
+				{
+					["success"] = false,
+					["needs_permission"] = true,
+					["message"] = msg,
+				};
+				EmitSignal(SignalName.SystemEventEmitted, "external_data_error", waitPayload);
+				return waitPayload;
+			}
+		}
+
+		_userSettings.DisableAutoDetectExternalData = false;
+		if (!string.IsNullOrWhiteSpace(_userSettings.ExternalDataRoot) &&
+			(!System.IO.Directory.Exists(_userSettings.ExternalDataRoot) || !ExternalDataMount.HasReadablePayload(_userSettings.ExternalDataRoot)))
+		{
+			_userSettings.ExternalDataRoot = "";
+		}
+		SaveUserSettingsSafe();
+
+		RebuildBackendServicePreservingWorkspace();
+		if (_service!.Mount.HasExternalData)
+		{
+			string okMsg = $"已挂载 {_service.Mount.DetectedClientKind}（{_service.Mount.MountedRoot} · {_service.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {_service.Mount.ArchiveArtEntryCount} 张）";
+			Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(okMsg);
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+			return payload;
+		}
+
+		string failMsg = IsAndroidPlatform()
+			? "未在 /storage/emulated/0/YGOMobile 等常用路径找到可读的 cards.cdb / pics.zip（请确认已授予「所有文件访问权限」或手动选择目录）"
+			: "未自动检测到外部 MDPro3 / YGOPro / YGOMobile 目录，请点击「选择目录」手动指定。";
+		var errPayload = new Godot.Collections.Dictionary
+		{
+			["success"] = false,
+			["message"] = failMsg,
+		};
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
+		return errPayload;
+	}
 
 	public Godot.Collections.Dictionary set_external_data_root(string folderPath)
 	{
 		EnsureBackendInitialized();
-		ExternalFolderInspection inspect = ExternalDataMount.InspectExternalFolder(folderPath, _service!.ActiveLocale);
+		string normalizedPath = ExternalDataMount.NormalizeSelectedRoot(folderPath ?? "");
+		if (IsAndroidPlatform() &&
+			!string.IsNullOrWhiteSpace(normalizedPath) &&
+			System.IO.Directory.Exists(normalizedPath) &&
+			!ExternalDataMount.HasReadablePayload(normalizedPath))
+		{
+			try
+			{
+				OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
+			}
+			catch { }
+
+			var permErr = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = normalizedPath,
+				["message"] = $"Android 未授予「所有文件访问权限」，无法读取 {normalizedPath} 内的 cards.cdb / pics.zip。请在系统权限页开启后返回重试！",
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", permErr);
+			return permErr;
+		}
+
+		ExternalFolderInspection inspect = ExternalDataMount.InspectExternalFolder(normalizedPath, _service!.ActiveLocale);
 		if (!inspect.IsValid)
 		{
 			var errPayload = new Godot.Collections.Dictionary
@@ -558,10 +681,14 @@ public partial class BackendBridge : Node
 	public Godot.Collections.Dictionary reload_external_data()
 	{
 		EnsureBackendInitialized();
+		_userSettings.DisableAutoDetectExternalData = false;
+		SaveUserSettingsSafe();
 		RebuildBackendServicePreservingWorkspace();
 		string msg = _service!.Mount.HasExternalData
-			? $"已重新扫描外部素材（{_service.Mount.DetectedClientKind} · {_service.NamedCards.GetAllCards().Count} 张卡）"
-			: "重新扫描完成：当前使用内置 100% 原创星光卡包";
+			? $"已挂载 {_service.Mount.DetectedClientKind}（{_service.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {_service.Mount.ArchiveArtEntryCount} 张）"
+			: (IsAndroidPlatform() && !HasAndroidAllFilesAccess()
+				? "Android 尚未授予「所有文件访问权限」，请点「读取 YGOMobile / 授权存储」开启权限"
+				: "重新扫描完成：当前使用内置 100% 原创星光卡包");
 		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(msg);
 		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
 		return payload;
@@ -570,7 +697,8 @@ public partial class BackendBridge : Node
 	public Godot.Collections.Dictionary import_external_archive(string archivePath)
 	{
 		EnsureBackendInitialized();
-		ExternalArchiveImportResult res = ExternalDataMount.ImportExternalArchive(archivePath, _workspace!.ExternalDataRoot);
+		string resolvedArchive = ExternalDataMount.TryConvertAndroidContentUriToPath(archivePath ?? "");
+		ExternalArchiveImportResult res = ExternalDataMount.ImportExternalArchive(resolvedArchive, _workspace!.ExternalDataRoot);
 		if (!res.Success)
 		{
 			var errPayload = new Godot.Collections.Dictionary
@@ -594,14 +722,35 @@ public partial class BackendBridge : Node
 	public void pick_external_data_folder_async()
 	{
 		EnsureBackendInitialized();
+		if (IsAndroidPlatform() && !HasAndroidAllFilesAccess())
+		{
+			try
+			{
+				if (!OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE"))
+				{
+					OS.RequestPermissions();
+					var permHint = new Godot.Collections.Dictionary
+					{
+						["success"] = false,
+						["message"] = "请先在系统页开启「允许管理所有文件」，返回后将自动读取 /storage/emulated/0/YGOMobile 或再选目录！",
+					};
+					EmitSignal(SignalName.SystemEventEmitted, "external_data_error", permHint);
+					return;
+				}
+			}
+			catch { }
+		}
+
 		string startDir = !string.IsNullOrWhiteSpace(_service?.Mount.MountedRoot) && System.IO.Directory.Exists(_service.Mount.MountedRoot)
 			? _service.Mount.MountedRoot
-			: _workspace!.GameRoot;
+			: (IsAndroidPlatform()
+				? (System.IO.Directory.Exists("/storage/emulated/0/YGOMobile") ? "/storage/emulated/0/YGOMobile" : "/storage/emulated/0")
+				: _workspace!.GameRoot);
 
 		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
 		{
 			DisplayServer.FileDialogShow(
-				"选择本机 MDPro3 / YGOPro / YGOPro2 目录（只读挂载，绝不修改原目录）",
+				"选择本机 YGOMobile / MDPro3 / YGOPro 目录（只读挂载，绝不修改原目录）",
 				startDir,
 				"",
 				false,
@@ -617,7 +766,7 @@ public partial class BackendBridge : Node
 		}
 
 		ShowFallbackFileDialog(
-			"选择本机 MDPro3 / YGOPro 目录",
+			"选择本机 YGOMobile / MDPro3 / YGOPro 目录",
 			startDir,
 			FileDialog.FileModeEnum.OpenDir,
 			[],
@@ -907,7 +1056,8 @@ public partial class BackendBridge : Node
 		}
 		else if (allowAutoDetect &&
 				 System.IO.Directory.Exists(ws.ExternalDataRoot) &&
-				 ExternalDataMount.LooksLikeCardDataDir(ws.ExternalDataRoot))
+				 ExternalDataMount.LooksLikeCardDataDir(ws.ExternalDataRoot) &&
+				 ExternalDataMount.HasReadablePayload(ws.ExternalDataRoot))
 		{
 			explicitExt = ws.ExternalDataRoot;
 		}

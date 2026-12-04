@@ -127,6 +127,10 @@ func _notification(what: int) -> void:
 	# Android 物理返回键 / 全面屏侧滑返回手势统一映射（逐级关闭弹窗、取消选卡或呼出设置）
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back_request()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		# 从 Android 系统「所有文件访问权限」设置页切回游戏时，若尚未挂载外部素材则自动重扫 /storage/emulated/0/YGOMobile
+		if (OS.has_feature("android") or OS.get_name() == "Android") and not bool(BackendBridge.has_external_data_mounted()):
+			BackendBridge.call_deferred("reload_external_data")
 
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
@@ -618,6 +622,8 @@ func _on_hud_action(action: String) -> void:
 		_populate_pile(zk, true)
 		return
 	match action:
+		"scan_mobile_ygomobile":
+			BackendBridge.scan_or_authorize_mobile_external_data()
 		"pick_external_data_folder":
 			BackendBridge.pick_external_data_folder_async()
 		"pick_external_archive":
