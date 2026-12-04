@@ -113,6 +113,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public override void _Process(double delta)
 	{
 		_state.TickTimers((float)delta);
+		Vector4 sa = SafeAreaInsets;
+		_state.SafeLeft = sa.X;
+		_state.SafeTop = sa.Y;
+		_state.SafeRight = sa.Z;
+		_state.SafeBottom = sa.W;
 		base._Process(delta);
 	}
 
@@ -122,6 +127,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_inspector_visible() => _state.InspectorOpen;
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
 	public bool is_pile_modal_open() => _state.PileModalOpen;
+	public bool is_settings_open() => _state.SettingsOpen;
+	public bool is_context_or_phase_open() => _state.ContextVisible || _state.PhaseModalOpen;
 	public string get_active_pile_key() => _state.ActivePileKey;
 	public bool is_any_modal_open() => _state.IsAnyModalOpen;
 	public void set_view_mode_2d(bool is2d) => _state.Is2DView = is2d;

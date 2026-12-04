@@ -337,6 +337,24 @@ public partial class BackendBridge : Node
 		if (clean.Length > 0 && !System.IO.File.Exists(clean))
 			return;
 
+		// Android 沙箱持久化：将外部选择的头像拷贝至应用专属 avatars/ 目录，避免系统重启后临时 URI 权限失效
+		if (clean.Length > 0 && _workspace is not null &&
+			(OS.HasFeature("android") || string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)))
+		{
+			try
+			{
+				string avatarsDir = System.IO.Path.Combine(_workspace.GameRoot, "avatars");
+				System.IO.Directory.CreateDirectory(avatarsDir);
+				string ext = System.IO.Path.GetExtension(clean);
+				if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
+				string dst = System.IO.Path.Combine(avatarsDir, norm + ext);
+				if (!string.Equals(System.IO.Path.GetFullPath(clean), System.IO.Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+					System.IO.File.Copy(clean, dst, overwrite: true);
+				clean = dst;
+			}
+			catch { }
+		}
+
 		_service!.SetAvatarPath(norm, clean, emitEvent: true);
 		AssignUserAvatarPath(norm, clean);
 		SaveUserSettingsSafe();
@@ -836,15 +854,25 @@ public partial class BackendBridge : Node
 		if (_service is not null)
 			return;
 
-		string exeDir = System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory;
-		string? godotRoot = OS.HasFeature("editor") ? ProjectSettings.GlobalizePath("res://") : null;
+		bool isMobile = OS.HasFeature("android") || OS.HasFeature("ios")
+			|| string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
+
+		string? userDataDir = OS.GetUserDataDir();
+		string? mobileDataRoot = isMobile ? userDataDir : null;
+		string exeDir = isMobile
+			? (mobileDataRoot ?? AppContext.BaseDirectory)
+			: (System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory);
+		string? godotRoot = (!isMobile && OS.HasFeature("editor")) ? ProjectSettings.GlobalizePath("res://") : null;
 		string[] allArgs = OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()).ToArray();
 
 		_workspace = EgoProWorkspaceLocator.Resolve(
 			explicitProjectRoot: null,
 			executableDir: exeDir,
 			godotProjectRoot: godotRoot,
-			commandLineArgs: allArgs);
+			commandLineArgs: allArgs,
+			mobileUserDataRoot: mobileDataRoot,
+			desktopFallbackUserDataRoot: isMobile ? null : userDataDir);
 
 		InitializeServiceFromWorkspace(_workspace);
 	}

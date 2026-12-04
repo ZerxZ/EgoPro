@@ -496,7 +496,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				},
 			};
 
-			var ocgRuntime = new NativeOcgRuntime();
+			IOcgRuntime ocgRuntime = new NativeOcgRuntime();
 			YGOProSharpServerHost host = YGOProSharpServer.CreateHost(serverOptions, ocgRuntime);
 			host.StartBackgroundLoop(tickDelayMilliseconds: 2, embedded: true);
 
@@ -519,7 +519,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			AgentDuelSession? humanSession = null;
 			InMemoryNetworkTransport? observedClientTransport = null;
 			var rpsState = new RpsStateBox();
-			Action<byte[]> rpsSniffer = packet => HandleClientTransportPacket(packet, rpsState);
+			var chainTimingState = new ChainTimingStateBox();
+			Action<byte[]> rpsSniffer = packet => HandleClientTransportPacket(packet, rpsState, chainTimingState);
 			if (request.AiVsAiSpectate)
 			{
 				string p1YdkPath = _mount.MaterializeTempYdk(playerYdk, "SpectateP1Deck");
@@ -690,6 +691,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				observedClientTransport,
 				rpsSniffer,
 				rpsState,
+				chainTimingState,
 				isTag,
 				startLp,
 				resolvedPartnerName,
@@ -807,9 +809,16 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		if (duel is null)
 			return;
 
-		duel.ChainMode = mode;
-		ApplyChainModeToSession(duel.Session, mode);
-		EnqueueSystem("chain_mode_changed", new Dictionary<string, object?> { ["mode"] = mode });
+		string norm = (mode ?? "auto").Trim().ToLowerInvariant() switch
+		{
+			"off" => "off",
+			"on" => "on",
+			_ => "auto",
+		};
+		duel.ChainMode = norm;
+		ApplyChainModeToSession(duel.Session, norm);
+		duel.WakeMonitor();
+		EnqueueSystem("chain_mode_changed", new Dictionary<string, object?> { ["mode"] = norm });
 	}
 
 	public void Surrender()
@@ -937,8 +946,16 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		public volatile string LastOppLabel = "";
 	}
 
+	private sealed class ChainTimingStateBox
+	{
+		public int LastCount;
+		public int LastSpeCount;
+		public int LastWinReason = -1;
+		public int RetryCount;
+	}
+
 	private sealed class ActiveDuelInstance(
-		NativeOcgRuntime ocgRuntime,
+		IOcgRuntime ocgRuntime,
 		YGOProSharpServerHost host,
 		WindBotService windBotService,
 		AgentDuelSession session,
@@ -948,6 +965,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		InMemoryNetworkTransport? observedClientTransport,
 		Action<byte[]>? rpsSniffer,
 		RpsStateBox rpsState,
+		ChainTimingStateBox chainTimingState,
 		bool isTag,
 		int startLp,
 		string partnerName,
@@ -956,13 +974,14 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	{
 		private readonly SemaphoreSlim _wakeSignal = new(0, 1);
 
-		public NativeOcgRuntime OcgRuntime { get; } = ocgRuntime;
+		public IOcgRuntime OcgRuntime { get; } = ocgRuntime;
 		public YGOProSharpServerHost Host { get; } = host;
 		public WindBotService WindBotService { get; } = windBotService;
 		public AgentDuelSession Session { get; } = session;
 		public IReadOnlyList<int> PlayerMainDeckCodes { get; } = playerMainDeckCodes;
 		public IReadOnlyList<int> PlayerExtraDeckCodes { get; } = playerExtraDeckCodes;
 		public RpsStateBox RpsState { get; } = rpsState;
+		public ChainTimingStateBox ChainTimingState { get; } = chainTimingState;
 		public bool IsTag { get; } = isTag;
 		public int StartLp { get; } = startLp;
 		public string PartnerName { get; } = partnerName;

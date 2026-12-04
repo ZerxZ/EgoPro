@@ -21,7 +21,14 @@ TestResults/
 .vs/
 .idea/
 
+# 签名私钥护栏：严禁将任何 Android 签名证书提交入库（请通过 GitHub Secrets ANDROID_KEYSTORE_BASE64 注入）
+*.jks
+*.keystore
+*.p12
+*.pfx
+
 # 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
+saves/
 external_data/
 user_data/
 **/cards.cdb

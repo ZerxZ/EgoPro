@@ -1,3 +1,4 @@
+using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.AgentBridge;
 using YGOProSharp.Core.Cards;
 using YGOProSharp.Protocol.Enums;
@@ -117,7 +118,43 @@ public sealed partial class DuelBackendService
 				}
 
 				if (obs.HasPendingAction && obs.PendingPrompt is not null)
-					EmitPromptEvent(duel, obs.PendingPrompt, forceReemit: false);
+				{
+					AgentPendingPrompt pending = obs.PendingPrompt;
+					if (string.Equals(pending.PromptType, "select_chain", StringComparison.OrdinalIgnoreCase))
+					{
+						int speCount = Volatile.Read(ref duel.ChainTimingState.LastSpeCount);
+						bool hasForced = !pending.CanCancel;
+						int activatableCount = pending.Choices.Count(static c => !string.Equals(c.Kind, "pass_chain", StringComparison.OrdinalIgnoreCase));
+						if (!ShouldPromptSelectChain(duel.ChainMode, speCount, hasForced, activatableCount))
+						{
+							AgentLegalActionChoice? passChoice = pending.Choices.FirstOrDefault(static c =>
+								string.Equals(c.Kind, "pass_chain", StringComparison.OrdinalIgnoreCase));
+							if (passChoice is not null)
+							{
+								bool wasEmittedToUi = duel.LastEmittedPromptId == pending.PromptId;
+								duel.LastEmittedPromptId = pending.PromptId;
+								await duel.Session.SubmitActionAsync(
+									actionIndex: passChoice.ActionIndex,
+									indices: null,
+									expectedPromptId: pending.PromptId,
+									detail: AgentObservationDetail.Minimal,
+									waitSettleMs: 12,
+									cancellationToken: ct).ConfigureAwait(false);
+								if (wasEmittedToUi)
+								{
+									EnqueueSystem("prompt_dismissed", new Dictionary<string, object?>
+									{
+										["prompt_id"] = pending.PromptId,
+										["reason"] = "chain_mode_auto_pass",
+									});
+								}
+								continue;
+							}
+						}
+					}
+
+					EmitPromptEvent(duel, pending, forceReemit: false);
+				}
 
 				if (obs.State is AgentSessionState.DuelEnded or AgentSessionState.Disconnected)
 				{
@@ -139,9 +176,13 @@ public sealed partial class DuelBackendService
 							_ = Task.Run(() => _cutinEngine.RunInteractiveVnEventAsync(endEvent, endCtx, CancellationToken.None), CancellationToken.None);
 					}
 
+					int winReasonCode = Volatile.Read(ref duel.ChainTimingState.LastWinReason);
+					string detailedReason = FormatDuelEndReason(rawRes, won, isDraw, winReasonCode, duel.IsTag);
 					EnqueuePresentation("duel_ended", new Dictionary<string, object?>
 					{
-						["result"] = rawRes,
+						["result"] = detailedReason,
+						["raw_result"] = rawRes,
+						["win_reason_code"] = winReasonCode,
 						["won"] = won,
 						["is_draw"] = isDraw,
 						["turn_count"] = obs.TurnCount,
@@ -332,8 +373,72 @@ public sealed partial class DuelBackendService
 		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.EraView, id, eventType, payload));
 	}
 
-	private void HandleClientTransportPacket(byte[] packet, RpsStateBox rpsState)
+	/// <summary>
+	/// 100% 遵循 MDPro3 / Master Duel <c>DuelMessage.GameMessage_SelectChain</c> 真值表：
+	/// <list type="bullet">
+	///   <item>有必发效果 (<paramref name="hasForced"/>) → 无论 OFF/AUTO/ON 均必须询问；</item>
+	///   <item><c>off</c> (<c>ChainCondition.No</c>) → 非必发时点一律自动跳过；</item>
+	///   <item><c>auto</c> (<c>ChainCondition.Smart</c>) → 仅当 <c>spcount &gt; 0</c>（存在匹配关键时点/连锁/诱发卡）时询问，对手抽卡阶段等 <c>spcount == 0</c> 自由时点自动跳过；</item>
+	///   <item><c>on</c> (<c>ChainCondition.All</c>) → 只要有可发动卡片，哪怕 <c>spcount == 0</c>（如对手抽卡阶段自由时点）也会完整询问。</item>
+	/// </list>
+	/// </summary>
+	public static bool ShouldPromptSelectChain(string? chainMode, int spCount, bool hasForced, int activatableCardCount)
 	{
+		if (activatableCardCount <= 0)
+			return false;
+		if (hasForced)
+			return true;
+
+		return (chainMode ?? "auto").Trim().ToLowerInvariant() switch
+		{
+			"off" => false,
+			"on" => true,
+			_ => spCount > 0,
+		};
+	}
+
+	private static string FormatDuelEndReason(string rawRes, bool won, bool isDraw, int reasonCode, bool isTag)
+	{
+		if (isDraw)
+			return "双方平局";
+
+		string reasonText = reasonCode switch
+		{
+			0x00 => won ? "对手投降认输" : (isTag ? "我方或搭档投降" : "我方投降认输"),
+			0x01 => won ? "对手基本分归零 (LP = 0)" : "我方基本分归零 (LP = 0)",
+			0x02 => won ? "对手无法抽卡（卡组耗尽）" : "我方无法抽卡（卡组耗尽）",
+			0x03 => won ? "对手思考超时" : "我方思考超时",
+			0x04 => won ? "对手连接断开" : (isTag ? "搭档 AI 意外断线或重试超限" : "决斗连接断开"),
+			>= 0x10 => won ? "通过特殊胜利条件获胜" : "对手达成特殊胜利条件",
+			_ => rawRes,
+		};
+		return string.IsNullOrWhiteSpace(reasonText) ? rawRes : reasonText;
+	}
+
+	private void HandleClientTransportPacket(byte[] packet, RpsStateBox rpsState, ChainTimingStateBox chainTimingState)
+	{
+		if (packet.Length >= 2 && packet[0] == (byte)StocMessage.GameMsg)
+		{
+			GameMessage gm = (GameMessage)packet[1];
+			if (gm == GameMessage.SelectChain && packet.Length >= 5)
+			{
+				// MSG_SELECT_CHAIN wire layout: [StocMessage.GameMsg][GameMessage.SelectChain][player][count][spcount][hint0:4][hint1:4]...
+				Volatile.Write(ref chainTimingState.LastCount, packet[3]);
+				Volatile.Write(ref chainTimingState.LastSpeCount, packet[4]);
+				return;
+			}
+			if (gm == GameMessage.Win && packet.Length >= 4)
+			{
+				Volatile.Write(ref chainTimingState.LastWinReason, packet[3]);
+				return;
+			}
+			if (gm == GameMessage.Retry)
+			{
+				Interlocked.Increment(ref chainTimingState.RetryCount);
+				return;
+			}
+		}
+
 		if (packet.Length < 3 || packet[0] != (byte)StocMessage.HandResult)
 			return;
 

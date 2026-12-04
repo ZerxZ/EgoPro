@@ -271,6 +271,10 @@ func _input(event: InputEvent) -> void:
 				var slot: Dictionary = _slots[hit_idx]
 				var seq_now: int = int(slot["hand_seq"])
 				var cd_now: Dictionary = slot["card_data"]
+				if _hovered_idx != hit_idx:
+					_hovered_idx = hit_idx
+					hand_card_hovered.emit(cd_now)
+					queue_redraw()
 				if _actionable_seqs.has(seq_now):
 					_press_active = true
 					_press_slot_idx = hit_idx
@@ -282,6 +286,10 @@ func _input(event: InputEvent) -> void:
 					var anchor: Vector2 = (slot["pos"] as Vector2) + Vector2(0.0, -CARD_H * 0.65)
 					hand_card_clicked.emit(seq_now, cd_now, anchor)
 				get_viewport().set_input_as_handled()
+			elif OS.has_feature("mobile") or OS.get_name() == "Android":
+				if _hovered_idx >= 0:
+					_hovered_idx = -1
+					queue_redraw()
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _press_active:
 			var release_pos: Vector2 = mb.position
 			var was_dragging: bool = _is_dragging

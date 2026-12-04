@@ -1,0 +1,749 @@
+name: Build & Release EgoPro (Win / macOS / Linux / Android)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+      - '*.*.*'
+  workflow_dispatch:
+    inputs:
+      version_override:
+        description: '可选自定义版本号（留空自动生成 YYYY.MM.DD-run）'
+        required: false
+        default: ''
+      build_desktop:
+        description: '打包桌面端 (Windows x64 / Linux x64 / macOS Universal)'
+        type: boolean
+        default: true
+      build_android:
+        description: '打包安卓 APK (arm64-v8a，固定密钥签名)'
+        type: boolean
+        default: true
+      rebuild_android_native:
+        description: '从源码重新用 NDK 编译 libocgcore.so（默认若上游已带则直接复用，不存在自动编译）'
+        type: boolean
+        default: false
+      allow_debug_signing_fallback:
+        description: '仅手动测试生效：未配置 ANDROID_KEYSTORE_BASE64 时允许用 debug 签名（正式 Tag 发布严禁回退）'
+        type: boolean
+        default: false
+      publish_prerelease:
+        description: '手动触发时同时发布 GitHub Pre-Release'
+        type: boolean
+        default: false
+      update_release_latest:
+        description: '同时更新固定直链 release-latest（可直接通过 /releases/latest/download/... 下载最新版）'
+        type: boolean
+        default: true
+      stage_private_byod_pack:
+        description: '可选（默认关闭）：仅当仓库私有 Secrets 配置了 BYOD_PICS_REPO / BYOD_DB_REPO / BYOD_SCRIPTS_REPO 时，按 YGOMobile 目录结构拉取至 external_data/'
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: '4.7.2'
+  GODOT_TAG: '4.7.2-stable'
+  GODOT_TEMPLATE_DIR: '4.7.2.stable.mono'
+  DOTNET_VERSION: '10.0.x'
+  ANDROID_NDK_VERSION: '27.2.12479018'
+  ANDROID_BUILD_TOOLS: '35.0.0'
+  EXPORT_NAME: 'EgoPro'
+
+jobs:
+  # ============================================================================
+  # 1. 计算确定性版本号、单调递增 Android versionCode，并执行后端单测 + 工程校验门禁
+  # ============================================================================
+  version-and-test:
+    name: 📌 Version & Quality Gate
+    runs-on: ubuntu-latest
+    outputs:
+      release_version: ${{ steps.ver.outputs.RELEASE_VERSION }}
+      android_version_code: ${{ steps.ver.outputs.ANDROID_VERSION_CODE }}
+      is_tag_release: ${{ steps.ver.outputs.IS_TAG_RELEASE }}
+    steps:
+      - name: Compute deterministic version & monotonic Android versionCode
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            # 严格使用本次推送的 Tag（参考 BDCC runner.yml，避免热修补丁版本回滚错误）
+            RV="${{ github.ref_name }}"
+            IS_TAG="true"
+          elif [[ -n "${{ inputs.version_override }}" ]]; then
+            RV="${{ inputs.version_override }}"
+            IS_TAG="false"
+          else
+            RV="$(date -u '+%Y.%m.%d')-r${{ github.run_number }}"
+            IS_TAG="false"
+          fi
+
+          # 计算严格单调递增的 Android versionCode，确保新版本永远可以无卸载覆盖安装：
+          # 语义化 Tag vX.Y.Z -> X*1000000 + Y*10000 + Z*100 + (run_number % 100)
+          # 非语义化/手动构建  -> 100000 + run_number
+          CLEAN="${RV#v}"
+          if [[ "$CLEAN" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            MAJ="${BASH_REMATCH[1]}"
+            MIN="${BASH_REMATCH[2]}"
+            PAT="${BASH_REMATCH[3]}"
+            VC=$(( 10#$MAJ * 1000000 + 10#$MIN * 10000 + 10#$PAT * 100 + (${{ github.run_number }} % 100) ))
+          else
+            VC=$(( 100000 + ${{ github.run_number }} ))
+          fi
+          if (( VC < 1 )); then VC=1; fi
+
+          echo "RELEASE_VERSION=$RV" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_VERSION_CODE=$VC" >> "$GITHUB_OUTPUT"
+          echo "IS_TAG_RELEASE=$IS_TAG" >> "$GITHUB_OUTPUT"
+          echo "Version=$RV | Android versionCode=$VC | TagRelease=$IS_TAG"
+
+      - name: Checkout EgoPro
+        uses: actions/checkout@v4
+        with:
+          path: EgoPro
+
+      - name: Checkout sibling repos (EraScript, YGOProSharp, EgoGui)
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EraScript
+          path: EraScript
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout YGOProSharp
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/YGOProSharp
+          path: YGOProSharp
+          submodules: recursive
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout EgoGui
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EgoGui
+          path: EgoGui
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Run EgoPro Backend xUnit tests
+        run: dotnet test EgoPro/backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj -c Release --nologo
+
+      - name: Check Godot scene & resource links
+        run: python3 EgoPro/.agents/skills/godot-nodes-scenes/scripts/check_godot_project.py EgoPro
+
+  # ============================================================================
+  # 2. 桌面端全平台原生构建矩阵：Windows x64 / Linux x64 / macOS Universal
+  # ============================================================================
+  build-desktop:
+    name: 🖥️ Desktop (${{ matrix.platform_name }})
+    needs: [version-and-test]
+    if: github.event_name != 'workflow_dispatch' || inputs.build_desktop == true
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform_name: Windows-x64
+            os: windows-latest
+            preset: 'EgoPro Player (Windows x64 - Emuera Mode)'
+            godot_archive: Godot_v4.7.2-stable_mono_win64.zip
+            export_file: 'dist/windows/EgoPro.exe'
+            artifact_name: EgoPro-Windows-x64
+          - platform_name: Linux-x64
+            os: ubuntu-latest
+            preset: 'EgoPro Linux (x86_64)'
+            godot_archive: Godot_v4.7.2-stable_mono_linux_x86_64.zip
+            export_file: 'dist/linux/EgoPro.x86_64'
+            artifact_name: EgoPro-Linux-x64
+          - platform_name: macOS-Universal
+            os: macos-latest
+            preset: 'EgoPro macOS (Universal)'
+            godot_archive: Godot_v4.7.2-stable_mono_macos.universal.zip
+            export_file: 'dist/macos/EgoPro.zip'
+            artifact_name: EgoPro-macOS-Universal
+    steps:
+      - name: Checkout EgoPro
+        uses: actions/checkout@v4
+        with:
+          path: EgoPro
+
+      - name: Checkout EraScript
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EraScript
+          path: EraScript
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout YGOProSharp
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/YGOProSharp
+          path: YGOProSharp
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout EgoGui
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EgoGui
+          path: EgoGui
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache Godot ${{ env.GODOT_TAG }} Mono & Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/godot-mono
+            ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+            ~/Library/Application Support/Godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+            ~/AppData/Roaming/Godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-mono-${{ runner.os }}-${{ env.GODOT_TAG }}
+
+      - name: Install Godot ${{ env.GODOT_TAG }} Mono & Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}"
+          GODOT_DIR="${RUNNER_TEMP}/godot-mono"
+          mkdir -p "$GODOT_DIR"
+
+          echo "Downloading ${BASE_URL}/${{ matrix.godot_archive }}..."
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/godot.zip" "${BASE_URL}/${{ matrix.godot_archive }}"
+          unzip -q -o "${RUNNER_TEMP}/godot.zip" -d "$GODOT_DIR"
+          rm -f "${RUNNER_TEMP}/godot.zip"
+
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            TPL_DIR="${APPDATA}/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            TPL_DIR="${HOME}/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          else
+            TPL_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          fi
+          mkdir -p "$TPL_DIR"
+
+          echo "Downloading export templates..."
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/templates.tpz" "${BASE_URL}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q -o "${RUNNER_TEMP}/templates.tpz" -d "${RUNNER_TEMP}/tpl_extract"
+          cp -r "${RUNNER_TEMP}/tpl_extract/templates/." "$TPL_DIR/"
+          rm -rf "${RUNNER_TEMP}/templates.tpz" "${RUNNER_TEMP}/tpl_extract"
+
+      - name: Build C# Release assembly
+        shell: bash
+        run: dotnet build EgoPro/EgoPro.csproj -c Release --nologo
+
+      - name: Export Desktop Release (${{ matrix.platform_name }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_DIR="${RUNNER_TEMP}/godot-mono"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            GODOT_BIN="$(find "$GODOT_DIR" -name '*_console.exe' | head -n 1)"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            GODOT_BIN="$(find "$GODOT_DIR" -path '*.app/Contents/MacOS/Godot' | head -n 1)"
+            chmod +x "$GODOT_BIN"
+          else
+            GODOT_BIN="$(find "$GODOT_DIR" -type f -name 'Godot_v*_mono_linux.x86_64' | head -n 1)"
+            chmod +x "$GODOT_BIN"
+          fi
+          echo "Using Godot binary: $GODOT_BIN"
+
+          mkdir -p "$(dirname "EgoPro/${{ matrix.export_file }}")"
+          "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}"
+
+      - name: Optional Private BYOD Data Pack Staging (off by default; Secret-driven only)
+        if: inputs.stage_private_byod_pack == true && (secrets.BYOD_PICS_REPO != '' || secrets.BYOD_SCRIPTS_REPO != '' || secrets.BYOD_DB_REPO != '')
+        shell: bash
+        env:
+          BYOD_SSH_KEY: ${{ secrets.BYOD_SSH_PRIVATE_KEY }}
+          BYOD_PICS_REPO: ${{ secrets.BYOD_PICS_REPO }}
+          BYOD_SCRIPTS_REPO: ${{ secrets.BYOD_SCRIPTS_REPO }}
+          BYOD_DB_REPO: ${{ secrets.BYOD_DB_REPO }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BYOD_SSH_KEY" ]]; then
+            mkdir -p ~/.ssh
+            printf '%s\n' "$BYOD_SSH_KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+            ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null || true
+          fi
+          BYOD_OUT="${RUNNER_TEMP}/byod_external_data"
+          rm -rf "$BYOD_OUT" && mkdir -p "$BYOD_OUT/Data/locales"
+          if [[ -n "$BYOD_PICS_REPO" ]]; then
+            git clone --depth 1 "$BYOD_PICS_REPO" "${RUNNER_TEMP}/byod_pics"
+            rm -rf "${RUNNER_TEMP}/byod_pics/.git"
+            (cd "${RUNNER_TEMP}" && mv byod_pics pics && zip -q -r "${BYOD_OUT}/pics.zip" pics && rm -rf pics)
+          fi
+          if [[ -n "$BYOD_SCRIPTS_REPO" ]]; then
+            git clone --depth 1 "$BYOD_SCRIPTS_REPO" "${RUNNER_TEMP}/byod_script"
+            rm -rf "${RUNNER_TEMP}/byod_script/.git" "${RUNNER_TEMP}/byod_script/.gitignore" "${RUNNER_TEMP}/byod_script/.gitattributes"
+            (cd "${RUNNER_TEMP}" && mv byod_script script && zip -q -r "${BYOD_OUT}/scripts.zip" script && rm -rf script)
+          fi
+          if [[ -n "$BYOD_DB_REPO" ]]; then
+            git clone --depth 1 "$BYOD_DB_REPO" "${RUNNER_TEMP}/byod_db"
+            if [[ -d "${RUNNER_TEMP}/byod_db/locales" ]]; then
+              cp -r "${RUNNER_TEMP}/byod_db/locales/." "$BYOD_OUT/Data/locales/"
+              if [[ -f "$BYOD_OUT/Data/locales/zh-CN/cards.cdb" ]]; then
+                cp "$BYOD_OUT/Data/locales/zh-CN/cards.cdb" "$BYOD_OUT/cards.cdb"
+              fi
+            fi
+            rm -rf "${RUNNER_TEMP}/byod_db"
+          fi
+          echo "BYOD_STAGED_DIR=$BYOD_OUT" >> "$GITHUB_ENV"
+
+      - name: Stage portable open-folder package & Zero-Konami Audit
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          BYOD_ENABLED: ${{ inputs.stage_private_byod_pack == true }}
+        run: |
+          set -euo pipefail
+          mkdir -p out_artifacts
+          if [[ "${{ matrix.platform_name }}" == "Windows-x64" ]]; then
+            STAGE="EgoPro/dist/windows"
+            mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+              cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+            fi
+            # 确保便携绿色包根目录自带 ocgcore.dll（若尚未复制）
+            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" ]] && [[ ! -f "$STAGE/ocgcore.dll" ]]; then
+              cp "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" "$STAGE/ocgcore.dll"
+            fi
+            # 零科乐美合规审计（默认公开发行强制 0 违规）
+            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+              echo "::error::Forbidden third-party copyrighted asset found in Windows export!"
+              exit 1
+            fi
+            (cd "$STAGE" && 7z a -tzip "../../../out_artifacts/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" .)
+
+          elif [[ "${{ matrix.platform_name }}" == "Linux-x64" ]]; then
+            STAGE="EgoPro/dist/linux"
+            mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+              cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+            fi
+            chmod +x "$STAGE/EgoPro.x86_64"
+            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" ]] && [[ ! -f "$STAGE/libocgcore.so" ]]; then
+              cp "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" "$STAGE/libocgcore.so"
+            fi
+            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+              echo "::error::Forbidden third-party copyrighted asset found in Linux export!"
+              exit 1
+            fi
+            tar -czf "out_artifacts/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" -C "$STAGE" .
+
+          elif [[ "${{ matrix.platform_name }}" == "macOS-Universal" ]]; then
+            STAGE="${RUNNER_TEMP}/macos_stage"
+            rm -rf "$STAGE" && mkdir -p "$STAGE"
+            unzip -q "EgoPro/dist/macos/EgoPro.zip" -d "$STAGE"
+            APP_BUNDLE="$(find "$STAGE" -maxdepth 2 -name '*.app' | head -n 1)"
+            # 若存在 arm64 + x64 双架构 libocgcore.dylib，则用 lipo 合并为 Universal dylib 放入 Frameworks
+            mkdir -p "$APP_BUNDLE/Contents/Frameworks"
+            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/osx-arm64/libocgcore.dylib" ]] && [[ -f "YGOProSharp/YGOProSharp.Native/lib/osx-x64/libocgcore.dylib" ]]; then
+              lipo -create \
+                "YGOProSharp/YGOProSharp.Native/lib/osx-arm64/libocgcore.dylib" \
+                "YGOProSharp/YGOProSharp.Native/lib/osx-x64/libocgcore.dylib" \
+                -output "$APP_BUNDLE/Contents/Frameworks/libocgcore.dylib"
+            fi
+            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+              echo "::error::Forbidden third-party copyrighted asset found in macOS export!"
+              exit 1
+            fi
+            # macOS Apple Silicon 本地 ad-hoc 签名，防止无签名 .app 启动直接报已损坏
+            codesign --force --deep --sign - "$APP_BUNDLE"
+            mkdir -p "$STAGE"/{scripts,data,localization,package,mods,external_data,avatars}
+            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+              cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+            fi
+            (cd "$STAGE" && ditto -c -k --sequesterRsrc --keepParent . "${GITHUB_WORKSPACE}/out_artifacts/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip")
+          fi
+          ls -lh out_artifacts/
+
+      - name: Upload Desktop Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: out_artifacts/*
+          retention-days: 14
+
+  # ============================================================================
+  # 3. Android APK 构建与【唯一固定签名】保障（参考 YGOMobile + BDCC 最佳实践）
+  # ============================================================================
+  build-android:
+    name: 🤖 Android APK (arm64-v8a · Fixed Signing)
+    needs: [version-and-test]
+    if: github.event_name != 'workflow_dispatch' || inputs.build_android == true
+    runs-on: ubuntu-latest
+    outputs:
+      apk_cert_sha256: ${{ steps.sign.outputs.CERT_SHA256 }}
+      signing_mode: ${{ steps.sign.outputs.SIGNING_MODE }}
+    steps:
+      - name: Checkout EgoPro
+        uses: actions/checkout@v4
+        with:
+          path: EgoPro
+
+      - name: Checkout EraScript
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EraScript
+          path: EraScript
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout YGOProSharp
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/YGOProSharp
+          path: YGOProSharp
+          submodules: recursive
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      - name: Checkout EgoGui
+        uses: actions/checkout@v4
+        with:
+          repository: ZerxZ/EgoGui
+          path: EgoGui
+          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
+
+      # 安全护栏：正式 Tag 发布必须配置固定签名密钥，绝不允许静默用随机 debug key 导致用户无法覆盖更新！
+      - name: Verify Persistent Android Keystore Secret Policy
+        shell: bash
+        env:
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          IS_TAG: ${{ needs.version-and-test.outputs.is_tag_release }}
+          ALLOW_DEBUG: ${{ inputs.allow_debug_signing_fallback }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_KS" != "true" ]]; then
+            if [[ "$IS_TAG" == "true" ]]; then
+              echo "::error::正式 Tag 发版必须配置 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS Secrets，以保证 Android 签名唯一性、支持原地覆盖更新！请运行 tools/generate_android_keystore.ps1 生成一次并长期保存。"
+              exit 1
+            elif [[ "$ALLOW_DEBUG" != "true" ]]; then
+              echo "::error::未检测到 ANDROID_KEYSTORE_BASE64 Secret。为避免生成签名不一致的 APK，已阻止构建（如仅做临时验证，请在手动触发时勾选 allow_debug_signing_fallback）。"
+              exit 1
+            else
+              echo "::warning::使用临时 debug.keystore 构建测试包（禁止用于正式升级覆盖安装）。"
+            fi
+          else
+            echo "[OK] 已检测到持久化固定 Android Keystore Secret。"
+          fi
+
+      - name: Setup .NET ${{ env.DOTNET_VERSION }} & Android Workload
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install .NET Android Workload
+        run: dotnet workload install android --skip-manifest-update || dotnet workload install android
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK Platforms (35/36), Build-Tools 35 & NDK r27
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager \
+            "platforms;android-35" \
+            "platforms;android-36" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "$ANDROID_SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}" >> "$GITHUB_PATH"
+
+      - name: Build Android libocgcore.so (arm64-v8a) via xmake if missing or requested
+        shell: bash
+        run: |
+          set -euo pipefail
+          SO_PATH="YGOProSharp/YGOProSharp.Native/lib/android-arm64/libocgcore.so"
+          if [[ "${{ inputs.rebuild_android_native }}" == "true" ]] || [[ ! -f "$SO_PATH" ]]; then
+            curl -fsSL https://xmake.io/shget.text | bash
+            export PATH="$HOME/.local/bin:$PATH"
+            pushd YGOProSharp/YGOProSharp.Native
+            xmake pack-android --ndk="$ANDROID_NDK_HOME" --abis=arm64-v8a --sdkver=24 -m release
+            popd
+          fi
+          ls -lh "$SO_PATH"
+
+      - name: Cache Godot ${{ env.GODOT_TAG }} Mono Linux & Export Templates
+        id: godot-android-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/godot-mono
+            ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-mono-android-${{ env.GODOT_TAG }}
+
+      - name: Install Godot ${{ env.GODOT_TAG }} Mono Linux & Export Templates
+        if: steps.godot-android-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}"
+          GODOT_DIR="${RUNNER_TEMP}/godot-mono"
+          TPL_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mkdir -p "$GODOT_DIR" "$TPL_DIR"
+
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/godot.zip" "${BASE_URL}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
+          unzip -q -o "${RUNNER_TEMP}/godot.zip" -d "$GODOT_DIR"
+          rm -f "${RUNNER_TEMP}/godot.zip"
+
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/templates.tpz" "${BASE_URL}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q -o "${RUNNER_TEMP}/templates.tpz" -d "${RUNNER_TEMP}/tpl_extract"
+          cp -r "${RUNNER_TEMP}/tpl_extract/templates/." "$TPL_DIR/"
+          rm -rf "${RUNNER_TEMP}/templates.tpz" "${RUNNER_TEMP}/tpl_extract"
+
+      - name: Configure Godot Editor Settings & Install android/build Template
+        shell: bash
+        run: |
+          set -euo pipefail
+          TPL_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mkdir -p ~/.config/godot EgoPro/android/build
+          unzip -q -o "${TPL_DIR}/android_source.zip" -d EgoPro/android/build
+          touch EgoPro/android/.gdignore
+          printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/.build_version
+          printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/build/.build_version
+
+          # 将编译好的 libocgcore.so 写入 Gradle jniLibs (libs/release/arm64-v8a & libs/debug/arm64-v8a)
+          for bt in debug release; do
+            mkdir -p "EgoPro/android/build/libs/${bt}/arm64-v8a"
+            cp "YGOProSharp/YGOProSharp.Native/lib/android-arm64/libocgcore.so" "EgoPro/android/build/libs/${bt}/arm64-v8a/libocgcore.so"
+          done
+
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          EOF
+
+      - name: Patch Android versionCode & versionName in export_presets.cfg
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          VER_CODE: ${{ needs.version-and-test.outputs.android_version_code }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          path = "EgoPro/export_presets.cfg"
+          text = open(path, "r", encoding="utf-8").read()
+          text = re.sub(r'^version/code=\d+$', f'version/code={os.environ["VER_CODE"]}', text, flags=re.M)
+          text = re.sub(r'^version/name="[^"]*"$', f'version/name="{os.environ["REL_VER"]}"', text, flags=re.M)
+          # 由后续 apksigner 使用持久化 Release Keystore 做权威 v1+v2+v3 签名（参考 YGOMobile）
+          text = re.sub(r'^package/signed=true$', 'package/signed=false', text, flags=re.M)
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+
+      - name: Build .NET 10 Android Release Assembly
+        run: dotnet build EgoPro/EgoPro.csproj -c ExportRelease -r android-arm64 -p:GodotTargetPlatform=android --nologo
+
+      - name: Export Unsigned Release APK via Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_BIN="$(find "${RUNNER_TEMP}/godot-mono" -type f -name 'Godot_v*_mono_linux.x86_64' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          mkdir -p EgoPro/dist
+          "$GODOT_BIN" --headless --path EgoPro --export-release "EgoPro Android (arm64-v8a)" "dist/EgoPro_unsigned.apk"
+          ls -lh EgoPro/dist/EgoPro_unsigned.apk
+
+      - name: Zipalign, Sign with Persistent Unique Keystore & Verify SHA-256 Cert
+        id: sign
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p out_android
+          ALIGNED_APK="${RUNNER_TEMP}/EgoPro_aligned.apk"
+          zipalign -f -p 4 EgoPro/dist/EgoPro_unsigned.apk "$ALIGNED_APK"
+
+          if [[ -n "$KS_B64" ]]; then
+            FINAL_APK="out_android/${EXPORT_NAME}-Android-arm64-${REL_VER}.apk"
+            KS_FILE="${RUNNER_TEMP}/egopro-release.jks"
+            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > "$KS_FILE"
+            ALIAS_USE="${KEY_ALIAS:-egopro}"
+            KPASS_USE="${KEY_PASS:-$KS_PASS}"
+
+            apksigner sign \
+              --ks "$KS_FILE" \
+              --ks-key-alias "$ALIAS_USE" \
+              --ks-pass "pass:${KS_PASS}" \
+              --key-pass "pass:${KPASS_USE}" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$FINAL_APK" \
+              "$ALIGNED_APK"
+            rm -f "$KS_FILE"
+            SIGN_MODE="release_persistent"
+          else
+            FINAL_APK="out_android/${EXPORT_NAME}-Android-arm64-${REL_VER}-debug-test.apk"
+            KS_FILE="${RUNNER_TEMP}/ephemeral-debug.keystore"
+            keytool -genkeypair -v -storetype PKCS12 -keystore "$KS_FILE" \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 \
+              -storepass android -keypass android -dname "CN=Android Debug,O=EgoPro,C=CN"
+            apksigner sign \
+              --ks "$KS_FILE" \
+              --ks-key-alias androiddebugkey \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --out "$FINAL_APK" \
+              "$ALIGNED_APK"
+            rm -f "$KS_FILE"
+            SIGN_MODE="debug_ephemeral_test"
+          fi
+
+          echo "=== Verifying APK Signature & Native Libraries ==="
+          CERT_OUT="$(apksigner verify --verbose --print-certs "$FINAL_APK")"
+          echo "$CERT_OUT"
+          CERT_SHA="$(echo "$CERT_OUT" | grep -i 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')"
+          echo "CERT_SHA256=$CERT_SHA" >> "$GITHUB_OUTPUT"
+          echo "SIGNING_MODE=$SIGN_MODE" >> "$GITHUB_OUTPUT"
+
+          if [[ -n "$EXPECTED_SHA256" ]] && [[ "$SIGN_MODE" == "release_persistent" ]]; then
+            EXP_NORM="$(echo "$EXPECTED_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ "$CERT_SHA" != "$EXP_NORM" ]]; then
+              echo "::error::APK 签名 SHA-256 指纹不匹配！预期=$EXP_NORM 实际=$CERT_SHA（已中止发版以防破坏旧版覆盖安装）"
+              exit 1
+            fi
+            echo "[OK] APK 签名 SHA-256 指纹与锁定值 100% 一致：$CERT_SHA"
+          fi
+
+          # 校验 APK 内 libocgcore.so 存在且零科乐美违规资产
+          unzip -l "$FINAL_APK" | grep -q 'lib/arm64-v8a/libocgcore.so' || { echo "::error::Missing lib/arm64-v8a/libocgcore.so in APK!"; exit 1; }
+          if unzip -l "$FINAL_APK" | grep -Ei '(cards\.cdb|\.ypk$|/pics/)'; then
+            echo "::error::Forbidden third-party copyrighted asset found inside APK!"
+            exit 1
+          fi
+          ls -lh "$FINAL_APK"
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EgoPro-Android-arm64
+          path: out_android/*.apk
+          retention-days: 14
+
+  # ============================================================================
+  # 4. 汇总所有平台产物、生成 SHA256SUMS 并自动发布 GitHub Release
+  # ============================================================================
+  release:
+    name: 🚀 Publish Release
+    needs: [version-and-test, build-desktop, build-android]
+    if: |
+      always() &&
+      needs.version-and-test.result == 'success' &&
+      (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped') &&
+      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
+      (github.event_name == 'push' || inputs.publish_prerelease == true || inputs.update_release_latest == true)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'EgoPro-*'
+          path: release_assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS & Release Notes
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          VC: ${{ needs.version-and-test.outputs.android_version_code }}
+          CERT_SHA: ${{ needs.build-android.outputs.apk_cert_sha256 }}
+          SIGN_MODE: ${{ needs.build-android.outputs.signing_mode }}
+        run: |
+          set -euo pipefail
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          cat > ../release_notes.md <<EOF
+          ## EgoPro ${REL_VER} 全平台发行包
+
+          > **合规声明**：本启动器与规则模拟器仅供个人学习与免费游玩（严禁商用），打包产物**零科乐美/第三方版权素材**，所有卡库/卡图/外部 EraScript 剧本均通过 BYOD 目录外挂。
+
+          ### 平台下载说明
+          - **Windows (x64)**：解压 \`EgoPro-Windows-x64-${REL_VER}.zip\` 即可便携运行；可将自备卡库放入同级 \`external_data/\` 或在设置页选择 MDPro3/YGOPro 目录。
+          - **Linux (x64)**：解压 \`EgoPro-Linux-x64-${REL_VER}.tar.gz\` 后运行 \`./EgoPro.x86_64\`。
+          - **macOS (Universal · Apple Silicon & Intel)**：解压 \`EgoPro-macOS-Universal-${REL_VER}.zip\` 打开 \`EgoPro.app\`（首次运行如遇 Gatekeeper 提示，可在终端执行 \`xattr -cr EgoPro.app\` 或右键→打开）。
+          - **Android (arm64-v8a)**：安装 \`EgoPro-Android-arm64-${REL_VER}.apk\`（\`versionCode=${VC}\`）；开放数据目录位于 \`Android/data/org.egopro.launcher/files/\`。
+
+          ### Android 签名指纹（覆盖升级校验）
+          - 签名模式：\`${SIGN_MODE:-N/A}\`
+          - 证书 SHA-256：\`${CERT_SHA:-N/A}\`
+          EOF
+
+      - name: Create or Update Versioned GitHub Release
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('prerelease-{0}', needs.version-and-test.outputs.release_version) }}
+          name: ${{ github.ref_type == 'tag' && format('EgoPro {0}', needs.version-and-test.outputs.release_version) || format('EgoPro Pre-Release {0}', needs.version-and-test.outputs.release_version) }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          body_path: release_notes.md
+          files: release_assets/*
+
+      # 参考 YGOMobile build.yaml：每次推送 main 或发 Tag 均自动更新固定直链 release-latest（/releases/latest/download/... 直接下载最新版）
+      - name: Update Rolling release-latest (Fixed Download URLs)
+        if: github.event_name == 'push' || inputs.update_release_latest == true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p latest_assets
+          [[ -f "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" ]] && cp "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-Windows-x64.zip"
+          [[ -f "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" ]] && cp "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" "latest_assets/${EXPORT_NAME}-Linux-x64.tar.gz"
+          [[ -f "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" ]] && cp "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-macOS-Universal.zip"
+          for apk in release_assets/${EXPORT_NAME}-Android-arm64-*.apk; do
+            [[ -f "$apk" ]] && cp "$apk" "latest_assets/${EXPORT_NAME}-Android-arm64.apk" && break
+          done
+          (cd latest_assets && sha256sum * > SHA256SUMS.txt)
+
+          gh release delete release-latest --cleanup-tag -y || true
+          gh release create release-latest latest_assets/* \
+            --target "$GITHUB_SHA" \
+            --title "release-latest (${REL_VER})" \
+            --notes-file release_notes.md \
+            --latest

@@ -91,7 +91,8 @@ func play_mdpro_summon_landing(
 	var star_lbl: Label3D = croot.get_node_or_null("StarLabel") as Label3D
 	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
 
-	var is_def := String(synth.get("position", "")).to_lower().contains("def")
+	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
+	var is_def := is_monster_zone and String(synth.get("position", "")).to_lower().contains("def")
 	var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if is_def else 0.0)
 
 	# Hide ATK/DEF, Level badge, and Closeup relief until exact board impact (matching MDPro3 MoveStartAction -> MoveEndAction -> ShowLabel)
@@ -390,7 +391,7 @@ func _build_all_zones() -> void:
 		_create_tile_zone("self:M%d" % (seq + 1), "", Vector3(sx, 0.012, 0.94), Color(0.42, 0.41, 0.34), 0)
 		_create_tile_zone("self:S%d" % (seq + 1), "", Vector3(sx, 0.012, 1.78), Color(0.38, 0.40, 0.36), 2 if (seq == 0 or seq == 4) else 1)
 		_create_tile_zone("oppo:M%d" % (seq + 1), "", Vector3(ox, 0.012, -0.94), Color(0.38, 0.38, 0.33), 0)
-		_create_tile_zone("oppo:S%d" % (seq + 1), "", Vector3(ox, 0.012, -1.78), Color(0.35, 0.36, 0.32), 2 if (seq == 0 or seq == 4) else 0)
+		_create_tile_zone("oppo:S%d" % (seq + 1), "", Vector3(ox, 0.012, -1.78), Color(0.35, 0.36, 0.32), 2 if (seq == 0 or seq == 4) else 1)
 
 	_create_tile_zone("shared:EMZ_L", "", Vector3(-0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
 	_create_tile_zone("shared:EMZ_R", "", Vector3(0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
@@ -688,7 +689,8 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var is_hidden: bool = bool(card_data.get("is_hidden", false)) or code <= 0
 	var pos_text: String = String(card_data.get("position", "")).to_lower()
 	var is_face_down: bool = is_hidden or pos_text.contains("down")
-	var is_defense: bool = pos_text.contains("def")
+	# 铁律：OCG 中只有怪兽区 (M1-M5 / EMZ) 存在守备横置 90°；魔陷区 (S1-S5) 与场地区 (F) 无论表侧还是里侧盖放均始终竖直摆放！
+	var is_defense: bool = is_monster_zone and pos_text.contains("def")
 	var card_type: int = int(card_data.get("type", 0))
 	var attribute: int = int(card_data.get("attribute", 0))
 	var art_path: String = String(card_data.get("art_path", ""))
@@ -696,8 +698,11 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var holder := Node3D.new()
 	holder.name = "CardHolder"
 	croot.add_child(holder)
+	# 魔陷区/场地区卡片略紧凑 (0.55 x 0.78)，竖直放入 0.79x0.79 格子内严丝合缝，绝不越界挡住怪兽区
+	var cw: float = 0.59 if is_monster_zone else 0.55
+	var ch: float = 0.84 if is_monster_zone else 0.78
 	var border_box := MeshInstance3D.new()
-	var bmesh := BoxMesh.new(); bmesh.size = Vector3(0.59, 0.018, 0.84); border_box.mesh = bmesh
+	var bmesh := BoxMesh.new(); bmesh.size = Vector3(cw, 0.018, ch); border_box.mesh = bmesh
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_color = Color(0.84, 0.72, 0.40) if not is_face_down else Color(0.38, 0.44, 0.58)
 	bmat.metallic = 0.42; bmat.roughness = 0.38; border_box.material_override = bmat; holder.add_child(border_box)
@@ -709,7 +714,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	if not is_face_down and tex_aspect >= 0.85:
 		# MDPro3 1:1 square artwork: crisp unshaded card frame + unstretched 1:1 artwork (never blows out under directional light!)
 		var frame_plane := MeshInstance3D.new()
-		var fmesh := PlaneMesh.new(); fmesh.size = Vector2(0.56, 0.81); frame_plane.mesh = fmesh
+		var fmesh := PlaneMesh.new(); fmesh.size = Vector2(cw - 0.03, ch - 0.03); frame_plane.mesh = fmesh
 		frame_plane.position = Vector3(0, 0.010, 0)
 		var fmat := StandardMaterial3D.new()
 		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -718,7 +723,8 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		holder.add_child(frame_plane)
 
 		var art_plane := MeshInstance3D.new()
-		var amesh := PlaneMesh.new(); amesh.size = Vector2(0.50, 0.50); art_plane.mesh = amesh
+		var art_sz: float = 0.50 if is_monster_zone else 0.46
+		var amesh := PlaneMesh.new(); amesh.size = Vector2(art_sz, art_sz); art_plane.mesh = amesh
 		art_plane.position = Vector3(0, 0.013, -0.04)
 		var amat := StandardMaterial3D.new()
 		amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -727,9 +733,9 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		art_plane.material_override = amat
 		holder.add_child(art_plane)
 	else:
-		# Full portrait card scan (59:86 = 0.69) or card sleeve: exact 0.56 x 0.81 unshaded true-color presentation
+		# Full portrait card scan (59:86 = 0.69) or card sleeve: unshaded true-color presentation
 		var card_plane := MeshInstance3D.new()
-		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(0.56, 0.81); card_plane.mesh = pmesh
+		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(cw - 0.03, ch - 0.03); card_plane.mesh = pmesh
 		card_plane.position = Vector3(0, 0.011, 0)
 		var cmat := StandardMaterial3D.new()
 		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

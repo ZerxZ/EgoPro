@@ -83,6 +83,12 @@ public sealed class DuelHudState
 	public bool IsFast;
 	public bool Is2DView;
 
+	// Mobile Safe Area insets (0 on desktop; populated automatically from DisplayServer.GetDisplaySafeArea() on Android/iOS)
+	public float SafeLeft;
+	public float SafeTop;
+	public float SafeRight;
+	public float SafeBottom;
+
 	public string SelfLpDeltaText = "";
 	public bool SelfLpDeltaHeal;
 	public float SelfLpDeltaTimer;

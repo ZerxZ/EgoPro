@@ -98,6 +98,46 @@ func _exit_tree() -> void:
 		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
 
 
+func _notification(what: int) -> void:
+	# Android 物理返回键 / 全面屏侧滑返回手势统一映射（逐级关闭弹窗、取消选卡或呼出设置）
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_mobile_back_request()
+
+
+func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
+	## 统一的取消/返回层级（ESC、鼠标右键、安卓物理返回键共用一套逻辑）：
+	## 卡图放大灯箱 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	if _hud == null:
+		return false
+	if bool(_hud.call("is_card_detail_open")):
+		_hud.call("close_card_detail_lightbox")
+		return true
+	if bool(_hud.call("is_pile_modal_open")):
+		_hud.call("close_pile_viewer")
+		return true
+	if bool(_hud.call("is_settings_open")):
+		_hud.call("set_settings_open", false)
+		return true
+	if bool(_hud.call("is_context_or_phase_open")):
+		_hud.call("close_context_menu")
+		_hud.call("close_phase_modal")
+		return true
+	if bool(_hud.call("is_any_modal_open")):
+		_hud.call("trigger_modal_cancel")
+		return true
+	if _board_select_mode != "" and _board_select_cancel_idx != -999:
+		_submit_single_action(int(_current_prompt.get("prompt_id", 0)), _board_select_cancel_idx)
+		return true
+	if open_settings_if_idle:
+		_hud.call("set_settings_open", true)
+		return true
+	return false
+
+
+func _handle_mobile_back_request() -> void:
+	_handle_cancel_or_back(true)
+
+
 func _wire_signals() -> void:
 	_hud.connect("HudActionRequested", Callable(self, "_on_hud_action"))
 	_hud.connect("PromptActionSubmitted", Callable(self, "_submit_single_action"))
@@ -174,18 +214,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE:
-			if bool(_hud.call("is_card_detail_open")):
-				_hud.call("close_card_detail_lightbox")
-				return
-			if bool(_hud.call("is_pile_modal_open")):
-				_hud.call("close_pile_viewer")
-				return
+			_handle_cancel_or_back(false)
+			return
 		var modal_open: bool = bool(_hud.call("is_any_modal_open"))
 		if modal_open:
 			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				if bool(_hud.call("trigger_modal_confirm")):
 					return
-			elif kc == KEY_ESCAPE or kc == KEY_SPACE:
+			elif kc == KEY_SPACE:
 				if bool(_hud.call("trigger_modal_cancel")):
 					return
 			elif kc >= KEY_1 and kc <= KEY_6:
@@ -252,6 +288,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hand_fan.set_attack_arrow(true, from_pt, mm_atk.position)
 		return
 
+	# 鼠标右键全局视同 ESC（优先级高于 HUD 鼠标捕获，避免在弹窗上右键被挡住）：
+	# 有弹窗/灯箱/菜单/选卡时直接逐级取消关闭；空闲时按住右键临时抑制时点 (OFF 按住)
+	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+		if _handle_cancel_or_back(false):
+			return
+		if not _rmb_chain_holding and _chain_mode != "off":
+			_saved_chain_mode = _chain_mode
+			_rmb_chain_holding = true
+			BackendBridge.set_chain_mode("off")
+			_hud.call("set_chain_hold_override", "OFF(按住)")
+		return
+
 	if bool(_hud.call("wants_capture_mouse")):
 		_hud.call("set_hover_tooltip", false, "", Vector2.ZERO)
 		return
@@ -263,18 +311,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_summon_overlay.skip_active_showcase()
 			_cinematic_lock_remaining = minf(_cinematic_lock_remaining, 0.72)
 			return
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			_hud.call("close_context_menu")
-			_hud.call("close_phase_modal")
-			if bool(_hud.call("is_pile_modal_open")):
-				_hud.call("close_pile_viewer")
-			if _board_select_mode != "" and _board_select_cancel_idx != -999:
-				_submit_single_action(int(_current_prompt.get("prompt_id", 0)), _board_select_cancel_idx)
-			elif not _rmb_chain_holding and _chain_mode != "off":
-				_saved_chain_mode = _chain_mode
-				_rmb_chain_holding = true
-				BackendBridge.set_chain_mode("off")
-				_hud.call("set_chain_hold_override", "OFF(按住)")
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if _hand_fan.is_pointer_over_hand(mb.position):
 				return
@@ -630,6 +666,10 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 				], 1.5)
 			else:
 				_hud.call("flash_step_banner", "%s  VS  %s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", ""))], 1.2)
+		"prompt_dismissed":
+			var dpid: int = int(payload.get("prompt_id", 0))
+			if dpid > 0 and dpid == int(_current_prompt.get("prompt_id", -1)):
+				_clear_prompt_ui()
 		"duel_mode_changed":
 			_is_tag_mode = bool(payload.get("is_tag", _is_tag_mode))
 			_hud.call("set_duel_mode_setting", _is_tag_mode)

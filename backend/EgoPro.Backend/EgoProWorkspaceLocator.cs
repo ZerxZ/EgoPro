@@ -588,11 +588,55 @@ public sealed class EgoProWorkspaceLocator
         }
     }
 
+    /// <summary>
+    /// 移动端（Android / iOS）应用专属开放目录初始化：
+    /// 在可写用户数据目录中创建标准目录骨架（<c>scripts/</c>、<c>data/</c>、<c>localization/</c>、<c>package/</c>、
+    /// <c>mods/</c>、<c>saves/</c>、<c>external_data/</c>、<c>avatars/</c>），用户可通过文件管理器或设置页自由导入 BYOD 卡库与头像。
+    /// </summary>
+    public static EgoProWorkspaceLocator EnsureMobileOpenDataLayout(string writableDataRoot)
+    {
+        string root = Path.GetFullPath(writableDataRoot);
+        Directory.CreateDirectory(root);
+
+        string[] subdirs =
+        [
+            "scripts",
+            "data",
+            "localization",
+            "package",
+            "mods",
+            "saves",
+            "external_data",
+            "avatars",
+        ];
+        foreach (string sub in subdirs)
+            Directory.CreateDirectory(Path.Combine(root, sub));
+
+        string readmePath = Path.Combine(root, "README_ANDROID_BYOD.txt");
+        if (!File.Exists(readmePath))
+        {
+            File.WriteAllText(readmePath,
+                "=== EgoPro Android 开放目录（零第三方版权素材 · BYOD 挂载）===\n" +
+                "1. external_data/ : 放入你自备的 MDPro3 / YGOPro 卡库（cards.cdb、pics/、script/、deck/ 或 .ypk）\n" +
+                "2. avatars/       : 放入自定义决斗者头像 player.png / partner.png / opp1.png / opp2.png\n" +
+                "3. scripts/       : 放入外部 EraScript 剧本（.ers / .erk）\n" +
+                "4. localization/  : 放入多语种散文件或 .zip 语言包\n" +
+                "5. mods/          : 放入开放模组文件夹\n" +
+                "6. saves/         : 本地设置与存档（launcher_settings.json）\n",
+                Encoding.UTF8);
+        }
+
+        EgoProProjectManifest manifest = LoadManifestOrDefault(root);
+        return new EgoProWorkspaceLocator(root, manifest, "android_userdata");
+    }
+
     public static EgoProWorkspaceLocator Resolve(
         string? explicitProjectRoot = null,
         string? executableDir = null,
         string? godotProjectRoot = null,
-        IReadOnlyList<string>? commandLineArgs = null)
+        IReadOnlyList<string>? commandLineArgs = null,
+        string? mobileUserDataRoot = null,
+        string? desktopFallbackUserDataRoot = null)
     {
         if (TryAcceptRoot(explicitProjectRoot, "explicit", out EgoProWorkspaceLocator? found))
             return found!;
@@ -606,9 +650,15 @@ public sealed class EgoProWorkspaceLocator
         if (TryAcceptRoot(envDir, "env_var", out found))
             return found!;
 
+        if (!string.IsNullOrWhiteSpace(mobileUserDataRoot))
+            return EnsureMobileOpenDataLayout(mobileUserDataRoot);
+
         string exeBase = !string.IsNullOrWhiteSpace(executableDir)
             ? executableDir!
             : AppContext.BaseDirectory;
+        string? macBundleParent = TryResolveMacAppBundleParent(exeBase);
+        if (macBundleParent is not null && TryAcceptRoot(macBundleParent, "exe_sibling", out found, requireProjectMarker: true))
+            return found!;
         if (TryAcceptRoot(exeBase, "exe_sibling", out found, requireProjectMarker: true))
             return found!;
 
@@ -619,8 +669,76 @@ public sealed class EgoProWorkspaceLocator
         if (TryAcceptRoot(cwd, "cwd", out found, requireProjectMarker: true))
             return found!;
 
+        // macOS .app 包内 (Contents/MacOS) 或只读安装目录（如 /Applications、/usr/bin、AppTranslocation）不可写时，
+        // 自动回退到跨平台可写用户数据目录（~/Library/Application Support/EgoPro 或 ~/.local/share/EgoPro）
+        if (macBundleParent is not null)
+        {
+            if (IsDirectoryWritable(macBundleParent))
+                return new EgoProWorkspaceLocator(macBundleParent, new EgoProProjectManifest(), "macos_bundle_sibling");
+            if (!string.IsNullOrWhiteSpace(desktopFallbackUserDataRoot))
+                return EnsureDesktopUserDataLayout(desktopFallbackUserDataRoot);
+        }
+
+        if (Directory.Exists(exeBase) && IsDirectoryWritable(exeBase))
+            return new EgoProWorkspaceLocator(exeBase, new EgoProProjectManifest(), "fallback");
+
+        if (!string.IsNullOrWhiteSpace(desktopFallbackUserDataRoot))
+            return EnsureDesktopUserDataLayout(desktopFallbackUserDataRoot);
+
         string fallbackDir = Directory.Exists(exeBase) ? exeBase : cwd;
         return new EgoProWorkspaceLocator(fallbackDir, new EgoProProjectManifest(), "fallback");
+    }
+
+    /// <summary>
+    /// 若可执行文件位于 macOS <c>*.app/Contents/MacOS</c>（或 <c>Contents/Resources</c>）包内，返回 <c>.app</c> 所在的同级目录。
+    /// </summary>
+    public static string? TryResolveMacAppBundleParent(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        try
+        {
+            string normalized = Path.GetFullPath(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            DirectoryInfo? cur = new(normalized);
+            for (int depth = 0; depth < 5 && cur is not null; depth++, cur = cur.Parent)
+            {
+                if (cur.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && cur.Parent is not null)
+                    return cur.Parent.FullName;
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    private static EgoProWorkspaceLocator EnsureDesktopUserDataLayout(string writableDataRoot)
+    {
+        string root = Path.GetFullPath(writableDataRoot);
+        Directory.CreateDirectory(root);
+        foreach (string sub in new[] { "scripts", "data", "localization", "package", "mods", "saves", "external_data", "avatars" })
+            Directory.CreateDirectory(Path.Combine(root, sub));
+
+        EgoProProjectManifest manifest = LoadManifestOrDefault(root);
+        return new EgoProWorkspaceLocator(root, manifest, "desktop_userdata");
+    }
+
+    private static bool IsDirectoryWritable(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir))
+                return false;
+            string probe = Path.Combine(dir, ".egopro_write_probe_" + Guid.NewGuid().ToString("N"));
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static EgoProProjectManifest LoadManifestOrDefault(string gameRoot)

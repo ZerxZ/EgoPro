@@ -327,16 +327,15 @@ public sealed partial class DuelBackendService
 
 	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)
 	{
+		// 实际 OFF/AUTO(spcount)/ON 完整判定已在 Monitor 中按 MDPro3 规则执行；这里仅控制同阶段重复 echo 抑制：
+		// ON 模式绝不吞掉同阶段任意时点，AUTO/OFF 模式也不受限于固定 silenceChainPrompts 次数上限。
 		switch ((chainMode ?? "auto").Trim().ToLowerInvariant())
 		{
-			case "off":
-				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 99);
-				break;
 			case "on":
 				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: false, silenceChainPrompts: 0);
 				break;
 			default:
-				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: true, silenceChainPrompts: 0);
+				session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: false, silenceChainPrompts: 0);
 				break;
 		}
 	}

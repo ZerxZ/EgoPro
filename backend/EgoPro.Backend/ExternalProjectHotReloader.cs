@@ -97,6 +97,10 @@ public sealed class ExternalProjectHotReloader : IDisposable
     {
         StopWatchersLocked();
 
+        // Android FUSE/scoped storage 上 FileSystemWatcher inotify 不可靠且易触发权限/句柄异常，移动端改为手动点击热重载
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+            return;
+
         string[] dirs =
         [
             _workspace.ScriptsRoot,

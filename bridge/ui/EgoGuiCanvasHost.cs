@@ -48,6 +48,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private EgoKeyModifiers _modifiers;
 	private char _typedChar;
 
+	// Native touch tracking (smooth vertical drag-to-scroll + tap-vs-drag disambiguation for Android/iOS)
+	private int _activeTouchIndex = -1;
+	private Vector2 _touchStartPos;
+	private bool _touchIsScrolling;
+
+	/// <summary>Safe-area insets in canvas coordinates (X=Left, Y=Top, Z=Right, W=Bottom) for notched mobile displays.</summary>
+	public Vector4 SafeAreaInsets { get; private set; } = Vector4.Zero;
+
 	public EgoGuiCanvasHost()
 	{
 		_ui = new EgoUi(this);
@@ -129,7 +137,22 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	{
 		if (_sharedRegularFont is null)
 		{
-			string[] families = ["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Sans-Serif"];
+			string[] families =
+			[
+				"Microsoft YaHei UI",
+				"Microsoft YaHei",
+				"PingFang SC",
+				"Hiragino Sans GB",
+				"Noto Sans CJK SC",
+				"Noto Sans SC",
+				"Source Han Sans SC",
+				"WenQuanYi Micro Hei",
+				"HarmonyOS Sans SC",
+				"MiSans",
+				"Droid Sans Fallback",
+				"SimHei",
+				"Sans-Serif",
+			];
 			_sharedRegularFont = new SystemFont
 			{
 				FontNames = families,
@@ -147,8 +170,37 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
 			};
 		}
-		_defaultFont ??= _sharedRegularFont ?? ThemeDB.FallbackFont;
-		_boldFont ??= _sharedBoldFont ?? _defaultFont;
+
+		// Optional bundled open-source CJK font for stripped Android ROMs (drop any TTF/OTF at res://assets/fonts/egopro_cjk.ttf)
+		if (_defaultFont is null)
+		{
+			Font? bundled = TryLoadBundledCjkFont();
+			_defaultFont = bundled ?? _sharedRegularFont ?? ThemeDB.FallbackFont;
+			_boldFont = bundled ?? _sharedBoldFont ?? _defaultFont;
+		}
+		else
+		{
+			_boldFont ??= _sharedBoldFont ?? _defaultFont;
+		}
+	}
+
+	private static Font? TryLoadBundledCjkFont()
+	{
+		string[] candidates =
+		[
+			"res://assets/fonts/egopro_cjk.ttf",
+			"res://assets/fonts/egopro_cjk.otf",
+			"res://assets/fonts/NotoSansSC-Regular.ttf",
+		];
+		foreach (string path in candidates)
+		{
+			if (ResourceLoader.Exists(path))
+			{
+				if (ResourceLoader.Load<Font>(path) is Font f)
+					return f;
+			}
+		}
+		return null;
 	}
 
 	public override void _Input(InputEvent @event)
@@ -158,10 +210,56 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		switch (@event)
 		{
+			case InputEventScreenTouch st:
+			{
+				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * st.Position;
+				if (st.Pressed)
+				{
+					if (_activeTouchIndex < 0 || _activeTouchIndex == st.Index)
+					{
+						_activeTouchIndex = st.Index;
+						_touchStartPos = pos;
+						_touchIsScrolling = false;
+						_mousePos = pos;
+						_leftDown = true;
+						_leftPressed = true;
+					}
+				}
+				else if (_activeTouchIndex == st.Index)
+				{
+					_mousePos = pos;
+					_leftDown = false;
+					if (!_touchIsScrolling)
+						_leftReleased = true;
+					_activeTouchIndex = -1;
+					_touchIsScrolling = false;
+				}
+				break;
+			}
+			case InputEventScreenDrag sd when sd.Index == _activeTouchIndex:
+			{
+				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * sd.Position;
+				_mousePos = pos;
+				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 12f)
+				{
+					_touchIsScrolling = true;
+					// Cancel held tap so dragging inside a Scroll panel never triggers a click on release
+					_leftDown = false;
+				}
+				if (_touchIsScrolling)
+				{
+					// Natural touch scroll direction: dragging finger upward scrolls list downward
+					_scrollDelta.Y += sd.Relative.Y / 26f;
+				}
+				break;
+			}
 			case InputEventMouseMotion mm:
+				// Ignore synthetic mouse events emulated from touch (Device == -1) since we handle ScreenTouch/ScreenDrag natively
+				if (mm.Device == -1) break;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
 				break;
 			case InputEventMouseButton mb:
+				if (mb.Device == -1) break;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
 				if (mb.ButtonIndex == MouseButton.Left)
 				{
@@ -190,6 +288,34 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					_typedChar = (char)key.Unicode;
 				break;
 		}
+	}
+
+	private Vector4 ComputeSafeAreaInsets(Vector2 canvasSize)
+	{
+		if (Engine.IsEditorHint())
+			return Vector4.Zero;
+
+		bool isMobile = OS.HasFeature("android") || OS.HasFeature("ios")
+			|| string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
+		if (!isMobile)
+			return Vector4.Zero;
+
+		Vector2I winSize = DisplayServer.WindowGetSize();
+		if (winSize.X <= 0 || winSize.Y <= 0)
+			return Vector4.Zero;
+
+		Rect2I safe = DisplayServer.GetDisplaySafeArea();
+		if (safe.Size.X <= 0 || safe.Size.Y <= 0)
+			return Vector4.Zero;
+
+		float sx = canvasSize.X / winSize.X;
+		float sy = canvasSize.Y / winSize.Y;
+		float left = Math.Clamp(safe.Position.X * sx, 0f, 84f);
+		float top = Math.Clamp(safe.Position.Y * sy, 0f, 64f);
+		float right = Math.Clamp((winSize.X - (safe.Position.X + safe.Size.X)) * sx, 0f, 84f);
+		float bottom = Math.Clamp((winSize.Y - (safe.Position.Y + safe.Size.Y)) * sy, 0f, 64f);
+		return new Vector4(left, top, right, bottom);
 	}
 
 	public override void _Process(double delta)
@@ -307,6 +433,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		EnsureFonts();
 		Vector2 hostSize = ResolveHostViewportSize();
 		_lastViewportSize = hostSize;
+		SafeAreaInsets = ComputeSafeAreaInsets(hostSize);
 
 		bool isEditor = Engine.IsEditorHint();
 		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : _mousePos - _prevMousePos;

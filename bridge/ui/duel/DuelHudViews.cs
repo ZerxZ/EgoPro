@@ -168,9 +168,9 @@ public static class DuelHudViews
 	{
 		float vpW = ui.Input.ViewportSize.X;
 
-		// Top-Left minimal icon/pill cluster (matches real MD top-left gear corner!)
+		// Top-Left minimal icon/pill cluster (matches real MD top-left gear corner + Android notch safe area!)
 		using (ui.Row("tl_tools")
-			.Position(EgoPosition.Fixed).Inset(10f, 12f).Height(40f).Gap(6f)
+			.Position(EgoPosition.Fixed).Inset(10f + s.SafeTop, 12f + s.SafeLeft).Height(40f).Gap(6f)
 			.Align(EgoAlign.Center).ZIndex(42))
 		{
 			if (ui.Button("btn_set", "设置").Bold()
@@ -277,15 +277,15 @@ public static class DuelHudViews
 		float d = Math.Clamp(depth01, 0f, 1f);
 		bool isFront = d < 0.5f;
 
-		// Smooth perspective size & stacked depth offset (front card floats cleanly in front of back standby card)
+		// Smooth perspective size & stacked depth offset (front card floats cleanly in front of back standby card + safe area)
 		float plateW = Lerp(336f, 308f, d);
 		float plateH = Lerp(68f, 58f, d);
 		float leftX = isSelfSide
-			? Lerp(12f, 28f, d) + swingX
-			: vpW - plateW - Lerp(12f, 28f, d) + swingX;
+			? Lerp(12f + s.SafeLeft, 28f + s.SafeLeft, d) + swingX
+			: vpW - plateW - Lerp(12f + s.SafeRight, 28f + s.SafeRight, d) + swingX;
 		float topY = isSelfSide
-			? Lerp(vpH - 78f, vpH - 118f, d)
-			: Lerp(10f, 56f, d);
+			? Lerp(vpH - 78f - s.SafeBottom, vpH - 118f - s.SafeBottom, d)
+			: Lerp(10f + s.SafeTop, 56f + s.SafeTop, d);
 		int zIndex = isFront ? 43 : 41;
 
 		// Visual depth separation: front = deep luminous glass + drop shadow; back = crisp recessed slate card tucked behind
@@ -543,7 +543,7 @@ public static class DuelHudViews
 		if (s.SelfExtraActionable || s.SelfGraveActionable || s.SelfBanishedActionable)
 		{
 			using (ui.Row("self_act_piles")
-				.Position(EgoPosition.Fixed).Inset(vpH - 96f, vpW - 356f).Width(344f).Height(28f).Gap(6f)
+				.Position(EgoPosition.Fixed).Inset(vpH - 96f - s.SafeBottom, vpW - 356f - s.SafeRight).Width(344f).Height(28f).Gap(6f)
 				.Justify(EgoJustify.End).Align(EgoAlign.Center).ZIndex(42))
 			{
 				if (s.SelfExtraActionable && ui.Button("act_ex", $"✦ 额外可发({s.SelfExtraCount})").Bold()
@@ -558,9 +558,9 @@ public static class DuelHudViews
 			}
 		}
 
-		// Bottom-Right single clean row of circular/pill controls (real Master Duel bottom-right cluster!)
+		// Bottom-Right single clean row of circular/pill controls (real Master Duel bottom-right cluster + safe area!)
 		using (ui.Row("bottom_actions")
-			.Position(EgoPosition.Fixed).Inset(vpH - 60f, vpW - 318f).Width(306f).Height(48f).Gap(7f)
+			.Position(EgoPosition.Fixed).Inset(vpH - 60f - s.SafeBottom, vpW - 318f - s.SafeRight).Width(306f).Height(48f).Gap(7f)
 			.Justify(EgoJustify.End).Align(EgoAlign.Center).ZIndex(42))
 		{
 			bool hasHoldOverride = !string.IsNullOrEmpty(s.ChainHoldOverride);
@@ -1155,8 +1155,9 @@ public static class DuelHudViews
 		EgoColor frameBg = DuelHudPrompts.GetCardFrameBg(s.CardArtType);
 		EgoColor frameBorder = DuelHudPrompts.GetCardFrameBorder(s.CardArtType);
 
+		float inspReserveBottom = (s.IsTagDuel ? 188f : 146f) + s.SafeTop + s.SafeBottom;
 		using (ui.Column("inspector_drawer")
-			.Position(EgoPosition.Fixed).Inset(60f, leftX).Width(drawerW).Height(MathF.Max(280f, vpH - 144f)).Pad(0f).Gap(0f).ZIndex(60)
+			.Position(EgoPosition.Fixed).Inset(60f + s.SafeTop, leftX + s.SafeLeft).Width(drawerW).Height(MathF.Max(220f, vpH - inspReserveBottom)).Pad(0f).Gap(0f).ZIndex(60)
 			.Bg(EgoColor.FromRgba(8, 12, 20, 240)).Border(1.6f, frameBorder).Radius(8f).Shadow(0f, 10f, 24f).CapturePointer())
 		{
 			// Master Duel style colored Card Name header bar
@@ -1262,7 +1263,7 @@ public static class DuelHudViews
 				using (ui.Row("lb_hdr").Gap(8f).Shrink(0f).Align(EgoAlign.Center))
 				{
 					ui.Label("lb_title", s.CardTitle).Bold().FontSize(21f).Color(BorderGold).Grow(1f);
-					if (ui.Button("lb_close", "关闭 (ESC)").Pad(6f).Clicked())
+					if (ui.Button("lb_close", "关闭 (ESC / 右键)").Pad(6f).Clicked())
 						s.CardDetailLightboxOpen = false;
 				}
 				ui.Label("lb_meta", s.CardMeta).Width(infoW).FontSize(14f).Color(ColorSelf);

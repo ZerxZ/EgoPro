@@ -194,6 +194,8 @@ public sealed class ExternalDataMount
             : OriginalStarlightPack.CreateAriaStarterDeck();
     }
 
+    private static readonly object s_ydkWriteLock = new();
+
     public string MaterializeTempYdk(YdkDeckData data, string fileStem)
     {
         string safeStem = string.Concat(fileStem.Where(static ch => char.IsLetterOrDigit(ch) || ch is '_' or '-'));
@@ -210,7 +212,10 @@ public sealed class ExternalDataMount
         lines.AddRange(data.Extra.Select(static c => c.ToString()));
         lines.Add("!side");
         lines.AddRange(data.Side.Select(static c => c.ToString()));
-        File.WriteAllLines(fullPath, lines);
+        lock (s_ydkWriteLock)
+        {
+            File.WriteAllLines(fullPath, lines);
+        }
         return fullPath;
     }
 
@@ -380,7 +385,7 @@ public sealed class ExternalDataMount
     {
         string fullRoot = Path.GetFullPath(root);
 
-        // 1. 卡片数据库：优先 MDPro3 Data/locales/<locale>/cards.cdb，回退 zh-CN / en-US / 根目录 cards.cdb
+        // 1. 卡片数据库：优先 Data/locales/<locale>/cards.cdb 或 locales/<locale>/cards.cdb，回退根目录 cards.cdb
         string[] localeCandidates = [Locale, "zh-CN", "zh-TW", "ja-JP", "en-US"];
         foreach (string loc in localeCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -388,6 +393,12 @@ public sealed class ExternalDataMount
             if (File.Exists(mdCdb))
             {
                 AddUnique(_databasePaths, mdCdb);
+                break;
+            }
+            string locCdb = Path.Combine(fullRoot, "locales", loc, "cards.cdb");
+            if (File.Exists(locCdb))
+            {
+                AddUnique(_databasePaths, locCdb);
                 break;
             }
         }
@@ -405,23 +416,30 @@ public sealed class ExternalDataMount
         foreach (string expDir in expDirs.Distinct(StringComparer.OrdinalIgnoreCase))
             ScanExpansionsDirectory(expDir);
 
-        // 3. 基础脚本压缩包（MDPro3 Data/script.zip 排在 Expansions/*.ypk 之后，让扩展包脚本优先覆盖）
-        string mdScriptZip = Path.Combine(fullRoot, "Data", "script.zip");
-        if (File.Exists(mdScriptZip))
-            AddUnique(_scriptArchives, mdScriptZip);
-
-        string rootScriptZip = Path.Combine(fullRoot, "script.zip");
-        if (File.Exists(rootScriptZip))
-            AddUnique(_scriptArchives, rootScriptZip);
+        // 3. 基础脚本压缩包（兼容 MDPro3 Data/script.zip 与 YGOMobile scripts.zip，排在 Expansions/*.ypk 之后）
+        string[] baseScriptZips =
+        [
+            Path.Combine(fullRoot, "Data", "script.zip"),
+            Path.Combine(fullRoot, "Data", "scripts.zip"),
+            Path.Combine(fullRoot, "script.zip"),
+            Path.Combine(fullRoot, "scripts.zip"),
+        ];
+        foreach (string sz in baseScriptZips)
+        {
+            if (File.Exists(sz))
+                AddUnique(_scriptArchives, sz);
+        }
 
         string rootScriptDir = Path.Combine(fullRoot, "script");
         if (Directory.Exists(rootScriptDir))
             AddUnique(_scriptDirectories, rootScriptDir);
 
-        // 根目录可选 pics.zip（部分 YGOPro 客户端把卡图打包在 pics.zip）
-        string rootPicsZip = Path.Combine(fullRoot, "pics.zip");
-        if (File.Exists(rootPicsZip))
-            IndexArchiveArtEntries(rootPicsZip);
+        // 根目录/Data 目录可选 pics.zip（支持 YGOMobile/YGOPro 将卡图打包为单个 pics.zip 免解压懒读取）
+        foreach (string pzip in new[] { Path.Combine(fullRoot, "pics.zip"), Path.Combine(fullRoot, "Data", "pics.zip") })
+        {
+            if (File.Exists(pzip))
+                IndexArchiveArtEntries(pzip);
+        }
 
         // 4. 禁限卡表
         string[] banCandidates =

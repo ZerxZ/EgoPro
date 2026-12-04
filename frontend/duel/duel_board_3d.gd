@@ -17,6 +17,20 @@ func _ready() -> void:
 	_zone_grid.zone_clicked.connect(func(zk: String, data: Dictionary) -> void: zone_clicked.emit(zk, data))
 	_zone_grid.zone_hovered.connect(func(data: Dictionary) -> void: zone_hovered.emit(data))
 	_vfx.camera_trauma_requested.connect(_camera_rig.add_trauma)
+	if OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS":
+		_apply_mobile_quality_tier()
+
+
+func _apply_mobile_quality_tier() -> void:
+	## 移动端（Android/iOS）自动关闭高开销远景景深并收敛辉光，保持 60fps 与低温低功耗
+	var env_node := get_node_or_null("DuelArenaEnv/WorldEnvironment") as WorldEnvironment
+	if env_node != null:
+		if env_node.camera_attributes is CameraAttributesPractical:
+			var ca := env_node.camera_attributes as CameraAttributesPractical
+			ca.dof_blur_far_enabled = false
+		if env_node.environment != null:
+			env_node.environment.glow_intensity = 0.18
+			env_node.environment.glow_bloom = 0.02
 
 
 func set_playable_guide_mode(mode: String) -> void:

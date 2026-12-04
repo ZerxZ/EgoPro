@@ -507,4 +507,89 @@ public sealed class DuelBackendServiceTests
                 Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void AndroidPlatformReadiness_NativeRidAndMobileWorkspaceLayout_WorkCleanly()
+    {
+        (string arm64Rid, string arm64File) = OcgNativeResolver.ResolvePlatformNativeInfo(
+            isWindows: false, isMacOs: false, isAndroid: true, arch: System.Runtime.InteropServices.Architecture.Arm64);
+        Assert.Equal("android-arm64", arm64Rid);
+        Assert.Equal("libocgcore.so", arm64File);
+
+        (string x64Rid, string x64File) = OcgNativeResolver.ResolvePlatformNativeInfo(
+            isWindows: false, isMacOs: false, isAndroid: true, arch: System.Runtime.InteropServices.Architecture.X64);
+        Assert.Equal("android-x64", x64Rid);
+        Assert.Equal("libocgcore.so", x64File);
+
+        string tempMobileRoot = Path.Combine(Path.GetTempPath(), "EgoProAndroidTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            EgoProWorkspaceLocator ws = EgoProWorkspaceLocator.Resolve(mobileUserDataRoot: tempMobileRoot);
+            Assert.Equal("android_userdata", ws.ResolutionSource);
+            Assert.True(Directory.Exists(ws.ScriptsRoot));
+            Assert.True(Directory.Exists(ws.DataRoot));
+            Assert.True(Directory.Exists(ws.LocalizationRoot));
+            Assert.True(Directory.Exists(ws.PackageRoot));
+            Assert.True(Directory.Exists(ws.ModsRoot));
+            Assert.True(Directory.Exists(ws.SavesRoot));
+            Assert.True(Directory.Exists(ws.ExternalDataRoot));
+            Assert.True(Directory.Exists(Path.Combine(ws.GameRoot, "avatars")));
+            Assert.True(File.Exists(Path.Combine(ws.GameRoot, "README_ANDROID_BYOD.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(tempMobileRoot))
+                Directory.Delete(tempMobileRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ChainTiming_MatchesMdPro3TruthTable_AutoSkipsZeroSpeCount_OnPromptsAll_OffSkipsNonForced()
+    {
+        // 无可发卡片时一律不弹窗
+        Assert.False(DuelBackendService.ShouldPromptSelectChain("auto", spCount: 1, hasForced: false, activatableCardCount: 0));
+        Assert.False(DuelBackendService.ShouldPromptSelectChain("on", spCount: 0, hasForced: false, activatableCardCount: 0));
+
+        // 有必发效果 (forceCount > 0) 时，无论 OFF / AUTO / ON 均必须询问
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("off", spCount: 0, hasForced: true, activatableCardCount: 1));
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("auto", spCount: 0, hasForced: true, activatableCardCount: 1));
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("on", spCount: 0, hasForced: true, activatableCardCount: 1));
+
+        // OFF (ChainCondition.No)：非必发时点一律自动跳过（即便有 spcount > 0 关键卡）
+        Assert.False(DuelBackendService.ShouldPromptSelectChain("off", spCount: 0, hasForced: false, activatableCardCount: 2));
+        Assert.False(DuelBackendService.ShouldPromptSelectChain("off", spCount: 2, hasForced: false, activatableCardCount: 2));
+
+        // AUTO (ChainCondition.Smart)：对手抽卡阶段等 spcount == 0 的自由时点自动跳过；仅在 spcount > 0 关键时点弹出
+        Assert.False(DuelBackendService.ShouldPromptSelectChain("auto", spCount: 0, hasForced: false, activatableCardCount: 1));
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("auto", spCount: 1, hasForced: false, activatableCardCount: 1));
+
+        // ON (ChainCondition.All)：哪怕 spcount == 0 的自由时点也会完整询问
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("on", spCount: 0, hasForced: false, activatableCardCount: 1));
+        Assert.True(DuelBackendService.ShouldPromptSelectChain("on", spCount: 2, hasForced: false, activatableCardCount: 2));
+    }
+
+    [Fact]
+    public void DesktopPlatformReadiness_WinMacLinuxNativeRidAndMacAppBundle_WorkCleanly()
+    {
+        Assert.Equal(("win-x64", "ocgcore.dll"), OcgNativeResolver.ResolvePlatformNativeInfo(true, false, false, System.Runtime.InteropServices.Architecture.X64));
+        Assert.Equal(("win-arm64", "ocgcore.dll"), OcgNativeResolver.ResolvePlatformNativeInfo(true, false, false, System.Runtime.InteropServices.Architecture.Arm64));
+        Assert.Equal(("osx-arm64", "libocgcore.dylib"), OcgNativeResolver.ResolvePlatformNativeInfo(false, true, false, System.Runtime.InteropServices.Architecture.Arm64));
+        Assert.Equal(("osx-x64", "libocgcore.dylib"), OcgNativeResolver.ResolvePlatformNativeInfo(false, true, false, System.Runtime.InteropServices.Architecture.X64));
+        Assert.Equal(("linux-x64", "libocgcore.so"), OcgNativeResolver.ResolvePlatformNativeInfo(false, false, false, System.Runtime.InteropServices.Architecture.X64));
+        Assert.Equal(("linux-arm64", "libocgcore.so"), OcgNativeResolver.ResolvePlatformNativeInfo(false, false, false, System.Runtime.InteropServices.Architecture.Arm64));
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), "EgoProMacBundleTest_" + Guid.NewGuid().ToString("N"));
+        string macExeDir = Path.Combine(tempRoot, "EgoPro.app", "Contents", "MacOS");
+        Directory.CreateDirectory(macExeDir);
+        try
+        {
+            string? resolvedParent = EgoProWorkspaceLocator.TryResolveMacAppBundleParent(macExeDir);
+            Assert.Equal(Path.GetFullPath(tempRoot), resolvedParent);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

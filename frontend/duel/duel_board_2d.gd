@@ -430,7 +430,8 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 		var code := int(c.get("code", 0))
 		var pos_str := String(c.get("position", "FaceUpAttack"))
 		var is_fd := bool(c.get("is_hidden", false)) or pos_str.find("FaceDown") >= 0 or code <= 0
-		var is_def := pos_str.find("Defense") >= 0
+		var is_mon_slot := zstr.contains(":M") or zstr.begins_with("shared:")
+		var is_def := is_mon_slot and pos_str.find("Defense") >= 0
 		var is_opp := zstr.begins_with("oppo:")
 		var target_angle := PI * 0.5 if is_def else (PI if is_opp else 0.0)
 
@@ -799,10 +800,11 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 	var code := int(card.get("code", 0))
 	var pos_str := String(card.get("position", "FaceUpAttack"))
 	var is_fd := bool(card.get("is_hidden", false)) or pos_str.find("FaceDown") >= 0 or code <= 0
-	var is_def := pos_str.find("Defense") >= 0
 	var is_opp := zk.begins_with("oppo:")
 	var ctype := int(card.get("type", 0))
-	var is_monster := (ctype & 0x1) != 0 or zk.contains(":M") or zk.begins_with("shared:")
+	var is_mon_slot := zk.contains(":M") or zk.begins_with("shared:")
+	var is_monster := (ctype & 0x1) != 0 or is_mon_slot
+	var is_def := is_mon_slot and pos_str.find("Defense") >= 0
 
 	var tex: Texture2D = _get_sleeve_tex_safe() if is_fd else _get_card_art_safe(
 		code, String(card.get("art_path", "")), ctype, int(card.get("attribute", 0))

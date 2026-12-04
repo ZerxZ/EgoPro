@@ -1,13 +1,12 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net10.0-android</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EgoPro</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;.external/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;.external/**;android/**;build/**;dist/**;external_data/**;saves/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,5 +15,21 @@
     <ProjectReference Include="..\EgoGui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
     <ProjectReference Include="..\EgoGui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Godot 4.7 Android 导出时，将 xmake pack-android 编好的 libocgcore.so 随发布目录输出，供导出管线打入 APK lib/<abi>/ -->
+  <ItemGroup Condition=" '$(GodotTargetPlatform)' == 'android' and '$(RuntimeIdentifier)' == 'android-arm64' ">
+    <None Include="..\YGOProSharp\YGOProSharp.Native\lib\android-arm64\libocgcore.so"
+          Condition="Exists('..\YGOProSharp\YGOProSharp.Native\lib\android-arm64\libocgcore.so')"
+          Link="libocgcore.so"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(GodotTargetPlatform)' == 'android' and '$(RuntimeIdentifier)' == 'android-x64' ">
+    <None Include="..\YGOProSharp\YGOProSharp.Native\lib\android-x64\libocgcore.so"
+          Condition="Exists('..\YGOProSharp\YGOProSharp.Native\lib\android-x64\libocgcore.so')"
+          Link="libocgcore.so"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
