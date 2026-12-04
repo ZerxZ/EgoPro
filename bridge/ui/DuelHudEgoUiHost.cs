@@ -129,6 +129,26 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
 	public bool is_pile_modal_open() => _state.PileModalOpen;
 	public bool is_settings_open() => _state.SettingsOpen;
+	public bool is_android_permission_modal_open() => _state.AndroidPermissionModalOpen;
+	public void set_android_storage_status(bool isAndroid, bool hasPermission)
+	{
+		_state.IsAndroidPlatform = isAndroid;
+		_state.AndroidHasStoragePermission = hasPermission;
+		if (hasPermission)
+		{
+			_state.AndroidPermissionModalOpen = false;
+			_state.AndroidPermissionStatusNote = "";
+		}
+	}
+	public void open_android_permission_modal(string statusNote = "")
+	{
+		_state.AndroidPermissionModalOpen = true;
+		_state.AndroidPermissionStatusNote = statusNote ?? "";
+	}
+	public void close_android_permission_modal()
+	{
+		_state.AndroidPermissionModalOpen = false;
+	}
 	public bool is_context_or_phase_open() => _state.ContextVisible || _state.PhaseModalOpen;
 	public string get_active_pile_key() => _state.ActivePileKey;
 	public bool is_any_modal_open() => _state.IsAnyModalOpen;

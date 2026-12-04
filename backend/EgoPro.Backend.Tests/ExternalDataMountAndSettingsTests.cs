@@ -352,7 +352,7 @@ public sealed class ExternalDataMountAndSettingsTests
             ExternalDataMount.TryConvertAndroidContentUriToPath(
                 "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AYGOMobile"));
 
-        // 模拟 Android 11+ 未授予 MANAGE_EXTERNAL_STORAGE 时仅可见空子目录、文件全不可见的假阳性场景
+        // 模拟 Android 11+ 未授予 MANAGE_EXTERNAL_STORAGE 时仅可见空子目录、或仅 pics/ 中有媒体图片但 cards.cdb 不可读的假阳性场景
         string emptyPermDir = CreateTempDir("android_no_perm");
         try
         {
@@ -360,6 +360,14 @@ public sealed class ExternalDataMountAndSettingsTests
             Directory.CreateDirectory(Path.Combine(emptyPermDir, "scripts"));
             Directory.CreateDirectory(Path.Combine(emptyPermDir, "conf"));
             Assert.False(ExternalDataMount.HasReadablePayload(emptyPermDir));
+
+            // Android Scoped Storage 下 pics/ 内单个媒体图片可见，但无 cards.cdb / pics.zip / scripts 可读时，严格模式必须返回 false
+            File.WriteAllBytes(Path.Combine(emptyPermDir, "pics", "90000301.jpg"), [0xFF, 0xD8, 0xFF]);
+            Assert.False(ExternalDataMount.HasReadablePayload(emptyPermDir, requireNonMediaPayload: true));
+
+            // 一旦真正拥有可读的 cards.cdb，严格模式立即返回 true
+            File.WriteAllBytes(Path.Combine(emptyPermDir, "cards.cdb"), [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+            Assert.True(ExternalDataMount.HasReadablePayload(emptyPermDir, requireNonMediaPayload: true));
         }
         finally
         {

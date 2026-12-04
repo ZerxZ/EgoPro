@@ -233,6 +233,10 @@ public sealed class DuelHudState
 	public readonly HashSet<int> ModalSelected = [];
 
 	public bool SettingsOpen;
+	public bool IsAndroidPlatform;
+	public bool AndroidHasStoragePermission = true;
+	public bool AndroidPermissionModalOpen;
+	public string AndroidPermissionStatusNote = "";
 	public bool HasExternalData;
 	public string ExternalClientKind = "内置原创星光卡包";
 	public string ExternalMountStats = "";
@@ -285,7 +289,7 @@ public sealed class DuelHudState
 	public readonly List<LogItem> LogItems = [];
 
 	// MDPro3 CardList sits on the right side without blocking the 3D field or hand cards!
-	public bool IsAnyModalOpen => (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || CardDetailLightboxOpen || DuelResultOpen;
+	public bool IsAnyModalOpen => (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || AndroidPermissionModalOpen || CardDetailLightboxOpen || DuelResultOpen;
 
 	public void TickTimers(float dt)
 	{

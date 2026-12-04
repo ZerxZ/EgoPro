@@ -93,28 +93,35 @@ func _ready() -> void:
 
 
 func _schedule_android_startup_storage_permission() -> void:
-	if not (OS.has_feature("android") or OS.get_name() == "Android"):
+	if not bool(BackendBridge.is_android_platform()):
 		return
 	var tree := get_tree()
 	if tree == null:
 		return
 	if tree.has_signal("on_request_permissions_result") and not tree.is_connected("on_request_permissions_result", Callable(self, "_on_android_permissions_result")):
 		tree.connect("on_request_permissions_result", Callable(self, "_on_android_permissions_result"))
-	# 等待首帧与初始决斗渲染完毕后再弹出 Android「所有文件访问权限」系统引导页，避免冷启动黑屏或抢焦点卡顿
-	await tree.create_timer(0.8).timeout
+	# 等待首帧渲染就绪后立即检测权限（0.25s 既避免黑屏，又第一时间弹出权限申请弹窗 + 触发系统授权页，参考 gEmuera）
+	await tree.create_timer(0.25).timeout
 	if not is_inside_tree():
 		return
+	var has_perm: bool = bool(BackendBridge.has_android_all_files_access())
+	_hud.call("set_android_storage_status", true, has_perm)
 	if bool(BackendBridge.should_request_android_storage_permission_on_startup()):
 		_awaiting_android_storage_permission = true
+		# 无论 ROM 是否拦截冷启动自动跳系统设置页，都先展示清晰的端内权限申请弹窗，保证用户一眼看到并可一键点击跳转
+		_hud.call("open_android_permission_modal", "")
 		BackendBridge.request_android_storage_permission_on_startup()
 
 
 func _on_android_permissions_result(_permission: String, granted: bool) -> void:
-	if not (OS.has_feature("android") or OS.get_name() == "Android"):
+	if not bool(BackendBridge.is_android_platform()):
 		return
-	if granted or bool(BackendBridge.has_android_all_files_access()):
+	var has_perm: bool = granted or bool(BackendBridge.has_android_all_files_access())
+	_hud.call("set_android_storage_status", true, has_perm)
+	if has_perm:
 		_awaiting_android_storage_permission = false
-		if not bool(BackendBridge.has_external_data_mounted()):
+		_hud.call("close_android_permission_modal")
+		if not bool(BackendBridge.has_external_data_mounted()) and not bool(BackendBridge.is_external_data_loading()):
 			BackendBridge.call_deferred("reload_external_data")
 
 
@@ -157,21 +164,36 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back_request()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		# 仅在用户主动触发或首启自动弹出 Android「所有文件访问权限」系统页切回时，触发一次后台异步重扫（兼容国产 ROM 仅发 FOCUS_IN 或 RESUMED）；
-		# 严禁在普通切屏时无条件重建后端服务（否则会销毁进行中的对局）。
-		if _awaiting_android_storage_permission and (OS.has_feature("android") or OS.get_name() == "Android"):
-			_awaiting_android_storage_permission = false
-			if not bool(BackendBridge.has_external_data_mounted()):
-				BackendBridge.call_deferred("reload_external_data")
+		# Android 从系统「所有文件访问权限」设置页返回时（兼容仅发 RESUMED 或 FOCUS_IN 的国产 ROM）实时复检权限：
+		# - 已授权：自动关闭权限弹窗并后台异步加载 /storage/emulated/0/YGOMobile；
+		# - 仍未授权：保留弹窗并给出明确提示，方便用户一键重试或手动进入系统设置。
+		if bool(BackendBridge.is_android_platform()):
+			var has_perm: bool = bool(BackendBridge.has_android_all_files_access())
+			var modal_was_open: bool = _hud != null and bool(_hud.call("is_android_permission_modal_open"))
+			if _hud != null:
+				_hud.call("set_android_storage_status", true, has_perm)
+			if has_perm and (_awaiting_android_storage_permission or modal_was_open):
+				_awaiting_android_storage_permission = false
+				if _hud != null:
+					_hud.call("close_android_permission_modal")
+					_hud.call("flash_step_banner", "✦ 已获得所有文件访问权限，正在后台加载 YGOMobile 卡库与卡图...", 2.4)
+				if not bool(BackendBridge.has_external_data_mounted()) and not bool(BackendBridge.is_external_data_loading()):
+					BackendBridge.call_deferred("reload_external_data")
+			elif not has_perm and _awaiting_android_storage_permission and _hud != null:
+				_hud.call("open_android_permission_modal", "尚未检测到权限开启：请点击下方【立即授予文件权限】打开系统开关，开启后返回即可自动读取 YGOMobile。")
 
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
 	## 统一的取消/返回层级（ESC、鼠标右键、安卓物理返回键共用一套逻辑）：
-	## 卡图放大灯箱 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	## 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
 	if _hud == null:
 		return false
 	if bool(_hud.call("is_card_detail_open")):
 		_hud.call("close_card_detail_lightbox")
+		return true
+	if bool(_hud.call("is_android_permission_modal_open")):
+		_awaiting_android_storage_permission = false
+		_hud.call("close_android_permission_modal")
 		return true
 	if bool(_hud.call("is_pile_modal_open")):
 		_hud.call("close_pile_viewer")
@@ -547,6 +569,7 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_avatar_paths", avatars_dict)
 	var load_warn: String = String(cat.get("external_load_warning", ""))
 	_hud.call("set_launcher_meta", _has_external_era_script, String(cat.get("launcher_notice", "")))
+	_hud.call("set_android_storage_status", bool(cat.get("is_android", false)), bool(cat.get("android_has_storage_permission", true)))
 	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, load_warn)
 	_hud.call("set_locale_ui", String(cat.get("locale", "zh-CN")), cat.get("available_locales", []))
 	_hud.call("set_catalog_decks", mount_txt, p_decks, b_decks)
@@ -667,7 +690,31 @@ func _on_hud_action(action: String) -> void:
 		_populate_pile(zk, true)
 		return
 	match action:
+		"request_android_storage_permission":
+			_awaiting_android_storage_permission = true
+			var perm_res: Dictionary = BackendBridge.request_android_storage_permission_now()
+			if bool(perm_res.get("already_granted", false)):
+				_awaiting_android_storage_permission = false
+				_hud.call("set_android_storage_status", bool(BackendBridge.is_android_platform()), true)
+				_hud.call("close_android_permission_modal")
+			else:
+				_hud.call("open_android_permission_modal", "已发起系统权限跳转；若系统未自动打开设置页，请手动前往：设置 → 应用 → EgoPro → 权限 → 所有文件访问。")
+		"recheck_android_storage_permission":
+			var has_now: bool = bool(BackendBridge.has_android_all_files_access())
+			_hud.call("set_android_storage_status", bool(BackendBridge.is_android_platform()), has_now)
+			if has_now:
+				_awaiting_android_storage_permission = false
+				_hud.call("close_android_permission_modal")
+				BackendBridge.reload_external_data()
+			else:
+				_hud.call("open_android_permission_modal", "检测结果：尚未获得「所有文件访问权限」，请点左侧【立即授予文件权限】前往开启。")
+		"dismiss_android_permission_modal":
+			_awaiting_android_storage_permission = false
+			_hud.call("close_android_permission_modal")
 		"scan_mobile_ygomobile":
+			if bool(BackendBridge.needs_android_storage_permission()):
+				_awaiting_android_storage_permission = true
+				_hud.call("open_android_permission_modal", "")
 			BackendBridge.scan_or_authorize_mobile_external_data()
 		"pick_external_data_folder":
 			BackendBridge.pick_external_data_folder_async()
@@ -800,6 +847,7 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_hud.call("flash_step_banner", "✦ " + load_msg, 2.2)
 		"external_data_changed":
 			_awaiting_android_storage_permission = false
+			_hud.call("close_android_permission_modal")
 			CardTextureCache.clear_art_cache()
 			_hud.call("clear_card_texture_bindings")
 			_load_catalog_and_decks()
@@ -809,9 +857,11 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			if bool(payload.get("restart_duel", false)):
 				call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
 		"external_data_error":
+			var err_msg: String = String(payload.get("message", "外部目录无效"))
 			if bool(payload.get("needs_permission", false)):
 				_awaiting_android_storage_permission = true
-			var err_msg: String = String(payload.get("message", "外部目录无效"))
+				_hud.call("set_android_storage_status", bool(BackendBridge.is_android_platform()), false)
+				_hud.call("open_android_permission_modal", err_msg)
 			_hud.call("set_external_mount_feedback", "✖ " + err_msg)
 			_hud.call("flash_step_banner", "导入提示：" + err_msg, 2.6)
 

@@ -55,6 +55,7 @@ public static class DuelHudViews
 		if (s.PhaseModalOpen) RenderPhaseModal(ui, s, in cb);
 		if (s.ModalOpen) DuelHudPrompts.RenderDecisionModal(ui, s, in cb);
 		if (s.SettingsOpen) RenderSettingsModal(ui, s, in cb);
+		if (s.AndroidPermissionModalOpen) RenderAndroidPermissionModal(ui, s, in cb);
 		if (s.CardDetailLightboxOpen) RenderCardDetailLightbox(ui, s);
 		if (s.DuelResultOpen) DuelHudFlowOverlays.RenderDuelResultOverlay(ui, s, in cb);
 		if (s.HoverTooltipVisible) RenderHoverTooltip(ui, s);
@@ -1081,6 +1082,14 @@ public static class DuelHudViews
 						.Color(s.HasExternalData ? ColorLime : BorderGold);
 
 					ui.Label("set_mount", s.MountStatus).Width(mw - 76f).FontSize(12.5f).Color(EgoColor.FromHex("#D8E7FF"));
+					if (s.IsAndroidPlatform)
+					{
+						string permBadge = s.AndroidHasStoragePermission
+							? "✓ Android「所有文件访问权限」：已授予（可直接读取 /storage/emulated/0/YGOMobile）"
+							: "⚠ Android「所有文件访问权限」：未授予（请点击下方绿色按钮前往系统设置开启）";
+						ui.Label("set_android_perm", permBadge).Bold().Width(mw - 76f).FontSize(12.6f)
+							.Color(s.AndroidHasStoragePermission ? EgoColor.FromHex("#6FF2C6") : EgoColor.FromHex("#FFD166"));
+					}
 					if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
 						ui.Label("set_ext_stats", s.ExternalMountStats).Width(mw - 76f).FontSize(12f).Color(ColorSelf);
 					if (!string.IsNullOrWhiteSpace(s.ExternalMountFeedback))
@@ -1150,6 +1159,85 @@ public static class DuelHudViews
 				}
 				if (ui.Button("btn_close_set", "关闭").Bold().Bg(BtnSurface).Border(1.4f, BtnBorder).Pad(8f).Clicked())
 					s.SettingsOpen = false;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Android 专属「所有文件访问权限」显式申请弹窗：
+	/// 既会在启动时自动弹出引导，也能在部分国产 ROM 拦截冷启动跳设置页时，通过用户的真实点击手势 100% 稳定调起系统授权页。
+	/// </summary>
+	private static void RenderAndroidPermissionModal(EgoUi ui, DuelHudState s, in Callbacks cb)
+	{
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float usableW = MathF.Max(320f, vpW - 40f - s.SafeLeft - s.SafeRight);
+		float mw = MathF.Min(760f, usableW);
+		float textW = mw - 92f;
+
+		using (ui.Column("android_perm_backdrop")
+			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(96)
+			.Bg(EgoColor.FromRgba(4, 8, 16, 204)).CapturePointer())
+		{
+			using (ui.Column("android_perm_card")
+				.Width(mw).Pad(20f, 24f).Gap(12f)
+				.Bg(EgoColor.FromRgba(12, 20, 34, 250))
+				.Border(2.2f, PrimaryBtnBorder).Radius(14f).Shadow(0f, 14f, 32f))
+			{
+				using (ui.Row("ap_hdr").Gap(10f).Align(EgoAlign.Center))
+				{
+					ui.Label("ap_title", "✦ 申请文件访问权限").Bold().FontSize(20f).Color(ColorLime).Grow(1f);
+					using (ui.Row("ap_badge").Pad(5f, 11f).Align(EgoAlign.Center)
+						.Bg(EgoColor.FromRgba(16, 68, 62, 240)).Border(1.4f, PrimaryBtnBorder).Radius(14f))
+					{
+						ui.Label("ap_badge_txt", "Android 所有文件访问").Bold().FontSize(12.5f).Color(EgoColor.FromHex("#C8FFF0"));
+					}
+				}
+
+				using (ui.Column("ap_body").Pad(14f, 16f).Gap(8f)
+					.Bg(EgoColor.FromRgba(17, 28, 46, 244)).Border(1.3f, BorderCyan).Radius(10f))
+				{
+					ui.Label("ap_l1", "检测到系统尚未向 EgoPro 授予「所有文件访问权限」，当前无法读取手机中的 YGOMobile / YGOPro / MDPro3 资源：")
+						.Bold().Width(textW).FontSize(15f).Color(EgoColor.White);
+					ui.Label("ap_l2", "• /storage/emulated/0/YGOMobile（cards.cdb 卡库 · pics.zip 高清卡图 · 卡组 · 音效）")
+						.Width(textW).FontSize(14f).Color(ColorSelf);
+					ui.Label("ap_l3", "点击下方【立即授予文件权限】将打开 Android「所有文件访问」开关页；开启 EgoPro 开关后按返回键，游戏会自动加载全部卡库与卡图。")
+						.Width(textW).FontSize(13.8f).Color(EgoColor.FromHex("#DCEAFF"));
+					ui.Label("ap_l4", "手动路径：设置 → 应用 → EgoPro → 权限 → 所有文件访问（部分机型在「特殊应用权限」中）")
+						.Bold().Width(textW).FontSize(13.2f).Color(BorderGold);
+
+					if (!string.IsNullOrWhiteSpace(s.AndroidPermissionStatusNote))
+					{
+						ui.Label("ap_note", s.AndroidPermissionStatusNote)
+							.Bold().Width(textW).FontSize(13.5f).Color(EgoColor.FromHex("#FFD166"));
+					}
+				}
+
+				using (ui.Row("ap_btns").Wrap().Gap(10f).Justify(EgoJustify.End).Align(EgoAlign.Center))
+				{
+					if (ui.Button("ap_grant", "✦ 立即授予文件权限")
+						.Bold().FontSize(16f).Pad(12f)
+						.Bg(PrimaryBtnBg).Border(2f, PrimaryBtnBorder).Color(ColorLime).Radius(10f).Clicked())
+					{
+						cb.EmitHudAction("request_android_storage_permission");
+					}
+
+					if (ui.Button("ap_recheck", "我已开启，立即扫描")
+						.Bold().FontSize(15f).Pad(12f)
+						.Bg(EgoColor.FromHex("#1D4E89")).Border(1.6f, EgoColor.FromHex("#74C7FF")).Color(EgoColor.White).Radius(10f).Clicked())
+					{
+						cb.EmitHudAction("recheck_android_storage_permission");
+					}
+
+					if (ui.Button("ap_later", "暂不授权（先用内置卡组）")
+						.Bold().FontSize(14.5f).Pad(12f)
+						.Bg(BtnSurface).Border(1.4f, BtnBorder).Color(EgoColor.FromHex("#DCEAFF")).Radius(10f).Clicked())
+					{
+						s.AndroidPermissionModalOpen = false;
+						cb.EmitHudAction("dismiss_android_permission_modal");
+					}
+				}
 			}
 		}
 	}

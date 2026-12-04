@@ -561,13 +561,13 @@ public sealed class ExternalDataMount : IDisposable
         foreach (string loc in localeCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string mdCdb = Path.Combine(fullRoot, "Data", "locales", loc, "cards.cdb");
-            if (File.Exists(mdCdb))
+            if (CanOpenFileForRead(mdCdb))
             {
                 AddUnique(_databasePaths, mdCdb);
                 break;
             }
             string locCdb = Path.Combine(fullRoot, "locales", loc, "cards.cdb");
-            if (File.Exists(locCdb))
+            if (CanOpenFileForRead(locCdb))
             {
                 AddUnique(_databasePaths, locCdb);
                 break;
@@ -575,7 +575,7 @@ public sealed class ExternalDataMount : IDisposable
         }
 
         string rootCdb = Path.Combine(fullRoot, "cards.cdb");
-        if (_databasePaths.Count == 0 && File.Exists(rootCdb))
+        if (_databasePaths.Count == 0 && CanOpenFileForRead(rootCdb))
             AddUnique(_databasePaths, rootCdb);
 
         // 2. Expansions / expansions 目录（含散装 .cdb 与 .ypk/.zip 内的 .cdb + 脚本 + pics 卡图）
@@ -599,7 +599,7 @@ public sealed class ExternalDataMount : IDisposable
         ];
         foreach (string sz in baseScriptZips)
         {
-            if (File.Exists(sz))
+            if (CanOpenFileForRead(sz))
                 AddUnique(_scriptArchives, sz);
         }
 
@@ -613,20 +613,22 @@ public sealed class ExternalDataMount : IDisposable
                              .Where(static p => p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".ypk", StringComparison.OrdinalIgnoreCase))
                              .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
                 {
-                    AddUnique(_scriptArchives, sz);
+                    if (CanOpenFileForRead(sz))
+                        AddUnique(_scriptArchives, sz);
                 }
 
                 string nestedScript = Path.Combine(pluralScriptsDir, "script");
-                if (Directory.Exists(nestedScript))
+                if (HasAnyReadableFile(nestedScript, "*.lua"))
                     AddUnique(_scriptDirectories, nestedScript);
-                AddUnique(_scriptDirectories, pluralScriptsDir);
+                if (HasAnyReadableFile(pluralScriptsDir, "*.lua"))
+                    AddUnique(_scriptDirectories, pluralScriptsDir);
             }
             catch (UnauthorizedAccessException) { }
             catch (IOException) { }
         }
 
         string rootScriptDir = Path.Combine(fullRoot, "script");
-        if (Directory.Exists(rootScriptDir))
+        if (HasAnyReadableFile(rootScriptDir, "*.lua"))
             AddUnique(_scriptDirectories, rootScriptDir);
 
         // 根目录 / Data / pics 目录可选 pics.zip（支持 YGOMobile/YGOPro 将卡图打包为单个 pics.zip 免解压懒读取）
@@ -637,7 +639,7 @@ public sealed class ExternalDataMount : IDisposable
             Path.Combine(fullRoot, "pics", "pics.zip"),
         })
         {
-            if (File.Exists(pzip))
+            if (CanOpenFileForRead(pzip))
                 IndexArchiveArtEntries(pzip);
         }
 
@@ -667,7 +669,7 @@ public sealed class ExternalDataMount : IDisposable
                 AddUnique(_banlistPaths, ban);
         }
 
-        // 5. 外部卡图、透明立绘、卡背与音效目录（仅记录路径供前端按需流式读取，不拷贝）
+        // 5. 外部卡图、透明立绘、卡背与音效目录（仅记录实际可读的目录供前端按需流式读取，不拷贝）
         string[] artCandidates =
         [
             Path.Combine(fullRoot, "Picture", "DIY"),
@@ -678,7 +680,7 @@ public sealed class ExternalDataMount : IDisposable
         ];
         foreach (string dir in artCandidates)
         {
-            if (Directory.Exists(dir))
+            if (HasAnyReadableFile(dir, "*.*"))
                 AddUnique(_artDirs, dir);
         }
 
@@ -1251,51 +1253,126 @@ public sealed class ExternalDataMount : IDisposable
     }
 
     /// <summary>
-    /// 校验目录内至少存在一个实际可读的文件（排除 Android 11+ 未授予「所有文件访问权限」时仅可见空子文件夹、文件全部不可见的假阳性）。
+    /// 真实以只读模式打开文件并读取首字节，彻底规避 Android 11+ FUSE 上仅调用 <c>File.Exists()</c>（POSIX <c>stat</c>）
+    /// 在未授予「所有文件访问权限」时产生假阳性的问题。
     /// </summary>
-    public static bool HasReadablePayload(string dir)
+    public static bool CanOpenFileForRead(string? path)
     {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
         try
         {
-            if (File.Exists(Path.Combine(dir, "cards.cdb")) ||
-                File.Exists(Path.Combine(dir, "pics.zip")) ||
-                File.Exists(Path.Combine(dir, "scripts.zip")) ||
-                File.Exists(Path.Combine(dir, "script.zip")) ||
-                File.Exists(Path.Combine(dir, "Data", "script.zip")) ||
-                File.Exists(Path.Combine(dir, "Data", "scripts.zip")) ||
-                File.Exists(Path.Combine(dir, "scripts", "scripts.zip")) ||
-                File.Exists(Path.Combine(dir, "scripts", "script.zip")) ||
-                File.Exists(Path.Combine(dir, "Data", "locales", "zh-CN", "cards.cdb")) ||
-                File.Exists(Path.Combine(dir, "Data", "locales", "zh-TW", "cards.cdb")) ||
-                File.Exists(Path.Combine(dir, "Data", "locales", "en-US", "cards.cdb")) ||
-                File.Exists(Path.Combine(dir, "Data", "locales", "ja-JP", "cards.cdb")))
+            if (!File.Exists(path))
+                return false;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length > 0)
+                _ = fs.ReadByte();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasAnyReadableFile(string dir, string searchPattern = "*")
+    {
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return false;
+
+        try
+        {
+            int checkedCount = 0;
+            foreach (string file in Directory.EnumerateFiles(dir, searchPattern, SearchOption.TopDirectoryOnly))
             {
-                return true;
+                if (CanOpenFileForRead(file))
+                    return true;
+                if (++checkedCount >= 8)
+                    break;
+            }
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 校验目录内至少存在一个真正可 <c>open()+read()</c> 的游戏数据文件（排除 Android 11+ 未授予「所有文件访问权限」时
+    /// 仅可见空子目录、媒体图片或 <c>stat()</c> 假阳性的情况）。
+    /// </summary>
+    public static bool HasReadablePayload(string dir, bool requireNonMediaPayload = false)
+    {
+        if (string.IsNullOrWhiteSpace(dir))
+            return false;
+
+        bool strictNonMedia = requireNonMediaPayload || OperatingSystem.IsAndroid();
+        try
+        {
+            string[] coreFiles =
+            [
+                Path.Combine(dir, "cards.cdb"),
+                Path.Combine(dir, "pics.zip"),
+                Path.Combine(dir, "scripts.zip"),
+                Path.Combine(dir, "script.zip"),
+                Path.Combine(dir, "Data", "script.zip"),
+                Path.Combine(dir, "Data", "scripts.zip"),
+                Path.Combine(dir, "scripts", "scripts.zip"),
+                Path.Combine(dir, "scripts", "script.zip"),
+                Path.Combine(dir, "Data", "locales", "zh-CN", "cards.cdb"),
+                Path.Combine(dir, "Data", "locales", "zh-TW", "cards.cdb"),
+                Path.Combine(dir, "Data", "locales", "en-US", "cards.cdb"),
+                Path.Combine(dir, "Data", "locales", "ja-JP", "cards.cdb"),
+                Path.Combine(dir, "locales", "zh-CN", "cards.cdb"),
+                Path.Combine(dir, "locales", "zh-TW", "cards.cdb"),
+                Path.Combine(dir, "locales", "en-US", "cards.cdb"),
+                Path.Combine(dir, "locales", "ja-JP", "cards.cdb"),
+            ];
+            foreach (string core in coreFiles)
+            {
+                if (CanOpenFileForRead(core))
+                    return true;
             }
 
-            string[] subDirs =
+            // 非媒体核心子目录：必须真正能打开其中的 .cdb / .ypk / .zip / .lua / .ydk 文件
+            string[] dataSubDirs =
             [
                 Path.Combine(dir, "expansions"),
                 Path.Combine(dir, "Expansions"),
                 Path.Combine(dir, "scripts"),
                 Path.Combine(dir, "script"),
-                Path.Combine(dir, "pics"),
-                Path.Combine(dir, "Picture", "Art"),
-                Path.Combine(dir, "Picture", "Card"),
                 Path.Combine(dir, "deck"),
                 Path.Combine(dir, "Deck"),
             ];
-            foreach (string sub in subDirs)
+            foreach (string sub in dataSubDirs)
             {
-                if (!Directory.Exists(sub))
-                    continue;
-                try
+                if (HasAnyReadableFile(sub, "*"))
+                    return true;
+            }
+
+            // 仅在桌面端允许纯松散卡图目录；Android 11+ Scoped Storage 下 pics/ 中的媒体图片即使无所有文件权限也可能被列举，严禁将其作为权限假阳性
+            if (!strictNonMedia)
+            {
+                string[] mediaSubDirs =
+                [
+                    Path.Combine(dir, "pics"),
+                    Path.Combine(dir, "Picture", "Art"),
+                    Path.Combine(dir, "Picture", "Card"),
+                ];
+                foreach (string sub in mediaSubDirs)
                 {
-                    if (Directory.EnumerateFiles(sub, "*", SearchOption.TopDirectoryOnly).Any())
+                    if (HasAnyReadableFile(sub, "*"))
                         return true;
                 }
-                catch (UnauthorizedAccessException) { }
-                catch (IOException) { }
             }
         }
         catch (UnauthorizedAccessException)
