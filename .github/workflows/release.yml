@@ -270,7 +270,7 @@ jobs:
           "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}"
 
       - name: Optional Private BYOD Data Pack Staging (off by default; Secret-driven only)
-        if: inputs.stage_private_byod_pack == true && (secrets.BYOD_PICS_REPO != '' || secrets.BYOD_SCRIPTS_REPO != '' || secrets.BYOD_DB_REPO != '')
+        if: inputs.stage_private_byod_pack == true
         shell: bash
         env:
           BYOD_SSH_KEY: ${{ secrets.BYOD_SSH_PRIVATE_KEY }}
@@ -279,6 +279,10 @@ jobs:
           BYOD_DB_REPO: ${{ secrets.BYOD_DB_REPO }}
         run: |
           set -euo pipefail
+          if [[ -z "${BYOD_PICS_REPO}${BYOD_SCRIPTS_REPO}${BYOD_DB_REPO}" ]]; then
+            echo "No BYOD_* repository secrets configured; skipping optional BYOD staging."
+            exit 0
+          fi
           if [[ -n "$BYOD_SSH_KEY" ]]; then
             mkdir -p ~/.ssh
             printf '%s\n' "$BYOD_SSH_KEY" > ~/.ssh/id_ed25519
