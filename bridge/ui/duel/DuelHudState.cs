@@ -45,6 +45,8 @@ public sealed class DuelHudState
 	public string Opp2Name = "凯尔 (WindBot)";
 	public bool IsTagDuel;
 	public bool SettingsTagMode;
+	public string SettingsOcgEngine = "native";
+	public string ActiveOcgEngine = "native";
 	public int StartLp = 8000;
 	public bool ActiveTagDeckIsMine = true;
 	public string CurrentTurnRelation = "self"; // "self" | "teammate" | "enemy"

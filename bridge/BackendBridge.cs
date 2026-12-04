@@ -131,6 +131,7 @@ public partial class BackendBridge : Node
 		string partnerName = ReadString(options, "partner_name", "搭档 · 艾莉娅");
 		string opponent2DeckId = ReadString(options, "opponent2_deck_id", "");
 		string opponent2Name = ReadString(options, "opponent2_name", "凯尔 (WindBot)");
+		string ocgEngine = ReadString(options, "ocg_engine", svc.OcgEngine);
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -146,7 +147,8 @@ public partial class BackendBridge : Node
 			PartnerDeckId: string.IsNullOrWhiteSpace(partnerDeckId) ? null : partnerDeckId,
 			PartnerName: partnerName,
 			Opponent2DeckId: string.IsNullOrWhiteSpace(opponent2DeckId) ? null : opponent2DeckId,
-			Opponent2Name: opponent2Name);
+			Opponent2Name: opponent2Name,
+			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine);
 
 		_ = Task.Run(async () =>
 		{
@@ -345,6 +347,21 @@ public partial class BackendBridge : Node
 		SaveUserSettingsSafe();
 	}
 
+	public void set_ocg_engine(string engine)
+	{
+		EnsureBackendInitialized();
+		string norm = DuelBackendService.NormalizeOcgEngine(engine);
+		_service!.SetOcgEngine(norm);
+		_userSettings.OcgEngine = norm;
+		SaveUserSettingsSafe();
+	}
+
+	public string get_ocg_engine()
+	{
+		EnsureBackendInitialized();
+		return _service!.OcgEngine;
+	}
+
 	public void set_avatar_path(string slot, string filePath)
 	{
 		EnsureBackendInitialized();
@@ -535,8 +552,17 @@ public partial class BackendBridge : Node
 		{
 			string[] granted = OS.GetGrantedPermissions();
 			if (granted.Any(static p =>
-				    p.Equals("android.permission.MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase) ||
-				    p.EndsWith(".MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase)))
+					p.Equals("android.permission.MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase) ||
+					p.EndsWith(".MANAGE_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase)))
+			{
+				return true;
+			}
+
+			// Android 10 (API 29) 及以下没有 MANAGE_EXTERNAL_STORAGE，检查 READ_EXTERNAL_STORAGE
+			if (TryGetAndroidApiLevel(out int apiLevel) && apiLevel > 0 && apiLevel < 30 &&
+				granted.Any(static p =>
+					p.Equals("android.permission.READ_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase) ||
+					p.EndsWith(".READ_EXTERNAL_STORAGE", StringComparison.OrdinalIgnoreCase)))
 			{
 				return true;
 			}
@@ -561,6 +587,136 @@ public partial class BackendBridge : Node
 		return false;
 	}
 
+	private static bool TryGetAndroidApiLevel(out int apiLevel)
+	{
+		apiLevel = 0;
+		if (!IsAndroidPlatform())
+			return false;
+		try
+		{
+			string ver = OS.GetVersion();
+			if (string.IsNullOrWhiteSpace(ver))
+				return false;
+			int dot = ver.IndexOf('.');
+			string head = dot > 0 ? ver[..dot] : ver;
+			if (int.TryParse(head, out int major))
+			{
+				// Godot OS.GetVersion() 在 Android 返回 Android 版本号（如 "13" / "14"）或 API 级别（如 "33"）
+				apiLevel = major >= 21 ? major : major switch
+				{
+					>= 15 => 35,
+					14 => 34,
+					13 => 33,
+					12 => 31,
+					11 => 30,
+					10 => 29,
+					9 => 28,
+					8 => 26,
+					7 => 24,
+					_ => 30,
+				};
+				return true;
+			}
+		}
+		catch { }
+		return false;
+	}
+
+	/// <summary>
+	/// 统一触发 Android 外部存储授权请求：
+	/// Android 11+ (API 30+) 调用 <c>OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE")</c> 打开系统「允许管理所有文件」页面；
+	/// Android 10 及以下 (API &lt; 30) 自动回退到 <c>READ_EXTERNAL_STORAGE</c> 运行时弹窗。
+	/// 返回 <c>true</c> 表示当前已具备访问权限，无需再等待系统页返回。
+	/// </summary>
+	private static bool RequestAndroidStoragePermissionCore()
+	{
+		if (!IsAndroidPlatform())
+			return true;
+		if (HasAndroidAllFilesAccess())
+			return true;
+
+		bool alreadyGranted = false;
+		try
+		{
+			alreadyGranted = OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
+		}
+		catch (Exception ex)
+		{
+			GD.PushWarning($"[BackendBridge] RequestPermission(MANAGE_EXTERNAL_STORAGE) failed: {ex.Message}");
+		}
+
+		// 在 Android 10 (API 29) 及以下，Godot PermissionsUtil 会跳过 MANAGE_EXTERNAL_STORAGE 并直接返回 true；
+		// 此时再触发标准运行时权限弹窗 READ_EXTERNAL_STORAGE / OS.RequestPermissions()（参考 gEmuera）。
+		if (alreadyGranted && !HasAndroidAllFilesAccess())
+		{
+			try
+			{
+				alreadyGranted = OS.RequestPermissions();
+			}
+			catch (Exception ex)
+			{
+				GD.PushWarning($"[BackendBridge] RequestPermissions() fallback failed: {ex.Message}");
+			}
+		}
+
+		return alreadyGranted && HasAndroidAllFilesAccess();
+	}
+
+	public bool has_android_all_files_access() => HasAndroidAllFilesAccess();
+
+	public bool should_request_android_storage_permission_on_startup()
+	{
+		EnsureBackendInitialized();
+		if (!IsAndroidPlatform())
+			return false;
+		if (_service!.Mount.HasExternalData)
+			return false;
+		if (_userSettings.DisableAutoDetectExternalData)
+			return false;
+		if (HasAndroidAllFilesAccess())
+			return false;
+		return !_userSettings.AndroidStoragePermissionPrompted;
+	}
+
+	public Godot.Collections.Dictionary request_android_storage_permission_on_startup()
+	{
+		EnsureBackendInitialized();
+		if (!IsAndroidPlatform())
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["requested"] = false,
+				["already_granted"] = true,
+			};
+		}
+
+		_userSettings.AndroidStoragePermissionPrompted = true;
+		SaveUserSettingsSafe();
+
+		bool granted = RequestAndroidStoragePermissionCore();
+		if (granted)
+		{
+			// 权限已具备，立刻在后台触发一次扫描
+			reload_external_data();
+			return new Godot.Collections.Dictionary
+			{
+				["requested"] = false,
+				["already_granted"] = true,
+			};
+		}
+
+		const string msg = "请开启「所有文件访问」权限（系统页如未自动跳转：设置 → 应用 → EgoPro → 权限 → 所有文件访问），开启后切回自动加载 /storage/emulated/0/YGOMobile！";
+		var payload = new Godot.Collections.Dictionary
+		{
+			["requested"] = true,
+			["already_granted"] = false,
+			["needs_permission"] = true,
+			["message"] = msg,
+		};
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_error", payload);
+		return payload;
+	}
+
 	public bool has_external_data_mounted()
 	{
 		EnsureBackendInitialized();
@@ -574,13 +730,9 @@ public partial class BackendBridge : Node
 		EnsureBackendInitialized();
 		if (IsAndroidPlatform() && !HasAndroidAllFilesAccess())
 		{
-			bool alreadyGranted = false;
-			try
-			{
-				// 仅请求 MANAGE_EXTERNAL_STORAGE，绝不与 OS.RequestPermissions() 同帧并发叠加请求导致 Android 权限弹窗卡死
-				alreadyGranted = OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
-			}
-			catch { }
+			_userSettings.AndroidStoragePermissionPrompted = true;
+			SaveUserSettingsSafe();
+			bool alreadyGranted = RequestAndroidStoragePermissionCore();
 
 			if (!alreadyGranted && !HasAndroidAllFilesAccess())
 			{
@@ -640,11 +792,9 @@ public partial class BackendBridge : Node
 			System.IO.Directory.Exists(normalizedPath) &&
 			!ExternalDataMount.HasReadablePayload(normalizedPath))
 		{
-			try
-			{
-				OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
-			}
-			catch { }
+			_userSettings.AndroidStoragePermissionPrompted = true;
+			SaveUserSettingsSafe();
+			RequestAndroidStoragePermissionCore();
 
 			var permErr = new Godot.Collections.Dictionary
 			{
@@ -796,21 +946,19 @@ public partial class BackendBridge : Node
 		EnsureBackendInitialized();
 		if (IsAndroidPlatform() && !HasAndroidAllFilesAccess())
 		{
-			try
+			_userSettings.AndroidStoragePermissionPrompted = true;
+			SaveUserSettingsSafe();
+			if (!RequestAndroidStoragePermissionCore())
 			{
-				if (!OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE"))
+				var permHint = new Godot.Collections.Dictionary
 				{
-					var permHint = new Godot.Collections.Dictionary
-					{
-						["success"] = false,
-						["needs_permission"] = true,
-						["message"] = "请先在系统页开启「允许管理所有文件」，返回后将自动读取 /storage/emulated/0/YGOMobile 或再选目录！",
-					};
-					EmitSignal(SignalName.SystemEventEmitted, "external_data_error", permHint);
-					return;
-				}
+					["success"] = false,
+					["needs_permission"] = true,
+					["message"] = "请先在系统页开启「允许管理所有文件」，返回后将自动读取 /storage/emulated/0/YGOMobile 或再选目录！",
+				};
+				EmitSignal(SignalName.SystemEventEmitted, "external_data_error", permHint);
+				return;
 			}
-			catch { }
 		}
 
 		string startDir = !string.IsNullOrWhiteSpace(_service?.Mount.MountedRoot) && System.IO.Directory.Exists(_service.Mount.MountedRoot)
@@ -1146,11 +1294,13 @@ public partial class BackendBridge : Node
 	{
 		ExternalDataRoot = src.ExternalDataRoot,
 		DisableAutoDetectExternalData = src.DisableAutoDetectExternalData,
+		AndroidStoragePermissionPrompted = src.AndroidStoragePermissionPrompted,
 		Locale = src.Locale,
 		PlayerName = src.PlayerName,
 		PlayerGender = src.PlayerGender,
 		TurnTimerSeconds = src.TurnTimerSeconds,
 		DuelMode = src.DuelMode,
+		OcgEngine = src.OcgEngine,
 		PlayerAvatarPath = src.PlayerAvatarPath,
 		PartnerAvatarPath = src.PartnerAvatarPath,
 		Opponent1AvatarPath = src.Opponent1AvatarPath,
@@ -1409,6 +1559,7 @@ public partial class BackendBridge : Node
 		svc.SetPlayerProfile(savedName, savedGender);
 		svc.SetTurnTimerSeconds(settings.TurnTimerSeconds);
 		svc.SetDuelMode(string.Equals(settings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
+		svc.SetOcgEngine(settings.OcgEngine);
 		svc.SetAvatarPath("player", settings.PlayerAvatarPath, emitEvent: false);
 		svc.SetAvatarPath("partner", settings.PartnerAvatarPath, emitEvent: false);
 		svc.SetAvatarPath("opp1", settings.Opponent1AvatarPath, emitEvent: false);

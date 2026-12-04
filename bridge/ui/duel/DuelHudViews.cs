@@ -888,6 +888,40 @@ public static class DuelHudViews
 						ui.Label("mode_2v2_hint", "2v2 Tag Force：你与 AI 搭档共享 16000 LP、怪兽/魔陷区、墓地与除外区，轮流执子对抗敌方双人组！")
 							.Width(mw - 68f).FontSize(11.6f).Color(EgoColor.FromHex("#9CF2E0"));
 					}
+
+					using (ui.Row("engine_row").Gap(8f).Align(EgoAlign.Center))
+					{
+						ui.Label("el", "规则核心:").Bold().FontSize(13.5f).Color(EgoColor.White).Grow(1f);
+
+						bool isNative = !string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+						var bn = ui.Button("eng_native", "OCGCore (原生 C++)").FontSize(12.5f).Pad(6f)
+							.Bg(isNative ? PrimaryBtnBg : BtnSurface)
+							.Border(1.5f, isNative ? PrimaryBtnBorder : BtnBorder)
+							.Color(isNative ? ColorLime : EgoColor.White);
+						if (isNative) bn.Bold();
+						if (bn.Clicked())
+						{
+							s.SettingsOcgEngine = "native";
+							cb.EmitHudAction("set_ocg_engine:native");
+						}
+
+						bool isEgo = !isNative;
+						var be = ui.Button("eng_egoocg", "✦ EgoOcg (纯 C# 引擎)").FontSize(12.5f).Pad(6f)
+							.Bg(isEgo ? EgoColor.FromHex("#4B2880") : BtnSurface)
+							.Border(1.5f, isEgo ? EgoColor.FromHex("#C69DFF") : BtnBorder)
+							.Color(isEgo ? ColorLime : EgoColor.White);
+						if (isEgo) be.Bold();
+						if (be.Clicked())
+						{
+							s.SettingsOcgEngine = "ego_ocg";
+							cb.EmitHudAction("set_ocg_engine:ego_ocg");
+						}
+					}
+					if (string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase))
+					{
+						ui.Label("eng_ego_hint", "EgoOcg：纯 C# 零原生库 OCG 规则核心（支持 1v1 / 2v2 Tag + EraScript .ers/.erc + 传统 Lua 卡脚，开局即生效）")
+							.Width(mw - 68f).FontSize(11.6f).Color(EgoColor.FromHex("#D9B8FF"));
+					}
 				}
 
 				// 2. 决斗者头像配置（内置 100% 原创头像 + 支持导入本地 PNG / JPG / WEBP 居中裁切）

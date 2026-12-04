@@ -31,6 +31,10 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("disable_auto_detect_external_data")]
     public bool DisableAutoDetectExternalData { get; set; }
 
+    /// <summary>Android 端是否已在首次启动时弹出过一次「所有文件访问权限」授权引导（避免用户拒绝后每次启动死循环弹窗；用户仍可随时在设置页一键授权）。</summary>
+    [JsonPropertyName("android_storage_permission_prompted")]
+    public bool AndroidStoragePermissionPrompted { get; set; }
+
     [JsonPropertyName("player_name")]
     public string PlayerName { get; set; } = EraGenderRules.DefaultPlayerName;
 
@@ -47,6 +51,10 @@ public sealed class LauncherUserSettings
     /// <summary>决斗模式："single_1v1" (默认 1v1, 8000 LP) 或 "tag_2v2" (2v2 双打, 16000 LP)。</summary>
     [JsonPropertyName("duel_mode")]
     public string DuelMode { get; set; } = "single_1v1";
+
+    /// <summary>OCG 规则引擎核心："native" (原生 C++ ocgcore) 或 "ego_ocg" (纯 C# 托管 EgoOcg 引擎)。</summary>
+    [JsonPropertyName("ocg_engine")]
+    public string OcgEngine { get; set; } = "native";
 
     /// <summary>自定义决斗者头像本地图片路径（BYOD，空字符串时自动使用内置 100% 原创矢量/程序化头像或外部 avatars/ 目录）。</summary>
     [JsonPropertyName("player_avatar_path")]

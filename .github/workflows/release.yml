@@ -762,6 +762,67 @@ jobs:
           "$GODOT_BIN" --headless --path EgoPro --export-release "EgoPro Android (arm64-v8a)" "dist/EgoPro_unsigned.apk"
           ls -lh EgoPro/dist/EgoPro_unsigned.apk
 
+      - name: Audit Android APK Native ELF ABI (arm64-v8a Bionic Gate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct, sys, zipfile
+
+          apk_path = "EgoPro/dist/EgoPro_unsigned.apk"
+          errors = []
+          with zipfile.ZipFile(apk_path, "r") as z:
+              names = z.namelist()
+              arm64_sos = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
+              print(f"Found {len(arm64_sos)} arm64-v8a native libraries:")
+              for req in ("lib/arm64-v8a/libocgcore.so", "lib/arm64-v8a/libe_sqlite3.so", "lib/arm64-v8a/libgodot_android.so"):
+                  if req not in names:
+                      errors.append(f"Missing required native library: {req}")
+
+              for so in sorted(arm64_sos):
+                  data = z.read(so)
+                  if len(data) < 64 or data[:4] != b"\x7fELF":
+                      errors.append(f"{so}: not a valid ELF binary")
+                      continue
+                  ei_class = data[4]
+                  e_machine = struct.unpack_from("<H", data, 18)[0]
+                  if ei_class != 2 or e_machine != 183:
+                      errors.append(f"{so}: expected ELF64 aarch64 (class=2, machine=183), got class={ei_class}, machine={e_machine}")
+                      continue
+                  e_shoff = struct.unpack_from("<Q", data, 40)[0]
+                  e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 58)
+                  needed = []
+                  if e_shoff and e_shnum:
+                      secs = [struct.unpack_from("<IIQQQQIIQQ", data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+                      shstr_off = secs[e_shstrndx][4]
+                      cstr = lambda o: data[o:data.find(b"\0", o)].decode("utf-8", "replace")
+                      dyn = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynamic"), None)
+                      dynstr = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynstr"), None)
+                      if dyn and dynstr:
+                          pos, end = dyn[4], dyn[4] + dyn[5]
+                          while pos < end:
+                              tag, val = struct.unpack_from("<qQ", data, pos)
+                              pos += 16
+                              if tag == 0:
+                                  break
+                              if tag == 1:
+                                  needed.append(cstr(dynstr[4] + val))
+                  bad_deps = [d for d in needed if d in ("libc.so.6", "libstdc++.so.6", "libgcc_s.so.1", "libm.so.6") or d.startswith("ld-linux")]
+                  if bad_deps:
+                      errors.append(f"{so}: linked against desktop Linux glibc ({bad_deps}) instead of Android Bionic!")
+                  print(f"  [OK] {so} ({len(data)} B, aarch64, needed={needed})")
+
+              leaked = [n for n in names if "runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64", "android-x64"))]
+              if leaked:
+                  errors.append(f"Foreign desktop/x64 runtime binaries leaked into Android APK: {leaked[:8]}")
+
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("[PASS] Android APK native ELF64 aarch64 / Bionic ABI audit passed!")
+          PY
+
       - name: Zipalign, Sign with Persistent Unique Keystore & Verify SHA-256 Cert
         id: sign
         shell: bash
@@ -777,7 +838,7 @@ jobs:
           set -euo pipefail
           mkdir -p out_android
           ALIGNED_APK="${RUNNER_TEMP}/EgoPro_aligned.apk"
-          zipalign -f -p 4 EgoPro/dist/EgoPro_unsigned.apk "$ALIGNED_APK"
+          zipalign -f -P 16 4 EgoPro/dist/EgoPro_unsigned.apk "$ALIGNED_APK"
 
           if [[ -n "$KS_B64" ]]; then
             FINAL_APK="out_android/${EXPORT_NAME}-Android-arm64-${REL_VER}.apk"

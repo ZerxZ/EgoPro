@@ -150,6 +150,17 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.SettingsTagMode = isTag;
 	}
 	public bool get_duel_mode_is_tag() => _state.SettingsTagMode;
+	public void set_ocg_engine_setting(string engine)
+	{
+		string norm = string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
+		_state.SettingsOcgEngine = norm;
+	}
+	public void set_active_ocg_engine(string engine)
+	{
+		string norm = string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
+		_state.ActiveOcgEngine = norm;
+	}
+	public string get_ocg_engine_setting() => _state.SettingsOcgEngine;
 	public void set_avatar_paths(Godot.Collections.Dictionary avatarMap)
 	{
 		if (avatarMap.ContainsKey("player")) _state.PlayerAvatarPath = ReadStr(avatarMap, "player", "");

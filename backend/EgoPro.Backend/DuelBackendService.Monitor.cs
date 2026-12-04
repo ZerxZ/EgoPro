@@ -437,6 +437,13 @@ public sealed partial class DuelBackendService
 				Interlocked.Increment(ref chainTimingState.RetryCount);
 				return;
 			}
+			if (gm == GameMessage.ChainEnd)
+			{
+				ActiveDuelInstance? activeCe = _activeDuel;
+				if (activeCe is not null)
+					Interlocked.Exchange(ref activeCe.ActiveChainCounter, 0);
+				return;
+			}
 		}
 
 		if (packet.Length < 3 || packet[0] != (byte)StocMessage.HandResult)
@@ -520,6 +527,8 @@ public sealed partial class DuelBackendService
 			{
 				string turnOrderNote = "";
 				ActiveDuelInstance? activeT = _activeDuel;
+				if (activeT is not null)
+					Interlocked.Exchange(ref activeT.ActiveChainCounter, 0);
 				if (e.TurnCount == 1 && activeT is not null && !string.IsNullOrEmpty(activeT.RpsState.LastOutcome))
 				{
 					turnOrderNote = activeT.RpsState.LastOutcome == "lose"

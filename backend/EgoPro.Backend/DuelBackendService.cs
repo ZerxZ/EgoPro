@@ -4,6 +4,8 @@ using YGOProSharp.Abstractions.Ocg;
 using YGOProSharp.AgentBridge;
 using YGOProSharp.Core;
 using YGOProSharp.Core.Cards;
+using YGOProSharp.EgoOcg.Engine;
+using YGOProSharp.EgoOcg.Scripting;
 using YGOProSharp.NativeApi;
 using YGOProSharp.Protocol;
 using YGOProSharp.Protocol.Enums;
@@ -40,7 +42,8 @@ public sealed record StartDuelRequest(
 	string? PartnerDeckId = null,
 	string PartnerName = "搭档 · 艾莉娅",
 	string? Opponent2DeckId = null,
-	string Opponent2Name = "凯尔 (WindBot)");
+	string Opponent2Name = "凯尔 (WindBot)",
+	string? OcgEngine = null);
 
 /// <summary>
 /// 纯 C# 决斗后端编排服务（零 Godot 依赖）：
@@ -71,6 +74,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private EraPlayerProfile _playerProfile = new();
 	private int _turnTimerSeconds;
 	private bool _isTagMode;
+	private string _ocgEngine = "native";
 	private readonly Dictionary<string, string> _avatarPaths = new(StringComparer.OrdinalIgnoreCase);
 	private ActiveDuelInstance? _activeDuel;
 	private volatile bool _disposed;
@@ -162,6 +166,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public EraPlayerProfile PlayerProfile => _playerProfile;
 	public int TurnTimerSeconds => _turnTimerSeconds;
 	public bool IsTagMode => _isTagMode;
+	public string OcgEngine => _ocgEngine;
+	public string OcgEngineLabel => FormatOcgEngineLabel(_ocgEngine);
 	public string ActiveLocale => _localization.ActiveLocale;
 	public bool HasExternalEraScript => _cutinEngine.HasExternalScriptLoaded;
 	public bool IsHotReloadEnabled => _hotReloader?.IsEnabled ?? false;
@@ -269,7 +275,30 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		{
 			["is_tag"] = _isTagMode,
 			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
+			["ocg_engine"] = _ocgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
 			["start_lp"] = _isTagMode ? 16000 : 8000,
+		});
+	}
+
+	public static string NormalizeOcgEngine(string? raw) => (raw ?? "native").Trim().ToLowerInvariant() switch
+	{
+		"ego_ocg" or "egoocg" or "ego" or "csharp" or "managed" => "ego_ocg",
+		_ => "native",
+	};
+
+	public static string FormatOcgEngineLabel(string? engine) =>
+		NormalizeOcgEngine(engine) == "ego_ocg"
+			? "EgoOcg (纯 C# 规则引擎)"
+			: "OCGCore (原生 C++)";
+
+	public void SetOcgEngine(string? engine)
+	{
+		_ocgEngine = NormalizeOcgEngine(engine);
+		EnqueueSystem("ocg_engine_changed", new Dictionary<string, object?>
+		{
+			["ocg_engine"] = _ocgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
 		});
 	}
 
@@ -397,6 +426,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			["turn_timer_seconds"] = _turnTimerSeconds,
 			["is_tag"] = _isTagMode,
 			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
+			["ocg_engine"] = _ocgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
 			["avatars"] = GetResolvedAvatarMap(),
 			["default_monster_gender"] = EraGenderRules.DefaultMonsterGender.ToKey(),
 			["default_monster_gender_label"] = EraGenderRules.DefaultMonsterGender.ToDisplayName(),
@@ -543,6 +574,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				},
 			};
 
+			string resolvedEngine = NormalizeOcgEngine(string.IsNullOrWhiteSpace(request.OcgEngine) ? _ocgEngine : request.OcgEngine);
+			_ocgEngine = resolvedEngine;
+
 			IOcgRuntime? ocgRuntime = null;
 			YGOProSharpServerHost? host = null;
 			WindBotService? windBotService = null;
@@ -552,7 +586,14 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			bool ownershipTransferred = false;
 			try
 			{
-				ocgRuntime = new NativeOcgRuntime();
+				if (resolvedEngine == "ego_ocg")
+				{
+					ocgRuntime = new EgoOcgCompatRuntime();
+				}
+				else
+				{
+					ocgRuntime = new NativeOcgRuntime();
+				}
 				host = YGOProSharpServer.CreateHost(serverOptions, ocgRuntime);
 				host.StartBackgroundLoop(tickDelayMilliseconds: 2, embedded: true);
 
@@ -774,6 +815,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					["opponent2_name"] = resolvedOpponent2Name,
 					["spectate"] = request.AiVsAiSpectate,
 					["mounted_root"] = _mount.MountedRoot ?? "",
+					["ocg_engine"] = resolvedEngine,
+					["ocg_engine_label"] = FormatOcgEngineLabel(resolvedEngine),
 				});
 			}
 			finally

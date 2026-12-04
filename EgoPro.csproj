@@ -32,4 +32,37 @@
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- 关键修复：YGOProSharp.Native.csproj 会把全平台 runtimes/*/native/*（含 linux-x64/linux-arm64/android-x64/win-*/osx-*）一并打入发布目录；
+       Godot 4.7 Android 导出器会按字母序扫描 publish/ 下全部 *.so 并复制到 lib/arm64-v8a/，导致 linux-x64 的 glibc libocgcore.so 覆盖真正的 android-arm64 Bionic 库，引发安卓真机 DllNotFoundException: ocgcore！
+       此处在 Android 发布前精确裁剪 ResolvedFileToPublish，并在 Publish 后做目录级物理清理双保险。 -->
+  <Target Name="_PruneForeignNativeRuntimesBeforePublishOnAndroid"
+          AfterTargets="ComputeFilesToPublish"
+          BeforeTargets="_CopyResolvedFilesToPublishPreserveNewest;_CopyResolvedFilesToPublishAlways"
+          Condition=" '$(GodotTargetPlatform)' == 'android' or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android-')) ">
+    <PropertyGroup>
+      <_AndroidExpectedRid Condition=" '$(RuntimeIdentifier)' != '' ">$(RuntimeIdentifier)</_AndroidExpectedRid>
+      <_AndroidExpectedRid Condition=" '$(_AndroidExpectedRid)' == '' ">android-arm64</_AndroidExpectedRid>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ForeignResolvedPublish Include="@(ResolvedFileToPublish)"
+                               Condition=" ( $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/$(_AndroidExpectedRid)/')) ) or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ocgcore.dll' " />
+      <ResolvedFileToPublish Remove="@(_ForeignResolvedPublish)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_CleanForeignNativeRuntimesAfterPublishOnAndroid"
+          AfterTargets="Publish"
+          Condition=" '$(GodotTargetPlatform)' == 'android' or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android-')) ">
+    <PropertyGroup>
+      <_AndroidExpectedRid Condition=" '$(RuntimeIdentifier)' != '' ">$(RuntimeIdentifier)</_AndroidExpectedRid>
+      <_AndroidExpectedRid Condition=" '$(_AndroidExpectedRid)' == '' ">android-arm64</_AndroidExpectedRid>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PublishDir)runtimes\linux-x64;$(PublishDir)runtimes\linux-arm64;$(PublishDir)runtimes\win-x64;$(PublishDir)runtimes\win-arm64;$(PublishDir)runtimes\osx-x64;$(PublishDir)runtimes\osx-arm64;$(PublishDir)runtimes\browser-wasm" />
+    <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-x64' " Directories="$(PublishDir)runtimes\android-x64" />
+    <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-arm64' " Directories="$(PublishDir)runtimes\android-arm64" />
+    <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-arm' " Directories="$(PublishDir)runtimes\android-arm" />
+    <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-x86' " Directories="$(PublishDir)runtimes\android-x86" />
+    <Delete Files="$(PublishDir)ocgcore.dll" />
+  </Target>
 </Project>

@@ -30,6 +30,7 @@ TestResults/
 # 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
 saves/
 .runtime_cache/
+lua_*.txt
 external_data/
 byod_pack/
 user_data/

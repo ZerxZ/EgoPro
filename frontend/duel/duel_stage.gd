@@ -44,6 +44,7 @@ var _self_name: String = "玩家"
 var _player_gender: String = "male"
 var _turn_timer_seconds: int = 0
 var _is_tag_mode: bool = false
+var _ocg_engine: String = "native"
 var _partner_name: String = "搭档 · 艾莉娅"
 var _has_external_era_script: bool = false
 var _opp_name: String = "试作型决斗机 · 雷欧"
@@ -88,6 +89,33 @@ func _ready() -> void:
 	_wire_signals()
 	_load_catalog_and_decks()
 	call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
+	call_deferred("_schedule_android_startup_storage_permission")
+
+
+func _schedule_android_startup_storage_permission() -> void:
+	if not (OS.has_feature("android") or OS.get_name() == "Android"):
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	if tree.has_signal("on_request_permissions_result") and not tree.is_connected("on_request_permissions_result", Callable(self, "_on_android_permissions_result")):
+		tree.connect("on_request_permissions_result", Callable(self, "_on_android_permissions_result"))
+	# 等待首帧与初始决斗渲染完毕后再弹出 Android「所有文件访问权限」系统引导页，避免冷启动黑屏或抢焦点卡顿
+	await tree.create_timer(0.8).timeout
+	if not is_inside_tree():
+		return
+	if bool(BackendBridge.should_request_android_storage_permission_on_startup()):
+		_awaiting_android_storage_permission = true
+		BackendBridge.request_android_storage_permission_on_startup()
+
+
+func _on_android_permissions_result(_permission: String, granted: bool) -> void:
+	if not (OS.has_feature("android") or OS.get_name() == "Android"):
+		return
+	if granted or bool(BackendBridge.has_android_all_files_access()):
+		_awaiting_android_storage_permission = false
+		if not bool(BackendBridge.has_external_data_mounted()):
+			BackendBridge.call_deferred("reload_external_data")
 
 
 func _apply_mobile_content_scale() -> void:
@@ -128,9 +156,9 @@ func _notification(what: int) -> void:
 	# Android 物理返回键 / 全面屏侧滑返回手势统一映射（逐级关闭弹窗、取消选卡或呼出设置）
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back_request()
-	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		# 仅在用户主动点击「授权存储 / 选择目录」跳转 Android 系统权限页切回时，触发一次后台异步重扫；
-		# 严禁在游戏首次启动 onResume() 或普通切屏时无条件重建后端服务（否则会销毁启动中的对局导致卡住）。
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		# 仅在用户主动触发或首启自动弹出 Android「所有文件访问权限」系统页切回时，触发一次后台异步重扫（兼容国产 ROM 仅发 FOCUS_IN 或 RESUMED）；
+		# 严禁在普通切屏时无条件重建后端服务（否则会销毁进行中的对局）。
 		if _awaiting_android_storage_permission and (OS.has_feature("android") or OS.get_name() == "Android"):
 			_awaiting_android_storage_permission = false
 			if not bool(BackendBridge.has_external_data_mounted()):
@@ -497,7 +525,7 @@ func _load_catalog_and_decks() -> void:
 		var bgm_dict: Dictionary = cat.get("audio_bgm", {}) if cat.get("audio_bgm", {}) is Dictionary else {}
 		_audio.configure_catalog(sfx_dict, bgm_dict)
 
-	var mount_txt: String = ("目录：%s（共 %d 张卡）" % [mounted_root, total_cards]) if has_ext else ("内置 100% 原创星光卡组（%d 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro" % total_cards)
+	var mount_txt: String = ("目录：%s（共 %d 张卡）" % [mounted_root, total_cards]) if has_ext else ("内置 100%% 原创星光卡组（%d 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro" % total_cards)
 	var script_part: String = ("脚本目录 %d + 扩展包 %d" % [sdir_cnt, arc_cnt]) if (sdir_cnt > 0 and arc_cnt > 0) else (("散装脚本目录 %d" % sdir_cnt) if sdir_cnt > 0 else ("扩展/脚本包 %d" % arc_cnt))
 	var art_part: String = ("卡图目录 %d%s" % [art_dirs, " (含场地背景)" if field_dirs > 0 else (" (包内卡图 %d)" % arc_arts if arc_arts > 0 else "")])
 	var audio_part: String = (" · 音效 %d / BGM %d" % [sfx_cnt, bgm_cnt]) if (sfx_cnt > 0 or bgm_cnt > 0) else ""
@@ -509,10 +537,12 @@ func _load_catalog_and_decks() -> void:
 	_player_gender = String(cat.get("player_gender", "male"))
 	_turn_timer_seconds = int(cat.get("turn_timer_seconds", 0))
 	_is_tag_mode = bool(cat.get("is_tag", false))
+	_ocg_engine = String(cat.get("ocg_engine", "native"))
 	_has_external_era_script = bool(cat.get("has_external_era_script", false))
 	_hud.call("set_player_gender_ui", _player_gender, String(cat.get("player_gender_label", "男性")))
 	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
+	_hud.call("set_ocg_engine_setting", _ocg_engine)
 	var avatars_dict: Dictionary = cat.get("avatars", {}) if cat.get("avatars", {}) is Dictionary else {}
 	_hud.call("set_avatar_paths", avatars_dict)
 	var load_warn: String = String(cat.get("external_load_warning", ""))
@@ -531,6 +561,8 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
 	var use_tag: bool = bool(_hud.call("get_duel_mode_is_tag"))
 	_is_tag_mode = use_tag
+	_ocg_engine = String(_hud.call("get_ocg_engine_setting"))
+	_hud.call("set_active_ocg_engine", _ocg_engine)
 	var init_lp: int = 16000 if use_tag else 8000
 	if _effect_overlay != null:
 		_effect_overlay.clear_effect_activation()
@@ -568,6 +600,7 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 		"partner_name": _partner_name,
 		"opponent2_deck_id": opp2_deck_id,
 		"opponent2_name": _opp2_name,
+		"ocg_engine": _ocg_engine,
 		"chain_mode": _chain_mode,
 		"turn_timer_seconds": _turn_timer_seconds,
 		"spectate": spectate,
@@ -608,6 +641,13 @@ func _on_hud_action(action: String) -> void:
 		_is_tag_mode = (mstr == "tag_2v2")
 		_hud.call("set_duel_mode_setting", _is_tag_mode)
 		BackendBridge.set_duel_mode(mstr)
+		return
+	if action.begins_with("set_ocg_engine:"):
+		var estr := action.substr(15)
+		_ocg_engine = "ego_ocg" if estr == "ego_ocg" else "native"
+		_hud.call("set_ocg_engine_setting", _ocg_engine)
+		BackendBridge.set_ocg_engine(_ocg_engine)
+		_hud.call("flash_step_banner", "✦ 规则核心已切换为：%s（下局生效）" % ("EgoOcg 纯 C# 引擎" if _ocg_engine == "ego_ocg" else "OCGCore 原生 C++"), 1.8)
 		return
 	if action.begins_with("pick_avatar:"):
 		var slot := action.substr(12)
@@ -705,12 +745,19 @@ func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
 func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 	match event_type:
 		"duel_session_created":
+			var eng_key: String = String(payload.get("ocg_engine", _ocg_engine))
+			_ocg_engine = eng_key
+			_hud.call("set_active_ocg_engine", eng_key)
+			var eng_tag: String = " [EgoOcg]" if eng_key == "ego_ocg" else ""
 			if bool(payload.get("is_tag", false)):
-				_hud.call("flash_step_banner", "✦ 2v2 双打 (16000 LP) · %s & %s VS %s & %s" % [
-					_self_name, _partner_name, _opp_name, _opp2_name
+				_hud.call("flash_step_banner", "✦ 2v2 双打%s (16000 LP) · %s & %s VS %s & %s" % [
+					eng_tag, _self_name, _partner_name, _opp_name, _opp2_name
 				], 1.5)
 			else:
-				_hud.call("flash_step_banner", "%s  VS  %s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", ""))], 1.2)
+				_hud.call("flash_step_banner", "%s  VS  %s%s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", "")), eng_tag], 1.2)
+		"ocg_engine_changed":
+			_ocg_engine = String(payload.get("ocg_engine", _ocg_engine))
+			_hud.call("set_ocg_engine_setting", _ocg_engine)
 		"prompt_dismissed":
 			var dpid: int = int(payload.get("prompt_id", 0))
 			if dpid > 0 and dpid == int(_current_prompt.get("prompt_id", -1)):
@@ -728,7 +775,9 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 		"duel_runtime_error":
 			_hud.call("flash_step_banner", "异常：%s" % String(payload.get("message", "")), 2.5)
 		"duel_start_failed":
-			_hud.call("flash_step_banner", "决斗启动失败：%s" % String(payload.get("message", "")), 5.0)
+			var fail_msg: String = String(payload.get("message", "未知错误"))
+			_hud.call("set_action_hint", "决斗启动失败：%s（可点右上角设置切换规则核心或重试）" % fail_msg)
+			_hud.call("flash_step_banner", "决斗启动失败：%s" % fail_msg, 6.0)
 		"project_hot_reloaded":
 			_has_external_era_script = bool(payload.get("has_external_era_script", _has_external_era_script))
 			_hud.call("set_launcher_meta", _has_external_era_script, "")
