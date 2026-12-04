@@ -92,7 +92,7 @@ public sealed class ExternalDataMountAndSettingsTests
             Assert.Equal(Path.GetFullPath(mockRoot), inspect.NormalizedRoot);
             Assert.Equal(1, inspect.SoundDirCount);
 
-            var mount = new ExternalDataMount(explicitRoot: mockRoot, locale: "zh-CN", allowAutoDetect: false);
+            using var mount = new ExternalDataMount(explicitRoot: mockRoot, locale: "zh-CN", allowAutoDetect: false);
             Assert.True(mount.HasExternalData);
             Assert.Equal(Path.GetFullPath(Path.Combine(mockRoot, "textures", "cover.png")), mount.CardBackPath);
             Assert.Single(mount.SoundDirectories);
@@ -104,7 +104,7 @@ public sealed class ExternalDataMountAndSettingsTests
             Assert.True(File.Exists(resolvedArt));
 
             // 恢复内置原创模式（allowAutoDetect: false + explicitRoot: null）不回退探测本机默认目录
-            var builtinOnly = new ExternalDataMount(explicitRoot: null, locale: "zh-CN", allowAutoDetect: false);
+            using var builtinOnly = new ExternalDataMount(explicitRoot: null, locale: "zh-CN", allowAutoDetect: false);
             Assert.False(builtinOnly.HasExternalData);
             Assert.Null(builtinOnly.MountedRoot);
         }
@@ -250,7 +250,7 @@ public sealed class ExternalDataMountAndSettingsTests
             Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "script")));
             Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "sound")));
 
-            var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
+            using var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
             Assert.True(mount.HasExternalData);
             Assert.Equal("YGOPro (标准客户端)", mount.DetectedClientKind);
             Assert.Single(mount.ScriptDirectories);
@@ -318,7 +318,7 @@ public sealed class ExternalDataMountAndSettingsTests
             Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "scripts")));
             Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "conf")));
 
-            var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
+            using var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
             Assert.True(mount.HasExternalData);
             Assert.Equal("YGOMobile", mount.DetectedClientKind);
             Assert.Single(mount.DatabasePaths);
@@ -365,5 +365,41 @@ public sealed class ExternalDataMountAndSettingsTests
         {
             TryDeleteDir(emptyPermDir);
         }
+    }
+
+    [Fact]
+    public async Task DuelBackendService_CorruptExternalCardsCdb_FallsBackGracefullyWithoutCrashing()
+    {
+        string tempRoot = CreateTempDir("corrupt_cdb");
+        try
+        {
+            // 写入损坏的 cards.cdb，验证构造函数绝不抛未捕获异常阻塞游戏启动，且仍能正常以内置卡包开局
+            File.WriteAllBytes(Path.Combine(tempRoot, "cards.cdb"), Encoding.ASCII.GetBytes("NOT_A_VALID_SQLITE_DB"));
+            await using var svc = new DuelBackendService(explicitExternalRoot: tempRoot, allowAutoDetectExternal: false);
+
+            Assert.False(string.IsNullOrWhiteSpace(svc.ExternalLoadWarning));
+            Assert.True(svc.NamedCards.GetAllCards().Count > 0);
+            Assert.True(svc.GetCatalogSnapshot().TryGetValue("external_load_warning", out object? warnObj));
+            Assert.False(string.IsNullOrWhiteSpace(warnObj?.ToString()));
+
+            await svc.StartDuelAsync(new StartDuelRequest(EnableInteractiveVn: false));
+            await svc.StopDuelAsync();
+        }
+        finally
+        {
+            TryDeleteDir(tempRoot);
+        }
+    }
+
+    [Fact]
+    public async Task DuelBackendService_DisposedConcurrentlyDuringStartDuel_DoesNotDeadlockOrThrow()
+    {
+        var svc = new DuelBackendService(explicitExternalRoot: null, allowAutoDetectExternal: false);
+        Task startTask = Task.Run(() => svc.StartDuelAsync(new StartDuelRequest(EnableInteractiveVn: false)));
+        await Task.Delay(35);
+
+        // 模拟 Android 热切换外部卡库时并发销毁旧服务，必须在极短时间内干净退出且无死锁/ObjectDisposedException
+        Task disposeTask = svc.DisposeAsync().AsTask();
+        await Task.WhenAll(startTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(10));
     }
 }

@@ -24,6 +24,9 @@ public partial class BackendBridge : Node
 	private LauncherUserSettings _userSettings = new();
 	private readonly HashSet<string> _mountedPckPaths = new(StringComparer.OrdinalIgnoreCase);
 	private int _lastAckSeqId;
+	private int _externalReloadInFlight;
+	private bool _androidDeferredMountScheduled;
+	private volatile bool _exitingTree;
 
 	public DuelBackendService? Service
 	{
@@ -85,9 +88,13 @@ public partial class BackendBridge : Node
 
 	public override void _ExitTree()
 	{
+		_exitingTree = true;
 		DuelBackendService? svc = _service;
 		_service = null;
-		svc?.Dispose();
+		if (svc is not null)
+		{
+			try { svc.Dispose(); } catch { }
+		}
 	}
 
 	// ---------------- GDScript 面向接口（统一 snake_case 契约） ----------------
@@ -560,6 +567,8 @@ public partial class BackendBridge : Node
 		return _service!.Mount.HasExternalData;
 	}
 
+	public bool is_external_data_loading() => Volatile.Read(ref _externalReloadInFlight) != 0;
+
 	public Godot.Collections.Dictionary scan_or_authorize_mobile_external_data()
 	{
 		EnsureBackendInitialized();
@@ -568,15 +577,14 @@ public partial class BackendBridge : Node
 			bool alreadyGranted = false;
 			try
 			{
+				// 仅请求 MANAGE_EXTERNAL_STORAGE，绝不与 OS.RequestPermissions() 同帧并发叠加请求导致 Android 权限弹窗卡死
 				alreadyGranted = OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE");
-				if (!alreadyGranted)
-					OS.RequestPermissions();
 			}
 			catch { }
 
 			if (!alreadyGranted && !HasAndroidAllFilesAccess())
 			{
-				const string msg = "请在弹出的系统页开启「允许管理所有文件」，切回 EgoPro 后将自动读取 /storage/emulated/0/YGOMobile！";
+				const string msg = "请在弹出的系统页开启「允许管理所有文件」，切回 EgoPro 后将自动后台加载 /storage/emulated/0/YGOMobile！";
 				var waitPayload = new Godot.Collections.Dictionary
 				{
 					["success"] = false,
@@ -596,25 +604,31 @@ public partial class BackendBridge : Node
 		}
 		SaveUserSettingsSafe();
 
-		RebuildBackendServicePreservingWorkspace();
-		if (_service!.Mount.HasExternalData)
-		{
-			string okMsg = $"已挂载 {_service.Mount.DetectedClientKind}（{_service.Mount.MountedRoot} · {_service.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {_service.Mount.ArchiveArtEntryCount} 张）";
-			Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(okMsg);
-			EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
-			return payload;
-		}
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: IsAndroidPlatform()
+				? "正在后台扫描 /storage/emulated/0/YGOMobile 卡库与卡图，请稍候..."
+				: "正在后台扫描外部 MDPro3 / YGOPro / YGOMobile 卡库...",
+			onBuilt: svc =>
+			{
+				if (svc.Mount.HasExternalData)
+				{
+					string warnSuffix = string.IsNullOrWhiteSpace(svc.ExternalLoadWarning) ? "" : $"（{svc.ExternalLoadWarning}）";
+					string okMsg = $"已挂载 {svc.Mount.DetectedClientKind}（{svc.Mount.MountedRoot} · {svc.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {svc.Mount.ArchiveArtEntryCount} 张）{warnSuffix}";
+					return (true, okMsg, true);
+				}
 
-		string failMsg = IsAndroidPlatform()
-			? "未在 /storage/emulated/0/YGOMobile 等常用路径找到可读的 cards.cdb / pics.zip（请确认已授予「所有文件访问权限」或手动选择目录）"
-			: "未自动检测到外部 MDPro3 / YGOPro / YGOMobile 目录，请点击「选择目录」手动指定。";
-		var errPayload = new Godot.Collections.Dictionary
+				string failMsg = IsAndroidPlatform()
+					? "未在 /storage/emulated/0/YGOMobile 等常用路径找到可读的 cards.cdb / pics.zip（请确认已授予「所有文件访问权限」或手动选择目录）"
+					: "未自动检测到外部 MDPro3 / YGOPro / YGOMobile 目录，请点击「选择目录」手动指定。";
+				return (false, failMsg, false);
+			});
+
+		return new Godot.Collections.Dictionary
 		{
-			["success"] = false,
-			["message"] = failMsg,
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在后台加载外部卡库..." : "已有外部卡库扫描任务正在进行，请稍候。",
 		};
-		EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
-		return errPayload;
 	}
 
 	public Godot.Collections.Dictionary set_external_data_root(string folderPath)
@@ -635,6 +649,7 @@ public partial class BackendBridge : Node
 			var permErr = new Godot.Collections.Dictionary
 			{
 				["success"] = false,
+				["needs_permission"] = true,
 				["path"] = normalizedPath,
 				["message"] = $"Android 未授予「所有文件访问权限」，无法读取 {normalizedPath} 内的 cards.cdb / pics.zip。请在系统权限页开启后返回重试！",
 			};
@@ -642,27 +657,49 @@ public partial class BackendBridge : Node
 			return permErr;
 		}
 
-		ExternalFolderInspection inspect = ExternalDataMount.InspectExternalFolder(normalizedPath, _service!.ActiveLocale);
-		if (!inspect.IsValid)
+		if (string.IsNullOrWhiteSpace(normalizedPath) || !System.IO.Directory.Exists(normalizedPath))
 		{
-			var errPayload = new Godot.Collections.Dictionary
+			var missErr = new Godot.Collections.Dictionary
 			{
 				["success"] = false,
 				["path"] = folderPath ?? "",
-				["message"] = inspect.Summary,
+				["message"] = $"目录不存在：{normalizedPath}",
 			};
-			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
-			return errPayload;
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", missErr);
+			return missErr;
 		}
 
-		_userSettings.ExternalDataRoot = inspect.NormalizedRoot;
+		if (!ExternalDataMount.LooksLikeCardDataDir(normalizedPath))
+		{
+			var invalidErr = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = folderPath ?? "",
+				["message"] = "该目录中未检测到 YGOMobile / MDPro3 / YGOPro 结构（cards.cdb、pics.zip、scripts/、Data/、expansions/）。",
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", invalidErr);
+			return invalidErr;
+		}
+
+		_userSettings.ExternalDataRoot = normalizedPath;
 		_userSettings.DisableAutoDetectExternalData = false;
 		SaveUserSettingsSafe();
 
-		RebuildBackendServicePreservingWorkspace();
-		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(inspect.Summary);
-		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
-		return payload;
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: $"正在后台加载外部目录：{normalizedPath}...",
+			onBuilt: svc =>
+			{
+				string warnSuffix = string.IsNullOrWhiteSpace(svc.ExternalLoadWarning) ? "" : $"（{svc.ExternalLoadWarning}）";
+				string summary = $"已挂载 {svc.Mount.DetectedClientKind}（{svc.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {svc.Mount.ArchiveArtEntryCount} 张）{warnSuffix}";
+				return (true, summary, true);
+			});
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在后台挂载外部目录..." : "已有外部卡库加载任务正在进行，请稍候。",
+		};
 	}
 
 	public Godot.Collections.Dictionary clear_external_data_root()
@@ -672,10 +709,16 @@ public partial class BackendBridge : Node
 		_userSettings.DisableAutoDetectExternalData = true;
 		SaveUserSettingsSafe();
 
-		RebuildBackendServicePreservingWorkspace();
-		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload("已切换回内置 100% 原创星光卡包（已卸载外部卡库）");
-		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
-		return payload;
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: "正在切换回内置 100% 原创星光卡包...",
+			onBuilt: _ => (true, "已切换回内置 100% 原创星光卡包（已卸载外部卡库）", true));
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在切换内置卡包..." : "已有加载任务正在进行，请稍候。",
+		};
 	}
 
 	public Godot.Collections.Dictionary reload_external_data()
@@ -683,40 +726,69 @@ public partial class BackendBridge : Node
 		EnsureBackendInitialized();
 		_userSettings.DisableAutoDetectExternalData = false;
 		SaveUserSettingsSafe();
-		RebuildBackendServicePreservingWorkspace();
-		string msg = _service!.Mount.HasExternalData
-			? $"已挂载 {_service.Mount.DetectedClientKind}（{_service.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {_service.Mount.ArchiveArtEntryCount} 张）"
-			: (IsAndroidPlatform() && !HasAndroidAllFilesAccess()
-				? "Android 尚未授予「所有文件访问权限」，请点「读取 YGOMobile / 授权存储」开启权限"
-				: "重新扫描完成：当前使用内置 100% 原创星光卡包");
-		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(msg);
-		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
-		return payload;
+
+		bool prevHasExt = _service?.Mount.HasExternalData ?? false;
+		string prevRoot = _service?.Mount.MountedRoot ?? "";
+
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: "正在后台重新扫描外部卡库与卡图...",
+			onBuilt: svc =>
+			{
+				bool changed = svc.Mount.HasExternalData != prevHasExt ||
+					!string.Equals(svc.Mount.MountedRoot ?? "", prevRoot, StringComparison.OrdinalIgnoreCase);
+				if (svc.Mount.HasExternalData)
+				{
+					string warnSuffix = string.IsNullOrWhiteSpace(svc.ExternalLoadWarning) ? "" : $"（{svc.ExternalLoadWarning}）";
+					return (true, $"已挂载 {svc.Mount.DetectedClientKind}（{svc.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {svc.Mount.ArchiveArtEntryCount} 张）{warnSuffix}", true);
+				}
+
+				string msg = IsAndroidPlatform() && !HasAndroidAllFilesAccess()
+					? "Android 尚未授予「所有文件访问权限」，请点「一键读取 YGOMobile / 授权存储」开启权限"
+					: "重新扫描完成：当前使用内置 100% 原创星光卡包";
+				return (true, msg, changed);
+			});
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在后台重新扫描..." : "已有扫描任务正在进行，请稍候。",
+		};
 	}
 
 	public Godot.Collections.Dictionary import_external_archive(string archivePath)
 	{
 		EnsureBackendInitialized();
 		string resolvedArchive = ExternalDataMount.TryConvertAndroidContentUriToPath(archivePath ?? "");
-		ExternalArchiveImportResult res = ExternalDataMount.ImportExternalArchive(resolvedArchive, _workspace!.ExternalDataRoot);
-		if (!res.Success)
+		if (string.IsNullOrWhiteSpace(resolvedArchive) || !System.IO.File.Exists(resolvedArchive))
 		{
 			var errPayload = new Godot.Collections.Dictionary
 			{
 				["success"] = false,
 				["path"] = archivePath ?? "",
-				["message"] = res.Message,
+				["message"] = $"卡包文件不存在：{resolvedArchive}",
 			};
 			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", errPayload);
 			return errPayload;
 		}
 
-		_userSettings.DisableAutoDetectExternalData = false;
-		SaveUserSettingsSafe();
-		RebuildBackendServicePreservingWorkspace();
-		Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(res.Message);
-		EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
-		return payload;
+		string targetExternalRoot = _workspace!.ExternalDataRoot;
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: $"正在后台导入扩展卡包：{System.IO.Path.GetFileName(resolvedArchive)}...",
+			preBuildAction: () =>
+			{
+				ExternalArchiveImportResult res = ExternalDataMount.ImportExternalArchive(resolvedArchive, targetExternalRoot);
+				return res.Success ? (true, res.Message) : (false, res.Message);
+			},
+			onBuilt: (_, preMsg) => (true, string.IsNullOrWhiteSpace(preMsg) ? "已导入扩展包" : preMsg, true),
+			enableAutoDetectAfterPreBuild: true);
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在后台导入扩展包..." : "已有加载任务正在进行，请稍候。",
+		};
 	}
 
 	public void pick_external_data_folder_async()
@@ -728,10 +800,10 @@ public partial class BackendBridge : Node
 			{
 				if (!OS.RequestPermission("android.permission.MANAGE_EXTERNAL_STORAGE"))
 				{
-					OS.RequestPermissions();
 					var permHint = new Godot.Collections.Dictionary
 					{
 						["success"] = false,
+						["needs_permission"] = true,
 						["message"] = "请先在系统页开启「允许管理所有文件」，返回后将自动读取 /storage/emulated/0/YGOMobile 或再选目录！",
 					};
 					EmitSignal(SignalName.SystemEventEmitted, "external_data_error", permHint);
@@ -846,7 +918,7 @@ public partial class BackendBridge : Node
 		dlg.PopupCentered(new Vector2I(780, 520));
 	}
 
-	private Godot.Collections.Dictionary BuildExternalMountEventPayload(string message)
+	private Godot.Collections.Dictionary BuildExternalMountEventPayload(string message, bool restartDuel = false)
 	{
 		DuelBackendService svc = _service!;
 		return new Godot.Collections.Dictionary
@@ -855,23 +927,235 @@ public partial class BackendBridge : Node
 			["has_external_data"] = svc.Mount.HasExternalData,
 			["mounted_root"] = svc.Mount.MountedRoot ?? "",
 			["external_client_kind"] = svc.Mount.DetectedClientKind,
+			["external_load_warning"] = svc.ExternalLoadWarning,
 			["total_card_count"] = svc.NamedCards.GetAllCards().Count,
 			["card_back_path"] = svc.Mount.CardBackPath ?? "",
+			["restart_duel"] = restartDuel,
 			["message"] = message,
 		};
 	}
 
-	private void RebuildBackendServicePreservingWorkspace()
+	private static void DisposeServiceInBackground(DuelBackendService? oldSvc)
 	{
-		if (_workspace is null)
+		if (oldSvc is null)
 			return;
 
-		DuelBackendService? oldSvc = _service;
-		_service = null;
-		oldSvc?.Dispose();
-
-		InitializeServiceFromWorkspace(_workspace);
+		_ = Task.Run(async () =>
+		{
+			try { await oldSvc.DisposeAsync().ConfigureAwait(false); }
+			catch { }
+		});
 	}
+
+	private bool StartAsyncExternalRebuild(
+		string loadingMessage,
+		Func<DuelBackendService, (bool Ok, string Message, bool RestartDuel)> onBuilt)
+	{
+		return StartAsyncExternalRebuild(
+			loadingMessage,
+			preBuildAction: null,
+			onBuilt: (svc, _) => onBuilt(svc),
+			enableAutoDetectAfterPreBuild: false);
+	}
+
+	private bool StartAsyncExternalRebuild(
+		string loadingMessage,
+		Func<(bool Ok, string Message)>? preBuildAction,
+		Func<DuelBackendService, string, (bool Ok, string Message, bool RestartDuel)> onBuilt,
+		bool enableAutoDetectAfterPreBuild)
+	{
+		if (_workspace is null || _exitingTree)
+			return false;
+		if (Interlocked.CompareExchange(ref _externalReloadInFlight, 1, 0) != 0)
+			return false;
+
+		EgoProWorkspaceLocator ws = _workspace;
+		LauncherUserSettings settingsSnapshot = CloneUserSettings(_userSettings);
+
+		EmitSignal(SignalName.SystemEventEmitted, "external_data_loading", new Godot.Collections.Dictionary
+		{
+			["message"] = loadingMessage,
+		});
+
+		_ = Task.Run(() =>
+		{
+			try
+			{
+				string preMsg = "";
+				if (preBuildAction is not null)
+				{
+					(bool preOk, string msg) = preBuildAction();
+					if (!preOk)
+					{
+						Callable.From(() =>
+						{
+							Interlocked.Exchange(ref _externalReloadInFlight, 0);
+							if (_exitingTree) return;
+							EmitSignal(SignalName.SystemEventEmitted, "external_data_error", new Godot.Collections.Dictionary
+							{
+								["success"] = false,
+								["message"] = msg,
+							});
+						}).CallDeferred();
+						return;
+					}
+					preMsg = msg;
+					if (enableAutoDetectAfterPreBuild)
+						settingsSnapshot.DisableAutoDetectExternalData = false;
+				}
+
+				DuelBackendService newSvc = CreateConfiguredServiceForWorkspace(ws, settingsSnapshot, skipExternalMount: false);
+
+				Callable.From(() =>
+				{
+					try
+					{
+						if (_exitingTree)
+						{
+							DisposeServiceInBackground(newSvc);
+							return;
+						}
+
+						if (enableAutoDetectAfterPreBuild)
+						{
+							_userSettings.DisableAutoDetectExternalData = false;
+							SaveUserSettingsSafe();
+						}
+
+						DuelBackendService? oldSvc = _service;
+						_service = newSvc;
+						DisposeServiceInBackground(oldSvc);
+
+						(bool ok, string finalMsg, bool restartDuel) = onBuilt(newSvc, preMsg);
+						if (ok)
+						{
+							Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(finalMsg, restartDuel);
+							EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+						}
+						else
+						{
+							EmitSignal(SignalName.SystemEventEmitted, "external_data_error", new Godot.Collections.Dictionary
+							{
+								["success"] = false,
+								["message"] = finalMsg,
+							});
+						}
+					}
+					finally
+					{
+						Interlocked.Exchange(ref _externalReloadInFlight, 0);
+					}
+				}).CallDeferred();
+			}
+			catch (Exception ex)
+			{
+				string errMsg = $"加载外部素材异常：{ex.GetBaseException().Message}";
+				Callable.From(() =>
+				{
+					Interlocked.Exchange(ref _externalReloadInFlight, 0);
+					if (_exitingTree) return;
+					EmitSignal(SignalName.SystemEventEmitted, "external_data_error", new Godot.Collections.Dictionary
+					{
+						["success"] = false,
+						["message"] = errMsg,
+					});
+				}).CallDeferred();
+			}
+		});
+
+		return true;
+	}
+
+	private void ScheduleAndroidDeferredAutoMount(EgoProWorkspaceLocator ws)
+	{
+		if (_androidDeferredMountScheduled || _exitingTree)
+			return;
+		_androidDeferredMountScheduled = true;
+
+		LauncherUserSettings settingsSnapshot = CloneUserSettings(_userSettings);
+		if (settingsSnapshot.DisableAutoDetectExternalData && string.IsNullOrWhiteSpace(settingsSnapshot.ExternalDataRoot))
+			return;
+
+		_ = Task.Run(() =>
+		{
+			try
+			{
+				(string? explicitExt, bool allowAutoDetect, string? extraExpDir) = ResolveExternalMountInputs(ws, settingsSnapshot);
+				if (!ExternalDataMount.HasReadableExternalCandidate(explicitExt, allowAutoDetect, extraExpDir))
+					return;
+
+				if (Interlocked.CompareExchange(ref _externalReloadInFlight, 1, 0) != 0)
+					return;
+
+				try
+				{
+					Callable.From(() =>
+					{
+						if (_exitingTree) return;
+						EmitSignal(SignalName.SystemEventEmitted, "external_data_loading", new Godot.Collections.Dictionary
+						{
+							["message"] = "检测到本机 YGOMobile / 外部卡库，正在后台加载卡库与卡图...",
+						});
+					}).CallDeferred();
+
+					DuelBackendService newSvc = CreateConfiguredServiceForWorkspace(ws, settingsSnapshot, skipExternalMount: false);
+
+					Callable.From(() =>
+					{
+						try
+						{
+							if (_exitingTree)
+							{
+								DisposeServiceInBackground(newSvc);
+								return;
+							}
+
+							if (!newSvc.Mount.HasExternalData)
+							{
+								DisposeServiceInBackground(newSvc);
+								return;
+							}
+
+							DuelBackendService? oldSvc = _service;
+							_service = newSvc;
+							DisposeServiceInBackground(oldSvc);
+
+							string warnSuffix = string.IsNullOrWhiteSpace(newSvc.ExternalLoadWarning) ? "" : $"（{newSvc.ExternalLoadWarning}）";
+							string okMsg = $"已自动挂载 {newSvc.Mount.DetectedClientKind}（{newSvc.NamedCards.GetAllCards().Count} 张卡 · 卡图包 {newSvc.Mount.ArchiveArtEntryCount} 张）{warnSuffix}";
+							Godot.Collections.Dictionary payload = BuildExternalMountEventPayload(okMsg, restartDuel: true);
+							EmitSignal(SignalName.SystemEventEmitted, "external_data_changed", payload);
+						}
+						finally
+						{
+							Interlocked.Exchange(ref _externalReloadInFlight, 0);
+						}
+					}).CallDeferred();
+				}
+				catch
+				{
+					Interlocked.Exchange(ref _externalReloadInFlight, 0);
+				}
+			}
+			catch
+			{
+			}
+		});
+	}
+
+	private static LauncherUserSettings CloneUserSettings(LauncherUserSettings src) => new()
+	{
+		ExternalDataRoot = src.ExternalDataRoot,
+		DisableAutoDetectExternalData = src.DisableAutoDetectExternalData,
+		Locale = src.Locale,
+		PlayerName = src.PlayerName,
+		PlayerGender = src.PlayerGender,
+		TurnTimerSeconds = src.TurnTimerSeconds,
+		DuelMode = src.DuelMode,
+		PlayerAvatarPath = src.PlayerAvatarPath,
+		PartnerAvatarPath = src.PartnerAvatarPath,
+		Opponent1AvatarPath = src.Opponent1AvatarPath,
+		Opponent2AvatarPath = src.Opponent2AvatarPath,
+	};
 
 	private void SaveUserSettingsSafe()
 	{
@@ -952,10 +1236,10 @@ public partial class BackendBridge : Node
 
 		DuelBackendService? oldSvc = _service;
 		_service = null;
-		oldSvc?.Dispose();
+		DisposeServiceInBackground(oldSvc);
 
 		_workspace = EgoProWorkspaceLocator.Resolve(explicitProjectRoot: projectDir);
-		InitializeServiceFromWorkspace(_workspace);
+		InitializeServiceFromWorkspace(_workspace, deferExternalMountOnAndroid: false);
 
 		Godot.Collections.Dictionary info = get_workspace_info();
 		info["success"] = true;
@@ -1032,27 +1316,47 @@ public partial class BackendBridge : Node
 			mobileUserDataRoot: mobileDataRoot,
 			desktopFallbackUserDataRoot: isMobile ? null : userDataDir);
 
-		InitializeServiceFromWorkspace(_workspace);
+		InitializeServiceFromWorkspace(_workspace, deferExternalMountOnAndroid: IsAndroidPlatform());
 	}
 
-	private void InitializeServiceFromWorkspace(EgoProWorkspaceLocator ws)
+	private void InitializeServiceFromWorkspace(EgoProWorkspaceLocator ws, bool deferExternalMountOnAndroid = false)
 	{
 		MountWorkspacePackages(ws);
 		ExtractBundledByodPackIfPresent(ws.ExternalDataRoot);
 		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
 
-		// EgoPro 本体是中立启动器 / 规则模拟器：仅当挂载了外部 EraScript 项目（--project / EGOPRO_PROJECT_DIR / 同级绿包项目）
-		// 或项目清单显式声明了 entry_kojo 时才加载外部剧本，不向启动器本体硬编码角色剧情。
-		string? kojoPath = (ws.IsExternalProjectSource || !string.IsNullOrWhiteSpace(ws.Manifest.EntryKojo))
-			? ws.ResolveEntryKojoPath()
-			: null;
-
-		bool allowAutoDetect = !_userSettings.DisableAutoDetectExternalData;
-		string? explicitExt = null;
-		if (!string.IsNullOrWhiteSpace(_userSettings.ExternalDataRoot) &&
-			System.IO.Directory.Exists(_userSettings.ExternalDataRoot))
+		// Android 首次启动优先以内置原创卡包秒开（<50ms，零 FUSE / 209MB pics.zip / SQLite 主线程卡顿与 ANR），
+		// 随后在后台线程静默探测 /storage/emulated/0/YGOMobile 与外部扩展包，就绪后无缝热切换并重启对局。
+		try
 		{
-			explicitExt = _userSettings.ExternalDataRoot;
+			_service = CreateConfiguredServiceForWorkspace(ws, _userSettings, skipExternalMount: deferExternalMountOnAndroid);
+		}
+		catch (Exception ex)
+		{
+			GD.PushError($"[BackendBridge] Failed to initialize backend service, falling back to clean built-in pack: {ex}");
+			_service = new DuelBackendService(
+				explicitExternalRoot: null,
+				kojoFilePath: null,
+				locale: "zh-CN",
+				workspace: ws,
+				allowAutoDetectExternal: false,
+				extraExpansionsDir: null);
+		}
+
+		if (deferExternalMountOnAndroid)
+			ScheduleAndroidDeferredAutoMount(ws);
+	}
+
+	private static (string? ExplicitExt, bool AllowAutoDetect, string? ExtraExpansionsDir) ResolveExternalMountInputs(
+		EgoProWorkspaceLocator ws,
+		LauncherUserSettings settings)
+	{
+		bool allowAutoDetect = !settings.DisableAutoDetectExternalData;
+		string? explicitExt = null;
+		if (!string.IsNullOrWhiteSpace(settings.ExternalDataRoot) &&
+			System.IO.Directory.Exists(settings.ExternalDataRoot))
+		{
+			explicitExt = settings.ExternalDataRoot;
 		}
 		else if (allowAutoDetect &&
 				 System.IO.Directory.Exists(ws.ExternalDataRoot) &&
@@ -1066,11 +1370,31 @@ public partial class BackendBridge : Node
 			? System.IO.Path.Combine(ws.ExternalDataRoot, "expansions")
 			: null;
 
-		string initLocale = !string.IsNullOrWhiteSpace(_userSettings.Locale)
-			? _userSettings.Locale
+		return (explicitExt, allowAutoDetect, extraExpansionsDir);
+	}
+
+	private static DuelBackendService CreateConfiguredServiceForWorkspace(
+		EgoProWorkspaceLocator ws,
+		LauncherUserSettings settings,
+		bool skipExternalMount)
+	{
+		// EgoPro 本体是中立启动器 / 规则模拟器：仅当挂载了外部 EraScript 项目（--project / EGOPRO_PROJECT_DIR / 同级绿包项目）
+		// 或项目清单显式声明了 entry_kojo 时才加载外部剧本，不向启动器本体硬编码角色剧情。
+		string? kojoPath = (ws.IsExternalProjectSource || !string.IsNullOrWhiteSpace(ws.Manifest.EntryKojo))
+			? ws.ResolveEntryKojoPath()
+			: null;
+
+		string? explicitExt = null;
+		bool allowAutoDetect = false;
+		string? extraExpansionsDir = null;
+		if (!skipExternalMount)
+			(explicitExt, allowAutoDetect, extraExpansionsDir) = ResolveExternalMountInputs(ws, settings);
+
+		string initLocale = !string.IsNullOrWhiteSpace(settings.Locale)
+			? settings.Locale
 			: (string.IsNullOrWhiteSpace(ws.Manifest.DefaultLocale) ? "zh-CN" : ws.Manifest.DefaultLocale);
 
-		_service = new DuelBackendService(
+		var svc = new DuelBackendService(
 			explicitExternalRoot: explicitExt,
 			kojoFilePath: kojoPath,
 			locale: initLocale,
@@ -1078,17 +1402,18 @@ public partial class BackendBridge : Node
 			allowAutoDetectExternal: allowAutoDetect,
 			extraExpansionsDir: extraExpansionsDir);
 
-		EraGender savedGender = EraGenderRules.Parse(_userSettings.PlayerGender, EraGenderRules.DefaultPlayerGender);
-		string savedName = string.IsNullOrWhiteSpace(_userSettings.PlayerName)
+		EraGender savedGender = EraGenderRules.Parse(settings.PlayerGender, EraGenderRules.DefaultPlayerGender);
+		string savedName = string.IsNullOrWhiteSpace(settings.PlayerName)
 			? EraGenderRules.DefaultPlayerName
-			: _userSettings.PlayerName;
-		_service.SetPlayerProfile(savedName, savedGender);
-		_service.SetTurnTimerSeconds(_userSettings.TurnTimerSeconds);
-		_service.SetDuelMode(string.Equals(_userSettings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
-		_service.SetAvatarPath("player", _userSettings.PlayerAvatarPath, emitEvent: false);
-		_service.SetAvatarPath("partner", _userSettings.PartnerAvatarPath, emitEvent: false);
-		_service.SetAvatarPath("opp1", _userSettings.Opponent1AvatarPath, emitEvent: false);
-		_service.SetAvatarPath("opp2", _userSettings.Opponent2AvatarPath, emitEvent: false);
+			: settings.PlayerName;
+		svc.SetPlayerProfile(savedName, savedGender);
+		svc.SetTurnTimerSeconds(settings.TurnTimerSeconds);
+		svc.SetDuelMode(string.Equals(settings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
+		svc.SetAvatarPath("player", settings.PlayerAvatarPath, emitEvent: false);
+		svc.SetAvatarPath("partner", settings.PartnerAvatarPath, emitEvent: false);
+		svc.SetAvatarPath("opp1", settings.Opponent1AvatarPath, emitEvent: false);
+		svc.SetAvatarPath("opp2", settings.Opponent2AvatarPath, emitEvent: false);
+		return svc;
 	}
 
 	private int MountWorkspacePackages(EgoProWorkspaceLocator ws)

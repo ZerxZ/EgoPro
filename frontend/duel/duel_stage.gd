@@ -65,6 +65,7 @@ var _rmb_chain_holding: bool = false
 var _saved_chain_mode: String = "auto"
 var _last_click_time_ms: int = 0
 var _last_click_target: String = ""
+var _awaiting_android_storage_permission: bool = false
 
 
 func _ready() -> void:
@@ -128,9 +129,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back_request()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		# 从 Android 系统「所有文件访问权限」设置页切回游戏时，若尚未挂载外部素材则自动重扫 /storage/emulated/0/YGOMobile
-		if (OS.has_feature("android") or OS.get_name() == "Android") and not bool(BackendBridge.has_external_data_mounted()):
-			BackendBridge.call_deferred("reload_external_data")
+		# 仅在用户主动点击「授权存储 / 选择目录」跳转 Android 系统权限页切回时，触发一次后台异步重扫；
+		# 严禁在游戏首次启动 onResume() 或普通切屏时无条件重建后端服务（否则会销毁启动中的对局导致卡住）。
+		if _awaiting_android_storage_permission and (OS.has_feature("android") or OS.get_name() == "Android"):
+			_awaiting_android_storage_permission = false
+			if not bool(BackendBridge.has_external_data_mounted()):
+				BackendBridge.call_deferred("reload_external_data")
 
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
@@ -511,8 +515,9 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
 	var avatars_dict: Dictionary = cat.get("avatars", {}) if cat.get("avatars", {}) is Dictionary else {}
 	_hud.call("set_avatar_paths", avatars_dict)
+	var load_warn: String = String(cat.get("external_load_warning", ""))
 	_hud.call("set_launcher_meta", _has_external_era_script, String(cat.get("launcher_notice", "")))
-	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, "")
+	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, load_warn)
 	_hud.call("set_locale_ui", String(cat.get("locale", "zh-CN")), cat.get("available_locales", []))
 	_hud.call("set_catalog_decks", mount_txt, p_decks, b_decks)
 
@@ -740,14 +745,23 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 				_hud.call("flash_step_banner", "热重载失败（旧脚本继续运行）：%s" % String(payload.get("error", "")), 3.0)
 		"locale_changed":
 			_hud.call("flash_step_banner", "✦ 语言已切换为：%s" % String(payload.get("locale", "zh-CN")), 1.6)
+		"external_data_loading":
+			var load_msg: String = String(payload.get("message", "正在后台加载外部素材..."))
+			_hud.call("set_external_mount_feedback", "⏳ " + load_msg)
+			_hud.call("flash_step_banner", "✦ " + load_msg, 2.2)
 		"external_data_changed":
+			_awaiting_android_storage_permission = false
 			CardTextureCache.clear_art_cache()
 			_hud.call("clear_card_texture_bindings")
 			_load_catalog_and_decks()
 			var ext_msg: String = String(payload.get("message", "外部素材挂载已更新"))
 			_hud.call("set_external_mount_feedback", "✓ " + ext_msg)
-			_hud.call("flash_step_banner", "✦ " + ext_msg, 2.2)
+			_hud.call("flash_step_banner", "✦ " + ext_msg, 2.4)
+			if bool(payload.get("restart_duel", false)):
+				call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
 		"external_data_error":
+			if bool(payload.get("needs_permission", false)):
+				_awaiting_android_storage_permission = true
 			var err_msg: String = String(payload.get("message", "外部目录无效"))
 			_hud.call("set_external_mount_feedback", "✖ " + err_msg)
 			_hud.call("flash_step_banner", "导入提示：" + err_msg, 2.6)

@@ -36,7 +36,7 @@ public sealed record ExternalFolderInspection(
 /// 同时支持懒解压读取 <c>.ypk/.zip</c> 扩展包内的 <c>.cdb</c>、Lua 脚本与 <c>pics/</c> 卡图、卡背与音效目录，
 /// 绝不向本仓库拷贝任何第三方受版权保护素材；未挂载外部目录时平滑回退到 <see cref="OriginalStarlightPack"/>。
 /// </summary>
-public sealed class ExternalDataMount
+public sealed class ExternalDataMount : IDisposable
 {
     private readonly string _tempWorkDir;
     private readonly List<string> _databasePaths = new();
@@ -51,16 +51,19 @@ public sealed class ExternalDataMount
     private readonly List<DeckOptionInfo> _botDecks = new();
     private readonly Dictionary<int, (string ArchivePath, string EntryFullName)> _archiveArtIndex = new();
     private readonly ConcurrentDictionary<int, string> _extractedArchiveArtCache = new();
+    private readonly object _zipLock = new();
+    private readonly Dictionary<string, ZipArchive> _openArtArchives = new(StringComparer.OrdinalIgnoreCase);
+    private bool _disposed;
 
     public ExternalDataMount(
         string? explicitRoot = null,
         string locale = "zh-CN",
         bool allowAutoDetect = true,
-        string? extraExpansionsDir = null)
+        string? extraExpansionsDir = null,
+        string? tempWorkRoot = null)
     {
         Locale = string.IsNullOrWhiteSpace(locale) ? "zh-CN" : locale.Trim();
-        _tempWorkDir = Path.Combine(Path.GetTempPath(), "EgoPro", "runtime-work");
-        Directory.CreateDirectory(_tempWorkDir);
+        _tempWorkDir = ResolveTempWorkDir(tempWorkRoot);
 
         MountedRoot = DetectExternalRoot(explicitRoot, allowAutoDetect);
         RegisterBuiltInOriginalDecks();
@@ -68,28 +71,130 @@ public sealed class ExternalDataMount
         if (!string.IsNullOrWhiteSpace(MountedRoot) && Directory.Exists(MountedRoot))
         {
             DetectedClientKind = DetectClientKind(MountedRoot);
-            ScanExternalDirectory(MountedRoot);
+            try { ScanExternalDirectory(MountedRoot); }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
         }
 
         // 支持叠加挂载便携 external_data/expansions/ 中用户单独导入的 .ypk/.zip 卡包（不修改原 MDPro3/YGOPro 目录）
         if (!string.IsNullOrWhiteSpace(extraExpansionsDir) && Directory.Exists(extraExpansionsDir))
         {
-            string fullExtra = Path.GetFullPath(extraExpansionsDir);
-            if (string.IsNullOrWhiteSpace(MountedRoot) ||
-                !fullExtra.StartsWith(Path.GetFullPath(MountedRoot), StringComparison.OrdinalIgnoreCase))
+            try
             {
-                ScanExpansionsDirectory(fullExtra);
-                if (string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0))
+                string fullExtra = Path.GetFullPath(extraExpansionsDir);
+                if (string.IsNullOrWhiteSpace(MountedRoot) ||
+                    !fullExtra.StartsWith(Path.GetFullPath(MountedRoot), StringComparison.OrdinalIgnoreCase))
                 {
-                    MountedRoot = Path.GetDirectoryName(fullExtra) ?? fullExtra;
-                    DetectedClientKind = "外部扩展包 (.ypk/.zip)";
+                    ScanExpansionsDirectory(fullExtra);
+                    if (string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0))
+                    {
+                        MountedRoot = Path.GetDirectoryName(fullExtra) ?? fullExtra;
+                        DetectedClientKind = "外部扩展包 (.ypk/.zip)";
+                    }
                 }
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
+        try { Skin = DuelSkinProfile.Discover(MountedRoot, CardBackPath); }
+        catch { Skin = DuelSkinProfile.BuiltInDefault; }
+        CardBackPath ??= Skin.CardBackPath;
+        try { Audio = DuelAudioCatalog.Discover(_soundDirs); }
+        catch { Audio = DuelAudioCatalog.Empty; }
+    }
+
+    private static string ResolveTempWorkDir(string? explicitRoot)
+    {
+        string[] candidates =
+        [
+            explicitRoot ?? string.Empty,
+            Path.Combine(Path.GetTempPath(), "EgoPro", "runtime-work"),
+            Path.Combine(AppContext.BaseDirectory, ".egopro-runtime-work"),
+        ];
+        foreach (string c in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(c))
+                continue;
+            try
+            {
+                string full = Path.GetFullPath(c);
+                Directory.CreateDirectory(full);
+                return full;
+            }
+            catch
+            {
+            }
+        }
+        return Path.Combine(Path.GetTempPath(), "EgoPro", "runtime-work");
+    }
+
+    public void Dispose()
+    {
+        lock (_zipLock)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            foreach (ZipArchive zip in _openArtArchives.Values)
+            {
+                try { zip.Dispose(); } catch { }
+            }
+            _openArtArchives.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 在 Android FUSE 共享存储（如 <c>/storage/emulated/0/YGOMobile/cards.cdb</c>）上直接由 SQLite 只读打开大库既慢又容易触发 WAL <c>-shm</c> 权限错误；
+    /// 自动将其按文件大小+修改时间缓存一份到应用内部高速缓存目录后交给 SQLite 打开，零拷贝重复、毫秒级查询。
+    /// </summary>
+    public IReadOnlyList<string> PrepareSafeLocalDatabasePaths()
+    {
+        if (_databasePaths.Count == 0)
+            return [];
+
+        bool forceCache = OperatingSystem.IsAndroid();
+        string cacheDir = Path.Combine(_tempWorkDir, "cdb-cache");
+        var resolved = new List<string>(_databasePaths.Count);
+
+        foreach (string dbPath in _databasePaths)
+        {
+            if (string.IsNullOrWhiteSpace(dbPath) || !File.Exists(dbPath))
+                continue;
+
+            bool isSharedExternalStorage = forceCache &&
+                (dbPath.StartsWith("/storage/", StringComparison.OrdinalIgnoreCase) ||
+                 dbPath.StartsWith("/sdcard/", StringComparison.OrdinalIgnoreCase));
+
+            if (!isSharedExternalStorage)
+            {
+                resolved.Add(dbPath);
+                continue;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(cacheDir);
+                var fi = new FileInfo(dbPath);
+                string stem = Path.GetFileNameWithoutExtension(dbPath);
+                string pathHash = unchecked((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(dbPath)).ToString("x8");
+                string cachedPath = Path.Combine(cacheDir, $"{stem}_{pathHash}_{fi.Length}_{fi.LastWriteTimeUtc.Ticks}.cdb");
+                if (!File.Exists(cachedPath) || new FileInfo(cachedPath).Length != fi.Length)
+                {
+                    string tmpCopy = cachedPath + ".tmp";
+                    File.Copy(dbPath, tmpCopy, overwrite: true);
+                    File.Move(tmpCopy, cachedPath, overwrite: true);
+                }
+                resolved.Add(cachedPath);
+            }
+            catch
+            {
+                // 缓存复制失败时平滑回退到直读原路径
+                resolved.Add(dbPath);
             }
         }
 
-        Skin = DuelSkinProfile.Discover(MountedRoot, CardBackPath);
-        CardBackPath ??= Skin.CardBackPath;
-        Audio = DuelAudioCatalog.Discover(_soundDirs);
+        return resolved;
     }
 
     public string Locale { get; }
@@ -338,7 +443,7 @@ public sealed class ExternalDataMount
                 "该目录中未检测到 MDPro3（Data/、Picture/、Expansions/）或 YGOPro（cards.cdb、pics/、expansions/、deck/）结构。");
         }
 
-        var probe = new ExternalDataMount(explicitRoot: normalized, locale: locale, allowAutoDetect: false);
+        using var probe = new ExternalDataMount(explicitRoot: normalized, locale: locale, allowAutoDetect: false);
         int userDecks = probe.PlayerDecks.Count(static d => d.SourceKind is "external_user" or "external_ai");
         string scriptInfo = probe.ScriptDirectories.Count > 0 && probe.ScriptArchives.Count > 0
             ? $"脚本目录 {probe.ScriptDirectories.Count} + 扩展包 {probe.ScriptArchives.Count}"
@@ -661,12 +766,17 @@ public sealed class ExternalDataMount
             if (!Directory.Exists(deckDir))
                 continue;
 
-            IEnumerable<string> ydks;
+            var ydks = new List<string>();
             try
             {
-                ydks = Directory.EnumerateFiles(deckDir, "*.ydk", SearchOption.AllDirectories)
-                    .OrderBy(static p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                ydks.AddRange(Directory.EnumerateFiles(deckDir, "*.ydk", SearchOption.TopDirectoryOnly));
+                foreach (string subDeckDir in Directory.EnumerateDirectories(deckDir))
+                {
+                    try { ydks.AddRange(Directory.EnumerateFiles(subDeckDir, "*.ydk", SearchOption.TopDirectoryOnly)); }
+                    catch (UnauthorizedAccessException) { }
+                    catch (IOException) { }
+                }
+                ydks.Sort(static (a, b) => string.Compare(Path.GetFileNameWithoutExtension(a), Path.GetFileNameWithoutExtension(b), StringComparison.OrdinalIgnoreCase));
             }
             catch (UnauthorizedAccessException) { continue; }
             catch (IOException) { continue; }
@@ -796,11 +906,16 @@ public sealed class ExternalDataMount
             return;
 
         string ypkCdbCacheDir = Path.Combine(_tempWorkDir, "ypk-cdb-cache");
-        Directory.CreateDirectory(ypkCdbCacheDir);
+        try { Directory.CreateDirectory(ypkCdbCacheDir); } catch { }
 
-        foreach (string cdb in Directory.EnumerateFiles(expDir, "*.cdb", SearchOption.TopDirectoryOnly)
-                     .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-            AddUnique(_databasePaths, cdb);
+        try
+        {
+            foreach (string cdb in Directory.EnumerateFiles(expDir, "*.cdb", SearchOption.TopDirectoryOnly)
+                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+                AddUnique(_databasePaths, cdb);
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
 
         string expScriptDir = Path.Combine(expDir, "script");
         if (Directory.Exists(expScriptDir))
@@ -810,14 +925,19 @@ public sealed class ExternalDataMount
         if (Directory.Exists(expPicsDir))
             AddUnique(_artDirs, expPicsDir);
 
-        foreach (string archive in Directory.EnumerateFiles(expDir, "*.*", SearchOption.TopDirectoryOnly)
-                     .Where(static p => p.EndsWith(".ypk", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                     .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+        try
         {
-            string fullArchive = Path.GetFullPath(archive);
-            AddUnique(_scriptArchives, fullArchive);
-            TryExtractArchiveCdbsAndIndexArt(fullArchive, ypkCdbCacheDir);
+            foreach (string archive in Directory.EnumerateFiles(expDir, "*.*", SearchOption.TopDirectoryOnly)
+                         .Where(static p => p.EndsWith(".ypk", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                string fullArchive = Path.GetFullPath(archive);
+                AddUnique(_scriptArchives, fullArchive);
+                TryExtractArchiveCdbsAndIndexArt(fullArchive, ypkCdbCacheDir);
+            }
         }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
     }
 
     private void TryExtractArchiveCdbsAndIndexArt(string archivePath, string cacheDir)
@@ -856,15 +976,41 @@ public sealed class ExternalDataMount
         }
     }
 
+    private ZipArchive? GetOrOpenCachedArchiveLocked(string archivePath)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            return null;
+
+        if (_openArtArchives.TryGetValue(archivePath, out ZipArchive? cached))
+            return cached;
+
+        try
+        {
+            ZipArchive opened = ZipFile.OpenRead(archivePath);
+            _openArtArchives[archivePath] = opened;
+            return opened;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private void IndexArchiveArtEntries(string archivePath)
     {
         try
         {
-            using ZipArchive zip = ZipFile.OpenRead(archivePath);
-            foreach (ZipArchiveEntry entry in zip.Entries)
+            lock (_zipLock)
             {
-                if (entry.Length > 0 && TryParseArtCardCode(entry.FullName, out int code))
-                    _archiveArtIndex.TryAdd(code, (archivePath, entry.FullName));
+                ZipArchive? zip = GetOrOpenCachedArchiveLocked(archivePath);
+                if (zip is null)
+                    return;
+
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    if (entry.Length > 0 && TryParseArtCardCode(entry.FullName, out int code))
+                        _archiveArtIndex.TryAdd(code, (archivePath, entry.FullName));
+                }
             }
         }
         catch
@@ -888,13 +1034,16 @@ public sealed class ExternalDataMount
             if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
             string outPath = Path.Combine(artCacheDir, $"{code}{ext}");
 
-            using ZipArchive zip = ZipFile.OpenRead(hit.ArchivePath);
-            ZipArchiveEntry? entry = zip.GetEntry(hit.EntryFullName);
-            if (entry is null)
-                return null;
+            lock (_zipLock)
+            {
+                ZipArchive? zip = GetOrOpenCachedArchiveLocked(hit.ArchivePath);
+                ZipArchiveEntry? entry = zip?.GetEntry(hit.EntryFullName);
+                if (entry is null)
+                    return null;
 
-            if (!File.Exists(outPath) || new FileInfo(outPath).Length != entry.Length)
-                entry.ExtractToFile(outPath, overwrite: true);
+                if (!File.Exists(outPath) || new FileInfo(outPath).Length != entry.Length)
+                    entry.ExtractToFile(outPath, overwrite: true);
+            }
 
             _extractedArchiveArtCache[code] = outPath;
             return outPath;
@@ -950,13 +1099,18 @@ public sealed class ExternalDataMount
         string cardBackDir = Path.Combine(fullRoot, "Picture", "CardBack");
         if (Directory.Exists(cardBackDir))
         {
-            string? first = Directory.EnumerateFiles(cardBackDir)
-                .FirstOrDefault(static p =>
-                    p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-                    p.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                    p.EndsWith(".webp", StringComparison.OrdinalIgnoreCase));
-            if (first is not null)
-                return Path.GetFullPath(first);
+            try
+            {
+                string? first = Directory.EnumerateFiles(cardBackDir)
+                    .FirstOrDefault(static p =>
+                        p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                        p.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                        p.EndsWith(".webp", StringComparison.OrdinalIgnoreCase));
+                if (first is not null)
+                    return Path.GetFullPath(first);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
         }
 
         return null;
@@ -1013,6 +1167,33 @@ public sealed class ExternalDataMount
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 快速判断是否存在任意可读的外部卡库/扩展包目录（仅做轻量路径探测，不解析 ZIP 或 SQLite，供 Android 后台启动预检）。
+    /// </summary>
+    public static bool HasReadableExternalCandidate(string? explicitRoot, bool allowAutoDetect, string? extraExpansionsDir = null)
+    {
+        if (DetectExternalRoot(explicitRoot, allowAutoDetect) is not null)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(extraExpansionsDir) && Directory.Exists(extraExpansionsDir))
+        {
+            try
+            {
+                if (Directory.EnumerateFiles(extraExpansionsDir, "*.*", SearchOption.TopDirectoryOnly)
+                    .Any(static p => p.EndsWith(".cdb", StringComparison.OrdinalIgnoreCase) ||
+                                     p.EndsWith(".ypk", StringComparison.OrdinalIgnoreCase) ||
+                                     p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
+        return false;
     }
 
     private static string? DetectExternalRoot(string? explicitRoot, bool allowAutoDetect)
@@ -1085,6 +1266,7 @@ public sealed class ExternalDataMount
                 File.Exists(Path.Combine(dir, "scripts", "scripts.zip")) ||
                 File.Exists(Path.Combine(dir, "scripts", "script.zip")) ||
                 File.Exists(Path.Combine(dir, "Data", "locales", "zh-CN", "cards.cdb")) ||
+                File.Exists(Path.Combine(dir, "Data", "locales", "zh-TW", "cards.cdb")) ||
                 File.Exists(Path.Combine(dir, "Data", "locales", "en-US", "cards.cdb")) ||
                 File.Exists(Path.Combine(dir, "Data", "locales", "ja-JP", "cards.cdb")))
             {
@@ -1102,14 +1284,18 @@ public sealed class ExternalDataMount
                 Path.Combine(dir, "Picture", "Card"),
                 Path.Combine(dir, "deck"),
                 Path.Combine(dir, "Deck"),
-                Path.Combine(dir, "Data", "locales"),
             ];
             foreach (string sub in subDirs)
             {
                 if (!Directory.Exists(sub))
                     continue;
-                if (Directory.EnumerateFiles(sub, "*", SearchOption.AllDirectories).Any())
-                    return true;
+                try
+                {
+                    if (Directory.EnumerateFiles(sub, "*", SearchOption.TopDirectoryOnly).Any())
+                        return true;
+                }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
             }
         }
         catch (UnauthorizedAccessException)
