@@ -38,7 +38,7 @@ on:
         type: boolean
         default: true
       stage_private_byod_pack:
-        description: '可选（默认关闭）：仅当仓库私有 Secrets 配置了 BYOD_PICS_REPO / BYOD_DB_REPO / BYOD_SCRIPTS_REPO 时，按 YGOMobile 目录结构拉取至 external_data/'
+        description: '可选（默认关闭）：仅当仓库私有 Secrets 配置了 BYOD_* 时，由独立任务打包并内置到桌面端 external_data/ 与 Android APK'
         type: boolean
         default: false
 
@@ -145,11 +145,200 @@ jobs:
         run: python3 EgoPro/.agents/skills/godot-nodes-scenes/scripts/check_godot_project.py EgoPro
 
   # ============================================================================
+  # 1.5 独立前置 Job：可选 BYOD 外部数据包拉取与预打包（只 git clone 一次，供 4 端复用）
+  #     默认关闭（零版权公开发行）；开启后仅从仓库 Secrets 拉取，内置到桌面端 external_data/ 与 Android APK
+  # ============================================================================
+  prepare-byod-pack:
+    name: 📦 Prepare Optional BYOD Pack
+    needs: [version-and-test]
+    runs-on: ubuntu-latest
+    outputs:
+      has_byod_pack: ${{ steps.stage.outputs.HAS_BYOD_PACK }}
+      artifact_name: ${{ steps.stage.outputs.ARTIFACT_NAME }}
+    steps:
+      - name: Stage Secret-Driven BYOD External Data Pack (Single Git Clone)
+        id: stage
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENABLED: ${{ inputs.stage_private_byod_pack }}
+          VAR_ENABLED: ${{ vars.ENABLE_PRIVATE_BYOD_PACK }}
+          ARTIFACT_NAME: 'egopro-byod-external-data'
+          BYOD_SSH_KEY: ${{ secrets.BYOD_SSH_PRIVATE_KEY }}
+          BYOD_REPO_TOKEN: ${{ secrets.BYOD_REPO_TOKEN }}
+          BYOD_PICS_REPO: ${{ secrets.BYOD_PICS_REPO }}
+          BYOD_SCRIPTS_REPO: ${{ secrets.BYOD_SCRIPTS_REPO }}
+          BYOD_DB_REPO: ${{ secrets.BYOD_DB_REPO }}
+          BYOD_PACK_ARCHIVE_URL: ${{ secrets.BYOD_PACK_ARCHIVE_URL }}
+        run: |
+          set -euo pipefail
+          echo "ARTIFACT_NAME=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+
+          SHOULD_RUN="false"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_ENABLED" == "true" ]]; then
+            SHOULD_RUN="true"
+          elif [[ "$VAR_ENABLED" == "true" ]]; then
+            SHOULD_RUN="true"
+          fi
+
+          if [[ "$SHOULD_RUN" != "true" ]]; then
+            echo "Optional BYOD data pack staging is disabled (default zero-copyright public build)."
+            echo "HAS_BYOD_PACK=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "${BYOD_PICS_REPO}${BYOD_SCRIPTS_REPO}${BYOD_DB_REPO}${BYOD_PACK_ARCHIVE_URL}" ]]; then
+            echo "No BYOD_* repository secrets configured (BYOD_PICS_REPO / BYOD_SCRIPTS_REPO / BYOD_DB_REPO / BYOD_PACK_ARCHIVE_URL); skipping."
+            echo "HAS_BYOD_PACK=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -n "$BYOD_SSH_KEY" ]]; then
+            mkdir -p ~/.ssh
+            printf '%s\n' "$BYOD_SSH_KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+            ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null || true
+          fi
+
+          GIT_AUTH_ARGS=()
+          if [[ -n "$BYOD_REPO_TOKEN" ]]; then
+            AUTH_B64="$(printf 'x-access-token:%s' "$BYOD_REPO_TOKEN" | base64 -w 0)"
+            GIT_AUTH_ARGS=(-c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}")
+          fi
+
+          WORK_DIR="${RUNNER_TEMP}/byod_work"
+          BYOD_OUT="${RUNNER_TEMP}/byod_external_data"
+          rm -rf "$WORK_DIR" "$BYOD_OUT"
+          mkdir -p "$WORK_DIR" "$BYOD_OUT"
+
+          # 1. 可选预打包归档直链（.zip / .tar.gz）
+          if [[ -n "$BYOD_PACK_ARCHIVE_URL" ]]; then
+            echo "Downloading prebuilt BYOD pack archive..."
+            ARCHIVE_FILE="${WORK_DIR}/prebuilt_pack"
+            if [[ -n "$BYOD_REPO_TOKEN" ]]; then
+              curl -fsSL --retry 3 -H "Authorization: Bearer ${BYOD_REPO_TOKEN}" -o "$ARCHIVE_FILE" "$BYOD_PACK_ARCHIVE_URL"
+            else
+              curl -fsSL --retry 3 -o "$ARCHIVE_FILE" "$BYOD_PACK_ARCHIVE_URL"
+            fi
+            if file "$ARCHIVE_FILE" | grep -qi 'zip'; then
+              unzip -q -o "$ARCHIVE_FILE" -d "$BYOD_OUT"
+            else
+              tar -xzf "$ARCHIVE_FILE" -C "$BYOD_OUT"
+            fi
+            rm -f "$ARCHIVE_FILE"
+          fi
+
+          # 2. 卡图仓库 -> 0 压缩高速直读 pics.zip（自动兼容根目录与 pics/ 子目录）
+          if [[ -n "$BYOD_PICS_REPO" ]]; then
+            echo "Cloning BYOD_PICS_REPO (once for all platforms)..."
+            git "${GIT_AUTH_ARGS[@]}" clone --depth 1 "$BYOD_PICS_REPO" "${WORK_DIR}/byod_pics"
+            rm -rf "${WORK_DIR}/byod_pics/.git" "${WORK_DIR}/byod_pics/.gitignore" "${WORK_DIR}/byod_pics/.gitattributes"
+            if [[ -d "${WORK_DIR}/byod_pics/pics" ]]; then
+              (cd "${WORK_DIR}/byod_pics" && zip -0 -q -r "${BYOD_OUT}/pics.zip" pics)
+            else
+              mv "${WORK_DIR}/byod_pics" "${WORK_DIR}/pics"
+              (cd "${WORK_DIR}" && zip -0 -q -r "${BYOD_OUT}/pics.zip" pics)
+            fi
+            rm -rf "${WORK_DIR}/byod_pics" "${WORK_DIR}/pics"
+          fi
+
+          # 3. 脚本仓库 -> scripts.zip（自动兼容根目录与 script/ 子目录）
+          if [[ -n "$BYOD_SCRIPTS_REPO" ]]; then
+            echo "Cloning BYOD_SCRIPTS_REPO (once for all platforms)..."
+            git "${GIT_AUTH_ARGS[@]}" clone --depth 1 "$BYOD_SCRIPTS_REPO" "${WORK_DIR}/byod_script"
+            rm -rf "${WORK_DIR}/byod_script/.git" "${WORK_DIR}/byod_script/.gitignore" "${WORK_DIR}/byod_script/.gitattributes"
+            if [[ -d "${WORK_DIR}/byod_script/script" ]]; then
+              (cd "${WORK_DIR}/byod_script" && zip -q -r "${BYOD_OUT}/scripts.zip" script)
+            else
+              mv "${WORK_DIR}/byod_script" "${WORK_DIR}/script"
+              (cd "${WORK_DIR}" && zip -q -r "${BYOD_OUT}/scripts.zip" script)
+            fi
+            rm -rf "${WORK_DIR}/byod_script" "${WORK_DIR}/script"
+          fi
+
+          # 4. 数据库与本地化仓库 -> Data/locales/<lang>/cards.cdb + 根目录 cards.cdb / lflist.conf / strings.conf
+          if [[ -n "$BYOD_DB_REPO" ]]; then
+            echo "Cloning BYOD_DB_REPO (once for all platforms)..."
+            git "${GIT_AUTH_ARGS[@]}" clone --depth 1 "$BYOD_DB_REPO" "${WORK_DIR}/byod_db"
+            rm -rf "${WORK_DIR}/byod_db/.git"
+            if [[ -d "${WORK_DIR}/byod_db/locales" ]]; then
+              mkdir -p "${BYOD_OUT}/Data/locales"
+              cp -r "${WORK_DIR}/byod_db/locales/." "${BYOD_OUT}/Data/locales/"
+            elif [[ -d "${WORK_DIR}/byod_db/Data/locales" ]]; then
+              mkdir -p "${BYOD_OUT}/Data/locales"
+              cp -r "${WORK_DIR}/byod_db/Data/locales/." "${BYOD_OUT}/Data/locales/"
+            fi
+            for f in cards.cdb lflist.conf strings.conf; do
+              if [[ -f "${WORK_DIR}/byod_db/${f}" ]]; then
+                cp "${WORK_DIR}/byod_db/${f}" "${BYOD_OUT}/${f}"
+              fi
+            done
+            if [[ -f "${WORK_DIR}/byod_db/Data/lflist.conf" ]] && [[ ! -f "${BYOD_OUT}/lflist.conf" ]]; then
+              cp "${WORK_DIR}/byod_db/Data/lflist.conf" "${BYOD_OUT}/lflist.conf"
+            fi
+            if [[ ! -f "${BYOD_OUT}/cards.cdb" ]]; then
+              if [[ -f "${BYOD_OUT}/Data/locales/zh-CN/cards.cdb" ]]; then
+                cp "${BYOD_OUT}/Data/locales/zh-CN/cards.cdb" "${BYOD_OUT}/cards.cdb"
+              else
+                FIRST_CDB="$(find "${BYOD_OUT}" -maxdepth 4 -name 'cards.cdb' | head -n 1 || true)"
+                if [[ -n "$FIRST_CDB" ]]; then
+                  cp "$FIRST_CDB" "${BYOD_OUT}/cards.cdb"
+                fi
+              fi
+            fi
+            if [[ ! -f "${BYOD_OUT}/strings.conf" ]] && [[ -f "${BYOD_OUT}/Data/locales/zh-CN/strings.conf" ]]; then
+              cp "${BYOD_OUT}/Data/locales/zh-CN/strings.conf" "${BYOD_OUT}/strings.conf"
+            fi
+            if [[ ! -f "${BYOD_OUT}/lflist.conf" ]] && [[ -f "${BYOD_OUT}/Data/locales/zh-CN/lflist.conf" ]]; then
+              cp "${BYOD_OUT}/Data/locales/zh-CN/lflist.conf" "${BYOD_OUT}/lflist.conf"
+            fi
+            rm -rf "${WORK_DIR}/byod_db"
+          fi
+
+          # 生成确定性清单 byod_manifest.json，供 Android APK 首次启动流式释放 res://byod_pack/ -> external_data/
+          FILE_COUNT="$(python3 - "$BYOD_OUT" <<'PY'
+          import json, os, sys
+          root = sys.argv[1]
+          rels = []
+          for dirpath, _, filenames in os.walk(root):
+              for name in filenames:
+                  if name == "byod_manifest.json":
+                      continue
+                  full = os.path.join(dirpath, name)
+                  rel = os.path.relpath(full, root).replace(os.sep, "/")
+                  rels.append(rel)
+          rels.sort()
+          if rels:
+              with open(os.path.join(root, "byod_manifest.json"), "w", encoding="utf-8") as fp:
+                  json.dump(rels, fp, ensure_ascii=False, indent=2)
+          print(len(rels))
+          PY
+          )"
+
+          if [[ "$FILE_COUNT" -eq 0 ]]; then
+            echo "::warning::BYOD staging produced 0 files; skipping artifact upload."
+            echo "HAS_BYOD_PACK=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Staged ${FILE_COUNT} BYOD file(s) once for all target platforms:"
+          ls -lh "$BYOD_OUT"
+          echo "HAS_BYOD_PACK=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Shared BYOD Data Pack Artifact
+        if: steps.stage.outputs.HAS_BYOD_PACK == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.stage.outputs.ARTIFACT_NAME }}
+          path: ${{ runner.temp }}/byod_external_data
+          retention-days: 7
+
+  # ============================================================================
   # 2. 桌面端全平台原生构建矩阵：Windows x64 / Linux x64 / macOS Universal
   # ============================================================================
   build-desktop:
     name: 🖥️ Desktop (${{ matrix.platform_name }})
-    needs: [version-and-test]
+    needs: [version-and-test, prepare-byod-pack]
     if: github.event_name != 'workflow_dispatch' || inputs.build_desktop == true
     runs-on: ${{ matrix.os }}
     strategy:
@@ -269,70 +458,35 @@ jobs:
           mkdir -p "$(dirname "EgoPro/${{ matrix.export_file }}")"
           "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}"
 
-      - name: Optional Private BYOD Data Pack Staging (off by default; Secret-driven only)
-        if: inputs.stage_private_byod_pack == true
-        shell: bash
-        env:
-          BYOD_SSH_KEY: ${{ secrets.BYOD_SSH_PRIVATE_KEY }}
-          BYOD_PICS_REPO: ${{ secrets.BYOD_PICS_REPO }}
-          BYOD_SCRIPTS_REPO: ${{ secrets.BYOD_SCRIPTS_REPO }}
-          BYOD_DB_REPO: ${{ secrets.BYOD_DB_REPO }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${BYOD_PICS_REPO}${BYOD_SCRIPTS_REPO}${BYOD_DB_REPO}" ]]; then
-            echo "No BYOD_* repository secrets configured; skipping optional BYOD staging."
-            exit 0
-          fi
-          if [[ -n "$BYOD_SSH_KEY" ]]; then
-            mkdir -p ~/.ssh
-            printf '%s\n' "$BYOD_SSH_KEY" > ~/.ssh/id_ed25519
-            chmod 600 ~/.ssh/id_ed25519
-            ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null || true
-          fi
-          BYOD_OUT="${RUNNER_TEMP}/byod_external_data"
-          rm -rf "$BYOD_OUT" && mkdir -p "$BYOD_OUT/Data/locales"
-          if [[ -n "$BYOD_PICS_REPO" ]]; then
-            git clone --depth 1 "$BYOD_PICS_REPO" "${RUNNER_TEMP}/byod_pics"
-            rm -rf "${RUNNER_TEMP}/byod_pics/.git"
-            (cd "${RUNNER_TEMP}" && mv byod_pics pics && zip -q -r "${BYOD_OUT}/pics.zip" pics && rm -rf pics)
-          fi
-          if [[ -n "$BYOD_SCRIPTS_REPO" ]]; then
-            git clone --depth 1 "$BYOD_SCRIPTS_REPO" "${RUNNER_TEMP}/byod_script"
-            rm -rf "${RUNNER_TEMP}/byod_script/.git" "${RUNNER_TEMP}/byod_script/.gitignore" "${RUNNER_TEMP}/byod_script/.gitattributes"
-            (cd "${RUNNER_TEMP}" && mv byod_script script && zip -q -r "${BYOD_OUT}/scripts.zip" script && rm -rf script)
-          fi
-          if [[ -n "$BYOD_DB_REPO" ]]; then
-            git clone --depth 1 "$BYOD_DB_REPO" "${RUNNER_TEMP}/byod_db"
-            if [[ -d "${RUNNER_TEMP}/byod_db/locales" ]]; then
-              cp -r "${RUNNER_TEMP}/byod_db/locales/." "$BYOD_OUT/Data/locales/"
-              if [[ -f "$BYOD_OUT/Data/locales/zh-CN/cards.cdb" ]]; then
-                cp "$BYOD_OUT/Data/locales/zh-CN/cards.cdb" "$BYOD_OUT/cards.cdb"
-              fi
-            fi
-            rm -rf "${RUNNER_TEMP}/byod_db"
-          fi
-          echo "BYOD_STAGED_DIR=$BYOD_OUT" >> "$GITHUB_ENV"
+      - name: Download Optional BYOD Data Pack (when staged by prepare-byod-pack)
+        if: needs.prepare-byod-pack.outputs.has_byod_pack == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.prepare-byod-pack.outputs.artifact_name }}
+          path: ${{ runner.temp }}/byod_external_data
 
       - name: Stage portable open-folder package & Zero-Konami Audit
         shell: bash
         env:
           REL_VER: ${{ needs.version-and-test.outputs.release_version }}
-          BYOD_ENABLED: ${{ inputs.stage_private_byod_pack == true }}
+          HAS_BYOD: ${{ needs.prepare-byod-pack.outputs.has_byod_pack }}
         run: |
           set -euo pipefail
           mkdir -p out_artifacts
+          BYOD_STAGED_DIR="${RUNNER_TEMP}/byod_external_data"
           if [[ "${{ matrix.platform_name }}" == "Windows-x64" ]]; then
             STAGE="EgoPro/dist/windows"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
-            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+            if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+              rm -f "$STAGE/external_data/byod_manifest.json"
             fi
             # 确保便携绿色包根目录自带 ocgcore.dll（若尚未复制）
             if [[ -f "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" ]] && [[ ! -f "$STAGE/ocgcore.dll" ]]; then
               cp "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" "$STAGE/ocgcore.dll"
             fi
             # 零科乐美合规审计（默认公开发行强制 0 违规）
-            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+            if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
               echo "::error::Forbidden third-party copyrighted asset found in Windows export!"
               exit 1
             fi
@@ -341,14 +495,15 @@ jobs:
           elif [[ "${{ matrix.platform_name }}" == "Linux-x64" ]]; then
             STAGE="EgoPro/dist/linux"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
-            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+            if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+              rm -f "$STAGE/external_data/byod_manifest.json"
             fi
             chmod +x "$STAGE/EgoPro.x86_64"
             if [[ -f "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" ]] && [[ ! -f "$STAGE/libocgcore.so" ]]; then
               cp "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" "$STAGE/libocgcore.so"
             fi
-            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+            if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
               echo "::error::Forbidden third-party copyrighted asset found in Linux export!"
               exit 1
             fi
@@ -367,15 +522,16 @@ jobs:
                 "YGOProSharp/YGOProSharp.Native/lib/osx-x64/libocgcore.dylib" \
                 -output "$APP_BUNDLE/Contents/Frameworks/libocgcore.dylib"
             fi
-            if [[ "$BYOD_ENABLED" != "true" ]] && find "$STAGE" -iname 'cards.cdb' -o -iname '*.ypk' -o -type d -iname 'pics' | grep -q .; then
+            if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
               echo "::error::Forbidden third-party copyrighted asset found in macOS export!"
               exit 1
             fi
             # macOS Apple Silicon 本地 ad-hoc 签名，防止无签名 .app 启动直接报已损坏
             codesign --force --deep --sign - "$APP_BUNDLE"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,external_data,avatars}
-            if [[ -n "${BYOD_STAGED_DIR:-}" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
+            if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
+              rm -f "$STAGE/external_data/byod_manifest.json"
             fi
             (cd "$STAGE" && ditto -c -k --sequesterRsrc --keepParent . "${GITHUB_WORKSPACE}/out_artifacts/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip")
           fi
@@ -393,7 +549,7 @@ jobs:
   # ============================================================================
   build-android:
     name: 🤖 Android APK (arm64-v8a · Fixed Signing)
-    needs: [version-and-test]
+    needs: [version-and-test, prepare-byod-pack]
     if: github.event_name != 'workflow_dispatch' || inputs.build_android == true
     runs-on: ubuntu-latest
     outputs:
@@ -463,7 +619,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ env.GODOT_TAG }}-${{ hashFiles('EgoPro/export_presets.cfg') }}
+          restore-keys: |
+            gradle-android-${{ env.GODOT_TAG }}-
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -572,8 +737,17 @@ jobs:
       - name: Build .NET 10 Android Release Assembly
         run: dotnet build EgoPro/EgoPro.csproj -c ExportRelease -r android-arm64 -p:GodotTargetPlatform=android --nologo
 
+      - name: Stage Optional BYOD Data Pack into Android APK (res://byod_pack/)
+        if: needs.prepare-byod-pack.outputs.has_byod_pack == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.prepare-byod-pack.outputs.artifact_name }}
+          path: EgoPro/byod_pack
+
       - name: Export Unsigned Release APK via Godot 4.7.2
         shell: bash
+        env:
+          GRADLE_OPTS: '-Xmx4096m -Dorg.gradle.daemon=false'
         run: |
           set -euo pipefail
           GODOT_BIN="$(find "${RUNNER_TEMP}/godot-mono" -type f -name 'Godot_v*_mono_linux.x86_64' | head -n 1)"
@@ -587,6 +761,7 @@ jobs:
         shell: bash
         env:
           REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          HAS_BYOD: ${{ needs.prepare-byod-pack.outputs.has_byod_pack }}
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -650,11 +825,17 @@ jobs:
             echo "[OK] APK 签名 SHA-256 指纹与锁定值 100% 一致：$CERT_SHA"
           fi
 
-          # 校验 APK 内 libocgcore.so 存在且零科乐美违规资产
+          # 校验 APK 内 libocgcore.so 存在；默认公开发行严格校验 0 科乐美资产，BYOD 模式校验 byod_pack 已成功内嵌
           unzip -l "$FINAL_APK" | grep -q 'lib/arm64-v8a/libocgcore.so' || { echo "::error::Missing lib/arm64-v8a/libocgcore.so in APK!"; exit 1; }
-          if unzip -l "$FINAL_APK" | grep -Ei '(cards\.cdb|\.ypk$|/pics/)'; then
-            echo "::error::Forbidden third-party copyrighted asset found inside APK!"
-            exit 1
+          if [[ "$HAS_BYOD" != "true" ]]; then
+            if unzip -l "$FINAL_APK" | grep -Ei '(cards\.cdb|\.ypk$|/pics/|pics\.zip|byod_pack/)'; then
+              echo "::error::Forbidden third-party copyrighted asset found inside APK!"
+              exit 1
+            fi
+          else
+            echo "[BYOD] Verifying bundled byod_pack/ inside APK..."
+            unzip -l "$FINAL_APK" | grep -E 'byod_pack/' | head -n 30
+            unzip -l "$FINAL_APK" | grep -q 'byod_pack/byod_manifest.json' || { echo "::error::Expected byod_pack/byod_manifest.json inside BYOD APK!"; exit 1; }
           fi
           ls -lh "$FINAL_APK"
 
@@ -670,10 +851,11 @@ jobs:
   # ============================================================================
   release:
     name: 🚀 Publish Release
-    needs: [version-and-test, build-desktop, build-android]
+    needs: [version-and-test, prepare-byod-pack, build-desktop, build-android]
     if: |
       always() &&
       needs.version-and-test.result == 'success' &&
+      (needs.prepare-byod-pack.result == 'success' || needs.prepare-byod-pack.result == 'skipped') &&
       (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped') &&
       (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
       (github.event_name == 'push' || inputs.publish_prerelease == true || inputs.update_release_latest == true)
@@ -695,16 +877,23 @@ jobs:
           VC: ${{ needs.version-and-test.outputs.android_version_code }}
           CERT_SHA: ${{ needs.build-android.outputs.apk_cert_sha256 }}
           SIGN_MODE: ${{ needs.build-android.outputs.signing_mode }}
+          HAS_BYOD: ${{ needs.prepare-byod-pack.outputs.has_byod_pack }}
         run: |
           set -euo pipefail
           cd release_assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+          if [[ "$HAS_BYOD" == "true" ]]; then
+            COMPLIANCE_NOTE="本次构建由仓库私有 BYOD Secrets 驱动，已在桌面端 \`external_data/\` 与 Android APK 内嵌用户自备数据包（Android 首次启动自动流式释放到 \`external_data/\`）；仅供个人学习与免费游玩，严禁商用。"
+          else
+            COMPLIANCE_NOTE="本启动器与规则模拟器仅供个人学习与免费游玩（严禁商用），打包产物**零科乐美/第三方版权素材**，所有卡库/卡图/外部 EraScript 剧本均通过 BYOD 目录外挂。"
+          fi
+
           cat > ../release_notes.md <<EOF
           ## EgoPro ${REL_VER} 全平台发行包
 
-          > **合规声明**：本启动器与规则模拟器仅供个人学习与免费游玩（严禁商用），打包产物**零科乐美/第三方版权素材**，所有卡库/卡图/外部 EraScript 剧本均通过 BYOD 目录外挂。
+          > **说明**：${COMPLIANCE_NOTE}
 
           ### 平台下载说明
           - **Windows (x64)**：解压 \`EgoPro-Windows-x64-${REL_VER}.zip\` 即可便携运行；可将自备卡库放入同级 \`external_data/\` 或在设置页选择 MDPro3/YGOPro 目录。
@@ -733,20 +922,36 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           REL_VER: ${{ needs.version-and-test.outputs.release_version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           mkdir -p latest_assets
-          [[ -f "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" ]] && cp "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-Windows-x64.zip"
-          [[ -f "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" ]] && cp "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" "latest_assets/${EXPORT_NAME}-Linux-x64.tar.gz"
-          [[ -f "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" ]] && cp "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-macOS-Universal.zip"
+          if [[ -f "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" ]]; then
+            cp "release_assets/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-Windows-x64.zip"
+          fi
+          if [[ -f "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" ]]; then
+            cp "release_assets/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" "latest_assets/${EXPORT_NAME}-Linux-x64.tar.gz"
+          fi
+          if [[ -f "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" ]]; then
+            cp "release_assets/${EXPORT_NAME}-macOS-Universal-${REL_VER}.zip" "latest_assets/${EXPORT_NAME}-macOS-Universal.zip"
+          fi
           for apk in release_assets/${EXPORT_NAME}-Android-arm64-*.apk; do
-            [[ -f "$apk" ]] && cp "$apk" "latest_assets/${EXPORT_NAME}-Android-arm64.apk" && break
+            cp "$apk" "latest_assets/${EXPORT_NAME}-Android-arm64.apk"
+            break
           done
+
+          if [[ -z "$(ls -A latest_assets 2>/dev/null)" ]]; then
+            echo "::warning::No release assets found to publish to release-latest; skipping."
+            exit 0
+          fi
+
           (cd latest_assets && sha256sum * > SHA256SUMS.txt)
 
-          gh release delete release-latest --cleanup-tag -y || true
+          gh release delete release-latest --repo "$GH_REPO" --cleanup-tag -y || true
           gh release create release-latest latest_assets/* \
+            --repo "$GH_REPO" \
             --target "$GITHUB_SHA" \
             --title "release-latest (${REL_VER})" \
             --notes-file release_notes.md \

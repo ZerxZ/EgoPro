@@ -880,6 +880,7 @@ public partial class BackendBridge : Node
 	private void InitializeServiceFromWorkspace(EgoProWorkspaceLocator ws)
 	{
 		MountWorkspacePackages(ws);
+		ExtractBundledByodPackIfPresent(ws.ExternalDataRoot);
 		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
 
 		// EgoPro 本体是中立启动器 / 规则模拟器：仅当挂载了外部 EraScript 项目（--project / EGOPRO_PROJECT_DIR / 同级绿包项目）
@@ -956,6 +957,182 @@ public partial class BackendBridge : Node
 		}
 
 		return newlyMounted;
+	}
+
+	/// <summary>
+	/// 若发行包（主要为可选 BYOD 私有构建的 Android APK）内嵌了 <c>res://byod_pack/</c>，
+	/// 首次启动时按 256 KiB 分块流式释放到开放目录 <c>external_data/</c>，
+	/// 后续启动按文件字节大小跳过已释放文件，避免重复拷贝与高内存峰值。
+	/// 默认零版权公开发行包不含 <c>res://byod_pack/</c>，此方法直接 0 开销返回。
+	/// </summary>
+	private static void ExtractBundledByodPackIfPresent(string targetExternalDataRoot)
+	{
+		if (Engine.IsEditorHint() || string.IsNullOrWhiteSpace(targetExternalDataRoot))
+			return;
+
+		const string PackRoot = "res://byod_pack";
+		const string ManifestResPath = PackRoot + "/byod_manifest.json";
+
+		bool hasManifest = Godot.FileAccess.FileExists(ManifestResPath);
+		bool hasPackDir = DirAccess.DirExistsAbsolute(PackRoot);
+		if (!hasManifest && !hasPackDir)
+			return;
+
+		var relativeFiles = new List<string>();
+		if (hasManifest)
+		{
+			try
+			{
+				string json = Godot.FileAccess.GetFileAsString(ManifestResPath);
+				string[]? entries = System.Text.Json.JsonSerializer.Deserialize<string[]>(json);
+				if (entries is not null)
+				{
+					foreach (string raw in entries)
+					{
+						string? norm = NormalizeRelativeByodPath(raw);
+						if (norm is not null)
+							relativeFiles.Add(norm);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				GD.PushWarning($"[BackendBridge] Failed to parse '{ManifestResPath}': {ex.Message}");
+			}
+		}
+
+		if (relativeFiles.Count == 0 && hasPackDir)
+		{
+			CollectBundledByodFilesRecursive(PackRoot, string.Empty, relativeFiles);
+		}
+
+		if (relativeFiles.Count == 0)
+			return;
+
+		string targetFullRoot = System.IO.Path.GetFullPath(targetExternalDataRoot);
+		System.IO.Directory.CreateDirectory(targetFullRoot);
+
+		int extractedCount = 0;
+		const int ChunkSize = 256 * 1024;
+		foreach (string relPath in relativeFiles.Distinct(StringComparer.Ordinal))
+		{
+			string resPath = $"{PackRoot}/{relPath}";
+			string destPath = System.IO.Path.GetFullPath(
+				System.IO.Path.Combine(targetFullRoot, relPath.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+
+			// 路径穿越防护：确保所有释放文件严格落在 external_data/ 目录内
+			string rootPrefix = targetFullRoot.EndsWith(System.IO.Path.DirectorySeparatorChar)
+				? targetFullRoot
+				: targetFullRoot + System.IO.Path.DirectorySeparatorChar;
+			if (!destPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+				continue;
+
+			try
+			{
+				using Godot.FileAccess? src = Godot.FileAccess.Open(resPath, Godot.FileAccess.ModeFlags.Read);
+				if (src is null)
+					continue;
+
+				ulong srcLength = src.GetLength();
+				if (System.IO.File.Exists(destPath))
+				{
+					var existingInfo = new System.IO.FileInfo(destPath);
+					if ((ulong)existingInfo.Length == srcLength)
+						continue;
+				}
+
+				string? parentDir = System.IO.Path.GetDirectoryName(destPath);
+				if (!string.IsNullOrEmpty(parentDir))
+					System.IO.Directory.CreateDirectory(parentDir);
+
+				string tempPath = destPath + ".extracting";
+				using (var dst = new System.IO.FileStream(
+					tempPath,
+					System.IO.FileMode.Create,
+					System.IO.FileAccess.Write,
+					System.IO.FileShare.None,
+					bufferSize: ChunkSize))
+				{
+					ulong remaining = srcLength;
+					while (remaining > 0)
+					{
+						int toRead = (int)Math.Min((ulong)ChunkSize, remaining);
+						byte[] chunk = src.GetBuffer(toRead);
+						if (chunk.Length == 0)
+							break;
+						dst.Write(chunk, 0, chunk.Length);
+						remaining -= (ulong)chunk.Length;
+					}
+				}
+
+				System.IO.File.Move(tempPath, destPath, overwrite: true);
+				extractedCount++;
+			}
+			catch (Exception ex)
+			{
+				GD.PushWarning($"[BackendBridge] Failed to extract bundled BYOD file '{resPath}': {ex.Message}");
+			}
+		}
+
+		if (extractedCount > 0)
+			GD.Print($"[BackendBridge] Extracted {extractedCount} bundled BYOD pack file(s) into '{targetFullRoot}'.");
+	}
+
+	private static string? NormalizeRelativeByodPath(string? raw)
+	{
+		if (string.IsNullOrWhiteSpace(raw))
+			return null;
+
+		string normalized = raw.Trim().Replace('\\', '/').TrimStart('/');
+		if (normalized.Length == 0 ||
+			normalized.Equals("byod_manifest.json", StringComparison.OrdinalIgnoreCase) ||
+			normalized.EndsWith(".import", StringComparison.OrdinalIgnoreCase))
+		{
+			return null;
+		}
+
+		string[] parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+		if (parts.Length == 0)
+			return null;
+
+		foreach (string part in parts)
+		{
+			if (part == "." || part == ".." || part.Contains(':'))
+				return null;
+		}
+
+		return string.Join('/', parts);
+	}
+
+	private static void CollectBundledByodFilesRecursive(string resDir, string relPrefix, List<string> output)
+	{
+		using DirAccess? dir = DirAccess.Open(resDir);
+		if (dir is null)
+			return;
+
+		dir.ListDirBegin();
+		while (true)
+		{
+			string entry = dir.GetNext();
+			if (string.IsNullOrEmpty(entry))
+				break;
+			if (entry == "." || entry == "..")
+				continue;
+
+			string childRes = $"{resDir}/{entry}";
+			string childRel = string.IsNullOrEmpty(relPrefix) ? entry : $"{relPrefix}/{entry}";
+			if (dir.CurrentIsDir())
+			{
+				CollectBundledByodFilesRecursive(childRes, childRel, output);
+			}
+			else
+			{
+				string? norm = NormalizeRelativeByodPath(childRel);
+				if (norm is not null)
+					output.Add(norm);
+			}
+		}
+		dir.ListDirEnd();
 	}
 
 	private static string ReadString(Godot.Collections.Dictionary dict, string key, string fallback)

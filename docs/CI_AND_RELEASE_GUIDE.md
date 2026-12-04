@@ -53,3 +53,20 @@ Android 系统校验「覆盖安装更新」必须同时满足 **3 个条件**�
 | **Linux x64** | `EgoPro Linux (x86_64)` | `.tar.gz` | 内嵌 `libocgcore.so` + 可执行权限 + 若只读目录自动回退 `~/.local/share/godot/app_userdata/EgoPro` |
 | **macOS Universal** | `EgoPro macOS (Universal)` | `.zip` (`EgoPro.app`) | `lipo` 合并 arm64+x64 `libocgcore.dylib` + ad-hoc `codesign` + `.app` 同级或 `~/Library/Application Support/EgoPro` 自动回退 |
 | **Android arm64-v8a** | `EgoPro Android (arm64-v8a)` | `.apk` | NDK r27 `libocgcore.so` + `zipalign` + `apksigner` v1/v2/v3 固定签名 + 开放目录 `Android/data/org.egopro.launcher/files/` |
+
+---
+
+## 4. 独立前置任务：`prepare-byod-pack`（单次 Git 拉取、4 端复用）
+
+在 [release.yml](file:///C:/RiderProject/EgoPro/.github/workflows/release.yml) 中，BYOD 外部数据包拉取被拆分为**夹在测试门禁与全平台打包之间的独立 Job**（`version-and-test → prepare-byod-pack → build-desktop & build-android → release`），彻底避免 Windows / Linux / macOS / Android 4 端重复 `git clone`：
+
+- **默认公开发行（零第三方版权资产）**：`prepare-byod-pack` 几秒内直接跳过，所有产物执行严格零违规审计。
+- **可选私有 BYOD 内置模式**：在仓库 **Settings → Secrets and variables → Actions** 配置自己的数据源后：
+  - **Secrets**（按需填任意一项或多项）：
+    - `BYOD_PICS_REPO`：自备卡图 Git 仓库地址（打包为 0 压缩高速直读 `pics.zip`）
+    - `BYOD_SCRIPTS_REPO`：自备 Lua 脚本 Git 仓库地址（打包为 `scripts.zip`）
+    - `BYOD_DB_REPO`：自备卡库与本地化仓库地址（整理为 `Data/locales/*/cards.cdb`、`cards.cdb`、`lflist.conf`、`strings.conf`）
+    - `BYOD_PACK_ARCHIVE_URL`（可选）：自备预打包 `.zip` / `.tar.gz` 直链
+    - `BYOD_SSH_PRIVATE_KEY` / `BYOD_REPO_TOKEN`（可选）：访问私有仓库所需的 SSH 私钥或 HTTPS Token
+  - **启用开关**：手动触发工作流时勾选 `stage_private_byod_pack`，或在仓库 **Variables** 中新增 `ENABLE_PRIVATE_BYOD_PACK=true` 让每次自动构建均自动拉取并内置。
+  - **全平台自动内置**：桌面端自动写入同级 `external_data/`；Android 端内嵌至 `res://byod_pack/`，首次启动由 `BackendBridge` 流式解压到 `Android/data/org.egopro.launcher/files/external_data/`（后续启动按字节长度跳过已解压文件）。
