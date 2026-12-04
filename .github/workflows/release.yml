@@ -107,19 +107,19 @@ jobs:
           echo "Version=$RV | Android versionCode=$VC | TagRelease=$IS_TAG"
 
       - name: Checkout EgoPro
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: EgoPro
 
       - name: Checkout sibling repos (EraScript, YGOProSharp, EgoGui)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EraScript
           path: EraScript
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout YGOProSharp
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/YGOProSharp
           path: YGOProSharp
@@ -127,14 +127,14 @@ jobs:
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout EgoGui
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EgoGui
           path: EgoGui
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -327,7 +327,7 @@ jobs:
 
       - name: Upload Shared BYOD Data Pack Artifact
         if: steps.stage.outputs.HAS_BYOD_PACK == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.stage.outputs.ARTIFACT_NAME }}
           path: ${{ runner.temp }}/byod_external_data
@@ -365,39 +365,39 @@ jobs:
             artifact_name: EgoPro-macOS-Universal
     steps:
       - name: Checkout EgoPro
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: EgoPro
 
       - name: Checkout EraScript
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EraScript
           path: EraScript
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout YGOProSharp
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/YGOProSharp
           path: YGOProSharp
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout EgoGui
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EgoGui
           path: EgoGui
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Cache Godot ${{ env.GODOT_TAG }} Mono & Export Templates
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ runner.temp }}/godot-mono
@@ -460,7 +460,7 @@ jobs:
 
       - name: Download Optional BYOD Data Pack (when staged by prepare-byod-pack)
         if: needs.prepare-byod-pack.outputs.has_byod_pack == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.prepare-byod-pack.outputs.artifact_name }}
           path: ${{ runner.temp }}/byod_external_data
@@ -538,7 +538,7 @@ jobs:
           ls -lh out_artifacts/
 
       - name: Upload Desktop Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: out_artifacts/*
@@ -557,19 +557,19 @@ jobs:
       signing_mode: ${{ steps.sign.outputs.SIGNING_MODE }}
     steps:
       - name: Checkout EgoPro
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: EgoPro
 
       - name: Checkout EraScript
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EraScript
           path: EraScript
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout YGOProSharp
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/YGOProSharp
           path: YGOProSharp
@@ -577,7 +577,7 @@ jobs:
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       - name: Checkout EgoGui
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ZerxZ/EgoGui
           path: EgoGui
@@ -607,7 +607,7 @@ jobs:
           fi
 
       - name: Setup .NET ${{ env.DOTNET_VERSION }} & Android Workload
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -615,13 +615,13 @@ jobs:
         run: dotnet workload install android --skip-manifest-update || dotnet workload install android
 
       - name: Setup Java 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Cache Gradle Dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -670,7 +670,7 @@ jobs:
 
       - name: Cache Godot ${{ env.GODOT_TAG }} Mono Linux & Export Templates
         id: godot-android-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ runner.temp }}/godot-mono
@@ -745,7 +745,7 @@ jobs:
 
       - name: Stage Optional BYOD Data Pack into Android APK (res://byod_pack/)
         if: needs.prepare-byod-pack.outputs.has_byod_pack == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.prepare-byod-pack.outputs.artifact_name }}
           path: EgoPro/byod_pack
@@ -846,7 +846,7 @@ jobs:
           ls -lh "$FINAL_APK"
 
       - name: Upload Android APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EgoPro-Android-arm64
           path: out_android/*.apk
@@ -870,7 +870,7 @@ jobs:
       contents: write
     steps:
       - name: Download All Build Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: 'EgoPro-*'
           path: release_assets
@@ -914,7 +914,7 @@ jobs:
 
       - name: Create or Update Versioned GitHub Release
         if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease == true)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('prerelease-{0}', needs.version-and-test.outputs.release_version) }}
           name: ${{ github.ref_type == 'tag' && format('EgoPro {0}', needs.version-and-test.outputs.release_version) || format('EgoPro Pre-Release {0}', needs.version-and-test.outputs.release_version) }}
