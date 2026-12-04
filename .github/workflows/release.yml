@@ -630,24 +630,29 @@ jobs:
           restore-keys: |
             gradle-android-${{ env.GODOT_TAG }}-
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-
       - name: Install Android SDK Platforms (35/36), Build-Tools 35 & NDK r27
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager \
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name 'sdkmanager' 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER (SDK_ROOT=$SDK_ROOT)"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
             "platforms;android-35" \
             "platforms;android-36" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "ndk;${ANDROID_NDK_VERSION}"
-          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "$ANDROID_SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}" >> "$GITHUB_PATH"
 
       - name: Build Android libocgcore.so (arm64-v8a) via xmake if missing or requested
         shell: bash
@@ -698,6 +703,7 @@ jobs:
           TPL_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           mkdir -p ~/.config/godot EgoPro/android/build
           unzip -q -o "${TPL_DIR}/android_source.zip" -d EgoPro/android/build
+          chmod +x EgoPro/android/build/gradlew || true
           touch EgoPro/android/.gdignore
           printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/.build_version
           printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/build/.build_version
