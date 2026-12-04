@@ -397,8 +397,8 @@ public static class DuelHudPrompts
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
 		bool hasRecap = !string.IsNullOrWhiteSpace(s.ModalContext);
-		float mw = MathF.Min(640f, vpW - 60f);
-		float mh = hasRecap ? 356f : 314f;
+		float mw = MathF.Min(660f, vpW - 36f - s.SafeLeft - s.SafeRight);
+		float mh = MathF.Min(hasRecap ? 372f : 332f, vpH - 28f - s.SafeTop - s.SafeBottom);
 
 		using (ui.Column("rps_modal")
 			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
@@ -406,23 +406,23 @@ public static class DuelHudPrompts
 		{
 			using (ui.Row("rps_m_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
 			{
-				ui.Label("rps_m_title", "✦ 猜拳决定先后攻选择权").Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
-				ui.Label("rps_m_hk", "快捷键 [1 / 2 / 3]").FontSize(12.5f).Color(ColorMuted);
+				ui.Label("rps_m_title", "✦ 猜拳决定先后攻选择权").Bold().FontSize(19.5f).Color(BorderGold).Grow(1f);
+				ui.Label("rps_m_hk", "点击选择 / [1-3]").FontSize(13.5f).Color(ColorMuted);
 			}
 
-			using (ui.Column("rps_m_body").Grow(1f).Pad(14f, 18f).Gap(12f).Align(EgoAlign.Center))
+			using (ui.Column("rps_m_body").Grow(1f).Pad(14f, 18f).Gap(10f).Align(EgoAlign.Center))
 			{
 				if (hasRecap)
 				{
 					using (ui.Row("rps_recap_bar").Width(mw - 40f).Pad(7f, 14f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 						.Bg(EgoColor.FromRgba(68, 46, 12, 238)).Border(1.5f, BorderGold).Radius(8f))
 					{
-						ui.Label("rps_recap_txt", $"⚡ {s.ModalContext}").Bold().FontSize(13.5f).Color(ColorLime);
+						ui.Label("rps_recap_txt", $"⚡ {s.ModalContext}").Bold().FontSize(14.5f).Color(ColorLime);
 					}
 				}
 
-				ui.Label("rps_m_rule", "规则：剪刀克布 · 石头克剪刀 · 布克石头 · 同出平局重猜 · 胜者决定先攻/后攻")
-					.FontSize(12.5f).Color(ColorMuted);
+				ui.Label("rps_m_rule", "规则：剪刀克布 · 石头克剪刀 · 布克石头 · 同出平局重猜")
+					.FontSize(14f).Color(ColorMuted);
 
 				using (ui.Row("rps_cards").Grow(1f).Gap(16f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
@@ -441,25 +441,25 @@ public static class DuelHudPrompts
 						};
 						EgoColor cardBg = i switch
 						{
-							0 => EgoColor.FromRgba(16, 42, 62, 240),
-							1 => EgoColor.FromRgba(56, 36, 16, 240),
-							_ => EgoColor.FromRgba(18, 52, 40, 240),
+							0 => EgoColor.FromRgba(16, 42, 62, 244),
+							1 => EgoColor.FromRgba(56, 36, 16, 244),
+							_ => EgoColor.FromRgba(18, 52, 40, 244),
 						};
 
 						using (ui.Key(item.ActionIndex))
-						using (var tile = ui.Column("rps_choice").Width(178f).Height(192f).Pad(12f).Gap(8f)
+						using (var tile = ui.Column("rps_choice").Width(186f).Height(196f).Pad(12f).Gap(7f)
 							.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive()
-							.Bg(cardBg).Border(2f, accent).Radius(12f))
+							.Bg(cardBg).Border(2.2f, accent).Radius(12f))
 						{
-							using (ui.Row("rc_disc").Size(74f, 74f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(8, 14, 24, 240)).Border(2.2f, accent).Radius(37f))
+							using (ui.Row("rc_disc").Size(76f, 76f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+								.Bg(EgoColor.FromRgba(8, 14, 24, 240)).Border(2.2f, accent).Radius(38f))
 							{
-								ui.Label("rc_cr", crest).Bold().FontSize(34f).Color(EgoColor.White);
+								ui.Label("rc_cr", crest).Bold().FontSize(36f).Color(EgoColor.White);
 							}
 
-							ui.Label("rc_name", $"[{i + 1}] {cnName}").Bold().FontSize(17.5f).Color(EgoColor.White);
-							ui.Label("rc_en", enName).Bold().FontSize(11f).Color(accent);
-							ui.Label("rc_beats", beats).FontSize(12f).Color(EgoColor.FromHex("#DCE8FA"));
+							ui.Label("rc_name", $"[{i + 1}] {cnName}").Bold().FontSize(18.5f).Color(EgoColor.White);
+							ui.Label("rc_en", enName).Bold().FontSize(12.5f).Color(accent);
+							ui.Label("rc_beats", beats).FontSize(13.5f).Color(EgoColor.FromHex("#DCE8FA"));
 
 							if (tile.Clicked())
 							{

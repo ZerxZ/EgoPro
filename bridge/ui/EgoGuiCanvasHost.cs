@@ -48,13 +48,21 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private EgoKeyModifiers _modifiers;
 	private char _typedChar;
 
-	// Native touch tracking (smooth vertical drag-to-scroll + tap-vs-drag disambiguation for Android/iOS)
+	// Native touch tracking (guaranteed 2-frame tap state machine + smooth drag-to-scroll + stale-hover cleanup)
 	private int _activeTouchIndex = -1;
 	private Vector2 _touchStartPos;
 	private bool _touchIsScrolling;
+	private bool _touchPressedThisFrame;
+	private bool _pendingTouchRelease;
+	private Vector2 _pendingTouchReleasePos;
+	private bool _clearTouchHoverNextFrame;
+	private bool _touchCapturedByHud;
 
 	/// <summary>Safe-area insets in canvas coordinates (X=Left, Y=Top, Z=Right, W=Bottom) for notched mobile displays.</summary>
 	public Vector4 SafeAreaInsets { get; private set; } = Vector4.Zero;
+
+	/// <summary>同步判断画布坐标是否命中当前已渲染的 HUD 面板/按钮/遮罩。</summary>
+	public bool IsPointOverHud(Vector2 canvasPos) => _hasFrameData && _drawer.HitTestHud(canvasPos);
 
 	public EgoGuiCanvasHost()
 	{
@@ -223,16 +231,44 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 						_mousePos = pos;
 						_leftDown = true;
 						_leftPressed = true;
+						_touchPressedThisFrame = true;
+						_pendingTouchRelease = false;
+						_clearTouchHoverNextFrame = false;
+						_touchCapturedByHud = IsPointOverHud(pos);
+						if (_touchCapturedByHud)
+							GetViewport()?.SetInputAsHandled();
 					}
 				}
 				else if (_activeTouchIndex == st.Index)
 				{
-					_mousePos = pos;
-					_leftDown = false;
 					if (!_touchIsScrolling)
-						_leftReleased = true;
+					{
+						if (_touchPressedThisFrame)
+						{
+							// 关键修复：Android 快速轻触常在同一帧内收到 Down + Up；
+							// 保留本帧 PointerPressed 建立 ActiveId/HoveredId，下一帧再提交 PointerReleased 触发 Clicked()！
+							_pendingTouchRelease = true;
+							_pendingTouchReleasePos = pos;
+						}
+						else
+						{
+							_mousePos = pos;
+							_leftDown = false;
+							_leftReleased = true;
+							_clearTouchHoverNextFrame = true;
+						}
+					}
+					else
+					{
+						_leftDown = false;
+						_clearTouchHoverNextFrame = true;
+					}
+
+					if (_touchCapturedByHud)
+						GetViewport()?.SetInputAsHandled();
 					_activeTouchIndex = -1;
 					_touchIsScrolling = false;
+					_touchCapturedByHud = false;
 				}
 				break;
 			}
@@ -240,26 +276,37 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			{
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * sd.Position;
 				_mousePos = pos;
-				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 12f)
+				// 移动端放宽至 28px 防抖阈值，避免手指按按钮时微小位移误判为滚动而吞掉点击
+				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 28f)
 				{
 					_touchIsScrolling = true;
-					// Cancel held tap so dragging inside a Scroll panel never triggers a click on release
 					_leftDown = false;
 				}
 				if (_touchIsScrolling)
 				{
 					// Natural touch scroll direction: dragging finger upward scrolls list downward
-					_scrollDelta.Y += sd.Relative.Y / 26f;
+					_scrollDelta.Y += sd.Relative.Y / 22f;
 				}
+				if (_touchCapturedByHud)
+					GetViewport()?.SetInputAsHandled();
 				break;
 			}
 			case InputEventMouseMotion mm:
 				// Ignore synthetic mouse events emulated from touch (Device == -1) since we handle ScreenTouch/ScreenDrag natively
 				if (mm.Device == -1) break;
+				_clearTouchHoverNextFrame = false;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
 				break;
 			case InputEventMouseButton mb:
-				if (mb.Device == -1) break;
+				if (mb.Device == -1)
+				{
+					// 当触摸命中 HUD 时同步吞掉系统模拟的鼠标事件，避免穿透到 3D 棋盘或误关闭操作菜单
+					Vector2 mpos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
+					if (_touchCapturedByHud || IsPointOverHud(mpos))
+						GetViewport()?.SetInputAsHandled();
+					break;
+				}
+				_clearTouchHoverNextFrame = false;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
 				if (mb.ButtonIndex == MouseButton.Left)
 				{
@@ -436,6 +483,26 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		SafeAreaInsets = ComputeSafeAreaInsets(hostSize);
 
 		bool isEditor = Engine.IsEditorHint();
+		if (!isEditor)
+		{
+			if (_pendingTouchRelease && !_touchPressedThisFrame)
+			{
+				// 第二帧提交被延迟的快速点击释放，确保 EgoUi.EvaluateResult(active && hovered && PointerReleased) 100% 命中
+				_mousePos = _pendingTouchReleasePos;
+				_leftDown = false;
+				_leftReleased = true;
+				_pendingTouchRelease = false;
+				_clearTouchHoverNextFrame = true;
+			}
+			else if (_clearTouchHoverNextFrame && !_leftDown && !_leftPressed && !_leftReleased && !_pendingTouchRelease)
+			{
+				// 触摸抬起后的下一帧立即归零悬停点，防止 WantCaptureMouse 永久锁死导致 3D 棋盘点不到
+				_mousePos = new Vector2(-9999f, -9999f);
+				_prevMousePos = _mousePos;
+				_clearTouchHoverNextFrame = false;
+			}
+		}
+
 		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : _mousePos - _prevMousePos;
 		if (!isEditor) _prevMousePos = _mousePos;
 
@@ -457,6 +524,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			TypedChar = isEditor ? '\0' : _typedChar,
 		};
 
+		_touchPressedThisFrame = false;
 		_leftPressed = false;
 		_leftReleased = false;
 		_rightPressed = false;

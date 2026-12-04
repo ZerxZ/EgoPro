@@ -150,6 +150,15 @@ public partial class BackendBridge : Node
 			catch (Exception ex)
 			{
 				GD.PushError($"[BackendBridge] Failed to start duel: {ex}");
+				Callable.From(() =>
+				{
+					var errDict = new Godot.Collections.Dictionary
+					{
+						["message"] = ex.GetBaseException().Message,
+						["detail"] = ex.ToString(),
+					};
+					EmitSignal(SignalName.SystemEventEmitted, "duel_start_failed", errDict);
+				}).CallDeferred();
 			}
 		});
 	}

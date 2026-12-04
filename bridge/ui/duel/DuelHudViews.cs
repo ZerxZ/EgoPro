@@ -170,26 +170,26 @@ public static class DuelHudViews
 
 		// Top-Left minimal icon/pill cluster (matches real MD top-left gear corner + Android notch safe area!)
 		using (ui.Row("tl_tools")
-			.Position(EgoPosition.Fixed).Inset(10f + s.SafeTop, 12f + s.SafeLeft).Height(40f).Gap(6f)
+			.Position(EgoPosition.Fixed).Inset(10f + s.SafeTop, 12f + s.SafeLeft).Height(46f).Gap(8f)
 			.Align(EgoAlign.Center).ZIndex(42))
 		{
-			if (ui.Button("btn_set", "设置").Bold()
-				.Bg(EgoColor.FromRgba(14, 22, 36, 224)).Border(1.5f, BorderCyan).Color(EgoColor.FromHex("#EAF4FF")).Pad(6f).Radius(18f).Clicked())
+			if (ui.Button("btn_set", "设置").Bold().FontSize(15.5f)
+				.Bg(EgoColor.FromRgba(14, 22, 36, 232)).Border(1.6f, BorderCyan).Color(EgoColor.FromHex("#EAF4FF")).Pad(10f).Radius(20f).Clicked())
 				s.SettingsOpen = !s.SettingsOpen;
-			if (ui.Button("btn_view", s.Is2DView ? "2D" : "3D").Bold()
-				.Bg(s.Is2DView ? EgoColor.FromHex("#1A6B64") : EgoColor.FromRgba(18, 34, 54, 224))
-				.Border(1.4f, s.Is2DView ? EgoColor.FromHex("#6FF2D8") : BtnBorder).Color(EgoColor.White).Pad(6f).Radius(18f).Clicked())
+			if (ui.Button("btn_view", s.Is2DView ? "2D" : "3D").Bold().FontSize(15.5f)
+				.Bg(s.Is2DView ? EgoColor.FromHex("#1A6B64") : EgoColor.FromRgba(18, 34, 54, 232))
+				.Border(1.5f, s.Is2DView ? EgoColor.FromHex("#6FF2D8") : BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("toggle_view_2d");
-			if (ui.Button("btn_insp", s.InspectorOpen ? "关详情" : "详情")
-				.Bg(s.InspectorOpen ? EgoColor.FromHex("#244E78") : EgoColor.FromRgba(14, 22, 36, 215))
-				.Border(1.3f, s.InspectorOpen ? ColorSelf : BtnBorder).Color(EgoColor.FromHex("#DCEBFC")).Pad(6f).Radius(18f).Clicked())
+			if (ui.Button("btn_insp", s.InspectorOpen ? "关详情" : "详情").Bold().FontSize(15f)
+				.Bg(s.InspectorOpen ? EgoColor.FromHex("#244E78") : EgoColor.FromRgba(14, 22, 36, 224))
+				.Border(1.5f, s.InspectorOpen ? ColorSelf : BtnBorder).Color(EgoColor.FromHex("#DCEBFC")).Pad(10f).Radius(20f).Clicked())
 				s.InspectorOpen = !s.InspectorOpen;
 			if (s.IsTagDuel)
 			{
-				using (ui.Row("tl_tag_badge").Pad(4f, 10f).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(18, 66, 58, 232)).Border(1.4f, EgoColor.FromHex("#5AE0C8")).Radius(14f))
+				using (ui.Row("tl_tag_badge").Pad(5f, 11f).Align(EgoAlign.Center)
+					.Bg(EgoColor.FromRgba(18, 66, 58, 236)).Border(1.5f, EgoColor.FromHex("#5AE0C8")).Radius(15f))
 				{
-					ui.Label("tl_tag_txt", "2v2 TAG").Bold().FontSize(11.5f).Color(ColorLime);
+					ui.Label("tl_tag_txt", "2v2 TAG").Bold().FontSize(13f).Color(ColorLime);
 				}
 			}
 		}
@@ -278,8 +278,9 @@ public static class DuelHudViews
 		bool isFront = d < 0.5f;
 
 		// Smooth perspective size & stacked depth offset (front card floats cleanly in front of back standby card + safe area)
-		float plateW = Lerp(336f, 308f, d);
-		float plateH = Lerp(68f, 58f, d);
+		bool compactW = vpW < 1280f;
+		float plateW = Lerp(compactW ? 296f : 336f, compactW ? 272f : 308f, d);
+		float plateH = Lerp(70f, 58f, d);
 		float leftX = isSelfSide
 			? Lerp(12f + s.SafeLeft, 28f + s.SafeLeft, d) + swingX
 			: vpW - plateW - Lerp(12f + s.SafeRight, 28f + s.SafeRight, d) + swingX;
@@ -329,7 +330,7 @@ public static class DuelHudViews
 					EgoColor nameCol = isFront
 						? (isSelfSide ? EgoColor.FromHex("#E2F3FF") : EgoColor.FromHex("#FFE4DA"))
 						: EgoColor.FromHex("#A8BCD6");
-					ui.Label($"{plateId}_name", duelistName).Bold().FontSize(isFront ? 12.6f : 11.8f).Color(nameCol).Grow(1f);
+					ui.Label($"{plateId}_name", duelistName).Bold().FontSize(isFront ? 14f : 12.5f).Color(nameCol).Grow(1f);
 
 					if (isSelfSide && !string.IsNullOrEmpty(roleTag))
 						RenderRolePill(ui, $"{plateId}_role", roleTag, isFront, accentColor);
@@ -431,8 +432,10 @@ public static class DuelHudViews
 		}
 
 		// 2. Right-Flank Circular Gold-Bezel Phase Orb (Master Duel iconic "Turn N / Battle" button!)
-		const float orbSz = 94f;
-		float orbCenterX = MathF.Min(vpW - 338f, vpW * 0.778f);
+		const float orbSz = 98f;
+		float orbCenterX = vpW < 1380f
+			? MathF.Min(vpW - 64f - s.SafeRight, vpW * 0.875f)
+			: MathF.Min(vpW - 338f, vpW * 0.778f);
 		bool canSwitchPhase = s.IsSelfTurn && s.PhaseTransitions.Count > 0 && !s.ModalOpen;
 		bool isBattle = MatchesPhaseChip(s.Phase, "Battle");
 		float pulse = canSwitchPhase ? (0.76f + 0.24f * MathF.Abs(MathF.Sin(s.WaitingPulseClock * 2.4f))) : 1f;
@@ -462,12 +465,12 @@ public static class DuelHudViews
 			.Size(orbSz, orbSz).Pad(6f).Gap(1f).Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(42).Interactive()
 			.Bg(orbBg).Border(canSwitchPhase ? 4.0f : 3.0f, orbRim).Radius(orbSz * 0.5f).Shadow(0f, 6f, 22f).CapturePointer())
 		{
-			ui.Label("orb_turn", $"Turn {s.TurnCount}").Bold().FontSize(12.5f)
+			ui.Label("orb_turn", $"Turn {s.TurnCount}").Bold().FontSize(13.5f)
 				.Color(s.IsSelfTurn ? EgoColor.FromHex("#DDF4FF") : EgoColor.FromHex("#FFD6D6"));
-			ui.Label("orb_phase", phaseShort).Bold().FontSize(17.5f)
+			ui.Label("orb_phase", phaseShort).Bold().FontSize(18.5f)
 				.Color(isBattle ? ColorLime : EgoColor.White);
 			if (canSwitchPhase)
-				ui.Label("orb_tip", "切换阶段").FontSize(10f).Color(BorderGold);
+				ui.Label("orb_tip", "切换阶段").Bold().FontSize(11.5f).Color(BorderGold);
 
 			if (orbScope.Clicked() && canSwitchPhase)
 				s.PhaseModalOpen = !s.PhaseModalOpen;
@@ -559,8 +562,9 @@ public static class DuelHudViews
 		}
 
 		// Bottom-Right single clean row of circular/pill controls (real Master Duel bottom-right cluster + safe area!)
+		float actRowW = MathF.Min(386f, vpW * 0.38f);
 		using (ui.Row("bottom_actions")
-			.Position(EgoPosition.Fixed).Inset(vpH - 60f - s.SafeBottom, vpW - 318f - s.SafeRight).Width(306f).Height(48f).Gap(7f)
+			.Position(EgoPosition.Fixed).Inset(vpH - 64f - s.SafeBottom, vpW - actRowW - 12f - s.SafeRight).Width(actRowW).Height(52f).Gap(7f)
 			.Justify(EgoJustify.End).Align(EgoAlign.Center).ZIndex(42))
 		{
 			bool hasHoldOverride = !string.IsNullOrEmpty(s.ChainHoldOverride);
@@ -581,33 +585,33 @@ public static class DuelHudViews
 					_ => ColorSelf,
 				};
 			string chainLabel = hasHoldOverride ? s.ChainHoldOverride : s.ChainMode.ToUpperInvariant();
-			if (ui.Button("btn_chain", chainLabel).Bold().Bg(chainBg).Border(1.8f, chainBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (ui.Button("btn_chain", chainLabel).Bold().FontSize(14.5f).Bg(chainBg).Border(1.8f, chainBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("cycle_chain");
 
-			if (ui.Button("btn_log", s.LogOpen ? "关战报" : "战报").Bold()
-				.Bg(s.LogOpen ? EgoColor.FromHex("#1C628F") : EgoColor.FromRgba(16, 28, 46, 232))
-				.Border(1.6f, s.LogOpen ? ColorSelf : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (ui.Button("btn_log", s.LogOpen ? "关战报" : "战报").Bold().FontSize(14.5f)
+				.Bg(s.LogOpen ? EgoColor.FromHex("#1C628F") : EgoColor.FromRgba(16, 28, 46, 236))
+				.Border(1.6f, s.LogOpen ? ColorSelf : BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 			{
 				s.LogOpen = !s.LogOpen;
 				if (s.LogOpen) s.PileModalOpen = false;
 			}
 
-			if (ui.Button("btn_spd", s.IsFast ? "2x" : "1x").Bold()
-				.Bg(s.IsFast ? EgoColor.FromHex("#785518") : EgoColor.FromRgba(16, 28, 46, 232))
-				.Border(1.5f, s.IsFast ? BorderGold : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (ui.Button("btn_spd", s.IsFast ? "2x" : "1x").Bold().FontSize(14.5f)
+				.Bg(s.IsFast ? EgoColor.FromHex("#785518") : EgoColor.FromRgba(16, 28, 46, 236))
+				.Border(1.5f, s.IsFast ? BorderGold : BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("toggle_speed");
 
-			if (ui.Button("btn_auto", "托管").Bold()
-				.Bg(EgoColor.FromRgba(16, 28, 46, 232)).Border(1.5f, BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (ui.Button("btn_auto", "托管").Bold().FontSize(14.5f)
+				.Bg(EgoColor.FromRgba(16, 28, 46, 236)).Border(1.5f, BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("auto_step");
 
-			if (s.HasExternalEraScript && ui.Button("btn_talk", "伙伴").Bold()
-				.Bg(EgoColor.FromHex("#5C3878")).Border(1.5f, EgoColor.FromHex("#C896F0")).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (s.HasExternalEraScript && ui.Button("btn_talk", "伙伴").Bold().FontSize(14.5f)
+				.Bg(EgoColor.FromHex("#5C3878")).Border(1.5f, EgoColor.FromHex("#C896F0")).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("gal_talk");
 
-			if (ui.Button("btn_pause", s.IsPaused ? "继续" : "暂停").Bold()
-				.Bg(s.IsPaused ? PrimaryBtnBg : EgoColor.FromRgba(16, 28, 46, 232))
-				.Border(1.5f, s.IsPaused ? PrimaryBtnBorder : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			if (ui.Button("btn_pause", s.IsPaused ? "继续" : "暂停").Bold().FontSize(14.5f)
+				.Bg(s.IsPaused ? PrimaryBtnBg : EgoColor.FromRgba(16, 28, 46, 236))
+				.Border(1.5f, s.IsPaused ? PrimaryBtnBorder : BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
 				cb.EmitHudAction("toggle_pause");
 		}
 	}
@@ -725,14 +729,16 @@ public static class DuelHudViews
 
 	private static void RenderContextMenu(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
-		float x = Math.Clamp(s.ContextAnchor.X - 95f, 12f, MathF.Max(12f, ui.Input.ViewportSize.X - 210f));
-		float y = Math.Clamp(s.ContextAnchor.Y - 120f, 64f, MathF.Max(64f, ui.Input.ViewportSize.Y - 220f));
+		float menuW = 228f;
+		float estH = 60f + s.ContextActions.Count * 46f;
+		float x = Math.Clamp(s.ContextAnchor.X - menuW * 0.5f, 12f + s.SafeLeft, MathF.Max(12f, ui.Input.ViewportSize.X - menuW - 12f - s.SafeRight));
+		float y = Math.Clamp(s.ContextAnchor.Y - estH * 0.55f, 58f + s.SafeTop, MathF.Max(58f, ui.Input.ViewportSize.Y - estH - 16f - s.SafeBottom));
 
 		using (ui.Column("ctx_menu")
-			.Position(EgoPosition.Fixed).Inset(y, x).Width(196f).Pad(10f).Gap(6f).ZIndex(80)
-			.Bg(BgGlass).Border(1.5f, BorderGold).Radius(8f).Shadow(0f, 8f, 20f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(y, x).Width(menuW).Pad(12f).Gap(8f).ZIndex(80)
+			.Bg(BgGlass).Border(1.8f, BorderGold).Radius(10f).Shadow(0f, 8f, 20f).CapturePointer())
 		{
-			ui.Label("ctx_title", s.ContextTitle).Bold().FontSize(13f).Color(BorderGold);
+			ui.Label("ctx_title", s.ContextTitle).Bold().FontSize(15f).Color(BorderGold);
 			for (int i = 0; i < s.ContextActions.Count; i++)
 			{
 				var act = s.ContextActions[i];
@@ -756,7 +762,7 @@ public static class DuelHudViews
 						"set" or "set_monster" or "set_spell" or "mset" or "sset" => EgoColor.FromHex("#BFA0F5"),
 						_ => BtnBorder,
 					};
-					if (ui.Button("act", act.Verb).Bold().Bg(btnBg).Border(1.5f, btnBd).Color(EgoColor.White).Pad(7f).Clicked())
+					if (ui.Button("act", act.Verb).Bold().FontSize(15.5f).Bg(btnBg).Border(1.6f, btnBd).Color(EgoColor.White).Pad(11f).Radius(8f).Clicked())
 					{
 						s.ContextVisible = false;
 						cb.SubmitSingle(s.ContextPromptId, act.ActionIndex);
@@ -770,15 +776,15 @@ public static class DuelHudViews
 	{
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		const float mw = 548f;
+		float mw = MathF.Min(610f, vpW - 28f - s.SafeLeft - s.SafeRight);
 		using (ui.Column("phase_modal")
-			.Position(EgoPosition.Fixed).Inset(vpH * 0.50f - 68f, (vpW - mw) * 0.5f).Width(mw).Pad(14f, 18f).Gap(10f).ZIndex(90)
-			.Bg(EgoColor.FromRgba(8, 13, 24, 246)).Border(2f, BorderGold).Radius(12f).Shadow(0f, 12f, 28f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(vpH * 0.50f - 78f, (vpW - mw) * 0.5f).Width(mw).Pad(16f, 18f).Gap(12f).ZIndex(90)
+			.Bg(EgoColor.FromRgba(8, 13, 24, 248)).Border(2f, BorderGold).Radius(12f).Shadow(0f, 12f, 28f).CapturePointer())
 		{
 			using (ui.Row("pm_hdr_row").Align(EgoAlign.Center))
 			{
-				ui.Label("pm_hdr", $"✦ 回合 {s.TurnCount} · 选择要切换的阶段").Bold().FontSize(15.5f).Color(BorderGold).Grow(1f);
-				if (ui.Button("pm_close", "关闭 [ESC]").Bg(BtnSurface).Border(1.2f, BtnBorder).Color(EgoColor.White).Pad(5f).Clicked())
+				ui.Label("pm_hdr", $"✦ 回合 {s.TurnCount} · 选择要切换的阶段").Bold().FontSize(16.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("pm_close", "关闭").Bold().FontSize(14.5f).Bg(BtnSurface).Border(1.4f, BtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
 					s.PhaseModalOpen = false;
 			}
 			using (ui.Row("pm_btns").Gap(8f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
@@ -794,7 +800,7 @@ public static class DuelHudViews
 						"End" => "EP 结束回合",
 						_ => shortLabel,
 					};
-					var b = ui.Button(phaseKey, btnTxt).Pad(8f);
+					var b = ui.Button(phaseKey, btnTxt).FontSize(15f).Pad(10f);
 					if (isCurrent)
 						b.Bold().Bg(BorderGold).Border(1.6f, EgoColor.White).Color(EgoColor.FromHex("#101622"));
 					else if (canSwitch)
@@ -834,8 +840,8 @@ public static class DuelHudViews
 	{
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		float mw = MathF.Min(700f, vpW - 40f);
-		float mh = MathF.Min(656f, vpH - 42f);
+		float mw = MathF.Min(720f, vpW - 28f - s.SafeLeft - s.SafeRight);
+		float mh = MathF.Min(656f, vpH - 28f - s.SafeTop - s.SafeBottom);
 		using (ui.Column("settings_modal")
 			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.5f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(16f).Gap(9f).ZIndex(96)
 			.Bg(EgoColor.FromRgba(9, 14, 25, 252)).Border(2f, BorderCyan).Radius(12f).Shadow(0f, 14f, 34f).CapturePointer())

@@ -68,6 +68,8 @@ var _last_click_target: String = ""
 
 
 func _ready() -> void:
+	_apply_mobile_content_scale()
+
 	_audio = DUEL_AUDIO_SCRIPT.new() as DuelAudioPlayer
 	_audio.name = "DuelAudioPlayer"
 	add_child(_audio)
@@ -85,6 +87,29 @@ func _ready() -> void:
 	_wire_signals()
 	_load_catalog_and_decks()
 	call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
+
+
+func _apply_mobile_content_scale() -> void:
+	var is_mobile: bool = OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
+	if not is_mobile:
+		return
+	var win := get_window()
+	if win == null:
+		return
+	# 按物理短边英寸自适应提升逻辑缩放倍率：手机 1.50x（等效 ~1333×600，按钮与字体均放大 1.5 倍且保持原生矢量锐利），平板 1.25x
+	var screen_px: Vector2i = DisplayServer.screen_get_size()
+	var dpi: int = DisplayServer.screen_get_dpi()
+	var target_scale: float = 1.50
+	if dpi > 0 and screen_px.x > 0 and screen_px.y > 0:
+		var short_inches: float = float(mini(screen_px.x, screen_px.y)) / float(dpi)
+		if short_inches >= 6.2:
+			target_scale = 1.05
+		elif short_inches >= 4.5:
+			target_scale = 1.25
+		else:
+			target_scale = 1.50
+	win.content_scale_factor = target_scale
 
 
 func _exit_tree() -> void:
@@ -166,7 +191,7 @@ func _wire_signals() -> void:
 
 func _process(delta: float) -> void:
 	var vn_active: bool = bool(_vn.call("is_vn_active"))
-	var modal_active: bool = bool(_hud.call("is_any_modal_open"))
+	var modal_active: bool = bool(_hud.call("is_any_modal_open")) or bool(_hud.call("is_context_or_phase_open"))
 	_hand_fan.set_input_blocked(vn_active or modal_active)
 
 	var hud_sig: String = "%s|%d|%s|%d|%d|%d|%s|%s|%s|%s|%s" % [
@@ -300,7 +325,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hud.call("set_chain_hold_override", "OFF(按住)")
 		return
 
-	if bool(_hud.call("wants_capture_mouse")):
+	var ev_pos := Vector2(-9999.0, -9999.0)
+	var has_ev_pos := false
+	if event is InputEventMouseButton:
+		ev_pos = (event as InputEventMouseButton).position
+		has_ev_pos = true
+	elif event is InputEventMouseMotion:
+		ev_pos = (event as InputEventMouseMotion).position
+		has_ev_pos = true
+
+	if (has_ev_pos and bool(_hud.call("is_point_over_hud", ev_pos))) or bool(_hud.call("wants_capture_mouse")):
 		_hud.call("set_hover_tooltip", false, "", Vector2.ZERO)
 		return
 
@@ -682,6 +716,8 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_hud.call("flash_step_banner", "提示：%s" % String(payload.get("message", "")), 1.6)
 		"duel_runtime_error":
 			_hud.call("flash_step_banner", "异常：%s" % String(payload.get("message", "")), 2.5)
+		"duel_start_failed":
+			_hud.call("flash_step_banner", "决斗启动失败：%s" % String(payload.get("message", "")), 5.0)
 		"project_hot_reloaded":
 			_has_external_era_script = bool(payload.get("has_external_era_script", _has_external_era_script))
 			_hud.call("set_launcher_meta", _has_external_era_script, "")

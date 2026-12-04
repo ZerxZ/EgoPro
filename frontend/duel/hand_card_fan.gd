@@ -13,6 +13,7 @@ signal hand_drag_cancelled(hand_seq: int)
 const CARD_W := 120.0
 const CARD_H := 172.0
 const DRAG_THRESHOLD_PX := 10.0
+const MOBILE_DRAG_THRESHOLD_PX := 26.0
 
 @export var editor_preview_cards: int = 5:
 	set(value):
@@ -246,7 +247,8 @@ func _input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		_mouse_pos = mm.position
 		if _press_active:
-			if not _is_dragging and _mouse_pos.distance_to(_press_start_pos) >= DRAG_THRESHOLD_PX:
+			var drag_thresh: float = MOBILE_DRAG_THRESHOLD_PX if (OS.has_feature("android") or OS.has_feature("ios") or OS.get_name() == "Android" or OS.get_name() == "iOS") else DRAG_THRESHOLD_PX
+			if not _is_dragging and _mouse_pos.distance_to(_press_start_pos) >= drag_thresh:
 				_begin_drag(_mouse_pos)
 			if _is_dragging:
 				hand_drag_moved.emit(_press_hand_seq, _press_card_data, _mouse_pos, _drag_is_set_mode)
@@ -262,6 +264,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		_mouse_pos = mb.position
+		var hud_node := get_parent().get_node_or_null("DuelHudEgoUiHost") if get_parent() != null else null
+		if mb.pressed and hud_node != null and hud_node.has_method("is_point_over_hud") and bool(hud_node.call("is_point_over_hud", mb.position)):
+			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and _is_dragging:
 			_toggle_drag_set_mode()
 			get_viewport().set_input_as_handled()

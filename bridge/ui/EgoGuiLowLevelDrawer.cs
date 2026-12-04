@@ -31,6 +31,21 @@ public sealed class EgoGuiLowLevelDrawer
 	private readonly TextParagraph _drawPara = new();
 
 	private EgoRect[] _clipStack = new EgoRect[16];
+	private readonly List<Rect2> _hudHitRects = new(64);
+
+	/// <summary>
+	/// 同步判断逻辑画布坐标是否落在当前帧任何已绘制的 HUD 面板/按钮/弹窗之上，
+	/// 避免移动端触摸首帧因一帧滞后的 <c>WantCaptureMouse</c> 被穿透到 3D 棋盘或误关闭右键菜单。
+	/// </summary>
+	public bool HitTestHud(Vector2 canvasPos)
+	{
+		for (int i = _hudHitRects.Count - 1; i >= 0; i--)
+		{
+			if (_hudHitRects[i].HasPoint(canvasPos))
+				return true;
+		}
+		return false;
+	}
 
 	public void Execute(
 		CanvasItem target,
@@ -44,6 +59,7 @@ public sealed class EgoGuiLowLevelDrawer
 		_verts.Clear();
 		_cols.Clear();
 		_indices.Clear();
+		_hudHitRects.Clear();
 
 		int clipDepth = 1;
 		_clipStack[0] = new EgoRect(0f, 0f, MathF.Max(1f, viewportSize.X), MathF.Max(1f, viewportSize.Y));
@@ -71,6 +87,12 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.SdfRect:
 				{
+					if (cmd.FillColor.A > 0)
+					{
+						EgoRect hit = cmd.Rect.Intersect(clip);
+						if (!hit.IsEmpty && hit.Width >= 2f && hit.Height >= 2f)
+							_hudHitRects.Add(new Rect2(hit.X, hit.Y, hit.Width, hit.Height));
+					}
 					EmitRoundedChamferRect(in cmd, clip);
 					break;
 				}

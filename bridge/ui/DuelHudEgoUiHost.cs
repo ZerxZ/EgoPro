@@ -124,6 +124,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	// ==================== Typed & GDScript-Accessible Control API ====================
 
 	public bool wants_capture_mouse() => WantCaptureMouse;
+	public bool is_point_over_hud(Vector2 canvasPos) => IsPointOverHud(canvasPos);
 	public bool is_inspector_visible() => _state.InspectorOpen;
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
 	public bool is_pile_modal_open() => _state.PileModalOpen;
