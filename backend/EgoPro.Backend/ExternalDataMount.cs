@@ -413,7 +413,7 @@ public sealed class ExternalDataMount
             Path.Combine(fullRoot, "Expansions"),
             Path.Combine(fullRoot, "expansions"),
         ];
-        foreach (string expDir in expDirs.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string expDir in expDirs.Distinct(s_pathComparer))
             ScanExpansionsDirectory(expDir);
 
         // 3. 基础脚本压缩包（兼容 MDPro3 Data/script.zip 与 YGOMobile scripts.zip，排在 Expansions/*.ypk 之后）
@@ -544,7 +544,7 @@ public sealed class ExternalDataMount
             Path.Combine(fullRoot, "Deck"),
             Path.Combine(fullRoot, "deck"),
         ];
-        foreach (string deckDir in playerDeckDirs.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string deckDir in playerDeckDirs.Distinct(s_pathComparer))
         {
             if (!Directory.Exists(deckDir))
                 continue;
@@ -573,7 +573,7 @@ public sealed class ExternalDataMount
             Path.Combine(fullRoot, "Data", "Windbot", "Decks"),
             Path.Combine(fullRoot, "WindBot", "Decks"),
         ];
-        foreach (string wbDir in windbotDeckDirs.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string wbDir in windbotDeckDirs.Distinct(s_pathComparer))
         {
             if (!Directory.Exists(wbDir))
                 continue;
@@ -838,10 +838,20 @@ public sealed class ExternalDataMount
         return "外部 BYOD 数据";
     }
 
+    private static readonly StringComparer s_pathComparer =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
+    private static readonly StringComparison s_pathComparison =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
     private static void AddUnique(List<string> list, string path)
     {
         string full = Path.GetFullPath(path);
-        if (!list.Any(existing => existing.Equals(full, StringComparison.OrdinalIgnoreCase)))
+        if (!list.Any(existing => existing.Equals(full, s_pathComparison)))
             list.Add(full);
     }
 
