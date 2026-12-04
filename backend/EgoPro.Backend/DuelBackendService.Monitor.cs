@@ -1,5 +1,6 @@
 using YGOProSharp.AgentBridge;
 using YGOProSharp.Core.Cards;
+using YGOProSharp.Protocol.Enums;
 using YGOProSharp.Server;
 using YGOProSharp.Server.Addons;
 
@@ -13,7 +14,7 @@ public sealed partial class DuelBackendService
 		bool firedAceCutin = false;
 		bool firedLowLpVn = false;
 		bool firedEndCutin = false;
-		int prevSelfLp = 8000;
+		int prevSelfLp = duel.StartLp;
 		long lastEmittedEventSeq = -1;
 		string lastBoardDigest = string.Empty;
 		List<AgentChainLinkView> prevChain = [];
@@ -204,11 +205,24 @@ public sealed partial class DuelBackendService
 			});
 		}
 
+		string rpsRecap = "";
+		if (prompt.PromptType.Equals("rock_paper_scissors", StringComparison.OrdinalIgnoreCase) &&
+			string.Equals(duel.RpsState.LastOutcome, "draw", StringComparison.Ordinal))
+		{
+			rpsRecap = $"第 {Volatile.Read(ref duel.RpsState.Round)} 轮平局：{duel.RpsState.LastReason} — 请再次出招！";
+		}
+		else if (prompt.PromptType.Equals("select_turn_order", StringComparison.OrdinalIgnoreCase) &&
+			string.Equals(duel.RpsState.LastOutcome, "win", StringComparison.Ordinal))
+		{
+			rpsRecap = $"猜拳获胜：{duel.RpsState.LastReason}";
+		}
+
 		var payload = new Dictionary<string, object?>
 		{
 			["prompt_id"] = (int)prompt.PromptId,
 			["prompt_type"] = prompt.PromptType,
-			["hint_text"] = prompt.HintText,
+			["hint_text"] = SanitizePlayerHint(prompt.PromptType, prompt.HintText),
+			["rps_recap"] = rpsRecap,
 			["can_cancel"] = prompt.CanCancel,
 			["min_select"] = prompt.MinSelect,
 			["max_select"] = prompt.MaxSelect,
@@ -219,6 +233,80 @@ public sealed partial class DuelBackendService
 		};
 
 		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPrompt, (int)prompt.PromptId, prompt.PromptType, payload));
+	}
+
+	private static string SanitizePlayerHint(string promptType, string? rawHint)
+	{
+		if (string.IsNullOrWhiteSpace(rawHint))
+			return "请选择操作";
+
+		string s = rawHint.Trim();
+
+		// 1. 剥离面向 AI Agent 的协议提示尾巴（如 "（可传 actionIndex ...）" / "（每次提交 1 个 actionIndex...）"）
+		string[] cutMarkers = ["（可传", "(可传", "（每次提交", "(每次提交"];
+		foreach (string m in cutMarkers)
+		{
+			int idx = s.IndexOf(m, StringComparison.Ordinal);
+			if (idx >= 0)
+				s = s[..idx].Trim();
+		}
+
+		// 2. 清理 select_unselect 裸标题
+		if (promptType.Equals("select_unselect", StringComparison.OrdinalIgnoreCase) && s == "逐步选卡")
+			return "请选择素材 / 目标卡片（点击增减，满足条件后点击完成）";
+
+		// 3. 将原始英文区域与阶段标识翻译为玩家自然中文
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?MonsterZone\[(\d+)\]", m =>
+		{
+			int slot = int.TryParse(m.Groups[1].Value, out int n) ? n + 1 : 1;
+			string prefix = m.Value.StartsWith("我方.", StringComparison.Ordinal) ? "我方" : (m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方" : "");
+			return slot > 5 ? $"{prefix}额外怪兽区" : $"{prefix}怪兽区#{slot}";
+		});
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?SpellZone\[(\d+)\]", m =>
+		{
+			int slot = int.TryParse(m.Groups[1].Value, out int n) ? n + 1 : 1;
+			string prefix = m.Value.StartsWith("我方.", StringComparison.Ordinal) ? "我方" : (m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方" : "");
+			return slot == 6 ? $"{prefix}场地区" : $"{prefix}魔陷区#{slot}";
+		});
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Hand\[\d+\]", m =>
+			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方手牌" : "手牌");
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Grave\[\d+\]", m =>
+			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方墓地" : "墓地");
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Removed\[\d+\]", m =>
+			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方除外区" : "除外区");
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Extra\[\d+\]", m =>
+			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方额外卡组" : "额外卡组");
+		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Deck\[\d+\]", m =>
+			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方卡组" : "卡组");
+
+		s = s.Replace("进入阶段：Draw", "进入抽卡阶段")
+			.Replace("进入阶段：Standby", "进入准备阶段")
+			.Replace("进入阶段：Main1", "进入主要阶段1")
+			.Replace("进入阶段：BattleStart", "进入战斗阶段")
+			.Replace("进入阶段：Battle", "进入战斗阶段")
+			.Replace("进入阶段：Main2", "进入主要阶段2")
+			.Replace("进入阶段：End", "进入结束阶段");
+
+		// 4. 精简 select_chain 冗余括号说明，仅保留事件摘要
+		if (promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase))
+		{
+			int evIdx = s.IndexOf("最近场面事件：", StringComparison.Ordinal);
+			if (evIdx >= 0)
+			{
+				string evBody = s[(evIdx + "最近场面事件：".Length)..].TrimEnd('）', ')', '。', ' ');
+				return string.IsNullOrWhiteSpace(evBody) ? "可发动连锁效果" : $"可发动连锁效果 · {evBody}";
+			}
+			if (s.StartsWith("自由时点", StringComparison.Ordinal))
+				return "可发动连锁效果";
+		}
+
+		// 5. 修复重复问号与冗余后缀
+		s = s.Replace("：是否在该时点发动诱发效果？？", "？")
+			.Replace("：是否在该时点发动诱发效果？", "？")
+			.Replace("？？", "？")
+			.Replace("??", "？");
+
+		return string.IsNullOrWhiteSpace(s) ? "请选择操作" : s;
 	}
 
 	private async Task EmitEraCutinsAsync(string eventName, DuelEraContext ctx, CancellationToken ct)
@@ -244,6 +332,78 @@ public sealed partial class DuelBackendService
 		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.EraView, id, eventType, payload));
 	}
 
+	private void HandleClientTransportPacket(byte[] packet, RpsStateBox rpsState)
+	{
+		if (packet.Length < 3 || packet[0] != (byte)StocMessage.HandResult)
+			return;
+
+		int selfHand = packet[1];
+		int oppHand = packet[2];
+		if (selfHand is < 1 or > 3 || oppHand is < 1 or > 3)
+			return;
+
+		int round = Interlocked.Increment(ref rpsState.Round);
+		string selfLabel = FormatRpsHandLabel(selfHand);
+		string oppLabel = FormatRpsHandLabel(oppHand);
+		string outcome;
+		string verdict;
+		string reason;
+		string nextHint;
+
+		if (selfHand == oppHand)
+		{
+			outcome = "draw";
+			verdict = "猜拳平局！";
+			reason = $"双方同出「{selfLabel}」— 平局，请再次出招";
+			nextHint = "即将重新猜拳";
+		}
+		else if ((selfHand == 1 && oppHand == 3) || (selfHand == 2 && oppHand == 1) || (selfHand == 3 && oppHand == 2))
+		{
+			outcome = "win";
+			verdict = "猜拳胜利！";
+			reason = $"{selfLabel}克{oppLabel} · 我方「{selfLabel}」胜 对手「{oppLabel}」";
+			nextHint = "你获得了先后攻选择权";
+		}
+		else
+		{
+			outcome = "lose";
+			verdict = "猜拳落败";
+			reason = $"{oppLabel}克{selfLabel} · 我方「{selfLabel}」负于 对手「{oppLabel}」";
+			nextHint = "对手将选择先攻或后攻";
+		}
+
+		rpsState.LastSelfHand = selfHand;
+		rpsState.LastOppHand = oppHand;
+		rpsState.LastOutcome = outcome;
+		rpsState.LastReason = reason;
+		rpsState.LastSelfLabel = selfLabel;
+		rpsState.LastOppLabel = oppLabel;
+
+		EnqueuePresentation("duel_step", new Dictionary<string, object?>
+		{
+			["step_kind"] = "rps_result",
+			["side"] = outcome == "lose" ? "oppo" : "self",
+			["round"] = round,
+			["self_hand"] = selfHand,
+			["oppo_hand"] = oppHand,
+			["self_label"] = selfLabel,
+			["oppo_label"] = oppLabel,
+			["outcome"] = outcome,
+			["verdict"] = verdict,
+			["reason"] = reason,
+			["next_hint"] = nextHint,
+			["duration_ms"] = 1450,
+		});
+	}
+
+	private static string FormatRpsHandLabel(int hand) => hand switch
+	{
+		1 => "剪刀",
+		2 => "石头",
+		3 => "布",
+		_ => "未知",
+	};
+
 	private void HandleServerPublicDuelEvent(DuelPublicActionEventArgs e)
 	{
 		string side = e.LobbyTeamId == 0 ? "self" : "oppo";
@@ -252,15 +412,34 @@ public sealed partial class DuelBackendService
 		switch (e.Kind)
 		{
 			case "duel.turn":
+			{
+				string turnOrderNote = "";
+				ActiveDuelInstance? activeT = _activeDuel;
+				if (e.TurnCount == 1 && activeT is not null && !string.IsNullOrEmpty(activeT.RpsState.LastOutcome))
+				{
+					turnOrderNote = activeT.RpsState.LastOutcome == "lose"
+						? (side == "oppo"
+							? $"对手猜拳获胜（{activeT.RpsState.LastReason}），并选择了先攻"
+							: $"对手猜拳获胜（{activeT.RpsState.LastReason}），并选择了后攻（我方先攻）")
+						: (side == "self"
+							? "我方猜拳获胜并选择先攻"
+							: "我方猜拳获胜并选择后攻");
+				}
+				bool isTeammateTurn = activeT?.IsTag == true && side == "self"
+					&& !string.Equals(actor, _playerProfile.Name, StringComparison.Ordinal);
 				EnqueuePresentation("duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "turn_start",
 					["turn_count"] = e.TurnCount,
 					["side"] = side,
 					["actor_name"] = actor,
+					["is_tag"] = activeT?.IsTag ?? false,
+					["is_teammate"] = isTeammateTurn,
+					["turn_order_note"] = turnOrderNote,
 					["duration_ms"] = 850,
 				});
 				break;
+			}
 
 			case "duel.phase":
 			{

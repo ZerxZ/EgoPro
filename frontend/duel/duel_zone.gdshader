@@ -1,79 +1,84 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
 
-instance uniform vec4 zone_tint : source_color = vec4(0.62, 0.60, 0.54, 1.0);
-instance uniform int highlight_mode = 0; // 0=idle, 1=action(cyan), 2=select(gold), 3=attack(red)
-instance uniform int emblem_kind = 0;    // 0=monster, 1=spell_self_barrier, 2=pendulum, 3=emz, 4=field_spell
+instance uniform vec4 zone_tint : source_color = vec4(0.36, 0.35, 0.28, 1.0);
+instance uniform int highlight_mode = 0; // 0=idle, 1=action(cyan), 2=select(electric cyan), 3=attack(crimson)
+instance uniform int emblem_kind = 0;    // 0=monster, 1=spell, 2=pendulum, 3=emz, 4=field_spell
 
 void fragment() {
 	vec2 uv = UV;
 	vec2 p = abs(uv - vec2(0.5)) * 2.0; // 0..1
 	float sq_edge = max(p.x, p.y);
-	// 八角形古石台座距离场（对齐截图中的八角雕刻石板格位！）
-	float oct_dist = max(sq_edge, (p.x + p.y) * 0.725);
 
-	// 1. 雕刻石板主体与外围缝隙槽
-	float slab_mask = 1.0 - smoothstep(0.91, 0.95, oct_dist);
-	vec3 seam_col = vec3(0.16, 0.17, 0.15);
-	vec3 stone_base = mix(vec3(0.54, 0.53, 0.46), zone_tint.rgb, 0.24);
-	// 石面细微明暗层次
-	float bevel = smoothstep(0.80, 0.90, oct_dist) * slab_mask;
-	vec3 col = mix(seam_col, stone_base - vec3(bevel * 0.12), slab_mask);
+	// Master Duel tactile recessed dark-stone square plate with crisp metallic bevel border
+	float outer_border = 1.0 - smoothstep(0.92, 0.96, sq_edge);
+	float inner_bevel = smoothstep(0.82, 0.91, sq_edge) * outer_border;
+	float inner_well = 1.0 - smoothstep(0.80, 0.84, sq_edge);
 
-	// 2. 八角内环刻槽 + 中央方形卡位印记（完美复刻石雕双层几何感）
-	float oct_groove = smoothstep(0.68, 0.71, oct_dist) * (1.0 - smoothstep(0.74, 0.77, oct_dist));
-	float inner_rect = max(p.x * 1.18, p.y * 0.98);
-	float rect_groove = smoothstep(0.42, 0.45, inner_rect) * (1.0 - smoothstep(0.48, 0.51, inner_rect));
-	float groove_mask = clamp(oct_groove + rect_groove, 0.0, 1.0) * slab_mask;
-	col = mix(col, stone_base * 0.64, groove_mask * 0.85);
+	vec3 frame_dark = vec3(0.08, 0.09, 0.08);
+	vec3 rim_metal = mix(vec3(0.32, 0.30, 0.24), zone_tint.rgb * 0.92, 0.32);
+	vec3 plate_fill = mix(vec3(0.21, 0.20, 0.16), zone_tint.rgb * 0.68, 0.36);
 
-	// 3. 灵摆左右菱形徽记 / 我方魔陷区湛蓝能量流光护盾纹
+	// Subtle procedural stone grain
+	float grain = fract(sin(dot(floor(uv * 96.0), vec2(12.9898, 78.233))) * 43758.5453);
+	plate_fill += (grain - 0.5) * 0.028;
+
+	vec3 col = mix(frame_dark, plate_fill, outer_border);
+	col = mix(col, rim_metal, inner_bevel * 0.72);
+
+	// Inner thin recessed border line
+	float inner_line = smoothstep(0.75, 0.78, sq_edge) * (1.0 - smoothstep(0.79, 0.82, sq_edge));
+	col = mix(col, frame_dark * 0.85, inner_line * 0.75);
+
+	// Subtle central 3-slot architectural relief (like Master Duel carved stone pads)
+	float slot_y = step(p.y, 0.24);
+	float slot_c = (1.0 - smoothstep(0.032, 0.050, p.x)) * slot_y;
+	float slot_s = (1.0 - smoothstep(0.030, 0.048, abs(p.x - 0.20))) * slot_y;
+	float relief_mask = clamp(slot_c + slot_s, 0.0, 1.0) * inner_well;
+
 	vec3 emit = vec3(0.0);
-	if (emblem_kind == 2) {
+	if (emblem_kind == 0 || emblem_kind == 1) {
+		col = mix(col, frame_dark * 0.82, relief_mask * 0.55);
+	} else if (emblem_kind == 2) {
+		col = mix(col, frame_dark * 0.82, relief_mask * 0.45);
 		float d = p.x + p.y;
-		float pend = smoothstep(0.24, 0.27, d) * (1.0 - smoothstep(0.30, 0.33, d));
-		vec3 p_col = vec3(0.25, 0.82, 0.95);
+		float pend = smoothstep(0.34, 0.37, d) * (1.0 - smoothstep(0.40, 0.43, d));
+		vec3 p_col = vec3(0.24, 0.82, 0.96);
 		col = mix(col, p_col, pend * 0.55);
-		emit += p_col * pend * 0.35;
-	} else if (emblem_kind == 1) {
-		// 我方后场蓝色能量栅栏辉光
-		float wave = 0.55 + 0.45 * sin(uv.x * 24.0 + TIME * 2.6);
-		float glow_band = smoothstep(0.25, 0.95, uv.y) * slab_mask;
-		vec3 shield_col = vec3(0.22, 0.68, 1.0);
-		col = mix(col, shield_col, glow_band * 0.26 * wave);
-		emit += shield_col * glow_band * 0.28 * wave;
+		emit += p_col * pend * 0.28;
 	} else if (emblem_kind == 3) {
-		float cross_line = (1.0 - smoothstep(0.025, 0.055, min(p.x, p.y))) * step(sq_edge, 0.62);
-		col = mix(col, stone_base * 0.72, cross_line * 0.6);
+		// EMZ subtle twin-chevron & crosshair engraving
+		float cross_line = (1.0 - smoothstep(0.022, 0.045, min(p.x, p.y))) * step(sq_edge, 0.56);
+		col = mix(col, rim_metal * 0.62, cross_line * 0.65);
+		col = mix(col, frame_dark * 0.85, relief_mask * 0.35);
 	} else if (emblem_kind == 4) {
-		// 场地魔法格专属翠绿罗盘菱环与魔力微光
+		// Field Spell zone subtle emerald compass sigil
 		float d = p.x + p.y;
-		float outer_dia = smoothstep(0.50, 0.54, d) * (1.0 - smoothstep(0.58, 0.62, d));
-		float inner_ring = smoothstep(0.22, 0.25, length(p)) * (1.0 - smoothstep(0.28, 0.31, length(p)));
-		float compass = (1.0 - smoothstep(0.018, 0.042, min(p.x, p.y))) * step(d, 0.54);
-		float f_mask = clamp(outer_dia + inner_ring + compass * 0.75, 0.0, 1.0) * slab_mask;
-		vec3 field_col = vec3(0.24, 0.90, 0.62);
-		float rim_glow = smoothstep(0.76, 0.92, oct_dist) * slab_mask;
-		col = mix(col, field_col, f_mask * 0.62 + rim_glow * 0.22);
-		emit += field_col * (f_mask * 0.55 + rim_glow * 0.25);
+		float outer_dia = smoothstep(0.46, 0.50, d) * (1.0 - smoothstep(0.54, 0.58, d));
+		float inner_ring = smoothstep(0.20, 0.23, length(p)) * (1.0 - smoothstep(0.26, 0.29, length(p)));
+		float f_mask = clamp(outer_dia + inner_ring, 0.0, 1.0) * inner_well;
+		vec3 field_col = vec3(0.26, 0.86, 0.60);
+		col = mix(col, field_col, f_mask * 0.55);
+		emit += field_col * f_mask * 0.38;
 	}
 
-	// 4. 可行动 / 选中 / 攻击 脉冲高亮光环
+	// Crisp Master Duel interactive highlight glow (action cyan / select_place electric blue / attack crimson)
 	if (highlight_mode > 0) {
-		float pulse = 0.68 + 0.32 * sin(TIME * 5.0);
-		vec3 hl_col = vec3(0.18, 0.88, 1.0); // action cyan
+		float pulse = 0.74 + 0.26 * sin(TIME * 5.2);
+		vec3 hl_col = vec3(0.14, 0.84, 1.0);
 		if (highlight_mode == 2) {
-			hl_col = vec3(0.76, 0.98, 0.18); // select lime-gold
+			hl_col = vec3(0.08, 0.76, 1.0);
 		} else if (highlight_mode == 3) {
-			hl_col = vec3(1.0, 0.28, 0.30); // attack crimson
+			hl_col = vec3(1.0, 0.24, 0.30);
 		}
-		float rim = smoothstep(0.68, 0.92, oct_dist) * slab_mask;
-		col = mix(col, hl_col, rim * 0.65 + 0.14 * slab_mask);
-		emit += hl_col * (rim * 1.85 * pulse + groove_mask * 0.65);
+		float rim = smoothstep(0.56, 0.92, sq_edge) * outer_border;
+		vec3 inner_tint = mix(col * 0.72, hl_col * 0.52, 0.42);
+		col = mix(inner_tint, hl_col, rim * 0.90);
+		emit += hl_col * (rim * 1.50 * pulse + inner_well * 0.32 * pulse);
 	}
 
 	ALBEDO = col;
 	EMISSION = emit;
-	ROUGHNESS = 0.68;
-	METALLIC = 0.08;
+	ROUGHNESS = 0.74;
+	METALLIC = 0.14;
 }

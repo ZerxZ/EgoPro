@@ -5,67 +5,114 @@ namespace EgoPro.Backend;
 
 public sealed partial class DuelBackendService
 {
-	private Dictionary<string, object?> BuildBoardSnapshotPayload(AgentObservation obs, ActiveDuelInstance duel) => new()
+	private Dictionary<string, object?> BuildBoardSnapshotPayload(AgentObservation obs, ActiveDuelInstance duel)
 	{
-		["state"] = obs.State.ToString(),
-		["turn_count"] = obs.TurnCount,
-		["phase"] = obs.CurrentPhase,
-		["turn_owner"] = obs.CurrentTurnOwner,
-		["remaining_time_seconds"] = obs.RemainingTimeSeconds ?? -1,
-		["has_pending_action"] = obs.HasPendingAction,
-		["duel_result"] = obs.DuelResult ?? "",
-		["last_error"] = obs.LastError ?? "",
-		["chain_mode"] = duel.ChainMode,
-		["aria_favor"] = _cutinEngine.CurrentAriaFavor,
-		["player_name"] = _playerProfile.Name,
-		["player_gender"] = _playerProfile.Gender.ToKey(),
-		["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
-		["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
-		["self"] = BuildFieldSideDict(obs.SelfSide, isSelf: true, duel),
-		["opponent"] = BuildFieldSideDict(obs.OpponentSide, isSelf: false, duel),
-		["chain"] = obs.CurrentChain.Select(c =>
-		{
-			NamedCard? cnc = null;
-			if (c.CardCode > 0) _namedCards.TryGetCard(c.CardCode, out cnc);
-			string? cArt = c.CardCode > 0 ? _mount.ResolveCardArtPath(c.CardCode, cnc?.Alias ?? 0) : null;
-			return (object?)new Dictionary<string, object?>
-			{
-				["chain_index"] = c.ChainIndex,
-				["side"] = c.Side,
-				["card_code"] = c.CardCode,
-				["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (cnc?.Name ?? ""),
-				["location"] = c.Location,
-				["effect_text"] = c.EffectText ?? "",
-				["type"] = cnc?.Type ?? 0,
-				["attribute"] = cnc?.Attribute ?? 0,
-				["art_path"] = cArt ?? "",
-			};
-		}).ToList(),
-		["new_events"] = (obs.NewEvents ?? []).Cast<object?>().ToList(),
-		["recent_events"] = obs.RecentEvents.TakeLast(24).Cast<object?>().ToList(),
-		["chats"] = (obs.RecentChats ?? []).TakeLast(8).Select(static ch => (object?)new Dictionary<string, object?>
-		{
-			["speaker"] = ch.SpeakerName,
-			["relation"] = ch.SpeakerRelation,
-			["text"] = ch.Text,
-		}).ToList(),
-	};
+		bool isTag = obs.IsTag || duel.IsTag;
+		int startLp = isTag ? 16000 : duel.StartLp;
+		string partnerName = isTag
+			? (obs.TagContext?.PartnerName
+				?? obs.TeammateName
+				?? (obs.LobbySlots.Count >= 2 && !string.IsNullOrWhiteSpace(obs.LobbySlots[1].PlayerName) ? obs.LobbySlots[1].PlayerName! : null)
+				?? duel.PartnerName)
+			: "";
+		string opp1Name = isTag
+			? (obs.TagContext?.EnemyNames is { Count: >= 1 } en1 && !string.IsNullOrWhiteSpace(en1[0])
+				? en1[0]
+				: (obs.LobbySlots.Count >= 3 && !string.IsNullOrWhiteSpace(obs.LobbySlots[2].PlayerName) ? obs.LobbySlots[2].PlayerName! : duel.OpponentName))
+			: (obs.LobbySlots.Count >= 2 && !string.IsNullOrWhiteSpace(obs.LobbySlots[1].PlayerName) ? obs.LobbySlots[1].PlayerName! : duel.OpponentName);
+		string opp2Name = isTag
+			? (obs.TagContext?.EnemyNames is { Count: >= 2 } en2 && !string.IsNullOrWhiteSpace(en2[1])
+				? en2[1]
+				: (obs.LobbySlots.Count >= 4 && !string.IsNullOrWhiteSpace(obs.LobbySlots[3].PlayerName) ? obs.LobbySlots[3].PlayerName! : duel.Opponent2Name))
+			: "";
 
-	private Dictionary<string, object?> BuildFieldSideDict(AgentFieldSideView side, bool isSelf, ActiveDuelInstance duel)
+		string turnRelation = obs.TagContext?.CurrentTurnRelation
+			?? (obs.CurrentTurnOwner == "self" ? "self" : "enemy");
+		int activeSeat = obs.TagContext?.CurrentActiveSeatIndex
+			?? (obs.CurrentTurnOwner == "self" ? 0 : (isTag ? 2 : 1));
+		string activeActorName = (activeSeat >= 0 && activeSeat < obs.LobbySlots.Count && !string.IsNullOrWhiteSpace(obs.LobbySlots[activeSeat].PlayerName))
+			? obs.LobbySlots[activeSeat].PlayerName!
+			: (turnRelation == "self" ? _playerProfile.Name : (turnRelation == "teammate" ? partnerName : opp1Name));
+
+		bool usePlayerDeckFallback = !isTag || obs.ActiveTagDeckIsMine;
+		bool preDuelTagLpFix = isTag && obs.State is not (AgentSessionState.InDuel or AgentSessionState.DuelEnded);
+
+		return new()
+		{
+			["state"] = obs.State.ToString(),
+			["turn_count"] = obs.TurnCount,
+			["phase"] = obs.CurrentPhase,
+			["turn_owner"] = obs.CurrentTurnOwner,
+			["is_tag"] = isTag,
+			["start_lp"] = startLp,
+			["seat_index"] = obs.SeatIndex,
+			["partner_name"] = partnerName,
+			["opponent_name"] = opp1Name,
+			["opponent2_name"] = opp2Name,
+			["active_tag_deck_is_mine"] = obs.ActiveTagDeckIsMine,
+			["current_turn_relation"] = turnRelation,
+			["current_active_seat"] = activeSeat,
+			["active_actor_name"] = activeActorName,
+			["next_turn_hint"] = obs.TagContext?.NextTurnHint ?? "",
+			["next_turn_actor"] = obs.TagContext?.NextTurnActor?.PlayerName ?? "",
+			["remaining_time_seconds"] = obs.RemainingTimeSeconds ?? -1,
+			["has_pending_action"] = obs.HasPendingAction,
+			["duel_result"] = obs.DuelResult ?? "",
+			["last_error"] = obs.LastError ?? "",
+			["chain_mode"] = duel.ChainMode,
+			["aria_favor"] = _cutinEngine.CurrentAriaFavor,
+			["player_name"] = _playerProfile.Name,
+			["player_gender"] = _playerProfile.Gender.ToKey(),
+			["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
+			["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
+			["self"] = BuildFieldSideDict(obs.SelfSide, isSelf: true, usePlayerDeckFallback, preDuelTagLpFix, duel),
+			["opponent"] = BuildFieldSideDict(obs.OpponentSide, isSelf: false, usePlayerDeckFallback: false, preDuelTagLpFix, duel),
+			["chain"] = obs.CurrentChain.Select(c =>
+			{
+				NamedCard? cnc = null;
+				if (c.CardCode > 0) _namedCards.TryGetCard(c.CardCode, out cnc);
+				string? cArt = c.CardCode > 0 ? _mount.ResolveCardArtPath(c.CardCode, cnc?.Alias ?? 0) : null;
+				return (object?)new Dictionary<string, object?>
+				{
+					["chain_index"] = c.ChainIndex,
+					["side"] = c.Side,
+					["card_code"] = c.CardCode,
+					["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (cnc?.Name ?? ""),
+					["location"] = c.Location,
+					["effect_text"] = c.EffectText ?? "",
+					["type"] = cnc?.Type ?? 0,
+					["attribute"] = cnc?.Attribute ?? 0,
+					["art_path"] = cArt ?? "",
+				};
+			}).ToList(),
+			["new_events"] = (obs.NewEvents ?? []).Cast<object?>().ToList(),
+			["recent_events"] = obs.RecentEvents.TakeLast(24).Cast<object?>().ToList(),
+			["chats"] = (obs.RecentChats ?? []).TakeLast(8).Select(static ch => (object?)new Dictionary<string, object?>
+			{
+				["speaker"] = ch.SpeakerName,
+				["relation"] = ch.SpeakerRelation,
+				["text"] = ch.Text,
+			}).ToList(),
+		};
+	}
+
+	private Dictionary<string, object?> BuildFieldSideDict(AgentFieldSideView side, bool isSelf, bool usePlayerDeckFallback, bool preDuelTagLpFix, ActiveDuelInstance duel)
 	{
 		List<object?> knownExtra = (side.KnownExtraDeck ?? []).Select(EnrichCardView).ToList();
-		if (isSelf && knownExtra.Count == 0 && side.ExtraCount > 0 && duel.PlayerExtraDeckCodes.Count > 0)
+		if (isSelf && usePlayerDeckFallback && knownExtra.Count == 0 && side.ExtraCount > 0 && duel.PlayerExtraDeckCodes.Count > 0)
 		{
 			knownExtra = BuildDeckCodesCardList(duel.PlayerExtraDeckCodes, "Extra");
 		}
 
-		List<object?> selfDeckRemaining = isSelf && duel.PlayerMainDeckCodes.Count > 0
+		List<object?> selfDeckRemaining = isSelf && usePlayerDeckFallback && duel.PlayerMainDeckCodes.Count > 0
 			? BuildRemainingSelfMainDeckList(side, duel.PlayerMainDeckCodes)
 			: [];
 
+		int effectiveLp = preDuelTagLpFix && side.LifePoints == 8000 ? duel.StartLp : side.LifePoints;
+
 		return new()
 		{
-			["lp"] = side.LifePoints,
+			["lp"] = effectiveLp,
 			["deck_count"] = side.DeckCount,
 			["hand_count"] = side.HandCount,
 			["extra_count"] = side.ExtraCount,
@@ -180,8 +227,10 @@ public sealed partial class DuelBackendService
 		int alias = nc?.Alias ?? 0;
 		string? artPath = cv.Code > 0 ? _mount.ResolveCardArtPath(cv.Code, alias) : null;
 		string? closeupPath = cv.Code > 0 ? _mount.ResolveCloseupPath(cv.Code, alias) : null;
-		int effectiveSeq = cv.Location is "MonsterZone" or "SpellZone" ? cv.Index : cv.Sequence;
 		int ctype = nc?.Type ?? 0;
+		bool isFieldSpell = (ctype & 0x80000) != 0;
+		string? fieldArtPath = (cv.Code > 0 && isFieldSpell) ? _mount.ResolveFieldArtPath(cv.Code, alias) : null;
+		int effectiveSeq = cv.Location is "MonsterZone" or "SpellZone" ? cv.Index : cv.Sequence;
 		bool isMonster = (ctype & 0x1) != 0;
 		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(cv.Code) : EraGender.Genderless;
 
@@ -212,6 +261,7 @@ public sealed partial class DuelBackendService
 			["desc"] = nc?.Description ?? cv.ShortEffect ?? "",
 			["art_path"] = artPath ?? "",
 			["closeup_path"] = closeupPath ?? "",
+			["field_art_path"] = fieldArtPath ?? "",
 		};
 	}
 
@@ -272,7 +322,7 @@ public sealed partial class DuelBackendService
 		return $"{obs.State}|{obs.TurnCount}|{obs.CurrentPhase}|{obs.CurrentTurnOwner}|" +
 			   $"{obs.SelfSide.LifePoints}:{obs.SelfSide.HandCount}:M[{ZoneSig(obs.SelfSide.MonsterZone)}]:S[{ZoneSig(obs.SelfSide.SpellZone)}]:{obs.SelfSide.GraveCount}:{obs.SelfSide.BanishedCount}|" +
 			   $"{obs.OpponentSide.LifePoints}:{obs.OpponentSide.HandCount}:M[{ZoneSig(obs.OpponentSide.MonsterZone)}]:S[{ZoneSig(obs.OpponentSide.SpellZone)}]:{obs.OpponentSide.GraveCount}:{obs.OpponentSide.BanishedCount}|" +
-			   $"C{obs.CurrentChain.Count}|P{obs.PendingPrompt?.PromptId ?? -1}";
+			   $"C{obs.CurrentChain.Count}|P{obs.PendingPrompt?.PromptId ?? -1}|T{obs.RemainingTimeSeconds ?? -1}|TAG{(obs.IsTag ? 1 : 0)}:{(obs.ActiveTagDeckIsMine ? 1 : 0)}:{obs.TagContext?.CurrentActiveSeatIndex ?? -1}";
 	}
 
 	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)

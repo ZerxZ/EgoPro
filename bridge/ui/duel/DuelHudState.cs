@@ -41,6 +41,34 @@ public sealed class DuelHudState
 	public bool HasExternalEraScript;
 	public string LauncherNotice = "仅供学习与免费游玩（严禁商用）· 零科乐美素材 · EraScript 剧本外置于外部项目";
 	public string OppName = "试作型决斗机 · 雷欧";
+	public string PartnerName = "搭档 · 艾莉娅";
+	public string Opp2Name = "凯尔 (WindBot)";
+	public bool IsTagDuel;
+	public bool SettingsTagMode;
+	public int StartLp = 8000;
+	public bool ActiveTagDeckIsMine = true;
+	public string CurrentTurnRelation = "self"; // "self" | "teammate" | "enemy"
+	public int CurrentActiveSeat;
+	public int LastActiveEnemySlot; // 0 = Opp1 (Seat 2) in front, 1 = Opp2 (Seat 3) in front
+	public string ActiveActorName = "";
+	public string NextTurnHint = "";
+
+	// Smooth 2v2 Stacked Dual-Plate Depth Swap Animations [0 = primary in front, 1 = partner/opp2 in front]
+	public float SelfTagActiveAnim01;
+	public float OppTagActiveAnim01;
+	public float SelfTagSwapFlashTimer;
+	public float OppTagSwapFlashTimer;
+
+	// Duelist Avatar Texture IDs & BYOD file paths
+	public ulong PlayerAvatarTexId;
+	public ulong PartnerAvatarTexId;
+	public ulong Opp1AvatarTexId;
+	public ulong Opp2AvatarTexId;
+	public string PlayerAvatarPath = "";
+	public string PartnerAvatarPath = "";
+	public string Opp1AvatarPath = "";
+	public string Opp2AvatarPath = "";
+
 	public float SelfLpDisplay = 8000f;
 	public int SelfLpTarget = 8000;
 	public float OppLpDisplay = 8000f;
@@ -54,7 +82,6 @@ public sealed class DuelHudState
 	public bool IsPaused;
 	public bool IsFast;
 	public bool Is2DView;
-	public bool ShowReturnToMaker;
 
 	public string SelfLpDeltaText = "";
 	public bool SelfLpDeltaHeal;
@@ -105,6 +132,22 @@ public sealed class DuelHudState
 	public float TurnBannerDuration = 0.95f;
 	public int TurnBannerNumber = 1;
 	public bool TurnBannerIsSelf = true;
+	public bool TurnBannerIsTeammate;
+	public string TurnBannerActorName = "";
+	public string TurnBannerSubOverride = "";
+
+	// Rock-Paper-Scissors Clash Result Reveal Overlay
+	public float RpsResultTimer;
+	public float RpsResultDuration = 1.45f;
+	public int RpsResultRound = 1;
+	public int RpsSelfHand;
+	public int RpsOppHand;
+	public string RpsSelfLabel = "";
+	public string RpsOppLabel = "";
+	public string RpsOutcome = ""; // "win" | "lose" | "draw"
+	public string RpsVerdict = "";
+	public string RpsReason = "";
+	public string RpsNextHint = "";
 
 	// MDPro3 Chain Resolution Highlight (ShowChainResolve / Negate)
 	public int SolvingChainIndex;
@@ -124,10 +167,15 @@ public sealed class DuelHudState
 	public string RevealToastTitle = "";
 	public readonly List<PileItem> RevealCards = [];
 
-	// MDPro3 Turn Clock & Opponent Thinking Pulse
+	// MDPro3 Turn Clock & Opponent Thinking Pulse (default TurnTimerSeconds = 0 => unlimited, hidden unless configured)
+	public int TurnTimerSeconds;
 	public int RemainingTimeSeconds = -1;
 	public bool HasPendingAction;
 	public float WaitingPulseClock;
+	// Temporarily hides mid-flank Timer & Phase orbs during 3D summon close-up cinematics, then restores cleanly
+	public float CinematicHideOrbsTimer;
+	public bool CinematicHideOrbsManual;
+	public bool HideFlankOrbs => CinematicHideOrbsManual || CinematicHideOrbsTimer > 0f;
 
 	// MDPro3 Victory / Defeat / Draw Full Settlement Screen
 	public bool DuelResultOpen;
@@ -188,6 +236,8 @@ public sealed class DuelHudState
 	public readonly List<DeckItem> BotDecks = [];
 	public int SelectedPlayerDeckIdx;
 	public int SelectedBotDeckIdx;
+	public int SelectedPartnerDeckIdx;
+	public int SelectedOpp2DeckIdx;
 
 	public int SelfDeckCount = 40;
 	public int SelfExtraCount = 15;
@@ -220,7 +270,8 @@ public sealed class DuelHudState
 	public string PileSubtitle = "";
 	public readonly List<PileItem> PileItems = [];
 	public int PileActionPromptId;
-	public readonly Dictionary<int, List<ContextAction>> PileActionsByCode = new();
+	public readonly Dictionary<string, List<ContextAction>> PileActionsByZoneSeq = new(StringComparer.Ordinal);
+	public readonly Dictionary<string, List<ContextAction>> PileActionsByZoneCode = new(StringComparer.Ordinal);
 
 	public bool LogOpen;
 	public readonly List<LogItem> LogItems = [];
@@ -238,6 +289,7 @@ public sealed class DuelHudState
 		if (BannerTimer > 0f) BannerTimer = MathF.Max(0f, BannerTimer - dt);
 		if (SummonCutInTimer > 0f) SummonCutInTimer = MathF.Max(0f, SummonCutInTimer - dt);
 		if (TurnBannerTimer > 0f) TurnBannerTimer = MathF.Max(0f, TurnBannerTimer - dt);
+		if (RpsResultTimer > 0f) RpsResultTimer = MathF.Max(0f, RpsResultTimer - dt);
 		if (ChainSolveTimer > 0f)
 		{
 			ChainSolveTimer = MathF.Max(0f, ChainSolveTimer - dt);
@@ -246,9 +298,33 @@ public sealed class DuelHudState
 		if (BattleCalloutTimer > 0f) BattleCalloutTimer = MathF.Max(0f, BattleCalloutTimer - dt);
 		if (RevealToastTimer > 0f) RevealToastTimer = MathF.Max(0f, RevealToastTimer - dt);
 		if (DamageFlashTimer > 0f) DamageFlashTimer = MathF.Max(0f, DamageFlashTimer - dt);
-		if (SelfLpTarget > 0 && SelfLpTarget <= 2000) LowLpPulseClock += dt * 3.6f;
+		if (CinematicHideOrbsTimer > 0f) CinematicHideOrbsTimer = MathF.Max(0f, CinematicHideOrbsTimer - dt);
+		int lowLpThreshold = Math.Max(2000, StartLp / 4);
+		if (SelfLpTarget > 0 && SelfLpTarget <= lowLpThreshold) LowLpPulseClock += dt * 3.6f;
 		else LowLpPulseClock = 0f;
 		WaitingPulseClock += dt * 3.2f;
+
+		// Smooth 2v2 stacked nameplate depth-swap animations (0.42s graceful arc front <-> back + swap glow)
+		float targetSelfTag = (IsTagDuel && !ActiveTagDeckIsMine) ? 1f : 0f;
+		if (MathF.Abs(SelfTagActiveAnim01 - targetSelfTag) > 0.001f)
+		{
+			float step = MathF.Min(1f, dt * 2.4f);
+			if (SelfTagActiveAnim01 < targetSelfTag)
+				SelfTagActiveAnim01 = MathF.Min(targetSelfTag, SelfTagActiveAnim01 + step);
+			else
+				SelfTagActiveAnim01 = MathF.Max(targetSelfTag, SelfTagActiveAnim01 - step);
+		}
+		float targetOppTag = (IsTagDuel && LastActiveEnemySlot == 1) ? 1f : 0f;
+		if (MathF.Abs(OppTagActiveAnim01 - targetOppTag) > 0.001f)
+		{
+			float step = MathF.Min(1f, dt * 2.4f);
+			if (OppTagActiveAnim01 < targetOppTag)
+				OppTagActiveAnim01 = MathF.Min(targetOppTag, OppTagActiveAnim01 + step);
+			else
+				OppTagActiveAnim01 = MathF.Max(targetOppTag, OppTagActiveAnim01 - step);
+		}
+		if (SelfTagSwapFlashTimer > 0f) SelfTagSwapFlashTimer = MathF.Max(0f, SelfTagSwapFlashTimer - dt);
+		if (OppTagSwapFlashTimer > 0f) OppTagSwapFlashTimer = MathF.Max(0f, OppTagSwapFlashTimer - dt);
 
 		// Smooth MDPro3-style slide-in / slide-out drawer interpolation
 		InspectorSlide01 += ((InspectorOpen ? 1f : 0f) - InspectorSlide01) * k;

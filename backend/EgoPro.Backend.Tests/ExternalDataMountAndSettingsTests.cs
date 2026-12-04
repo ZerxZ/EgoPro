@@ -155,4 +155,125 @@ public sealed class ExternalDataMountAndSettingsTests
             TryDeleteDir(tempRoot);
         }
     }
+
+    [Fact]
+    public void DuelSkinProfile_DiscoversManifestLooseTexturesAndBlocksTraversal()
+    {
+        string tempRoot = CreateTempDir("duel_skin");
+        try
+        {
+            // 1. 无皮肤目录时平滑回退到内置程序化默认主题
+            DuelSkinProfile fallback = DuelSkinProfile.Discover(tempRoot, null);
+            Assert.Equal("builtin_procedural", fallback.SourceKind);
+            Assert.False(fallback.HasCustomAssets);
+
+            // 2. 通用 skins/<theme>/duel_skin.json 清单解析 + 路径穿越拦截
+            string themeDir = Path.Combine(tempRoot, "skins", "starlight_stone");
+            Directory.CreateDirectory(themeDir);
+            string matPng = Path.Combine(themeDir, "mat.png");
+            string secretOutside = Path.Combine(tempRoot, "outside.png");
+            File.WriteAllBytes(matPng, [0x89, 0x50, 0x4E, 0x47]);
+            File.WriteAllBytes(secretOutside, [0x89, 0x50, 0x4E, 0x47]);
+
+            File.WriteAllText(Path.Combine(themeDir, "duel_skin.json"),
+                """
+                {
+                  "name": "Starlight Stone",
+                  "mat_texture": "mat.png",
+                  "card_back": "../../outside.png",
+                  "self_accent": "#4AE0FF"
+                }
+                """);
+
+            DuelSkinProfile skin = DuelSkinProfile.Discover(tempRoot, null);
+            Assert.Equal("skin_manifest", skin.SourceKind);
+            Assert.Equal("Starlight Stone", skin.SkinName);
+            Assert.Equal(Path.GetFullPath(matPng), skin.MatTexturePath);
+            Assert.Null(skin.CardBackPath); // ../../outside.png 必须被路径穿越保护拒绝
+            Assert.Equal("#4AE0FF", skin.SelfAccentHex);
+        }
+        finally
+        {
+            TryDeleteDir(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void ExternalDataMount_FullStandardYgoProStructure_AdaptsScriptsFieldArtTexturesBotConfAndAudio()
+    {
+        string tempRoot = CreateTempDir("ygopro_full");
+        try
+        {
+            // 模拟标准 YGOPro / MyCard 目录（与 %LOCALAPPDATA%\YGOPro 1:1 对齐，使用纯原创卡号段 90000101+）
+            File.WriteAllBytes(Path.Combine(tempRoot, "cards.cdb"), [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+            File.WriteAllText(Path.Combine(tempRoot, "strings.conf"), "!setname 0x999 星光\n");
+            File.WriteAllText(Path.Combine(tempRoot, "lflist.conf"), "#2026.01\n");
+            File.WriteAllText(Path.Combine(tempRoot, "bot.conf"),
+                """
+                #bots list
+                !苍穹巨龙
+                Name=苍穹巨龙 Deck=BlueEyes Dialog=default
+                AI_LV4 SUPPORT_MASTER_RULE_2020
+                """);
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "script"));
+            File.WriteAllText(Path.Combine(tempRoot, "script", "c90000101.lua"), "-- original test");
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "pics", "field"));
+            File.WriteAllBytes(Path.Combine(tempRoot, "pics", "90000101.jpg"), [0xFF, 0xD8, 0xFF]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "pics", "field", "90000101.jpg"), [0xFF, 0xD8, 0xFF]);
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "textures"));
+            File.WriteAllBytes(Path.Combine(tempRoot, "textures", "bg.jpg"), [0xFF, 0xD8, 0xFF]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "textures", "cover.jpg"), [0xFF, 0xD8, 0xFF]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "textures", "cover2.jpg"), [0xFF, 0xD8, 0xFF]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "textures", "field-transparent2.png"), [0x89, 0x50, 0x4E, 0x47]);
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "sound", "BGM", "duel"));
+            Directory.CreateDirectory(Path.Combine(tempRoot, "sound", "BGM", "win"));
+            File.WriteAllBytes(Path.Combine(tempRoot, "sound", "summon.wav"), [0x52, 0x49, 0x46, 0x46]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "sound", "activate.wav"), [0x52, 0x49, 0x46, 0x46]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "sound", "BGM", "duel", "track1.mp3"), [0x49, 0x44, 0x33]);
+            File.WriteAllBytes(Path.Combine(tempRoot, "sound", "BGM", "win", "win1.mp3"), [0x49, 0x44, 0x33]);
+
+            Directory.CreateDirectory(Path.Combine(tempRoot, "deck"));
+            File.WriteAllText(Path.Combine(tempRoot, "deck", "MyStarter.ydk"), "#main\n90000101\n#extra\n!side\n");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "WindBot", "Decks"));
+            File.WriteAllText(Path.Combine(tempRoot, "WindBot", "Decks", "AI_BlueEyes.ydk"), "#main\n90000101\n#extra\n!side\n");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "single"));
+            File.WriteAllText(Path.Combine(tempRoot, "single", "sample1.lua"), "-- puzzle");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "pack"));
+            File.WriteAllText(Path.Combine(tempRoot, "pack", "Pack1.ydk"), "#main\n90000101\n");
+
+            // 误选 textures/ 或 script/ 子目录时必须自动上探到 YGOPro 根目录
+            Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "textures")));
+            Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "script")));
+            Assert.Equal(Path.GetFullPath(tempRoot), ExternalDataMount.NormalizeSelectedRoot(Path.Combine(tempRoot, "sound")));
+
+            var mount = new ExternalDataMount(explicitRoot: tempRoot, allowAutoDetect: false);
+            Assert.True(mount.HasExternalData);
+            Assert.Equal("YGOPro (标准客户端)", mount.DetectedClientKind);
+            Assert.Single(mount.ScriptDirectories);
+            Assert.Single(mount.FieldArtDirectories);
+            Assert.NotNull(mount.ResolveCardArtPath(90000101));
+            Assert.NotNull(mount.ResolveFieldArtPath(90000101));
+            Assert.EndsWith("cover.jpg", mount.Skin.CardBackPath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("cover2.jpg", mount.Skin.OpponentCardBackPath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("bg.jpg", mount.Skin.MatTexturePath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("field-transparent2.png", mount.Skin.FieldOverlayPath, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(2, mount.Audio.SfxCount);
+            Assert.Equal(2, mount.Audio.BgmCount);
+            Assert.Equal(1, mount.SinglePuzzleCount);
+            Assert.Equal(1, mount.PackDeckCount);
+            Assert.NotNull(mount.StringsConfPath);
+
+            // bot.conf 中文名应正确映射到 WindBot 卡组选项
+            Assert.Contains(mount.BotDecks, d => d.DisplayName.Contains("苍穹巨龙") && d.WindBotExecutorHint == "BlueEyes");
+            Assert.Contains(mount.PlayerDecks, d => d.DisplayName.Contains("MyStarter"));
+        }
+        finally
+        {
+            TryDeleteDir(tempRoot);
+        }
+    }
 }

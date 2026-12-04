@@ -67,6 +67,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		RenderCallback = ui => DuelHudViews.RenderAll(ui, _state, in callbacks);
 
+		RefreshAllAvatarTextures();
+
 		if (Engine.IsEditorHint())
 			ApplyEditorPreviewState();
 
@@ -122,7 +124,6 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_pile_modal_open() => _state.PileModalOpen;
 	public string get_active_pile_key() => _state.ActivePileKey;
 	public bool is_any_modal_open() => _state.IsAnyModalOpen;
-	public void set_show_return_to_maker(bool show) => _state.ShowReturnToMaker = show;
 	public void set_view_mode_2d(bool is2d) => _state.Is2DView = is2d;
 	public void set_inspector_visible(bool visible) => _state.InspectorOpen = visible;
 	public void open_card_detail_lightbox() => _state.CardDetailLightboxOpen = true;
@@ -134,6 +135,124 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	{
 		_state.PlayerGender = string.IsNullOrWhiteSpace(genderKey) ? "male" : genderKey;
 		_state.PlayerGenderLabel = string.IsNullOrWhiteSpace(genderLabel) ? "男性" : genderLabel;
+		RefreshAvatarTexture("player");
+	}
+	public void set_duel_mode_setting(bool isTag)
+	{
+		_state.SettingsTagMode = isTag;
+	}
+	public bool get_duel_mode_is_tag() => _state.SettingsTagMode;
+	public void set_avatar_paths(Godot.Collections.Dictionary avatarMap)
+	{
+		if (avatarMap.ContainsKey("player")) _state.PlayerAvatarPath = ReadStr(avatarMap, "player", "");
+		if (avatarMap.ContainsKey("partner")) _state.PartnerAvatarPath = ReadStr(avatarMap, "partner", "");
+		if (avatarMap.ContainsKey("opp1")) _state.Opp1AvatarPath = ReadStr(avatarMap, "opp1", "");
+		if (avatarMap.ContainsKey("opp2")) _state.Opp2AvatarPath = ReadStr(avatarMap, "opp2", "");
+		RefreshAllAvatarTextures();
+	}
+	public void set_avatar_path(string slot, string filePath)
+	{
+		string norm = (slot ?? "player").Trim().ToLowerInvariant();
+		string clean = filePath ?? "";
+		switch (norm)
+		{
+			case "partner": _state.PartnerAvatarPath = clean; break;
+			case "opp1": _state.Opp1AvatarPath = clean; break;
+			case "opp2": _state.Opp2AvatarPath = clean; break;
+			default: _state.PlayerAvatarPath = clean; norm = "player"; break;
+		}
+		RefreshAvatarTexture(norm);
+	}
+	public void sync_tag_state(
+		bool isTag, int startLp, string partnerName, string opp1Name, string opp2Name,
+		bool activeDeckIsMine, string turnRelation, int activeSeat, string activeActorName, string nextTurnHint)
+	{
+		bool switchedMode = _state.IsTagDuel != isTag;
+		bool prevSelfMine = _state.ActiveTagDeckIsMine;
+		int prevEnemySlot = _state.LastActiveEnemySlot;
+
+		_state.IsTagDuel = isTag;
+		_state.StartLp = startLp > 0 ? startLp : (isTag ? 16000 : 8000);
+		if (isTag && !string.IsNullOrWhiteSpace(partnerName)) _state.PartnerName = partnerName;
+		if (!string.IsNullOrWhiteSpace(opp1Name)) _state.OppName = opp1Name;
+		if (isTag && !string.IsNullOrWhiteSpace(opp2Name)) _state.Opp2Name = opp2Name;
+		_state.ActiveTagDeckIsMine = activeDeckIsMine;
+		_state.CurrentTurnRelation = string.IsNullOrWhiteSpace(turnRelation) ? "self" : turnRelation;
+		_state.CurrentActiveSeat = activeSeat;
+		_state.ActiveActorName = activeActorName ?? "";
+		_state.NextTurnHint = nextTurnHint ?? "";
+
+		if (isTag)
+		{
+			if (activeSeat == 2) _state.LastActiveEnemySlot = 0;
+			else if (activeSeat == 3) _state.LastActiveEnemySlot = 1;
+		}
+
+		if (switchedMode)
+		{
+			_state.SelfLpDisplay = _state.StartLp;
+			_state.OppLpDisplay = _state.StartLp;
+			_state.LastActiveEnemySlot = 0;
+			_state.SelfTagActiveAnim01 = (isTag && !activeDeckIsMine) ? 1f : 0f;
+			_state.OppTagActiveAnim01 = 0f;
+			_state.SelfTagSwapFlashTimer = 0f;
+			_state.OppTagSwapFlashTimer = 0f;
+		}
+		else if (isTag)
+		{
+			if (prevSelfMine != activeDeckIsMine)
+				_state.SelfTagSwapFlashTimer = 0.65f;
+			if (prevEnemySlot != _state.LastActiveEnemySlot)
+				_state.OppTagSwapFlashTimer = 0.65f;
+		}
+	}
+
+	public void set_tag_front_actor(bool partnerInFront, bool opp2InFront, bool snapImmediate = false)
+	{
+		bool prevMine = _state.ActiveTagDeckIsMine;
+		int prevEnemy = _state.LastActiveEnemySlot;
+		_state.ActiveTagDeckIsMine = !partnerInFront;
+		_state.LastActiveEnemySlot = opp2InFront ? 1 : 0;
+		_state.CurrentTurnRelation = partnerInFront ? "teammate" : "self";
+		if (snapImmediate)
+		{
+			_state.SelfTagActiveAnim01 = partnerInFront ? 1f : 0f;
+			_state.OppTagActiveAnim01 = opp2InFront ? 1f : 0f;
+		}
+		else
+		{
+			if (prevMine != _state.ActiveTagDeckIsMine) _state.SelfTagSwapFlashTimer = 0.65f;
+			if (prevEnemy != _state.LastActiveEnemySlot) _state.OppTagSwapFlashTimer = 0.65f;
+		}
+	}
+	private void RefreshAllAvatarTextures()
+	{
+		RefreshAvatarTexture("player");
+		RefreshAvatarTexture("partner");
+		RefreshAvatarTexture("opp1");
+		RefreshAvatarTexture("opp2");
+	}
+	private void RefreshAvatarTexture(string slot)
+	{
+		switch (slot)
+		{
+			case "partner":
+				_state.PartnerAvatarTexId = RegisterTexture("avatar:partner",
+					DuelAvatarRegistry.ResolveAvatarTexture("partner", _state.PartnerAvatarPath));
+				break;
+			case "opp1":
+				_state.Opp1AvatarTexId = RegisterTexture("avatar:opp1",
+					DuelAvatarRegistry.ResolveAvatarTexture("opp1", _state.Opp1AvatarPath));
+				break;
+			case "opp2":
+				_state.Opp2AvatarTexId = RegisterTexture("avatar:opp2",
+					DuelAvatarRegistry.ResolveAvatarTexture("opp2", _state.Opp2AvatarPath));
+				break;
+			default:
+				_state.PlayerAvatarTexId = RegisterTexture("avatar:player",
+					DuelAvatarRegistry.ResolveAvatarTexture("player", _state.PlayerAvatarPath, _state.PlayerGender));
+				break;
+		}
 	}
 	public void set_launcher_meta(bool hasExternalEraScript, string notice)
 	{
@@ -172,26 +291,64 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	{
 		ClearRegisteredTextures();
 		_state.CardArtTextureId = 0UL;
+		RefreshAllAvatarTextures();
 	}
-	public void set_pile_card_actions(int promptId, Godot.Collections.Dictionary actionsByCode)
+	public void set_pile_card_actions(int promptId, Godot.Collections.Array actions)
 	{
 		_state.PileActionPromptId = promptId;
-		_state.PileActionsByCode.Clear();
-		foreach (Variant key in actionsByCode.Keys)
+		_state.PileActionsByZoneSeq.Clear();
+		_state.PileActionsByZoneCode.Clear();
+
+		var seenZoneSeq = new HashSet<string>(StringComparer.Ordinal);
+		var seenZoneCode = new HashSet<string>(StringComparer.Ordinal);
+
+		foreach (Variant item in actions)
 		{
-			int code = key.AsInt32();
-			if (code <= 0 || actionsByCode[key].VariantType != Variant.Type.Array) continue;
-			var list = new List<DuelHudState.ContextAction>();
-			foreach (Variant item in actionsByCode[key].AsGodotArray())
+			if (item.VariantType != Variant.Type.Dictionary) continue;
+			var d = item.AsGodotDictionary();
+			int code = ReadInt(d, "card_code", 0);
+			if (code <= 0) continue;
+
+			string zoneKey = ReadStr(d, "zone_key", "");
+			if (string.IsNullOrEmpty(zoneKey)) continue;
+			int seq = ReadInt(d, "sequence", -1);
+			int actionIdx = ReadInt(d, "action_index", 0);
+			string kind = ReadStr(d, "kind", "");
+			string verb = ReadStr(d, "verb", ReadStr(d, "label", ""));
+			long effDesc = d.ContainsKey("effect_description") && d["effect_description"].VariantType != Variant.Type.Nil
+				? d["effect_description"].AsInt64()
+				: 0L;
+
+			var act = new DuelHudState.ContextAction(actionIdx, kind, verb);
+
+			// 1. Exact per-card slot binding (zone + code + sequence) — deduplicated by (kind, verb, effect_description)
+			if (seq >= 0)
 			{
-				if (item.VariantType != Variant.Type.Dictionary) continue;
-				var d = item.AsGodotDictionary();
-				list.Add(new DuelHudState.ContextAction(
-					ReadInt(d, "action_index", 0),
-					ReadStr(d, "kind", ""),
-					ReadStr(d, "verb", ReadStr(d, "label", ""))));
+				string seqKey = $"{zoneKey}|{code}|{seq}";
+				string seqDedup = $"{seqKey}|{kind}|{verb}|{effDesc}";
+				if (seenZoneSeq.Add(seqDedup))
+				{
+					if (!_state.PileActionsByZoneSeq.TryGetValue(seqKey, out var seqList))
+					{
+						seqList = [];
+						_state.PileActionsByZoneSeq[seqKey] = seqList;
+					}
+					seqList.Add(act);
+				}
 			}
-			if (list.Count > 0) _state.PileActionsByCode[code] = list;
+
+			// 2. Per-zone + card-code fallback (e.g. face-down Extra Deck copies) — strictly deduplicated by (kind, verb, effect_description)
+			string codeKey = $"{zoneKey}|{code}";
+			string codeDedup = $"{codeKey}|{kind}|{verb}|{effDesc}";
+			if (seenZoneCode.Add(codeDedup))
+			{
+				if (!_state.PileActionsByZoneCode.TryGetValue(codeKey, out var codeList))
+				{
+					codeList = [];
+					_state.PileActionsByZoneCode[codeKey] = codeList;
+				}
+				codeList.Add(act);
+			}
 		}
 	}
 
@@ -280,14 +437,37 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.SummonCutInTimer = dur;
 	}
 
-	public void show_turn_banner(int turnCount, bool isSelf, float duration = 0.95f)
+	public void show_turn_banner(int turnCount, bool isSelf, float duration = 0.95f, string subOverride = "", bool isTeammate = false, string actorName = "")
 	{
 		_state.TurnBannerNumber = Math.Max(1, turnCount);
 		_state.TurnBannerIsSelf = isSelf;
+		_state.TurnBannerIsTeammate = isSelf && isTeammate;
+		_state.TurnBannerActorName = actorName ?? "";
+		_state.TurnBannerSubOverride = subOverride ?? "";
 		float dur = MathF.Max(0.45f, duration);
 		_state.TurnBannerDuration = dur;
 		_state.TurnBannerTimer = dur;
 	}
+
+	public void show_rps_result(
+		int round, int selfHand, int oppHand, string selfLabel, string oppLabel,
+		string outcome, string verdict, string reason, string nextHint, float duration = 1.45f)
+	{
+		_state.RpsResultRound = Math.Max(1, round);
+		_state.RpsSelfHand = selfHand;
+		_state.RpsOppHand = oppHand;
+		_state.RpsSelfLabel = selfLabel ?? "";
+		_state.RpsOppLabel = oppLabel ?? "";
+		_state.RpsOutcome = outcome ?? "";
+		_state.RpsVerdict = verdict ?? "";
+		_state.RpsReason = reason ?? "";
+		_state.RpsNextHint = nextHint ?? "";
+		float dur = MathF.Max(0.60f, duration);
+		_state.RpsResultDuration = dur;
+		_state.RpsResultTimer = dur;
+	}
+
+	public void clear_rps_result() => _state.RpsResultTimer = 0f;
 
 	public void show_chain_solve(int chainIndex, string cardName, bool negated = false, float duration = 0.65f)
 	{
@@ -358,9 +538,30 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void hide_duel_result() => _state.DuelResultOpen = false;
 
+	public void set_turn_timer_ui(int seconds)
+	{
+		_state.TurnTimerSeconds = Math.Clamp(seconds, 0, 3600);
+		if (_state.TurnTimerSeconds <= 0)
+			_state.RemainingTimeSeconds = -1;
+	}
+
+	public void hide_flank_orbs_for(float durationSeconds)
+	{
+		float d = MathF.Max(0f, durationSeconds);
+		if (d > _state.CinematicHideOrbsTimer)
+			_state.CinematicHideOrbsTimer = d;
+	}
+
+	public void set_flank_orbs_hidden(bool hidden)
+	{
+		_state.CinematicHideOrbsManual = hidden;
+		if (!hidden)
+			_state.CinematicHideOrbsTimer = 0f;
+	}
+
 	public void sync_turn_runtime(int remainingSeconds, bool hasPendingAction)
 	{
-		_state.RemainingTimeSeconds = remainingSeconds;
+		_state.RemainingTimeSeconds = _state.TurnTimerSeconds > 0 ? remainingSeconds : -1;
 		_state.HasPendingAction = hasPendingAction;
 	}
 
@@ -414,7 +615,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.ModalSelectedOrder.Clear();
 		_state.ModalSinglePickedIdx = -1;
 		_state.ModalLastHoveredZone = "";
-		_state.PileActionsByCode.Clear();
+		_state.PileActionsByZoneSeq.Clear();
+		_state.PileActionsByZoneCode.Clear();
+		_state.SelfExtraActionable = false;
+		_state.SelfGraveActionable = false;
+		_state.SelfBanishedActionable = false;
 	}
 	public void clear_log_entries() => _state.LogItems.Clear();
 
@@ -464,6 +669,10 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		_state.SelectedPlayerDeckIdx = Math.Clamp(_state.SelectedPlayerDeckIdx, 0, Math.Max(0, _state.PlayerDecks.Count - 1));
 		_state.SelectedBotDeckIdx = Math.Clamp(_state.SelectedBotDeckIdx, 0, Math.Max(0, _state.BotDecks.Count - 1));
+		_state.SelectedPartnerDeckIdx = Math.Clamp(_state.SelectedPartnerDeckIdx, 0, Math.Max(0, _state.PlayerDecks.Count - 1));
+		if (_state.SelectedOpp2DeckIdx == 0 && _state.BotDecks.Count > 1)
+			_state.SelectedOpp2DeckIdx = 1;
+		_state.SelectedOpp2DeckIdx = Math.Clamp(_state.SelectedOpp2DeckIdx, 0, Math.Max(0, _state.BotDecks.Count - 1));
 	}
 
 	public string get_selected_player_deck_id() =>
@@ -471,6 +680,12 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public string get_selected_bot_deck_id() =>
 		_state.SelectedBotDeckIdx < _state.BotDecks.Count ? _state.BotDecks[_state.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
+
+	public string get_selected_partner_deck_id() =>
+		_state.SelectedPartnerDeckIdx < _state.PlayerDecks.Count ? _state.PlayerDecks[_state.SelectedPartnerDeckIdx].Id : get_selected_player_deck_id();
+
+	public string get_selected_opp2_deck_id() =>
+		_state.SelectedOpp2DeckIdx < _state.BotDecks.Count ? _state.BotDecks[_state.SelectedOpp2DeckIdx].Id : get_selected_bot_deck_id();
 
 	public void flash_step_banner(string text, float duration = 0.9f)
 	{
@@ -576,9 +791,12 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			var d = v.AsGodotDictionary();
 			int code = ReadInt(d, "card_code", ReadInt(d, "code", 0));
 			bool useSleeve = d.ContainsKey("use_sleeve") && d["use_sleeve"].AsBool();
-			ulong texId = useSleeve
-				? ResolveSleeveTextureId()
-				: ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ReadInt(d, "type", 0), ReadInt(d, "attribute", 0));
+			bool rotate90 = d.ContainsKey("rotate_90") && d["rotate_90"].AsBool();
+			ulong texId = rotate90
+				? ResolveRotatedTextureId(code, ReadStr(d, "art_path", ""), ReadInt(d, "type", 0), ReadInt(d, "attribute", 0), useSleeve)
+				: (useSleeve
+					? ResolveSleeveTextureId()
+					: ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ReadInt(d, "type", 0), ReadInt(d, "attribute", 0)));
 			var detail = d.ContainsKey("detail") && d["detail"].VariantType == Variant.Type.Dictionary
 				? d["detail"].AsGodotDictionary()
 				: d.ContainsKey("card_detail") && d["card_detail"].VariantType == Variant.Type.Dictionary
@@ -603,6 +821,14 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		// Pre-populate hover text with first card's effect description for EffectYn / single-choice clarity
 		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
 			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
+
+		// Auto-preselect the single candidate on single-card modals (especially select_chain) so the primary confirm button is immediately visible!
+		if (!multiSelect &&
+			!string.Equals(promptType, "select_unselect", StringComparison.Ordinal) &&
+			_state.ModalChoices.Count == 1)
+		{
+			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
+		}
 
 		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no";
 		_state.ModalPeeking = false;
@@ -746,6 +972,31 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		Variant res = _cardTexCache.Call("get_card_art", code, artPath, cardType, attr);
 		return res.Obj is Texture2D tex ? RegisterTexture(key, tex) : 0UL;
+	}
+
+	private ulong ResolveRotatedTextureId(int code, string artPath, int cardType, int attr, bool useSleeve)
+	{
+		if (_cardTexCache is null) return 0UL;
+		string key = useSleeve ? "card_rot90:sleeve" : $"card_rot90:{code}";
+		ulong existing = GetTextureId(key);
+		if (existing != 0UL) return existing;
+
+		Variant res = useSleeve
+			? _cardTexCache.Call("get_sleeve_texture")
+			: (code > 0 ? _cardTexCache.Call("get_card_art", code, artPath, cardType, attr) : default);
+		if (res.Obj is not Texture2D srcTex)
+			return useSleeve ? ResolveSleeveTextureId() : ResolveCardTextureId(code, artPath, cardType, attr);
+
+		Image? srcImg = srcTex.GetImage();
+		if (srcImg is null)
+			return RegisterTexture(key, srcTex);
+
+		var rotImg = (Image)srcImg.Duplicate();
+		if (rotImg.IsCompressed())
+			rotImg.Decompress();
+		rotImg.Rotate90(ClockDirection.Counterclockwise);
+		ImageTexture rotTex = ImageTexture.CreateFromImage(rotImg);
+		return RegisterTexture(key, rotTex);
 	}
 
 	private static string ReadStr(Godot.Collections.Dictionary d, string key, string fallback) =>

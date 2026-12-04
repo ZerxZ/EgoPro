@@ -8,7 +8,9 @@ var _art_cache: Dictionary = {}
 var _art_lru: Array[String] = []
 var _closeup_cache: Dictionary = {}
 var _sleeve_tex: ImageTexture = null
+var _opp_sleeve_tex: ImageTexture = null
 var _custom_sleeve_path: String = ""
+var _custom_opp_sleeve_path: String = ""
 var _ui_font_regular: Font = null
 var _ui_font_bold: Font = null
 
@@ -24,6 +26,38 @@ func set_custom_sleeve_path(path: String) -> void:
 		return
 	_custom_sleeve_path = path
 	_sleeve_tex = null
+
+
+func set_opponent_sleeve_path(path: String) -> void:
+	if path == _custom_opp_sleeve_path:
+		return
+	_custom_opp_sleeve_path = path
+	_opp_sleeve_tex = null
+
+
+func get_opponent_sleeve_texture() -> ImageTexture:
+	if _opp_sleeve_tex != null:
+		return _opp_sleeve_tex
+	if _custom_opp_sleeve_path != "" and FileAccess.file_exists(_custom_opp_sleeve_path):
+		var ext_img := Image.new()
+		if ext_img.load(_custom_opp_sleeve_path) == OK and not ext_img.is_empty():
+			_opp_sleeve_tex = ImageTexture.create_from_image(ext_img)
+			return _opp_sleeve_tex
+	return get_sleeve_texture()
+
+
+func load_external_texture(path: String) -> Texture2D:
+	if path == "" or not FileAccess.file_exists(path):
+		return null
+	var key := "ext|%s" % path
+	if _art_cache.has(key):
+		return _art_cache[key] as Texture2D
+	var img := Image.new()
+	if img.load(path) != OK or img.is_empty():
+		return null
+	var tex := ImageTexture.create_from_image(img)
+	_put_art_cache(key, tex)
+	return tex
 
 
 func get_ui_font(bold: bool = false) -> Font:
@@ -91,6 +125,24 @@ func get_card_art(code: int, art_path: String = "", card_type: int = 0, attribut
 		tex = _generate_procedural_art(code, card_type, attribute)
 
 	_put_art_cache(key, tex)
+	return tex
+
+
+func load_closeup_cutout(code: int, closeup_path: String = "") -> Texture2D:
+	if code <= 0 or closeup_path == "":
+		return null
+	var key: String = "cutout|%d|%s" % [code, closeup_path]
+	if _closeup_cache.has(key):
+		return _closeup_cache[key] as Texture2D
+	if not FileAccess.file_exists(closeup_path):
+		return null
+	var img := Image.new()
+	if img.load(closeup_path) != OK or img.is_empty():
+		return null
+	var tex := ImageTexture.create_from_image(img)
+	if _closeup_cache.size() >= MAX_CACHE_ENTRIES:
+		_closeup_cache.clear()
+	_closeup_cache[key] = tex
 	return tex
 
 

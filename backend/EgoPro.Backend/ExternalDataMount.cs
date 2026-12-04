@@ -44,6 +44,7 @@ public sealed class ExternalDataMount
     private readonly List<string> _scriptDirectories = new();
     private readonly List<string> _banlistPaths = new();
     private readonly List<string> _artDirs = new();
+    private readonly List<string> _fieldArtDirs = new();
     private readonly List<string> _closeupDirs = new();
     private readonly List<string> _soundDirs = new();
     private readonly List<DeckOptionInfo> _playerDecks = new();
@@ -85,13 +86,24 @@ public sealed class ExternalDataMount
                 }
             }
         }
+
+        Skin = DuelSkinProfile.Discover(MountedRoot, CardBackPath);
+        CardBackPath ??= Skin.CardBackPath;
+        Audio = DuelAudioCatalog.Discover(_soundDirs);
     }
 
     public string Locale { get; }
     public string? MountedRoot { get; }
     public string DetectedClientKind { get; private set; } = "内置原创星光卡包";
     public string? CardBackPath { get; private set; }
-    public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _artDirs.Count > 0);
+    public string? StringsConfPath { get; private set; }
+    public string? SinglePuzzleDirectory { get; private set; }
+    public string? ReplayDirectory { get; private set; }
+    public int SinglePuzzleCount { get; private set; }
+    public int PackDeckCount { get; private set; }
+    public DuelSkinProfile Skin { get; private set; } = DuelSkinProfile.BuiltInDefault;
+    public DuelAudioCatalog Audio { get; private set; } = DuelAudioCatalog.Empty;
+    public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0);
     public string TempWorkingRoot => _tempWorkDir;
 
     public IReadOnlyList<string> DatabasePaths => _databasePaths;
@@ -99,6 +111,7 @@ public sealed class ExternalDataMount
     public IReadOnlyList<string> ScriptDirectories => _scriptDirectories;
     public IReadOnlyList<string> BanlistPaths => _banlistPaths;
     public IReadOnlyList<string> ArtDirectories => _artDirs;
+    public IReadOnlyList<string> FieldArtDirectories => _fieldArtDirs;
     public IReadOnlyList<string> SoundDirectories => _soundDirs;
     public int ArchiveArtEntryCount => _archiveArtIndex.Count;
     public IReadOnlyList<DeckOptionInfo> PlayerDecks => _playerDecks;
@@ -138,6 +151,21 @@ public sealed class ExternalDataMount
             return direct;
 
         return alias > 0 ? FindImageInDirs(_closeupDirs, alias) : null;
+    }
+
+    /// <summary>
+    /// 解析场地魔法专属棋盘背景图（标准 YGOPro <c>pics/field/&lt;code&gt;.jpg</c> 或 MDPro3 <c>Picture/Field/</c>）。
+    /// </summary>
+    public string? ResolveFieldArtPath(int code, int alias = 0)
+    {
+        if (code <= 0 || _fieldArtDirs.Count == 0)
+            return null;
+
+        string? direct = FindImageInDirs(_fieldArtDirs, code);
+        if (direct is not null)
+            return direct;
+
+        return alias > 0 ? FindImageInDirs(_fieldArtDirs, alias) : null;
     }
 
     public YdkDeckData LoadDeckData(string? deckIdOrPath, bool forBot)
@@ -200,7 +228,14 @@ public sealed class ExternalDataMount
             name.Equals("Expansions", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("pics", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("Picture", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Deck", StringComparison.OrdinalIgnoreCase))
+            name.Equals("Deck", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("script", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("textures", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("sound", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("WindBot", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("single", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("replay", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("pack", StringComparison.OrdinalIgnoreCase))
         {
             string? parent = Path.GetDirectoryName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent) && LooksLikeCardDataDir(parent))
@@ -237,13 +272,21 @@ public sealed class ExternalDataMount
 
         var probe = new ExternalDataMount(explicitRoot: normalized, locale: locale, allowAutoDetect: false);
         int userDecks = probe.PlayerDecks.Count(static d => d.SourceKind is "external_user" or "external_ai");
-        string summary = $"已识别 {probe.DetectedClientKind}：数据库 {probe.DatabasePaths.Count} · 扩展/脚本包 {probe.ScriptArchives.Count} · 卡图目录 {probe.ArtDirectories.Count} · 卡组 {userDecks}";
+        string scriptInfo = probe.ScriptDirectories.Count > 0 && probe.ScriptArchives.Count > 0
+            ? $"脚本目录 {probe.ScriptDirectories.Count} + 扩展包 {probe.ScriptArchives.Count}"
+            : (probe.ScriptDirectories.Count > 0
+                ? $"散装脚本目录 {probe.ScriptDirectories.Count}"
+                : $"扩展/脚本包 {probe.ScriptArchives.Count}");
+        string audioInfo = probe.Audio.SfxCount > 0 || probe.Audio.BgmCount > 0
+            ? $" · 音效 {probe.Audio.SfxCount}/BGM {probe.Audio.BgmCount}"
+            : "";
+        string summary = $"已识别 {probe.DetectedClientKind}：数据库 {probe.DatabasePaths.Count} · {scriptInfo} · 卡图目录 {probe.ArtDirectories.Count}{audioInfo} · 卡组 {userDecks}";
         return new ExternalFolderInspection(
             true,
             normalized,
             probe.DetectedClientKind,
             probe.DatabasePaths.Count,
-            probe.ScriptArchives.Count,
+            probe.ScriptArchives.Count + probe.ScriptDirectories.Count,
             probe.ArtDirectories.Count,
             probe.SoundDirectories.Count,
             userDecks,
@@ -408,9 +451,60 @@ public sealed class ExternalDataMount
                 AddUnique(_artDirs, dir);
         }
 
-        string closeupDir = Path.Combine(fullRoot, "Picture", "Closeup");
-        if (Directory.Exists(closeupDir))
-            AddUnique(_closeupDirs, closeupDir);
+        string[] closeupCandidates =
+        [
+            Path.Combine(fullRoot, "Picture", "Closeup"),
+            Path.Combine(fullRoot, "pics", "closeup"),
+            Path.Combine(fullRoot, "closeup"),
+        ];
+        foreach (string dir in closeupCandidates)
+        {
+            if (Directory.Exists(dir))
+                AddUnique(_closeupDirs, dir);
+        }
+
+        string[] fieldArtCandidates =
+        [
+            Path.Combine(fullRoot, "pics", "field"),
+            Path.Combine(fullRoot, "expansions", "pics", "field"),
+            Path.Combine(fullRoot, "Expansions", "pics", "field"),
+            Path.Combine(fullRoot, "Picture", "Field"),
+        ];
+        foreach (string dir in fieldArtCandidates)
+        {
+            if (Directory.Exists(dir))
+                AddUnique(_fieldArtDirs, dir);
+        }
+
+        // 标准 YGOPro 扩展资源：strings.conf、single/*.lua 残局、replay/、pack/*.ydk
+        string stringsConf = Path.Combine(fullRoot, "strings.conf");
+        if (File.Exists(stringsConf))
+            StringsConfPath = Path.GetFullPath(stringsConf);
+        else
+        {
+            string mdStrings = Path.Combine(fullRoot, "Data", "locales", Locale, "strings.conf");
+            if (File.Exists(mdStrings))
+                StringsConfPath = Path.GetFullPath(mdStrings);
+        }
+
+        string singleDir = Path.Combine(fullRoot, "single");
+        if (Directory.Exists(singleDir))
+        {
+            SinglePuzzleDirectory = Path.GetFullPath(singleDir);
+            try { SinglePuzzleCount = Directory.EnumerateFiles(singleDir, "*.lua", SearchOption.TopDirectoryOnly).Count(); }
+            catch { SinglePuzzleCount = 0; }
+        }
+
+        string replayDir = Path.Combine(fullRoot, "replay");
+        if (Directory.Exists(replayDir))
+            ReplayDirectory = Path.GetFullPath(replayDir);
+
+        string packDir = Path.Combine(fullRoot, "pack");
+        if (Directory.Exists(packDir))
+        {
+            try { PackDeckCount = Directory.EnumerateFiles(packDir, "*.ydk", SearchOption.TopDirectoryOnly).Count(); }
+            catch { PackDeckCount = 0; }
+        }
 
         CardBackPath ??= FindCardBackImage(fullRoot);
 
@@ -453,6 +547,9 @@ public sealed class ExternalDataMount
             }
         }
 
+        // 解析 YGOPro bot.conf（DeckKey -> 显示名，精准映射 WindBot AI 名称与执行器）
+        Dictionary<string, string> botDisplayNames = ParseYgoProBotConf(Path.Combine(fullRoot, "bot.conf"));
+
         string[] windbotDeckDirs =
         [
             Path.Combine(fullRoot, "Data", "Windbot", "Decks"),
@@ -471,22 +568,71 @@ public sealed class ExternalDataMount
                     continue;
 
                 string cleanLabel = stem.StartsWith("AI_", StringComparison.OrdinalIgnoreCase) ? stem[3..] : stem;
+                string displayLabel = botDisplayNames.TryGetValue(cleanLabel, out string? botCnName) && !string.IsNullOrWhiteSpace(botCnName)
+                    ? $"{botCnName} ({cleanLabel})"
+                    : cleanLabel;
+
                 var aiOption = new DeckOptionInfo(
                     $"ai:{stem}",
-                    $"[WindBot] {cleanLabel}",
+                    $"[WindBot] {displayLabel}",
                     "external_ai",
                     Path.GetFullPath(ydk),
-                    stem);
+                    cleanLabel);
 
                 _botDecks.Add(aiOption);
                 _playerDecks.Add(new DeckOptionInfo(
                     $"ai_preset:{stem}",
-                    $"[预组] {cleanLabel}",
+                    $"[预组] {displayLabel}",
                     "external_ai",
                     Path.GetFullPath(ydk),
-                    stem));
+                    cleanLabel));
             }
         }
+    }
+
+    private static Dictionary<string, string> ParseYgoProBotConf(string botConfPath)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(botConfPath))
+            return map;
+
+        try
+        {
+            string? pendingTitle = null;
+            foreach (string rawLine in File.ReadLines(botConfPath))
+            {
+                string line = rawLine.Trim();
+                if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                    continue;
+
+                if (line.StartsWith('!'))
+                {
+                    pendingTitle = line[1..].Trim();
+                    continue;
+                }
+
+                if (pendingTitle is not null && line.Contains("Deck=", StringComparison.OrdinalIgnoreCase))
+                {
+                    int idx = line.IndexOf("Deck=", StringComparison.OrdinalIgnoreCase);
+                    string rest = line[(idx + 5)..].TrimStart();
+                    int end = rest.IndexOfAny([' ', '\t']);
+                    string deckKey = (end >= 0 ? rest[..end] : rest).Trim().Trim('\'', '"');
+                    if (!string.IsNullOrWhiteSpace(deckKey) &&
+                        !deckKey.Equals("Lucky", StringComparison.OrdinalIgnoreCase) &&
+                        !pendingTitle.StartsWith("随机-", StringComparison.Ordinal))
+                    {
+                        map.TryAdd(deckKey, pendingTitle);
+                    }
+                    pendingTitle = null;
+                }
+            }
+        }
+        catch
+        {
+            // 非法 bot.conf 静默降级
+        }
+
+        return map;
     }
 
     private void ScanExpansionsDirectory(string expDir)
@@ -666,6 +812,9 @@ public sealed class ExternalDataMount
         if (Directory.Exists(Path.Combine(root, "Data", "locales")) ||
             Directory.Exists(Path.Combine(root, "Picture", "Art")))
             return "MDPro3";
+        if (File.Exists(Path.Combine(root, "YGOPro.exe")) ||
+            (File.Exists(Path.Combine(root, "cards.cdb")) && Directory.Exists(Path.Combine(root, "script")) && Directory.Exists(Path.Combine(root, "textures"))))
+            return "YGOPro (标准客户端)";
         if (File.Exists(Path.Combine(root, "cards.cdb")) || Directory.Exists(Path.Combine(root, "pics")))
             return "YGOPro / YGOPro2";
         return "外部 BYOD 数据";
@@ -708,12 +857,18 @@ public sealed class ExternalDataMount
             return null;
 
         string? envRoot = Environment.GetEnvironmentVariable("EGOPRO_EXTERNAL_DATA");
+        string localAppDataYgoPro = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "YGOPro");
         string[] candidates =
         [
             envRoot ?? string.Empty,
             Path.Combine(AppContext.BaseDirectory, "external_data"),
             Path.Combine(Directory.GetCurrentDirectory(), "external_data"),
             @"C:\Game\MDPro3",
+            localAppDataYgoPro,
+            @"C:\YGOPro",
+            @"D:\YGOPro",
         ];
 
         foreach (string candidate in candidates)

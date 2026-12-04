@@ -40,6 +40,27 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("locale")]
     public string Locale { get; set; } = "zh-CN";
 
+    /// <summary>回合思考计时器（秒）。默认 0 = 无限时间，除非用户在设置中显式开启倒计时。</summary>
+    [JsonPropertyName("turn_timer_seconds")]
+    public int TurnTimerSeconds { get; set; } = 0;
+
+    /// <summary>决斗模式："single_1v1" (默认 1v1, 8000 LP) 或 "tag_2v2" (2v2 双打, 16000 LP)。</summary>
+    [JsonPropertyName("duel_mode")]
+    public string DuelMode { get; set; } = "single_1v1";
+
+    /// <summary>自定义决斗者头像本地图片路径（BYOD，空字符串时自动使用内置 100% 原创矢量/程序化头像或外部 avatars/ 目录）。</summary>
+    [JsonPropertyName("player_avatar_path")]
+    public string PlayerAvatarPath { get; set; } = "";
+
+    [JsonPropertyName("partner_avatar_path")]
+    public string PartnerAvatarPath { get; set; } = "";
+
+    [JsonPropertyName("opponent1_avatar_path")]
+    public string Opponent1AvatarPath { get; set; } = "";
+
+    [JsonPropertyName("opponent2_avatar_path")]
+    public string Opponent2AvatarPath { get; set; } = "";
+
     public static string GetSettingsPath(string savesRoot) =>
         Path.Combine(Path.GetFullPath(savesRoot), SettingsFileName);
 

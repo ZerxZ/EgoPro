@@ -40,10 +40,15 @@ public static class DuelHudFlowOverlays
 		float alpha = MathF.Min(inEase, outEase);
 		float slideX = (1f - inEase) * (s.TurnBannerIsSelf ? -160f : 160f) + (1f - outEase) * (s.TurnBannerIsSelf ? 140f : -140f);
 
-		EgoColor accent = s.TurnBannerIsSelf ? ColorSelf : ColorOpp;
-		EgoColor bandBg = s.TurnBannerIsSelf
-			? EgoColor.FromFloats(0.05f, 0.14f, 0.26f, 0.90f * alpha)
-			: EgoColor.FromFloats(0.24f, 0.06f, 0.09f, 0.90f * alpha);
+		bool isTeammate = s.TurnBannerIsSelf && s.TurnBannerIsTeammate;
+		EgoColor accent = isTeammate
+			? EgoColor.FromHex("#3CD099")
+			: (s.TurnBannerIsSelf ? ColorSelf : ColorOpp);
+		EgoColor bandBg = isTeammate
+			? EgoColor.FromFloats(0.05f, 0.22f, 0.20f, 0.90f * alpha)
+			: (s.TurnBannerIsSelf
+				? EgoColor.FromFloats(0.05f, 0.14f, 0.26f, 0.90f * alpha)
+				: EgoColor.FromFloats(0.24f, 0.06f, 0.09f, 0.90f * alpha));
 
 		float bh = 88f;
 		float topY = vpH * 0.36f;
@@ -67,8 +72,17 @@ public static class DuelHudFlowOverlays
 
 				using (ui.Column("turn_titles").Gap(2f).Align(EgoAlign.Start))
 				{
-					string mainTitle = s.TurnBannerIsSelf ? "YOUR TURN · 我方回合" : "OPPONENT'S TURN · 对手回合";
-					string subTitle = s.TurnBannerIsSelf ? "我方主导权 · 准备抽卡与展开" : "对手回合 · 留意连锁响应时点";
+					string actorTag = !string.IsNullOrWhiteSpace(s.TurnBannerActorName) ? $" · {s.TurnBannerActorName}" : "";
+					string mainTitle = isTeammate
+						? $"PARTNER'S TURN · 搭档回合{actorTag}"
+						: (s.TurnBannerIsSelf
+							? $"YOUR TURN · 我方回合{(s.IsTagDuel ? actorTag : "")}"
+							: $"OPPONENT'S TURN · 对手回合{(s.IsTagDuel ? actorTag : "")}");
+					string subTitle = !string.IsNullOrWhiteSpace(s.TurnBannerSubOverride)
+						? s.TurnBannerSubOverride
+						: (isTeammate
+							? "2v2 搭档执子 · 共享场面与 16000 LP"
+							: (s.TurnBannerIsSelf ? "我方主导权 · 准备抽卡与展开" : "对手回合 · 留意连锁响应时点"));
 					ui.Label("tt_main", mainTitle).Bold().FontSize(26f)
 						.Color(EgoColor.FromFloats(1f, 0.98f, 0.94f, alpha));
 					ui.Label("tt_sub", subTitle).FontSize(13.5f)
@@ -85,6 +99,106 @@ public static class DuelHudFlowOverlays
 				.Bg(EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, 0.85f * alpha)))
 			{
 			}
+		}
+	}
+
+	/// <summary>
+	/// Rock-Paper-Scissors VS Clash Reveal Showcase: explicitly displays Self Hand vs Opponent Hand, win/lose/draw verdict, and why!
+	/// </summary>
+	public static void RenderRpsResultOverlay(EgoUi ui, DuelHudState s)
+	{
+		if (s.RpsResultTimer <= 0f) return;
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float total = MathF.Max(0.45f, s.RpsResultDuration);
+		float elapsed = Math.Clamp(total - s.RpsResultTimer, 0f, total);
+		float inF = Math.Clamp(elapsed / MathF.Max(0.08f, total * 0.14f), 0f, 1f);
+		float outF = Math.Clamp(s.RpsResultTimer / MathF.Max(0.10f, total * 0.18f), 0f, 1f);
+		float alpha = MathF.Min(1f - (1f - inF) * (1f - inF), 1f - (1f - outF) * (1f - outF));
+
+		bool isWin = string.Equals(s.RpsOutcome, "win", StringComparison.OrdinalIgnoreCase);
+		bool isLose = string.Equals(s.RpsOutcome, "lose", StringComparison.OrdinalIgnoreCase);
+		EgoColor verdictCol = isWin ? ColorLime : (isLose ? EgoColor.FromHex("#FF5E6C") : BorderGold);
+		EgoColor panelBorder = isWin ? PrimaryBtnBorder : (isLose ? EgoColor.FromHex("#FF5E6C") : BorderGold);
+
+		float mw = MathF.Min(650f, vpW - 60f);
+		float mh = 296f;
+
+		using (ui.Column("rps_result_card")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.45f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(16f, 20f).Gap(12f).ZIndex(92)
+			.Align(EgoAlign.Center)
+			.Bg(EgoColor.FromFloats(0.04f, 0.06f, 0.12f, 0.96f * alpha))
+			.Border(2.5f, EgoColor.FromFloats(panelBorder.Rf, panelBorder.Gf, panelBorder.Bf, alpha))
+			.Radius(14f).Chamfer(0f, 20f, 0f, 20f).Shadow(0f, 16f, 36f))
+		{
+			ui.Label("rps_hdr", $"✦ 第 {s.RpsResultRound} 轮 · 猜拳开牌结果").Bold().FontSize(15f)
+				.Color(EgoColor.FromFloats(0.92f, 0.80f, 0.44f, alpha));
+
+			using (ui.Row("rps_clash_row").Gap(18f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+			{
+				RenderRpsHandTile(ui, "self", s.SelfName, s.RpsSelfHand, s.RpsSelfLabel, isWinner: isWin, isSelfSide: true, alpha);
+
+				using (ui.Column("rps_mid").Width(176f).Gap(6f).Align(EgoAlign.Center))
+				{
+					ui.Label("rps_vs", "VS").Bold().FontSize(22f)
+						.Color(EgoColor.FromFloats(0.95f, 0.85f, 0.52f, alpha));
+					using (ui.Row("rps_verdict_pill").Pad(6f, 14f).Justify(EgoJustify.Center)
+						.Bg(isWin
+							? EgoColor.FromFloats(0.10f, 0.34f, 0.28f, 0.95f * alpha)
+							: (isLose ? EgoColor.FromFloats(0.42f, 0.10f, 0.14f, 0.95f * alpha) : EgoColor.FromFloats(0.36f, 0.26f, 0.08f, 0.95f * alpha)))
+						.Border(1.6f, EgoColor.FromFloats(verdictCol.Rf, verdictCol.Gf, verdictCol.Bf, alpha)).Radius(8f))
+					{
+						ui.Label("rps_vtxt", s.RpsVerdict).Bold().FontSize(17.5f)
+							.Color(EgoColor.FromFloats(verdictCol.Rf, verdictCol.Gf, verdictCol.Bf, alpha));
+					}
+					if (!string.IsNullOrWhiteSpace(s.RpsNextHint))
+						ui.Label("rps_next", s.RpsNextHint).FontSize(12.5f)
+							.Color(EgoColor.FromFloats(0.86f, 0.93f, 1f, alpha));
+				}
+
+				RenderRpsHandTile(ui, "oppo", s.OppName, s.RpsOppHand, s.RpsOppLabel, isWinner: isLose, isSelfSide: false, alpha);
+			}
+
+			using (ui.Row("rps_reason_bar").Pad(7f, 16f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+				.Bg(EgoColor.FromFloats(0.08f, 0.12f, 0.20f, 0.92f * alpha))
+				.Border(1.2f, EgoColor.FromFloats(verdictCol.Rf, verdictCol.Gf, verdictCol.Bf, 0.78f * alpha)).Radius(8f))
+			{
+				ui.Label("rps_reason_txt", s.RpsReason).Bold().FontSize(14.5f)
+					.Color(EgoColor.FromFloats(0.98f, 0.97f, 0.94f, alpha));
+			}
+		}
+	}
+
+	private static void RenderRpsHandTile(
+		EgoUi ui, string id, string ownerName, int hand, string handLabel, bool isWinner, bool isSelfSide, float alpha)
+	{
+		string crest = hand switch { 1 => "剪", 2 => "石", 3 => "布", _ => "?" };
+		string eng = hand switch { 1 => "SCISSORS", 2 => "ROCK", 3 => "PAPER", _ => "" };
+		EgoColor sideCol = isSelfSide ? ColorSelf : ColorOpp;
+		EgoColor borderCol = isWinner ? ColorLime : sideCol;
+		EgoColor bgCol = isWinner
+			? (isSelfSide ? EgoColor.FromFloats(0.08f, 0.28f, 0.36f, 0.94f * alpha) : EgoColor.FromFloats(0.36f, 0.12f, 0.16f, 0.94f * alpha))
+			: EgoColor.FromFloats(0.08f, 0.12f, 0.20f, 0.92f * alpha);
+
+		using (ui.Column($"rps_tile_{id}").Width(178f).Pad(10f, 12f).Gap(6f).Align(EgoAlign.Center)
+			.Bg(bgCol)
+			.Border(isWinner ? 2.4f : 1.5f, EgoColor.FromFloats(borderCol.Rf, borderCol.Gf, borderCol.Bf, alpha))
+			.Radius(10f))
+		{
+			ui.Label($"rps_own_{id}", isWinner ? $"★ {ownerName}" : ownerName).Bold().FontSize(12.5f)
+				.Color(EgoColor.FromFloats(borderCol.Rf, borderCol.Gf, borderCol.Bf, alpha));
+
+			using (ui.Row($"rps_disc_{id}").Size(66f, 66f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+				.Bg(EgoColor.FromFloats(0.04f, 0.08f, 0.15f, 0.95f * alpha))
+				.Border(2.2f, EgoColor.FromFloats(borderCol.Rf, borderCol.Gf, borderCol.Bf, alpha)).Radius(33f))
+			{
+				ui.Label($"rps_cr_{id}", crest).Bold().FontSize(30f)
+					.Color(EgoColor.FromFloats(1f, 0.98f, 0.92f, alpha));
+			}
+
+			ui.Label($"rps_lbl_{id}", $"{handLabel} · {eng}").Bold().FontSize(13.5f)
+				.Color(EgoColor.FromFloats(1f, 1f, 1f, alpha));
 		}
 	}
 
@@ -204,9 +318,16 @@ public static class DuelHudFlowOverlays
 		string headline = s.DuelResultDraw
 			? "DRAW · 平局"
 			: (s.DuelResultWon ? "VICTORY · 决斗胜利" : "DEFEAT · 决斗败北");
-		string subline = !string.IsNullOrWhiteSpace(s.DuelResultReason)
-			? s.DuelResultReason
-			: (s.DuelResultWon ? "精彩的操作与连锁决断，赢得本场决斗！" : "胜负乃决斗常事，调整策略再来一战！");
+		string rawReason = (s.DuelResultReason ?? "").Trim();
+		bool isGenericResult = string.IsNullOrWhiteSpace(rawReason)
+			|| rawReason.Equals("Victory", StringComparison.OrdinalIgnoreCase)
+			|| rawReason.Equals("Defeat", StringComparison.OrdinalIgnoreCase)
+			|| rawReason.Equals("Draw", StringComparison.OrdinalIgnoreCase);
+		string subline = !isGenericResult
+			? rawReason
+			: (s.DuelResultDraw
+				? "势均力敌的决斗，双方握手言和！"
+				: (s.DuelResultWon ? "精彩的操作与连锁决断，赢得本场决斗！" : "胜负乃决斗常事，调整策略再来一战！"));
 
 		float mw = MathF.Min(600f, vpW - 80f);
 		float mh = 352f;

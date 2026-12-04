@@ -1,12 +1,20 @@
 extends Node
 ## DuelStage — 组件化决斗舞台编排器（连接 BackendBridge ↔ DuelBoard3D 子场景 ↔ HandCardFan Control ↔ DuelHud/Vn EgoGui Control）
 
+const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_player.gd")
+const EFFECT_OVERLAY_SCRIPT := preload("res://frontend/duel/components/duel_effect_activate_overlay.gd")
+const SUMMON_OVERLAY_SCRIPT := preload("res://frontend/duel/components/duel_summon_name_overlay.gd")
+
 @onready var _board_3d: DuelBoard3D = $DuelBoard3D
 @onready var _board_2d: DuelBoard2D = $UILayer/DuelBoard2D
 @onready var _hand_fan: HandCardFan = $UILayer/HandCardFan
 @onready var _hud: Control = $UILayer/DuelHudEgoUiHost
 @onready var _vn: Control = $UILayer/DuelVnEgoUiHost
 
+var _audio: DuelAudioPlayer = null
+var _effect_overlay: DuelEffectActivateOverlay = null
+var _summon_overlay: DuelSummonNameOverlay = null
+var _active_field_art_path: String = ""
 var _is_2d_view: bool = false
 
 var _latest_snapshot: Dictionary = {}
@@ -26,14 +34,20 @@ var _multi_selected_indices: Array[int] = []
 
 var _event_queue: Array[Dictionary] = []
 var _step_wait_remaining: float = 0.0
+var _cinematic_lock_remaining: float = 0.0
+var _hand_duck_tween: Tween = null
 var _is_paused: bool = false
 var _speed_mult: float = 1.0
 var _chain_mode: String = "auto"
 
 var _self_name: String = "玩家"
 var _player_gender: String = "male"
+var _turn_timer_seconds: int = 0
+var _is_tag_mode: bool = false
+var _partner_name: String = "搭档 · 艾莉娅"
 var _has_external_era_script: bool = false
 var _opp_name: String = "试作型决斗机 · 雷欧"
+var _opp2_name: String = "凯尔 (WindBot)"
 var _self_lp: int = 8000
 var _opp_lp: int = 8000
 var _aria_favor: int = 50
@@ -54,11 +68,20 @@ var _last_click_target: String = ""
 
 
 func _ready() -> void:
-	if not get_tree().root.has_meta("egopro_playtest_from_maker") and BackendBridge.is_maker_launch_requested():
-		call_deferred("_redirect_to_standalone_maker")
-		return
+	_audio = DUEL_AUDIO_SCRIPT.new() as DuelAudioPlayer
+	_audio.name = "DuelAudioPlayer"
+	add_child(_audio)
 
-	_hud.call("set_show_return_to_maker", get_tree().root.has_meta("egopro_playtest_from_maker"))
+	_effect_overlay = EFFECT_OVERLAY_SCRIPT.new() as DuelEffectActivateOverlay
+	_effect_overlay.name = "DuelEffectActivateOverlay"
+	$UILayer.add_child(_effect_overlay)
+	$UILayer.move_child(_effect_overlay, _hud.get_index())
+
+	_summon_overlay = SUMMON_OVERLAY_SCRIPT.new() as DuelSummonNameOverlay
+	_summon_overlay.name = "DuelSummonNameOverlay"
+	$UILayer.add_child(_summon_overlay)
+	$UILayer.move_child(_summon_overlay, _hud.get_index())
+
 	_wire_signals()
 	_load_catalog_and_decks()
 	call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
@@ -73,10 +96,6 @@ func _exit_tree() -> void:
 		BackendBridge.EraViewUpdated.disconnect(_on_era_view_updated)
 	if BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
 		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
-
-
-func _redirect_to_standalone_maker() -> void:
-	get_tree().change_scene_to_file("res://frontend/maker/standalone_maker.tscn")
 
 
 func _wire_signals() -> void:
@@ -125,11 +144,15 @@ func _process(delta: float) -> void:
 		)
 
 	if not _is_paused and not vn_active:
-		if _step_wait_remaining > 0.0:
-			_step_wait_remaining -= delta * _speed_mult
-		while _step_wait_remaining <= 0.0 and not _event_queue.is_empty():
-			var item: Dictionary = _event_queue.pop_front()
-			_step_wait_remaining = _execute_queued_item(item)
+		if _cinematic_lock_remaining > 0.0:
+			_cinematic_lock_remaining = maxf(0.0, _cinematic_lock_remaining - delta)
+		else:
+			var q_boost: float = 2.6 if _event_queue.size() >= 12 else (1.75 if _event_queue.size() >= 6 else 1.0)
+			if _step_wait_remaining > 0.0:
+				_step_wait_remaining -= delta * _speed_mult * q_boost
+			while _step_wait_remaining <= 0.0 and _cinematic_lock_remaining <= 0.0 and not _event_queue.is_empty():
+				var item: Dictionary = _event_queue.pop_front()
+				_step_wait_remaining = _execute_queued_item(item)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -172,6 +195,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			match kc:
 				KEY_V:
 					_set_view_mode_2d(not _is_2d_view)
+					return
+				KEY_H:
+					var next_rel := not _board_3d.is_monster_relief_enabled()
+					_board_3d.set_monster_relief_enabled(next_rel)
+					_hud.call("flash_step_banner", "✦ 怪兽立体浮雕投影：%s [H]" % ("已开启" if next_rel else "已关闭"), 1.4)
 					return
 				KEY_TAB:
 					_hud.call("set_inspector_visible", not bool(_hud.call("is_inspector_visible")))
@@ -230,6 +258,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and _summon_overlay != null and _summon_overlay.is_showcase_active():
+			# Authentic MDPro3 Cut-In skip on Left-Click -> jumps directly to Stage 2 3D card slam!
+			_summon_overlay.skip_active_showcase()
+			_cinematic_lock_remaining = minf(_cinematic_lock_remaining, 0.72)
+			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			_hud.call("close_context_menu")
 			_hud.call("close_phase_modal")
@@ -344,8 +377,10 @@ func _set_view_mode_2d(enable_2d: bool) -> void:
 	_board_2d.visible = enable_2d
 	_board_3d.visible = not enable_2d
 	_hud.call("set_view_mode_2d", enable_2d)
-	if not _latest_snapshot.is_empty():
-		_board_2d.apply_board_snapshot(_latest_snapshot)
+	if enable_2d:
+		_board_2d.call("clear_transient_effects")
+		if not _latest_snapshot.is_empty():
+			_board_2d.apply_board_snapshot(_latest_snapshot)
 	_sync_all_board_highlights(_idle_zone_highlights)
 
 
@@ -364,22 +399,44 @@ func _load_catalog_and_decks() -> void:
 	var client_kind: String = String(cat.get("external_client_kind", "内置原创星光卡包"))
 	var db_cnt: int = int(cat.get("external_db_count", 0))
 	var arc_cnt: int = int(cat.get("external_archive_count", 0))
+	var sdir_cnt: int = int(cat.get("external_script_dir_count", 0))
 	var art_dirs: int = int(cat.get("external_art_dir_count", 0))
+	var field_dirs: int = int(cat.get("external_field_art_dir_count", 0))
 	var arc_arts: int = int(cat.get("external_archive_art_count", 0))
-	var snd_dirs: int = int(cat.get("external_sound_dir_count", 0))
+	var sfx_cnt: int = int(cat.get("external_audio_sfx_count", 0))
+	var bgm_cnt: int = int(cat.get("external_audio_bgm_count", 0))
 	var card_back_path: String = String(cat.get("card_back_path", ""))
+	var opp_card_back_path: String = String(cat.get("opp_card_back_path", ""))
+	var skin_mat_path: String = String(cat.get("skin_mat_path", ""))
 
 	CardTextureCache.set_custom_sleeve_path(card_back_path)
+	CardTextureCache.set_opponent_sleeve_path(opp_card_back_path)
+	_board_3d.refresh_sleeve_textures()
+	var mat_tex: Texture2D = CardTextureCache.load_external_texture(skin_mat_path) if skin_mat_path != "" else null
+	_board_3d.apply_skin_mat_texture(mat_tex)
+	if _audio != null:
+		var sfx_dict: Dictionary = cat.get("audio_sfx", {}) if cat.get("audio_sfx", {}) is Dictionary else {}
+		var bgm_dict: Dictionary = cat.get("audio_bgm", {}) if cat.get("audio_bgm", {}) is Dictionary else {}
+		_audio.configure_catalog(sfx_dict, bgm_dict)
 
 	var mount_txt: String = ("目录：%s（共 %d 张卡）" % [mounted_root, total_cards]) if has_ext else ("内置 100% 原创星光卡组（%d 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro" % total_cards)
-	var stats_txt: String = ("卡库 %d · 扩展/脚本包 %d · 卡图目录 %d (包内卡图 %d) · 音频目录 %d" % [db_cnt, arc_cnt, art_dirs, arc_arts, snd_dirs]) if has_ext else ""
+	var script_part: String = ("脚本目录 %d + 扩展包 %d" % [sdir_cnt, arc_cnt]) if (sdir_cnt > 0 and arc_cnt > 0) else (("散装脚本目录 %d" % sdir_cnt) if sdir_cnt > 0 else ("扩展/脚本包 %d" % arc_cnt))
+	var art_part: String = ("卡图目录 %d%s" % [art_dirs, " (含场地背景)" if field_dirs > 0 else (" (包内卡图 %d)" % arc_arts if arc_arts > 0 else "")])
+	var audio_part: String = (" · 音效 %d / BGM %d" % [sfx_cnt, bgm_cnt]) if (sfx_cnt > 0 or bgm_cnt > 0) else ""
+	var stats_txt: String = ("卡库 %d · %s · %s%s" % [db_cnt, script_part, art_part, audio_part]) if has_ext else ""
 
 	var p_decks: Array = cat.get("player_decks", [])
 	var b_decks: Array = cat.get("bot_decks", [])
 	_self_name = String(cat.get("player_name", "玩家"))
 	_player_gender = String(cat.get("player_gender", "male"))
+	_turn_timer_seconds = int(cat.get("turn_timer_seconds", 0))
+	_is_tag_mode = bool(cat.get("is_tag", false))
 	_has_external_era_script = bool(cat.get("has_external_era_script", false))
 	_hud.call("set_player_gender_ui", _player_gender, String(cat.get("player_gender_label", "男性")))
+	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
+	_hud.call("set_duel_mode_setting", _is_tag_mode)
+	var avatars_dict: Dictionary = cat.get("avatars", {}) if cat.get("avatars", {}) is Dictionary else {}
+	_hud.call("set_avatar_paths", avatars_dict)
 	_hud.call("set_launcher_meta", _has_external_era_script, String(cat.get("launcher_notice", "")))
 	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, "")
 	_hud.call("set_locale_ui", String(cat.get("locale", "zh-CN")), cat.get("available_locales", []))
@@ -390,27 +447,68 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 	_clear_prompt_ui()
 	_hud.call("hide_duel_result")
 	_hud.call("clear_chain_solve")
+	_hud.call("clear_rps_result")
+	_hud.call("set_flank_orbs_hidden", false)
+	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
+	var use_tag: bool = bool(_hud.call("get_duel_mode_is_tag"))
+	_is_tag_mode = use_tag
+	var init_lp: int = 16000 if use_tag else 8000
+	if _effect_overlay != null:
+		_effect_overlay.clear_effect_activation()
+	if _summon_overlay != null:
+		_summon_overlay.clear_summon_showcase()
 	_event_queue.clear()
 	_step_wait_remaining = 0.0
+	_cinematic_lock_remaining = 0.0
+	if _hand_duck_tween != null and _hand_duck_tween.is_valid():
+		_hand_duck_tween.kill()
+	_hand_fan.position.y = 0.0
 	_prev_self_hand_codes.clear()
 	_prev_opp_hand_count = 0
 	_hud.call("clear_log_entries")
-	_self_lp = 8000
-	_opp_lp = 8000
+	_self_lp = init_lp
+	_opp_lp = init_lp
 	_current_turn = 1
 	_current_phase = "Main1"
+	_active_field_art_path = ""
+	_board_3d.apply_field_spell_texture(null)
+	_hud.call("sync_tag_state", use_tag, init_lp, _partner_name, _opp_name, _opp2_name, true, "self", 0, _self_name, "")
+	if _audio != null:
+		_audio.play_bgm("duel")
 
+	var partner_deck_id: String = String(_hud.call("get_selected_partner_deck_id"))
+	var opp2_deck_id: String = String(_hud.call("get_selected_opp2_deck_id"))
 	BackendBridge.start_duel({
 		"player_name": _self_name,
 		"player_gender": _player_gender,
 		"player_deck_id": player_deck_id,
 		"bot_deck_id": bot_deck_id,
 		"opponent_name": _opp_name,
+		"is_tag": use_tag,
+		"partner_deck_id": partner_deck_id,
+		"partner_name": _partner_name,
+		"opponent2_deck_id": opp2_deck_id,
+		"opponent2_name": _opp2_name,
 		"chain_mode": _chain_mode,
+		"turn_timer_seconds": _turn_timer_seconds,
 		"spectate": spectate,
 		"ai_vs_ai_spectate": spectate,
 		"enable_interactive_vn": false,
 	})
+
+
+func _duck_hand_for_cinematic(duration: float) -> void:
+	## Smoothly lowers the bottom hand cards out of the lower-third nameplate frame during a 3D summon close-up, then springs back!
+	if _hand_fan == null:
+		return
+	if _hand_duck_tween != null and _hand_duck_tween.is_valid():
+		_hand_duck_tween.kill()
+	var hold_s := maxf(0.35, duration - 0.36)
+	var tw := create_tween()
+	_hand_duck_tween = tw
+	tw.tween_property(_hand_fan, "position:y", 132.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold_s)
+	tw.tween_property(_hand_fan, "position:y", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
 func _on_hud_action(action: String) -> void:
@@ -418,6 +516,27 @@ func _on_hud_action(action: String) -> void:
 		var gk := action.substr(18)
 		_player_gender = gk
 		BackendBridge.set_player_gender(gk)
+		return
+	if action.begins_with("set_turn_timer:"):
+		var tsec := clampi(int(action.substr(15)), 0, 3600)
+		_turn_timer_seconds = tsec
+		_hud.call("set_turn_timer_ui", tsec)
+		BackendBridge.set_turn_timer_seconds(tsec)
+		_hud.call("flash_step_banner", "✦ 思考计时器已设为：%s（下局生效）" % ("无限时间" if tsec <= 0 else ("%d 秒" % tsec)), 1.8)
+		return
+	if action.begins_with("set_duel_mode:"):
+		var mstr := action.substr(14)
+		_is_tag_mode = (mstr == "tag_2v2")
+		_hud.call("set_duel_mode_setting", _is_tag_mode)
+		BackendBridge.set_duel_mode(mstr)
+		return
+	if action.begins_with("pick_avatar:"):
+		var slot := action.substr(12)
+		BackendBridge.pick_avatar_file_async(slot)
+		return
+	if action.begins_with("clear_avatar:"):
+		var cslot := action.substr(13)
+		BackendBridge.clear_avatar_path(cslot)
 		return
 	if action.begins_with("set_locale:"):
 		var loc := action.substr(11)
@@ -482,10 +601,6 @@ func _on_hud_action(action: String) -> void:
 		"rematch_spectate":
 			_hud.call("hide_duel_result")
 			_start_duel(_hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), true)
-		"return_to_maker":
-			BackendBridge.stop_duel()
-			get_tree().root.remove_meta("egopro_playtest_from_maker")
-			get_tree().change_scene_to_file("res://frontend/maker/standalone_maker.tscn")
 
 
 func _on_vn_favor_changed(total_f: int, _delta_f: int) -> void:
@@ -509,7 +624,20 @@ func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
 func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 	match event_type:
 		"duel_session_created":
-			_hud.call("flash_step_banner", "%s  VS  %s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", ""))], 1.2)
+			if bool(payload.get("is_tag", false)):
+				_hud.call("flash_step_banner", "✦ 2v2 双打 (16000 LP) · %s & %s VS %s & %s" % [
+					_self_name, _partner_name, _opp_name, _opp2_name
+				], 1.5)
+			else:
+				_hud.call("flash_step_banner", "%s  VS  %s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", ""))], 1.2)
+		"duel_mode_changed":
+			_is_tag_mode = bool(payload.get("is_tag", _is_tag_mode))
+			_hud.call("set_duel_mode_setting", _is_tag_mode)
+		"avatar_changed":
+			var av_map: Dictionary = payload.get("avatars", {}) if payload.get("avatars", {}) is Dictionary else {}
+			_hud.call("set_avatar_paths", av_map)
+			var av_path: String = String(payload.get("path", ""))
+			_hud.call("flash_step_banner", "✦ 决斗者头像已更新" if av_path != "" else "✦ 已恢复默认原创头像", 1.5)
 		"duel_action_rejected":
 			_hud.call("flash_step_banner", "提示：%s" % String(payload.get("message", "")), 1.6)
 		"duel_runtime_error":
@@ -568,13 +696,17 @@ func _execute_queued_item(item: Dictionary) -> float:
 			var won: bool = bool(payload.get("won", false))
 			var is_draw: bool = bool(payload.get("is_draw", false))
 			var turns: int = int(payload.get("turn_count", _current_turn))
-			var slp: int = int(payload.get("self_lp", _self_lp))
-			var olp: int = int(payload.get("oppo_lp", _opp_lp))
+			var slp: int = maxi(0, int(payload.get("self_lp", _self_lp)))
+			var olp: int = maxi(0, int(payload.get("oppo_lp", _opp_lp)))
+			_self_lp = slp
+			_opp_lp = olp
 			var sums: int = int(payload.get("total_summons", 0))
 			var chs: int = int(payload.get("total_chains", 0))
 			var atks: int = int(payload.get("total_attacks", 0))
 			var fav: int = int(payload.get("aria_favor", _aria_favor))
 			_hud.call("show_duel_result", won, is_draw, res, turns, slp, olp, sums, chs, atks, fav)
+			if _audio != null:
+				_audio.play_bgm("win" if won else "lose")
 			_append_log("self", {}, "=== %s（共 %d 回合）===" % [res, turns], "")
 			return 0.5
 	return 0.0
@@ -586,54 +718,108 @@ func _play_duel_step(step: Dictionary) -> float:
 	var dur: float = clampf(float(step.get("duration_ms", 420)) / 1000.0, 0.14, 1.1)
 
 	match skind:
+		"rps_result":
+			var r_round: int = maxi(1, int(step.get("round", 1)))
+			var s_hand: int = int(step.get("self_hand", 1))
+			var o_hand: int = int(step.get("oppo_hand", 1))
+			var s_lbl: String = String(step.get("self_label", "剪刀"))
+			var o_lbl: String = String(step.get("oppo_label", "剪刀"))
+			var outcome: String = String(step.get("outcome", "draw"))
+			var verdict: String = String(step.get("verdict", "猜拳结果"))
+			var reason: String = String(step.get("reason", ""))
+			var next_hint: String = String(step.get("next_hint", ""))
+			var rps_dur: float = clampf(float(step.get("duration_ms", 1450)) / 1000.0, 0.9, 2.0)
+			_hud.call("show_rps_result", r_round, s_hand, o_hand, s_lbl, o_lbl, outcome, verdict, reason, next_hint, rps_dur)
+			if _audio != null:
+				_audio.play_sfx("gainlp" if outcome == "win" else ("damage" if outcome == "lose" else "phase"))
+			_append_log("self" if outcome != "lose" else "oppo", {}, "第%d轮猜拳：%s" % [r_round, reason], "")
+			return rps_dur
 		"turn_start":
 			_current_turn = int(step.get("turn_count", _current_turn))
 			_is_self_turn = (side == "self")
-			var turn_hdr := "TURN %d · %s" % [_current_turn, "我方回合" if _is_self_turn else "对手回合"]
-			_hud.call("show_turn_banner", _current_turn, _is_self_turn, 0.92)
+			var is_teammate_turn: bool = bool(step.get("is_teammate", false))
+			var actor_name: String = String(step.get("actor_name", ""))
+			var turn_note: String = String(step.get("turn_order_note", ""))
+			if _audio != null: _audio.play_sfx("nextturn")
+			var turn_label := "搭档回合 (%s)" % actor_name if is_teammate_turn else ("我方回合" if _is_self_turn else ("对手回合 (%s)" % actor_name if (_is_tag_mode and actor_name != "") else "对手回合"))
+			var turn_hdr := "TURN %d · %s" % [_current_turn, turn_label]
+			_hud.call("show_turn_banner", _current_turn, _is_self_turn, 1.15 if turn_note != "" else 0.92, turn_note, is_teammate_turn, actor_name)
 			_hud.call("append_log_header", turn_hdr)
-			_hud.call("set_action_hint", "对手思考中..." if not _is_self_turn else "我方回合 · 准备操作")
+			if turn_note != "":
+				_append_log(side, {}, turn_note, "")
+			_hud.call("set_action_hint", "搭档 %s 行动中..." % actor_name if is_teammate_turn else ("对手思考中..." if not _is_self_turn else "我方回合 · 准备操作"))
 			var gmode := "self" if _is_self_turn else "oppo"
 			_board_3d.call("set_playable_guide_mode", gmode)
 			_board_2d.call("set_playable_guide_mode", gmode)
 			return dur
 		"phase_change":
 			_current_phase = String(step.get("phase", _current_phase))
-			var ph_hdr := "TURN %d · %s" % [_current_turn, _current_phase]
-			_hud.call("flash_step_banner", ph_hdr, 0.55)
-			_hud.call("append_log_header", ph_hdr)
-			return dur
+			if _audio != null: _audio.play_sfx("phase")
+			var ph_cn: String = _phase_label_cn(_current_phase)
+			var ph_hdr := "TURN %d · %s" % [_current_turn, ph_cn]
+			_hud.call("flash_step_banner", ph_hdr, 0.48)
+			if _current_phase == "Battle" or _current_phase == "BattleStart":
+				_hud.call("append_log_header", "⚔ TURN %d · 战斗阶段" % _current_turn)
+				return 0.24
+			return 0.08
 		"summon":
 			var card: Dictionary = step.get("card", {})
 			var zk: String = String(step.get("zone_key", ""))
 			var stype: String = String(step.get("summon_type", "normal"))
 			var sum_cat: String = String(step.get("summon_category", "special" if stype == "special" else ("flip" if stype == "flip" else "normal")))
 			var is_ace: bool = bool(step.get("is_ace_summon", false))
-			_active_board().call("play_summon_vfx", zk, sum_cat, is_ace)
+			var is_heavy: bool = is_ace or sum_cat in ["fusion", "synchro", "xyz", "link", "ritual", "pendulum", "tribute_high", "special_high"]
+			var is_opp_summon: bool = side == "oppo"
+
+			# Authentic MDPro3 2-Stage Summon Choreography (CutinViewer.Play -> GameCard.SequenceStrongSummon/NormalSummon -> ShowLabel + ResizeCloseup!):
+			var cutin_dur: float = (1.48 if is_heavy else 1.02) / maxf(1.0, _speed_mult)
+			var drop_dur: float = 0.76 if is_heavy else 0.56
+
+			# Defer an immediate queued board_updated until Stage 2 landing so the card drops cleanly AFTER the Cut-In!
+			var deferred_board_payload: Dictionary = {}
+			if zk != "" and _board_3d.is_zone_empty(zk):
+				for qi in range(mini(_event_queue.size(), 4)):
+					var qitem: Dictionary = _event_queue[qi]
+					if String(qitem.get("kind", "")) == "presentation" and String(qitem.get("event_type", "")) == "board_updated":
+						_event_queue.remove_at(qi)
+						BackendBridge.ack_duel_presentation(int(qitem.get("seq_id", 0)))
+						deferred_board_payload = qitem.get("payload", {})
+						break
+
+			var start_stage2_landing := func() -> void:
+				if not deferred_board_payload.is_empty():
+					_apply_board_state(deferred_board_payload)
+				if not _is_2d_view and zk != "" and not card.is_empty():
+					_board_3d.play_mdpro_summon_landing(zk, card, is_opp_summon, sum_cat, is_heavy, is_ace)
+				else:
+					_active_board().call("play_summon_vfx", zk, sum_cat, is_ace)
+				if _audio != null:
+					_audio.play_sfx("summon" if sum_cat == "normal" else ("flip" if sum_cat == "flip" else "specialsummon"))
+
+			if _summon_overlay != null and not card.is_empty():
+				# Stage 1: Full-screen MDPro3 Monster Cut-In Showcase (hides both flank orbs & ducks hand; Left-Click skips to Stage 2!)
+				_hud.call("hide_flank_orbs_for", cutin_dur + drop_dur + 0.08)
+				_duck_hand_for_cinematic(cutin_dur)
+				_summon_overlay.show_summon_nameplate(card, side, sum_cat, is_heavy, cutin_dur, start_stage2_landing)
+			else:
+				start_stage2_landing.call()
+
 			if not card.is_empty():
 				_show_card_in_inspector(card)
-			var verb: String = _summon_category_label(sum_cat)
-			var cname: String = String(card.get("name", "怪兽"))
-			if is_ace or sum_cat in ["fusion", "synchro", "xyz", "link", "ritual", "pendulum", "tribute_high"]:
-				var code := int(card.get("code", 0))
-				var ctype := int(card.get("type", 0))
-				var attr := int(card.get("attribute", 0))
-				var tex: Texture2D = CardTextureCache.get_card_art(code, String(card.get("art_path", "")), ctype, attr)
-				var is_link := (ctype & 0x4000000) != 0
-				var atk := int(card.get("attack", 0))
-				var def_v := int(card.get("defense", 0))
-				var stat_txt := ("LINK · ATK %d" % atk) if is_link else ("ATK %d / DEF %d" % [atk, def_v])
-				_hud.call("show_summon_cutin", sum_cat, "✦ %s" % verb, cname, stat_txt, tex, 0.95)
-			else:
-				_hud.call("flash_step_banner", "✦ %s：%s" % [verb, cname], 0.80)
-			_append_log(side, card, verb, zk)
-			return dur
+			var log_verb: String = _summon_log_label(sum_cat)
+			_append_log(side, card, log_verb, zk)
+			# Real-time lock covering Stage 1 Cut-In + Stage 2 Card Slam so follow-up trigger prompts appear cleanly AFTER landing!
+			_cinematic_lock_remaining = maxf(_cinematic_lock_remaining, cutin_dur + drop_dur + 0.14)
+			return 0.0
 		"chain_activate":
 			var card: Dictionary = step.get("card", {})
 			var hint: String = String(step.get("effect_hint", ""))
 			var chain_zk: String = String(step.get("zone_key", ""))
 			var chain_idx: int = maxi(1, int(step.get("chain_index", 1)))
 			_active_board().call("play_chain_vfx", chain_zk, side, chain_idx)
+			if _effect_overlay != null and not card.is_empty():
+				_effect_overlay.show_effect_activation(card, side, chain_idx, hint, "activate", maxf(dur, 0.96))
+			if _audio != null: _audio.play_sfx("activate")
 			_board_3d.call("set_playable_guide_mode", "chain")
 			_board_2d.call("set_playable_guide_mode", "chain")
 			if not card.is_empty():
@@ -648,6 +834,8 @@ func _play_duel_step(step: Dictionary) -> float:
 			var negated: bool = bool(step.get("negated", false))
 			_hud.call("show_chain_solve", cidx, cname, negated, 0.62)
 			_active_board().call("play_chain_solve_vfx", String(step.get("zone_key", "")), side, negated)
+			if _effect_overlay != null and not card.is_empty():
+				_effect_overlay.show_effect_activation(card, side, cidx, "", "negated" if negated else "resolve", maxf(dur, 0.78))
 			if not card.is_empty():
 				_show_card_in_inspector(card)
 			return dur
@@ -674,6 +862,8 @@ func _play_duel_step(step: Dictionary) -> float:
 			var atk_val: int = int(step.get("attacker_atk", 0))
 			var atk_card: Dictionary = step.get("card", {})
 			_active_board().call("play_attack_vfx", atk_zone, side, is_direct, target_zone, is_final_blow)
+			if _audio != null:
+				_audio.play_sfx("directattack" if is_direct else "attack")
 			if is_final_blow:
 				var fb_sub := "%s · ATK %d" % [String(atk_card.get("name", "决胜一击")), atk_val] if atk_val > 0 else "致命直接攻击！"
 				_hud.call("show_battle_callout", "✦ FINAL BLOW · 终结一击！", fb_sub, true, 0.95)
@@ -690,6 +880,8 @@ func _play_duel_step(step: Dictionary) -> float:
 			_self_lp = maxi(0, int(step.get("self_lp", _self_lp)))
 			_opp_lp = maxi(0, int(step.get("oppo_lp", _opp_lp)))
 			_hud.call("show_lp_delta", side == "self", amt, lp_kind == "recover")
+			if _audio != null:
+				_audio.play_sfx("gainlp" if lp_kind == "recover" else "damage")
 			if lp_kind != "recover" and amt >= 500:
 				_active_board().call("add_camera_trauma", clampf(float(amt) / 3000.0, 0.25, 0.85))
 			_append_log(side, {}, "%s %s%d" % ["回复 LP" if lp_kind == "recover" else "LP 变动", "+" if lp_kind == "recover" else "-", amt], "")
@@ -701,12 +893,34 @@ func _apply_board_state(snap: Dictionary) -> float:
 	_latest_snapshot = snap
 	_board_3d.apply_board_snapshot(snap)
 	_board_2d.apply_board_snapshot(snap)
+	_sync_field_spell_mat(snap)
 	_hud.call("sync_chain_stack", snap.get("chain", []))
 
 	var self_side: Dictionary = snap.get("self", {})
 	var opp_side: Dictionary = snap.get("opponent", {})
-	_self_lp = maxi(0, int(self_side.get("lp", 8000)))
-	_opp_lp = maxi(0, int(opp_side.get("lp", 8000)))
+	var snap_is_tag: bool = bool(snap.get("is_tag", _is_tag_mode))
+	var snap_start_lp: int = int(snap.get("start_lp", 16000 if snap_is_tag else 8000))
+	var snap_partner: String = String(snap.get("partner_name", _partner_name))
+	var snap_opp1: String = String(snap.get("opponent_name", _opp_name))
+	var snap_opp2: String = String(snap.get("opponent2_name", _opp2_name))
+	if snap_opp1 != "": _opp_name = snap_opp1
+	if snap_is_tag and snap_partner != "": _partner_name = snap_partner
+	if snap_is_tag and snap_opp2 != "": _opp2_name = snap_opp2
+	_hud.call(
+		"sync_tag_state",
+		snap_is_tag,
+		snap_start_lp,
+		_partner_name,
+		_opp_name,
+		_opp2_name,
+		bool(snap.get("active_tag_deck_is_mine", true)),
+		String(snap.get("current_turn_relation", "self")),
+		int(snap.get("current_active_seat", 0)),
+		String(snap.get("active_actor_name", "")),
+		String(snap.get("next_turn_hint", ""))
+	)
+	_self_lp = maxi(0, int(self_side.get("lp", snap_start_lp)))
+	_opp_lp = maxi(0, int(opp_side.get("lp", snap_start_lp)))
 	var tc: int = int(snap.get("turn_count", 0))
 	if tc > 0: _current_turn = tc
 	var ph: String = String(snap.get("phase", ""))
@@ -741,7 +955,7 @@ func _apply_board_state(snap: Dictionary) -> float:
 	var ptype: String = String(_current_prompt.get("prompt_type", ""))
 	if (ptype == "select_idle_cmd" or ptype == "select_battle_cmd") and not _hand_fan.is_dragging():
 		_present_idle_or_battle(_current_prompt)
-	return 0.10
+	return 0.03 if not _event_queue.is_empty() else 0.07
 
 
 func _record_draw_logs(self_hand: Array, opp_cnt: int) -> void:
@@ -751,6 +965,8 @@ func _record_draw_logs(self_hand: Array, opp_cnt: int) -> void:
 			new_codes.append(int(item.get("code", 0)))
 	if new_codes.size() > _prev_self_hand_codes.size():
 		var drawn_self: int = new_codes.size() - _prev_self_hand_codes.size()
+		if _audio != null and not _prev_self_hand_codes.is_empty():
+			_audio.play_sfx("draw")
 		_active_board().call("play_draw_flight", "self", mini(drawn_self, 5))
 		for idx in range(_prev_self_hand_codes.size(), new_codes.size()):
 			var cdict: Dictionary = self_hand[idx] if idx < self_hand.size() and self_hand[idx] is Dictionary else {}
@@ -913,7 +1129,7 @@ func _on_board_zone_clicked(zone_key: String, card_data: Dictionary) -> void:
 					_multi_selected_indices.append(act_idx)
 					_board_select_picked_zones.append(zone_key)
 				var ok: bool = _multi_selected_indices.size() >= min_sel and _multi_selected_indices.size() <= max_sel
-				_hud.call("show_board_prompt_bar", pid, "已选 %d / %d~%d（点击确认）" % [_multi_selected_indices.size(), min_sel, max_sel], true, ok, _board_select_cancel_idx)
+				_hud.call("show_board_prompt_bar", pid, "已选 %d / %d~%d（点击确认）" % [_multi_selected_indices.size(), min_sel, max_sel], true, ok, _board_select_cancel_idx, true, "确认选择")
 				var hl: Dictionary = {}
 				for zk in _board_select_actions_by_zone.keys():
 					var zs: String = String(zk)
@@ -981,7 +1197,7 @@ func _present_idle_or_battle(payload: Dictionary) -> void:
 
 	var hand_seq_hl: Dictionary = {}
 	var hand_caps: Dictionary = {}
-	var pile_actions_by_code: Dictionary = {}
+	var pile_actions_list: Array = []
 	var choices: Array = payload.get("choices", [])
 
 	for item in choices:
@@ -1028,9 +1244,10 @@ func _present_idle_or_battle(payload: Dictionary) -> void:
 				if zk == "self:EX" or zk == "self:GY" or zk == "self:BAN":
 					var pcode: int = int(c.get("card_code", 0))
 					if pcode > 0:
-						if not pile_actions_by_code.has(pcode):
-							pile_actions_by_code[pcode] = []
-						(pile_actions_by_code[pcode] as Array).append(enriched)
+						var pitem: Dictionary = enriched.duplicate()
+						pitem["zone_key"] = zk
+						pitem["sequence"] = _extract_bracket_index(zone_raw) if zone_raw.contains("[") else -1
+						pile_actions_list.append(pitem)
 
 	var pid: int = int(payload.get("prompt_id", 0))
 	_hand_fan.set_actionable_hand_sequences(hand_seq_hl, hand_caps)
@@ -1041,7 +1258,7 @@ func _present_idle_or_battle(payload: Dictionary) -> void:
 		_idle_actions_by_zone.has("self:GY"),
 		_idle_actions_by_zone.has("self:BAN")
 	)
-	_hud.call("set_pile_card_actions", pid, pile_actions_by_code)
+	_hud.call("set_pile_card_actions", pid, pile_actions_list)
 	_hud.call("set_phase_transitions", pid, _phase_transitions)
 	var ptype_h := String(payload.get("prompt_type", ""))
 	if ptype_h == "select_battle_cmd":
@@ -1081,7 +1298,7 @@ func _present_board_place_prompt(payload: Dictionary) -> void:
 	_pending_drop_zone_key = ""
 	_board_select_mode = "place"
 	_sync_all_board_highlights(hl)
-	_hud.call("show_board_prompt_bar", pid, "请点击棋盘上发光的空位落子", false, false, _board_select_cancel_idx)
+	_hud.call("show_board_prompt_bar", pid, "请点击棋盘上发光的空位落子", false, false, _board_select_cancel_idx, false, "确认选择")
 
 
 func _try_present_board_card_prompt(payload: Dictionary) -> bool:
@@ -1198,11 +1415,14 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 			var detail: Dictionary = BackendBridge.get_card_detail(code) if code > 0 else {}
 			var pos_badge := "表侧攻击表示"
 			var use_sleeve := false
+			var rotate_90 := false
 			if raw_lbl.contains("FaceDownDefence") or raw_lbl.contains("里侧守备"):
 				pos_badge = "里侧守备盖放"
 				use_sleeve = true
+				rotate_90 = true
 			elif raw_lbl.contains("FaceUpDefence") or raw_lbl.contains("表侧守备"):
 				pos_badge = "表侧守备表示"
+				rotate_90 = true
 			elif raw_lbl.contains("FaceDownAttack") or raw_lbl.contains("里侧攻击"):
 				pos_badge = "里侧攻击表示"
 				use_sleeve = true
@@ -1216,6 +1436,7 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 				"attribute": int(detail.get("attribute", c.get("attribute", 0))),
 				"art_path": String(c.get("art_path", "")),
 				"use_sleeve": use_sleeve,
+				"rotate_90": rotate_90,
 				"hover_desc": String(detail.get("desc", "")),
 				"detail": detail,
 			})
@@ -1258,8 +1479,13 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 			has_card_art = true
 		modal_items.append(built)
 
-	var force_option_list := ptype in ["select_option", "rock_paper_scissors", "select_turn_order", "announce_attrib", "announce_race", "announce_number", "sort_card"]
-	var modal_mode := "option_list" if (force_option_list or not has_card_art) else "card_strip"
+	var force_option_list := ptype in ["select_option", "announce_attrib", "announce_race", "announce_number", "sort_card"]
+	var modal_mode := "rps" if ptype == "rock_paper_scissors" else (
+		"turn_order" if ptype == "select_turn_order" else (
+			"option_list" if (force_option_list or not has_card_art) else "card_strip"
+		)
+	)
+	var rps_recap := String(payload.get("rps_recap", ""))
 	var short_title := _short_modal_title(ptype, hint)
 	var sub_txt := ""
 	if ptype == "select_chain":
@@ -1273,7 +1499,7 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 	else:
 		sub_txt = "点击选项或按数字键确认"
 
-	_hud.call("open_decision_modal_v2", pid, modal_mode, ptype, short_title, sub_txt, "", modal_mode == "card_strip", multi, min_sel, max_sel, cancel_idx, cancel_label, finish_idx, finish_label, modal_items)
+	_hud.call("open_decision_modal_v2", pid, modal_mode, ptype, short_title, sub_txt, rps_recap, modal_mode == "card_strip", multi, min_sel, max_sel, cancel_idx, cancel_label, finish_idx, finish_label, modal_items)
 
 
 func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
@@ -1560,12 +1786,35 @@ func _populate_pile(zone_key: String, open_modal: bool = true) -> void:
 		_hud.call("open_pile_viewer", zone_key, "%s额外卡组 (%d)" % [prefix, cnt], sub, side_dict.get("known_extra", []), open_modal)
 
 
+func _summon_log_label(cat: String) -> String:
+	match cat:
+		"fusion": return "融合召唤"
+		"synchro": return "同调召唤"
+		"xyz": return "超量召唤"
+		"link": return "连接召唤"
+		"ritual": return "仪式召唤"
+		"pendulum": return "灵摆召唤"
+		"tribute_high", "tribute_mid": return "上级召唤"
+		"flip": return "反转召唤"
+		"special", "special_high": return "特殊召唤"
+		_: return "通常召唤"
+
+
+func _format_log_zone_tag(zk: String) -> String:
+	if zk == "": return ""
+	if zk == "shared:EMZ_L": return "额外左"
+	if zk == "shared:EMZ_R": return "额外右"
+	if zk.begins_with("self:"): return "我" + zk.substr(5)
+	if zk.begins_with("oppo:"): return "敌" + zk.substr(5)
+	return zk
+
+
 func _append_log(side: String, card_data: Dictionary, summary: String, zone_tag: String) -> void:
 	var code: int = int(card_data.get("code", 0))
 	var is_hidden: bool = bool(card_data.get("is_hidden", false)) or code <= 0
 	var cname: String = "" if is_hidden else String(card_data.get("name", ""))
-	var tex: Texture2D = CardTextureCache.get_sleeve_texture() if is_hidden else CardTextureCache.get_card_art(code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0)))
-	_hud.call("append_log_entry", side, cname, summary, zone_tag, tex, card_data)
+	var tex: Texture2D = null if is_hidden else CardTextureCache.get_card_art(code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0)))
+	_hud.call("append_log_entry", side, cname, summary, _format_log_zone_tag(zone_tag), tex, card_data)
 
 
 func _parse_zone_key(zone_raw: String) -> String:
@@ -1661,3 +1910,39 @@ func _format_zone_badge(kind: String, z: String) -> String:
 	if kind == "chain_activate" or kind == "activate":
 		return ("%s · 发动" % loc) if loc != "" else "发动效果"
 	return loc if loc != "" else "选项"
+
+
+func _phase_label_cn(phase: String) -> String:
+	match phase:
+		"Draw": return "抽卡阶段"
+		"Standby": return "准备阶段"
+		"Main1": return "主要阶段 1"
+		"Battle", "BattleStart", "BattleStep", "Damage", "DamageCal": return "战斗阶段"
+		"Main2": return "主要阶段 2"
+		"End": return "结束阶段"
+		_: return phase
+
+
+func _sync_field_spell_mat(snap: Dictionary) -> void:
+	var best_path := ""
+	for side_key in ["self", "opponent"]:
+		var side_dict: Dictionary = snap.get(side_key, {}) if snap.get(side_key, {}) is Dictionary else {}
+		for s in side_dict.get("spells", []):
+			if not (s is Dictionary):
+				continue
+			var sd: Dictionary = s
+			if int(sd.get("sequence", -1)) != 5:
+				continue
+			if bool(sd.get("is_hidden", false)) or String(sd.get("position", "")).to_lower().contains("down"):
+				continue
+			var fpath := String(sd.get("field_art_path", ""))
+			if fpath != "":
+				best_path = fpath
+				break
+		if best_path != "":
+			break
+	if best_path == _active_field_art_path:
+		return
+	_active_field_art_path = best_path
+	var tex: Texture2D = CardTextureCache.load_external_texture(best_path) if best_path != "" else null
+	_board_3d.apply_field_spell_texture(tex)

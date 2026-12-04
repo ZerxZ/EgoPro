@@ -17,12 +17,33 @@ func _ready() -> void:
 	_zone_grid.zone_clicked.connect(func(zk: String, data: Dictionary) -> void: zone_clicked.emit(zk, data))
 	_zone_grid.zone_hovered.connect(func(data: Dictionary) -> void: zone_hovered.emit(data))
 	_vfx.camera_trauma_requested.connect(_camera_rig.add_trauma)
-	_vfx.summon_focus_requested.connect(func(pos: Vector3) -> void: _camera_rig.pulse_summon_focus(pos, 0.55))
 
 
 func set_playable_guide_mode(mode: String) -> void:
 	if _arena_diorama != null and _arena_diorama.has_method("set_playable_guide_mode"):
 		_arena_diorama.call("set_playable_guide_mode", mode)
+
+
+func apply_skin_mat_texture(tex: Texture2D) -> void:
+	if _arena_diorama != null and _arena_diorama.has_method("apply_skin_mat_texture"):
+		_arena_diorama.call("apply_skin_mat_texture", tex)
+
+
+func apply_field_spell_texture(tex: Texture2D) -> void:
+	if _arena_diorama != null and _arena_diorama.has_method("apply_field_spell_texture"):
+		_arena_diorama.call("apply_field_spell_texture", tex)
+
+
+func refresh_sleeve_textures() -> void:
+	_zone_grid.refresh_sleeve_textures()
+
+
+func set_monster_relief_enabled(enabled: bool) -> void:
+	_zone_grid.set_monster_relief_enabled(enabled)
+
+
+func is_monster_relief_enabled() -> bool:
+	return _zone_grid.is_monster_relief_enabled()
 
 
 func add_camera_trauma(amount: float) -> void:
@@ -52,7 +73,8 @@ func play_draw_flight(_side: String, _count: int = 1) -> void:
 
 
 func play_chain_vfx(zone_key: String, side: String, _chain_index: int = 1) -> void:
-	var pos := _zone_grid.get_zone_world_position(zone_key) if _zone_grid.has_zone(zone_key) else Vector3.ZERO
+	var fallback := Vector3(0.0, 0.16, 2.25 if side == "self" else -2.25)
+	var pos := _zone_grid.get_zone_world_position(zone_key) if (zone_key != "" and _zone_grid.has_zone(zone_key)) else fallback
 	_vfx.play_chain(pos, side)
 
 
@@ -87,6 +109,37 @@ func set_drag_hover_zone(zone_key: String, is_set_mode: bool, is_monster_zone: b
 	_drag_ghost.update_preview(_zone_grid.get_zone_world_position(zone_key), is_set_mode, is_monster_zone, card_data)
 
 
+func is_closeup_active() -> bool:
+	return _camera_rig.is_closeup_active()
+
+
+func play_summon_closeup(zone_key: String, is_heavy: bool = false, duration: float = 0.96) -> void:
+	if zone_key != "" and _zone_grid.has_zone(zone_key):
+		_camera_rig.play_summon_closeup(_zone_grid.get_zone_world_position(zone_key), is_heavy, duration)
+
+
+func ensure_summon_card_visual(zone_key: String, card_data: Dictionary, is_opponent: bool, is_heavy: bool = false, hold_duration: float = 1.05) -> void:
+	_zone_grid.ensure_summon_card_visual(zone_key, card_data, is_opponent, is_heavy, hold_duration)
+
+
+func play_mdpro_summon_landing(
+	zone_key: String,
+	card_data: Dictionary,
+	is_opponent: bool,
+	summon_category: String = "normal",
+	is_heavy: bool = false,
+	is_ace: bool = false
+) -> float:
+	## Authentic MDPro3 Stage 2 board slam: card lifts, tilts, slams down -> impact VFX + camera shake + neighboring card hop + 0->1 Closeup!
+	if zone_key == "" or not _zone_grid.has_zone(zone_key):
+		return 0.0
+	var world_pos := _zone_grid.get_zone_world_position(zone_key)
+	var impact_cb := func() -> void:
+		_vfx.play_summon(world_pos, summon_category, is_ace)
+		_camera_rig.pulse_landing_impact(is_heavy)
+	return _zone_grid.play_mdpro_summon_landing(zone_key, card_data, is_opponent, is_heavy, impact_cb)
+
+
 func play_summon_vfx(zone_key: String, summon_category: Variant = "normal", is_ace: bool = false) -> void:
 	var cat: String = ("special" if bool(summon_category) else "normal") if summon_category is bool else String(summon_category)
 	if _zone_grid.has_zone(zone_key):
@@ -101,7 +154,8 @@ func play_attack_vfx(attacker_zone: String, side: String, is_direct: bool, targe
 
 
 func play_chain_solve_vfx(zone_key: String, side: String, negated: bool = false) -> void:
-	var pos := _zone_grid.get_zone_world_position(zone_key) if (zone_key != "" and _zone_grid.has_zone(zone_key)) else Vector3.ZERO
+	var fallback := Vector3(0.0, 0.16, 2.25 if side == "self" else -2.25)
+	var pos := _zone_grid.get_zone_world_position(zone_key) if (zone_key != "" and _zone_grid.has_zone(zone_key)) else fallback
 	_vfx.play_chain_solve(pos, side, negated)
 
 

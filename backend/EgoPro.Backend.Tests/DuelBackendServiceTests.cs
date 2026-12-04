@@ -186,61 +186,71 @@ public sealed class DuelBackendServiceTests
         Directory.CreateDirectory(isolatedDir);
 
         await using var service = new DuelBackendService(explicitExternalRoot: isolatedDir);
-        await service.StartDuelAsync(new StartDuelRequest(
-            PlayerName: "Tester",
-            PlayerDeckId: "builtin:starlight_aria",
-            BotDeckId: "builtin:vanguard_leon",
-            OpponentName: "Leon",
-            ChainMode: "auto",
-            AiVsAiSpectate: false));
-
         int setCountObserved = 0;
-        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
-        while (DateTime.UtcNow < deadline)
+
+        // 40 张洗牌偶发前 1~2 回合全怪兽起手；最多连续开 3 局保证测试确定性无偶发波动
+        for (int attempt = 0; attempt < 3 && setCountObserved < 1; attempt++)
         {
-            AgentObservation? obs = service.GetCurrentObservation();
-            if (obs is null)
-            {
-                await Task.Delay(15);
-                continue;
-            }
+            await service.StartDuelAsync(new StartDuelRequest(
+                PlayerName: "Tester",
+                PlayerDeckId: "builtin:starlight_aria",
+                BotDeckId: "builtin:vanguard_leon",
+                OpponentName: "Leon",
+                ChainMode: "auto",
+                AiVsAiSpectate: false));
 
-            if (obs.State == AgentSessionState.DuelEnded)
-                break;
-
-            // 每次有盖卡在场，校验 Sequence == Index 且不存在重复槽位碰撞
-            if (obs.SelfSide.SpellZone.Count > 0)
+            long lastHandledPromptId = -1;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+            while (DateTime.UtcNow < deadline)
             {
-                var seqSet = new HashSet<int>();
-                foreach (AgentCardView sc in obs.SelfSide.SpellZone)
+                AgentObservation? obs = service.GetCurrentObservation();
+                if (obs is null)
                 {
-                    Assert.Equal(sc.Index, sc.Sequence);
-                    Assert.True(seqSet.Add(sc.Sequence), $"Duplicate SpellZone slot {sc.Sequence} detected!");
+                    await Task.Delay(15);
+                    continue;
                 }
-                if (obs.SelfSide.SpellZone.Count > setCountObserved)
-                    setCountObserved = obs.SelfSide.SpellZone.Count;
-                if (setCountObserved >= 2)
+
+                if (obs.State == AgentSessionState.DuelEnded)
                     break;
-            }
 
-            if (obs.HasPendingAction && obs.PendingPrompt is not null)
-            {
-                var choices = obs.PendingPrompt.Choices;
-                // 优先选择盖放魔法/陷阱动作，并优先选择非 0 槽位（如 S2/S4）复现稀疏空槽场景
-                AgentLegalActionChoice? setChoice = choices.FirstOrDefault(static c =>
-                    c.Kind.Equals("set_spell", StringComparison.OrdinalIgnoreCase));
-                if (setChoice is not null)
+                // 每次有盖卡在场，校验 Sequence == Index 且不存在重复槽位碰撞
+                if (obs.SelfSide.SpellZone.Count > 0)
                 {
-                    await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, setChoice.ActionIndex);
-                }
-                else if (obs.PendingPrompt.PromptType == "select_place")
-                {
-                    // 过滤掉 cancel 选项，故意挑后排靠后的空槽（S5/S4），验证前槽为空时 MSG_UPDATE_DATA 不会错位吞卡
-                    var validSlots = choices.Where(static c => !c.Kind.Equals("cancel", StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (validSlots.Count > 0)
+                    var seqSet = new HashSet<int>();
+                    foreach (AgentCardView sc in obs.SelfSide.SpellZone)
                     {
-                        AgentLegalActionChoice pickedSlot = validSlots[^1];
-                        await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, pickedSlot.ActionIndex);
+                        Assert.Equal(sc.Index, sc.Sequence);
+                        Assert.True(seqSet.Add(sc.Sequence), $"Duplicate SpellZone slot {sc.Sequence} detected!");
+                    }
+                    if (obs.SelfSide.SpellZone.Count > setCountObserved)
+                        setCountObserved = obs.SelfSide.SpellZone.Count;
+                    if (setCountObserved >= 2)
+                        break;
+                }
+
+                if (obs.HasPendingAction && obs.PendingPrompt is not null && obs.PendingPrompt.PromptId != lastHandledPromptId)
+                {
+                    lastHandledPromptId = obs.PendingPrompt.PromptId;
+                    var choices = obs.PendingPrompt.Choices;
+                    // 优先选择盖放魔法/陷阱动作，并优先选择非 0 槽位（如 S5/S4）复现稀疏空槽场景
+                    AgentLegalActionChoice? setChoice = choices.FirstOrDefault(static c =>
+                        c.Kind.Equals("set_spell", StringComparison.OrdinalIgnoreCase));
+                    if (setChoice is not null)
+                    {
+                        await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, setChoice.ActionIndex);
+                    }
+                    else if (obs.PendingPrompt.PromptType == "select_place")
+                    {
+                        var validSlots = choices.Where(static c => !c.Kind.Equals("cancel", StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (validSlots.Count > 0)
+                        {
+                            AgentLegalActionChoice pickedSlot = validSlots[^1];
+                            await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, pickedSlot.ActionIndex);
+                        }
+                        else
+                        {
+                            await service.AutoStepCurrentPromptAsync();
+                        }
                     }
                     else
                     {
@@ -249,15 +259,252 @@ public sealed class DuelBackendServiceTests
                 }
                 else
                 {
-                    await service.AutoStepCurrentPromptAsync();
+                    await Task.Delay(15);
                 }
-            }
-            else
-            {
-                await Task.Delay(15);
             }
         }
 
         Assert.True(setCountObserved >= 1, "Expected at least one Spell/Trap card to be set and tracked without disappearing.");
+    }
+
+    [Fact]
+    public async Task RockPaperScissors_EmitsExplicitHandsOutcomeAndReason()
+    {
+        string isolatedDir = Path.Combine(Path.GetTempPath(), "EgoPro", "rps-result-test");
+        Directory.CreateDirectory(isolatedDir);
+        await using var service = new DuelBackendService(explicitExternalRoot: isolatedDir);
+        await service.StartDuelAsync(new StartDuelRequest(
+            PlayerName: "玩家",
+            PlayerDeckId: "builtin:starlight_aria",
+            BotDeckId: "builtin:vanguard_leon",
+            OpponentName: "雷欧"));
+
+        var rpsEvents = new List<IReadOnlyDictionary<string, object?>>();
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        long lastPromptId = -1;
+
+        while (DateTime.UtcNow < deadline && rpsEvents.Count == 0)
+        {
+            while (service.TryDequeueEvent(out BackendOutboundEvent? ev))
+            {
+                if (ev is not null &&
+                    ev.EventType == "duel_step" &&
+                    ev.Payload.TryGetValue("step_kind", out object? kindObj) &&
+                    string.Equals(kindObj?.ToString(), "rps_result", StringComparison.Ordinal))
+                {
+                    rpsEvents.Add(ev.Payload);
+                }
+            }
+
+            AgentObservation? obs = service.GetCurrentObservation();
+            if (obs is { HasPendingAction: true, PendingPrompt: not null } && obs.PendingPrompt.PromptId != lastPromptId)
+            {
+                if (obs.PendingPrompt.PromptType == "rock_paper_scissors")
+                {
+                    lastPromptId = obs.PendingPrompt.PromptId;
+                    await service.SubmitPromptResponseAsync(obs.PendingPrompt.PromptId, 0);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            await Task.Delay(20);
+        }
+
+        Assert.NotEmpty(rpsEvents);
+        var rps = rpsEvents[0];
+        int selfHand = Convert.ToInt32(rps["self_hand"]);
+        int oppHand = Convert.ToInt32(rps["oppo_hand"]);
+        string outcome = rps["outcome"]?.ToString() ?? "";
+        string reason = rps["reason"]?.ToString() ?? "";
+
+        Assert.Equal(1, selfHand); // actionIndex 0 -> 剪刀 (1)
+        Assert.InRange(oppHand, 1, 3);
+        Assert.Contains(outcome, new[] { "win", "lose", "draw" });
+        Assert.False(string.IsNullOrWhiteSpace(reason));
+        Assert.Contains("剪刀", reason);
+    }
+
+    [Fact]
+    public async Task DefaultTurnTimer_IsUnlimited_AndExplicitTimerEnablesCountdown()
+    {
+        // 1. Default TurnTimerSeconds == 0 -> unlimited (no countdown emitted, remaining_time_seconds == -1)
+        await using (var svc = new DuelBackendService(allowAutoDetectExternal: false))
+        {
+            Assert.Equal(0, svc.TurnTimerSeconds);
+            Assert.Equal(0, Convert.ToInt32(svc.GetCatalogSnapshot()["turn_timer_seconds"]));
+
+            await svc.StartDuelAsync(new StartDuelRequest(
+                PlayerName: "玩家",
+                AiVsAiSpectate: false,
+                EnableInteractiveVn: false));
+
+            int? seenRemaining = null;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (DateTime.UtcNow < deadline && seenRemaining is null)
+            {
+                while (svc.TryDequeueEvent(out BackendOutboundEvent? ev) && ev is not null)
+                {
+                    if (ev.Channel == BackendEventChannel.DuelPrompt)
+                    {
+                        if (ev.EventType is "select_hand" or "select_tp")
+                            await svc.SubmitPromptResponseAsync(ev.Id, 0);
+                        else
+                        {
+                            seenRemaining ??= -1;
+                        }
+                    }
+                    else if (ev.Channel == BackendEventChannel.DuelPresentation &&
+                             ev.EventType == "board_updated" &&
+                             ev.Payload.TryGetValue("turn_count", out object? tc) &&
+                             Convert.ToInt32(tc) >= 1)
+                    {
+                        seenRemaining = Convert.ToInt32(ev.Payload["remaining_time_seconds"]);
+                    }
+                }
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(-1, seenRemaining);
+        }
+
+        // 2. Explicit TurnTimerSeconds == 180 -> server activates countdown (remaining_time_seconds in 1..180)
+        await using (var svcTimed = new DuelBackendService(allowAutoDetectExternal: false))
+        {
+            svcTimed.SetTurnTimerSeconds(180);
+            Assert.Equal(180, svcTimed.TurnTimerSeconds);
+
+            await svcTimed.StartDuelAsync(new StartDuelRequest(
+                PlayerName: "玩家",
+                AiVsAiSpectate: false,
+                EnableInteractiveVn: false,
+                TurnTimerSeconds: 180));
+
+            int maxSeen = -1;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+            while (DateTime.UtcNow < deadline && maxSeen <= 0)
+            {
+                while (svcTimed.TryDequeueEvent(out BackendOutboundEvent? ev) && ev is not null)
+                {
+                    if (ev.Channel == BackendEventChannel.DuelPrompt)
+                    {
+                        if (ev.EventType is "select_hand" or "select_tp")
+                            await svcTimed.SubmitPromptResponseAsync(ev.Id, 0);
+                        else
+                            await svcTimed.AutoStepCurrentPromptAsync();
+                    }
+                    else if (ev.Channel == BackendEventChannel.DuelPresentation &&
+                             ev.EventType == "board_updated" &&
+                             ev.Payload.TryGetValue("remaining_time_seconds", out object? rem))
+                    {
+                        int sec = Convert.ToInt32(rem);
+                        if (sec > maxSeen) maxSeen = sec;
+                    }
+                }
+                await Task.Delay(20);
+            }
+
+            Assert.InRange(maxSeen, 1, 180);
+        }
+    }
+
+    [Fact]
+    public async Task Tag2v2Duel_StartsWithFourSeats_16000Lp_AndReachesActivePlay()
+    {
+        await using var svc = new DuelBackendService(allowAutoDetectExternal: false);
+
+        await svc.StartDuelAsync(new StartDuelRequest(
+            PlayerName: "玩家",
+            PartnerName: "搭档 · 艾莉娅",
+            OpponentName: "雷欧 (WindBot)",
+            Opponent2Name: "凯尔 (WindBot)",
+            AiVsAiSpectate: false,
+            EnableInteractiveVn: false,
+            IsTag: true));
+
+        IReadOnlyDictionary<string, object?>? activeBoard = null;
+        bool sawTagSessionCreated = false;
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline && activeBoard is null)
+        {
+            while (svc.TryDequeueEvent(out BackendOutboundEvent? ev) && ev is not null)
+            {
+                if (ev.Channel == BackendEventChannel.System && ev.EventType == "duel_session_created")
+                {
+                    if (ev.Payload.TryGetValue("is_tag", out object? isTagObj) && Convert.ToBoolean(isTagObj)
+                        && ev.Payload.TryGetValue("start_lp", out object? slp) && Convert.ToInt32(slp) == 16000)
+                    {
+                        sawTagSessionCreated = true;
+                    }
+                }
+                else if (ev.Channel == BackendEventChannel.DuelPrompt)
+                {
+                    if (ev.EventType is "rock_paper_scissors" or "select_hand" or "select_turn_order" or "select_tp")
+                        await svc.SubmitPromptResponseAsync(ev.Id, 0);
+                }
+                else if (ev.Channel == BackendEventChannel.DuelPresentation &&
+                         ev.EventType == "board_updated" &&
+                         ev.Payload.TryGetValue("turn_count", out object? tc) &&
+                         Convert.ToInt32(tc) >= 1)
+                {
+                    activeBoard = ev.Payload;
+                }
+            }
+
+            await Task.Delay(25);
+        }
+
+        Assert.True(sawTagSessionCreated, "Expected duel_session_created with is_tag=true and start_lp=16000.");
+        Assert.NotNull(activeBoard);
+        Assert.True(Convert.ToBoolean(activeBoard!["is_tag"]));
+        Assert.Equal(16000, Convert.ToInt32(activeBoard["start_lp"]));
+        Assert.Equal("搭档 · 艾莉娅", activeBoard["partner_name"]?.ToString());
+        Assert.Equal("雷欧 (WindBot)", activeBoard["opponent_name"]?.ToString());
+        Assert.Equal("凯尔 (WindBot)", activeBoard["opponent2_name"]?.ToString());
+
+        var selfDict = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(activeBoard["self"]);
+        var oppDict = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(activeBoard["opponent"]);
+        Assert.True(Convert.ToInt32(selfDict["lp"]) > 8000, "2v2 Tag LP should start at 16000.");
+        Assert.True(Convert.ToInt32(oppDict["lp"]) > 8000, "2v2 Tag Opponent LP should start at 16000.");
+    }
+
+    [Fact]
+    public void AvatarPaths_AndDuelMode_PersistAndResolveCleanly()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "EgoProAvatarTest_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string fakeAvatar = Path.Combine(tempDir, "hero.png");
+            File.WriteAllBytes(fakeAvatar, [0x89, 0x50, 0x4E, 0x47]);
+
+            var settings = new LauncherUserSettings
+            {
+                DuelMode = "tag_2v2",
+                PlayerAvatarPath = fakeAvatar,
+                PartnerAvatarPath = fakeAvatar,
+            };
+            settings.Save(tempDir);
+
+            LauncherUserSettings loaded = LauncherUserSettings.Load(tempDir);
+            Assert.Equal("tag_2v2", loaded.DuelMode);
+            Assert.Equal(fakeAvatar, loaded.PlayerAvatarPath);
+            Assert.Equal(fakeAvatar, loaded.PartnerAvatarPath);
+
+            using var svc = new DuelBackendService(allowAutoDetectExternal: false);
+            svc.SetDuelMode(true);
+            Assert.True(svc.IsTagMode);
+            svc.SetAvatarPath("player", fakeAvatar);
+            Assert.Equal(fakeAvatar, svc.GetAvatarPath("player"));
+            svc.SetAvatarPath("player", "");
+            Assert.Equal("", svc.GetAvatarPath("player"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

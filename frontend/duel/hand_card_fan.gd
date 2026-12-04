@@ -189,9 +189,9 @@ func _process(delta: float) -> void:
 	var n: int = _slots.size()
 	var moved: bool = false
 	if n > 0:
-		var center := Vector2(vp.x * 0.5, vp.y - 38.0)
-		var max_spread: float = minf(vp.x * 0.44, 540.0)
-		var step_x: float = minf(92.0, max_spread / float(maxi(1, n)))
+		var center := Vector2(vp.x * 0.5, vp.y - 60.0)
+		var max_spread: float = minf(vp.x * 0.50, 620.0)
+		var step_x: float = minf(114.0, max_spread / float(maxi(1, n)))
 		var base_scale: float = 1.0 if n <= 6 else clampf(6.8 / float(n), 0.74, 0.96)
 
 		for i in range(n):
@@ -377,8 +377,23 @@ func _draw_hand_card(slot: Dictionary, alpha: float) -> void:
 		draw_rect(card_rect.grow(5.0), Color(glow_col.r, glow_col.g, glow_col.b, 0.30 * alpha), true)
 		draw_rect(card_rect.grow(3.0), glow_col, false, 3.0)
 
-	# 卡背阴影 + 卡框
+	# 卡背阴影
 	draw_rect(Rect2(card_rect.position + Vector2(2.0, 4.0), card_rect.size), Color(0.0, 0.0, 0.0, 0.45 * alpha), true)
+
+	# 真实 YGOPro 完整卡面图（约 400x580，aspect < 0.85，已自带卡框/星级/攻守）：全幅无损渲染，绝不出现“画中画双卡框”！
+	var is_full_portrait_scan := false
+	if tex != null:
+		var tw := float(tex.get_width())
+		var th := float(tex.get_height())
+		if tw > 0.0 and th > 0.0 and (tw / th) < 0.85:
+			is_full_portrait_scan = true
+
+	if is_full_portrait_scan:
+		draw_texture_rect(tex, card_rect, false, Color(1.0, 1.0, 1.0, alpha))
+		draw_rect(card_rect, Color(0.84, 0.76, 0.56, 0.88 * alpha), false, 1.6)
+		return
+
+	# 1:1 方形卡图（MDPro3 Picture/Art 或内置原创几何卡图）：绘制高对比卡框 + 标题栏 + 星级 + 攻守条
 	draw_rect(card_rect, Color(fcol.darkened(0.22), alpha), true)
 	draw_rect(card_rect, Color(0.80, 0.72, 0.50, 0.92 * alpha), false, 2.0)
 
@@ -395,19 +410,10 @@ func _draw_hand_card(slot: Dictionary, alpha: float) -> void:
 	if (ctype & 0x1) != 0 and lvl > 0:
 		draw_string(bf, Vector2(card_rect.position.x + 6.0, card_rect.position.y + 38.0), "★".repeat(mini(lvl, 8)), HORIZONTAL_ALIGNMENT_RIGHT, CARD_W - 12.0, 11, Color(1.0, 0.86, 0.24, alpha))
 
-	# 卡图（严格保持 1:1 或原始宽高比，绝不纵向拉伸）
+	# 1:1 方形卡图
 	var art_slot := Rect2(card_rect.position.x + 9.0, card_rect.position.y + 39.0, CARD_W - 18.0, CARD_W - 18.0)
 	if tex != null:
-		var tw := float(tex.get_width())
-		var th := float(tex.get_height())
-		var aspect := tw / maxf(1.0, th)
-		if aspect >= 0.85:
-			draw_texture_rect(tex, art_slot, false, Color(1.0, 1.0, 1.0, alpha))
-		else:
-			# Portrait scan inside square art slot: fit height cleanly
-			var fit_w := art_slot.size.y * aspect
-			var fit_r := Rect2(art_slot.position.x + (art_slot.size.x - fit_w) * 0.5, art_slot.position.y, fit_w, art_slot.size.y)
-			draw_texture_rect(tex, fit_r, false, Color(1.0, 1.0, 1.0, alpha))
+		draw_texture_rect(tex, art_slot, false, Color(1.0, 1.0, 1.0, alpha))
 
 	# 底部攻守/类型条（大号高对比粗体字）
 	var foot_rect := Rect2(card_rect.position.x + 4.0, card_rect.end.y - 28.0, CARD_W - 8.0, 24.0)

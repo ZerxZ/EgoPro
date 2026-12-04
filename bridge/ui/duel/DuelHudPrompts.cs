@@ -20,6 +20,7 @@ public static class DuelHudPrompts
 	private static readonly EgoColor ColorSelf = EgoColor.FromHex("#56CFE1");
 	private static readonly EgoColor ColorOpp = EgoColor.FromHex("#F4845F");
 	private static readonly EgoColor ColorSubBright = EgoColor.FromHex("#D6E7FF");
+	private static readonly EgoColor ColorMuted = EgoColor.FromHex("#A8BCD8");
 	private static readonly EgoColor ColorLime = EgoColor.FromHex("#E2FF70");
 	private static readonly EgoColor PrimaryBtnBg = EgoColor.FromHex("#145C6E");
 	private static readonly EgoColor PrimaryBtnBorder = EgoColor.FromHex("#6FF2C6");
@@ -160,6 +161,12 @@ public static class DuelHudPrompts
 				break;
 			case "position":
 				RenderPositionModal(ui, s, in cb);
+				break;
+			case "rps":
+				RenderRpsModal(ui, s, in cb);
+				break;
+			case "turn_order":
+				RenderTurnOrderModal(ui, s, in cb);
 				break;
 			case "option_list":
 				RenderOptionListModal(ui, s, in cb);
@@ -339,19 +346,23 @@ public static class DuelHudPrompts
 						? EgoColor.FromHex("#B794FF")
 						: (isDef ? ColorSelf : EgoColor.FromHex("#FF966E"));
 
-					float boxW = isDef ? 136f : 98f;
-					float boxH = isDef ? 98f : 136f;
+					bool isSquareArt = item.TextureAspect >= 0.85f && item.TextureAspect <= 1.15f;
+					float artW = isSquareArt ? 116f : (isDef ? 148f : 102f);
+					float artH = isSquareArt ? 116f : (isDef ? 102f : 148f);
+					float boxW = artW + 6f;
+					float boxH = artH + 6f;
 
 					using (ui.Key(item.ActionIndex))
-					using (var tile = ui.Column("pos_tile").Width(178f).Height(228f).Pad(10f).Gap(10f)
+					using (var tile = ui.Column("pos_tile").Width(186f).Height(232f).Pad(10f).Gap(12f)
 						.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive()
 						.Bg(GetCardFrameBg(item.CardType, isDown)).Border(2f, tint).Radius(10f))
 					{
+						bool imgClicked = false;
 						using (ui.Div("pos_orient").Size(boxW, boxH).Pad(3f)
 							.Bg(EgoColor.FromRgba(8, 12, 22, 235)).Border(1.5f, tint).Radius(5f))
 						{
 							if (item.TextureId != 0)
-								ui.Image("pos_img", item.TextureId).Size(boxW - 6f, boxH - 6f).Interactive();
+								imgClicked = ui.Image("pos_img", item.TextureId).Size(artW, artH).Interactive().Clicked();
 						}
 
 						using (ui.Row("pos_pill").Pad(5f, 10f).Justify(EgoJustify.Center)
@@ -365,10 +376,169 @@ public static class DuelHudPrompts
 							s.InspectorOpen = true;
 							cb.InspectCard(item.CardDetail);
 						}
-						if (tile.Clicked())
+						if (tile.Clicked() || imgClicked)
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Tactile 3-card Rock-Paper-Scissors chooser with explicit matchup hints &amp; previous-round tie recap banner!
+	/// </summary>
+	private static void RenderRpsModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		bool hasRecap = !string.IsNullOrWhiteSpace(s.ModalContext);
+		float mw = MathF.Min(640f, vpW - 60f);
+		float mh = hasRecap ? 356f : 314f;
+
+		using (ui.Column("rps_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, BorderGold).Radius(14f).Chamfer(0f, 18f, 0f, 18f).Shadow(0f, 16f, 38f).CapturePointer())
+		{
+			using (ui.Row("rps_m_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("rps_m_title", "✦ 猜拳决定先后攻选择权").Bold().FontSize(18.5f).Color(BorderGold).Grow(1f);
+				ui.Label("rps_m_hk", "快捷键 [1 / 2 / 3]").FontSize(12.5f).Color(ColorMuted);
+			}
+
+			using (ui.Column("rps_m_body").Grow(1f).Pad(14f, 18f).Gap(12f).Align(EgoAlign.Center))
+			{
+				if (hasRecap)
+				{
+					using (ui.Row("rps_recap_bar").Width(mw - 40f).Pad(7f, 14f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+						.Bg(EgoColor.FromRgba(68, 46, 12, 238)).Border(1.5f, BorderGold).Radius(8f))
+					{
+						ui.Label("rps_recap_txt", $"⚡ {s.ModalContext}").Bold().FontSize(13.5f).Color(ColorLime);
+					}
+				}
+
+				ui.Label("rps_m_rule", "规则：剪刀克布 · 石头克剪刀 · 布克石头 · 同出平局重猜 · 胜者决定先攻/后攻")
+					.FontSize(12.5f).Color(ColorMuted);
+
+				using (ui.Row("rps_cards").Grow(1f).Gap(16f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+				{
+					for (int i = 0; i < s.ModalChoices.Count; i++)
+					{
+						var item = s.ModalChoices[i];
+						string crest = i switch { 0 => "剪", 1 => "石", _ => "布" };
+						string cnName = i switch { 0 => "剪刀", 1 => "石头", _ => "布" };
+						string enName = i switch { 0 => "SCISSORS", 1 => "ROCK", _ => "PAPER" };
+						string beats = i switch { 0 => "克制：布", 1 => "克制：剪刀", _ => "克制：石头" };
+						EgoColor accent = i switch
+						{
+							0 => ColorSelf,
+							1 => EgoColor.FromHex("#FFB74D"),
+							_ => EgoColor.FromHex("#7CE8A8"),
+						};
+						EgoColor cardBg = i switch
+						{
+							0 => EgoColor.FromRgba(16, 42, 62, 240),
+							1 => EgoColor.FromRgba(56, 36, 16, 240),
+							_ => EgoColor.FromRgba(18, 52, 40, 240),
+						};
+
+						using (ui.Key(item.ActionIndex))
+						using (var tile = ui.Column("rps_choice").Width(178f).Height(192f).Pad(12f).Gap(8f)
+							.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive()
+							.Bg(cardBg).Border(2f, accent).Radius(12f))
+						{
+							using (ui.Row("rc_disc").Size(74f, 74f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+								.Bg(EgoColor.FromRgba(8, 14, 24, 240)).Border(2.2f, accent).Radius(37f))
+							{
+								ui.Label("rc_cr", crest).Bold().FontSize(34f).Color(EgoColor.White);
+							}
+
+							ui.Label("rc_name", $"[{i + 1}] {cnName}").Bold().FontSize(17.5f).Color(EgoColor.White);
+							ui.Label("rc_en", enName).Bold().FontSize(11f).Color(accent);
+							ui.Label("rc_beats", beats).FontSize(12f).Color(EgoColor.FromHex("#DCE8FA"));
+
+							if (tile.Clicked())
+							{
+								s.ModalOpen = false;
+								cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Tactile 2-card First / Second Turn Order chooser with winning RPS recap!
+	/// </summary>
+	private static void RenderTurnOrderModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
+	{
+		RenderModalScrim(ui);
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		bool hasRecap = !string.IsNullOrWhiteSpace(s.ModalContext);
+		float mw = MathF.Min(560f, vpW - 60f);
+		float mh = hasRecap ? 314f : 272f;
+
+		using (ui.Column("tp_modal")
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Bg(BgModal).Border(2f, PrimaryBtnBorder).Radius(14f).Chamfer(0f, 18f, 0f, 18f).Shadow(0f, 16f, 38f).CapturePointer())
+		{
+			using (ui.Row("tp_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(BgHeader))
+			{
+				ui.Label("tp_title", "✦ 猜拳获胜 · 请选择先攻或后攻").Bold().FontSize(18.5f).Color(ColorLime).Grow(1f);
+				ui.Label("tp_hk", "快捷键 [1 / 2]").FontSize(12.5f).Color(ColorMuted);
+			}
+
+			using (ui.Column("tp_body").Grow(1f).Pad(14f, 18f).Gap(12f).Align(EgoAlign.Center))
+			{
+				if (hasRecap)
+				{
+					using (ui.Row("tp_recap").Width(mw - 40f).Pad(7f, 14f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+						.Bg(EgoColor.FromRgba(16, 54, 48, 236)).Border(1.4f, PrimaryBtnBorder).Radius(8f))
+					{
+						ui.Label("tp_recap_t", $"★ {s.ModalContext}").Bold().FontSize(13.5f).Color(ColorLime);
+					}
+				}
+
+				using (ui.Row("tp_cards").Grow(1f).Gap(18f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+				{
+					for (int i = 0; i < s.ModalChoices.Count; i++)
+					{
+						var item = s.ModalChoices[i];
+						bool isFirst = i == 0;
+						EgoColor accent = isFirst ? ColorSelf : EgoColor.FromHex("#FF8A65");
+						EgoColor cardBg = isFirst ? EgoColor.FromRgba(14, 44, 68, 242) : EgoColor.FromRgba(62, 26, 22, 242);
+						string crest = isFirst ? "先" : "后";
+						string title = isFirst ? "[1] 先攻" : "[2] 后攻";
+						string sub = isFirst ? "GO FIRST" : "GO SECOND";
+						string rule = isFirst ? "率先展开与布阵 · 首回合不抽卡/不攻击" : "首回合即可抽卡并发动攻击";
+
+						using (ui.Key(item.ActionIndex))
+						using (var tile = ui.Column("tp_choice").Width(240f).Height(176f).Pad(14f).Gap(7f)
+							.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive()
+							.Bg(cardBg).Border(2f, accent).Radius(12f))
+						{
+							using (ui.Row("tp_disc").Size(60f, 60f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+								.Bg(EgoColor.FromRgba(8, 14, 24, 242)).Border(2f, accent).Radius(30f))
+							{
+								ui.Label("tp_cr", crest).Bold().FontSize(28f).Color(EgoColor.White);
+							}
+							ui.Label("tp_n", title).Bold().FontSize(18f).Color(EgoColor.White);
+							ui.Label("tp_en", sub).Bold().FontSize(11f).Color(accent);
+							ui.Label("tp_r", rule).Width(212f).FontSize(12f).Color(EgoColor.FromHex("#DCE8FA"));
+
+							if (tile.Clicked())
+							{
+								s.ModalOpen = false;
+								cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
+							}
 						}
 					}
 				}
@@ -393,21 +563,23 @@ public static class DuelHudPrompts
 		bool useCenteredRow = count > 0 && count <= 6;
 
 		float mw = useCenteredRow
-			? Math.Clamp(count * 176f + 76f, 470f, MathF.Min(1100f, vpW - 84f))
+			? Math.Clamp(count * 176f + 92f, 520f, MathF.Min(1100f, vpW - 84f))
 			: MathF.Min(1080f, vpW - 84f);
-		float mh = MathF.Min(useCenteredRow ? 428f : 464f, vpH - 136f);
-		float topY = MathF.Max(82f, (vpH - mh) * 0.54f);
+		float mh = MathF.Min(useCenteredRow ? 468f : 500f, vpH - 110f);
+		float topY = MathF.Max(74f, (vpH - mh) * 0.52f);
 
+		bool isChain = string.Equals(s.ModalPromptType, "select_chain", StringComparison.Ordinal);
+		int preSelectedCount = isUnselect ? s.ModalChoices.Count(static c => c.PreSelected) : 0;
 		string progressTitle = s.ModalMulti
 			? $"{s.ModalTitle}  ({s.ModalSelected.Count} / {(s.ModalMinSel == s.ModalMaxSel ? $"{s.ModalMaxSel}" : $"{s.ModalMinSel}~{s.ModalMaxSel}")})"
-			: s.ModalTitle;
+			: (isUnselect && preSelectedCount > 0 ? $"{s.ModalTitle}  (已选 {preSelectedCount} 张)" : s.ModalTitle);
 
 		// Accurate sub-instruction (never promise a finish button when select_unselect hasn't unlocked finish yet!)
 		string subLine = s.ModalSub;
 		if (isUnselect)
 		{
 			subLine = s.ModalFinishIdx != -999
-				? "可继续点击增减素材，或点击右下角【完成选择】立即确认"
+				? $"已选 {preSelectedCount} 张：可继续点击增减素材，或点击右下角【完成选择】立即确认"
 				: "请直接点击下方卡片选入素材 / 目标（悬停可在左侧查看完整效果）";
 		}
 
@@ -481,12 +653,20 @@ public static class DuelHudPrompts
 					}
 					else if (!isUnselect && s.ModalSinglePickedIdx >= 0)
 					{
-						if (ui.Button("cs_confirm_s", "✓ 确认选择 [Enter]").Bold()
+						string confirmTxt = isChain
+							? (count == 1 ? "✓ 发动连锁 [1 / Enter]" : "✓ 发动选中效果 [Enter]")
+							: "✓ 确认选择 [Enter]";
+						if (ui.Button("cs_confirm_s", confirmTxt).Bold()
 							.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalSinglePickedIdx);
 						}
+					}
+					else if (!isUnselect && !s.ModalMulti)
+					{
+						ui.Label("cs_pick_tip", isChain ? "✦ 点击卡片选中，双击或点击确认发动连锁" : "✦ 单击预览，双击卡片确认选择")
+							.Bold().FontSize(12.5f).Color(ColorSubBright).Grow(1f);
 					}
 					else if (isUnselect && s.ModalFinishIdx == -999)
 					{
@@ -564,8 +744,8 @@ public static class DuelHudPrompts
 				if (item.TextureId != 0)
 				{
 					bool isSq = item.TextureAspect >= 0.85f;
-					float aw = isSq ? 118f : 94f;
-					float ah = isSq ? 118f : 134f;
+					float aw = isSq ? 104f : 84f;
+					float ah = isSq ? 104f : 120f;
 					using (ui.Div("art_well").Size(aw + 4f, ah + 4f).Pad(2f)
 						.Bg(EgoColor.FromRgba(6, 10, 18, 238)).Border(1.2f, frameBorder).Radius(5f))
 					{

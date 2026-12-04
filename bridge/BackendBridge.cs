@@ -118,6 +118,12 @@ public partial class BackendBridge : Node
 		string chainMode = ReadString(options, "chain_mode", "auto");
 		bool spectate = ReadBool(options, "spectate", false) || ReadBool(options, "ai_vs_ai_spectate", false);
 		bool enableInteractiveVn = ReadBool(options, "enable_interactive_vn", true);
+		int turnTimerSeconds = ReadInt(options, "turn_timer_seconds", svc.TurnTimerSeconds);
+		bool isTag = options.ContainsKey("is_tag") ? ReadBool(options, "is_tag", svc.IsTagMode) : svc.IsTagMode;
+		string partnerDeckId = ReadString(options, "partner_deck_id", "");
+		string partnerName = ReadString(options, "partner_name", "搭档 · 艾莉娅");
+		string opponent2DeckId = ReadString(options, "opponent2_deck_id", "");
+		string opponent2Name = ReadString(options, "opponent2_name", "凯尔 (WindBot)");
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -127,7 +133,13 @@ public partial class BackendBridge : Node
 			ChainMode: chainMode,
 			AiVsAiSpectate: spectate,
 			EnableInteractiveVn: enableInteractiveVn,
-			PlayerGender: playerGender);
+			PlayerGender: playerGender,
+			TurnTimerSeconds: Math.Clamp(turnTimerSeconds, 0, 3600),
+			IsTag: isTag,
+			PartnerDeckId: string.IsNullOrWhiteSpace(partnerDeckId) ? null : partnerDeckId,
+			PartnerName: partnerName,
+			Opponent2DeckId: string.IsNullOrWhiteSpace(opponent2DeckId) ? null : opponent2DeckId,
+			Opponent2Name: opponent2Name);
 
 		_ = Task.Run(async () =>
 		{
@@ -295,6 +307,104 @@ public partial class BackendBridge : Node
 		_service!.SetPlayerProfile(_service.PlayerProfile.Name, parsed);
 		_userSettings.PlayerGender = parsed.ToKey();
 		SaveUserSettingsSafe();
+	}
+
+	public void set_turn_timer_seconds(int seconds)
+	{
+		EnsureBackendInitialized();
+		int clamped = Math.Clamp(seconds, 0, 3600);
+		_service!.SetTurnTimerSeconds(clamped);
+		_userSettings.TurnTimerSeconds = clamped;
+		SaveUserSettingsSafe();
+	}
+
+	public void set_duel_mode(string mode)
+	{
+		EnsureBackendInitialized();
+		bool isTag = string.Equals(mode, "tag_2v2", StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(mode, "2v2", StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(mode, "tag", StringComparison.OrdinalIgnoreCase);
+		_service!.SetDuelMode(isTag);
+		_userSettings.DuelMode = isTag ? "tag_2v2" : "single_1v1";
+		SaveUserSettingsSafe();
+	}
+
+	public void set_avatar_path(string slot, string filePath)
+	{
+		EnsureBackendInitialized();
+		string norm = DuelBackendService.NormalizeAvatarSlot(slot);
+		string clean = string.IsNullOrWhiteSpace(filePath) ? "" : filePath.Trim();
+		if (clean.Length > 0 && !System.IO.File.Exists(clean))
+			return;
+
+		_service!.SetAvatarPath(norm, clean, emitEvent: true);
+		AssignUserAvatarPath(norm, clean);
+		SaveUserSettingsSafe();
+	}
+
+	public void clear_avatar_path(string slot)
+	{
+		EnsureBackendInitialized();
+		string norm = DuelBackendService.NormalizeAvatarSlot(slot);
+		_service!.SetAvatarPath(norm, "", emitEvent: true);
+		AssignUserAvatarPath(norm, "");
+		SaveUserSettingsSafe();
+	}
+
+	public void pick_avatar_file_async(string slot)
+	{
+		EnsureBackendInitialized();
+		string norm = DuelBackendService.NormalizeAvatarSlot(slot);
+		string existing = _service!.GetAvatarPath(norm);
+		string startDir = !string.IsNullOrWhiteSpace(existing) && System.IO.File.Exists(existing)
+			? (System.IO.Path.GetDirectoryName(existing) ?? _workspace!.GameRoot)
+			: _workspace!.GameRoot;
+
+		string slotLabel = norm switch
+		{
+			"partner" => "搭档头像",
+			"opp1" => "对手1头像",
+			"opp2" => "对手2头像",
+			_ => "玩家头像",
+		};
+		string[] filters = ["*.png,*.jpg,*.jpeg,*.webp ; 头像图片 (*.png, *.jpg, *.webp)"];
+		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
+		{
+			DisplayServer.FileDialogShow(
+				$"选择自定义{slotLabel}（支持 PNG / JPG / WEBP）",
+				startDir,
+				"",
+				false,
+				DisplayServer.FileDialogMode.OpenFile,
+				filters,
+				Callable.From<bool, string[], int>((status, selectedPaths, _) =>
+				{
+					if (!status || selectedPaths.Length == 0 || string.IsNullOrWhiteSpace(selectedPaths[0]))
+						return;
+					CallDeferred(MethodName.OnPickedAvatarFile, norm, selectedPaths[0]);
+				}));
+			return;
+		}
+
+		ShowFallbackFileDialog(
+			$"选择自定义{slotLabel}",
+			startDir,
+			FileDialog.FileModeEnum.OpenFile,
+			filters,
+			path => OnPickedAvatarFile(norm, path));
+	}
+
+	private void OnPickedAvatarFile(string slot, string filePath) => set_avatar_path(slot, filePath);
+
+	private void AssignUserAvatarPath(string normSlot, string path)
+	{
+		switch (normSlot)
+		{
+			case "partner": _userSettings.PartnerAvatarPath = path; break;
+			case "opp1": _userSettings.Opponent1AvatarPath = path; break;
+			case "opp2": _userSettings.Opponent2AvatarPath = path; break;
+			default: _userSettings.PlayerAvatarPath = path; break;
+		}
 	}
 
 	public Godot.Collections.Dictionary get_workspace_info()
@@ -653,21 +763,6 @@ public partial class BackendBridge : Node
 		}
 	}
 
-	public bool is_maker_launch_requested()
-	{
-		string exeName = System.IO.Path.GetFileNameWithoutExtension(OS.GetExecutablePath()) ?? string.Empty;
-		if (exeName.Contains("Maker", StringComparison.OrdinalIgnoreCase))
-			return true;
-
-		foreach (string arg in OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()))
-		{
-			if (string.Equals(arg, "--maker", StringComparison.OrdinalIgnoreCase))
-				return true;
-		}
-
-		return false;
-	}
-
 	public Godot.Collections.Dictionary switch_project_root(string projectDir)
 	{
 		if (string.IsNullOrWhiteSpace(projectDir) || !System.IO.Directory.Exists(projectDir))
@@ -800,6 +895,12 @@ public partial class BackendBridge : Node
 			? EraGenderRules.DefaultPlayerName
 			: _userSettings.PlayerName;
 		_service.SetPlayerProfile(savedName, savedGender);
+		_service.SetTurnTimerSeconds(_userSettings.TurnTimerSeconds);
+		_service.SetDuelMode(string.Equals(_userSettings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
+		_service.SetAvatarPath("player", _userSettings.PlayerAvatarPath, emitEvent: false);
+		_service.SetAvatarPath("partner", _userSettings.PartnerAvatarPath, emitEvent: false);
+		_service.SetAvatarPath("opp1", _userSettings.Opponent1AvatarPath, emitEvent: false);
+		_service.SetAvatarPath("opp2", _userSettings.Opponent2AvatarPath, emitEvent: false);
 	}
 
 	private int MountWorkspacePackages(EgoProWorkspaceLocator ws)
@@ -843,6 +944,14 @@ public partial class BackendBridge : Node
 			return fallback;
 		Variant v = dict[key];
 		return v.VariantType == Variant.Type.Nil ? fallback : v.AsBool();
+	}
+
+	private static int ReadInt(Godot.Collections.Dictionary dict, string key, int fallback)
+	{
+		if (!dict.ContainsKey(key))
+			return fallback;
+		Variant v = dict[key];
+		return v.VariantType == Variant.Type.Nil ? fallback : v.AsInt32();
 	}
 
 	private static Godot.Collections.Dictionary ToGodotDict(IReadOnlyDictionary<string, object?> src)

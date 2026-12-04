@@ -5,19 +5,23 @@ class_name DuelZoneGrid
 signal zone_clicked(zone_key: String, card_data: Dictionary)
 signal zone_hovered(card_data: Dictionary)
 
-const COL_X := [-1.68, -0.84, 0.0, 0.84, 1.68]
+const COL_X := [-1.72, -0.86, 0.0, 0.86, 1.72]
 const ZONE_SHADER := preload("res://frontend/duel/duel_zone.gdshader")
+const WELL_PORTAL_SHADER := preload("res://frontend/duel/shaders/duel_well_portal.gdshader")
+const ACTIVATE_SHADER := preload("res://frontend/duel/shaders/duel_vfx_activate.gdshader")
+const MONSTER_RELIEF_SHADER := preload("res://frontend/duel/shaders/duel_monster_relief.gdshader")
 
 var _shared_zone_mat: ShaderMaterial
 var _zone_nodes: Dictionary = {}
 var _zone_highlights: Dictionary = {}
 var _opp_hand_root: Node3D
-var _self_deck_stack: MeshInstance3D
-var _opp_deck_stack: MeshInstance3D
-var _self_ex_stack: MeshInstance3D
-var _opp_ex_stack: MeshInstance3D
+var _self_deck_stack: Dictionary = {}
+var _opp_deck_stack: Dictionary = {}
+var _self_ex_stack: Dictionary = {}
+var _opp_ex_stack: Dictionary = {}
 var _last_opp_hand_count: int = -1
 var _idle_clock: float = 0.0
+var _monster_relief_enabled: bool = true
 
 
 func _ready() -> void:
@@ -32,10 +36,189 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_idle_clock += delta
 	for zk in _zone_nodes.keys():
-		var holo: Sprite3D = _zone_nodes[zk].get("holo_sprite", null)
+		var slot: Dictionary = _zone_nodes[zk]
+		var holo: Node3D = slot.get("holo_sprite", null)
 		if is_instance_valid(holo):
-			var phase_seed: float = float(String(zk).hash() & 255) * 0.05
-			holo.position.y = 0.40 + sin(_idle_clock * 2.4 + phase_seed) * 0.022
+			holo.visible = _monster_relief_enabled
+			if _monster_relief_enabled and not bool(holo.get_meta("entering", false)):
+				# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
+				var phase_seed: float = float(String(zk).hash() & 255) * 0.05
+				var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + phase_seed)
+				var base_y: float = float(slot.get("holo_base_y", 0.38))
+				var base_z: float = float(slot.get("holo_base_z", -0.04))
+				holo.position.y = base_y + breath * 0.042
+				holo.position.z = base_z + breath * 0.082
+
+
+func set_monster_relief_enabled(enabled: bool) -> void:
+	_monster_relief_enabled = enabled
+	for zk in _zone_nodes.keys():
+		var holo: Node3D = _zone_nodes[zk].get("holo_sprite", null)
+		if is_instance_valid(holo):
+			holo.visible = enabled
+
+
+func is_monster_relief_enabled() -> bool:
+	return _monster_relief_enabled
+
+
+func play_mdpro_summon_landing(
+	zone_key: String,
+	card_data: Dictionary,
+	is_opponent: bool,
+	is_heavy: bool = false,
+	on_impact: Callable = Callable()
+) -> float:
+	## Authentic MDPro3 GameCard.SequenceStrongSummon / SequenceNormalSummon + ShowLabel + ResizeCloseup!
+	## Stage 2 (right after CutinViewer): Card lifts toward the player, tilts back, pauses briefly, then SLAMS onto the board.
+	## Only on exact impact do landing VFX, camera shake, adjacent-card shockwave hop, ATK/DEF badge, and 0->1 Closeup pop-in fire!
+	if zone_key == "" or not _zone_nodes.has(zone_key) or card_data.is_empty():
+		return 0.0
+
+	var slot: Dictionary = _zone_nodes[zone_key]
+	var synth := card_data.duplicate()
+	var pos_str := String(synth.get("position", "")).to_lower()
+	if pos_str == "" or pos_str.contains("down"):
+		synth["position"] = "FaceUpAttack"
+	synth["is_hidden"] = false
+
+	_sync_zone_card_visual(zone_key, synth, true, is_opponent, 0, false)
+	slot["sig"] = _make_card_sig(synth, 0)
+
+	var croot: Node3D = slot["card_root"]
+	var holder: Node3D = croot.get_node_or_null("CardHolder") as Node3D
+	var lbl: Label3D = slot["label_3d"]
+	var star_lbl: Label3D = croot.get_node_or_null("StarLabel") as Label3D
+	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
+
+	var is_def := String(synth.get("position", "")).to_lower().contains("def")
+	var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if is_def else 0.0)
+
+	# Hide ATK/DEF, Level badge, and Closeup relief until exact board impact (matching MDPro3 MoveStartAction -> MoveEndAction -> ShowLabel)
+	lbl.scale = Vector3.ZERO
+	if is_instance_valid(star_lbl):
+		star_lbl.scale = Vector3.ZERO
+	if is_instance_valid(relief):
+		relief.set_meta("entering", true)
+		relief.scale = Vector3.ZERO
+		if relief.material_override is ShaderMaterial:
+			(relief.material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
+
+	var rise_s := 0.24 if is_heavy else 0.18
+	var hang_s := 0.14 if is_heavy else 0.08
+	var slam_s := 0.14
+	var total_drop := rise_s + hang_s + slam_s
+
+	if is_instance_valid(holder):
+		# Exact MDPro3 SequenceStrongSummon (y=1.45->2.25, pitch=-35°) vs SequenceNormalSummon (y=0.95->1.35, pitch=-15°)
+		var start_y := 1.40 if is_heavy else 0.92
+		var apex_y := 2.25 if is_heavy else 1.38
+		var apex_pitch := -35.0 if is_heavy else -15.0
+		var apex_scale := Vector3(1.16, 1.16, 1.16) if is_heavy else Vector3(1.06, 1.06, 1.06)
+
+		holder.position = Vector3(0.0, start_y, 0.28 if not is_opponent else -0.28)
+		holder.rotation_degrees = Vector3(0.0, target_yaw, 0.0)
+		holder.scale = Vector3(0.92, 0.92, 0.92)
+
+		var tw := holder.create_tween()
+		# Phase 1: Lift toward camera & pitch back dramatically
+		tw.set_parallel(true)
+		tw.tween_property(holder, "position", Vector3(0.0, apex_y, 0.0), rise_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(holder, "rotation_degrees", Vector3(apex_pitch, target_yaw, 0.0), rise_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(holder, "scale", apex_scale, rise_s).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		# Phase 2: Dramatic mid-air beat
+		tw.chain().tween_interval(hang_s)
+		# Phase 3: Violent 0.14s InQuart Slam onto the duel board!
+		tw.chain().set_parallel(true)
+		tw.tween_property(holder, "position", Vector3(0.0, 0.022, 0.0), slam_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+		tw.tween_property(holder, "rotation_degrees", Vector3(0.0, target_yaw, 0.0), slam_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+		tw.tween_property(holder, "scale", Vector3.ONE, slam_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+		# Phase 4: Exact Landing Impact!
+		tw.chain().tween_callback(func() -> void:
+			if on_impact.is_valid():
+				on_impact.call()
+			shake_adjacent_cards(zone_key, 2 if is_heavy else 1)
+			# MDPro3 GameCard.ShowLabel() (0.20s InCubic scale 0 -> 1)
+			if is_instance_valid(lbl):
+				var ltw := lbl.create_tween()
+				ltw.tween_property(lbl, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if is_instance_valid(star_lbl):
+				var stw := star_lbl.create_tween()
+				stw.tween_property(star_lbl, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			# MDPro3 TextureManager.ResizeCloseup() (0.30s scale 0 -> full size!)
+			if is_instance_valid(relief):
+				var rtw := relief.create_tween()
+				rtw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				rtw.tween_callback(relief.set_meta.bind("entering", false))
+		)
+	else:
+		lbl.scale = Vector3.ONE
+		if is_instance_valid(star_lbl):
+			star_lbl.scale = Vector3.ONE
+		if is_instance_valid(relief):
+			relief.scale = Vector3.ONE
+			relief.set_meta("entering", false)
+		if on_impact.is_valid():
+			on_impact.call()
+
+	return total_drop + 0.24
+
+
+func ensure_summon_card_visual(zone_key: String, card_data: Dictionary, is_opponent: bool, is_heavy: bool = false, hold_duration: float = 1.05) -> void:
+	play_mdpro_summon_landing(zone_key, card_data, is_opponent, is_heavy)
+
+
+func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_duration: float = 1.05) -> void:
+	## Heroic Master Duel monster emergence during camera close-up:
+	## The 3D monster relief bursts upward out of the card facing the low-angle close-up camera, holds in glory, then settles to tabletop hover!
+	if not _zone_nodes.has(zone_key):
+		return
+	var slot: Dictionary = _zone_nodes[zone_key]
+	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
+	if not is_instance_valid(relief) or not (relief.material_override is ShaderMaterial):
+		return
+	if relief.has_meta("hero_tween"):
+		var old_tw = relief.get_meta("hero_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+
+	var mat := relief.material_override as ShaderMaterial
+	var base_y: float = float(slot.get("holo_base_y", 0.38))
+	var hero_y: float = base_y + (0.30 if is_heavy else 0.22)
+	var hero_scale: Vector3 = Vector3(1.26, 1.26, 1.26) if is_heavy else Vector3(1.16, 1.16, 1.16)
+	var rise_s := 0.34 if is_heavy else 0.28
+	var settle_s := 0.30
+	var hold_s := clampf(hold_duration - rise_s - settle_s - 0.06, 0.22, 0.95)
+
+	relief.set_meta("entering", true)
+	relief.position.y = base_y - 0.24
+	relief.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+	relief.scale = Vector3(0.45, 0.16, 0.45)
+	mat.set_shader_parameter("reveal", 0.0)
+
+	var tw := relief.create_tween()
+	relief.set_meta("hero_tween", tw)
+	tw.tween_interval(0.06)
+	# Phase 1: Dramatic upright emergence facing the close-up camera + holographic scanline reveal!
+	tw.set_parallel(true)
+	tw.tween_method(func(v: float) -> void:
+		mat.set_shader_parameter("reveal", v)
+	, 0.0, 1.0, rise_s)
+	tw.tween_property(relief, "position:y", hero_y, rise_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(relief, "scale", hero_scale, rise_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(relief, "rotation_degrees:x", -18.0, rise_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Phase 2: Slow heroic float upward during the close-up & nameplate hold beat
+	tw.chain().tween_property(relief, "position:y", hero_y + 0.055, hold_s).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Phase 3: Gracefully settle back to tabletop hover pose as the camera glides back to overview
+	tw.chain().set_parallel(true)
+	tw.tween_property(relief, "position:y", base_y, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(relief, "scale", Vector3.ONE, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(relief, "rotation_degrees:x", -48.0, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_callback(relief.set_meta.bind("entering", false))
+
+
+func replay_monster_relief_emergence(zone_key: String) -> void:
+	play_summon_hero_showcase(zone_key, false, 0.96)
 
 
 func set_highlights(highlight_map: Dictionary) -> void:
@@ -155,14 +338,24 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var chains: Array = snapshot.get("chain", [])
 
 	var chain_by_zone: Dictionary = {}
+	var chain_by_code: Dictionary = {}
 	for item in chains:
 		if item is Dictionary:
 			var side_prefix := "self" if String(item.get("side", "")) == "self" else "oppo"
-			chain_by_zone["%s:%s" % [side_prefix, String(item.get("location", ""))]] = int(item.get("chain_index", 1))
+			var cidx: int = int(item.get("chain_index", 1))
+			var loc: String = String(item.get("location", ""))
+			if loc != "":
+				chain_by_zone["%s:%s" % [side_prefix, loc]] = cidx
+				var norm_zk: String = _normalize_chain_zone_key(side_prefix, loc)
+				if norm_zk != "":
+					chain_by_zone[norm_zk] = cidx
+			var ccode: int = int(item.get("card_code", 0))
+			if ccode > 0:
+				chain_by_code["%s:%d" % [side_prefix, ccode]] = cidx
 
 	var desired_cards: Dictionary = {}
-	_collect_side_desired("self", self_side, chain_by_zone, desired_cards)
-	_collect_side_desired("oppo", opp_side, chain_by_zone, desired_cards)
+	_collect_side_desired("self", self_side, chain_by_zone, chain_by_code, desired_cards)
+	_collect_side_desired("oppo", opp_side, chain_by_zone, chain_by_code, desired_cards)
 
 	for zk in _zone_nodes.keys():
 		if zk.ends_with(":DECK") or zk.ends_with(":GY") or zk.ends_with(":BAN") or zk.ends_with(":EX"):
@@ -190,34 +383,36 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 
 
 func _build_all_zones() -> void:
+	# Exact MDPro3 GameCard.cs proportions (scale 0.10): 5 main cols + EMZ + Field + GY/BAN wells + 18° angled corner Deck/Extra
 	for seq in range(5):
 		var sx: float = COL_X[seq]
 		var ox: float = COL_X[4 - seq]
-		_create_tile_zone("self:M%d" % (seq + 1), "", Vector3(sx, 0.012, 0.86), Color(0.68, 0.65, 0.56), 0)
-		_create_tile_zone("self:S%d" % (seq + 1), "", Vector3(sx, 0.012, 1.68), Color(0.56, 0.66, 0.72), 2 if (seq == 0 or seq == 4) else 1)
-		_create_tile_zone("oppo:M%d" % (seq + 1), "", Vector3(ox, 0.012, -0.86), Color(0.52, 0.55, 0.46), 0)
-		_create_tile_zone("oppo:S%d" % (seq + 1), "", Vector3(ox, 0.012, -1.68), Color(0.48, 0.52, 0.44), 2 if (seq == 0 or seq == 4) else 0)
+		_create_tile_zone("self:M%d" % (seq + 1), "", Vector3(sx, 0.012, 0.94), Color(0.42, 0.41, 0.34), 0)
+		_create_tile_zone("self:S%d" % (seq + 1), "", Vector3(sx, 0.012, 1.78), Color(0.38, 0.40, 0.36), 2 if (seq == 0 or seq == 4) else 1)
+		_create_tile_zone("oppo:M%d" % (seq + 1), "", Vector3(ox, 0.012, -0.94), Color(0.38, 0.38, 0.33), 0)
+		_create_tile_zone("oppo:S%d" % (seq + 1), "", Vector3(ox, 0.012, -1.78), Color(0.35, 0.36, 0.32), 2 if (seq == 0 or seq == 4) else 0)
 
-	_create_tile_zone("shared:EMZ_L", "", Vector3(-0.84, 0.016, 0.0), Color(0.58, 0.60, 0.52), 3)
-	_create_tile_zone("shared:EMZ_R", "", Vector3(0.84, 0.016, 0.0), Color(0.58, 0.60, 0.52), 3)
-	_create_tile_zone("self:F", "场地", Vector3(-2.60, 0.014, 0.86), Color(0.36, 0.78, 0.58), 4)
-	_create_tile_zone("oppo:F", "场地", Vector3(2.60, 0.014, -0.86), Color(0.28, 0.64, 0.46), 4)
+	_create_tile_zone("shared:EMZ_L", "", Vector3(-0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
+	_create_tile_zone("shared:EMZ_R", "", Vector3(0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
+	_create_tile_zone("self:F", "场地", Vector3(-2.50, 0.014, 0.94), Color(0.32, 0.56, 0.44), 4)
+	_create_tile_zone("oppo:F", "场地", Vector3(2.50, 0.014, -0.94), Color(0.28, 0.48, 0.38), 4)
 
-	# MDPro3-proportioned spacing so BAN / GY / DECK / EX never overlap or clip!
-	_create_well_zone("self:BAN", "0", Vector3(2.68, 0.02, 0.64), 0.24, Color(0.54, 0.56, 0.64), Color(0.06, 0.05, 0.10))
-	_create_well_zone("self:GY", "0", Vector3(2.62, 0.02, 1.32), 0.27, Color(0.56, 0.58, 0.66), Color(0.05, 0.05, 0.09))
-	_create_well_zone("oppo:BAN", "0", Vector3(-2.68, 0.02, -0.64), 0.24, Color(0.46, 0.48, 0.56), Color(0.06, 0.05, 0.10))
-	_create_well_zone("oppo:GY", "0", Vector3(-2.62, 0.02, -1.32), 0.27, Color(0.48, 0.50, 0.58), Color(0.05, 0.05, 0.09))
+	# Master Duel stepped circular Graveyard (sapphire ring) & Banished (magenta-purple ring) wells leaving Z=0 flanks open for Phase Orb & Timer!
+	_create_well_zone("self:BAN", "0", Vector3(2.74, 0.02, 0.72), 0.25, Color(0.68, 0.24, 0.74), Color(0.08, 0.04, 0.12))
+	_create_well_zone("self:GY", "0", Vector3(2.58, 0.02, 1.40), 0.28, Color(0.22, 0.52, 0.94), Color(0.04, 0.06, 0.12))
+	_create_well_zone("oppo:BAN", "0", Vector3(-2.74, 0.02, -0.72), 0.25, Color(0.62, 0.22, 0.68), Color(0.08, 0.04, 0.12))
+	_create_well_zone("oppo:GY", "0", Vector3(-2.58, 0.02, -1.40), 0.28, Color(0.20, 0.48, 0.88), Color(0.04, 0.06, 0.12))
 
-	_create_deck_zone("self:EX", "15", Vector3(-2.62, 0.02, 2.14), -8.0)
-	_create_deck_zone("self:DECK", "40", Vector3(2.62, 0.02, 2.14), 8.0)
-	_create_deck_zone("oppo:DECK", "40", Vector3(-2.62, 0.02, -2.14), -8.0)
-	_create_deck_zone("oppo:EX", "15", Vector3(2.62, 0.02, -2.14), 8.0)
+	# True 180° mirrored outer-corner 18° angled Deck & Extra Deck stacks (exact Master Duel symmetry!)
+	_create_deck_zone("self:EX", "15", Vector3(-2.74, 0.02, 2.22), -18.0)
+	_create_deck_zone("self:DECK", "40", Vector3(2.74, 0.02, 2.22), 18.0)
+	_create_deck_zone("oppo:DECK", "40", Vector3(-2.74, 0.02, -2.22), 198.0)
+	_create_deck_zone("oppo:EX", "15", Vector3(2.74, 0.02, -2.22), 162.0)
 
-	_self_deck_stack = _build_card_stack(_zone_nodes["self:DECK"]["root"], 0.18)
-	_opp_deck_stack = _build_card_stack(_zone_nodes["oppo:DECK"]["root"], 0.18)
-	_self_ex_stack = _build_card_stack(_zone_nodes["self:EX"]["root"], 0.10)
-	_opp_ex_stack = _build_card_stack(_zone_nodes["oppo:EX"]["root"], 0.10)
+	_self_deck_stack = _build_card_stack(_zone_nodes["self:DECK"]["root"], 0.18, false)
+	_opp_deck_stack = _build_card_stack(_zone_nodes["oppo:DECK"]["root"], 0.18, true)
+	_self_ex_stack = _build_card_stack(_zone_nodes["self:EX"]["root"], 0.10, false)
+	_opp_ex_stack = _build_card_stack(_zone_nodes["oppo:EX"]["root"], 0.10, true)
 
 
 func _create_tile_zone(zone_key: String, short_tag: String, pos: Vector3, base_tint: Color, emblem_kind: int) -> void:
@@ -228,7 +423,7 @@ func _create_tile_zone(zone_key: String, short_tag: String, pos: Vector3, base_t
 
 	var frame_inst := MeshInstance3D.new()
 	var tile_mesh := PlaneMesh.new()
-	tile_mesh.size = Vector2(0.76, 0.76)
+	tile_mesh.size = Vector2(0.79, 0.79)
 	frame_inst.mesh = tile_mesh
 	frame_inst.material_override = _shared_zone_mat
 	frame_inst.set_instance_shader_parameter("zone_tint", base_tint)
@@ -246,18 +441,54 @@ func _create_well_zone(zone_key: String, short_tag: String, pos: Vector3, radius
 
 	var rim := MeshInstance3D.new()
 	var oc := CylinderMesh.new()
-	oc.top_radius = radius; oc.bottom_radius = radius * 1.12; oc.height = 0.11; oc.radial_segments = 12
-	rim.mesh = oc; rim.position = Vector3(0, 0.055, 0)
-	var rmat := StandardMaterial3D.new(); rmat.albedo_color = rim_col; rmat.roughness = 0.55
+	oc.top_radius = radius; oc.bottom_radius = radius * 1.12; oc.height = 0.08; oc.radial_segments = 24
+	rim.mesh = oc; rim.position = Vector3(0, 0.04, 0)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = rim_col
+	rmat.emission_enabled = true
+	rmat.emission = rim_col
+	rmat.emission_energy_multiplier = 0.45
+	rmat.roughness = 0.42
+	rmat.metallic = 0.35
 	rim.material_override = rmat; zroot.add_child(rim)
 
 	var core := MeshInstance3D.new()
 	var ic := CylinderMesh.new()
-	ic.top_radius = radius * 0.72; ic.bottom_radius = radius * 0.72; ic.height = 0.12; ic.radial_segments = 20
-	core.mesh = ic; core.position = Vector3(0, 0.058, 0)
-	var cmat := StandardMaterial3D.new(); cmat.albedo_color = core_col; cmat.roughness = 0.25
+	ic.top_radius = radius * 0.78; ic.bottom_radius = radius * 0.78; ic.height = 0.082; ic.radial_segments = 24
+	core.mesh = ic; core.position = Vector3(0, 0.041, 0)
+	var cmat := StandardMaterial3D.new(); cmat.albedo_color = core_col; cmat.roughness = 0.35
 	core.material_override = cmat; zroot.add_child(core)
-	_attach_zone_meta(zroot, zone_key, short_tag, null, cmat)
+
+	# Rotating GPU-shader circular dimensional portal vortex seated cleanly inside the stepped rim
+	var portal := MeshInstance3D.new()
+	var pplane := PlaneMesh.new()
+	pplane.size = Vector2(radius * 1.56, radius * 1.56)
+	portal.mesh = pplane
+	portal.position = Vector3(0.0, 0.085, 0.0)
+	var wmat := ShaderMaterial.new()
+	wmat.shader = WELL_PORTAL_SHADER
+	wmat.set_shader_parameter("portal_color", rim_col)
+	wmat.set_shader_parameter("activity", 0.24)
+	portal.material_override = wmat
+	zroot.add_child(portal)
+
+	# GPU-shader pulsing actionable glow halo (lights up unmistakably whenever GY / BAN has playable cards!)
+	var halo := MeshInstance3D.new()
+	var hplane := PlaneMesh.new()
+	hplane.size = Vector2(radius * 3.85, radius * 3.85)
+	halo.mesh = hplane
+	halo.position = Vector3(0.0, 0.094, 0.0)
+	var hmat := ShaderMaterial.new()
+	hmat.shader = ACTIVATE_SHADER
+	hmat.set_shader_parameter("color_primary", rim_col.lightened(0.28))
+	hmat.set_shader_parameter("color_accent", Color(1.0, 0.90, 0.30))
+	hmat.set_shader_parameter("progress", 0.5)
+	hmat.set_shader_parameter("effect_mode", 4)
+	halo.material_override = hmat
+	halo.visible = false
+	zroot.add_child(halo)
+
+	_attach_zone_meta(zroot, zone_key, short_tag, null, wmat, rim_col, rmat, halo, hmat)
 
 
 func _create_deck_zone(zone_key: String, short_tag: String, pos: Vector3, yaw_deg: float) -> void:
@@ -266,25 +497,96 @@ func _create_deck_zone(zone_key: String, short_tag: String, pos: Vector3, yaw_de
 	zroot.position = pos
 	zroot.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	add_child(zroot)
-	_attach_zone_meta(zroot, zone_key, short_tag, null)
+
+	# GPU-shader actionable glow aura hugging the angled Extra Deck / Main Deck stack!
+	var halo := MeshInstance3D.new()
+	var hplane := PlaneMesh.new()
+	hplane.size = Vector2(1.26, 1.26)
+	halo.mesh = hplane
+	halo.position = Vector3(0.0, 0.028, 0.0)
+	var hmat := ShaderMaterial.new()
+	hmat.shader = ACTIVATE_SHADER
+	hmat.set_shader_parameter("color_primary", Color(0.24, 0.92, 1.0))
+	hmat.set_shader_parameter("color_accent", Color(1.0, 0.88, 0.28))
+	hmat.set_shader_parameter("progress", 0.5)
+	hmat.set_shader_parameter("effect_mode", 3)
+	halo.material_override = hmat
+	halo.visible = false
+	zroot.add_child(halo)
+
+	_attach_zone_meta(zroot, zone_key, short_tag, null, null, Color(0.24, 0.92, 1.0), null, halo, hmat)
 
 
-func _build_card_stack(parent: Node3D, thickness: float) -> MeshInstance3D:
+func refresh_sleeve_textures() -> void:
+	var self_tex := CardTextureCache.get_sleeve_texture()
+	var opp_tex := CardTextureCache.get_opponent_sleeve_texture()
+	for st in [_self_deck_stack, _self_ex_stack]:
+		var top_m: MeshInstance3D = st.get("top", null)
+		if is_instance_valid(top_m) and top_m.material_override is StandardMaterial3D:
+			(top_m.material_override as StandardMaterial3D).albedo_texture = self_tex
+	for st in [_opp_deck_stack, _opp_ex_stack]:
+		var top_m: MeshInstance3D = st.get("top", null)
+		if is_instance_valid(top_m) and top_m.material_override is StandardMaterial3D:
+			(top_m.material_override as StandardMaterial3D).albedo_texture = opp_tex
+	if _last_opp_hand_count > 0:
+		_rebuild_opponent_3d_hand(_last_opp_hand_count)
+
+
+func _build_card_stack(parent: Node3D, thickness: float, is_opponent: bool = false) -> Dictionary:
+	# Exact 59:86 (0.691) card proportion matching YGOPro cover.jpg (400x580) & MDPro3 sleeves!
 	var tray := MeshInstance3D.new()
-	var tmesh := BoxMesh.new(); tmesh.size = Vector3(0.62, 0.06, 0.82)
-	tray.mesh = tmesh; tray.position = Vector3(0, 0.03, 0)
-	var tmat := StandardMaterial3D.new(); tmat.albedo_color = Color(0.54, 0.53, 0.46); tmat.roughness = 0.75
+	var tmesh := BoxMesh.new(); tmesh.size = Vector3(0.64, 0.020, 0.89)
+	tray.mesh = tmesh; tray.position = Vector3(0, 0.010, 0)
+	var tmat := StandardMaterial3D.new(); tmat.albedo_color = Color(0.14, 0.17, 0.24); tmat.roughness = 0.62; tmat.metallic = 0.25
 	tray.material_override = tmat; parent.add_child(tray)
 
-	var inst := MeshInstance3D.new()
-	var mesh := BoxMesh.new(); mesh.size = Vector3(0.50, thickness, 0.70)
-	inst.mesh = mesh; inst.position = Vector3(0, 0.06 + thickness * 0.5, 0)
-	var mat := StandardMaterial3D.new(); mat.albedo_texture = CardTextureCache.get_sleeve_texture(); mat.roughness = 0.42
-	inst.material_override = mat; parent.add_child(inst)
-	return inst
+	# Clean paper-edge stack body (never stretches cover image onto the 4 vertical side walls!)
+	var body := MeshInstance3D.new()
+	var bmesh := BoxMesh.new(); bmesh.size = Vector3(0.556, thickness, 0.806)
+	body.mesh = bmesh; body.position = Vector3(0, 0.020 + thickness * 0.5, 0)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.84, 0.82, 0.77)
+	bmat.roughness = 0.78
+	body.material_override = bmat; parent.add_child(body)
+
+	# Dedicated unshaded top PlaneMesh with exact 0.56 x 0.81 portrait UV so cover art renders 100% uncropped & unstretched!
+	var top := MeshInstance3D.new()
+	var pmesh := PlaneMesh.new(); pmesh.size = Vector2(0.56, 0.81)
+	top.mesh = pmesh; top.position = Vector3(0, 0.020 + thickness + 0.002, 0)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(0.96, 0.96, 0.98, 1.0)
+	pmat.albedo_texture = CardTextureCache.get_opponent_sleeve_texture() if is_opponent else CardTextureCache.get_sleeve_texture()
+	top.material_override = pmat; parent.add_child(top)
+
+	# Dedicated top shader glow outline tracking the stack height so Extra Deck lights up crisply on top too!
+	var top_halo := MeshInstance3D.new()
+	var thplane := PlaneMesh.new(); thplane.size = Vector2(1.08, 1.08)
+	top_halo.mesh = thplane; top_halo.position = Vector3(0, 0.020 + thickness + 0.008, 0)
+	var thmat := ShaderMaterial.new()
+	thmat.shader = ACTIVATE_SHADER
+	thmat.set_shader_parameter("color_primary", Color(0.26, 0.94, 1.0))
+	thmat.set_shader_parameter("color_accent", Color(1.0, 0.88, 0.28))
+	thmat.set_shader_parameter("progress", 0.5)
+	thmat.set_shader_parameter("effect_mode", 3)
+	top_halo.material_override = thmat
+	top_halo.visible = false
+	parent.add_child(top_halo)
+
+	return {"tray_mat": tmat, "body": body, "top": top, "top_halo": top_halo, "top_halo_mat": thmat, "base_thickness": thickness}
 
 
-func _attach_zone_meta(zroot: Node3D, zone_key: String, short_tag: String, frame_inst: MeshInstance3D, well_mat: StandardMaterial3D = null) -> void:
+func _attach_zone_meta(
+	zroot: Node3D,
+	zone_key: String,
+	short_tag: String,
+	frame_inst: MeshInstance3D,
+	well_mat: ShaderMaterial = null,
+	well_base_color: Color = Color(0.22, 0.56, 1.0),
+	well_rim_mat: StandardMaterial3D = null,
+	action_halo: MeshInstance3D = null,
+	action_halo_mat: ShaderMaterial = null
+) -> void:
 	var area := Area3D.new()
 	area.input_ray_pickable = true
 	var col := CollisionShape3D.new()
@@ -312,24 +614,47 @@ func _attach_zone_meta(zroot: Node3D, zone_key: String, short_tag: String, frame
 	var card_root := Node3D.new(); card_root.name = "CardRoot"; zroot.add_child(card_root)
 	_zone_nodes[zone_key] = {
 		"root": zroot, "frame_inst": frame_inst, "well_mat": well_mat,
+		"well_base_color": well_base_color, "well_activity": 0.24, "well_rim_mat": well_rim_mat,
+		"action_halo": action_halo, "action_halo_mat": action_halo_mat,
 		"short_tag": short_tag, "label_3d": lbl, "card_root": card_root,
 		"holo_sprite": null, "card_data": {}, "sig": "",
 	}
 
 
-func _collect_side_desired(side_prefix: String, side_data: Dictionary, chain_by_zone: Dictionary, out_map: Dictionary) -> void:
+func _normalize_chain_zone_key(side_prefix: String, loc: String) -> String:
+	var raw := loc.strip_edges()
+	if raw.begins_with("MonsterZone[") and raw.ends_with("]"):
+		var seq := int(raw.substr(12, raw.length() - 13))
+		return _resolve_monster_zone_key(side_prefix, seq)
+	if raw.begins_with("SpellZone[") and raw.ends_with("]"):
+		var seq := int(raw.substr(10, raw.length() - 11))
+		return ("%s:F" % side_prefix) if seq == 5 else ("%s:S%d" % [side_prefix, clampi(seq + 1, 1, 5)])
+	if raw == "FieldZone" or raw == "F" or raw == "S6":
+		return "%s:F" % side_prefix
+	if raw.begins_with("M") or raw.begins_with("S"):
+		return "%s:%s" % [side_prefix, raw]
+	return ""
+
+
+func _collect_side_desired(side_prefix: String, side_data: Dictionary, chain_by_zone: Dictionary, chain_by_code: Dictionary, out_map: Dictionary) -> void:
 	for m in side_data.get("monsters", []):
 		if m is Dictionary:
 			var seq: int = int(m.get("sequence", 0))
 			var zk: String = _resolve_monster_zone_key(side_prefix, seq)
 			if _zone_nodes.has(zk):
-				out_map[zk] = {"card": m, "is_monster": true, "is_opp": side_prefix == "oppo", "chain_idx": int(chain_by_zone.get("%s:M%d" % [side_prefix, seq + 1], 0))}
+				var cidx: int = int(chain_by_zone.get(zk, chain_by_zone.get("%s:M%d" % [side_prefix, seq + 1], 0)))
+				if cidx <= 0:
+					cidx = int(chain_by_code.get("%s:%d" % [side_prefix, int(m.get("code", 0))], 0))
+				out_map[zk] = {"card": m, "is_monster": true, "is_opp": side_prefix == "oppo", "chain_idx": cidx}
 	for s in side_data.get("spells", []):
 		if s is Dictionary:
 			var seq: int = int(s.get("sequence", 0))
 			var zk: String = ("%s:F" % side_prefix) if seq == 5 else ("%s:S%d" % [side_prefix, seq + 1])
 			if _zone_nodes.has(zk):
-				out_map[zk] = {"card": s, "is_monster": false, "is_opp": side_prefix == "oppo", "chain_idx": int(chain_by_zone.get("%s:S%d" % [side_prefix, seq + 1], 0))}
+				var cidx: int = int(chain_by_zone.get(zk, chain_by_zone.get("%s:S%d" % [side_prefix, seq + 1], 0)))
+				if cidx <= 0:
+					cidx = int(chain_by_code.get("%s:%d" % [side_prefix, int(s.get("code", 0))], 0))
+				out_map[zk] = {"card": s, "is_monster": false, "is_opp": side_prefix == "oppo", "chain_idx": cidx}
 
 
 func _resolve_monster_zone_key(side_prefix: String, seq: int) -> String:
@@ -367,41 +692,49 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var card_type: int = int(card_data.get("type", 0))
 	var attribute: int = int(card_data.get("attribute", 0))
 	var art_path: String = String(card_data.get("art_path", ""))
-	var closeup_path: String = String(card_data.get("closeup_path", ""))
 
-	var holder := Node3D.new(); croot.add_child(holder)
+	var holder := Node3D.new()
+	holder.name = "CardHolder"
+	croot.add_child(holder)
 	var border_box := MeshInstance3D.new()
-	var bmesh := BoxMesh.new(); bmesh.size = Vector3(0.54, 0.018, 0.74); border_box.mesh = bmesh
+	var bmesh := BoxMesh.new(); bmesh.size = Vector3(0.59, 0.018, 0.84); border_box.mesh = bmesh
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_color = Color(0.84, 0.72, 0.40) if not is_face_down else Color(0.38, 0.44, 0.58)
 	bmat.metallic = 0.42; bmat.roughness = 0.38; border_box.material_override = bmat; holder.add_child(border_box)
 
-	var tex: Texture2D = CardTextureCache.get_sleeve_texture() if is_face_down else CardTextureCache.get_card_art(code, art_path, card_type, attribute)
-	var tex_aspect: float = float(tex.get_width()) / maxf(1.0, float(tex.get_height())) if tex != null else 0.70
+	var sleeve_tex: Texture2D = CardTextureCache.get_opponent_sleeve_texture() if is_opponent else CardTextureCache.get_sleeve_texture()
+	var tex: Texture2D = sleeve_tex if is_face_down else CardTextureCache.get_card_art(code, art_path, card_type, attribute)
+	var tex_aspect: float = float(tex.get_width()) / maxf(1.0, float(tex.get_height())) if tex != null else 0.69
 
 	if not is_face_down and tex_aspect >= 0.85:
-		# MDPro3 1:1 square artwork: render crisp card-colored frame + unstretched 1:1 square artwork window!
+		# MDPro3 1:1 square artwork: crisp unshaded card frame + unstretched 1:1 artwork (never blows out under directional light!)
 		var frame_plane := MeshInstance3D.new()
-		var fmesh := PlaneMesh.new(); fmesh.size = Vector2(0.50, 0.70); frame_plane.mesh = fmesh
+		var fmesh := PlaneMesh.new(); fmesh.size = Vector2(0.56, 0.81); frame_plane.mesh = fmesh
 		frame_plane.position = Vector3(0, 0.010, 0)
 		var fmat := StandardMaterial3D.new()
-		fmat.albedo_color = CardTextureCache.get_frame_color(card_type).darkened(0.18)
-		fmat.roughness = 0.48
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fmat.albedo_color = CardTextureCache.get_frame_color(card_type).darkened(0.14)
 		frame_plane.material_override = fmat
 		holder.add_child(frame_plane)
 
 		var art_plane := MeshInstance3D.new()
-		var amesh := PlaneMesh.new(); amesh.size = Vector2(0.45, 0.45); art_plane.mesh = amesh
+		var amesh := PlaneMesh.new(); amesh.size = Vector2(0.50, 0.50); art_plane.mesh = amesh
 		art_plane.position = Vector3(0, 0.013, -0.04)
-		var amat := StandardMaterial3D.new(); amat.roughness = 0.34; amat.albedo_texture = tex
+		var amat := StandardMaterial3D.new()
+		amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		amat.albedo_color = Color(0.95, 0.95, 0.97, 1.0)
+		amat.albedo_texture = tex
 		art_plane.material_override = amat
 		holder.add_child(art_plane)
 	else:
-		# Full portrait card scan (59:86) or card sleeve: preserve natural aspect cleanly
+		# Full portrait card scan (59:86 = 0.69) or card sleeve: exact 0.56 x 0.81 unshaded true-color presentation
 		var card_plane := MeshInstance3D.new()
-		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(0.50, 0.70); card_plane.mesh = pmesh
+		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(0.56, 0.81); card_plane.mesh = pmesh
 		card_plane.position = Vector3(0, 0.011, 0)
-		var cmat := StandardMaterial3D.new(); cmat.roughness = 0.36; cmat.albedo_texture = tex
+		var cmat := StandardMaterial3D.new()
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cmat.albedo_color = Color(0.95, 0.95, 0.97, 1.0)
+		cmat.albedo_texture = tex
 		card_plane.material_override = cmat; holder.add_child(card_plane)
 
 	holder.position = Vector3(0, 0.022, 0)
@@ -409,37 +742,53 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 
 	var lbl: Label3D = slot["label_3d"]
 	if is_monster_zone and not is_face_down:
-		# Only spawn floating HD-2D cutout when a dedicated transparent closeup file exists (never stamp blurry circular blob over crisp card face!)
-		if closeup_path != "" and FileAccess.file_exists(closeup_path):
-			var holo := Sprite3D.new()
-			holo.texture = CardTextureCache.get_closeup_sprite(code, closeup_path, art_path, card_type, attribute)
-			holo.pixel_size = 0.62 / maxf(1.0, float(holo.texture.get_height()))
-			holo.position = Vector3(0, 0.42, -0.04); holo.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-			holo.shaded = false; holo.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			croot.add_child(holo); slot["holo_sprite"] = holo
-			if animate_entrance:
-				holo.scale = Vector3(0.15, 0.05, 0.15)
-				create_tween().tween_property(holo, "scale", Vector3.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# Mirrored clean placement: keep Y low (0.05) to eliminate perspective parallax drift into adjacent Spell/Trap row!
+		# Both opponent & self monster ATK/DEF sit cleanly on the front edge facing the center frontier (NEVER overlapping S/T zone!).
 		var atk: int = int(card_data.get("attack", 0))
 		var def_val: int = int(card_data.get("defense", 0))
 		var base_atk: int = int(card_data.get("base_attack", atk))
 		var base_def: int = int(card_data.get("base_defense", def_val))
 		var is_link: bool = (card_type & 0x4000000) != 0
+		var is_xyz: bool = (card_type & 0x800000) != 0
+		var lvl: int = int(card_data.get("level", 0))
 		var ov: int = int(card_data.get("overlay_count", 0))
 		var stat_str: String = ("ATK %d" % atk) if is_link else ("%d / %d" % [atk, def_val])
 		if ov > 0:
-			stat_str += " [X%d]" % ov
+			stat_str += " ×%d" % ov
 		lbl.text = stat_str
-		# MDPro3 CardDescription color coding: cyan=buffed, red=debuffed, gold/cyan=normal
+		lbl.position = Vector3(0.0, 0.055, 0.36 if is_opponent else 0.30)
+		lbl.font_size = 28
+		lbl.outline_size = 12
+		# Master Duel color coding: white=normal, electric cyan=buffed, crimson=debuffed
 		if atk > base_atk or (not is_link and def_val > base_def):
 			lbl.modulate = Color(0.32, 0.94, 1.0, 1.0)
 		elif atk < base_atk or (not is_link and def_val < base_def):
-			lbl.modulate = Color(1.0, 0.36, 0.32, 1.0)
+			lbl.modulate = Color(1.0, 0.34, 0.30, 1.0)
 		else:
-			lbl.modulate = Color(0.56, 0.94, 1.0, 1.0) if is_defense else Color(1.0, 0.95, 0.62, 1.0)
+			lbl.modulate = Color(0.98, 0.99, 1.0, 1.0)
+
+		if lvl > 0:
+			var star_lbl := Label3D.new()
+			star_lbl.name = "StarLabel"
+			star_lbl.font = CardTextureCache.get_ui_font(true)
+			star_lbl.text = ("L-%d" % lvl) if is_link else (("☆%d" % lvl) if is_xyz else ("★%d" % lvl))
+			star_lbl.font_size = 22
+			star_lbl.pixel_size = 0.0044
+			# Strictly inside the monster card's own tile (mirrored left for opponent, right for self)
+			star_lbl.position = Vector3(-0.21 if is_opponent else 0.21, 0.06, 0.16 if is_opponent else 0.14)
+			star_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			star_lbl.no_depth_test = true
+			star_lbl.outline_size = 10
+			star_lbl.outline_modulate = Color(0.02, 0.02, 0.05, 0.98)
+			star_lbl.modulate = Color(0.38, 0.84, 1.0, 1.0) if is_link else Color(1.0, 0.84, 0.28, 1.0)
+			croot.add_child(star_lbl)
 	elif not is_face_down:
+		lbl.position = Vector3(0.0, 0.055, 0.28)
+		lbl.font_size = 21
 		lbl.text = String(card_data.get("name", "")).substr(0, 6); lbl.modulate = Color(0.66, 1.0, 0.88, 0.98)
 	else:
+		lbl.position = Vector3(0.0, 0.055, 0.26)
+		lbl.font_size = 21
 		lbl.text = "SET"; lbl.modulate = Color(0.72, 0.78, 0.92, 0.85)
 
 	if animate_entrance:
@@ -447,19 +796,19 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		var lvl: int = int(card_data.get("level", 0))
 		var is_heavy_mon: bool = is_monster_zone and not is_face_down and (lvl >= 7 or (card_type & 0x4000000) != 0 or (card_type & 0x40) != 0 or (card_type & 0x2000) != 0 or (card_type & 0x800000) != 0 or int(card_data.get("attack", 0)) >= 2500)
 		if is_monster_zone and not is_face_down:
-			# MDPro3 SequenceStrongSummon / SequenceNormalSummon: rise + tilt showcase -> beat pause -> dramatic slam!
-			var hover_y := 1.25 if is_heavy_mon else 0.72
-			var tilt_x := -30.0 if is_heavy_mon else -16.0
-			holder.position = Vector3(0, hover_y, 0.35 if not is_opponent else -0.35)
+			# Snappy MDPro3 card slam onto the magic circle so the card lands crisply as the 3D Monster Relief rises above it!
+			var hover_y := 0.88 if is_heavy_mon else 0.56
+			var tilt_x := -24.0 if is_heavy_mon else -14.0
+			holder.position = Vector3(0, hover_y, 0.28 if not is_opponent else -0.28)
 			holder.rotation_degrees = Vector3(tilt_x, target_yaw, 0.0)
-			holder.scale = Vector3(1.18, 1.18, 1.18) if is_heavy_mon else Vector3(1.06, 1.06, 1.06)
-			var tw := create_tween()
-			tw.tween_property(holder, "position:z", 0.0, 0.16 if is_heavy_mon else 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			tw.tween_interval(0.14 if is_heavy_mon else 0.08)
+			holder.scale = Vector3(1.12, 1.12, 1.12) if is_heavy_mon else Vector3(1.04, 1.04, 1.04)
+			var tw := holder.create_tween()
+			tw.tween_property(holder, "position:z", 0.0, 0.10 if is_heavy_mon else 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.06 if is_heavy_mon else 0.04)
 			tw.set_parallel(true)
-			tw.tween_property(holder, "position", Vector3(0, 0.022, 0), 0.13).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
-			tw.tween_property(holder, "rotation_degrees", Vector3(0.0, target_yaw, 0.0), 0.13).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
-			tw.tween_property(holder, "scale", Vector3.ONE, 0.13).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+			tw.tween_property(holder, "position", Vector3(0, 0.022, 0), 0.11).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+			tw.tween_property(holder, "rotation_degrees", Vector3(0.0, target_yaw, 0.0), 0.11).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+			tw.tween_property(holder, "scale", Vector3.ONE, 0.11).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
 			tw.chain().tween_callback(func() -> void:
 				shake_adjacent_cards(zone_key, 2 if is_heavy_mon else 1)
 			)
@@ -470,13 +819,143 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 			tw2.tween_property(holder, "position", Vector3(0, 0.022, 0), 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			tw2.tween_property(holder, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+	if is_monster_zone and not is_face_down:
+		_spawn_monster_relief(zone_key, slot, croot, card_data, tex, tex_aspect, is_opponent, animate_entrance)
+
 	if chain_idx > 0:
+		# 1. Persistent rotating Effect Activation / Active Chain Shader Aura enveloping the chaining card
+		var col_p := Color(1.0, 0.36, 0.28) if is_opponent else Color(0.24, 0.90, 1.0)
+		var col_a := Color(1.0, 0.78, 0.28) if is_opponent else Color(1.0, 0.88, 0.32)
+		var aura := MeshInstance3D.new()
+		var aplane := PlaneMesh.new()
+		aplane.size = Vector2(1.26, 1.26)
+		aura.mesh = aplane
+		aura.position = Vector3(0.0, 0.038, 0.0)
+		var amat := ShaderMaterial.new()
+		amat.shader = ACTIVATE_SHADER
+		amat.set_shader_parameter("color_primary", col_p)
+		amat.set_shader_parameter("color_accent", col_a)
+		amat.set_shader_parameter("progress", 0.5)
+		amat.set_shader_parameter("effect_mode", 3)
+		aura.material_override = amat
+		croot.add_child(aura)
+
+		# 2. Master Duel luminous center chain ring emblem + glowing chain link numeral right over the card center
+		var medal := MeshInstance3D.new()
+		var mplane := PlaneMesh.new()
+		mplane.size = Vector2(0.50, 0.50)
+		medal.mesh = mplane
+		medal.position = Vector3(0.0, 0.052, 0.0)
+		var mmat := ShaderMaterial.new()
+		mmat.shader = ACTIVATE_SHADER
+		mmat.set_shader_parameter("color_primary", col_p)
+		mmat.set_shader_parameter("color_accent", Color(1.0, 0.94, 0.52))
+		mmat.set_shader_parameter("progress", 0.5)
+		mmat.set_shader_parameter("effect_mode", 3)
+		medal.material_override = mmat
+		croot.add_child(medal)
+
 		var cl := Label3D.new()
 		cl.font = CardTextureCache.get_ui_font(true)
-		cl.text = "C%d" % chain_idx; cl.font_size = 32; cl.pixel_size = 0.0050
-		cl.position = Vector3(0, 0.62, 0); cl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		cl.no_depth_test = true; cl.modulate = Color(1.0, 0.86, 0.24, 1.0); cl.outline_size = 9
+		cl.text = "%d" % chain_idx; cl.font_size = 38; cl.pixel_size = 0.0052
+		cl.position = Vector3(0.0, 0.26, 0.0); cl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		cl.no_depth_test = true
+		cl.modulate = Color(0.86, 0.98, 1.0, 1.0) if not is_opponent else Color(1.0, 0.88, 0.82, 1.0)
+		cl.outline_size = 14
+		cl.outline_modulate = Color(0.04, 0.18, 0.34, 0.98) if not is_opponent else Color(0.32, 0.06, 0.08, 0.98)
 		croot.add_child(cl)
+
+
+func _spawn_monster_relief(
+	zone_key: String,
+	slot: Dictionary,
+	croot: Node3D,
+	card_data: Dictionary,
+	card_tex: Texture2D,
+	card_tex_aspect: float,
+	is_opponent: bool,
+	animate_entrance: bool
+) -> void:
+	## MDPro3 Closeup-style 3D floating monster artwork relief:
+	## Uses real transparent PNG cutout when Picture/Closeup exists, or real-time 3D Sobel sculpted relief plaque for YGOPro scans!
+	var code: int = int(card_data.get("code", 0))
+	var card_type: int = int(card_data.get("type", 0))
+	var attribute: int = int(card_data.get("attribute", 0))
+	var lvl: int = int(card_data.get("level", 0))
+	var atk: int = int(card_data.get("attack", 0))
+	var closeup_path: String = String(card_data.get("closeup_path", ""))
+	var is_heavy: bool = (lvl >= 7 or atk >= 2500 or (card_type & 0x4000000) != 0 or (card_type & 0x40) != 0 or (card_type & 0x2000) != 0 or (card_type & 0x800000) != 0)
+
+	var cutout_tex: Texture2D = CardTextureCache.load_closeup_cutout(code, closeup_path)
+	var use_cutout := cutout_tex != null
+	var src_tex: Texture2D = cutout_tex if use_cutout else card_tex
+	if src_tex == null:
+		return
+
+	var q_size: Vector2
+	var uv_crop: Vector4
+	var base_y: float
+	if use_cutout:
+		var cw := maxf(1.0, float(cutout_tex.get_width()))
+		var ch := maxf(1.0, float(cutout_tex.get_height()))
+		var asp := clampf(cw / ch, 0.65, 1.45)
+		var h := 1.04 if is_heavy else 0.88
+		q_size = Vector2(h * asp, h)
+		uv_crop = Vector4(0.0, 0.0, 1.0, 1.0)
+		base_y = 0.50 if is_heavy else 0.43
+	else:
+		var s := 0.70 if is_heavy else 0.60
+		q_size = Vector2(s, s)
+		uv_crop = Vector4(0.115, 0.186, 0.770, 0.528) if card_tex_aspect < 0.85 else Vector4(0.02, 0.02, 0.96, 0.96)
+		base_y = 0.40 if is_heavy else 0.35
+
+	var relief := MeshInstance3D.new()
+	relief.name = "MonsterRelief"
+	var quad := QuadMesh.new()
+	quad.size = q_size
+	relief.mesh = quad
+	var base_z := 0.02 if is_opponent else -0.06
+	relief.position = Vector3(0.0, base_y, base_z)
+	relief.rotation_degrees = Vector3(-48.0, 0.0, 0.0)
+	relief.visible = _monster_relief_enabled
+
+	var phase_seed: float = float(zone_key.hash() & 255) * 0.05
+	var mat := ShaderMaterial.new()
+	mat.shader = MONSTER_RELIEF_SHADER
+	mat.set_shader_parameter("albedo_tex", src_tex)
+	mat.set_shader_parameter("attribute_color", _attribute_relief_color(attribute))
+	mat.set_shader_parameter("uv_crop", uv_crop)
+	mat.set_shader_parameter("is_cutout", 1 if use_cutout else 0)
+	mat.set_shader_parameter("reveal", 1.0)
+	mat.set_shader_parameter("relief_strength", 0.68 if use_cutout else 1.0)
+	mat.set_shader_parameter("phase_seed", phase_seed)
+	relief.material_override = mat
+	croot.add_child(relief)
+
+	slot["holo_sprite"] = relief
+	slot["holo_base_y"] = base_y
+	slot["holo_base_z"] = base_z
+
+	if animate_entrance:
+		# Exact MDPro3 TextureManager.ResizeCloseup: smoothly pops scale 0 -> 1 over 0.30s after landing!
+		relief.set_meta("entering", true)
+		relief.scale = Vector3.ZERO
+		var delay_s := 0.28 if is_heavy else 0.22
+		var tw := relief.create_tween()
+		tw.tween_interval(delay_s)
+		tw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(relief.set_meta.bind("entering", false))
+
+
+func _attribute_relief_color(attr: int) -> Color:
+	if (attr & 0x10) != 0: return Color(1.0, 0.90, 0.26) # Light (金耀)
+	if (attr & 0x20) != 0: return Color(0.84, 0.28, 1.0) # Dark (紫影)
+	if (attr & 0x02) != 0: return Color(0.20, 0.90, 1.0) # Water (碧青)
+	if (attr & 0x04) != 0: return Color(1.0, 0.32, 0.18) # Fire (赤焰)
+	if (attr & 0x01) != 0: return Color(1.0, 0.56, 0.20) # Earth (琥珀)
+	if (attr & 0x08) != 0: return Color(0.26, 0.96, 0.54) # Wind (翠风)
+	if (attr & 0x40) != 0: return Color(1.0, 0.94, 0.44) # Divine (神耀)
+	return Color(0.40, 0.88, 1.0)
 
 
 func _update_deck_and_pile_badges(side_prefix: String, side_data: Dictionary) -> void:
@@ -490,20 +969,39 @@ func _update_deck_and_pile_badges(side_prefix: String, side_data: Dictionary) ->
 	_set_pile_label("%s:BAN" % side_prefix, "除外 %d" % ban_cnt, ban_cnt > 0)
 	_set_pile_label("%s:EX" % side_prefix, "额外 %d" % ex_cnt, ex_cnt > 0)
 
-	_set_well_glow("%s:GY" % side_prefix, gy_cnt > 0, Color(0.56, 0.34, 0.95))
-	_set_well_glow("%s:BAN" % side_prefix, ban_cnt > 0, Color(0.92, 0.34, 0.62))
+	_set_well_glow("%s:GY" % side_prefix, gy_cnt > 0, Color(0.22, 0.56, 1.0))
+	_set_well_glow("%s:BAN" % side_prefix, ban_cnt > 0, Color(0.82, 0.28, 0.88))
 
-	# MDPro3 / YGOPro2 style: render top card of Graveyard and Banished right on top of the 3D well!
+	# Master Duel style: clean glowing circular portal wells with NO card mesh pasted on top (keep metadata for hover/click only)
 	_sync_pile_top_card("%s:GY" % side_prefix, side_data.get("graveyard", []))
 	_sync_pile_top_card("%s:BAN" % side_prefix, side_data.get("banished", []))
 
-	var stack_mesh: MeshInstance3D = _self_deck_stack if side_prefix == "self" else _opp_deck_stack
-	if is_instance_valid(stack_mesh):
-		stack_mesh.visible = deck_cnt > 0
-		stack_mesh.scale = Vector3(1.0, clampf(float(deck_cnt) / 40.0, 0.15, 1.15), 1.0)
-	var ex_mesh: MeshInstance3D = _self_ex_stack if side_prefix == "self" else _opp_ex_stack
-	if is_instance_valid(ex_mesh):
-		ex_mesh.visible = ex_cnt > 0
+	_sync_card_stack_height(_self_deck_stack if side_prefix == "self" else _opp_deck_stack, deck_cnt, 40.0)
+	_sync_card_stack_height(_self_ex_stack if side_prefix == "self" else _opp_ex_stack, ex_cnt, 15.0)
+
+
+func _sync_card_stack_height(stack: Dictionary, count: int, ref_max: float) -> void:
+	var body: MeshInstance3D = stack.get("body", null)
+	var top: MeshInstance3D = stack.get("top", null)
+	var top_halo: MeshInstance3D = stack.get("top_halo", null)
+	var base_h: float = float(stack.get("base_thickness", 0.14))
+	var has_cards := count > 0
+	if is_instance_valid(body):
+		body.visible = has_cards
+		if has_cards:
+			var ratio := clampf(float(count) / maxf(1.0, ref_max), 0.14, 1.15)
+			var cur_h := base_h * ratio
+			body.scale = Vector3(1.0, ratio, 1.0)
+			body.position.y = 0.020 + cur_h * 0.5
+			if is_instance_valid(top):
+				top.visible = true
+				top.position.y = 0.020 + cur_h + 0.002
+			if is_instance_valid(top_halo):
+				top_halo.position.y = 0.020 + cur_h + 0.008
+		elif is_instance_valid(top):
+			top.visible = false
+	elif is_instance_valid(top):
+		top.visible = has_cards
 
 
 func _sync_pile_top_card(zone_key: String, cards: Array) -> void:
@@ -511,57 +1009,39 @@ func _sync_pile_top_card(zone_key: String, cards: Array) -> void:
 		return
 	var slot: Dictionary = _zone_nodes[zone_key]
 	var croot: Node3D = slot["card_root"]
+	for ch in croot.get_children():
+		ch.queue_free()
 	if cards.is_empty():
-		if String(slot.get("sig", "")) != "":
-			for ch in croot.get_children():
-				ch.queue_free()
-			slot["sig"] = ""
-			slot["card_data"] = {}
+		slot["sig"] = ""
+		slot["card_data"] = {}
 		return
 
 	var top_card: Dictionary = cards[cards.size() - 1] if cards[cards.size() - 1] is Dictionary else {}
-	var code: int = int(top_card.get("code", 0))
-	var is_hidden: bool = bool(top_card.get("is_hidden", false)) or code <= 0
-	var sig := "%d:%d:%s" % [cards.size(), code, str(is_hidden)]
-	if String(slot.get("sig", "")) == sig:
-		slot["card_data"] = top_card
-		return
-
-	slot["sig"] = sig
+	slot["sig"] = str(cards.size())
 	slot["card_data"] = top_card
-	for ch in croot.get_children():
-		ch.queue_free()
-
-	var tex: Texture2D = CardTextureCache.get_sleeve_texture() if is_hidden else CardTextureCache.get_card_art(
-		code, String(top_card.get("art_path", "")), int(top_card.get("type", 0)), int(top_card.get("attribute", 0))
-	)
-	var aspect: float = float(tex.get_width()) / maxf(1.0, float(tex.get_height())) if tex != null else 0.70
-	var card_mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.36, 0.012, 0.36) if aspect >= 0.85 else Vector3(0.34, 0.012, 0.48)
-	card_mesh.mesh = box
-	card_mesh.position = Vector3(0.0, 0.125, 0.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = 0.35
-	card_mesh.material_override = mat
-	croot.add_child(card_mesh)
 
 
 func _set_well_glow(zone_key: String, has_cards: bool, glow_col: Color) -> void:
 	if not _zone_nodes.has(zone_key): return
-	var wmat: StandardMaterial3D = _zone_nodes[zone_key].get("well_mat", null)
+	var slot: Dictionary = _zone_nodes[zone_key]
+	slot["well_base_color"] = glow_col
+	slot["well_activity"] = 0.90 if has_cards else 0.24
+	var wmat: ShaderMaterial = slot.get("well_mat", null)
 	if wmat != null:
-		wmat.emission_enabled = has_cards
-		if has_cards: wmat.emission = glow_col; wmat.emission_energy_multiplier = 0.85
+		wmat.set_shader_parameter("portal_color", glow_col)
+		wmat.set_shader_parameter("activity", float(slot["well_activity"]))
 
 
 func _set_pile_label(zone_key: String, txt: String, active: bool) -> void:
 	if not _zone_nodes.has(zone_key): return
 	var lbl: Label3D = _zone_nodes[zone_key]["label_3d"]
 	lbl.text = txt
-	lbl.position = Vector3(0.0, 0.30, 0.0)
-	lbl.modulate = Color(1.0, 0.94, 0.72, 0.98) if active else Color(0.75, 0.80, 0.90, 0.72)
+	var is_well: bool = zone_key.ends_with(":GY") or zone_key.ends_with(":BAN")
+	lbl.position = Vector3(0.0, 0.20, 0.27) if is_well else Vector3(0.0, 0.28, 0.0)
+	lbl.font_size = 26
+	lbl.outline_size = 14
+	lbl.outline_modulate = Color(0.01, 0.02, 0.06, 1.0)
+	lbl.modulate = Color(1.0, 0.96, 0.74, 1.0) if active else Color(0.76, 0.83, 0.94, 0.84)
 
 
 func _rebuild_opponent_3d_hand(hand_count: int) -> void:
@@ -573,22 +1053,90 @@ func _rebuild_opponent_3d_hand(hand_count: int) -> void:
 	for i in range(clamped):
 		var rel: float = float(i) - float(clamped - 1) * 0.5
 		var card_back := MeshInstance3D.new()
-		var q := BoxMesh.new(); q.size = Vector3(0.42, 0.60, 0.012); card_back.mesh = q
-		card_back.position = Vector3(start_x + float(i) * spacing, 0.44, -2.46 - absf(rel) * 0.03)
+		var q := QuadMesh.new(); q.size = Vector2(0.42, 0.61); card_back.mesh = q
+		card_back.position = Vector3(start_x + float(i) * spacing, 0.44, -2.56 - absf(rel) * 0.03)
 		card_back.rotation_degrees = Vector3(24.0, 0.0, rel * -3.0)
-		var mat := StandardMaterial3D.new(); mat.albedo_texture = CardTextureCache.get_sleeve_texture()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_texture = CardTextureCache.get_opponent_sleeve_texture()
 		card_back.material_override = mat; _opp_hand_root.add_child(card_back)
+
+
+func _get_deck_stack_for_zone(zone_key: String) -> Dictionary:
+	match zone_key:
+		"self:DECK": return _self_deck_stack
+		"oppo:DECK": return _opp_deck_stack
+		"self:EX": return _self_ex_stack
+		"oppo:EX": return _opp_ex_stack
+		_: return {}
 
 
 func _refresh_zone_frames() -> void:
 	for zk in _zone_nodes.keys():
-		var slot: Dictionary = _zone_nodes[zk]
-		var hl: String = String(_zone_highlights.get(zk, ""))
+		var zstr := String(zk)
+		var slot: Dictionary = _zone_nodes[zstr]
+		var hl: String = String(_zone_highlights.get(zstr, ""))
 		var inst: MeshInstance3D = slot.get("frame_inst", null)
 		if inst != null:
 			var mode_val: int = 1 if hl == "action" else (2 if hl == "select" else (3 if hl == "attack" else 0))
 			inst.set_instance_shader_parameter("highlight_mode", mode_val)
-		else:
-			var wmat: StandardMaterial3D = slot.get("well_mat", null)
-			if wmat != null and hl != "":
-				wmat.emission_enabled = true; wmat.emission = Color(0.76, 0.98, 0.22); wmat.emission_energy_multiplier = 1.6
+			continue
+
+		# Actionable / selectable GPU-shader glow for Extra Deck, Graveyard, Banished & Main Deck piles!
+		var is_lit := hl != ""
+		var is_select := hl == "select"
+		var halo: MeshInstance3D = slot.get("action_halo", null)
+		var hmat: ShaderMaterial = slot.get("action_halo_mat", null)
+		if is_instance_valid(halo):
+			halo.visible = is_lit
+			if is_lit and hmat != null:
+				var pcol := Color(1.0, 0.86, 0.24) if is_select else (
+					Color(1.0, 0.42, 0.96) if zstr.ends_with(":BAN") else Color(0.24, 0.94, 1.0)
+				)
+				hmat.set_shader_parameter("color_primary", pcol)
+				hmat.set_shader_parameter("color_accent", Color(1.0, 0.90, 0.28))
+
+		var wmat: ShaderMaterial = slot.get("well_mat", null)
+		var rmat: StandardMaterial3D = slot.get("well_rim_mat", null)
+		if wmat != null:
+			if is_lit:
+				var well_hl_col := Color(0.55, 0.98, 1.0) if zstr.ends_with(":GY") else Color(1.0, 0.56, 0.98)
+				if is_select:
+					well_hl_col = Color(0.76, 0.98, 0.26)
+				wmat.set_shader_parameter("portal_color", well_hl_col)
+				wmat.set_shader_parameter("activity", 1.0)
+				if rmat != null:
+					rmat.emission = well_hl_col
+					rmat.emission_energy_multiplier = 2.0
+			else:
+				var base_col: Color = slot.get("well_base_color", Color(0.22, 0.56, 1.0))
+				wmat.set_shader_parameter("portal_color", base_col)
+				wmat.set_shader_parameter("activity", float(slot.get("well_activity", 0.24)))
+				if rmat != null:
+					rmat.emission = base_col
+					rmat.emission_energy_multiplier = 0.45
+
+		# Deck / Extra Deck stack tray & top card shader border highlight
+		var stack := _get_deck_stack_for_zone(zstr)
+		if not stack.is_empty():
+			var top_halo: MeshInstance3D = stack.get("top_halo", null)
+			var thmat: ShaderMaterial = stack.get("top_halo_mat", null)
+			var tmat: StandardMaterial3D = stack.get("tray_mat", null)
+			if is_instance_valid(top_halo):
+				top_halo.visible = is_lit
+				if is_lit and thmat != null:
+					thmat.set_shader_parameter("color_primary", Color(1.0, 0.86, 0.24) if is_select else Color(0.26, 0.94, 1.0))
+					thmat.set_shader_parameter("color_accent", Color(1.0, 0.90, 0.28))
+			if tmat != null:
+				tmat.emission_enabled = is_lit
+				if is_lit:
+					tmat.emission = Color(1.0, 0.84, 0.24) if is_select else Color(0.26, 0.90, 1.0)
+					tmat.emission_energy_multiplier = 1.85
+
+		var lbl: Label3D = slot.get("label_3d", null)
+		if is_instance_valid(lbl) and (zstr.ends_with(":EX") or zstr.ends_with(":GY") or zstr.ends_with(":BAN") or zstr.ends_with(":DECK")):
+			if is_lit:
+				lbl.modulate = Color(0.74, 1.0, 0.42, 1.0)
+			else:
+				lbl.modulate = Color(1.0, 0.96, 0.74, 1.0)

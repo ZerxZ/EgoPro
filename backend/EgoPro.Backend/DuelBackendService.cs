@@ -6,6 +6,7 @@ using YGOProSharp.Core;
 using YGOProSharp.Core.Cards;
 using YGOProSharp.NativeApi;
 using YGOProSharp.Protocol;
+using YGOProSharp.Protocol.Enums;
 using YGOProSharp.Server;
 using YGOProSharp.Server.Addons;
 
@@ -33,7 +34,13 @@ public sealed record StartDuelRequest(
 	string ChainMode = "auto",
 	bool AiVsAiSpectate = false,
 	bool EnableInteractiveVn = false,
-	EraGender PlayerGender = EraGenderRules.DefaultPlayerGender);
+	EraGender PlayerGender = EraGenderRules.DefaultPlayerGender,
+	int TurnTimerSeconds = 0,
+	bool IsTag = false,
+	string? PartnerDeckId = null,
+	string PartnerName = "搭档 · 艾莉娅",
+	string? Opponent2DeckId = null,
+	string Opponent2Name = "凯尔 (WindBot)");
 
 /// <summary>
 /// 纯 C# 决斗后端编排服务（零 Godot 依赖）：
@@ -60,6 +67,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private int _talkCount;
 	private bool _interactiveVnEnabled;
 	private EraPlayerProfile _playerProfile = new();
+	private int _turnTimerSeconds;
+	private bool _isTagMode;
+	private readonly Dictionary<string, string> _avatarPaths = new(StringComparer.OrdinalIgnoreCase);
 	private ActiveDuelInstance? _activeDuel;
 	private bool _disposed;
 
@@ -128,6 +138,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public EraMonsterGenderRegistry MonsterGenders => _monsterGenders;
 	public ExternalLocalizationManager Localization => _localization;
 	public EraPlayerProfile PlayerProfile => _playerProfile;
+	public int TurnTimerSeconds => _turnTimerSeconds;
+	public bool IsTagMode => _isTagMode;
 	public string ActiveLocale => _localization.ActiveLocale;
 	public bool HasExternalEraScript => _cutinEngine.HasExternalScriptLoaded;
 	public bool IsHotReloadEnabled => _hotReloader?.IsEnabled ?? false;
@@ -219,6 +231,99 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		});
 	}
 
+	public void SetTurnTimerSeconds(int seconds)
+	{
+		_turnTimerSeconds = Math.Clamp(seconds, 0, 3600);
+		EnqueueSystem("turn_timer_changed", new Dictionary<string, object?>
+		{
+			["turn_timer_seconds"] = _turnTimerSeconds,
+		});
+	}
+
+	public void SetDuelMode(bool isTag)
+	{
+		_isTagMode = isTag;
+		EnqueueSystem("duel_mode_changed", new Dictionary<string, object?>
+		{
+			["is_tag"] = _isTagMode,
+			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
+			["start_lp"] = _isTagMode ? 16000 : 8000,
+		});
+	}
+
+	public static string NormalizeAvatarSlot(string? slot) => (slot ?? "").Trim().ToLowerInvariant() switch
+	{
+		"player" or "self" or "p0" => "player",
+		"partner" or "teammate" or "p1" => "partner",
+		"opp1" or "opponent" or "opponent1" or "p2" => "opp1",
+		"opp2" or "opponent2" or "p3" => "opp2",
+		_ => "player",
+	};
+
+	public void SetAvatarPath(string slot, string? filePath, bool emitEvent = true)
+	{
+		string normSlot = NormalizeAvatarSlot(slot);
+		string clean = string.IsNullOrWhiteSpace(filePath) ? "" : filePath.Trim();
+		if (clean.Length > 0 && !File.Exists(clean))
+			clean = "";
+
+		if (clean.Length == 0)
+			_avatarPaths.Remove(normSlot);
+		else
+			_avatarPaths[normSlot] = clean;
+
+		if (emitEvent)
+		{
+			EnqueueSystem("avatar_changed", new Dictionary<string, object?>
+			{
+				["slot"] = normSlot,
+				["path"] = GetAvatarPath(normSlot),
+				["avatars"] = GetResolvedAvatarMap(),
+			});
+		}
+	}
+
+	public string GetAvatarPath(string slot)
+	{
+		string normSlot = NormalizeAvatarSlot(slot);
+		if (_avatarPaths.TryGetValue(normSlot, out string? explicitPath) &&
+			!string.IsNullOrWhiteSpace(explicitPath) &&
+			File.Exists(explicitPath))
+		{
+			return explicitPath;
+		}
+
+		// Optional BYOD auto-discovery: workspace avatars/ or external_data/avatars/
+		string[] searchRoots = [
+			_workspace?.GameRoot ?? "",
+			_workspace?.ExternalDataRoot ?? "",
+			_mount.MountedRoot ?? "",
+		];
+		string[] exts = [".png", ".jpg", ".jpeg", ".webp"];
+		foreach (string root in searchRoots)
+		{
+			if (string.IsNullOrWhiteSpace(root)) continue;
+			string dir = Path.Combine(root, "avatars");
+			if (!Directory.Exists(dir)) continue;
+			foreach (string ext in exts)
+			{
+				string candidate = Path.Combine(dir, normSlot + ext);
+				if (File.Exists(candidate))
+					return candidate;
+			}
+		}
+
+		return "";
+	}
+
+	public Dictionary<string, object?> GetResolvedAvatarMap() => new()
+	{
+		["player"] = GetAvatarPath("player"),
+		["partner"] = GetAvatarPath("partner"),
+		["opp1"] = GetAvatarPath("opp1"),
+		["opp2"] = GetAvatarPath("opp2"),
+	};
+
 	public void SetPlayerProfile(string? name, EraGender gender)
 	{
 		string cleanName = string.IsNullOrWhiteSpace(name) ? EraGenderRules.DefaultPlayerName : name.Trim();
@@ -243,15 +348,33 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			["external_client_kind"] = _mount.DetectedClientKind,
 			["external_db_count"] = _mount.DatabasePaths.Count,
 			["external_archive_count"] = _mount.ScriptArchives.Count,
+			["external_script_dir_count"] = _mount.ScriptDirectories.Count,
 			["external_art_dir_count"] = _mount.ArtDirectories.Count,
+			["external_field_art_dir_count"] = _mount.FieldArtDirectories.Count,
 			["external_archive_art_count"] = _mount.ArchiveArtEntryCount,
 			["external_sound_dir_count"] = _mount.SoundDirectories.Count,
+			["external_audio_sfx_count"] = _mount.Audio.SfxCount,
+			["external_audio_bgm_count"] = _mount.Audio.BgmCount,
+			["external_single_puzzle_count"] = _mount.SinglePuzzleCount,
+			["external_pack_deck_count"] = _mount.PackDeckCount,
 			["card_back_path"] = _mount.CardBackPath ?? "",
+			["opp_card_back_path"] = _mount.Skin.OpponentCardBackPath ?? _mount.CardBackPath ?? "",
+			["skin_name"] = _mount.Skin.SkinName,
+			["skin_source"] = _mount.Skin.SourceKind,
+			["skin_mat_path"] = _mount.Skin.MatTexturePath ?? "",
+			["skin_field_overlay_path"] = _mount.Skin.FieldOverlayPath ?? "",
+			["skin_phase_orb_path"] = _mount.Skin.PhaseOrbTexturePath ?? "",
+			["audio_sfx"] = _mount.Audio.SfxPaths.ToDictionary(static kv => kv.Key, static kv => (object?)kv.Value),
+			["audio_bgm"] = _mount.Audio.BgmByMood.ToDictionary(static kv => kv.Key, static kv => (object?)kv.Value.Cast<object?>().ToList()),
 			["total_card_count"] = _namedCards.GetAllCards().Count,
 			["aria_favor"] = _cutinEngine.CurrentAriaFavor,
 			["player_name"] = _playerProfile.Name,
 			["player_gender"] = _playerProfile.Gender.ToKey(),
 			["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
+			["turn_timer_seconds"] = _turnTimerSeconds,
+			["is_tag"] = _isTagMode,
+			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
+			["avatars"] = GetResolvedAvatarMap(),
 			["default_monster_gender"] = EraGenderRules.DefaultMonsterGender.ToKey(),
 			["default_monster_gender_label"] = EraGenderRules.DefaultMonsterGender.ToDisplayName(),
 			["monster_gender_override_count"] = _monsterGenders.OverrideCount,
@@ -307,6 +430,10 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		{
 			await StopActiveDuelUnsafeAsync().ConfigureAwait(false);
 
+			bool isTag = request.IsTag;
+			int startLp = isTag ? 16000 : 8000;
+			_isTagMode = isTag;
+
 			YdkDeckData playerYdk = _mount.LoadDeckData(request.PlayerDeckId, forBot: false);
 			DeckOptionInfo? botOption = _mount.BotDecks.FirstOrDefault(d =>
 				string.Equals(d.Id, request.BotDeckId, StringComparison.OrdinalIgnoreCase)) ?? _mount.BotDecks.FirstOrDefault();
@@ -314,6 +441,28 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			string botYdkPath = botOption?.FilePath is { Length: > 0 } existingPath && File.Exists(existingPath)
 				? existingPath
 				: _mount.MaterializeTempYdk(botYdk, "ActiveBotDeck");
+
+			// 2v2 Tag extra seats: Seat 1 Partner + Seat 3 Opponent 2
+			string partnerDeckReqId = string.IsNullOrWhiteSpace(request.PartnerDeckId) ? (request.PlayerDeckId ?? "") : request.PartnerDeckId;
+			DeckOptionInfo? partnerOption = _mount.BotDecks.FirstOrDefault(d =>
+				string.Equals(d.Id, partnerDeckReqId, StringComparison.OrdinalIgnoreCase))
+				?? _mount.PlayerDecks.FirstOrDefault(d => string.Equals(d.Id, partnerDeckReqId, StringComparison.OrdinalIgnoreCase));
+			YdkDeckData partnerYdk = isTag ? _mount.LoadDeckData(string.IsNullOrWhiteSpace(partnerDeckReqId) ? null : partnerDeckReqId, forBot: false) : playerYdk;
+			string partnerYdkPath = isTag
+				? (partnerOption?.FilePath is { Length: > 0 } pPath && File.Exists(pPath) ? pPath : _mount.MaterializeTempYdk(partnerYdk, "ActivePartnerDeck"))
+				: "";
+
+			string opp2DeckReqId = string.IsNullOrWhiteSpace(request.Opponent2DeckId) ? (botOption?.Id ?? request.BotDeckId ?? "") : request.Opponent2DeckId;
+			DeckOptionInfo? opp2Option = _mount.BotDecks.FirstOrDefault(d =>
+				string.Equals(d.Id, opp2DeckReqId, StringComparison.OrdinalIgnoreCase)) ?? botOption;
+			YdkDeckData opp2Ydk = isTag ? _mount.LoadDeckData(opp2Option?.Id ?? opp2DeckReqId, forBot: true) : botYdk;
+			string opp2YdkPath = isTag
+				? (opp2Option?.FilePath is { Length: > 0 } o2Path && File.Exists(o2Path) ? o2Path : _mount.MaterializeTempYdk(opp2Ydk, "ActiveOpp2Deck"))
+				: "";
+
+			string resolvedPartnerName = string.IsNullOrWhiteSpace(request.PartnerName) ? "搭档 · 艾莉娅" : request.PartnerName.Trim();
+			string resolvedOpponentName = string.IsNullOrWhiteSpace(request.OpponentName) ? "雷欧 (WindBot)" : request.OpponentName.Trim();
+			string resolvedOpponent2Name = string.IsNullOrWhiteSpace(request.Opponent2Name) ? "凯尔 (WindBot)" : request.Opponent2Name.Trim();
 
 			InMemoryScriptProvider originalScripts = OriginalStarlightPack.CreateScriptProvider();
 			string primaryDbFile = _mount.DatabasePaths.FirstOrDefault() ?? "cards.cdb";
@@ -336,12 +485,13 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				ClientVersion = ProtocolClientVersion,
 				Game = new GameOptions
 				{
-					Mode = 0,
+					Mode = isTag ? 2 : 0,
 					Region = 3, // OCG + TCG + Custom/DIY
 					MasterRule = 5,
-					StartLp = 8000,
+					StartLp = startLp,
 					StartHand = 5,
 					DrawCount = 1,
+					GameTimer = Math.Clamp(request.TurnTimerSeconds >= 0 ? request.TurnTimerSeconds : _turnTimerSeconds, 0, 3600),
 					NoCheckDeck = true, // 允许自由体验所有外部/DIY/预组卡组而不因禁限表拒入
 				},
 			};
@@ -367,6 +517,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 			// Seat 0: 人类玩家（或 AI 观战模式下的首名 AI）
 			AgentDuelSession? humanSession = null;
+			InMemoryNetworkTransport? observedClientTransport = null;
+			var rpsState = new RpsStateBox();
+			Action<byte[]> rpsSniffer = packet => HandleClientTransportPacket(packet, rpsState);
 			if (request.AiVsAiSpectate)
 			{
 				string p1YdkPath = _mount.MaterializeTempYdk(playerYdk, "SpectateP1Deck");
@@ -382,12 +535,14 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					Chat = true,
 				}, bot1Transport);
 
-				// 等待 Seat 0 入座后再接入 Seat 1 对手与观战会话
-				await Task.Delay(80, ct).ConfigureAwait(false);
+				// 等待 Seat 0 入座后再依次接入后续席位
+				await Task.Delay(90, ct).ConfigureAwait(false);
 			}
 			else
 			{
 				InMemoryNetworkTransport playerTransport = host.CreateLocalTransport();
+				observedClientTransport = playerTransport;
+				playerTransport.DataReceived += rpsSniffer;
 				humanSession = new AgentDuelSession(
 					sessionId: Guid.NewGuid().ToString("N"),
 					ownerTokenId: Guid.Empty,
@@ -407,12 +562,48 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				humanSession.SubmitDeck(playerYdk);
 			}
 
-			// Seat 1: WindBot 对手
+			// Helper: wait until a specific lobby seat is populated so 2v2 seat order (0=Player, 1=Partner, 2=Opp1, 3=Opp2) is 100% deterministic
+			async Task WaitSeatOccupiedAsync(int seatIdx)
+			{
+				if (humanSession is null)
+				{
+					await Task.Delay(90, ct).ConfigureAwait(false);
+					return;
+				}
+				DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+				while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
+				{
+					AgentObservation lo = humanSession.GetObservation(AgentObservationDetail.Minimal);
+					if (lo.LobbySlots.Count > seatIdx && !string.IsNullOrWhiteSpace(lo.LobbySlots[seatIdx].PlayerName))
+						return;
+					await Task.Delay(20, ct).ConfigureAwait(false);
+				}
+			}
+
+			if (isTag)
+			{
+				// Seat 1 (Team 0): 搭档 WindBot
+				InMemoryNetworkTransport partnerTransport = host.CreateLocalTransport();
+				string partnerExecHint = partnerOption?.WindBotExecutorHint ?? GuessExecutorHint(partnerDeckReqId, partnerYdk.Name);
+				windBotService.StartBot(new WindBotInfo
+				{
+					Name = resolvedPartnerName,
+					Deck = partnerExecHint,
+					DeckFile = partnerYdkPath,
+					Dialog = "default",
+					Locale = _mount.Locale,
+					Version = (int)ProtocolClientVersion,
+					Chat = true,
+				}, partnerTransport);
+				await WaitSeatOccupiedAsync(1).ConfigureAwait(false);
+			}
+
+			// Seat 1 (1v1) or Seat 2 (2v2 Team 1): WindBot 对手 1
 			InMemoryNetworkTransport opponentTransport = host.CreateLocalTransport();
 			string opponentExecHint = botOption?.WindBotExecutorHint ?? GuessExecutorHint(request.BotDeckId, botYdk.Name);
 			windBotService.StartBot(new WindBotInfo
 			{
-				Name = string.IsNullOrWhiteSpace(request.OpponentName) ? "雷欧 (WindBot)" : request.OpponentName.Trim(),
+				Name = resolvedOpponentName,
 				Deck = opponentExecHint,
 				DeckFile = botYdkPath,
 				Dialog = "default",
@@ -421,10 +612,31 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				Chat = true,
 			}, opponentTransport);
 
+			if (isTag)
+			{
+				await WaitSeatOccupiedAsync(2).ConfigureAwait(false);
+
+				// Seat 3 (2v2 Team 1): WindBot 对手 2
+				InMemoryNetworkTransport opp2Transport = host.CreateLocalTransport();
+				string opp2ExecHint = opp2Option?.WindBotExecutorHint ?? GuessExecutorHint(opp2DeckReqId, opp2Ydk.Name);
+				windBotService.StartBot(new WindBotInfo
+				{
+					Name = resolvedOpponent2Name,
+					Deck = opp2ExecHint,
+					DeckFile = opp2YdkPath,
+					Dialog = "default",
+					Locale = _mount.Locale,
+					Version = (int)ProtocolClientVersion,
+					Chat = true,
+				}, opp2Transport);
+			}
+
 			if (request.AiVsAiSpectate)
 			{
-				await Task.Delay(80, ct).ConfigureAwait(false);
+				await Task.Delay(isTag ? 180 : 80, ct).ConfigureAwait(false);
 				InMemoryNetworkTransport obsTransport = host.CreateLocalTransport();
+				observedClientTransport = obsTransport;
+				obsTransport.DataReceived += rpsSniffer;
 				humanSession = new AgentDuelSession(
 					sessionId: Guid.NewGuid().ToString("N"),
 					ownerTokenId: Guid.Empty,
@@ -439,13 +651,26 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			}
 			else if (humanSession is not null)
 			{
-				// 等待对手 Bot 完成卡组上传与准备，再由房主（玩家）准备并自动开局
-				DateTime waitBotDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+				// 等待所有 Bot 席位完成卡组上传与准备，再由房主（玩家）准备并自动开局
+				int requiredSlots = isTag ? 4 : 2;
+				DateTime waitBotDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(isTag ? 6 : 3);
 				while (DateTime.UtcNow < waitBotDeadline && !ct.IsCancellationRequested)
 				{
 					AgentObservation lobbyObs = humanSession.GetObservation(AgentObservationDetail.Minimal);
-					if (lobbyObs.LobbySlots.Count >= 2 && lobbyObs.LobbySlots[1].IsReady)
-						break;
+					if (lobbyObs.LobbySlots.Count >= requiredSlots)
+					{
+						bool allBotsReady = true;
+						for (int slot = 1; slot < requiredSlots; slot++)
+						{
+							if (!lobbyObs.LobbySlots[slot].IsReady)
+							{
+								allBotsReady = false;
+								break;
+							}
+						}
+						if (allBotsReady)
+							break;
+					}
 					await Task.Delay(25, ct).ConfigureAwait(false);
 				}
 
@@ -461,7 +686,15 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				humanSession!,
 				request.ChainMode,
 				request.AiVsAiSpectate ? [] : playerYdk.Main.ToArray(),
-				request.AiVsAiSpectate ? [] : playerYdk.Extra.ToArray());
+				request.AiVsAiSpectate ? [] : playerYdk.Extra.ToArray(),
+				observedClientTransport,
+				rpsSniffer,
+				rpsState,
+				isTag,
+				startLp,
+				resolvedPartnerName,
+				resolvedOpponentName,
+				resolvedOpponent2Name);
 			_activeDuel = instance;
 			instance.PumpTask = Task.Run(() => RunDuelMonitorLoopAsync(instance, instance.Cts.Token), CancellationToken.None);
 
@@ -470,6 +703,13 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				["session_id"] = humanSession!.SessionId,
 				["player_deck"] = playerYdk.Name,
 				["bot_deck"] = botYdk.Name,
+				["partner_deck"] = isTag ? partnerYdk.Name : "",
+				["opp2_deck"] = isTag ? opp2Ydk.Name : "",
+				["is_tag"] = isTag,
+				["start_lp"] = startLp,
+				["partner_name"] = resolvedPartnerName,
+				["opponent_name"] = resolvedOpponentName,
+				["opponent2_name"] = resolvedOpponent2Name,
 				["spectate"] = request.AiVsAiSpectate,
 				["mounted_root"] = _mount.MountedRoot ?? "",
 			});
@@ -686,6 +926,17 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_sessionGate.Dispose();
 	}
 
+	private sealed class RpsStateBox
+	{
+		public int Round;
+		public int LastSelfHand;
+		public int LastOppHand;
+		public volatile string LastOutcome = "";
+		public volatile string LastReason = "";
+		public volatile string LastSelfLabel = "";
+		public volatile string LastOppLabel = "";
+	}
+
 	private sealed class ActiveDuelInstance(
 		NativeOcgRuntime ocgRuntime,
 		YGOProSharpServerHost host,
@@ -693,7 +944,15 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		AgentDuelSession session,
 		string chainMode,
 		int[] playerMainDeckCodes,
-		int[] playerExtraDeckCodes) : IAsyncDisposable
+		int[] playerExtraDeckCodes,
+		InMemoryNetworkTransport? observedClientTransport,
+		Action<byte[]>? rpsSniffer,
+		RpsStateBox rpsState,
+		bool isTag,
+		int startLp,
+		string partnerName,
+		string opponentName,
+		string opponent2Name) : IAsyncDisposable
 	{
 		private readonly SemaphoreSlim _wakeSignal = new(0, 1);
 
@@ -703,6 +962,12 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		public AgentDuelSession Session { get; } = session;
 		public IReadOnlyList<int> PlayerMainDeckCodes { get; } = playerMainDeckCodes;
 		public IReadOnlyList<int> PlayerExtraDeckCodes { get; } = playerExtraDeckCodes;
+		public RpsStateBox RpsState { get; } = rpsState;
+		public bool IsTag { get; } = isTag;
+		public int StartLp { get; } = startLp;
+		public string PartnerName { get; } = partnerName;
+		public string OpponentName { get; } = opponentName;
+		public string Opponent2Name { get; } = opponent2Name;
 		public CancellationTokenSource Cts { get; } = new();
 		public Task? PumpTask { get; set; }
 		public string ChainMode { get; set; } = chainMode;
@@ -734,6 +999,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 		public async ValueTask DisposeAsync()
 		{
+			if (observedClientTransport is not null && rpsSniffer is not null)
+				observedClientTransport.DataReceived -= rpsSniffer;
 			try { Cts.Cancel(); } catch { }
 			if (PumpTask is not null)
 			{

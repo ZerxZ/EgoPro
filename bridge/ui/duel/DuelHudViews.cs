@@ -35,15 +35,17 @@ public static class DuelHudViews
 	public static void RenderAll(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
 		RenderDamageFrame(ui, s);
-		RenderTopBar(ui, s, in cb);
+		RenderCornerChrome(ui, s, in cb);
+		RenderFlankOrbs(ui, s, in cb);
 		RenderBottomHud(ui, s, in cb);
 		RenderChainStackOverlay(ui, s);
 		RenderStepBanner(ui, s);
 		DuelHudFlowOverlays.RenderTurnChangeBanner(ui, s);
+		DuelHudFlowOverlays.RenderRpsResultOverlay(ui, s);
 		DuelHudPrompts.RenderSummonCutIn(ui, s);
 		DuelHudFlowOverlays.RenderBattleCallout(ui, s);
 		DuelHudFlowOverlays.RenderRevealToast(ui, s, in cb);
-		RenderActionHintBar(ui, s);
+		RenderOpponentWaitingPill(ui, s);
 		RenderBoardPromptBar(ui, s, in cb);
 
 		if (s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb);
@@ -74,7 +76,7 @@ public static class DuelHudViews
 				? EgoColor.FromFloats(0.22f, 0.86f, 0.68f, alpha)
 				: EgoColor.FromFloats(0.95f, 0.16f, 0.18f, alpha);
 		}
-		else if (s.SelfLpTarget > 0 && s.SelfLpTarget <= 2000)
+		else if (s.SelfLpTarget > 0 && s.SelfLpTarget <= Math.Max(2000, s.StartLp / 4))
 		{
 			alpha = 0.18f + 0.16f * MathF.Abs(MathF.Sin(s.LowLpPulseClock));
 			col = EgoColor.FromFloats(0.92f, 0.14f, 0.18f, alpha);
@@ -93,43 +95,48 @@ public static class DuelHudViews
 	}
 
 	/// <summary>
-	/// MDPro3 persistent action hint bar + opponent thinking pulse pill.
+	/// Subtle waiting pill at top center while Opponent OR 2v2 Partner AI is acting (stays 100% open during human player turns!).
 	/// </summary>
-	private static void RenderActionHintBar(EgoUi ui, DuelHudState s)
+	private static void RenderOpponentWaitingPill(EgoUi ui, DuelHudState s)
 	{
-		if (s.BannerTimer > 0f || s.TurnBannerTimer > 0f || s.RevealToastTimer > 0f || s.BoardPromptVisible || s.ModalOpen || s.DuelResultOpen)
+		bool isPartnerTurn = s.IsTagDuel && s.IsSelfTurn && string.Equals(s.CurrentTurnRelation, "teammate", StringComparison.OrdinalIgnoreCase);
+		bool isOppTurn = !s.IsSelfTurn;
+		if ((!isOppTurn && !isPartnerTurn) || s.HasPendingAction || s.BannerTimer > 0f || s.TurnBannerTimer > 0f || s.RevealToastTimer > 0f || s.BoardPromptVisible || s.ModalOpen || s.DuelResultOpen)
 			return;
 
 		float vpW = ui.Input.ViewportSize.X;
-		float topY = s.ActiveChains.Count > 0 ? 104f : 62f;
+		float topY = s.ActiveChains.Count > 0 ? 60f : 12f;
+		float pulse = 0.68f + 0.32f * MathF.Abs(MathF.Sin(s.WaitingPulseClock));
+		int dots = ((int)(s.WaitingPulseClock * 1.4f)) % 3 + 1;
+		string waitTxt;
+		EgoColor pillBg;
+		EgoColor pillBorder;
+		EgoColor pillText;
 
-		if (!s.IsSelfTurn && !s.HasPendingAction)
+		if (isPartnerTurn)
 		{
-			float pulse = 0.68f + 0.32f * MathF.Abs(MathF.Sin(s.WaitingPulseClock));
-			int dots = ((int)(s.WaitingPulseClock * 1.4f)) % 3 + 1;
-			string waitTxt = $"◆ 对手思考与操作中{new string('.', dots)}";
-			float wWait = 272f;
-			using (ui.Row("opp_wait_pill")
-				.Position(EgoPosition.Fixed).Inset(topY, (vpW - wWait) * 0.5f).Width(wWait).Height(30f).Pad(4f, 14f)
-				.Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(35)
-				.Bg(EgoColor.FromFloats(0.24f, 0.09f, 0.11f, 0.90f))
-				.Border(1.5f, EgoColor.FromFloats(0.96f, 0.52f, 0.37f, pulse)).Radius(14f))
-			{
-				ui.Label("ow_txt", waitTxt).Bold().FontSize(13f).Color(EgoColor.FromHex("#FFD6C2"));
-			}
-			return;
+			string pname = string.IsNullOrWhiteSpace(s.PartnerName) ? "搭档" : s.PartnerName;
+			waitTxt = $"✦ {pname} 行动中{new string('.', dots)}";
+			pillBg = EgoColor.FromFloats(0.05f, 0.22f, 0.20f, 0.88f);
+			pillBorder = EgoColor.FromFloats(0.26f, 0.88f, 0.72f, pulse);
+			pillText = EgoColor.FromHex("#C8FFF0");
+		}
+		else
+		{
+			string ename = (s.IsTagDuel && !string.IsNullOrWhiteSpace(s.ActiveActorName)) ? s.ActiveActorName : "对手";
+			waitTxt = $"◆ {ename} 操作中{new string('.', dots)}";
+			pillBg = EgoColor.FromFloats(0.20f, 0.08f, 0.10f, 0.86f);
+			pillBorder = EgoColor.FromFloats(0.96f, 0.44f, 0.36f, pulse);
+			pillText = EgoColor.FromHex("#FFD6C8");
 		}
 
-		if (string.IsNullOrWhiteSpace(s.ActionHintText))
-			return;
-
-		float w = MathF.Min(560f, vpW - 160f);
-		using (ui.Row("action_hint")
-			.Position(EgoPosition.Fixed).Inset(topY, (vpW - w) * 0.5f).Width(w).Height(30f).Pad(4f, 14f)
+		float wWait = s.IsTagDuel ? 266f : 216f;
+		using (ui.Row("opp_wait_pill")
+			.Position(EgoPosition.Fixed).Inset(topY, (vpW - wWait) * 0.5f).Width(wWait).Height(28f).Pad(3f, 12f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(35)
-			.Bg(EgoColor.FromRgba(12, 19, 32, 212)).Border(1.2f, EgoColor.FromRgba(88, 174, 232, 165)).Radius(13f))
+			.Bg(pillBg).Border(1.4f, pillBorder).Radius(14f))
 		{
-			ui.Label("ah_txt", s.ActionHintText).FontSize(12.5f).Color(EgoColor.FromHex("#DCEEFF"));
+			ui.Label("ow_txt", waitTxt).Bold().FontSize(12.5f).Color(pillText);
 		}
 	}
 
@@ -141,7 +148,7 @@ public static class DuelHudViews
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
 		float x = Math.Clamp(s.HoverTooltipPos.X + 16f, 12f, MathF.Max(12f, vpW - 260f));
-		float y = Math.Clamp(s.HoverTooltipPos.Y - 34f, 58f, MathF.Max(58f, vpH - 48f));
+		float y = Math.Clamp(s.HoverTooltipPos.Y - 34f, 18f, MathF.Max(18f, vpH - 48f));
 
 		using (ui.Row("place_tooltip")
 			.Position(EgoPosition.Fixed).Inset(y, x).Height(28f).Pad(4f, 10f).ZIndex(99)
@@ -152,103 +159,318 @@ public static class DuelHudViews
 		}
 	}
 
-	private static void RenderTopBar(EgoUi ui, DuelHudState s, in Callbacks cb)
+	/// <summary>
+	/// Spacious Master Duel / MDPro3 top corners ONLY (zero top-center clutter!):
+	/// Top-Left = compact circular utility controls (Settings / 3D-2D / Inspector);
+	/// Top-Right = Opponent Nameplate + large high-contrast LP bar (mirror of Bottom-Left Player LP).
+	/// </summary>
+	private static void RenderCornerChrome(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
-		// Opponent LP plate (top-left)
-		using (ui.Row("opp_plate")
-			.Position(EgoPosition.Fixed).Inset(12f, 16f).Width(310f).Height(56f).Pad(10f, 14f).Gap(10f)
-			.Bg(BgGlass).Border(1.5f, ColorOpp).Radius(8f).Chamfer(0f, 12f, 0f, 0f).Shadow(0f, 6f, 18f).CapturePointer())
-		{
-			using (ui.Column("opp_info").Grow(1f).Gap(3f))
-			{
-				ui.Label("opp_name", s.OppName).FontSize(13f).Color(ColorMuted);
-				ui.ProgressBar("opp_lp_bar", Math.Clamp(s.OppLpDisplay / 8000f, 0f, 1f)).Height(7f).Fill(ColorOpp);
-			}
-			ui.Label("opp_lp_num", $"{(int)MathF.Round(s.OppLpDisplay)}").Bold().FontSize(22f).Color(ColorOpp);
-			if (s.OppLpDeltaTimer > 0f)
-				ui.Label("opp_delta", s.OppLpDeltaText).Bold().FontSize(14f).Color(s.OppLpDeltaHeal ? ColorHeal : ColorOpp);
-		}
-
-		// Opponent Quick Pile Bar (beside opp_plate)
-		using (ui.Row("opp_piles")
-			.Position(EgoPosition.Fixed).Inset(18f, 336f).Width(256f).Height(38f).Gap(6f)
-			.Align(EgoAlign.Center))
-		{
-			if (ui.Button("opp_gy", $"墓:{s.OppGraveCount}").Bg(s.OppGraveCount > 0 ? EgoColor.FromHex("#512E78") : BtnSurface).Border(1.3f, s.OppGraveCount > 0 ? EgoColor.FromHex("#B589F5") : BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:oppo:GY");
-			if (ui.Button("opp_ban", $"除:{s.OppBanishedCount}").Bg(s.OppBanishedCount > 0 ? EgoColor.FromHex("#7A2B52") : BtnSurface).Border(1.3f, s.OppBanishedCount > 0 ? EgoColor.FromHex("#F07BB3") : BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:oppo:BAN");
-			if (ui.Button("opp_ex", $"额:{s.OppExtraCount}").Bg(BtnSurface).Border(1.3f, BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:oppo:EX");
-		}
-
-		// MDPro3-style Center Turn & Interactive 1-Click Phase Bar (DP · SP · M1 · BP · M2 · EP)
 		float vpW = ui.Input.ViewportSize.X;
-		using (ui.Row("turn_pill")
-			.Position(EgoPosition.Fixed).Inset(12f, (vpW - 404f) * 0.5f).Width(404f).Height(42f).Pad(5f, 10f).Gap(4f)
-			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(BgGlass).Border(1.8f, s.IsSelfTurn ? BorderCyan : ColorOpp).Radius(18f).CapturePointer())
-		{
-			ui.Label("turn_lbl", $"T{s.TurnCount}·{(s.IsSelfTurn ? "我" : "敌")}").Bold().FontSize(13.5f).Color(s.IsSelfTurn ? ColorSelf : ColorOpp);
-			foreach (var (phaseKey, shortLabel) in DuelHudState.PhaseChips)
-			{
-				bool isCurrent = string.Equals(s.Phase, phaseKey, StringComparison.OrdinalIgnoreCase);
-				bool canSwitch = s.PhaseTransitions.TryGetValue(phaseKey, out int actIdx);
-				var phBtn = ui.Button(phaseKey, shortLabel).Pad(4f);
-				if (isCurrent) phBtn.Bold().Bg(BorderGold).Border(1.5f, EgoColor.White).Color(EgoColor.FromHex("#0F1522"));
-				else if (canSwitch) phBtn.Bold().Bg(EgoColor.FromHex("#1F6296")).Border(1.4f, ColorSelf).Color(EgoColor.White);
-				else phBtn.Bg(EgoColor.FromRgba(24, 34, 52, 215)).Border(1f, EgoColor.FromRgba(78, 102, 138, 150)).Color(ColorMuted);
 
-				if (phBtn.Clicked() && canSwitch)
-					cb.SubmitSingle(s.PhasePromptId, actIdx);
+		// Top-Left minimal icon/pill cluster (matches real MD top-left gear corner!)
+		using (ui.Row("tl_tools")
+			.Position(EgoPosition.Fixed).Inset(10f, 12f).Height(40f).Gap(6f)
+			.Align(EgoAlign.Center).ZIndex(42))
+		{
+			if (ui.Button("btn_set", "设置").Bold()
+				.Bg(EgoColor.FromRgba(14, 22, 36, 224)).Border(1.5f, BorderCyan).Color(EgoColor.FromHex("#EAF4FF")).Pad(6f).Radius(18f).Clicked())
+				s.SettingsOpen = !s.SettingsOpen;
+			if (ui.Button("btn_view", s.Is2DView ? "2D" : "3D").Bold()
+				.Bg(s.Is2DView ? EgoColor.FromHex("#1A6B64") : EgoColor.FromRgba(18, 34, 54, 224))
+				.Border(1.4f, s.Is2DView ? EgoColor.FromHex("#6FF2D8") : BtnBorder).Color(EgoColor.White).Pad(6f).Radius(18f).Clicked())
+				cb.EmitHudAction("toggle_view_2d");
+			if (ui.Button("btn_insp", s.InspectorOpen ? "关详情" : "详情")
+				.Bg(s.InspectorOpen ? EgoColor.FromHex("#244E78") : EgoColor.FromRgba(14, 22, 36, 215))
+				.Border(1.3f, s.InspectorOpen ? ColorSelf : BtnBorder).Color(EgoColor.FromHex("#DCEBFC")).Pad(6f).Radius(18f).Clicked())
+				s.InspectorOpen = !s.InspectorOpen;
+			if (s.IsTagDuel)
+			{
+				using (ui.Row("tl_tag_badge").Pad(4f, 10f).Align(EgoAlign.Center)
+					.Bg(EgoColor.FromRgba(18, 66, 58, 232)).Border(1.4f, EgoColor.FromHex("#5AE0C8")).Radius(14f))
+				{
+					ui.Label("tl_tag_txt", "2v2 TAG").Bold().FontSize(11.5f).Color(ColorLime);
+				}
 			}
 		}
 
-		// Top-Right Utility Controls (elevated crisp borders — never sink into background)
-		using (ui.Row("top_tools")
-			.Position(EgoPosition.Fixed).Inset(12f, vpW - 504f).Width(488f).Height(42f).Gap(5f)
-			.Justify(EgoJustify.End).Align(EgoAlign.Center))
+		// Top-Right Opponent Plate(s):
+		// 1v1 = single framed avatar plate;
+		// 2v2 = TWO stacked overlapping front/back plates with smooth curved depth-swap transition when active enemy changes!
+		float maxLp = MathF.Max(1f, s.StartLp);
+		if (s.IsTagDuel)
 		{
-			if (s.ShowReturnToMaker && ui.Button("btn_maker", "制作器").Bg(BtnSurface).Border(1.3f, BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("return_to_maker");
-			if (ui.Button("btn_view", s.Is2DView ? "2D视图" : "3D视图").Bold()
-				.Bg(s.Is2DView ? EgoColor.FromHex("#1E7D73") : EgoColor.FromHex("#24527A"))
-				.Border(1.4f, s.Is2DView ? EgoColor.FromHex("#6FF2D8") : BorderCyan).Pad(5f).Clicked())
-				cb.EmitHudAction("toggle_view_2d");
-			if (ui.Button("btn_insp", s.InspectorOpen ? "关检视" : "检视")
-				.Bg(s.InspectorOpen ? EgoColor.FromHex("#2E537D") : BtnSurface).Border(1.3f, s.InspectorOpen ? ColorSelf : BtnBorder).Pad(5f).Clicked())
-				s.InspectorOpen = !s.InspectorOpen;
-			if (ui.Button("btn_log", s.LogOpen ? "关战报" : "战报")
-				.Bg(s.LogOpen ? EgoColor.FromHex("#2E537D") : BtnSurface).Border(1.3f, s.LogOpen ? ColorSelf : BtnBorder).Pad(5f).Clicked())
+			float p = Math.Clamp(s.OppTagActiveAnim01, 0f, 1f);
+			float ease = p * p * (3f - 2f * p);
+			float arc = MathF.Sin(p * MathF.PI);
+			float flash = Math.Clamp(s.OppTagSwapFlashTimer / 0.65f, 0f, 1f);
+
+			// Always draw BACK card FIRST, FRONT card SECOND so the active foreground card ALWAYS overlaps cleanly in front!
+			void DrawOpp0() => RenderDuelistCornerPlate(
+				ui, "opp_p0", isSelfSide: false, depth01: ease, swingX: arc * 26f,
+				swapFlash01: ease < 0.5f ? flash : 0f,
+				duelistName: ShortDuelistName(s.OppName),
+				roleTag: ease < 0.5f ? "执子" : "待机",
+				avatarTexId: s.Opp1AvatarTexId,
+				accentColor: ColorOpp,
+				lpBarColor: ColorOpp,
+				lpDisplay: s.OppLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.OppLpDeltaText, lpDeltaHeal: s.OppLpDeltaHeal, lpDeltaTimer: s.OppLpDeltaTimer,
+				isTurnHighlighted: !s.IsSelfTurn && ease < 0.5f,
+				s: s);
+
+			void DrawOpp1() => RenderDuelistCornerPlate(
+				ui, "opp_p1", isSelfSide: false, depth01: 1f - ease, swingX: -arc * 34f,
+				swapFlash01: (1f - ease) <= 0.5f ? flash : 0f,
+				duelistName: ShortDuelistName(s.Opp2Name),
+				roleTag: (1f - ease) <= 0.5f ? "执子" : "待机",
+				avatarTexId: s.Opp2AvatarTexId,
+				accentColor: EgoColor.FromHex("#D46CF0"),
+				lpBarColor: EgoColor.FromHex("#D46CF0"),
+				lpDisplay: s.OppLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.OppLpDeltaText, lpDeltaHeal: s.OppLpDeltaHeal, lpDeltaTimer: s.OppLpDeltaTimer,
+				isTurnHighlighted: !s.IsSelfTurn && (1f - ease) <= 0.5f,
+				s: s);
+
+			if (ease < 0.5f) { DrawOpp1(); DrawOpp0(); }
+			else { DrawOpp0(); DrawOpp1(); }
+		}
+		else
+		{
+			RenderDuelistCornerPlate(
+				ui, "opp_plate", isSelfSide: false, depth01: 0f, swingX: 0f, swapFlash01: 0f,
+				duelistName: s.OppName,
+				roleTag: "",
+				avatarTexId: s.Opp1AvatarTexId,
+				accentColor: ColorOpp,
+				lpBarColor: ColorOpp,
+				lpDisplay: s.OppLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.OppLpDeltaText, lpDeltaHeal: s.OppLpDeltaHeal, lpDeltaTimer: s.OppLpDeltaTimer,
+				isTurnHighlighted: !s.IsSelfTurn,
+				s: s);
+		}
+	}
+
+	private static void RenderDuelistCornerPlate(
+		EgoUi ui,
+		string plateId,
+		bool isSelfSide,
+		float depth01,
+		float swingX,
+		float swapFlash01,
+		string duelistName,
+		string roleTag,
+		ulong avatarTexId,
+		EgoColor accentColor,
+		EgoColor lpBarColor,
+		float lpDisplay,
+		float maxLp,
+		string lpDeltaText,
+		bool lpDeltaHeal,
+		float lpDeltaTimer,
+		bool isTurnHighlighted,
+		DuelHudState s)
+	{
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+
+		float d = Math.Clamp(depth01, 0f, 1f);
+		bool isFront = d < 0.5f;
+
+		// Smooth perspective size & stacked depth offset (front card floats cleanly in front of back standby card)
+		float plateW = Lerp(336f, 308f, d);
+		float plateH = Lerp(68f, 58f, d);
+		float leftX = isSelfSide
+			? Lerp(12f, 28f, d) + swingX
+			: vpW - plateW - Lerp(12f, 28f, d) + swingX;
+		float topY = isSelfSide
+			? Lerp(vpH - 78f, vpH - 118f, d)
+			: Lerp(10f, 56f, d);
+		int zIndex = isFront ? 43 : 41;
+
+		// Visual depth separation: front = deep luminous glass + drop shadow; back = crisp recessed slate card tucked behind
+		float bgAlpha = Lerp(0.95f, 0.88f, d);
+		EgoColor plateBg = isFront
+			? EgoColor.FromFloats(0.03f + swapFlash01 * 0.06f, 0.05f + swapFlash01 * 0.08f, 0.09f + swapFlash01 * 0.08f, bgAlpha)
+			: EgoColor.FromFloats(0.05f, 0.07f, 0.12f, bgAlpha);
+		EgoColor plateBorder = isFront
+			? (swapFlash01 > 0.08f
+				? LerpColor(accentColor, ColorLime, swapFlash01)
+				: (isTurnHighlighted ? LerpColor(accentColor, ColorLime, 0.35f) : accentColor))
+			: EgoColor.FromFloats(accentColor.Rf * 0.62f, accentColor.Gf * 0.62f, accentColor.Bf * 0.62f, 0.82f);
+		float borderW = isFront ? (1.7f + swapFlash01 * 1.4f) : 1.2f;
+
+		float avSize = MathF.Round(Lerp(50f, 30f, d));
+		EgoAlign rowAlign = isFront ? EgoAlign.Center : (isSelfSide ? EgoAlign.Start : EgoAlign.End);
+		float padV = isFront ? 6f : 5f;
+
+		var plate = ui.Row(plateId)
+			.Position(EgoPosition.Fixed).Inset(topY, leftX).Width(plateW).Height(plateH).Pad(padV, 11f).Gap(9f)
+			.Align(rowAlign).ZIndex(zIndex)
+			.Bg(plateBg).Border(borderW, plateBorder).Radius(8f)
+			.Chamfer(isSelfSide ? 0f : 14f, isSelfSide ? 14f : 0f, 0f, 0f)
+			.Shadow(0f, isFront ? 8f : 3f, isFront ? 22f : 10f)
+			.CapturePointer();
+
+		using (plate)
+		{
+			if (isSelfSide)
 			{
-				s.LogOpen = !s.LogOpen;
-				if (s.LogOpen) s.PileModalOpen = false;
+				RenderInlineAvatarFrame(ui, plateId, avatarTexId, avSize, plateBorder, isFront && isTurnHighlighted, s);
 			}
-			bool hasHoldOverride = !string.IsNullOrEmpty(s.ChainHoldOverride);
-			EgoColor chainBg = hasHoldOverride
-				? EgoColor.FromHex("#85222E")
-				: s.ChainMode.ToLowerInvariant() switch
+
+			using (ui.Column($"{plateId}_info").Grow(1f).Gap(isFront ? 3f : 0f))
+			{
+				using (ui.Row($"{plateId}_hdr").Gap(6f).Align(EgoAlign.Center))
 				{
-					"on" => EgoColor.FromHex("#8F6416"),
-					"off" => EgoColor.FromHex("#3A455A"),
-					_ => EgoColor.FromHex("#1D5E7E"),
-				};
-			EgoColor chainBorder = hasHoldOverride
-				? EgoColor.FromHex("#FF7B85")
-				: s.ChainMode.ToLowerInvariant() switch
+					if (!isSelfSide && !string.IsNullOrEmpty(roleTag))
+						RenderRolePill(ui, $"{plateId}_role", roleTag, isFront, accentColor);
+
+					EgoColor nameCol = isFront
+						? (isSelfSide ? EgoColor.FromHex("#E2F3FF") : EgoColor.FromHex("#FFE4DA"))
+						: EgoColor.FromHex("#A8BCD6");
+					ui.Label($"{plateId}_name", duelistName).Bold().FontSize(isFront ? 12.6f : 11.8f).Color(nameCol).Grow(1f);
+
+					if (isSelfSide && !string.IsNullOrEmpty(roleTag))
+						RenderRolePill(ui, $"{plateId}_role", roleTag, isFront, accentColor);
+
+					if (isFront && lpDeltaTimer > 0f)
+						ui.Label($"{plateId}_delta", lpDeltaText).Bold().FontSize(13.5f).Color(lpDeltaHeal ? ColorHeal : EgoColor.FromHex("#FF6E6E"));
+				}
+
+				if (isFront)
 				{
-					"on" => BorderGold,
-					"off" => EgoColor.FromHex("#8A9AB8"),
-					_ => ColorSelf,
-				};
-			string chainLabel = hasHoldOverride ? $"连锁:{s.ChainHoldOverride}" : $"连锁:{s.ChainMode.ToUpperInvariant()}";
-			if (ui.Button("btn_chain", chainLabel).Bold().Bg(chainBg).Border(1.4f, chainBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("cycle_chain");
-			if (ui.Button("btn_spd", s.IsFast ? "2x" : "1x").Bold()
-				.Bg(s.IsFast ? EgoColor.FromHex("#6B4E18") : BtnSurface).Border(1.3f, s.IsFast ? BorderGold : BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("toggle_speed");
-			if (ui.Button("btn_set", "设置").Bg(BtnSurface).Border(1.3f, BtnBorder).Pad(5f).Clicked())
-				s.SettingsOpen = !s.SettingsOpen;
+					using (ui.Row($"{plateId}_lp_row").Gap(7f).Align(EgoAlign.Center))
+					{
+						ui.Label($"{plateId}_lp_tag", "LP").Bold().FontSize(13.5f).Color(lpBarColor);
+						ui.Label($"{plateId}_lp_num", $"{(int)MathF.Round(lpDisplay)}").Bold().FontSize(24.5f).Color(EgoColor.White).Grow(1f);
+						ui.ProgressBar($"{plateId}_lp_bar", Math.Clamp(lpDisplay / maxLp, 0f, 1f)).Width(84f).Height(6f).Fill(lpBarColor);
+					}
+				}
+			}
+
+			if (!isSelfSide)
+			{
+				RenderInlineAvatarFrame(ui, plateId, avatarTexId, avSize, plateBorder, isFront && isTurnHighlighted, s);
+			}
+		}
+	}
+
+	private static void RenderInlineAvatarFrame(
+		EgoUi ui, string id, ulong texId, float size, EgoColor borderCol, bool glowing, DuelHudState s)
+	{
+		using (var box = ui.Div($"av_box_{id}").Size(size + 4f, size + 4f).Pad(2f).Shrink(0f).Interactive()
+			.Bg(EgoColor.FromRgba(6, 10, 18, 240)).Border(glowing ? 2.2f : 1.4f, glowing ? ColorLime : borderCol).Radius(7f))
+		{
+			if (texId != 0UL)
+				ui.Image($"av_img_{id}", texId).Size(size, size);
+			if (box.Clicked())
+				s.SettingsOpen = true;
+		}
+	}
+
+	private static void RenderRolePill(EgoUi ui, string id, string tag, bool isFront, EgoColor accent)
+	{
+		EgoColor pillBg = isFront
+			? EgoColor.FromFloats(accent.Rf * 0.30f, accent.Gf * 0.30f, accent.Bf * 0.30f, 0.92f)
+			: EgoColor.FromRgba(26, 36, 52, 210);
+		EgoColor pillBd = isFront ? ColorLime : EgoColor.FromRgba(92, 114, 146, 175);
+		EgoColor pillTxt = isFront ? ColorLime : EgoColor.FromHex("#9CB2CE");
+		using (ui.Row(id).Pad(2f, 6f).Shrink(0f).Align(EgoAlign.Center).Bg(pillBg).Border(1f, pillBd).Radius(6f))
+		{
+			ui.Label(id + "_t", isFront ? $"★ {tag}" : tag).Bold().FontSize(10f).Color(pillTxt);
+		}
+	}
+
+	private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+	private static EgoColor LerpColor(EgoColor a, EgoColor b, float t) => EgoColor.FromFloats(
+		a.Rf + (b.Rf - a.Rf) * t,
+		a.Gf + (b.Gf - a.Gf) * t,
+		a.Bf + (b.Bf - a.Bf) * t,
+		a.Af + (b.Af - a.Af) * t);
+
+	private static string ShortDuelistName(string? name)
+	{
+		if (string.IsNullOrWhiteSpace(name)) return "决斗者";
+		string s = name.Replace(" (WindBot)", "", StringComparison.OrdinalIgnoreCase)
+			.Replace("(WindBot)", "", StringComparison.OrdinalIgnoreCase)
+			.Trim();
+		return s.Length > 12 ? s[..12] : s;
+	}
+
+	/// <summary>
+	/// Iconic Master Duel / MDPro3 Mid-Flank Circular Phase Orb (right of board) + Circular Turn Timer Ring (left of board).
+	/// Leaves top-center 100% open and sits cleanly between the 5 main columns and the slim side drawers!
+	/// </summary>
+	private static void RenderFlankOrbs(EgoUi ui, DuelHudState s, in Callbacks cb)
+	{
+		// Hide both mid-flank Timer & Turn/Phase orbs during 3D summon close-up cinematics so the monster & rings stay 100% unobstructed!
+		if (s.HideFlankOrbs)
+			return;
+
+		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		float midY = vpH * 0.50f;
+
+		// 1. Left-Flank Circular Turn Timer Ring (MDPro3 Timer_c001 style — default unlimited / hidden unless configured in Settings!)
+		if (s.TurnTimerSeconds > 0 && s.RemainingTimeSeconds >= 0)
+		{
+			const float timerSz = 70f;
+			float timerCenterX = MathF.Max(334f, vpW * 0.218f);
+			bool lowTime = s.RemainingTimeSeconds <= 30;
+			EgoColor ringCol = lowTime ? EgoColor.FromHex("#FF4E5B") : EgoColor.FromHex("#E6C05C");
+			using (ui.Column("flank_timer")
+				.Position(EgoPosition.Fixed).Inset(midY - timerSz * 0.5f, timerCenterX - timerSz * 0.5f)
+				.Size(timerSz, timerSz).Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(40)
+				.Bg(EgoColor.FromRgba(8, 12, 20, 232)).Border(3.2f, ringCol).Radius(timerSz * 0.5f).Shadow(0f, 4f, 16f))
+			{
+				ui.Label("ft_sec", $"{s.RemainingTimeSeconds}").Bold().FontSize(22f)
+					.Color(lowTime ? EgoColor.FromHex("#FF8A92") : EgoColor.White);
+			}
+		}
+
+		// 2. Right-Flank Circular Gold-Bezel Phase Orb (Master Duel iconic "Turn N / Battle" button!)
+		const float orbSz = 94f;
+		float orbCenterX = MathF.Min(vpW - 338f, vpW * 0.778f);
+		bool canSwitchPhase = s.IsSelfTurn && s.PhaseTransitions.Count > 0 && !s.ModalOpen;
+		bool isBattle = MatchesPhaseChip(s.Phase, "Battle");
+		float pulse = canSwitchPhase ? (0.76f + 0.24f * MathF.Abs(MathF.Sin(s.WaitingPulseClock * 2.4f))) : 1f;
+
+		EgoColor orbBg = !s.IsSelfTurn
+			? EgoColor.FromRgba(92, 22, 34, 240)
+			: (isBattle ? EgoColor.FromRgba(124, 84, 16, 244) : EgoColor.FromRgba(18, 66, 118, 242));
+		EgoColor orbRim = !s.IsSelfTurn
+			? EgoColor.FromHex("#E05A5A")
+			: (canSwitchPhase
+				? EgoColor.FromFloats(0.98f, 0.84f, 0.34f, pulse)
+				: (isBattle ? BorderGold : ColorSelf));
+
+		string phaseShort = s.Phase switch
+		{
+			"Draw" => "Draw",
+			"Standby" => "Standby",
+			"Main1" => "Main 1",
+			"Main2" => "Main 2",
+			"End" => "End",
+			_ when isBattle => "Battle",
+			_ => s.Phase,
+		};
+
+		using (var orbScope = ui.Column("flank_phase_orb")
+			.Position(EgoPosition.Fixed).Inset(midY - orbSz * 0.5f, orbCenterX - orbSz * 0.5f)
+			.Size(orbSz, orbSz).Pad(6f).Gap(1f).Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(42).Interactive()
+			.Bg(orbBg).Border(canSwitchPhase ? 4.0f : 3.0f, orbRim).Radius(orbSz * 0.5f).Shadow(0f, 6f, 22f).CapturePointer())
+		{
+			ui.Label("orb_turn", $"Turn {s.TurnCount}").Bold().FontSize(12.5f)
+				.Color(s.IsSelfTurn ? EgoColor.FromHex("#DDF4FF") : EgoColor.FromHex("#FFD6D6"));
+			ui.Label("orb_phase", phaseShort).Bold().FontSize(17.5f)
+				.Color(isBattle ? ColorLime : EgoColor.White);
+			if (canSwitchPhase)
+				ui.Label("orb_tip", "切换阶段").FontSize(10f).Color(BorderGold);
+
+			if (orbScope.Clicked() && canSwitchPhase)
+				s.PhaseModalOpen = !s.PhaseModalOpen;
 		}
 	}
 
@@ -257,68 +479,135 @@ public static class DuelHudViews
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
 
-		// Self LP plate (bottom-left) + optional MDPro3 turn countdown clock
-		using (ui.Row("self_plate")
-			.Position(EgoPosition.Fixed).Inset(vpH - 74f, 16f).Width(332f).Height(58f).Pad(10f, 14f).Gap(10f)
-			.Bg(BgGlass).Border(1.8f, BorderCyan).Radius(8f).Chamfer(0f, 12f, 0f, 0f).Shadow(0f, 6f, 18f).CapturePointer())
+		// Bottom-Left Self Plate(s):
+		// 1v1 = single framed avatar plate;
+		// 2v2 = TWO stacked overlapping front/back plates (Player <-> Partner) with smooth curved depth-swap transition!
+		float maxLp = MathF.Max(1f, s.StartLp);
+		string selfTitle = s.HasExternalEraScript
+			? $"{s.SelfName} [{s.PlayerGenderLabel}] · ♥{s.AriaFavor}"
+			: $"{s.SelfName} [{s.PlayerGenderLabel}]";
+
+		if (s.IsTagDuel)
 		{
-			using (ui.Column("self_info").Grow(1f).Gap(3f))
+			float p = Math.Clamp(s.SelfTagActiveAnim01, 0f, 1f);
+			float ease = p * p * (3f - 2f * p);
+			float arc = MathF.Sin(p * MathF.PI);
+			float flash = Math.Clamp(s.SelfTagSwapFlashTimer / 0.65f, 0f, 1f);
+
+			// Always draw BACK card FIRST, FRONT card SECOND so the active foreground card ALWAYS overlaps cleanly in front!
+			void DrawSelf0() => RenderDuelistCornerPlate(
+				ui, "self_p0", isSelfSide: true, depth01: ease, swingX: -arc * 26f,
+				swapFlash01: ease < 0.5f ? flash : 0f,
+				duelistName: selfTitle,
+				roleTag: ease < 0.5f ? "执子" : "待机",
+				avatarTexId: s.PlayerAvatarTexId,
+				accentColor: BorderCyan,
+				lpBarColor: ColorSelf,
+				lpDisplay: s.SelfLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.SelfLpDeltaText, lpDeltaHeal: s.SelfLpDeltaHeal, lpDeltaTimer: s.SelfLpDeltaTimer,
+				isTurnHighlighted: s.IsSelfTurn && ease < 0.5f,
+				s: s);
+
+			void DrawSelf1() => RenderDuelistCornerPlate(
+				ui, "self_p1", isSelfSide: true, depth01: 1f - ease, swingX: arc * 34f,
+				swapFlash01: (1f - ease) <= 0.5f ? flash : 0f,
+				duelistName: ShortDuelistName(s.PartnerName),
+				roleTag: (1f - ease) <= 0.5f ? "搭档执子" : "搭档待机",
+				avatarTexId: s.PartnerAvatarTexId,
+				accentColor: EgoColor.FromHex("#3CD099"),
+				lpBarColor: EgoColor.FromHex("#3CD099"),
+				lpDisplay: s.SelfLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.SelfLpDeltaText, lpDeltaHeal: s.SelfLpDeltaHeal, lpDeltaTimer: s.SelfLpDeltaTimer,
+				isTurnHighlighted: s.IsSelfTurn && (1f - ease) <= 0.5f,
+				s: s);
+
+			if (ease < 0.5f) { DrawSelf1(); DrawSelf0(); }
+			else { DrawSelf0(); DrawSelf1(); }
+		}
+		else
+		{
+			RenderDuelistCornerPlate(
+				ui, "self_plate", isSelfSide: true, depth01: 0f, swingX: 0f, swapFlash01: 0f,
+				duelistName: selfTitle,
+				roleTag: "",
+				avatarTexId: s.PlayerAvatarTexId,
+				accentColor: BorderCyan,
+				lpBarColor: ColorSelf,
+				lpDisplay: s.SelfLpDisplay, maxLp: maxLp,
+				lpDeltaText: s.SelfLpDeltaText, lpDeltaHeal: s.SelfLpDeltaHeal, lpDeltaTimer: s.SelfLpDeltaTimer,
+				isTurnHighlighted: s.IsSelfTurn,
+				s: s);
+		}
+
+		// Contextual glowing actionable-pile chip ONLY when Extra/GY/Banished actually has an available activation!
+		if (s.SelfExtraActionable || s.SelfGraveActionable || s.SelfBanishedActionable)
+		{
+			using (ui.Row("self_act_piles")
+				.Position(EgoPosition.Fixed).Inset(vpH - 96f, vpW - 356f).Width(344f).Height(28f).Gap(6f)
+				.Justify(EgoJustify.End).Align(EgoAlign.Center).ZIndex(42))
 			{
-				using (ui.Row("self_hdr").Gap(6f).Align(EgoAlign.Center))
-				{
-					string selfTitle = s.HasExternalEraScript
-						? $"{s.SelfName} [{s.PlayerGenderLabel}] · ♥{s.AriaFavor}"
-						: $"{s.SelfName} [{s.PlayerGenderLabel}]";
-					ui.Label("self_name", selfTitle).FontSize(13f).Color(BorderGold).Grow(1f);
-					if (s.RemainingTimeSeconds >= 0)
-					{
-						bool lowTime = s.RemainingTimeSeconds <= 30;
-						using (ui.Row("time_pill").Pad(1f, 6f).Bg(lowTime ? EgoColor.FromHex("#7D1F28") : EgoColor.FromHex("#1D3856"))
-							.Border(1f, lowTime ? EgoColor.FromHex("#FF7680") : ColorSelf).Radius(5f))
-						{
-							ui.Label("time_txt", $"{s.RemainingTimeSeconds}s").Bold().FontSize(11.5f).Color(lowTime ? EgoColor.FromHex("#FFD2D6") : ColorSelf);
-						}
-					}
-				}
-				ui.ProgressBar("self_lp_bar", Math.Clamp(s.SelfLpDisplay / 8000f, 0f, 1f)).Height(7f).Fill(ColorSelf);
+				if (s.SelfExtraActionable && ui.Button("act_ex", $"✦ 额外可发({s.SelfExtraCount})").Bold()
+					.Bg(EgoColor.FromHex("#8F6416")).Border(1.4f, ColorLime).Color(ColorLime).FontSize(11.5f).Pad(5f).Radius(12f).Clicked())
+					cb.EmitHudAction("open_pile:self:EX");
+				if (s.SelfGraveActionable && ui.Button("act_gy", $"✦ 墓地可发({s.SelfGraveCount})").Bold()
+					.Bg(EgoColor.FromHex("#1D558F")).Border(1.4f, ColorLime).Color(ColorLime).FontSize(11.5f).Pad(5f).Radius(12f).Clicked())
+					cb.EmitHudAction("open_pile:self:GY");
+				if (s.SelfBanishedActionable && ui.Button("act_ban", $"✦ 除外可发({s.SelfBanishedCount})").Bold()
+					.Bg(EgoColor.FromHex("#8A2E6E")).Border(1.4f, ColorLime).Color(ColorLime).FontSize(11.5f).Pad(5f).Radius(12f).Clicked())
+					cb.EmitHudAction("open_pile:self:BAN");
 			}
-			ui.Label("self_lp_num", $"{(int)MathF.Round(s.SelfLpDisplay)}").Bold().FontSize(22f).Color(ColorSelf);
-			if (s.SelfLpDeltaTimer > 0f)
-				ui.Label("self_delta", s.SelfLpDeltaText).Bold().FontSize(14f).Color(s.SelfLpDeltaHeal ? ColorHeal : ColorOpp);
 		}
 
-		// Self Quick Pile Bar (bottom-right above action buttons — highlights with gold when Extra/GY/Banished has playable actions!)
-		using (ui.Row("self_piles")
-			.Position(EgoPosition.Fixed).Inset(vpH - 104f, vpW - 394f).Width(378f).Height(36f).Gap(5f)
-			.Justify(EgoJustify.End).Align(EgoAlign.Center))
-		{
-			if (ui.Button("self_deck", $"卡组:{s.SelfDeckCount}").Bg(EgoColor.FromHex("#243E63")).Border(1.3f, BtnBorder).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:self:DECK");
-			if (ui.Button("self_ex", s.SelfExtraActionable ? $"✦额外:{s.SelfExtraCount}" : $"额外:{s.SelfExtraCount}")
-				.Bg(s.SelfExtraActionable ? EgoColor.FromHex("#8F6416") : EgoColor.FromHex("#2E4274"))
-				.Border(1.4f, s.SelfExtraActionable ? ColorLime : EgoColor.FromHex("#7FA2F0")).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:self:EX");
-			if (ui.Button("self_gy", s.SelfGraveActionable ? $"✦墓地:{s.SelfGraveCount}" : $"墓地:{s.SelfGraveCount}")
-				.Bg(s.SelfGraveActionable ? EgoColor.FromHex("#8F6416") : (s.SelfGraveCount > 0 ? EgoColor.FromHex("#54307D") : BtnSurface))
-				.Border(1.4f, s.SelfGraveActionable ? ColorLime : (s.SelfGraveCount > 0 ? EgoColor.FromHex("#C294FF") : BtnBorder)).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:self:GY");
-			if (ui.Button("self_ban", s.SelfBanishedActionable ? $"✦除外:{s.SelfBanishedCount}" : $"除外:{s.SelfBanishedCount}")
-				.Bg(s.SelfBanishedActionable ? EgoColor.FromHex("#8F6416") : (s.SelfBanishedCount > 0 ? EgoColor.FromHex("#7A2C54") : BtnSurface))
-				.Border(1.4f, s.SelfBanishedActionable ? ColorLime : (s.SelfBanishedCount > 0 ? EgoColor.FromHex("#F288BF") : BtnBorder)).Pad(5f).Clicked())
-				cb.EmitHudAction("open_pile:self:BAN");
-		}
-
-		// Quick Action cluster (bottom-right)
+		// Bottom-Right single clean row of circular/pill controls (real Master Duel bottom-right cluster!)
 		using (ui.Row("bottom_actions")
-			.Position(EgoPosition.Fixed).Inset(vpH - 58f, vpW - 318f).Width(302f).Height(44f).Gap(6f)
-			.Justify(EgoJustify.End).Align(EgoAlign.Center))
+			.Position(EgoPosition.Fixed).Inset(vpH - 60f, vpW - 318f).Width(306f).Height(48f).Gap(7f)
+			.Justify(EgoJustify.End).Align(EgoAlign.Center).ZIndex(42))
 		{
-			if (ui.Button("btn_talk", "伙伴对话").Bold().Bg(EgoColor.FromHex("#613E7A")).Border(1.4f, EgoColor.FromHex("#C896F0")).Pad(6f).Clicked())
-				cb.EmitHudAction("gal_talk");
-			if (ui.Button("btn_auto", "托管步进").Bold().Bg(BtnSurface).Border(1.4f, BtnBorder).Pad(6f).Clicked())
+			bool hasHoldOverride = !string.IsNullOrEmpty(s.ChainHoldOverride);
+			EgoColor chainBg = hasHoldOverride
+				? EgoColor.FromHex("#85222E")
+				: s.ChainMode.ToLowerInvariant() switch
+				{
+					"on" => EgoColor.FromHex("#8F6416"),
+					"off" => EgoColor.FromHex("#2E384B"),
+					_ => EgoColor.FromHex("#14587A"),
+				};
+			EgoColor chainBorder = hasHoldOverride
+				? EgoColor.FromHex("#FF7B85")
+				: s.ChainMode.ToLowerInvariant() switch
+				{
+					"on" => BorderGold,
+					"off" => EgoColor.FromHex("#7B8CA8"),
+					_ => ColorSelf,
+				};
+			string chainLabel = hasHoldOverride ? s.ChainHoldOverride : s.ChainMode.ToUpperInvariant();
+			if (ui.Button("btn_chain", chainLabel).Bold().Bg(chainBg).Border(1.8f, chainBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+				cb.EmitHudAction("cycle_chain");
+
+			if (ui.Button("btn_log", s.LogOpen ? "关战报" : "战报").Bold()
+				.Bg(s.LogOpen ? EgoColor.FromHex("#1C628F") : EgoColor.FromRgba(16, 28, 46, 232))
+				.Border(1.6f, s.LogOpen ? ColorSelf : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+			{
+				s.LogOpen = !s.LogOpen;
+				if (s.LogOpen) s.PileModalOpen = false;
+			}
+
+			if (ui.Button("btn_spd", s.IsFast ? "2x" : "1x").Bold()
+				.Bg(s.IsFast ? EgoColor.FromHex("#785518") : EgoColor.FromRgba(16, 28, 46, 232))
+				.Border(1.5f, s.IsFast ? BorderGold : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+				cb.EmitHudAction("toggle_speed");
+
+			if (ui.Button("btn_auto", "托管").Bold()
+				.Bg(EgoColor.FromRgba(16, 28, 46, 232)).Border(1.5f, BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
 				cb.EmitHudAction("auto_step");
+
+			if (s.HasExternalEraScript && ui.Button("btn_talk", "伙伴").Bold()
+				.Bg(EgoColor.FromHex("#5C3878")).Border(1.5f, EgoColor.FromHex("#C896F0")).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
+				cb.EmitHudAction("gal_talk");
+
 			if (ui.Button("btn_pause", s.IsPaused ? "继续" : "暂停").Bold()
-				.Bg(s.IsPaused ? PrimaryBtnBg : BtnSurface).Border(1.4f, s.IsPaused ? PrimaryBtnBorder : BtnBorder).Pad(6f).Clicked())
+				.Bg(s.IsPaused ? PrimaryBtnBg : EgoColor.FromRgba(16, 28, 46, 232))
+				.Border(1.5f, s.IsPaused ? PrimaryBtnBorder : BtnBorder).Color(EgoColor.White).Pad(8f).Radius(20f).Clicked())
 				cb.EmitHudAction("toggle_pause");
 		}
 	}
@@ -334,7 +623,7 @@ public static class DuelHudViews
 		EgoColor borderCol = s.ChainSolveNegated ? EgoColor.FromHex("#FF5263") : (hasSolveFlash ? ColorLime : BorderGold);
 
 		using (ui.Row("chain_stack")
-			.Position(EgoPosition.Fixed).Inset(58f, (vpW - w) * 0.5f).Width(w).Height(40f).Pad(4f, 12f).Gap(8f)
+			.Position(EgoPosition.Fixed).Inset(12f, (vpW - w) * 0.5f).Width(w).Height(38f).Pad(4f, 12f).Gap(8f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(44)
 			.Bg(EgoColor.FromRgba(10, 16, 30, 244)).Border(1.8f, borderCol).Radius(9f))
 		{
@@ -378,7 +667,7 @@ public static class DuelHudViews
 
 	private static void RenderStepBanner(EgoUi ui, DuelHudState s)
 	{
-		if (s.BannerTimer <= 0f || string.IsNullOrWhiteSpace(s.BannerText))
+		if (s.BannerTimer <= 0f || string.IsNullOrWhiteSpace(s.BannerText) || s.BoardPromptVisible)
 			return;
 
 		float vpW = ui.Input.ViewportSize.X;
@@ -391,17 +680,17 @@ public static class DuelHudViews
 		float slideOffsetX = (1f - inEase) * -120f + (1f - outEase) * 120f;
 		float alpha = MathF.Min(inEase, outEase);
 
-		float bw = 460f;
+		float bw = 420f;
 		float leftX = (vpW - bw) * 0.5f + slideOffsetX;
-		float topY = s.ActiveChains.Count > 0 ? 96f : 66f;
+		float topY = s.ActiveChains.Count > 0 ? 58f : 12f;
 		using (ui.Row("step_banner")
-			.Position(EgoPosition.Fixed).Inset(topY, leftX).Width(bw).Height(38f).Pad(6f, 16f)
+			.Position(EgoPosition.Fixed).Inset(topY, leftX).Width(bw).Height(34f).Pad(5f, 14f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(40)
-			.Bg(EgoColor.FromFloats(0.07f, 0.12f, 0.20f, 0.92f * alpha))
-			.Border(1.5f, EgoColor.FromFloats(0.91f, 0.77f, 0.42f, alpha))
+			.Bg(EgoColor.FromFloats(0.06f, 0.10f, 0.17f, 0.90f * alpha))
+			.Border(1.4f, EgoColor.FromFloats(0.91f, 0.77f, 0.42f, alpha))
 			.Radius(8f).Chamfer(10f, 0f, 10f, 0f))
 		{
-			ui.Label("banner_txt", s.BannerText).Bold().FontSize(15f).Color(EgoColor.FromFloats(0.96f, 0.85f, 0.52f, alpha));
+			ui.Label("banner_txt", s.BannerText).Bold().FontSize(14f).Color(EgoColor.FromFloats(0.96f, 0.85f, 0.52f, alpha));
 		}
 	}
 
@@ -410,11 +699,12 @@ public static class DuelHudViews
 		if (!s.BoardPromptVisible) return;
 
 		float vpW = ui.Input.ViewportSize.X;
-		float barW = MathF.Min(640f, vpW - 140f);
+		float barW = MathF.Min(600f, vpW - 580f);
+		if (barW < 360f) barW = MathF.Min(540f, vpW - 120f);
 		using (ui.Row("board_prompt")
-			.Position(EgoPosition.Fixed).Inset(104f, (vpW - barW) * 0.5f).Width(barW).Height(48f).Pad(6f, 14f).Gap(8f)
+			.Position(EgoPosition.Fixed).Inset(12f, (vpW - barW) * 0.5f).Width(barW).Height(44f).Pad(5f, 14f).Gap(8f)
 			.Align(EgoAlign.Center).ZIndex(45)
-			.Bg(EgoColor.FromRgba(9, 14, 25, 248)).Border(2f, BorderGold).Radius(10f).CapturePointer())
+			.Bg(EgoColor.FromRgba(9, 14, 25, 246)).Border(1.8f, BorderGold).Radius(10f).CapturePointer())
 		{
 			ui.Label("bp_txt", s.BoardPromptText).Bold().FontSize(14.5f).Color(BorderGold).Grow(1f);
 			if (s.BoardPromptCanSwitchList && ui.Button("bp_list", "列表视图").Bold()
@@ -479,27 +769,47 @@ public static class DuelHudViews
 	private static void RenderPhaseModal(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
 		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		const float mw = 548f;
 		using (ui.Column("phase_modal")
-			.Position(EgoPosition.Fixed).Inset(70f, (vpW - 360f) * 0.5f).Width(360f).Pad(14f).Gap(8f).ZIndex(90)
-			.Bg(BgGlass).Border(1.5f, BorderCyan).Radius(10f).Shadow(0f, 10f, 24f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(vpH * 0.50f - 68f, (vpW - mw) * 0.5f).Width(mw).Pad(14f, 18f).Gap(10f).ZIndex(90)
+			.Bg(EgoColor.FromRgba(8, 13, 24, 246)).Border(2f, BorderGold).Radius(12f).Shadow(0f, 12f, 28f).CapturePointer())
 		{
-			ui.Label("pm_hdr", "切换阶段 (Phase Transition)").Bold().FontSize(15f).Color(BorderGold);
-			using (ui.Row("pm_btns").Wrap().Gap(8f))
+			using (ui.Row("pm_hdr_row").Align(EgoAlign.Center))
 			{
-				foreach (string ph in DuelHudState.PhaseOrder)
+				ui.Label("pm_hdr", $"✦ 回合 {s.TurnCount} · 选择要切换的阶段").Bold().FontSize(15.5f).Color(BorderGold).Grow(1f);
+				if (ui.Button("pm_close", "关闭 [ESC]").Bg(BtnSurface).Border(1.2f, BtnBorder).Color(EgoColor.White).Pad(5f).Clicked())
+					s.PhaseModalOpen = false;
+			}
+			using (ui.Row("pm_btns").Gap(8f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+			{
+				foreach (var (phaseKey, shortLabel) in DuelHudState.PhaseChips)
 				{
-					if (s.PhaseTransitions.TryGetValue(ph, out int actIdx))
+					bool isCurrent = MatchesPhaseChip(s.Phase, phaseKey);
+					bool canSwitch = s.PhaseTransitions.TryGetValue(phaseKey, out int actIdx);
+					string btnTxt = phaseKey switch
 					{
-						if (ui.Button(ph, ph).Bg(BorderCyan).Pad(8f).Clicked())
-						{
-							s.PhaseModalOpen = false;
-							cb.SubmitSingle(s.PhasePromptId, actIdx);
-						}
+						"Battle" => "⚔ BP 战斗",
+						"Main2" => "M2 主阶2",
+						"End" => "EP 结束回合",
+						_ => shortLabel,
+					};
+					var b = ui.Button(phaseKey, btnTxt).Pad(8f);
+					if (isCurrent)
+						b.Bold().Bg(BorderGold).Border(1.6f, EgoColor.White).Color(EgoColor.FromHex("#101622"));
+					else if (canSwitch)
+						b.Bold().Bg(phaseKey == "Battle" ? EgoColor.FromHex("#9A5B14") : EgoColor.FromHex("#186496"))
+							.Border(1.6f, phaseKey == "Battle" ? ColorLime : ColorSelf).Color(EgoColor.White);
+					else
+						b.Bg(EgoColor.FromRgba(20, 28, 44, 190)).Border(1f, EgoColor.FromRgba(68, 86, 118, 120)).Color(ColorMuted);
+
+					if (b.Clicked() && canSwitch)
+					{
+						s.PhaseModalOpen = false;
+						cb.SubmitSingle(s.PhasePromptId, actIdx);
 					}
 				}
 			}
-			if (ui.Button("pm_close", "关闭").Pad(6f).Clicked())
-				s.PhaseModalOpen = false;
 		}
 	}
 
@@ -511,150 +821,278 @@ public static class DuelHudViews
 		("genderless", "无性别"),
 	];
 
+	private static readonly (int Seconds, string Label)[] TurnTimerChoices =
+	[
+		(0, "无限(默认)"),
+		(180, "180秒"),
+		(240, "240秒"),
+		(300, "300秒"),
+		(480, "480秒"),
+	];
+
 	private static void RenderSettingsModal(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
 		float vpW = ui.Input.ViewportSize.X;
-		const float mw = 636f;
+		float vpH = ui.Input.ViewportSize.Y;
+		float mw = MathF.Min(700f, vpW - 40f);
+		float mh = MathF.Min(656f, vpH - 42f);
 		using (ui.Column("settings_modal")
-			.Position(EgoPosition.Fixed).Inset(46f, (vpW - mw) * 0.5f).Width(mw).Pad(18f).Gap(9f).ZIndex(96)
+			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.5f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(16f).Gap(9f).ZIndex(96)
 			.Bg(EgoColor.FromRgba(9, 14, 25, 252)).Border(2f, BorderCyan).Radius(12f).Shadow(0f, 14f, 34f).CapturePointer())
 		{
-			ui.Label("set_title", "✦ EgoPro 启动器设置 · 外部素材导入 / 身份 / 卡组").Bold().FontSize(17f).Color(BorderGold);
+			ui.Label("set_title", "✦ EgoPro 启动器设置 · 1v1 / 2v2 双打 / 头像 / 卡组 / 外部素材").Bold().FontSize(16.5f).Color(BorderGold).Shrink(0f);
 
-			// 1. BYOD MDPro3 / YGOPro / .ypk 外部素材导入与挂载区（启动器打包后零门槛导入）
-			EgoColor extBorder = s.HasExternalData ? EgoColor.FromHex("#3CD099") : EgoColor.FromHex("#4EA8DE");
-			using (ui.Column("ext_mount_box").Pad(10f, 12f).Gap(6f)
-				.Bg(EgoColor.FromRgba(14, 23, 39, 245)).Border(1.4f, extBorder).Radius(8f))
+			using (ui.Scroll("set_scroll").Grow(1f).Gap(9f))
 			{
-				using (ui.Row("ext_hdr").Gap(8f).Align(EgoAlign.Center))
+				// 1. 决斗模式切换（1v1 单打 / 2v2 双打 Tag Force）
+				using (ui.Column("mode_box").Shrink(0f).Pad(9f, 12f).Gap(6f)
+					.Bg(EgoColor.FromRgba(14, 24, 42, 245))
+					.Border(1.5f, s.SettingsTagMode ? EgoColor.FromHex("#5AE0C8") : BorderCyan).Radius(8f))
+				{
+					using (ui.Row("mode_row").Gap(8f).Align(EgoAlign.Center))
+					{
+						ui.Label("ml", "决斗模式:").Bold().FontSize(13.5f).Color(EgoColor.White).Grow(1f);
+
+						bool is1v1 = !s.SettingsTagMode;
+						var b1 = ui.Button("mode_1v1", "1v1 单打 (8000 LP)").FontSize(12.5f).Pad(6f)
+							.Bg(is1v1 ? PrimaryBtnBg : BtnSurface)
+							.Border(1.5f, is1v1 ? PrimaryBtnBorder : BtnBorder)
+							.Color(is1v1 ? ColorLime : EgoColor.White);
+						if (is1v1) b1.Bold();
+						if (b1.Clicked())
+						{
+							s.SettingsTagMode = false;
+							cb.EmitHudAction("set_duel_mode:single_1v1");
+						}
+
+						bool is2v2 = s.SettingsTagMode;
+						var b2 = ui.Button("mode_2v2", "✦ 2v2 双打 Tag (16000 LP)").FontSize(12.5f).Pad(6f)
+							.Bg(is2v2 ? EgoColor.FromHex("#146358") : BtnSurface)
+							.Border(1.5f, is2v2 ? EgoColor.FromHex("#6FF2D8") : BtnBorder)
+							.Color(is2v2 ? ColorLime : EgoColor.White);
+						if (is2v2) b2.Bold();
+						if (b2.Clicked())
+						{
+							s.SettingsTagMode = true;
+							cb.EmitHudAction("set_duel_mode:tag_2v2");
+						}
+					}
+					if (s.SettingsTagMode)
+					{
+						ui.Label("mode_2v2_hint", "2v2 Tag Force：你与 AI 搭档共享 16000 LP、怪兽/魔陷区、墓地与除外区，轮流执子对抗敌方双人组！")
+							.Width(mw - 68f).FontSize(11.6f).Color(EgoColor.FromHex("#9CF2E0"));
+					}
+				}
+
+				// 2. 决斗者头像配置（内置 100% 原创头像 + 支持导入本地 PNG / JPG / WEBP 居中裁切）
+				using (ui.Column("avatar_box").Shrink(0f).Pad(9f, 12f).Gap(7f)
+					.Bg(EgoColor.FromRgba(13, 21, 36, 245)).Border(1.4f, BorderGold).Radius(8f))
+				{
+					ui.Label("av_hdr", "◆ 决斗者头像（支持导入本地 PNG / JPG / WEBP · 自动持久化保存）").Bold().FontSize(13f).Color(BorderGold).Shrink(0f);
+					using (ui.Grid("av_grid", EgoGridTemplate.RepeatFr(4)).Shrink(0f).Gap(8f))
+					{
+						RenderAvatarSettingCard(ui, "player", "我方 · 玩家", s.PlayerAvatarTexId, !string.IsNullOrWhiteSpace(s.PlayerAvatarPath), BorderCyan, in cb);
+						RenderAvatarSettingCard(ui, "partner", "2v2 搭档", s.PartnerAvatarTexId, !string.IsNullOrWhiteSpace(s.PartnerAvatarPath), EgoColor.FromHex("#3CD099"), in cb);
+						RenderAvatarSettingCard(ui, "opp1", "对手 1", s.Opp1AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp1AvatarPath), ColorOpp, in cb);
+						RenderAvatarSettingCard(ui, "opp2", "2v2 对手 2", s.Opp2AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp2AvatarPath), EgoColor.FromHex("#D46CF0"), in cb);
+					}
+				}
+
+				// 3. 卡组选择（1v1 双卡组 / 2v2 四席位全卡组）
+				string pName = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Name : "星光默认卡组";
+				string bName = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Name : "试作型卡组";
+				string pIdx = s.PlayerDecks.Count > 0 ? $"({s.SelectedPlayerDeckIdx + 1}/{s.PlayerDecks.Count})" : "";
+				string bIdx = s.BotDecks.Count > 0 ? $"({s.SelectedBotDeckIdx + 1}/{s.BotDecks.Count})" : "";
+
+				using (ui.Column("deck_box").Shrink(0f).Pad(9f, 12f).Gap(6f)
+					.Bg(EgoColor.FromRgba(13, 21, 36, 236)).Border(1.2f, EgoColor.FromRgba(78, 126, 178, 185)).Radius(8f))
+				{
+					using (ui.Row("p_deck_row").Gap(6f).Align(EgoAlign.Center))
+					{
+						ui.Label("pl", $"我方卡组 {pIdx}: {pName}").FontSize(12.8f).Grow(1f);
+						if (s.PlayerDecks.Count > 1)
+						{
+							if (ui.Button("p_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+								s.SelectedPlayerDeckIdx = (s.SelectedPlayerDeckIdx - 1 + s.PlayerDecks.Count) % s.PlayerDecks.Count;
+							if (ui.Button("p_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+								s.SelectedPlayerDeckIdx = (s.SelectedPlayerDeckIdx + 1) % s.PlayerDecks.Count;
+						}
+					}
+
+					if (s.SettingsTagMode)
+					{
+						string ptName = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPartnerDeckIdx].Name : pName;
+						string ptIdx = s.PlayerDecks.Count > 0 ? $"({s.SelectedPartnerDeckIdx + 1}/{s.PlayerDecks.Count})" : "";
+						using (ui.Row("pt_deck_row").Gap(6f).Align(EgoAlign.Center))
+						{
+							ui.Label("ptl", $"搭档卡组 {ptIdx}: {ptName}").FontSize(12.8f).Color(EgoColor.FromHex("#9CF2E0")).Grow(1f);
+							if (s.PlayerDecks.Count > 1)
+							{
+								if (ui.Button("pt_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+									s.SelectedPartnerDeckIdx = (s.SelectedPartnerDeckIdx - 1 + s.PlayerDecks.Count) % s.PlayerDecks.Count;
+								if (ui.Button("pt_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+									s.SelectedPartnerDeckIdx = (s.SelectedPartnerDeckIdx + 1) % s.PlayerDecks.Count;
+							}
+						}
+					}
+
+					using (ui.Row("b_deck_row").Gap(6f).Align(EgoAlign.Center))
+					{
+						string oppLbl = s.SettingsTagMode ? "对手1卡组" : "对手卡组";
+						ui.Label("bl", $"{oppLbl} {bIdx}: {bName}").FontSize(12.8f).Grow(1f);
+						if (s.BotDecks.Count > 1)
+						{
+							if (ui.Button("b_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+								s.SelectedBotDeckIdx = (s.SelectedBotDeckIdx - 1 + s.BotDecks.Count) % s.BotDecks.Count;
+							if (ui.Button("b_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+								s.SelectedBotDeckIdx = (s.SelectedBotDeckIdx + 1) % s.BotDecks.Count;
+						}
+					}
+
+					if (s.SettingsTagMode)
+					{
+						string b2Name = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedOpp2DeckIdx].Name : bName;
+						string b2Idx = s.BotDecks.Count > 0 ? $"({s.SelectedOpp2DeckIdx + 1}/{s.BotDecks.Count})" : "";
+						using (ui.Row("b2_deck_row").Gap(6f).Align(EgoAlign.Center))
+						{
+							ui.Label("b2l", $"对手2卡组 {b2Idx}: {b2Name}").FontSize(12.8f).Color(EgoColor.FromHex("#F4C4F8")).Grow(1f);
+							if (s.BotDecks.Count > 1)
+							{
+								if (ui.Button("b2_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+									s.SelectedOpp2DeckIdx = (s.SelectedOpp2DeckIdx - 1 + s.BotDecks.Count) % s.BotDecks.Count;
+								if (ui.Button("b2_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(4f).Clicked())
+									s.SelectedOpp2DeckIdx = (s.SelectedOpp2DeckIdx + 1) % s.BotDecks.Count;
+							}
+						}
+					}
+				}
+
+				// 4. 玩家性别 / 计时器 / 语种
+				using (ui.Row("gender_row").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+				{
+					ui.Label("gl", $"{s.SelfName}性别:").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
+					foreach (var (gKey, gLabel) in GenderChoices)
+					{
+						bool active = string.Equals(s.PlayerGender, gKey, StringComparison.OrdinalIgnoreCase);
+						var gBtn = ui.Button($"g_{gKey}", gLabel).FontSize(12.2f).Pad(5f)
+							.Bg(active ? PrimaryBtnBg : BtnSurface)
+							.Border(1.4f, active ? PrimaryBtnBorder : BtnBorder)
+							.Color(active ? ColorLime : EgoColor.White);
+						if (active) gBtn.Bold();
+						if (gBtn.Clicked())
+						{
+							s.PlayerGender = gKey;
+							s.PlayerGenderLabel = gLabel;
+							cb.EmitHudAction("set_player_gender:" + gKey);
+						}
+					}
+				}
+
+				using (ui.Row("timer_row").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+				{
+					ui.Label("tl", "思考计时器:").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
+					foreach (var (sec, tLabel) in TurnTimerChoices)
+					{
+						bool active = s.TurnTimerSeconds == sec;
+						var tBtn = ui.Button($"tm_{sec}", tLabel).FontSize(12f).Pad(5f)
+							.Bg(active ? PrimaryBtnBg : BtnSurface)
+							.Border(1.3f, active ? PrimaryBtnBorder : BtnBorder)
+							.Color(active ? ColorLime : EgoColor.White);
+						if (active) tBtn.Bold();
+						if (tBtn.Clicked())
+						{
+							s.TurnTimerSeconds = sec;
+							if (sec <= 0) s.RemainingTimeSeconds = -1;
+							cb.EmitHudAction($"set_turn_timer:{sec}");
+						}
+					}
+				}
+
+				using (ui.Row("locale_row").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+				{
+					ui.Label("ll", "本地化语种:").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
+					foreach (string loc in s.AvailableLocales.Take(5))
+					{
+						bool active = string.Equals(s.ActiveLocale, loc, StringComparison.OrdinalIgnoreCase);
+						var lBtn = ui.Button($"loc_{loc}", loc).FontSize(12f).Pad(5f)
+							.Bg(active ? EgoColor.FromHex("#5B3EA8") : BtnSurface)
+							.Border(1.3f, active ? EgoColor.FromHex("#C8A8FF") : BtnBorder)
+							.Color(EgoColor.White);
+						if (active) lBtn.Bold();
+						if (lBtn.Clicked())
+						{
+							s.ActiveLocale = loc;
+							cb.EmitHudAction("set_locale:" + loc);
+						}
+					}
+					if (ui.Button("btn_hot_reload", "热重载 F5").Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
+						cb.EmitHudAction("hot_reload_project");
+				}
+
+				// 5. BYOD MDPro3 / YGOPro / .ypk 外部素材导入与挂载区
+				EgoColor extBorder = s.HasExternalData ? EgoColor.FromHex("#3CD099") : EgoColor.FromHex("#4EA8DE");
+				using (ui.Column("ext_mount_box").Shrink(0f).Pad(9f, 12f).Gap(5f)
+					.Bg(EgoColor.FromRgba(14, 23, 39, 245)).Border(1.4f, extBorder).Radius(8f))
 				{
 					string badgeTxt = s.HasExternalData
 						? $"◆ BYOD 外部素材已挂载：{s.ExternalClientKind}"
 						: "◆ BYOD 外部素材（MDPro3 / YGOPro / .ypk）· 当前内置原创";
-					ui.Label("eh_t", badgeTxt).Bold().FontSize(13.5f)
-						.Color(s.HasExternalData ? ColorLime : BorderGold).Grow(1f);
-				}
+					ui.Label("eh_t", badgeTxt).Bold().FontSize(13f)
+						.Color(s.HasExternalData ? ColorLime : BorderGold);
 
-				ui.Label("set_mount", s.MountStatus).Width(mw - 62f).FontSize(12.2f).Color(EgoColor.FromHex("#D8E7FF"));
-				if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
-					ui.Label("set_ext_stats", s.ExternalMountStats).Width(mw - 62f).FontSize(11.8f).Color(ColorSelf);
-				if (!string.IsNullOrWhiteSpace(s.ExternalMountFeedback))
-					ui.Label("set_ext_fb", s.ExternalMountFeedback).Width(mw - 62f).FontSize(11.8f).Color(BorderGold);
+					ui.Label("set_mount", s.MountStatus).Width(mw - 76f).FontSize(12f).Color(EgoColor.FromHex("#D8E7FF"));
+					if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
+						ui.Label("set_ext_stats", s.ExternalMountStats).Width(mw - 76f).FontSize(11.6f).Color(ColorSelf);
+					if (!string.IsNullOrWhiteSpace(s.ExternalMountFeedback))
+						ui.Label("set_ext_fb", s.ExternalMountFeedback).Width(mw - 76f).FontSize(11.6f).Color(BorderGold);
 
-				using (ui.Row("ext_actions").Wrap().Gap(6f).Align(EgoAlign.Center))
-				{
-					if (ui.Button("btn_pick_ext_dir", "选择 MDPro3 / YGOPro 目录...")
-						.Bold().Bg(EgoColor.FromHex("#1D4E89")).Border(1.4f, EgoColor.FromHex("#74C7FF")).FontSize(12.5f).Pad(6f).Clicked())
-						cb.EmitHudAction("pick_external_data_folder");
-
-					if (ui.Button("btn_pick_ypk", "导入 .ypk / .zip 卡包...")
-						.Bold().Bg(EgoColor.FromHex("#1D5C54")).Border(1.4f, EgoColor.FromHex("#5AE0C8")).FontSize(12.5f).Pad(6f).Clicked())
-						cb.EmitHudAction("pick_external_archive");
-
-					if (ui.Button("btn_rescan_ext", "重新扫描")
-						.Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12.5f).Pad(6f).Clicked())
-						cb.EmitHudAction("reload_external_data");
-
-					if (s.HasExternalData &&
-						ui.Button("btn_clear_ext", "恢复内置原创")
-							.Bg(EgoColor.FromHex("#4B2A32")).Border(1.3f, EgoColor.FromHex("#E07A8C")).FontSize(12.5f).Pad(6f).Clicked())
-						cb.EmitHudAction("clear_external_data");
-				}
-			}
-
-			// 2. 玩家身份与四性别选择 + 本地化语种切换（自动持久化至 saves/launcher_settings.json）
-			using (ui.Row("gender_row").Gap(6f).Align(EgoAlign.Center))
-			{
-				ui.Label("gl", $"{s.SelfName}性别:").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
-				foreach (var (gKey, gLabel) in GenderChoices)
-				{
-					bool active = string.Equals(s.PlayerGender, gKey, StringComparison.OrdinalIgnoreCase);
-					var gBtn = ui.Button($"g_{gKey}", gLabel).FontSize(12.5f).Pad(5f)
-						.Bg(active ? PrimaryBtnBg : BtnSurface)
-						.Border(1.4f, active ? PrimaryBtnBorder : BtnBorder)
-						.Color(active ? ColorLime : EgoColor.White);
-					if (active) gBtn.Bold();
-					if (gBtn.Clicked())
+					using (ui.Row("ext_actions").Wrap().Gap(6f).Align(EgoAlign.Center))
 					{
-						s.PlayerGender = gKey;
-						s.PlayerGenderLabel = gLabel;
-						cb.EmitHudAction("set_player_gender:" + gKey);
+						if (ui.Button("btn_pick_ext_dir", "选择 MDPro3 / YGOPro 目录...")
+							.Bold().Bg(EgoColor.FromHex("#1D4E89")).Border(1.4f, EgoColor.FromHex("#74C7FF")).FontSize(12f).Pad(5f).Clicked())
+							cb.EmitHudAction("pick_external_data_folder");
+
+						if (ui.Button("btn_pick_ypk", "导入 .ypk / .zip 卡包...")
+							.Bold().Bg(EgoColor.FromHex("#1D5C54")).Border(1.4f, EgoColor.FromHex("#5AE0C8")).FontSize(12f).Pad(5f).Clicked())
+							cb.EmitHudAction("pick_external_archive");
+
+						if (ui.Button("btn_rescan_ext", "重新扫描")
+							.Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
+							cb.EmitHudAction("reload_external_data");
+
+						if (s.HasExternalData &&
+							ui.Button("btn_clear_ext", "恢复内置原创")
+								.Bg(EgoColor.FromHex("#4B2A32")).Border(1.3f, EgoColor.FromHex("#E07A8C")).FontSize(12f).Pad(5f).Clicked())
+							cb.EmitHudAction("clear_external_data");
 					}
 				}
-			}
 
-			using (ui.Row("locale_row").Gap(6f).Align(EgoAlign.Center))
-			{
-				ui.Label("ll", "本地化语种 (localization/):").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
-				foreach (string loc in s.AvailableLocales.Take(5))
+				ui.Label("mon_gender_hint", "怪兽默认性别：无性别（可由外部 EraScript 项目覆写） · 外部脚本：" +
+					(s.HasExternalEraScript ? "已挂载外部 EraScript 项目" : "纯净启动器模式（无内置剧情）"))
+					.Width(mw - 52f).FontSize(11.5f).Color(ColorSelf).Shrink(0f);
+
+				// 6. 合规与免费学习声明框
+				using (ui.Column("notice_box").Shrink(0f).Pad(7f, 10f).Gap(2f)
+					.Bg(EgoColor.FromRgba(14, 22, 38, 240)).Border(1.2f, EgoColor.FromRgba(233, 196, 106, 150)).Radius(7f))
 				{
-					bool active = string.Equals(s.ActiveLocale, loc, StringComparison.OrdinalIgnoreCase);
-					var lBtn = ui.Button($"loc_{loc}", loc).FontSize(12f).Pad(5f)
-						.Bg(active ? EgoColor.FromHex("#5B3EA8") : BtnSurface)
-						.Border(1.3f, active ? EgoColor.FromHex("#C8A8FF") : BtnBorder)
-						.Color(EgoColor.White);
-					if (active) lBtn.Bold();
-					if (lBtn.Clicked())
-					{
-						s.ActiveLocale = loc;
-						cb.EmitHudAction("set_locale:" + loc);
-					}
-				}
-				if (ui.Button("btn_hot_reload", "热重载 F5").Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
-					cb.EmitHudAction("hot_reload_project");
-			}
-
-			ui.Label("mon_gender_hint", "怪兽默认性别：无性别（可由外部 EraScript 项目覆写） · 外部脚本：" +
-				(s.HasExternalEraScript ? "已挂载外部 EraScript 项目" : "纯净启动器模式（无内置剧情）"))
-				.Width(mw - 38f).FontSize(11.8f).Color(ColorSelf);
-
-			// 3. 卡组选择（支持上一套 / 下一套快速浏览挂载的 MDPro3 / YGOPro 卡组）
-			string pName = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Name : "星光默认卡组";
-			string bName = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Name : "试作型卡组";
-			string pIdx = s.PlayerDecks.Count > 0 ? $"({s.SelectedPlayerDeckIdx + 1}/{s.PlayerDecks.Count})" : "";
-			string bIdx = s.BotDecks.Count > 0 ? $"({s.SelectedBotDeckIdx + 1}/{s.BotDecks.Count})" : "";
-
-			using (ui.Row("p_deck_row").Gap(6f).Align(EgoAlign.Center))
-			{
-				ui.Label("pl", $"我方卡组 {pIdx}: {pName}").FontSize(13f).Grow(1f);
-				if (s.PlayerDecks.Count > 1)
-				{
-					if (ui.Button("p_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
-						s.SelectedPlayerDeckIdx = (s.SelectedPlayerDeckIdx - 1 + s.PlayerDecks.Count) % s.PlayerDecks.Count;
-					if (ui.Button("p_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
-						s.SelectedPlayerDeckIdx = (s.SelectedPlayerDeckIdx + 1) % s.PlayerDecks.Count;
-				}
-			}
-			using (ui.Row("b_deck_row").Gap(6f).Align(EgoAlign.Center))
-			{
-				ui.Label("bl", $"对手卡组 {bIdx}: {bName}").FontSize(13f).Grow(1f);
-				if (s.BotDecks.Count > 1)
-				{
-					if (ui.Button("b_prev", "◀").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
-						s.SelectedBotDeckIdx = (s.SelectedBotDeckIdx - 1 + s.BotDecks.Count) % s.BotDecks.Count;
-					if (ui.Button("b_next", "▶ 下一套").Bold().Bg(BtnSurface).Border(1.3f, BtnBorder).FontSize(12f).Pad(5f).Clicked())
-						s.SelectedBotDeckIdx = (s.SelectedBotDeckIdx + 1) % s.BotDecks.Count;
+					ui.Label("nt_hdr", "✦ 合规声明（仅供学习与免费游玩 · 配置保存在 saves/launcher_settings.json）").Bold().FontSize(11.8f).Color(BorderGold);
+					ui.Label("nt_body", s.LauncherNotice).Width(mw - 76f).FontSize(11.4f).Color(EgoColor.FromHex("#DCEAFF"));
 				}
 			}
 
-			// 4. 合规与免费学习声明框
-			using (ui.Column("notice_box").Pad(7f, 10f).Gap(2f)
-				.Bg(EgoColor.FromRgba(14, 22, 38, 240)).Border(1.2f, EgoColor.FromRgba(233, 196, 106, 150)).Radius(7f))
+			// Pinned bottom action bar (always visible without scrolling!)
+			using (ui.Row("set_btns").Gap(8f).Shrink(0f).Justify(EgoJustify.End))
 			{
-				ui.Label("nt_hdr", "✦ 合规声明（仅供学习与免费游玩 · 配置保存在 saves/launcher_settings.json）").Bold().FontSize(12f).Color(BorderGold);
-				ui.Label("nt_body", s.LauncherNotice).Width(mw - 60f).FontSize(11.6f).Color(EgoColor.FromHex("#DCEAFF"));
-			}
-
-			using (ui.Row("set_btns").Gap(8f).Justify(EgoJustify.End))
-			{
-				if (ui.Button("btn_restart", "✓ 应用并开始 1v1").Bold().Bg(PrimaryBtnBg).Border(1.6f, PrimaryBtnBorder).Color(ColorLime).Pad(8f).Clicked())
+				string startLabel = s.SettingsTagMode ? "✓ 应用并开始 2v2 双打" : "✓ 应用并开始 1v1";
+				if (ui.Button("btn_restart", startLabel).Bold().Bg(PrimaryBtnBg).Border(1.6f, PrimaryBtnBorder).Color(ColorLime).Pad(8f).Clicked())
 				{
 					s.SettingsOpen = false;
 					string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
 					string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
 					cb.StartDuel(pid, bid, false);
 				}
-				if (ui.Button("btn_spectate", "AI 观战").Bold().Bg(BtnSurface).Border(1.4f, BtnBorder).Pad(8f).Clicked())
+				string specLabel = s.SettingsTagMode ? "2v2 AI 观战" : "AI 观战";
+				if (ui.Button("btn_spectate", specLabel).Bold().Bg(BtnSurface).Border(1.4f, BtnBorder).Pad(8f).Clicked())
 				{
 					s.SettingsOpen = false;
 					string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
@@ -672,61 +1110,119 @@ public static class DuelHudViews
 		}
 	}
 
+	private static void RenderAvatarSettingCard(
+		EgoUi ui, string slot, string label, ulong texId, bool hasCustom, EgoColor accent, in Callbacks cb)
+	{
+		using (ui.Column($"av_card_{slot}").Height(112f).Shrink(0f).Pad(6f).Gap(5f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(EgoColor.FromRgba(16, 26, 44, 232)).Border(1.2f, accent).Radius(8f))
+		{
+			using (ui.Div($"av_prev_{slot}").Size(50f, 50f).Pad(2f).Shrink(0f)
+				.Bg(EgoColor.FromRgba(6, 10, 18, 240)).Border(1.5f, accent).Radius(7f))
+			{
+				if (texId != 0UL)
+					ui.Image($"av_pimg_{slot}", texId).Size(46f, 46f);
+			}
+			ui.Label($"av_plbl_{slot}", label).Bold().FontSize(11.5f).Color(EgoColor.White).Shrink(0f);
+			using (ui.Row($"av_pbtns_{slot}").Gap(4f).Shrink(0f).Justify(EgoJustify.Center))
+			{
+				if (ui.Button($"av_pick_{slot}", "更换").Bold().Bg(EgoColor.FromHex("#1D4E89")).Border(1.2f, BorderCyan).FontSize(11f).Pad(4f).Clicked())
+					cb.EmitHudAction("pick_avatar:" + slot);
+				if (hasCustom && ui.Button($"av_clr_{slot}", "默认").Bg(EgoColor.FromHex("#442834")).Border(1.2f, EgoColor.FromHex("#D88296")).FontSize(11f).Pad(4f).Clicked())
+					cb.EmitHudAction("clear_avatar:" + slot);
+			}
+		}
+	}
+
+	private static bool MatchesPhaseChip(string currentPhase, string chipKey)
+	{
+		if (string.Equals(currentPhase, chipKey, StringComparison.OrdinalIgnoreCase))
+			return true;
+		if (string.Equals(chipKey, "Battle", StringComparison.OrdinalIgnoreCase))
+		{
+			return currentPhase.StartsWith("Battle", StringComparison.OrdinalIgnoreCase) ||
+				   currentPhase.StartsWith("Damage", StringComparison.OrdinalIgnoreCase);
+		}
+		return false;
+	}
+
 	private static void RenderInspectorDrawer(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
 		float vpH = ui.Input.ViewportSize.Y;
 		float t = Math.Clamp(s.InspectorSlide01, 0f, 1f);
 		float ease = 1f - (1f - t) * (1f - t);
-		float leftX = -348f + (16f - (-348f)) * ease;
-		const float drawerW = 336f;
+		const float drawerW = 282f;
+		float leftX = -(drawerW + 14f) + (10f - -(drawerW + 14f)) * ease;
+		EgoColor frameBg = DuelHudPrompts.GetCardFrameBg(s.CardArtType);
+		EgoColor frameBorder = DuelHudPrompts.GetCardFrameBorder(s.CardArtType);
+
 		using (ui.Column("inspector_drawer")
-			.Position(EgoPosition.Fixed).Inset(76f, leftX).Width(drawerW).Height(MathF.Max(280f, vpH - 164f)).Pad(12f).Gap(8f).ZIndex(60)
-			.Bg(BgGlass).Border(1.5f, BorderCyan).Radius(10f).Shadow(0f, 8f, 20f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(60f, leftX).Width(drawerW).Height(MathF.Max(280f, vpH - 144f)).Pad(0f).Gap(0f).ZIndex(60)
+			.Bg(EgoColor.FromRgba(8, 12, 20, 240)).Border(1.6f, frameBorder).Radius(8f).Shadow(0f, 10f, 24f).CapturePointer())
 		{
-			using (ui.Row("insp_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
+			// Master Duel style colored Card Name header bar
+			using (ui.Row("insp_hdr").Pad(8f, 10f).Gap(6f).Shrink(0f).Align(EgoAlign.Center).Bg(frameBg))
 			{
-				ui.Label("insp_title", s.CardTitle).Bold().FontSize(16f).Color(BorderGold).Grow(1f);
-				if (s.CardArtTextureId != 0 && ui.Button("insp_zoom", "大图").Bg(BtnSurface).Border(1.3f, BtnBorder).Pad(4f).Clicked())
+				ui.Label("insp_title", s.CardTitle).Bold().FontSize(14.5f).Color(EgoColor.White).Grow(1f);
+				if (s.CardArtTextureId != 0 && ui.Button("insp_zoom", "大图").Bg(EgoColor.FromRgba(12, 18, 30, 190)).Border(1.1f, EgoColor.FromRgba(255, 255, 255, 110)).Color(EgoColor.White).FontSize(11f).Pad(3f).Clicked())
 					s.CardDetailLightboxOpen = true;
-				if (ui.Button("insp_x", "X").Bg(EgoColor.FromHex("#3D2B3D")).Border(1.3f, EgoColor.FromHex("#B87A90")).Pad(4f).Clicked())
+				if (ui.Button("insp_x", "X").Bg(EgoColor.FromRgba(24, 16, 28, 200)).Border(1.1f, EgoColor.FromHex("#D68DA4")).Color(EgoColor.White).FontSize(11f).Pad(3f).Clicked())
 					s.InspectorOpen = false;
 			}
-			using (ui.Row("insp_top").Gap(10f).Shrink(0f).Align(EgoAlign.Start))
+
+			using (ui.Column("insp_body").Grow(1f).Pad(10f).Gap(8f))
 			{
-				if (s.CardArtTextureId != 0)
+				using (ui.Row("insp_top").Gap(10f).Shrink(0f).Align(EgoAlign.Start))
 				{
-					bool isSq = s.CardArtAspect >= 0.85f;
-					float artW = isSq ? 136f : 112f;
-					float artH = isSq ? 136f : 162f;
-					using (ui.Div("insp_art_frame").Size(artW + 8f, artH + 8f).Pad(4f).Shrink(0f)
-						.Bg(DuelHudPrompts.GetCardFrameBg(s.CardArtType))
-						.Border(1.5f, DuelHudPrompts.GetCardFrameBorder(s.CardArtType)).Radius(6f))
+					if (s.CardArtTextureId != 0)
 					{
-						if (ui.Image("insp_art", s.CardArtTextureId).Size(artW, artH).Interactive().Clicked())
+						bool isSq = s.CardArtAspect >= 0.85f;
+						float artW = isSq ? 104f : 96f;
+						float artH = isSq ? 104f : 138f;
+						using (ui.Div("insp_art_frame").Size(artW + 6f, artH + 6f).Pad(3f).Shrink(0f)
+							.Bg(frameBg).Border(1.4f, frameBorder).Radius(5f))
+						{
+							if (ui.Image("insp_art", s.CardArtTextureId).Size(artW, artH).Interactive().Clicked())
+								s.CardDetailLightboxOpen = true;
+						}
+					}
+
+					float statColW = s.CardArtTextureId != 0 ? (drawerW - 20f - (s.CardArtAspect >= 0.85f ? 120f : 112f)) : (drawerW - 20f);
+					using (ui.Column("insp_stats").Width(statColW).Gap(6f))
+					{
+						if (!string.IsNullOrWhiteSpace(s.CardStatBadge))
+						{
+							EgoColor statCol = s.CardStatTrend > 0
+								? EgoColor.FromHex("#4CEBFF")
+								: (s.CardStatTrend < 0 ? EgoColor.FromHex("#FF5C5C") : EgoColor.White);
+							using (ui.Column("insp_stat_pill").Pad(6f, 8f).Gap(3f)
+								.Bg(EgoColor.FromRgba(16, 24, 38, 225)).Border(1f, EgoColor.FromRgba(96, 128, 174, 150)).Radius(5f))
+							{
+								string[] statLines = s.CardStatBadge.Split(" / ", StringSplitOptions.RemoveEmptyEntries);
+								for (int si = 0; si < statLines.Length; si++)
+									ui.Label($"insp_st_{si}", statLines[si].Trim()).Bold().Width(statColW - 18f).FontSize(13.5f).Color(statCol);
+							}
+						}
+						if (s.CardArtTextureId != 0 && ui.Button("insp_detail_btn", "放大卡图").Bold()
+							.Bg(EgoColor.FromRgba(20, 44, 68, 228)).Border(1.2f, BorderCyan).Color(EgoColor.FromHex("#DCEEFF")).FontSize(11.5f).Pad(5f).Clicked())
 							s.CardDetailLightboxOpen = true;
 					}
 				}
 
-				float statColW = s.CardArtTextureId != 0 ? (drawerW - 24f - (s.CardArtAspect >= 0.85f ? 150f : 126f)) : (drawerW - 24f);
-				using (ui.Column("insp_stats").Width(statColW).Gap(6f))
+				// Master Duel steel-gray [Race / Subtype / Level / Gender] divider strip
+				if (!string.IsNullOrWhiteSpace(s.CardMeta))
 				{
-					ui.Label("insp_meta", s.CardMeta).Width(statColW).FontSize(12.5f).Color(ColorSelf);
-					if (!string.IsNullOrWhiteSpace(s.CardStatBadge))
+					using (ui.Row("insp_meta_bar").Pad(5f, 8f).Shrink(0f)
+						.Bg(EgoColor.FromRgba(28, 36, 50, 232)).Border(1f, EgoColor.FromRgba(90, 114, 148, 140)).Radius(4f))
 					{
-						// MDPro3 CardDescription stat diff coloring: cyan=buffed, red=debuffed, gold=base
-						EgoColor statCol = s.CardStatTrend > 0
-							? EgoColor.FromHex("#4CEBFF")
-							: (s.CardStatTrend < 0 ? EgoColor.FromHex("#FF5C5C") : BorderGold);
-						ui.Label("insp_atkdef", s.CardStatBadge).Bold().Width(statColW).FontSize(14.5f).Color(statCol);
+						ui.Label("insp_meta", s.CardMeta).Bold().Width(drawerW - 38f).FontSize(11.8f).Color(EgoColor.FromHex("#E6EFFB"));
 					}
-					if (s.CardArtTextureId != 0 && ui.Button("insp_detail_btn", "放大查看卡图").Bold()
-						.Bg(PrimaryBtnBg).Border(1.4f, PrimaryBtnBorder).Color(EgoColor.White).Pad(6f).Clicked())
-						s.CardDetailLightboxOpen = true;
 				}
-			}
-			using (ui.Scroll("insp_desc_scroll").Grow(1f).Pad(2f))
-			{
-				ui.Label("insp_desc", s.CardDesc).Width(drawerW - 30f).FontSize(14f).Color(EgoColor.FromHex("#ECF2FC"));
+
+				using (ui.Scroll("insp_desc_scroll").Grow(1f).Pad(4f)
+					.Bg(EgoColor.FromRgba(12, 18, 28, 180)).Radius(5f))
+				{
+					ui.Label("insp_desc", s.CardDesc).Width(drawerW - 32f).FontSize(13.2f).Color(EgoColor.FromHex("#EAF0FA"));
+				}
 			}
 		}
 	}
@@ -794,16 +1290,16 @@ public static class DuelHudViews
 	{
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		float drawerW = s.PileThreeCol ? 396f : 176f;
-		float drawerH = MathF.Max(280f, vpH - 180f);
-		float targetX = MathF.Max(16f, vpW - drawerW - 14f);
+		float drawerW = s.PileThreeCol ? 386f : 176f;
+		float drawerH = MathF.Max(280f, vpH - 156f);
+		float targetX = MathF.Max(16f, vpW - drawerW - 10f);
 		float t = Math.Clamp(s.PileSlide01, 0f, 1f);
 		float ease = 1f - (1f - t) * (1f - t);
 		float leftX = (vpW + 18f) + (targetX - (vpW + 18f)) * ease;
 
 		using (ui.Column("pile_drawer")
-			.Position(EgoPosition.Fixed).Inset(62f, leftX).Size(drawerW, drawerH).Pad(10f).Gap(8f).ZIndex(65)
-			.Bg(BgGlass).Border(1.5f, BorderGold).Radius(10f).Chamfer(12f, 0f, 0f, 0f).Shadow(0f, 8f, 22f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(80f, leftX).Size(drawerW, drawerH).Pad(10f).Gap(7f).ZIndex(65)
+			.Bg(EgoColor.FromRgba(8, 12, 20, 240)).Border(1.5f, BorderGold).Radius(8f).Shadow(0f, 8f, 22f).CapturePointer())
 		{
 			using (ui.Row("pm_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 			{
@@ -852,8 +1348,18 @@ public static class DuelHudViews
 							int idx = reverseOrder ? (s.PileItems.Count - 1 - n) : n;
 							var item = s.PileItems[idx];
 							int cardCode = item.CardData.ContainsKey("code") ? item.CardData["code"].AsInt32() : 0;
+							int cardSeq = item.CardData.ContainsKey("sequence") ? item.CardData["sequence"].AsInt32() : -1;
 							List<DuelHudState.ContextAction>? cardActs = null;
-							bool hasActions = isSelfActionablePile && cardCode > 0 && s.PileActionsByCode.TryGetValue(cardCode, out cardActs) && cardActs is { Count: > 0 };
+							if (isSelfActionablePile && cardCode > 0)
+							{
+								if (cardSeq >= 0)
+									s.PileActionsByZoneSeq.TryGetValue($"{s.ActivePileKey}|{cardCode}|{cardSeq}", out cardActs);
+								// For face-down Extra Deck (where known_extra fallback uses deck-list order) or missing sequence,
+								// fall back to strictly deduplicated per-zone+code actions (1 button per distinct action, never 3x duplicates!).
+								if ((cardActs is null || cardActs.Count == 0) && (s.ActivePileKey == "self:EX" || cardSeq < 0))
+									s.PileActionsByZoneCode.TryGetValue($"{s.ActivePileKey}|{cardCode}", out cardActs);
+							}
+							bool hasActions = cardActs is { Count: > 0 };
 
 							EgoColor cardBg = DuelHudPrompts.GetCardFrameBg(item.CardType, item.IsHidden);
 							EgoColor cardBorder = hasActions
@@ -869,8 +1375,8 @@ public static class DuelHudViews
 								if (item.TextureId != 0)
 								{
 									bool isSq = item.TextureAspect >= 0.85f;
-									float cw = s.PileThreeCol ? (isSq ? 102f : 90f) : (isSq ? 132f : 112f);
-									float ch = s.PileThreeCol ? (isSq ? 102f : 130f) : (isSq ? 132f : 160f);
+									float cw = s.PileThreeCol ? (isSq ? 92f : 82f) : (isSq ? 128f : 108f);
+									float ch = s.PileThreeCol ? (isSq ? 92f : 118f) : (isSq ? 128f : 154f);
 									using (ui.Div("pile_art_bg").Size(cw + 4f, ch + 4f).Pad(2f)
 										.Bg(EgoColor.FromRgba(6, 10, 18, 232)).Border(1.1f, cardBorder).Radius(4f))
 									{
@@ -881,13 +1387,13 @@ public static class DuelHudViews
 								}
 
 								// Clean borderless nameplate integrated directly into card frame (NO ugly dark button box!)
-								float lblW = s.PileThreeCol ? 104f : 138f;
+								float lblW = s.PileThreeCol ? 102f : 138f;
 								using (ui.Column("pile_name_band").Width(lblW).Pad(3f, 3f).Gap(2f).Align(EgoAlign.Center)
 									.Bg(EgoColor.FromRgba(6, 10, 18, 118)).Radius(4f))
 								{
-									ui.Label("card_name", item.Name).Bold().Width(lblW - 4f).FontSize(s.PileThreeCol ? 12.5f : 14f).Color(EgoColor.White);
+									ui.Label("card_name", item.Name).Bold().Width(lblW - 4f).FontSize(s.PileThreeCol ? 11.2f : 13.5f).Color(EgoColor.White);
 									if (!string.IsNullOrEmpty(item.Meta))
-										ui.Label("meta", item.Meta).Bold().Width(lblW - 4f).FontSize(11.5f).Color(EgoColor.FromHex("#FFE89C"));
+										ui.Label("meta", item.Meta).Bold().Width(lblW - 4f).FontSize(10.8f).Color(EgoColor.FromHex("#FFE89C"));
 								}
 
 								bool hoveredAnywhere = cardTile.ContainsPointer() || imgHovered;
@@ -927,16 +1433,20 @@ public static class DuelHudViews
 	private static void RenderPileTab(EgoUi ui, DuelHudState s, string zoneKey, string label, in Callbacks cb)
 	{
 		bool active = string.Equals(s.ActivePileKey, zoneKey, StringComparison.Ordinal);
-		var btn = ui.Button(zoneKey, label).Pad(4f)
-			.Bg(active ? EgoColor.FromHex("#1D6F9E") : BtnSurface)
-			.Border(1.3f, active ? ColorLime : BtnBorder)
-			.Color(active ? EgoColor.White : EgoColor.FromHex("#DDE9FA"));
-		if (active) btn.Bold();
+		bool actionable = (zoneKey == "self:EX" && s.SelfExtraActionable)
+			|| (zoneKey == "self:GY" && s.SelfGraveActionable)
+			|| (zoneKey == "self:BAN" && s.SelfBanishedActionable);
+		string txt = actionable ? $"✦{label}" : label;
+		var btn = ui.Button(zoneKey, txt).Pad(4f)
+			.Bg(active ? EgoColor.FromHex("#1D6F9E") : (actionable ? EgoColor.FromHex("#5C4410") : BtnSurface))
+			.Border(actionable ? 1.8f : 1.3f, actionable ? ColorLime : (active ? ColorSelf : BtnBorder))
+			.Color(actionable ? ColorLime : (active ? EgoColor.White : EgoColor.FromHex("#DDE9FA")));
+		if (active || actionable) btn.Bold();
 		if (btn.Clicked()) cb.EmitHudAction("open_pile:" + zoneKey);
 	}
 
 	/// <summary>
-	/// MDPro3 DuelLog drawer: controller blue/red side stripe, Turn/Phase bands, chain indentation, and card art thumbnails.
+	/// Master Duel / MDPro3 slim right-edge DuelLog drawer (278px wide — sits cleanly outside Phase Orb & 5 main columns!).
 	/// </summary>
 	private static void RenderLogDrawer(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
@@ -944,59 +1454,94 @@ public static class DuelHudViews
 		float vpH = ui.Input.ViewportSize.Y;
 		float t = Math.Clamp(s.LogSlide01, 0f, 1f);
 		float ease = 1f - (1f - t) * (1f - t);
-		float targetX = vpW - 356f;
+		const float drawerW = 278f;
+		float targetX = vpW - (drawerW + 10f);
 		float leftX = (vpW + 18f) + (targetX - (vpW + 18f)) * ease;
 		using (ui.Column("log_drawer")
-			.Position(EgoPosition.Fixed).Inset(62f, leftX).Width(342f).Height(MathF.Max(280f, vpH - 180f)).Pad(10f).Gap(8f).ZIndex(60)
-			.Bg(BgGlass).Border(1.5f, BorderCyan).Radius(10f).Chamfer(12f, 0f, 0f, 0f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(80f, leftX).Width(drawerW).Height(MathF.Max(280f, vpH - 156f)).Pad(8f).Gap(6f).ZIndex(60)
+			.Bg(EgoColor.FromRgba(8, 12, 20, 238)).Border(1.4f, EgoColor.FromRgba(78, 122, 168, 210)).Radius(8f).CapturePointer())
 		{
 			using (ui.Row("log_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 			{
-				ui.Label("log_title", $"决斗战报 ({s.LogItems.Count})").Bold().FontSize(15f).Color(BorderGold).Grow(1f);
-				if (ui.Button("log_x", "X").Pad(4f).Clicked()) s.LogOpen = false;
+				ui.Label("log_title", $"决斗记录 ({s.LogItems.Count})").Bold().FontSize(14f).Color(BorderGold).Grow(1f);
+				if (ui.Button("log_x", "X").Bg(EgoColor.FromHex("#3D2B3D")).Border(1.2f, EgoColor.FromHex("#B87A90")).FontSize(11.5f).Pad(3f).Clicked()) s.LogOpen = false;
 			}
 
-			EgoVirtualList.Render(ui, "log_vlist", s.LogItems.Count, 54f, MathF.Max(180f, vpH - 246f), (s.LogItems, cb.InspectCard, s), static (u, idx, st) =>
+			using (ui.Scroll("log_scroll").Grow(1f).Gap(4f))
 			{
-				var item = st.LogItems[idx];
-				if (item.IsHeader)
+				int count = Math.Min(s.LogItems.Count, 120);
+				for (int idx = 0; idx < count; idx++)
 				{
-					using (u.Row("lh").Height(28f).Pad(4f, 8f).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(44, 54, 72, 230)).Border(1f, BorderGold).Radius(6f))
+					var item = s.LogItems[idx];
+					using (ui.Key(idx))
 					{
-						u.Label("lht", item.CardTitle).Bold().FontSize(12f).Color(BorderGold);
+						if (item.IsHeader)
+						{
+							using (ui.Row("lh").Height(24f).Shrink(0f).Pad(2f, 7f).Align(EgoAlign.Center)
+								.Bg(EgoColor.FromRgba(26, 36, 54, 235)).Border(1f, EgoColor.FromRgba(208, 174, 92, 175)).Radius(4f))
+							{
+								ui.Label("lht", item.CardTitle).Bold().FontSize(11.5f).Color(BorderGold);
+							}
+							continue;
+						}
+
+						bool isSelf = string.Equals(item.Side, "self", StringComparison.OrdinalIgnoreCase);
+						EgoColor stripeCol = isSelf ? ColorSelf : ColorOpp;
+						float indentPad = item.IsChainIndent ? 10f : 0f;
+						bool hasCard = !string.IsNullOrWhiteSpace(item.CardTitle) && item.TextureId != 0;
+						float rowH = !string.IsNullOrWhiteSpace(item.CardTitle) ? 46f : 34f;
+						float textW = drawerW - 38f - indentPad - (hasCard ? 42f : 36f);
+
+						using (var rowScope = ui.Row("lr").Height(rowH).Shrink(0f).Pad(3f, 5f).Gap(6f).Align(EgoAlign.Center).Interactive()
+							.Bg(EgoColor.FromRgba(16, 22, 34, 230)).Border(1f, EgoColor.FromRgba(56, 78, 110, 145)).Radius(5f))
+						{
+							if (indentPad > 0f)
+								ui.Div("ind").Width(indentPad).Shrink(0f).Dispose();
+
+							ui.Div("stripe").Width(3.5f).Height(rowH - 10f).Bg(stripeCol).Radius(2f).Shrink(0f).Dispose();
+
+							if (hasCard)
+							{
+								bool isSq = item.TextureAspect >= 0.85f;
+								ui.Image("lart", item.TextureId).Size(isSq ? 34f : 25f, isSq ? 34f : 36f).Shrink(0f);
+							}
+							else
+							{
+								bool isLp = item.Summary.Contains("LP", StringComparison.Ordinal);
+								string badgeTxt = isLp ? "LP" : (isSelf ? "我" : "敌");
+								EgoColor badgeBg = isLp
+									? (item.Summary.Contains('+') ? EgoColor.FromHex("#1D5C48") : EgoColor.FromHex("#7A2830"))
+									: (isSelf ? EgoColor.FromHex("#1A4F7A") : EgoColor.FromHex("#7A332A"));
+								using (ui.Row("lbadge").Size(28f, 22f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Bg(badgeBg).Radius(4f).Shrink(0f))
+									ui.Label("lbt", badgeTxt).Bold().FontSize(10.5f).Color(EgoColor.White);
+							}
+
+							using (ui.Column("ltxt").Width(textW).Gap(1f).Grow(1f))
+							{
+								if (!string.IsNullOrWhiteSpace(item.CardTitle))
+								{
+									string titleLine = string.IsNullOrEmpty(item.ZoneTag)
+										? item.CardTitle
+										: $"[{item.ZoneTag}] {item.CardTitle}";
+									ui.Label("lt1", titleLine).Bold().Width(textW).FontSize(11.5f).Color(EgoColor.White);
+									ui.Label("lt2", item.Summary).Width(textW).FontSize(11f).Color(EgoColor.FromHex("#9CBCE2"));
+								}
+								else
+								{
+									string sideLbl = isSelf ? "我方" : "对手";
+									ui.Label("lt1", $"{sideLbl} · {item.Summary}").Bold().Width(textW).FontSize(11.8f).Color(EgoColor.FromHex("#EAF2FF"));
+								}
+							}
+
+							if (rowScope.Clicked() && item.CardData.Count > 0)
+							{
+								s.InspectorOpen = true;
+								cb.InspectCard(item.CardData);
+							}
+						}
 					}
-					return;
 				}
-
-				bool isSelf = string.Equals(item.Side, "self", StringComparison.OrdinalIgnoreCase);
-				EgoColor stripeCol = isSelf ? ColorSelf : ColorOpp;
-				float indentPad = item.IsChainIndent ? 16f : 0f;
-
-				using (u.Row("lr").Height(50f).Gap(6f).Align(EgoAlign.Center))
-				{
-					if (indentPad > 0f)
-						u.Div("ind").Width(indentPad).Dispose();
-
-					u.Div("stripe").Width(4f).Height(44f).Bg(stripeCol).Radius(2f).Dispose();
-
-					if (item.TextureId != 0)
-					{
-						bool isSq = item.TextureAspect >= 0.85f;
-						u.Image("lart", item.TextureId).Size(isSq ? 44f : 32f, isSq ? 44f : 46f);
-					}
-
-					string line = string.IsNullOrEmpty(item.ZoneTag)
-						? $"{item.CardTitle} · {item.Summary}"
-						: $"[{item.ZoneTag}] {item.CardTitle} · {item.Summary}";
-					var btn = u.Button("l", line).Pad(4f).Grow(1f);
-					if (btn.Clicked() && item.CardData.Count > 0)
-					{
-						st.s.InspectorOpen = true;
-						st.InspectCard(item.CardData);
-					}
-				}
-			});
+			}
 		}
 	}
 }
