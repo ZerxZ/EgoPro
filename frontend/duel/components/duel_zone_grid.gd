@@ -40,14 +40,27 @@ func _process(delta: float) -> void:
 		var holo: Node3D = slot.get("holo_sprite", null)
 		if is_instance_valid(holo):
 			holo.visible = _monster_relief_enabled
-			if _monster_relief_enabled and not bool(holo.get_meta("entering", false)):
-				# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
-				var phase_seed: float = float(String(zk).hash() & 255) * 0.05
-				var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + phase_seed)
-				var base_y: float = float(slot.get("holo_base_y", 0.38))
-				var base_z: float = float(slot.get("holo_base_z", -0.04))
-				holo.position.y = base_y + breath * 0.042
-				holo.position.z = base_z + breath * 0.082
+			if _monster_relief_enabled:
+				var is_entering: bool = bool(holo.get_meta("entering", false))
+				if is_entering:
+					# 自愈兜底：若入场 Tween 意外中断超过 1.25 秒仍处于 scale≈0，强制恢复全尺寸避免浮雕永久隐身
+					var started_at: float = float(holo.get_meta("enter_started_at", _idle_clock))
+					if _idle_clock - started_at > 1.25:
+						holo.set_meta("entering", false)
+						holo.scale = Vector3.ONE
+						if holo is MeshInstance3D and (holo as MeshInstance3D).material_override is ShaderMaterial:
+							((holo as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
+						is_entering = false
+				if not is_entering:
+					if holo.scale.length_squared() < 0.05:
+						holo.scale = Vector3.ONE
+					# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
+					var phase_seed: float = float(String(zk).hash() & 255) * 0.05
+					var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + phase_seed)
+					var base_y: float = float(slot.get("holo_base_y", 0.38))
+					var base_z: float = float(slot.get("holo_base_z", -0.04))
+					holo.position.y = base_y + breath * 0.042
+					holo.position.z = base_z + breath * 0.082
 
 
 func set_monster_relief_enabled(enabled: bool) -> void:
@@ -76,7 +89,13 @@ func play_mdpro_summon_landing(
 		return 0.0
 
 	var slot: Dictionary = _zone_nodes[zone_key]
+	var existing: Dictionary = slot.get("card_data", {})
 	var synth := card_data.duplicate()
+	if not existing.is_empty() and int(existing.get("code", 0)) == int(synth.get("code", 0)):
+		# 若同帧刚通过 deferred_board_payload 同步了权威站位/攻守/素材数，优先继承避免二次重建打断浮雕动画
+		for k in ["position", "attack", "defense", "base_attack", "base_defense", "overlay_count", "art_path", "closeup_path"]:
+			if existing.has(k) and str(existing.get(k, "")) != "":
+				synth[k] = existing[k]
 	var pos_str := String(synth.get("position", "")).to_lower()
 	if pos_str == "" or pos_str.contains("down"):
 		synth["position"] = "FaceUpAttack"
@@ -85,10 +104,10 @@ func play_mdpro_summon_landing(
 	_sync_zone_card_visual(zone_key, synth, true, is_opponent, 0, false)
 	slot["sig"] = _make_card_sig(synth, 0)
 
-	var croot: Node3D = slot["card_root"]
-	var holder: Node3D = croot.get_node_or_null("CardHolder") as Node3D
+	# 直接从 slot 取本次新建的节点引用（彻底避免同帧 queue_free 名称冲突误拿到即将销毁的旧 CardHolder！）
+	var holder: Node3D = slot.get("card_holder", null) as Node3D
 	var lbl: Label3D = slot["label_3d"]
-	var star_lbl: Label3D = croot.get_node_or_null("StarLabel") as Label3D
+	var star_lbl: Label3D = slot.get("star_label", null) as Label3D
 	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
 
 	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
@@ -101,6 +120,7 @@ func play_mdpro_summon_landing(
 		star_lbl.scale = Vector3.ZERO
 	if is_instance_valid(relief):
 		relief.set_meta("entering", true)
+		relief.set_meta("enter_started_at", _idle_clock)
 		relief.scale = Vector3.ZERO
 		if relief.material_override is ShaderMaterial:
 			(relief.material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
@@ -121,7 +141,8 @@ func play_mdpro_summon_landing(
 		holder.rotation_degrees = Vector3(0.0, target_yaw, 0.0)
 		holder.scale = Vector3(0.92, 0.92, 0.92)
 
-		var tw := holder.create_tween()
+		var tw := create_tween()
+		slot["landing_tween"] = tw
 		# Phase 1: Lift toward camera & pitch back dramatically
 		tw.set_parallel(true)
 		tw.tween_property(holder, "position", Vector3(0.0, apex_y, 0.0), rise_s).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT)
@@ -149,6 +170,7 @@ func play_mdpro_summon_landing(
 			# MDPro3 TextureManager.ResizeCloseup() (0.30s scale 0 -> full size!)
 			if is_instance_valid(relief):
 				var rtw := relief.create_tween()
+				slot["relief_tween"] = rtw
 				rtw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				rtw.tween_callback(relief.set_meta.bind("entering", false))
 		)
@@ -192,6 +214,7 @@ func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_du
 	var hold_s := clampf(hold_duration - rise_s - settle_s - 0.06, 0.22, 0.95)
 
 	relief.set_meta("entering", true)
+	relief.set_meta("enter_started_at", _idle_clock)
 	relief.position.y = base_y - 0.24
 	relief.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
 	relief.scale = Vector3(0.45, 0.16, 0.45)
@@ -671,19 +694,38 @@ func _make_card_sig(c: Dictionary, chain_idx: int) -> String:
 	]
 
 
+func _kill_slot_tweens(slot: Dictionary) -> void:
+	for k in ["landing_tween", "relief_tween"]:
+		var tw = slot.get(k, null)
+		if tw is Tween and (tw as Tween).is_valid():
+			(tw as Tween).kill()
+		slot[k] = null
+
+
 func _clear_zone_visual(zone_key: String) -> void:
 	var slot: Dictionary = _zone_nodes[zone_key]
+	_kill_slot_tweens(slot)
 	slot["card_data"] = {}; slot["sig"] = ""; slot["holo_sprite"] = null
-	for ch in (slot["card_root"] as Node3D).get_children(): ch.queue_free()
+	slot["card_holder"] = null; slot["star_label"] = null
+	var croot: Node3D = slot["card_root"]
+	for ch in croot.get_children():
+		croot.remove_child(ch)
+		ch.queue_free()
 	var lbl: Label3D = slot["label_3d"]
+	lbl.scale = Vector3.ONE
 	lbl.text = slot["short_tag"]; lbl.modulate = Color(0.85, 0.90, 0.98, 0.72)
 
 
 func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_zone: bool, is_opponent: bool, chain_idx: int, animate_entrance: bool) -> void:
 	var slot: Dictionary = _zone_nodes[zone_key]
+	_kill_slot_tweens(slot)
 	slot["card_data"] = card_data; slot["holo_sprite"] = null
+	slot["card_holder"] = null; slot["star_label"] = null
 	var croot: Node3D = slot["card_root"]
-	for ch in croot.get_children(): ch.queue_free()
+	# 立即 remove_child 再 queue_free，杜绝同帧二次重建时新旧 CardHolder / StarLabel 名称冲突导致浮雕 Tween 绑定到已销毁节点！
+	for ch in croot.get_children():
+		croot.remove_child(ch)
+		ch.queue_free()
 
 	var code: int = int(card_data.get("code", 0))
 	var is_hidden: bool = bool(card_data.get("is_hidden", false)) or code <= 0
@@ -698,6 +740,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var holder := Node3D.new()
 	holder.name = "CardHolder"
 	croot.add_child(holder)
+	slot["card_holder"] = holder
 	# 魔陷区/场地区卡片略紧凑 (0.55 x 0.78)，竖直放入 0.79x0.79 格子内严丝合缝，绝不越界挡住怪兽区
 	var cw: float = 0.59 if is_monster_zone else 0.55
 	var ch: float = 0.84 if is_monster_zone else 0.78
@@ -747,6 +790,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	holder.rotation_degrees = Vector3(0, (180.0 if is_opponent else 0.0) + (90.0 if is_defense else 0.0), 0)
 
 	var lbl: Label3D = slot["label_3d"]
+	lbl.scale = Vector3.ONE
 	if is_monster_zone and not is_face_down:
 		# Mirrored clean placement: keep Y low (0.05) to eliminate perspective parallax drift into adjacent Spell/Trap row!
 		# Both opponent & self monster ATK/DEF sit cleanly on the front edge facing the center frontier (NEVER overlapping S/T zone!).
@@ -788,6 +832,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 			star_lbl.outline_modulate = Color(0.02, 0.02, 0.05, 0.98)
 			star_lbl.modulate = Color(0.38, 0.84, 1.0, 1.0) if is_link else Color(1.0, 0.84, 0.28, 1.0)
 			croot.add_child(star_lbl)
+			slot["star_label"] = star_lbl
 	elif not is_face_down:
 		lbl.position = Vector3(0.0, 0.055, 0.28)
 		lbl.font_size = 21
@@ -917,6 +962,7 @@ func _spawn_monster_relief(
 
 	var relief := MeshInstance3D.new()
 	relief.name = "MonsterRelief"
+	relief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var quad := QuadMesh.new()
 	quad.size = q_size
 	relief.mesh = quad
@@ -928,6 +974,7 @@ func _spawn_monster_relief(
 	var phase_seed: float = float(zone_key.hash() & 255) * 0.05
 	var mat := ShaderMaterial.new()
 	mat.shader = MONSTER_RELIEF_SHADER
+	mat.render_priority = 4
 	mat.set_shader_parameter("albedo_tex", src_tex)
 	mat.set_shader_parameter("attribute_color", _attribute_relief_color(attribute))
 	mat.set_shader_parameter("uv_crop", uv_crop)
@@ -945,9 +992,11 @@ func _spawn_monster_relief(
 	if animate_entrance:
 		# Exact MDPro3 TextureManager.ResizeCloseup: smoothly pops scale 0 -> 1 over 0.30s after landing!
 		relief.set_meta("entering", true)
+		relief.set_meta("enter_started_at", _idle_clock)
 		relief.scale = Vector3.ZERO
 		var delay_s := 0.28 if is_heavy else 0.22
 		var tw := relief.create_tween()
+		slot["relief_tween"] = tw
 		tw.tween_interval(delay_s)
 		tw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(relief.set_meta.bind("entering", false))
