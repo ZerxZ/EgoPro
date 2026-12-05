@@ -1,0 +1,1027 @@
+using EgoGui.Core;
+using EgoPro.Backend;
+using Godot;
+using YGOProSharp.Core.Cards;
+
+namespace EgoPro.GodotBridge.UI;
+
+/// <summary>
+/// 卡组编辑器 Godot 4.7 <c>[Tool]</c> EgoGui 宿主控件：
+/// 负责连接 <see cref="BackendBridge"/> 纯 C# 后端卡组/检索服务、<see cref="AsyncCardArtLoader"/> 异步卡图 LRU 流水线、
+/// 多槽位原生 <see cref="LineEdit"/> CJK IME 叠层与桌面快捷键（<c>Ctrl+Z/Y/S/F</c>、<c>Tab</c>、<c>S</c>、<c>R</c>、<c>Esc</c>）。
+/// </summary>
+[Tool]
+[GlobalClass]
+public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
+{
+	[Signal] public delegate void CloseRequestedEventHandler();
+	[Signal] public delegate void StartDuelWithDeckRequestedEventHandler(string deckId);
+	[Signal] public delegate void StartSolitaireHandTestRequestedEventHandler(bool noShuffle, int startHand, bool goFirst);
+	[Signal] public delegate void PlaySfxRequestedEventHandler(string sfxKey);
+	[Signal] public delegate void DeckCatalogChangedEventHandler();
+
+	private readonly DeckEditorState _state = new();
+	private BackendBridge? _bridge;
+	private AsyncCardArtLoader? _artLoader;
+	private bool _initialized;
+	private bool _searchDirty;
+	private float _searchDebounceTimer;
+
+	public override void _Ready()
+	{
+		DeckEditorViews.Callbacks callbacks = BuildCallbacks();
+		RenderCallback = ui => DeckEditorViews.RenderAll(ui, this, _state, callbacks);
+
+		if (!Engine.IsEditorHint())
+		{
+			_bridge = GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+			// 隐藏态挂载（如 DuelStage.UILayer 预挂）延迟到首次 open_editor() 再建工作线程与加载卡组，零启动开销
+			if (Visible && _bridge?.Service is { } svc)
+			{
+				UiFontScale = _bridge.UserSettings.UiFontScale;
+				_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
+				EnsureSessionLoaded(null);
+			}
+		}
+
+		base._Ready();
+	}
+
+	public override void _ExitTree()
+	{
+		_artLoader?.Dispose();
+		_artLoader = null;
+		base._ExitTree();
+	}
+
+	public override void _Process(double delta)
+	{
+		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
+		_state.TickTimers(dt);
+
+		Vector4 sa = SafeAreaInsets;
+		_state.SafeLeft = sa.X;
+		_state.SafeTop = sa.Y;
+		_state.SafeRight = sa.Z;
+		_state.SafeBottom = sa.W;
+
+		if (!Engine.IsEditorHint() && IsVisibleInTree())
+		{
+			if (_searchDirty)
+			{
+				_searchDebounceTimer -= dt;
+				if (_searchDebounceTimer <= 0f)
+				{
+					_searchDirty = false;
+					ExecuteSearch(resetScroll: true);
+				}
+			}
+
+			int uploadBudget = IsMobilePlatform ? 2 : 4;
+			if (_artLoader?.PumpGpuUploads(this, uploadBudget) == true)
+				QueueRedraw();
+		}
+
+		base._Process(delta);
+
+		if (!Engine.IsEditorHint() && IsVisibleInTree())
+		{
+			HandleKeyboardShortcuts();
+			HandleDragAndDrop();
+			SyncAllNativeLineEdits();
+		}
+		else if (!Engine.IsEditorHint())
+		{
+			BeginNativeLineEditSync();
+			EndNativeLineEditSync();
+		}
+	}
+
+	// =========================================================================
+	// GDScript-Accessible Public API
+	// =========================================================================
+
+	public void open_editor(string preferredDeckId = "")
+	{
+		if (Engine.IsEditorHint())
+			return;
+
+		_bridge ??= GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+		if (_bridge?.Service is null)
+			return;
+
+		UiFontScale = _bridge.UserSettings.UiFontScale;
+		if (_artLoader is null)
+			_artLoader = new AsyncCardArtLoader(_bridge.Service.Mount, IsMobilePlatform);
+		else
+			_artLoader.UpdateMount(_bridge.Service.Mount);
+
+		_state.CloseAllPopups();
+		_state.Drag.Cancel();
+		string targetDeck = !string.IsNullOrWhiteSpace(preferredDeckId)
+			? preferredDeckId
+			: _bridge.UserSettings.SelectedPlayerDeckId;
+
+		EnsureSessionLoaded(targetDeck, forceReload: true);
+		Visible = true;
+		QueueRedraw();
+	}
+
+	public void close_editor_immediate()
+	{
+		_state.CloseAllPopups();
+		_state.Drag.Cancel();
+		ReleaseAllNativeLineEditFocus();
+		BeginNativeLineEditSync();
+		EndNativeLineEditSync();
+		Visible = false;
+	}
+
+	/// <summary>
+	/// 单人试手返回时无缝恢复当前卡组编辑会话（完整保留未保存修改、滚动位置、收藏夹与筛选条件）。
+	/// </summary>
+	public void resume_from_solitaire()
+	{
+		if (Engine.IsEditorHint())
+			return;
+		_state.CloseAllPopups();
+		_state.Drag.Cancel();
+		Visible = true;
+		QueueRedraw();
+	}
+
+	public void handle_back_action()
+	{
+		if (HasAnyNativeLineEditFocus())
+		{
+			ReleaseAllNativeLineEditFocus();
+			return;
+		}
+		if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen || _state.SortDropdownOpen)
+		{
+			_state.CloseAllPopups();
+			return;
+		}
+		HandleExitRequest(startDuelAfter: false);
+	}
+
+	public void refresh_after_external_data_change()
+	{
+		if (Engine.IsEditorHint() || _bridge?.Service is null)
+			return;
+
+		_artLoader?.ClearPendingQueue();
+		_artLoader?.UpdateMount(_bridge.Service.Mount);
+		ClearDynamicLruTextures();
+		EnsureSessionLoaded(_state.Session?.DeckId, forceReload: true);
+		QueueRedraw();
+	}
+
+	// =========================================================================
+	// Backend Synchronization
+	// =========================================================================
+
+	private void EnsureSessionLoaded(string? deckId, bool forceReload = false)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		if (_initialized && !forceReload && _state.Session is not null)
+			return;
+
+		_state.Banlists = svc.Banlists.Summaries;
+		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
+		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		RefreshBookmarksState();
+
+		string savedBan = _bridge?.UserSettings.ActiveBanlistId ?? "";
+		string banId = !string.IsNullOrWhiteSpace(savedBan) ? savedBan : svc.Banlists.DefaultBanlistId;
+
+		_state.Session = svc.DeckWorkspace.OpenDeck(deckId, banId);
+		_state.Query = _state.Query with { BanlistId = _state.Session.ActiveBanlistId };
+		RefreshSessionMetrics();
+		ExecuteSearch(resetScroll: true);
+
+		if (_state.InspectedCardCode <= 0)
+		{
+			int firstCode = _state.Session.Main.FirstOrDefault();
+			if (firstCode <= 0 && _state.SearchResult.Items.Count > 0)
+				firstCode = _state.SearchResult.Items[0].Code;
+			if (firstCode > 0)
+				_state.InspectCard(firstCode);
+		}
+
+		_initialized = true;
+	}
+
+	private void RefreshSessionMetrics()
+	{
+		if (_state.Session is null) return;
+		_state.Breakdown = _state.Session.ComputeBreakdown();
+		_state.Validation = _state.Session.Validate();
+	}
+
+	private void RefreshDeckCatalog()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
+		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		if (_state.DeckModalOpen && !string.IsNullOrEmpty(_state.DeckPreviewId))
+			_state.DeckPreview = svc.DeckWorkspace.QuickLoadDeckPreview(_state.DeckPreviewId);
+		_bridge?.notify_deck_catalog_updated();
+		EmitSignal(SignalName.DeckCatalogChanged);
+	}
+
+	private void RefreshBookmarksState()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		_state.BookmarkLists = svc.Bookmarks.GetListSummaries();
+		_state.ActiveBookmarkListName = svc.Bookmarks.ActiveListName;
+	}
+
+	private void ScheduleDebouncedSearch()
+	{
+		_searchDirty = true;
+		_searchDebounceTimer = 0.08f;
+	}
+
+	private void ExecuteSearch(bool resetScroll)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+
+		IReadOnlySet<int>? allowedCodes = _state.CatalogTab == 1
+			? svc.Bookmarks.GetCardSet(_state.ActiveBookmarkListName)
+			: null;
+
+		_state.Query = _state.Query with
+		{
+			Keyword = _state.SearchText,
+			BanlistId = _state.Session?.ActiveBanlistId ?? svc.Banlists.DefaultBanlistId,
+			AllowedCodes = allowedCodes,
+			LevelMin = CardSearchQuery.ParseStatInput(_state.LevelMinText),
+			LevelMax = CardSearchQuery.ParseStatInput(_state.LevelMaxText),
+			ScaleMin = CardSearchQuery.ParseStatInput(_state.ScaleMinText),
+			ScaleMax = CardSearchQuery.ParseStatInput(_state.ScaleMaxText),
+			AtkMin = CardSearchQuery.ParseStatInput(_state.AtkMinText),
+			AtkMax = CardSearchQuery.ParseStatInput(_state.AtkMaxText),
+			DefMin = CardSearchQuery.ParseStatInput(_state.DefMinText),
+			DefMax = CardSearchQuery.ParseStatInput(_state.DefMaxText),
+		};
+
+		_state.SearchResult = svc.CardSearch.Search(_state.Query);
+		if (resetScroll)
+		{
+			_state.CatalogScroll.ResetScroll();
+			_artLoader?.ClearPendingQueue();
+		}
+		QueueRedraw();
+	}
+
+	// =========================================================================
+	// Shortcuts, Drag-Drop & Native LineEdit Overlays
+	// =========================================================================
+
+	private void HandleKeyboardShortcuts()
+	{
+		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		{
+			if (HasAnyNativeLineEditFocus())
+			{
+				ReleaseAllNativeLineEditFocus();
+			}
+			else if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen || _state.SortDropdownOpen)
+			{
+				_state.CloseAllPopups();
+			}
+			else
+			{
+				HandleExitRequest(startDuelAfter: false);
+			}
+			return;
+		}
+
+		if (ConsumeShortcut(Key.F, ctrl: true, allowWhenLineEditFocused: true))
+		{
+			_state.CloseAllPopups();
+			_state.RequestFocusSearch = true;
+			return;
+		}
+
+		if (ConsumeShortcut(Key.S, ctrl: true, allowWhenLineEditFocused: true))
+		{
+			SaveCurrentDeck();
+			return;
+		}
+
+		if (ConsumeShortcut(Key.Z, ctrl: true))
+		{
+			if (_state.Session?.Undo() == true)
+			{
+				RefreshSessionMetrics();
+				EmitSfx("cardpick");
+				_state.ShowToast("已撤销上一步操作");
+			}
+			return;
+		}
+
+		if (ConsumeShortcut(Key.Y, ctrl: true) || ConsumeShortcut(Key.Z, ctrl: true, shift: true))
+		{
+			if (_state.Session?.Redo() == true)
+			{
+				RefreshSessionMetrics();
+				EmitSfx("carddrop");
+				_state.ShowToast("已重做操作");
+			}
+			return;
+		}
+
+		if (ConsumeShortcut(Key.Tab))
+		{
+			_state.FilterDrawerOpen = !_state.FilterDrawerOpen;
+			EmitSfx("button");
+			return;
+		}
+
+		if (!_state.HasAnyModalOpen)
+		{
+			if (ConsumeShortcut(Key.S))
+			{
+				if (_state.Session?.Sort() is { Success: true } r)
+				{
+					RefreshSessionMetrics();
+					EmitSfx("shuffle");
+					_state.ShowToast(r.Message);
+				}
+			}
+			else if (ConsumeShortcut(Key.R))
+			{
+				if (_state.Session?.ShuffleMain() is { Success: true } r)
+				{
+					RefreshSessionMetrics();
+					EmitSfx("shuffle");
+					_state.ShowToast(r.Message);
+				}
+			}
+		}
+	}
+
+	private void HandleDragAndDrop()
+	{
+		DeckDropCommit? commit = _state.Drag.Update(this);
+		if (commit is null || _state.Session is null)
+			return;
+
+		DeckDropCommit c = commit.Value;
+		if (c.SourceKind == DeckDragSourceKind.Catalog)
+		{
+			if (c.TargetKind is DeckDragSourceKind.Main or DeckDragSourceKind.Extra or DeckDragSourceKind.Side)
+			{
+				DeckZoneKind targetZone = c.TargetKind switch
+				{
+					DeckDragSourceKind.Extra => DeckZoneKind.Extra,
+					DeckDragSourceKind.Side => DeckZoneKind.Side,
+					_ => DeckZoneKind.Main,
+				};
+				DeckMutationResult res = _state.Session.TryAddCard(c.CardCode, targetZone, c.InsertIndex);
+				if (res.Success)
+				{
+					RefreshSessionMetrics();
+					EmitSfx("carddrop");
+				}
+				else
+				{
+					_state.ShowToast(res.Message, isError: true);
+				}
+			}
+			return;
+		}
+
+		DeckZoneKind fromZone = c.SourceKind switch
+		{
+			DeckDragSourceKind.Extra => DeckZoneKind.Extra,
+			DeckDragSourceKind.Side => DeckZoneKind.Side,
+			_ => DeckZoneKind.Main,
+		};
+
+		if (c.TargetKind == DeckDragSourceKind.Catalog)
+		{
+			if (_state.Session.TryRemoveCard(fromZone, c.SourceIndex).Success)
+			{
+				RefreshSessionMetrics();
+				EmitSfx("cardpick");
+			}
+		}
+		else if (c.TargetKind is DeckDragSourceKind.Main or DeckDragSourceKind.Extra or DeckDragSourceKind.Side)
+		{
+			DeckZoneKind toZone = c.TargetKind switch
+			{
+				DeckDragSourceKind.Extra => DeckZoneKind.Extra,
+				DeckDragSourceKind.Side => DeckZoneKind.Side,
+				_ => DeckZoneKind.Main,
+			};
+			DeckMutationResult res = _state.Session.TryMoveCard(fromZone, c.SourceIndex, toZone, c.InsertIndex);
+			if (res.Success)
+			{
+				RefreshSessionMetrics();
+				EmitSfx("carddrop");
+			}
+			else if (!string.IsNullOrWhiteSpace(res.Message))
+			{
+				_state.ShowToast(res.Message, isError: true);
+			}
+		}
+	}
+
+	private void SyncAllNativeLineEdits()
+	{
+		BeginNativeLineEditSync();
+
+		bool blockBackgroundInputs = _state.HasAnyModalOpen;
+		SyncNativeLineEdit(
+			"catalog_search",
+			_state.SearchBoxRect,
+			_state.SearchText,
+			"卡名 / 效果 / 卡密 / @系列...",
+			text => { _state.SearchText = text; ScheduleDebouncedSearch(); },
+			_ => { _searchDirty = false; ExecuteSearch(resetScroll: true); },
+			visible: !blockBackgroundInputs && _state.SearchBoxRect.Width > 30f,
+			requestFocus: _state.RequestFocusSearch,
+			fontSize: 15f);
+		_state.RequestFocusSearch = false;
+
+		if (_state.FilterDrawerOpen)
+		{
+			SyncNativeLineEdit("flt_lv_min", _state.LevelMinRect, _state.LevelMinText, "最小 / 精确", t => { _state.LevelMinText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_lv_max", _state.LevelMaxRect, _state.LevelMaxText, "最大", t => { _state.LevelMaxText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_sc_min", _state.ScaleMinRect, _state.ScaleMinText, "最小 / 精确", t => { _state.ScaleMinText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_sc_max", _state.ScaleMaxRect, _state.ScaleMaxText, "最大", t => { _state.ScaleMaxText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_ak_min", _state.AtkMinRect, _state.AtkMinText, "如 2500 或 ?", t => { _state.AtkMinText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_ak_max", _state.AtkMaxRect, _state.AtkMaxText, "最大 ATK", t => { _state.AtkMaxText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_df_min", _state.DefMinRect, _state.DefMinText, "如 2000 或 ?", t => { _state.DefMinText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+			SyncNativeLineEdit("flt_df_max", _state.DefMaxRect, _state.DefMaxText, "最大 DEF", t => { _state.DefMaxText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
+		}
+
+		if (_state.DeckModalOpen)
+		{
+			SyncNativeLineEdit(
+				"deck_search",
+				_state.DeckSearchRect,
+				_state.DeckSearchText,
+				"搜索卡组名 / 分组...",
+				t => { _state.DeckSearchText = t; _state.DeckModalScroll.ResetScroll(); },
+				_ => { },
+				visible: _state.DeckSearchRect.Width > 30f,
+				fontSize: 14f);
+
+			SyncNativeLineEdit(
+				"new_deck_name",
+				_state.NewDeckNameRect,
+				_state.NewDeckNameText,
+				"输入新卡组名（留空自动命名）...",
+				t => _state.NewDeckNameText = t,
+				_ =>
+				{
+					CreateNewDeck(_state.NewDeckNameText, importFromClipboard: false);
+					_state.NewDeckNameText = "";
+					_state.DeckModalOpen = false;
+				},
+				visible: _state.NewDeckNameRect.Width > 30f,
+				fontSize: 14f);
+
+			if (_state.BatchSelectMode)
+			{
+				SyncNativeLineEdit(
+					"batch_move_group",
+					_state.BatchMoveGroupRect,
+					_state.BatchMoveGroupText,
+					"目标分组名(留空=根目录)",
+					t => _state.BatchMoveGroupText = t,
+					_ => { },
+					visible: _state.BatchMoveGroupRect.Width > 30f,
+					fontSize: 13f);
+			}
+		}
+
+		bool showBookmarkInput = _state.BookmarkAssignOpen || (!blockBackgroundInputs && !_state.RelatedModeActive && _state.CatalogTab == 1);
+		if (showBookmarkInput && _state.NewBookmarkListRect.Width > 30f)
+		{
+			SyncNativeLineEdit(
+				"new_bookmark_list",
+				_state.NewBookmarkListRect,
+				_state.NewBookmarkListText,
+				"新建收藏夹名...",
+				t => _state.NewBookmarkListText = t,
+				_ =>
+				{
+					int initialCode = _state.BookmarkAssignOpen ? _state.BookmarkAssignCardCode : 0;
+					CreateBookmarkListImpl(_state.NewBookmarkListText, initialCode);
+					_state.NewBookmarkListText = "";
+				},
+				visible: true,
+				fontSize: 13.5f);
+		}
+
+		if (_state.RenameModalOpen)
+		{
+			SyncNativeLineEdit("rn_name", _state.RenameNameRect, _state.RenameNameText, "输入新卡组名", t => _state.RenameNameText = t, _ => { _state.RenameModalOpen = false; SaveWithRename(_state.RenameNameText, _state.RenameGroupText); }, true, _state.RequestFocusRename, 13.5f);
+			SyncNativeLineEdit("rn_group", _state.RenameGroupRect, _state.RenameGroupText, "可选分组文件夹（如：竞技）", t => _state.RenameGroupText = t, _ => { _state.RenameModalOpen = false; SaveWithRename(_state.RenameNameText, _state.RenameGroupText); }, true, false, 13.5f);
+			_state.RequestFocusRename = false;
+		}
+
+		if (_state.YdkeModalOpen)
+		{
+			SyncNativeLineEdit("ydke_in", _state.YdkeInputRect, _state.YdkeInputText, "粘贴 ydke://... 或 Omega 分享码", t => _state.YdkeInputText = t, t => { ImportDeckText(t); _state.YdkeModalOpen = false; }, true, _state.RequestFocusYdke, 13f);
+			_state.RequestFocusYdke = false;
+		}
+
+		EndNativeLineEditSync();
+	}
+
+	// =========================================================================
+	// Action Handlers
+	// =========================================================================
+
+	private DeckEditorViews.Callbacks BuildCallbacks() => new(
+		LookupCard: code =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			return svc is not null && code > 0 && svc.NamedCards.TryGetCard(code, out NamedCard? nc) ? nc : null;
+		},
+		RequestArtTexture: (code, alias, type, attr, hiRes) =>
+			_artLoader?.RequestOrGetTextureId(this, code, alias, type, attr, hiRes) ?? 0UL,
+		ResolveSetcodes: setcode =>
+			_bridge?.Service?.Setcodes.ResolveSetcodeNames(setcode) ?? [],
+		ResolveMonsterGender: code =>
+			_bridge?.Service?.MonsterGenders.GetMonsterGender(code) ?? EraGenderRules.DefaultMonsterGender,
+		IsCardBookmarked: code =>
+			_bridge?.Service?.Bookmarks.IsBookmarkedAnywhere(code) ?? false,
+		IsCardInBookmarkList: (code, listName) =>
+			_bridge?.Service?.Bookmarks.ContainsCard(code, listName) ?? false,
+		AddCard: (code, zone, idx) =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.TryAddCard(code, zone, idx);
+			if (r.Success) { _state.RecordCardHistory(code); RefreshSessionMetrics(); EmitSfx("carddrop"); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		RemoveCard: (zone, idx) =>
+		{
+			if (_state.Session is null) return;
+			List<int> list = _state.Session.GetZoneList(zone);
+			int removedCode = (uint)idx < (uint)list.Count ? list[idx] : 0;
+			DeckMutationResult r = _state.Session.TryRemoveCard(zone, idx);
+			if (r.Success) { if (removedCode > 0) _state.RecordCardHistory(removedCode); RefreshSessionMetrics(); EmitSfx("cardpick"); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		DuplicateCard: (zone, idx) =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.TryDuplicateCard(zone, idx);
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("carddrop"); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		MoveCard: (fz, fi, tz, ti) =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.TryMoveCard(fz, fi, tz, ti);
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("carddrop"); }
+			else if (!string.IsNullOrWhiteSpace(r.Message)) _state.ShowToast(r.Message, isError: true);
+		},
+		SortDeck: () =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.Sort();
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("shuffle"); _state.ShowToast(r.Message); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		ShuffleMain: () =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.ShuffleMain();
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("shuffle"); _state.ShowToast(r.Message); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		ClearDeck: () =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.Clear();
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("flip"); _state.ShowToast(r.Message); }
+			else _state.ShowToast(r.Message, isError: true);
+		},
+		Undo: () =>
+		{
+			if (_state.Session?.Undo() == true) { RefreshSessionMetrics(); EmitSfx("cardpick"); _state.ShowToast("已撤销"); }
+		},
+		Redo: () =>
+		{
+			if (_state.Session?.Redo() == true) { RefreshSessionMetrics(); EmitSfx("carddrop"); _state.ShowToast("已重做"); }
+		},
+		SaveDeck: SaveCurrentDeck,
+		SaveWithRename: SaveWithRename,
+		OpenDeckManager: OpenDeckManagerModal,
+		PreviewDeck: LoadDeckPreview,
+		OpenDeck: id =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			_state.Session = svc.DeckWorkspace.OpenDeck(id, _state.Session?.ActiveBanlistId);
+			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			RefreshSessionMetrics();
+			EmitSfx("button");
+			_state.ShowToast($"已载入卡组「{_state.Session.DeckName}」");
+		},
+		CreateNewDeck: CreateNewDeck,
+		DuplicateOrCloneDeck: id =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			(DeckEditSession? dup, string msg) = svc.DeckWorkspace.DuplicateLocalDeck(id, _state.Session?.ActiveBanlistId);
+			if (dup is not null)
+			{
+				_state.Session = dup;
+				_bridge?.set_selected_player_deck_id(dup.DeckId);
+				RefreshSessionMetrics();
+				RefreshDeckCatalog();
+				EmitSfx("button");
+				_state.ShowToast(msg);
+			}
+		},
+		CloneCurrentToLocal: () =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null || _state.Session is null) return;
+			DeckEditSession cloned = svc.DeckWorkspace.CloneToLocal(_state.Session);
+			_state.Session = cloned;
+			_bridge?.set_selected_player_deck_id(cloned.DeckId);
+			RefreshSessionMetrics();
+			RefreshDeckCatalog();
+			EmitSfx("button");
+			_state.ShowToast($"已克隆为本地可编辑卡组「{cloned.DeckName}」");
+		},
+		DeleteLocalDeck: id =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			(bool ok, string msg) = svc.DeckWorkspace.DeleteLocalDeck(id);
+			_state.ShowToast(msg, isError: !ok);
+			if (ok)
+			{
+				if (string.Equals(_state.DeckPreviewId, id, StringComparison.OrdinalIgnoreCase))
+				{
+					_state.DeckPreviewId = "";
+					_state.DeckPreview = null;
+				}
+				RefreshDeckCatalog();
+				if (string.Equals(_state.Session?.DeckId, id, StringComparison.OrdinalIgnoreCase))
+				{
+					_state.Session = svc.DeckWorkspace.OpenDeck(null, _state.Session?.ActiveBanlistId);
+					RefreshSessionMetrics();
+				}
+			}
+		},
+		BatchMoveDecks: (ids, targetGroup) =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			(_, _, string msg) = svc.DeckWorkspace.BatchMoveLocalDecksToGroup(ids, targetGroup);
+			RefreshDeckCatalog();
+			EmitSfx("button");
+			_state.ShowToast(msg);
+		},
+		BatchDeleteDecks: ids =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			(int deleted, _, string msg) = svc.DeckWorkspace.BatchDeleteLocalDecks(ids);
+			if (deleted > 0)
+			{
+				_state.DeckPreviewId = "";
+				_state.DeckPreview = null;
+				RefreshDeckCatalog();
+				if (_state.Session is not null && ids.Contains(_state.Session.DeckId, StringComparer.OrdinalIgnoreCase))
+				{
+					_state.Session = svc.DeckWorkspace.OpenDeck(null, _state.Session.ActiveBanlistId);
+					RefreshSessionMetrics();
+				}
+			}
+			EmitSfx("button");
+			_state.ShowToast(msg);
+		},
+		SelectBanlist: banId =>
+		{
+			if (_state.Session is not null)
+				_state.Session.ActiveBanlistId = banId;
+			_bridge?.set_active_banlist_id(banId);
+			RefreshSessionMetrics();
+			ExecuteSearch(resetScroll: false);
+			EmitSfx("button");
+		},
+		UpdateQuery: next =>
+		{
+			_state.Query = next;
+			ExecuteSearch(resetScroll: true);
+		},
+		ResetAllFilters: () =>
+		{
+			_state.SearchText = "";
+			_state.LevelMinText = "";
+			_state.LevelMaxText = "";
+			_state.ScaleMinText = "";
+			_state.ScaleMaxText = "";
+			_state.AtkMinText = "";
+			_state.AtkMaxText = "";
+			_state.DefMinText = "";
+			_state.DefMaxText = "";
+			_state.Query = new CardSearchQuery { BanlistId = _state.Session?.ActiveBanlistId };
+			ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+		},
+		QuickSearchArchetype: archetypeName =>
+		{
+			_state.RelatedModeActive = false;
+			_state.CatalogTab = 0;
+			_state.SearchText = $"@{archetypeName}";
+			_state.MobileActiveTab = 1;
+			ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+			_state.ShowToast($"已按系列检索：@{archetypeName}");
+		},
+		SwitchCatalogTab: tabIdx =>
+		{
+			_state.RelatedModeActive = false;
+			_state.CatalogTab = Math.Clamp(tabIdx, 0, 2);
+			_state.CatalogScroll.ResetScroll();
+			if (_state.CatalogTab is 0 or 1)
+				ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+		},
+		ToggleBookmark: (code, listName) =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null || code <= 0) return;
+			(bool added, string targetList) = svc.Bookmarks.ToggleCard(code, listName);
+			RefreshBookmarksState();
+			if (_state.CatalogTab == 1)
+				ExecuteSearch(resetScroll: false);
+			EmitSfx("button");
+			_state.ShowToast(added ? $"已加入收藏夹「{targetList}」" : $"已移出收藏夹「{targetList}」");
+		},
+		SelectBookmarkList: listName =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			svc.Bookmarks.ActiveListName = listName;
+			RefreshBookmarksState();
+			ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+		},
+		CreateBookmarkList: CreateBookmarkListImpl,
+		DeleteBookmarkList: listName =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null) return;
+			(bool ok, string msg) = svc.Bookmarks.DeleteList(listName);
+			RefreshBookmarksState();
+			if (ok && _state.CatalogTab == 1)
+				ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+			_state.ShowToast(msg, isError: !ok);
+		},
+		ShowRelatedCards: code =>
+		{
+			DuelBackendService? svc = _bridge?.Service;
+			if (svc is null || code <= 0) return;
+			IReadOnlyList<RelatedCardEntry> related = svc.RelatedCards.FindRelatedCards(code);
+			string anchorName = svc.NamedCards.TryGetCard(code, out NamedCard? nc) ? nc.Name : $"#{code}";
+			_state.RelatedModeActive = true;
+			_state.RelatedAnchorCode = code;
+			_state.RelatedAnchorName = anchorName;
+			_state.RelatedEntries = related;
+			_state.MobileActiveTab = 1;
+			_state.CatalogScroll.ResetScroll();
+			EmitSfx("button");
+			_state.ShowToast(related.Count > 0 ? $"已找到「{anchorName}」的相关卡片 {related.Count} 张" : $"未找到「{anchorName}」的直接关联卡片");
+		},
+		ExitRelatedCards: () =>
+		{
+			_state.RelatedModeActive = false;
+			_state.CatalogScroll.ResetScroll();
+			EmitSfx("button");
+		},
+		TogglePickupCard: code =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.TogglePickupCard(code);
+			EmitSfx("button");
+			_state.ShowToast(r.Message, isError: !r.Success);
+		},
+		OpenTestHandModal: OpenTestHandModalImpl,
+		RedrawTestHand: RedrawTestHandImpl,
+		LaunchSolitaireHandTest: LaunchSolitaireHandTestImpl,
+		CopyYdkeToClipboard: () =>
+		{
+			if (_state.Session is null) return;
+			string ydke = _state.Session.ExportYdke();
+			DisplayServer.ClipboardSet(ydke);
+			EmitSfx("button");
+			_state.ShowToast("已复制 YDKE 链接到系统剪贴板");
+		},
+		CopyYdkToClipboard: () =>
+		{
+			if (_state.Session is null) return;
+			string ydk = _state.Session.ExportYdkText();
+			DisplayServer.ClipboardSet(ydk);
+			EmitSfx("button");
+			_state.ShowToast("已复制 .ydk 卡组文本到系统剪贴板");
+		},
+		ImportDeckText: ImportDeckText,
+		AdjustUiFontScale: delta =>
+		{
+			float next = Math.Clamp(UiFontScale + delta, 1.0f, 1.72f);
+			UiFontScale = next;
+			_bridge?.set_ui_font_scale(next);
+			EmitSfx("button");
+			_state.ShowToast($"界面字号缩放：{MathF.Round(next * 100f):0}%");
+		},
+		RequestExit: HandleExitRequest,
+		ConfirmExit: (saveFirst, startDuelAfter) =>
+		{
+			if (saveFirst)
+				SaveCurrentDeck();
+			FinishExit(startDuelAfter);
+		});
+
+	private void OpenDeckManagerModal()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
+		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		_state.BatchSelectedIds.Clear();
+		_state.DeckModalOpen = true;
+		string initId = _state.Session?.DeckId ?? (_state.AllDecks.FirstOrDefault()?.Id ?? "");
+		if (!string.IsNullOrEmpty(initId))
+			LoadDeckPreview(initId);
+		EmitSfx("button");
+	}
+
+	private void LoadDeckPreview(string deckId)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null || string.IsNullOrWhiteSpace(deckId)) return;
+		_state.DeckPreviewId = deckId;
+		_state.DeckPreview = svc.DeckWorkspace.QuickLoadDeckPreview(deckId);
+		_state.DeckPreviewScroll.ResetScroll();
+		QueueRedraw();
+	}
+
+	private void CreateBookmarkListImpl(string name, int initialCardCode)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		(bool ok, string msg) = svc.Bookmarks.CreateList(name, initialCardCode);
+		RefreshBookmarksState();
+		if (ok && _state.CatalogTab == 1)
+			ExecuteSearch(resetScroll: true);
+		EmitSfx("button");
+		_state.ShowToast(msg, isError: !ok);
+	}
+
+	private void OpenTestHandModalImpl()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null || _state.Session is null) return;
+		_state.Analytics = DeckAnalyticsService.AnalyzeDeck(_state.Session, svc.NamedCards, svc.Setcodes, svc.CardCategories);
+		// 清理已经不在当前主卡组里的自定义勾选卡密
+		var mainSet = new HashSet<int>(_state.Session.Main);
+		_state.CustomOddsCodes.RemoveWhere(c => !mainSet.Contains(c));
+		RedrawTestHandImpl();
+		_state.OddsListScroll.ResetScroll();
+		_state.TestHandModalOpen = true;
+	}
+
+	private void RedrawTestHandImpl()
+	{
+		if (_state.Session is null) return;
+		_state.TestHandOrder = DeckAnalyticsService.DrawShuffledDeckOrder(_state.Session.Main);
+		_state.TestHandDrawnCount = Math.Min(5, _state.TestHandOrder.Length);
+		EmitSfx("shuffle");
+		QueueRedraw();
+	}
+
+	private void LaunchSolitaireHandTestImpl(bool noShuffle, int startHand, bool goFirst)
+	{
+		if (_state.Session is null || _bridge is null) return;
+		if (_state.Session.Main.Count < 5)
+		{
+			_state.ShowToast("主卡组至少需要 5 张卡才能启动单人展开试手。", isError: true);
+			return;
+		}
+		_bridge.StageSolitaireDeck(_state.Session.ToYdkDeckData());
+		close_editor_immediate();
+		EmitSignal(SignalName.StartSolitaireHandTestRequested, noShuffle, Math.Clamp(startHand, 1, 15), goFirst);
+	}
+
+	private void CreateNewDeck(string name, bool importFromClipboard)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null) return;
+		string? clip = importFromClipboard ? DisplayServer.ClipboardGet() : null;
+		DeckEditSession created = svc.DeckWorkspace.CreateNewDeck(name, "", _state.Session?.ActiveBanlistId, clip);
+		_state.Session = created;
+		_bridge?.set_selected_player_deck_id(created.DeckId);
+		RefreshSessionMetrics();
+		RefreshDeckCatalog();
+		EmitSfx("button");
+		string suffix = created.Main.Count + created.Extra.Count + created.Side.Count > 0
+			? $"（已从剪贴板导入 {created.Main.Count}/{created.Extra.Count}/{created.Side.Count}）"
+			: "";
+		_state.ShowToast($"已新建卡组「{created.DeckName}」{suffix}");
+	}
+
+	private void SaveCurrentDeck()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null || _state.Session is null) return;
+		if (!_state.Session.IsEditable)
+		{
+			_state.ShowToast("只读卡组请先点击「克隆到本地编辑」", isError: true);
+			return;
+		}
+		(bool ok, string msg) = svc.DeckWorkspace.SaveSession(_state.Session);
+		_state.ShowToast(msg, isError: !ok);
+		if (ok)
+		{
+			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			RefreshDeckCatalog();
+			EmitSfx("button");
+		}
+	}
+
+	private void SaveWithRename(string newName, string newGroup)
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null || _state.Session is null) return;
+		(bool ok, string msg) = svc.DeckWorkspace.SaveSession(_state.Session, renameTo: newName, moveToGroup: newGroup);
+		_state.ShowToast(msg, isError: !ok);
+		if (ok)
+		{
+			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			RefreshDeckCatalog();
+			EmitSfx("button");
+		}
+	}
+
+	private void ImportDeckText(string raw)
+	{
+		if (_state.Session is null) return;
+		if (!_state.Session.IsEditable && _bridge?.Service is { } svc)
+		{
+			_state.Session = svc.DeckWorkspace.CloneToLocal(_state.Session);
+			RefreshDeckCatalog();
+		}
+		DeckMutationResult r = _state.Session.TryImportFromText(raw);
+		if (r.Success)
+		{
+			RefreshSessionMetrics();
+			EmitSfx("shuffle");
+			_state.ShowToast(r.Message);
+		}
+		else
+		{
+			_state.ShowToast(r.Message, isError: true);
+		}
+	}
+
+	private void HandleExitRequest(bool startDuelAfter)
+	{
+		if (_state.Session is { IsEditable: true, IsDirty: true })
+		{
+			_state.PendingStartDuelAfterExit = startDuelAfter;
+			_state.UnsavedExitConfirmOpen = true;
+			return;
+		}
+		FinishExit(startDuelAfter);
+	}
+
+	private void FinishExit(bool startDuelAfter)
+	{
+		string activeDeckId = _state.Session?.DeckId ?? "";
+		if (!string.IsNullOrWhiteSpace(activeDeckId))
+			_bridge?.set_selected_player_deck_id(activeDeckId);
+
+		close_editor_immediate();
+		if (startDuelAfter && !string.IsNullOrWhiteSpace(activeDeckId))
+			EmitSignal(SignalName.StartDuelWithDeckRequested, activeDeckId);
+		else
+			EmitSignal(SignalName.CloseRequested);
+	}
+
+	private void EmitSfx(string key)
+	{
+		if (!Engine.IsEditorHint())
+			EmitSignal(SignalName.PlaySfxRequested, key);
+	}
+}

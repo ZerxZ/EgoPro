@@ -65,6 +65,24 @@ public sealed partial class DuelBackendService
 				if (obs.HasPendingAction && obs.PendingPrompt is not null)
 				{
 					AgentPendingPrompt pending = obs.PendingPrompt;
+					if (duel.IsSolitaire)
+					{
+						string pt = (pending.PromptType ?? "").Trim().ToLowerInvariant();
+						if (pt == "rock_paper_scissors")
+						{
+							duel.LastEmittedPromptId = pending.PromptId;
+							await duel.Session.SubmitActionAsync(actionIndex: 0, indices: null, expectedPromptId: pending.PromptId, detail: AgentObservationDetail.Minimal, waitSettleMs: 12, cancellationToken: ct).ConfigureAwait(false);
+							continue;
+						}
+						if (pt == "select_turn_order")
+						{
+							duel.LastEmittedPromptId = pending.PromptId;
+							int orderPick = duel.SolitaireGoFirst ? 0 : 1;
+							await duel.Session.SubmitActionAsync(actionIndex: orderPick, indices: null, expectedPromptId: pending.PromptId, detail: AgentObservationDetail.Minimal, waitSettleMs: 12, cancellationToken: ct).ConfigureAwait(false);
+							continue;
+						}
+					}
+
 					if (string.Equals(pending.PromptType, "select_chain", StringComparison.OrdinalIgnoreCase))
 					{
 						int speCount = Volatile.Read(ref duel.PacketTracker.LastChainSpeCount);

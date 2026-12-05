@@ -10,11 +10,16 @@ const SUMMON_OVERLAY_SCRIPT := preload("res://frontend/duel/components/duel_summ
 @onready var _hand_fan: HandCardFan = $UILayer/HandCardFan
 @onready var _hud: Control = $UILayer/DuelHudEgoUiHost
 @onready var _vn: Control = $UILayer/DuelVnEgoUiHost
+@onready var _deck_editor: Control = $UILayer/DeckEditorOverlay
 
 var _audio: DuelAudioPlayer = null
 var _effect_overlay: DuelEffectActivateOverlay = null
 var _summon_overlay: DuelSummonNameOverlay = null
 var _active_field_art_path: String = ""
+var _solitaire_active: bool = false
+var _solitaire_no_shuffle: bool = false
+var _solitaire_start_hand: int = 5
+var _solitaire_go_first: bool = true
 var _is_2d_view: bool = false
 
 var _latest_snapshot: Dictionary = {}
@@ -215,9 +220,138 @@ func _notification(what: int) -> void:
 				_hud.call("open_android_permission_modal", "尚未检测到权限开启：请点击下方【立即授予文件权限】打开系统开关，开启后返回即可自动读取 YGOMobile。")
 
 
+func _is_deck_editor_open() -> bool:
+	return _deck_editor != null and _deck_editor.visible
+
+
+func _open_deck_editor() -> void:
+	if _deck_editor == null:
+		return
+	_hud.call("close_context_menu")
+	_hud.call("close_phase_modal")
+	_hud.call("set_settings_open", false)
+	_hud.visible = false
+	_hand_fan.set_input_blocked(true)
+	if _deck_editor.has_method("set_ui_font_scale"):
+		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+	var pref_id: String = String(_hud.call("get_selected_player_deck_id"))
+	_deck_editor.call("open_editor", pref_id)
+	if _audio != null:
+		_audio.play_bgm("deck")
+
+
+func _on_deck_editor_closed() -> void:
+	_hud.visible = true
+	_load_catalog_and_decks()
+	if _audio != null:
+		_audio.play_bgm("duel")
+
+
+func _on_deck_editor_start_duel(deck_id: String) -> void:
+	_solitaire_active = false
+	_hud.call("set_solitaire_hand_test", false)
+	_hud.visible = true
+	_load_catalog_and_decks()
+	if deck_id != "":
+		_hud.call("select_player_deck_by_id", deck_id)
+	var bot_id: String = String(_hud.call("get_selected_bot_deck_id"))
+	call_deferred("_start_duel", deck_id if deck_id != "" else String(_hud.call("get_selected_player_deck_id")), bot_id, false)
+
+
+func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+	_solitaire_active = true
+	_solitaire_no_shuffle = no_shuffle
+	_solitaire_start_hand = clampi(start_hand, 1, 15)
+	_solitaire_go_first = go_first
+	_hud.visible = true
+	_hud.call("set_solitaire_hand_test", true)
+	call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first)
+
+
+func _return_from_solitaire_to_deck_editor() -> void:
+	_solitaire_active = false
+	_hud.call("set_solitaire_hand_test", false)
+	BackendBridge.stop_duel()
+	_clear_prompt_ui()
+	_hud.call("hide_duel_result")
+	_hud.call("clear_chain_solve")
+	_hud.call("close_context_menu")
+	_hud.call("close_phase_modal")
+	_hud.visible = false
+	_hand_fan.set_input_blocked(true)
+	if _deck_editor != null:
+		if _deck_editor.has_method("resume_from_solitaire"):
+			_deck_editor.call("resume_from_solitaire")
+		else:
+			_deck_editor.visible = true
+	if _audio != null:
+		_audio.play_bgm("deck")
+
+
+func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+	_clear_prompt_ui()
+	_hud.call("hide_duel_result")
+	_hud.call("clear_chain_solve")
+	_hud.call("clear_rps_result")
+	_hud.call("set_flank_orbs_hidden", false)
+	_hud.call("set_turn_timer_ui", 0)
+	_is_tag_mode = false
+	_ocg_engine = String(_hud.call("get_ocg_engine_setting"))
+	_hud.call("set_active_ocg_engine", _ocg_engine)
+	if _effect_overlay != null:
+		_effect_overlay.clear_effect_activation()
+	if _summon_overlay != null:
+		_summon_overlay.clear_summon_showcase()
+	_event_queue.clear()
+	_step_wait_remaining = 0.0
+	_cinematic_lock_remaining = 0.0
+	if _hand_duck_tween != null and _hand_duck_tween.is_valid():
+		_hand_duck_tween.kill()
+	_hand_fan.position.y = 0.0
+	_prev_self_hand_codes.clear()
+	_prev_opp_hand_count = 0
+	_recent_hand_flight_self = 0
+	_recent_hand_flight_oppo = 0
+	_last_move_dedup_key = ""
+	_last_move_dedup_ms = 0
+	_hud.call("clear_inspect_history")
+	_hud.call("clear_log_entries")
+	_self_lp = 8000
+	_opp_lp = 8000
+	_current_turn = 1
+	_current_phase = "Main1"
+	_active_field_art_path = ""
+	_board_3d.apply_field_spell_texture(null)
+	_hud.call("sync_tag_state", false, 8000, _partner_name, "木桩标靶 (单人试手)", _opp2_name, true, "self", 0, _self_name, "")
+	if _audio != null:
+		_audio.play_bgm("duel")
+	var mode_tag := "不洗牌" if no_shuffle else "随机洗牌"
+	var order_tag := "先攻" if go_first else "后攻"
+	_hud.call("flash_step_banner", "✦ 单人展开试手（%s · %s · 起手%d张）" % [mode_tag, order_tag, start_hand], 2.2)
+
+	BackendBridge.start_solitaire_hand_test({
+		"player_name": _self_name,
+		"player_gender": _player_gender,
+		"no_shuffle_deck": no_shuffle,
+		"start_hand": start_hand,
+		"start_lp": 8000,
+		"solitaire_go_first": go_first,
+		"ocg_engine": _ocg_engine,
+	})
+
+
+func _on_deck_editor_sfx(sfx_key: String) -> void:
+	if _audio != null:
+		_audio.play_sfx(sfx_key)
+
+
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
 	## 统一的取消/返回层级（ESC、鼠标右键、安卓物理返回键共用一套逻辑）：
-	## 翻牌停留确认 -> 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	## 卡组编辑器 -> 翻牌停留确认 -> 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	if _is_deck_editor_open():
+		if _deck_editor.has_method("handle_back_action"):
+			_deck_editor.call("handle_back_action")
+		return true
 	if _hud == null:
 		return false
 	if bool(_hud.call("is_reveal_hold_active")):
@@ -266,6 +400,11 @@ func _wire_signals() -> void:
 	_hud.connect("AnnounceSearchChanged", Callable(self, "_on_announce_search_changed"))
 
 	_vn.connect("FavorChanged", Callable(self, "_on_vn_favor_changed"))
+	if _deck_editor != null:
+		_deck_editor.connect("CloseRequested", Callable(self, "_on_deck_editor_closed"))
+		_deck_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_deck_editor_start_duel"))
+		_deck_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_deck_editor_start_solitaire"))
+		_deck_editor.connect("PlaySfxRequested", Callable(self, "_on_deck_editor_sfx"))
 
 	_hand_fan.hand_card_clicked.connect(_on_hand_card_clicked)
 	_hand_fan.hand_card_hovered.connect(_show_card_in_inspector)
@@ -284,9 +423,12 @@ func _wire_signals() -> void:
 
 
 func _process(delta: float) -> void:
+	var deck_ed_open: bool = _is_deck_editor_open()
 	var vn_active: bool = bool(_vn.call("is_vn_active"))
-	var modal_active: bool = bool(_hud.call("is_any_modal_open")) or bool(_hud.call("is_context_or_phase_open"))
+	var modal_active: bool = deck_ed_open or bool(_hud.call("is_any_modal_open")) or bool(_hud.call("is_context_or_phase_open"))
 	_hand_fan.set_input_blocked(vn_active or modal_active)
+	if deck_ed_open:
+		return
 
 	var hud_sig: String = "%s|%d|%s|%d|%d|%d|%s|%s|%s|%s|%s" % [
 		_self_name, _self_lp, _opp_name, _opp_lp, _aria_favor,
@@ -322,6 +464,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_deck_editor_open():
+		return
 	# Always honor RMB / A / S hold release & attack-drag release even if cursor moved over HUD
 	if event is InputEventMouseButton and not event.pressed:
 		var mb_up := event as InputEventMouseButton
@@ -684,6 +828,8 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
 	if _vn != null and _vn.has_method("set_ui_font_scale"):
 		_vn.call("set_ui_font_scale", _ui_font_scale)
+	if _deck_editor != null and _deck_editor.has_method("set_ui_font_scale"):
+		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
 	var avatars_dict: Dictionary = cat.get("avatars", {}) if cat.get("avatars", {}) is Dictionary else {}
 	_hud.call("set_avatar_paths", avatars_dict)
 	var load_warn: String = String(cat.get("external_load_warning", ""))
@@ -692,9 +838,14 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_external_mount_meta", has_ext, client_kind, stats_txt, load_warn)
 	_hud.call("set_locale_ui", String(cat.get("locale", "zh-CN")), cat.get("available_locales", []))
 	_hud.call("set_catalog_decks", mount_txt, p_decks, b_decks)
+	var saved_pdeck: String = String(cat.get("selected_player_deck_id", ""))
+	if saved_pdeck != "":
+		_hud.call("select_player_deck_by_id", saved_pdeck)
 
 
 func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) -> void:
+	_solitaire_active = false
+	_hud.call("set_solitaire_hand_test", false)
 	_clear_prompt_ui()
 	_hud.call("hide_duel_result")
 	_hud.call("clear_chain_solve")
@@ -819,6 +970,8 @@ func _on_hud_action(action: String) -> void:
 		_hud.call("set_ui_font_scale", _ui_font_scale)
 		if _vn != null and _vn.has_method("set_ui_font_scale"):
 			_vn.call("set_ui_font_scale", _ui_font_scale)
+		if _deck_editor != null and _deck_editor.has_method("set_ui_font_scale"):
+			_deck_editor.call("set_ui_font_scale", _ui_font_scale)
 		var f_lbl := "舒适自适应(推荐)" if _ui_font_scale <= 0.05 else ("%d%%" % int(roundf(_ui_font_scale * 100.0)))
 		_hud.call("flash_step_banner", "✦ 界面字体大小已切换：%s" % f_lbl, 1.8)
 		return
@@ -897,6 +1050,16 @@ func _on_hud_action(action: String) -> void:
 			BackendBridge.reload_external_project()
 		"toggle_view_2d":
 			_set_view_mode_2d(not _is_2d_view)
+		"open_deck_editor":
+			if _solitaire_active:
+				_return_from_solitaire_to_deck_editor()
+			else:
+				_open_deck_editor()
+		"return_to_deck_editor":
+			_return_from_solitaire_to_deck_editor()
+		"restart_solitaire":
+			if _solitaire_active:
+				call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first)
 		"toggle_pause":
 			_is_paused = not _is_paused
 		"toggle_speed":
@@ -1030,12 +1193,16 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			var load_msg: String = String(payload.get("message", "正在后台加载外部素材..."))
 			_hud.call("set_external_mount_feedback", "⏳ " + load_msg)
 			_hud.call("flash_step_banner", "✦ " + load_msg, 2.2)
+		"deck_catalog_updated":
+			_load_catalog_and_decks()
 		"external_data_changed":
 			_awaiting_android_storage_permission = false
 			_hud.call("close_android_permission_modal")
 			CardTextureCache.clear_art_cache()
 			_hud.call("clear_card_texture_bindings")
 			_load_catalog_and_decks()
+			if _deck_editor != null:
+				_deck_editor.call("refresh_after_external_data_change")
 			var ext_msg: String = String(payload.get("message", "外部素材挂载已更新"))
 			_hud.call("set_external_mount_feedback", "✓ " + ext_msg)
 			_hud.call("flash_step_banner", "✦ " + ext_msg, 2.4)

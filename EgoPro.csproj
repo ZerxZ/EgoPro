@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EgoPro</RootNamespace>
+    <UseSharedCompilation Condition="'$(CI)' == 'true'">false</UseSharedCompilation>
     <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**</DefaultItemExcludes>
   </PropertyGroup>
 

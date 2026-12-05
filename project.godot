@@ -35,7 +35,7 @@ project/assembly_name="EgoPro"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg")
+enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg", "res://addons/phantom_camera/plugin.cfg")
 
 [physics]
 

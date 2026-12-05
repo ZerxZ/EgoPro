@@ -22,9 +22,9 @@
   "hot_reload_enabled": true,
   "default_monster_gender": "genderless",
   "supported_genders": [
-    "male",
-    "female",
-    "futanari",
+	"male",
+	"female",
+	"futanari",
     "genderless"
   ],
   "zero_konami_compliant": true,

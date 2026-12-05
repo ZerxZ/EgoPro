@@ -57,6 +57,11 @@ env:
   ANDROID_NDK_VERSION: '27.2.12479018'
   ANDROID_BUILD_TOOLS: '35.0.0'
   EXPORT_NAME: 'EgoPro'
+  # 规避 Godot 4 Windows *_console.exe Job Object 等待 Roslyn/MSBuild 常驻编译服务导致导出后永久挂起（godotengine/godot#110101）
+  UseSharedCompilation: 'false'
+  MSBUILDDISABLENODEREUSE: '1'
+  DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
   # ============================================================================
@@ -437,10 +442,17 @@ jobs:
 
       - name: Build C# Release assembly
         shell: bash
-        run: dotnet build EgoPro/EgoPro.csproj -c Release --nologo
+        run: |
+          dotnet build EgoPro/EgoPro.csproj -c Release -nr:false -p:UseSharedCompilation=false --nologo
+          dotnet build-server shutdown || true
 
       - name: Export Desktop Release (${{ matrix.platform_name }})
+        timeout-minutes: 20
         shell: bash
+        env:
+          UseSharedCompilation: 'false'
+          MSBUILDDISABLENODEREUSE: '1'
+          DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
         run: |
           set -euo pipefail
           GODOT_DIR="${RUNNER_TEMP}/godot-mono"
@@ -457,6 +469,7 @@ jobs:
 
           mkdir -p "$(dirname "EgoPro/${{ matrix.export_file }}")"
           "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}"
+          dotnet build-server shutdown || true
 
       - name: Download Optional BYOD Data Pack (when staged by prepare-byod-pack)
         if: needs.prepare-byod-pack.outputs.has_byod_pack == 'true'

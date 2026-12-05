@@ -21,7 +21,20 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private readonly EgoGuiLowLevelDrawer _drawer = new();
 	private readonly Dictionary<ulong, Texture2D> _textures = new(64);
 	private readonly Dictionary<string, ulong> _textureKeyToId = new(StringComparer.Ordinal);
+	private readonly LinkedList<string> _dynamicLruOrder = new();
+	private readonly Dictionary<string, LinkedListNode<string>> _dynamicLruNodes = new(StringComparer.Ordinal);
 	private ulong _nextTextureId = 1;
+
+	private sealed class NativeLineEditSlot
+	{
+		public required LineEdit Control;
+		public Action<string>? OnChanged;
+		public Action<string>? OnSubmitted;
+		public bool SuppressSignal;
+		public bool TouchedThisFrame;
+		public string LastText = "";
+	}
+	private readonly Dictionary<string, NativeLineEditSlot> _nativeLineEdits = new(StringComparer.Ordinal);
 
 	private static SystemFont? _sharedRegularFont;
 	private static SystemFont? _sharedBoldFont;
@@ -93,9 +106,65 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private bool _leftReleased;
 	private bool _rightDown;
 	private bool _rightPressed;
+	private bool _rightReleased;
+	private bool _middleDown;
+	private bool _middlePressed;
+	private bool _middleReleased;
+	private bool _leftDoubleClicked;
+	private ulong _lastLeftClickMs;
+	private Vector2 _lastLeftClickPos = new(-9999f, -9999f);
 	private EgoKey _pressedKey;
 	private EgoKeyModifiers _modifiers;
 	private char _typedChar;
+	private Key _rawKeyPressed = Key.None;
+	private bool _rawKeyCtrl;
+	private bool _rawKeyShift;
+	private bool _rawKeyAlt;
+
+	// Per-frame snapshots readable inside RenderCallback
+	public bool RightPressedThisFrame { get; private set; }
+	public bool RightReleasedThisFrame { get; private set; }
+	public bool MiddlePressedThisFrame { get; private set; }
+	public bool MiddleReleasedThisFrame { get; private set; }
+	public bool LeftDoubleClickedThisFrame { get; private set; }
+	public bool LeftDownThisFrame { get; private set; }
+	public bool LeftPressedThisFrame { get; private set; }
+	public bool LeftReleasedThisFrame { get; private set; }
+	public EgoVec2 PointerPosCanvas { get; private set; }
+	public float RawScrollDeltaYThisFrame { get; private set; }
+	public bool ScrollConsumedThisFrame { get; set; }
+	public Key RawKeyPressedThisFrame { get; private set; }
+	public bool RawKeyCtrlThisFrame { get; private set; }
+	public bool RawKeyShiftThisFrame { get; private set; }
+	public bool RawKeyAltThisFrame { get; private set; }
+	public bool IsTouchActive => _activeTouchIndex >= 0;
+	public static bool IsMobilePlatform => s_isMobilePlatform;
+
+	public bool IsRightClicked(in EgoWidgetResult r) => r.Hovered && RightReleasedThisFrame;
+	public bool IsMiddleClicked(in EgoWidgetResult r) => r.Hovered && MiddleReleasedThisFrame;
+	public bool IsDoubleClicked(in EgoWidgetResult r) => r.Hovered && LeftDoubleClickedThisFrame;
+
+	public bool ConsumeShortcut(Key key, bool ctrl = false, bool shift = false, bool alt = false, bool allowWhenLineEditFocused = false)
+	{
+		if (RawKeyPressedThisFrame != key)
+			return false;
+		if (!allowWhenLineEditFocused && HasAnyNativeLineEditFocus())
+			return false;
+		if (RawKeyCtrlThisFrame != ctrl || RawKeyShiftThisFrame != shift || RawKeyAltThisFrame != alt)
+			return false;
+		RawKeyPressedThisFrame = Key.None;
+		return true;
+	}
+
+	public bool HasAnyNativeLineEditFocus()
+	{
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+		{
+			if (slot.Control.Visible && slot.Control.HasFocus())
+				return true;
+		}
+		return false;
+	}
 
 	// Native touch tracking (guaranteed 2-frame tap state machine + smooth drag-to-scroll + stale-hover cleanup)
 	private int _activeTouchIndex = -1;
@@ -186,6 +255,211 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		}
 		_textures[id] = tex;
 		return id;
+	}
+
+	/// <summary>
+	/// Register a dynamically streamed texture (e.g. card catalog thumbnails) under a bounded LRU eviction policy
+	/// so scrolling through 15,000+ cards never leaks GPU VRAM while keeping persistent textures untouched.
+	/// </summary>
+	public ulong RegisterTextureLru(string key, Texture2D? tex, int maxDynamicEntries = 512)
+	{
+		if (string.IsNullOrEmpty(key) || tex is null)
+			return 0UL;
+
+		int cap = Math.Max(32, maxDynamicEntries);
+		ulong id = RegisterTexture(key, tex);
+
+		if (_dynamicLruNodes.TryGetValue(key, out LinkedListNode<string>? existing))
+		{
+			_dynamicLruOrder.Remove(existing);
+			_dynamicLruOrder.AddLast(existing);
+		}
+		else
+		{
+			LinkedListNode<string> node = _dynamicLruOrder.AddLast(key);
+			_dynamicLruNodes[key] = node;
+		}
+
+		while (_dynamicLruOrder.Count > cap && _dynamicLruOrder.First is { } oldest)
+		{
+			string evictKey = oldest.Value;
+			_dynamicLruOrder.RemoveFirst();
+			_dynamicLruNodes.Remove(evictKey);
+			if (_textureKeyToId.Remove(evictKey, out ulong evictId))
+				_textures.Remove(evictId);
+		}
+
+		return id;
+	}
+
+	public ulong TouchTextureLru(string key)
+	{
+		if (string.IsNullOrEmpty(key) || !_textureKeyToId.TryGetValue(key, out ulong id))
+			return 0UL;
+		if (_dynamicLruNodes.TryGetValue(key, out LinkedListNode<string>? node) && node != _dynamicLruOrder.Last)
+		{
+			_dynamicLruOrder.Remove(node);
+			_dynamicLruOrder.AddLast(node);
+		}
+		return id;
+	}
+
+	public void ClearDynamicLruTextures()
+	{
+		foreach (string key in _dynamicLruOrder)
+		{
+			if (_textureKeyToId.Remove(key, out ulong id))
+				_textures.Remove(id);
+		}
+		_dynamicLruOrder.Clear();
+		_dynamicLruNodes.Clear();
+	}
+
+	/// <summary>
+	/// Synchronize a native Godot <see cref="LineEdit"/> overlay positioned over an EgoGui layout rect
+	/// for full CJK IME + mobile virtual keyboard support. Call during frame sync; unused slots auto-hide.
+	/// </summary>
+	public void SyncNativeLineEdit(
+		string slotId,
+		EgoRect rect,
+		string text,
+		string placeholder,
+		Action<string> onChanged,
+		Action<string>? onSubmitted = null,
+		bool visible = true,
+		bool requestFocus = false,
+		float fontSize = 14f,
+		bool clearButton = true)
+	{
+		if (Engine.IsEditorHint() || string.IsNullOrWhiteSpace(slotId))
+			return;
+
+		if (!_nativeLineEdits.TryGetValue(slotId, out NativeLineEditSlot? slot))
+		{
+			var le = new LineEdit
+			{
+				Name = $"EgoLineEdit_{slotId}",
+				Visible = false,
+				ClearButtonEnabled = clearButton,
+				ZIndex = 130,
+			};
+			var boxNormal = new StyleBoxFlat
+			{
+				BgColor = new Color(0.06f, 0.09f, 0.16f, 0.96f),
+				BorderColor = new Color(0.32f, 0.62f, 0.88f, 0.92f),
+				BorderWidthLeft = 2,
+				BorderWidthTop = 2,
+				BorderWidthRight = 2,
+				BorderWidthBottom = 2,
+				CornerRadiusTopLeft = 6,
+				CornerRadiusTopRight = 6,
+				CornerRadiusBottomRight = 6,
+				CornerRadiusBottomLeft = 6,
+				ContentMarginLeft = 8,
+				ContentMarginRight = 8,
+				ContentMarginTop = 3,
+				ContentMarginBottom = 3,
+			};
+			var boxFocus = (StyleBoxFlat)boxNormal.Duplicate();
+			boxFocus.BorderColor = new Color(0.44f, 0.95f, 0.78f, 1.0f);
+			le.AddThemeStyleboxOverride("normal", boxNormal);
+			le.AddThemeStyleboxOverride("focus", boxFocus);
+			le.AddThemeColorOverride("font_color", Colors.White);
+			le.AddThemeColorOverride("font_placeholder_color", new Color(0.60f, 0.72f, 0.86f, 0.84f));
+			le.AddThemeFontSizeOverride("font_size", ResolveScaledFontPx(fontSize, _uiFontScale));
+			EnsureFonts();
+			if (_defaultFont is not null)
+				le.AddThemeFontOverride("font", _defaultFont);
+
+			slot = new NativeLineEditSlot { Control = le };
+			le.TextChanged += newText =>
+			{
+				if (slot.SuppressSignal) return;
+				slot.LastText = newText ?? "";
+				slot.OnChanged?.Invoke(slot.LastText);
+			};
+			le.TextSubmitted += submittedText =>
+			{
+				if (slot.SuppressSignal) return;
+				slot.LastText = submittedText ?? "";
+				slot.OnSubmitted?.Invoke(slot.LastText);
+			};
+			AddChild(le);
+			_nativeLineEdits[slotId] = slot;
+		}
+
+		slot.OnChanged = onChanged;
+		slot.OnSubmitted = onSubmitted;
+		slot.TouchedThisFrame = true;
+
+		bool shouldShow = visible && rect.Width > 16f && rect.Height > 12f;
+		if (!shouldShow)
+		{
+			if (slot.Control.Visible)
+			{
+				if (slot.Control.HasFocus()) slot.Control.ReleaseFocus();
+				slot.Control.Visible = false;
+			}
+			return;
+		}
+
+		slot.Control.Position = new Vector2(rect.X, rect.Y);
+		slot.Control.Size = new Vector2(rect.Width, rect.Height);
+		slot.Control.PlaceholderText = placeholder ?? "";
+		slot.Control.AddThemeFontSizeOverride("font_size", ResolveScaledFontPx(fontSize, _uiFontScale));
+
+		string targetText = text ?? "";
+		if (!slot.Control.HasFocus() && !string.Equals(slot.Control.Text, targetText, StringComparison.Ordinal))
+		{
+			slot.SuppressSignal = true;
+			slot.Control.Text = targetText;
+			slot.LastText = targetText;
+			slot.SuppressSignal = false;
+		}
+		else if (slot.Control.HasFocus() && !string.Equals(slot.LastText, targetText, StringComparison.Ordinal))
+		{
+			// External programmatic reset (e.g. "Reset Filters" button)
+			slot.SuppressSignal = true;
+			slot.Control.Text = targetText;
+			slot.LastText = targetText;
+			slot.Control.CaretColumn = targetText.Length;
+			slot.SuppressSignal = false;
+		}
+
+		if (!slot.Control.Visible)
+			slot.Control.Visible = true;
+		if (requestFocus && !slot.Control.HasFocus())
+		{
+			slot.Control.GrabFocus();
+			slot.Control.CaretColumn = slot.Control.Text.Length;
+		}
+	}
+
+	public void BeginNativeLineEditSync()
+	{
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+			slot.TouchedThisFrame = false;
+	}
+
+	public void EndNativeLineEditSync()
+	{
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+		{
+			if (!slot.TouchedThisFrame && slot.Control.Visible)
+			{
+				if (slot.Control.HasFocus()) slot.Control.ReleaseFocus();
+				slot.Control.Visible = false;
+			}
+		}
+	}
+
+	public void ReleaseAllNativeLineEditFocus()
+	{
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+		{
+			if (slot.Control.HasFocus())
+				slot.Control.ReleaseFocus();
+		}
 	}
 
 	public ulong GetTextureId(string key) =>
@@ -369,13 +643,37 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				if (mb.ButtonIndex == MouseButton.Left)
 				{
 					_leftDown = mb.Pressed;
-					if (mb.Pressed) _leftPressed = true;
-					else _leftReleased = true;
+					if (mb.Pressed)
+					{
+						_leftPressed = true;
+						ulong nowMs = Time.GetTicksMsec();
+						if (mb.DoubleClick || (nowMs - _lastLeftClickMs <= 320UL && _mousePos.DistanceTo(_lastLeftClickPos) <= 10f))
+						{
+							_leftDoubleClicked = true;
+							_lastLeftClickMs = 0UL;
+						}
+						else
+						{
+							_lastLeftClickMs = nowMs;
+							_lastLeftClickPos = _mousePos;
+						}
+					}
+					else
+					{
+						_leftReleased = true;
+					}
 				}
 				else if (mb.ButtonIndex == MouseButton.Right)
 				{
 					_rightDown = mb.Pressed;
 					if (mb.Pressed) _rightPressed = true;
+					else _rightReleased = true;
+				}
+				else if (mb.ButtonIndex == MouseButton.Middle)
+				{
+					_middleDown = mb.Pressed;
+					if (mb.Pressed) _middlePressed = true;
+					else _middleReleased = true;
 				}
 				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp)
 				{
@@ -386,7 +684,17 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					_scrollDelta.Y -= 1f;
 				}
 				break;
-			case InputEventKey key when key.Pressed:
+			case InputEventKey key when key.Pressed && !key.Echo:
+				_modifiers = MapModifiers(key);
+				_pressedKey = MapKey(key.Keycode);
+				_rawKeyPressed = key.Keycode;
+				_rawKeyCtrl = key.CtrlPressed;
+				_rawKeyShift = key.ShiftPressed;
+				_rawKeyAlt = key.AltPressed;
+				if (key.Unicode >= 32 && key.Unicode <= char.MaxValue)
+					_typedChar = (char)key.Unicode;
+				break;
+			case InputEventKey key when key.Pressed && key.Echo:
 				_modifiers = MapModifiers(key);
 				_pressedKey = MapKey(key.Keycode);
 				if (key.Unicode >= 32 && key.Unicode <= char.MaxValue)
@@ -482,6 +790,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	{
 		_textures.Clear();
 		_textureKeyToId.Clear();
+		_dynamicLruOrder.Clear();
+		_dynamicLruNodes.Clear();
 	}
 
 	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity)
@@ -618,13 +928,37 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			TypedChar = isEditor ? '\0' : _typedChar,
 		};
 
+		RightPressedThisFrame = !isEditor && _rightPressed;
+		RightReleasedThisFrame = !isEditor && _rightReleased;
+		MiddlePressedThisFrame = !isEditor && _middlePressed;
+		MiddleReleasedThisFrame = !isEditor && _middleReleased;
+		LeftDoubleClickedThisFrame = !isEditor && _leftDoubleClicked;
+		LeftDownThisFrame = !isEditor && _leftDown;
+		LeftPressedThisFrame = !isEditor && _leftPressed;
+		LeftReleasedThisFrame = !isEditor && _leftReleased;
+		PointerPosCanvas = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y);
+		RawScrollDeltaYThisFrame = isEditor ? 0f : _scrollDelta.Y;
+		ScrollConsumedThisFrame = false;
+		RawKeyPressedThisFrame = isEditor ? Key.None : _rawKeyPressed;
+		RawKeyCtrlThisFrame = !isEditor && _rawKeyCtrl;
+		RawKeyShiftThisFrame = !isEditor && _rawKeyShift;
+		RawKeyAltThisFrame = !isEditor && _rawKeyAlt;
+
 		_touchPressedThisFrame = false;
 		_leftPressed = false;
 		_leftReleased = false;
+		_leftDoubleClicked = false;
 		_rightPressed = false;
+		_rightReleased = false;
+		_middlePressed = false;
+		_middleReleased = false;
 		_scrollDelta = Vector2.Zero;
 		_pressedKey = EgoKey.None;
 		_typedChar = '\0';
+		_rawKeyPressed = Key.None;
+		_rawKeyCtrl = false;
+		_rawKeyShift = false;
+		_rawKeyAlt = false;
 
 		_ui.BeginFrame(input);
 		if (RenderCallback is not null)

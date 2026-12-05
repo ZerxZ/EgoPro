@@ -27,6 +27,17 @@ func _ready() -> void:
 	add_child(_bgm_player)
 
 
+func _exit_tree() -> void:
+	stop_bgm()
+	if is_instance_valid(_bgm_player):
+		_bgm_player.stream = null
+	for p in _sfx_pool:
+		if is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	_stream_cache.clear()
+
+
 func configure_catalog(sfx_paths: Dictionary, bgm_by_mood: Dictionary) -> void:
 	_sfx_map = sfx_paths.duplicate(true)
 	_bgm_map = bgm_by_mood.duplicate(true)

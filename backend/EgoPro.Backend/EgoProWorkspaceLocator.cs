@@ -60,6 +60,9 @@ public sealed class EgoProProjectManifest
     [JsonPropertyName("saves_dir")]
     public string SavesDir { get; set; } = "saves";
 
+    [JsonPropertyName("decks_dir")]
+    public string DecksDir { get; set; } = "decks";
+
     [JsonPropertyName("external_data_dir")]
     public string ExternalDataDir { get; set; } = "external_data";
 
@@ -129,6 +132,7 @@ public sealed class EgoProWorkspaceLocator
     public string ModsRoot => ResolveSubPath(Manifest.ModsDir, "mods");
     public string ContentRoot => ResolveSubPath(Manifest.ContentDir, "content");
     public string SavesRoot => ResolveSubPath(Manifest.SavesDir, "saves");
+    public string DecksRoot => ResolveSubPath(Manifest.DecksDir, "decks");
     public string ExternalDataRoot => ResolveSubPath(Manifest.ExternalDataDir, "external_data");
 
     public bool IsExternalProjectSource =>

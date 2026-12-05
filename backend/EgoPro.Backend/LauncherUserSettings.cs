@@ -89,6 +89,21 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("opponent2_avatar_path")]
     public string Opponent2AvatarPath { get; set; } = "";
 
+    [JsonPropertyName("selected_player_deck_id")]
+    public string SelectedPlayerDeckId { get; set; } = "";
+
+    [JsonPropertyName("selected_bot_deck_id")]
+    public string SelectedBotDeckId { get; set; } = "";
+
+    [JsonPropertyName("selected_partner_deck_id")]
+    public string SelectedPartnerDeckId { get; set; } = "";
+
+    [JsonPropertyName("selected_opp2_deck_id")]
+    public string SelectedOpp2DeckId { get; set; } = "";
+
+    [JsonPropertyName("active_banlist_id")]
+    public string ActiveBanlistId { get; set; } = "";
+
     public static string GetSettingsPath(string savesRoot) =>
         Path.Combine(Path.GetFullPath(savesRoot), SettingsFileName);
 

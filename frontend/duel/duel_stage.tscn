@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://frontend/duel/duel_stage.gd" id="1_stage"]
 [ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_board_3d.tscn" id="2_board_scene"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_hud.tscn" id="4_hud_scene"]
 [ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_vn.tscn" id="5_vn_scene"]
 [ext_resource type="PackedScene" path="res://frontend/duel/scenes/duel_board_2d.tscn" id="6_board2d_scene"]
+[ext_resource type="PackedScene" path="res://frontend/deck_editor/deck_editor_overlay.tscn" id="7_deck_editor"]
 
 [node name="DuelStage" type="Node"]
 script = ExtResource("1_stage")
@@ -21,3 +22,5 @@ script = ExtResource("1_stage")
 [node name="DuelHudEgoUiHost" parent="UILayer" instance=ExtResource("4_hud_scene")]
 
 [node name="DuelVnEgoUiHost" parent="UILayer" instance=ExtResource("5_vn_scene")]
+
+[node name="DeckEditorOverlay" parent="UILayer" instance=ExtResource("7_deck_editor")]

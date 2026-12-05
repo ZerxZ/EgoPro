@@ -22,6 +22,7 @@ public partial class BackendBridge : Node
 	private DuelBackendService? _service;
 	private EgoProWorkspaceLocator? _workspace;
 	private LauncherUserSettings _userSettings = new();
+	private YGOProSharp.Core.YdkDeckData? _stagedSolitaireDeck;
 	private readonly HashSet<string> _mountedPckPaths = new(StringComparer.OrdinalIgnoreCase);
 	private int _lastAckSeqId;
 	private int _externalReloadInFlight;
@@ -44,6 +45,15 @@ public partial class BackendBridge : Node
 		{
 			EnsureBackendInitialized();
 			return _workspace;
+		}
+	}
+
+	public LauncherUserSettings UserSettings
+	{
+		get
+		{
+			EnsureBackendInitialized();
+			return _userSettings;
 		}
 	}
 
@@ -111,7 +121,32 @@ public partial class BackendBridge : Node
 		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
 		dict["ui_font_scale"] = _userSettings.UiFontScale;
 		dict["confirm_hold_pause"] = _userSettings.ConfirmHoldPause;
+		dict["selected_player_deck_id"] = _userSettings.SelectedPlayerDeckId ?? "";
+		dict["selected_bot_deck_id"] = _userSettings.SelectedBotDeckId ?? "";
+		dict["selected_partner_deck_id"] = _userSettings.SelectedPartnerDeckId ?? "";
+		dict["selected_opp2_deck_id"] = _userSettings.SelectedOpp2DeckId ?? "";
+		dict["active_banlist_id"] = _userSettings.ActiveBanlistId ?? "";
 		return dict;
+	}
+
+	public void set_active_banlist_id(string banlistId)
+	{
+		EnsureBackendInitialized();
+		_userSettings.ActiveBanlistId = (banlistId ?? "").Trim();
+		SaveUserSettingsSafe();
+	}
+
+	public void set_selected_player_deck_id(string deckId)
+	{
+		EnsureBackendInitialized();
+		_userSettings.SelectedPlayerDeckId = (deckId ?? "").Trim();
+		SaveUserSettingsSafe();
+	}
+
+	public void notify_deck_catalog_updated()
+	{
+		EnsureBackendInitialized();
+		EmitSignal(SignalName.SystemEventEmitted, "deck_catalog_updated", get_catalog_snapshot());
 	}
 
 	private static string NormalizeSummonCutinMode(string? mode) => (mode ?? "ace").Trim().ToLowerInvariant() switch
@@ -210,6 +245,65 @@ public partial class BackendBridge : Node
 			catch (Exception ex)
 			{
 				GD.PushError($"[BackendBridge] Failed to start duel: {ex}");
+				Callable.From(() =>
+				{
+					var errDict = new Godot.Collections.Dictionary
+					{
+						["message"] = ex.GetBaseException().Message,
+						["detail"] = ex.ToString(),
+					};
+					EmitSignal(SignalName.SystemEventEmitted, "duel_start_failed", errDict);
+				}).CallDeferred();
+			}
+		});
+	}
+
+	public void StageSolitaireDeck(YGOProSharp.Core.YdkDeckData? deck)
+	{
+		_stagedSolitaireDeck = deck;
+	}
+
+	public void start_solitaire_hand_test(Godot.Collections.Dictionary options)
+	{
+		EnsureBackendInitialized();
+		DuelBackendService svc = _service!;
+
+		string playerName = ReadString(options, "player_name", EraGenderRules.DefaultPlayerName);
+		string playerGenderRaw = ReadString(options, "player_gender", EraGenderRules.DefaultPlayerGender.ToKey());
+		EraGender playerGender = EraGenderRules.Parse(playerGenderRaw, EraGenderRules.DefaultPlayerGender);
+		string playerDeckId = ReadString(options, "player_deck_id", "");
+		bool noShuffle = ReadBool(options, "no_shuffle_deck", false);
+		int startHand = Math.Clamp(ReadInt(options, "start_hand", 5), 1, 15);
+		int startLp = Math.Clamp(ReadInt(options, "start_lp", 8000), 1000, 99999);
+		bool goFirst = ReadBool(options, "solitaire_go_first", true);
+		string ocgEngine = ReadString(options, "ocg_engine", svc.OcgEngine);
+
+		var req = new StartDuelRequest(
+			PlayerName: playerName,
+			PlayerDeckId: string.IsNullOrWhiteSpace(playerDeckId) ? null : playerDeckId,
+			ChainMode: "auto",
+			AiVsAiSpectate: false,
+			EnableInteractiveVn: false,
+			PlayerGender: playerGender,
+			TurnTimerSeconds: 0,
+			IsTag: false,
+			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine,
+			SolitaireHandTest: true,
+			NoShuffleDeck: noShuffle,
+			StartHand: startHand,
+			StartLp: startLp,
+			SolitaireGoFirst: goFirst,
+			InlinePlayerDeck: _stagedSolitaireDeck);
+
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await svc.StartDuelAsync(req).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				GD.PushError($"[BackendBridge] Failed to start solitaire hand test: {ex}");
 				Callable.From(() =>
 				{
 					var errDict = new Godot.Collections.Dictionary
@@ -1413,6 +1507,16 @@ public partial class BackendBridge : Node
 		PartnerAvatarPath = src.PartnerAvatarPath,
 		Opponent1AvatarPath = src.Opponent1AvatarPath,
 		Opponent2AvatarPath = src.Opponent2AvatarPath,
+		SummonCutinMode = src.SummonCutinMode,
+		SmartAutoSelect = src.SmartAutoSelect,
+		AutoPlaceZone = src.AutoPlaceZone,
+		UiFontScale = src.UiFontScale,
+		ConfirmHoldPause = src.ConfirmHoldPause,
+		SelectedPlayerDeckId = src.SelectedPlayerDeckId,
+		SelectedBotDeckId = src.SelectedBotDeckId,
+		SelectedPartnerDeckId = src.SelectedPartnerDeckId,
+		SelectedOpp2DeckId = src.SelectedOpp2DeckId,
+		ActiveBanlistId = src.ActiveBanlistId,
 	};
 
 	private void SaveUserSettingsSafe()

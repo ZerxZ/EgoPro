@@ -49,6 +49,7 @@ public sealed class DuelHudState
 	public string PartnerName = "搭档 · 艾莉娅";
 	public string Opp2Name = "凯尔 (WindBot)";
 	public bool IsTagDuel;
+	public bool IsSolitaireHandTest;
 	public bool SettingsTagMode;
 	public string SettingsOcgEngine = "native";
 	public string ActiveOcgEngine = "native";

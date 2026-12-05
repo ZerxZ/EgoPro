@@ -177,6 +177,9 @@ public static class DuelHudViews
 			if (ui.Button("btn_set", "设置").Bold().FontSize(15.5f)
 				.Bg(EgoColor.FromRgba(14, 22, 36, 232)).Border(1.6f, BorderCyan).Color(EgoColor.FromHex("#EAF4FF")).Pad(10f).Radius(20f).Clicked())
 				s.SettingsOpen = !s.SettingsOpen;
+			if (ui.Button("btn_deck_ed", "卡组").Bold().FontSize(15.5f)
+				.Bg(EgoColor.FromRgba(20, 38, 60, 232)).Border(1.6f, BorderGold).Color(BorderGold).Pad(10f).Radius(20f).Clicked())
+				cb.EmitHudAction("open_deck_editor");
 			if (ui.Button("btn_view", s.Is2DView ? "2D" : "3D").Bold().FontSize(15.5f)
 				.Bg(s.Is2DView ? EgoColor.FromHex("#1A6B64") : EgoColor.FromRgba(18, 34, 54, 232))
 				.Border(1.5f, s.Is2DView ? EgoColor.FromHex("#6FF2D8") : BtnBorder).Color(EgoColor.White).Pad(10f).Radius(20f).Clicked())
@@ -185,7 +188,16 @@ public static class DuelHudViews
 				.Bg(s.InspectorOpen ? EgoColor.FromHex("#244E78") : EgoColor.FromRgba(14, 22, 36, 224))
 				.Border(1.5f, s.InspectorOpen ? ColorSelf : BtnBorder).Color(EgoColor.FromHex("#DCEBFC")).Pad(10f).Radius(20f).Clicked())
 				s.InspectorOpen = !s.InspectorOpen;
-			if (s.IsTagDuel)
+			if (s.IsSolitaireHandTest)
+			{
+				if (ui.Button("btn_sol_ret", "← 返回卡组编辑").Bold().FontSize(15f)
+					.Bg(EgoColor.FromHex("#145C6E")).Border(1.7f, EgoColor.FromHex("#6FF2C6")).Color(EgoColor.FromHex("#6FF2C6")).Pad(10f).Radius(20f).Clicked())
+					cb.EmitHudAction("return_to_deck_editor");
+				if (ui.Button("btn_sol_re", "重洗试手").Bold().FontSize(15f)
+					.Bg(EgoColor.FromHex("#2A4268")).Border(1.5f, BorderGold).Color(BorderGold).Pad(10f).Radius(20f).Clicked())
+					cb.EmitHudAction("restart_solitaire");
+			}
+			else if (s.IsTagDuel)
 			{
 				using (ui.Row("tl_tag_badge").Pad(5f, 11f).Align(EgoAlign.Center)
 					.Bg(EgoColor.FromRgba(18, 66, 58, 236)).Border(1.5f, EgoColor.FromHex("#5AE0C8")).Radius(15f))
@@ -1284,6 +1296,11 @@ public static class DuelHudViews
 			// Pinned bottom action bar (always visible without scrolling!)
 			using (ui.Row("set_btns").Gap(8f).Shrink(0f).Justify(EgoJustify.End))
 			{
+				if (ui.Button("btn_open_deck_ed", "▤ 卡组编辑器").Bold().Bg(EgoColor.FromHex("#1D395A")).Border(1.5f, BorderGold).Color(BorderGold).Pad(8f).Clicked())
+				{
+					s.SettingsOpen = false;
+					cb.EmitHudAction("open_deck_editor");
+				}
 				string startLabel = s.SettingsTagMode ? "✓ 应用并开始 2v2 双打" : "✓ 应用并开始 1v1";
 				if (ui.Button("btn_restart", startLabel).Bold().Bg(PrimaryBtnBg).Border(1.6f, PrimaryBtnBorder).Color(ColorLime).Pad(8f).Clicked())
 				{

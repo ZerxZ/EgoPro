@@ -530,6 +530,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				break;
 		}
 	}
+	public void set_solitaire_hand_test(bool enabled)
+	{
+		_state.IsSolitaireHandTest = enabled;
+	}
+
 	public void set_launcher_meta(bool hasExternalEraScript, string notice)
 	{
 		_state.HasExternalEraScript = hasExternalEraScript;
@@ -965,6 +970,19 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		if (_state.SelectedOpp2DeckIdx == 0 && _state.BotDecks.Count > 1)
 			_state.SelectedOpp2DeckIdx = 1;
 		_state.SelectedOpp2DeckIdx = Math.Clamp(_state.SelectedOpp2DeckIdx, 0, Math.Max(0, _state.BotDecks.Count - 1));
+	}
+
+	public void select_player_deck_by_id(string deckId)
+	{
+		if (string.IsNullOrWhiteSpace(deckId)) return;
+		for (int i = 0; i < _state.PlayerDecks.Count; i++)
+		{
+			if (string.Equals(_state.PlayerDecks[i].Id, deckId, StringComparison.OrdinalIgnoreCase))
+			{
+				_state.SelectedPlayerDeckIdx = i;
+				break;
+			}
+		}
 	}
 
 	public string get_selected_player_deck_id() =>

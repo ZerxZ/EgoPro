@@ -330,9 +330,13 @@ public sealed partial class DuelBackendService
 	{
 		bool isMonster = (card.Type & 0x1) != 0;
 		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(card.Id) : EraGender.Genderless;
+		IReadOnlyList<string> setNames = _setcodes.ResolveSetcodeNames(card.Setcode);
 		return new()
 		{
 			["code"] = card.Id,
+			["alias"] = card.Alias,
+			["ot"] = card.Ot,
+			["is_extra"] = card.IsExtraCard(),
 			["found"] = true,
 			["name"] = card.Name,
 			["desc"] = card.Description,
@@ -345,6 +349,7 @@ public sealed partial class DuelBackendService
 			["link_marker"] = card.LinkMarker,
 			["attack"] = card.Attack,
 			["defense"] = card.Defense,
+			["setcode_names"] = setNames.Cast<object?>().ToList(),
 			["gender"] = isMonster ? mGender.ToKey() : "",
 			["gender_label"] = isMonster ? mGender.ToDisplayName() : "",
 			["art_path"] = _mount.ResolveCardArtPath(card.Id, card.Alias) ?? "",
