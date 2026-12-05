@@ -29,12 +29,22 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private Font? _defaultFont;
 	private Font? _boldFont;
 	private readonly TextParagraph _measurePara = new();
+	private readonly Dictionary<long, Dictionary<string, EgoVec2>> _measureCacheBuckets = new(16);
+	private int _measureCacheTotalCount;
 	private EgoUiBlueprint? _loadedBlueprint;
 	private DateTime _blueprintLastWriteUtc;
 	private double _hotReloadTimer;
 	private double _editorRefreshTimer;
 	private Vector2 _lastViewportSize;
+	private Vector2 _cachedSafeAreaHostSize = new(-1f, -1f);
+	private float _cachedDpiScale = 1f;
+	private double _displayMetricsRefreshTimer = 99.0;
 	private bool _hasFrameData;
+
+	private static readonly bool s_isMobilePlatform =
+		OS.HasFeature("android") || OS.HasFeature("ios")
+		|| string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)
+		|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
 
 	private Vector2 _mousePos = new(-9999f, -9999f);
 	private Vector2 _prevMousePos = new(-9999f, -9999f);
@@ -94,6 +104,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (AutoFullRect && !Engine.IsEditorHint())
 			SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
+		_drawer.MobileLiteGeometry = s_isMobilePlatform && !Engine.IsEditorHint();
 		MouseFilter = MouseFilterEnum.Ignore;
 		EnsureFonts();
 		TryReloadBlueprint(force: true);
@@ -103,6 +114,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			BuildUiFrame(0.016f);
 			QueueRedraw();
 		}
+	}
+
+	public override void _ExitTree()
+	{
+		_drawer.DisposeCachedResources();
+		_measureCacheBuckets.Clear();
+		_measureCacheTotalCount = 0;
+		base._ExitTree();
 	}
 
 	public override void _Notification(int what)
@@ -339,13 +358,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	private Vector4 ComputeSafeAreaInsets(Vector2 canvasSize)
 	{
-		if (Engine.IsEditorHint())
-			return Vector4.Zero;
-
-		bool isMobile = OS.HasFeature("android") || OS.HasFeature("ios")
-			|| string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)
-			|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
-		if (!isMobile)
+		if (Engine.IsEditorHint() || !s_isMobilePlatform)
 			return Vector4.Zero;
 
 		Vector2I winSize = DisplayServer.WindowGetSize();
@@ -441,35 +454,69 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			return DefaultTextMeasurer.Instance.MeasureText(text, fontSize, bold, maxWidth);
 
 		int fsize = Math.Max(8, (int)MathF.Round(fontSize));
-		string str = text.ToString();
 		bool bounded = float.IsFinite(maxWidth) && maxWidth > 1f && maxWidth < 100_000f;
+		int widthKey = bounded ? Math.Max(8, (int)MathF.Round(maxWidth)) : 0;
+		long bucketKey = ((long)fsize << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthKey;
 
-		if (!bounded && !str.Contains('\n'))
+		// .NET 10 零分配 ReadOnlySpan<char> 缓存查找：彻底消除每帧 50~150 次 HarfBuzz CJK 排版与 string 堆分配！
+		if (_measureCacheBuckets.TryGetValue(bucketKey, out Dictionary<string, EgoVec2>? bucket))
+		{
+			var lookup = bucket.GetAlternateLookup<ReadOnlySpan<char>>();
+			if (lookup.TryGetValue(text, out EgoVec2 cached))
+				return cached;
+		}
+		else
+		{
+			bucket = new Dictionary<string, EgoVec2>(32, StringComparer.Ordinal);
+			_measureCacheBuckets[bucketKey] = bucket;
+		}
+
+		if (_measureCacheTotalCount >= 2048)
+		{
+			_measureCacheBuckets.Clear();
+			_measureCacheTotalCount = 0;
+			bucket = new Dictionary<string, EgoVec2>(32, StringComparer.Ordinal);
+			_measureCacheBuckets[bucketKey] = bucket;
+		}
+
+		string str = text.ToString();
+		EgoVec2 measured;
+		if (!bounded && !text.Contains('\n'))
 		{
 			Vector2 sz = font.GetStringSize(str, HorizontalAlignment.Left, -1f, fsize);
-			return new EgoVec2(MathF.Ceiling(sz.X + 2f), MathF.Ceiling(MathF.Max(sz.Y, fsize * 1.32f)));
+			measured = new EgoVec2(MathF.Ceiling(sz.X + 2f), MathF.Ceiling(MathF.Max(sz.Y, fsize * 1.32f)));
 		}
-
-		_measurePara.Clear();
-		_measurePara.BreakFlags = EgoGuiLowLevelDrawer.CjkBreakFlags;
-		_measurePara.JustificationFlags = TextServer.JustificationFlag.None;
-		_measurePara.Width = bounded ? MathF.Max(8f, maxWidth) : -1f;
-		_measurePara.AddString(str, font, fsize);
-
-		int lineCount = _measurePara.GetLineCount();
-		if (lineCount <= 0)
-			return new EgoVec2(0f, MathF.Ceiling(fsize * 1.32f));
-
-		float maxLineW = 0f;
-		float totalH = 0f;
-		for (int i = 0; i < lineCount; i++)
+		else
 		{
-			Vector2 ls = _measurePara.GetLineSize(i);
-			if (ls.X > maxLineW) maxLineW = ls.X;
-			totalH += ls.Y;
-			if (i + 1 < lineCount) totalH += EgoGuiLowLevelDrawer.LineGapPx;
+			_measurePara.Clear();
+			_measurePara.BreakFlags = EgoGuiLowLevelDrawer.CjkBreakFlags;
+			_measurePara.JustificationFlags = TextServer.JustificationFlag.None;
+			_measurePara.Width = bounded ? MathF.Max(8f, maxWidth) : -1f;
+			_measurePara.AddString(str, font, fsize);
+
+			int lineCount = _measurePara.GetLineCount();
+			if (lineCount <= 0)
+			{
+				measured = new EgoVec2(0f, MathF.Ceiling(fsize * 1.32f));
+			}
+			else
+			{
+				float maxLineW = 0f;
+				float totalH = 0f;
+				for (int i = 0; i < lineCount; i++)
+				{
+					Vector2 ls = _measurePara.GetLineSize(i);
+					if (ls.X > maxLineW) maxLineW = ls.X;
+					totalH += ls.Y;
+					if (i + 1 < lineCount) totalH += EgoGuiLowLevelDrawer.LineGapPx;
+				}
+				measured = new EgoVec2(MathF.Ceiling(maxLineW + 2f), MathF.Ceiling(MathF.Max(totalH, fsize * 1.32f)));
+			}
 		}
-		return new EgoVec2(MathF.Ceiling(maxLineW + 2f), MathF.Ceiling(MathF.Max(totalH, fsize * 1.32f)));
+
+		bucket[str] = measured;
+		_measureCacheTotalCount++;
+		return measured;
 	}
 
 	private void BuildUiFrame(float dt)
@@ -480,9 +527,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		EnsureFonts();
 		Vector2 hostSize = ResolveHostViewportSize();
 		_lastViewportSize = hostSize;
-		SafeAreaInsets = ComputeSafeAreaInsets(hostSize);
 
 		bool isEditor = Engine.IsEditorHint();
+		_displayMetricsRefreshTimer += dt;
+		if (hostSize != _cachedSafeAreaHostSize || _displayMetricsRefreshTimer >= 2.0)
+		{
+			_cachedSafeAreaHostSize = hostSize;
+			_displayMetricsRefreshTimer = 0.0;
+			SafeAreaInsets = ComputeSafeAreaInsets(hostSize);
+			_cachedDpiScale = isEditor ? 1f : DisplayServer.ScreenGetScale();
+		}
 		if (!isEditor)
 		{
 			if (_pendingTouchRelease && !_touchPressedThisFrame)
@@ -510,7 +564,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		{
 			ViewportSize = new EgoVec2(MathF.Max(1f, hostSize.X), MathF.Max(1f, hostSize.Y)),
 			DeltaTime = dt,
-			DpiScale = isEditor ? 1f : DisplayServer.ScreenGetScale(),
+			DpiScale = _cachedDpiScale,
 			PointerPos = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y),
 			PointerDelta = new EgoVec2(mouseDelta.X, mouseDelta.Y),
 			ScrollDelta = isEditor ? EgoVec2.Zero : new EgoVec2(_scrollDelta.X, _scrollDelta.Y),

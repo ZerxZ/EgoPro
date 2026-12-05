@@ -129,6 +129,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
 	public bool is_pile_modal_open() => _state.PileModalOpen;
 	public bool is_settings_open() => _state.SettingsOpen;
+	public void set_fps_cap_ui(int maxFps) => _state.TargetMaxFps = Math.Max(0, maxFps);
 	public bool is_android_permission_modal_open() => _state.AndroidPermissionModalOpen;
 	public void set_android_storage_status(bool isAndroid, bool hasPermission)
 	{

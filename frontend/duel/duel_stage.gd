@@ -129,7 +129,13 @@ func _apply_mobile_content_scale() -> void:
 	var is_mobile: bool = OS.has_feature("android") or OS.has_feature("ios") \
 		or OS.get_name() == "Android" or OS.get_name() == "iOS"
 	if not is_mobile:
+		if _hud != null:
+			_hud.call("set_fps_cap_ui", Engine.max_fps)
 		return
+	# 移动端默认锁 60 FPS（阻止 120Hz/144Hz 屏幕满载空转导致手机发烫与掉电；用户也可在设置中一键切 30 FPS 低温省电）
+	Engine.max_fps = 60
+	if _hud != null:
+		_hud.call("set_fps_cap_ui", 60)
 	var win := get_window()
 	if win == null:
 		return
@@ -658,6 +664,13 @@ func _on_hud_action(action: String) -> void:
 		_hud.call("set_turn_timer_ui", tsec)
 		BackendBridge.set_turn_timer_seconds(tsec)
 		_hud.call("flash_step_banner", "✦ 思考计时器已设为：%s（下局生效）" % ("无限时间" if tsec <= 0 else ("%d 秒" % tsec)), 1.8)
+		return
+	if action.begins_with("set_max_fps:"):
+		var fps := clampi(int(action.substr(12)), 0, 120)
+		Engine.max_fps = fps
+		_hud.call("set_fps_cap_ui", fps)
+		var fps_label := "不限帧率" if fps <= 0 else ("%d FPS%s" % [fps, "（低温省电）" if fps <= 30 else "（流畅）"])
+		_hud.call("flash_step_banner", "✦ 帧率上限已切换为：%s" % fps_label, 1.8)
 		return
 	if action.begins_with("set_duel_mode:"):
 		var mstr := action.substr(14)

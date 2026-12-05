@@ -12,8 +12,21 @@ const ACTIVATE_SHADER := preload("res://frontend/duel/shaders/duel_vfx_activate.
 const MONSTER_RELIEF_SHADER := preload("res://frontend/duel/shaders/duel_monster_relief.gdshader")
 
 var _shared_zone_mat: ShaderMaterial
+var _shared_tile_mesh: PlaneMesh
+var _shared_mon_border_mesh: BoxMesh
+var _shared_st_border_mesh: BoxMesh
+var _shared_mon_card_plane: PlaneMesh
+var _shared_st_card_plane: PlaneMesh
+var _shared_mon_art_plane: PlaneMesh
+var _shared_st_art_plane: PlaneMesh
+var _shared_border_mat_up: StandardMaterial3D
+var _shared_border_mat_down: StandardMaterial3D
+var _shared_opp_hand_quad: QuadMesh
+var _shared_opp_hand_mat: StandardMaterial3D
+var _is_mobile: bool = false
 var _zone_nodes: Dictionary = {}
 var _zone_highlights: Dictionary = {}
+var _active_reliefs: Array[Dictionary] = []
 var _opp_hand_root: Node3D
 var _self_deck_stack: Dictionary = {}
 var _opp_deck_stack: Dictionary = {}
@@ -25,42 +38,87 @@ var _monster_relief_enabled: bool = true
 
 
 func _ready() -> void:
+	_is_mobile = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
 	_shared_zone_mat = ShaderMaterial.new()
 	_shared_zone_mat.shader = ZONE_SHADER
+	_init_shared_geometry()
 	_opp_hand_root = Node3D.new()
 	_opp_hand_root.name = "OpponentHand3D"
 	add_child(_opp_hand_root)
 	_build_all_zones()
 
 
+func _init_shared_geometry() -> void:
+	_shared_tile_mesh = PlaneMesh.new()
+	_shared_tile_mesh.size = Vector2(0.79, 0.79)
+
+	_shared_mon_border_mesh = BoxMesh.new()
+	_shared_mon_border_mesh.size = Vector3(0.59, 0.018, 0.84)
+	_shared_st_border_mesh = BoxMesh.new()
+	_shared_st_border_mesh.size = Vector3(0.55, 0.018, 0.78)
+
+	_shared_mon_card_plane = PlaneMesh.new()
+	_shared_mon_card_plane.size = Vector2(0.56, 0.81)
+	_shared_st_card_plane = PlaneMesh.new()
+	_shared_st_card_plane.size = Vector2(0.52, 0.75)
+
+	_shared_mon_art_plane = PlaneMesh.new()
+	_shared_mon_art_plane.size = Vector2(0.50, 0.50)
+	_shared_st_art_plane = PlaneMesh.new()
+	_shared_st_art_plane.size = Vector2(0.46, 0.46)
+
+	_shared_border_mat_up = StandardMaterial3D.new()
+	_shared_border_mat_up.albedo_color = Color(0.84, 0.72, 0.40)
+	_shared_border_mat_up.metallic = 0.42
+	_shared_border_mat_up.roughness = 0.38
+
+	_shared_border_mat_down = StandardMaterial3D.new()
+	_shared_border_mat_down.albedo_color = Color(0.38, 0.44, 0.58)
+	_shared_border_mat_down.metallic = 0.42
+	_shared_border_mat_down.roughness = 0.38
+
+	_shared_opp_hand_quad = QuadMesh.new()
+	_shared_opp_hand_quad.size = Vector2(0.42, 0.61)
+	_shared_opp_hand_mat = StandardMaterial3D.new()
+	_shared_opp_hand_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shared_opp_hand_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shared_opp_hand_mat.albedo_texture = CardTextureCache.get_opponent_sleeve_texture()
+
+
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_idle_clock += delta
-	for zk in _zone_nodes.keys():
-		var slot: Dictionary = _zone_nodes[zk]
-		var holo: Node3D = slot.get("holo_sprite", null)
-		if is_instance_valid(holo):
-			holo.visible = _monster_relief_enabled
-			if _monster_relief_enabled:
-				var is_entering: bool = bool(holo.get_meta("entering", false))
-				if is_entering:
-					# 自愈兜底：若入场 Tween 意外中断超过 1.25 秒仍处于 scale≈0，强制恢复全尺寸避免浮雕永久隐身
-					var started_at: float = float(holo.get_meta("enter_started_at", _idle_clock))
-					if _idle_clock - started_at > 1.25:
-						holo.set_meta("entering", false)
-						holo.scale = Vector3.ONE
-						if holo is MeshInstance3D and (holo as MeshInstance3D).material_override is ShaderMaterial:
-							((holo as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
-						is_entering = false
-				if not is_entering:
-					if holo.scale.length_squared() < 0.05:
-						holo.scale = Vector3.ONE
-					# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
-					var phase_seed: float = float(String(zk).hash() & 255) * 0.05
-					var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + phase_seed)
-					var base_y: float = float(slot.get("holo_base_y", 0.38))
-					var base_z: float = float(slot.get("holo_base_z", -0.04))
-					holo.position.y = base_y + breath * 0.042
-					holo.position.z = base_z + breath * 0.082
+	if not _monster_relief_enabled or _active_reliefs.is_empty():
+		return
+
+	var i := _active_reliefs.size() - 1
+	while i >= 0:
+		var entry: Dictionary = _active_reliefs[i]
+		var holo: Node3D = entry["holo"]
+		if not is_instance_valid(holo):
+			_active_reliefs.remove_at(i)
+			i -= 1
+			continue
+		var is_entering: bool = bool(holo.get_meta("entering", false))
+		if is_entering:
+			# 自愈兜底：若入场 Tween 意外中断超过 1.25 秒仍处于 scale≈0，强制恢复全尺寸避免浮雕永久隐身
+			var started_at: float = float(holo.get_meta("enter_started_at", _idle_clock))
+			if _idle_clock - started_at > 1.25:
+				holo.set_meta("entering", false)
+				holo.scale = Vector3.ONE
+				if holo is MeshInstance3D and (holo as MeshInstance3D).material_override is ShaderMaterial:
+					((holo as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
+				is_entering = false
+		if not is_entering:
+			if holo.scale.length_squared() < 0.05:
+				holo.scale = Vector3.ONE
+			# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
+			var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + float(entry["phase_seed"]))
+			holo.position.y = float(entry["base_y"]) + breath * 0.042
+			holo.position.z = float(entry["base_z"]) + breath * 0.082
+		i -= 1
 
 
 func set_monster_relief_enabled(enabled: bool) -> void:
@@ -446,9 +504,8 @@ func _create_tile_zone(zone_key: String, short_tag: String, pos: Vector3, base_t
 	add_child(zroot)
 
 	var frame_inst := MeshInstance3D.new()
-	var tile_mesh := PlaneMesh.new()
-	tile_mesh.size = Vector2(0.79, 0.79)
-	frame_inst.mesh = tile_mesh
+	frame_inst.mesh = _shared_tile_mesh
+	frame_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frame_inst.material_override = _shared_zone_mat
 	frame_inst.set_instance_shader_parameter("zone_tint", base_tint)
 	frame_inst.set_instance_shader_parameter("highlight_mode", 0)
@@ -552,6 +609,8 @@ func refresh_sleeve_textures() -> void:
 		var top_m: MeshInstance3D = st.get("top", null)
 		if is_instance_valid(top_m) and top_m.material_override is StandardMaterial3D:
 			(top_m.material_override as StandardMaterial3D).albedo_texture = opp_tex
+	if _shared_opp_hand_mat != null:
+		_shared_opp_hand_mat.albedo_texture = opp_tex
 	if _last_opp_hand_count > 0:
 		_rebuild_opponent_3d_hand(_last_opp_hand_count)
 
@@ -611,21 +670,25 @@ func _attach_zone_meta(
 	action_halo: MeshInstance3D = null,
 	action_halo_mat: ShaderMaterial = null
 ) -> void:
-	var area := Area3D.new()
-	area.input_ray_pickable = true
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new(); box.size = Vector3(0.76, 0.42, 0.78)
-	col.shape = box; col.position = Vector3(0, 0.16, 0)
-	area.add_child(col)
-	area.input_event.connect(func(_cam: Node, ev: InputEvent, _p: Vector3, _n: Vector3, _idx: int) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			zone_clicked.emit(zone_key, _zone_nodes.get(zone_key, {}).get("card_data", {}))
-	)
-	area.mouse_entered.connect(func() -> void:
-		var cd: Dictionary = _zone_nodes.get(zone_key, {}).get("card_data", {})
-		if not cd.is_empty(): zone_hovered.emit(cd)
-	)
-	zroot.add_child(area)
+	# 移动端纯数学 pick_zone() 负责所有区域拾取，跳过 28 个 Area3D / CollisionShape3D 物理节点以彻底省下 Jolt 物理开销
+	if not _is_mobile:
+		var area := Area3D.new()
+		area.monitoring = false
+		area.monitorable = false
+		area.input_ray_pickable = true
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new(); box.size = Vector3(0.76, 0.42, 0.78)
+		col.shape = box; col.position = Vector3(0, 0.16, 0)
+		area.add_child(col)
+		area.input_event.connect(func(_cam: Node, ev: InputEvent, _p: Vector3, _n: Vector3, _idx: int) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				zone_clicked.emit(zone_key, _zone_nodes.get(zone_key, {}).get("card_data", {}))
+		)
+		area.mouse_entered.connect(func() -> void:
+			var cd: Dictionary = _zone_nodes.get(zone_key, {}).get("card_data", {})
+			if not cd.is_empty(): zone_hovered.emit(cd)
+		)
+		zroot.add_child(area)
 
 	var lbl := Label3D.new()
 	lbl.font = CardTextureCache.get_ui_font(true)
@@ -742,13 +805,11 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	croot.add_child(holder)
 	slot["card_holder"] = holder
 	# 魔陷区/场地区卡片略紧凑 (0.55 x 0.78)，竖直放入 0.79x0.79 格子内严丝合缝，绝不越界挡住怪兽区
-	var cw: float = 0.59 if is_monster_zone else 0.55
-	var ch: float = 0.84 if is_monster_zone else 0.78
 	var border_box := MeshInstance3D.new()
-	var bmesh := BoxMesh.new(); bmesh.size = Vector3(cw, 0.018, ch); border_box.mesh = bmesh
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.84, 0.72, 0.40) if not is_face_down else Color(0.38, 0.44, 0.58)
-	bmat.metallic = 0.42; bmat.roughness = 0.38; border_box.material_override = bmat; holder.add_child(border_box)
+	border_box.mesh = _shared_mon_border_mesh if is_monster_zone else _shared_st_border_mesh
+	border_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _is_mobile else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	border_box.material_override = _shared_border_mat_down if is_face_down else _shared_border_mat_up
+	holder.add_child(border_box)
 
 	var sleeve_tex: Texture2D = CardTextureCache.get_opponent_sleeve_texture() if is_opponent else CardTextureCache.get_sleeve_texture()
 	var tex: Texture2D = sleeve_tex if is_face_down else CardTextureCache.get_card_art(code, art_path, card_type, attribute)
@@ -757,7 +818,8 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	if not is_face_down and tex_aspect >= 0.85:
 		# MDPro3 1:1 square artwork: crisp unshaded card frame + unstretched 1:1 artwork (never blows out under directional light!)
 		var frame_plane := MeshInstance3D.new()
-		var fmesh := PlaneMesh.new(); fmesh.size = Vector2(cw - 0.03, ch - 0.03); frame_plane.mesh = fmesh
+		frame_plane.mesh = _shared_mon_card_plane if is_monster_zone else _shared_st_card_plane
+		frame_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		frame_plane.position = Vector3(0, 0.010, 0)
 		var fmat := StandardMaterial3D.new()
 		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -766,8 +828,8 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		holder.add_child(frame_plane)
 
 		var art_plane := MeshInstance3D.new()
-		var art_sz: float = 0.50 if is_monster_zone else 0.46
-		var amesh := PlaneMesh.new(); amesh.size = Vector2(art_sz, art_sz); art_plane.mesh = amesh
+		art_plane.mesh = _shared_mon_art_plane if is_monster_zone else _shared_st_art_plane
+		art_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		art_plane.position = Vector3(0, 0.013, -0.04)
 		var amat := StandardMaterial3D.new()
 		amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -778,7 +840,8 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	else:
 		# Full portrait card scan (59:86 = 0.69) or card sleeve: unshaded true-color presentation
 		var card_plane := MeshInstance3D.new()
-		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(cw - 0.03, ch - 0.03); card_plane.mesh = pmesh
+		card_plane.mesh = _shared_mon_card_plane if is_monster_zone else _shared_st_card_plane
+		card_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card_plane.position = Vector3(0, 0.011, 0)
 		var cmat := StandardMaterial3D.new()
 		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -988,6 +1051,12 @@ func _spawn_monster_relief(
 	slot["holo_sprite"] = relief
 	slot["holo_base_y"] = base_y
 	slot["holo_base_z"] = base_z
+	_active_reliefs.append({
+		"holo": relief,
+		"phase_seed": phase_seed,
+		"base_y": base_y,
+		"base_z": base_z,
+	})
 
 	if animate_entrance:
 		# Exact MDPro3 TextureManager.ResizeCloseup: smoothly pops scale 0 -> 1 over 0.30s after landing!
@@ -1108,14 +1177,12 @@ func _rebuild_opponent_3d_hand(hand_count: int) -> void:
 	for i in range(clamped):
 		var rel: float = float(i) - float(clamped - 1) * 0.5
 		var card_back := MeshInstance3D.new()
-		var q := QuadMesh.new(); q.size = Vector2(0.42, 0.61); card_back.mesh = q
+		card_back.mesh = _shared_opp_hand_quad
+		card_back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card_back.position = Vector3(start_x + float(i) * spacing, 0.44, -2.56 - absf(rel) * 0.03)
 		card_back.rotation_degrees = Vector3(24.0, 0.0, rel * -3.0)
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_texture = CardTextureCache.get_opponent_sleeve_texture()
-		card_back.material_override = mat; _opp_hand_root.add_child(card_back)
+		card_back.material_override = _shared_opp_hand_mat
+		_opp_hand_root.add_child(card_back)
 
 
 func _get_deck_stack_for_zone(zone_key: String) -> Dictionary:

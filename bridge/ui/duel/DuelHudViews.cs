@@ -837,6 +837,13 @@ public static class DuelHudViews
 		(480, "480秒"),
 	];
 
+	private static readonly (int Fps, string Label)[] FpsCapChoices =
+	[
+		(30, "30 FPS (低温省电)"),
+		(60, "60 FPS (流畅推荐)"),
+		(0, "不限 (高刷)"),
+	];
+
 	private static void RenderSettingsModal(EgoUi ui, DuelHudState s, in Callbacks cb)
 	{
 		float vpW = ui.Input.ViewportSize.X;
@@ -1045,6 +1052,25 @@ public static class DuelHudViews
 							s.TurnTimerSeconds = sec;
 							if (sec <= 0) s.RemainingTimeSeconds = -1;
 							cb.EmitHudAction($"set_turn_timer:{sec}");
+						}
+					}
+				}
+
+				using (ui.Row("fps_row").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+				{
+					ui.Label("fpsl", "帧率 / 省电:").Bold().FontSize(13f).Color(EgoColor.White).Grow(1f);
+					foreach (var (fps, fLabel) in FpsCapChoices)
+					{
+						bool active = s.TargetMaxFps == fps;
+						var fBtn = ui.Button($"fps_{fps}", fLabel).FontSize(12f).Pad(5f)
+							.Bg(active ? PrimaryBtnBg : BtnSurface)
+							.Border(1.3f, active ? PrimaryBtnBorder : BtnBorder)
+							.Color(active ? ColorLime : EgoColor.White);
+						if (active) fBtn.Bold();
+						if (fBtn.Clicked())
+						{
+							s.TargetMaxFps = fps;
+							cb.EmitHudAction($"set_max_fps:{fps}");
 						}
 					}
 				}

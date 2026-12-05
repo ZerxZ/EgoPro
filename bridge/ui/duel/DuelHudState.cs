@@ -233,6 +233,7 @@ public sealed class DuelHudState
 	public readonly HashSet<int> ModalSelected = [];
 
 	public bool SettingsOpen;
+	public int TargetMaxFps; // 0 = unlimited (desktop), 60 = mobile smooth default, 30 = mobile cool/power-save
 	public bool IsAndroidPlatform;
 	public bool AndroidHasStoragePermission = true;
 	public bool AndroidPermissionModalOpen;

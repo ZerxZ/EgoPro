@@ -22,15 +22,42 @@ func _ready() -> void:
 
 
 func _apply_mobile_quality_tier() -> void:
-	## 移动端（Android/iOS）自动关闭高开销远景景深并收敛辉光，保持 60fps 与低温低功耗
+	## 移动端（Android/iOS）性能与降温优化：
+	## - 关闭高开销全屏多 Pass Bloom/Glow、远景景深、实时阴影贴图、动态天空与 Omni 点光源，
+	##   大幅降低 OpenGL ES 3.0 瓦片 GPU 带宽与发热，同时保持明亮清晰的决斗盘光照；
+	## - 3D 视口按 0.72x 渲染缩放（2D HUD / 手牌 / 卡图仍保持 100% 原生清晰度）。
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = 0.72
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+
 	var env_node := get_node_or_null("DuelArenaEnv/WorldEnvironment") as WorldEnvironment
 	if env_node != null:
 		if env_node.camera_attributes is CameraAttributesPractical:
 			var ca := env_node.camera_attributes as CameraAttributesPractical
 			ca.dof_blur_far_enabled = false
+			ca.dof_blur_near_enabled = false
 		if env_node.environment != null:
-			env_node.environment.glow_intensity = 0.18
-			env_node.environment.glow_bloom = 0.02
+			var env := env_node.environment
+			env.glow_enabled = false
+			env.background_mode = Environment.BG_COLOR
+			env.background_color = Color(0.07, 0.09, 0.13, 1.0)
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.ambient_light_color = Color(0.76, 0.80, 0.88, 1.0)
+			env.ambient_light_energy = 0.78
+
+	var sun := get_node_or_null("DuelArenaEnv/SunLight") as DirectionalLight3D
+	if sun != null:
+		sun.shadow_enabled = false
+		sun.light_energy = 1.18
+
+	var fill := get_node_or_null("DuelArenaEnv/SelfFillLight") as OmniLight3D
+	if fill != null:
+		fill.visible = false
+
+	# 移动端棋盘点击全部使用纯数学射线求交 pick_zone()，关闭无用的 3D 物理步进释放 CPU
+	PhysicsServer3D.set_active(false)
 
 
 func set_playable_guide_mode(mode: String) -> void:

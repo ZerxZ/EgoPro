@@ -3,7 +3,10 @@ extends Node
 ## 严格遵循零科乐美内置素材原则：外部磁盘路径按需直读 + LRU 缓存；无外部文件时自动绘制高辨识度几何像素卡面。
 
 const MAX_CACHE_ENTRIES := 256
+const MOBILE_MAX_CACHE_ENTRIES := 128
+const MOBILE_MAX_ART_DIM := 420
 
+var _is_mobile: bool = false
 var _art_cache: Dictionary = {}
 var _art_lru: Array[String] = []
 var _closeup_cache: Dictionary = {}
@@ -13,6 +16,11 @@ var _custom_sleeve_path: String = ""
 var _custom_opp_sleeve_path: String = ""
 var _ui_font_regular: Font = null
 var _ui_font_bold: Font = null
+
+
+func _ready() -> void:
+	_is_mobile = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
 
 
 func clear_art_cache() -> void:
@@ -119,6 +127,12 @@ func get_card_art(code: int, art_path: String = "", card_type: int = 0, attribut
 	if art_path != "" and FileAccess.file_exists(art_path):
 		var img := Image.new()
 		if img.load(art_path) == OK and not img.is_empty():
+			# 移动端将超大扫描卡图等比收敛到 420px 以内（仍远高于手牌/场地显示像素，显存与上传开销降 3~4 倍）
+			if _is_mobile:
+				var max_dim := maxi(img.get_width(), img.get_height())
+				if max_dim > MOBILE_MAX_ART_DIM:
+					var ratio := float(MOBILE_MAX_ART_DIM) / float(max_dim)
+					img.resize(maxi(1, int(round(img.get_width() * ratio))), maxi(1, int(round(img.get_height() * ratio))), Image.INTERPOLATE_BILINEAR)
 			tex = ImageTexture.create_from_image(img)
 
 	if tex == null:
@@ -190,7 +204,8 @@ func get_frame_color(card_type: int) -> Color:
 
 
 func _put_art_cache(key: String, tex: ImageTexture) -> void:
-	if _art_cache.size() >= MAX_CACHE_ENTRIES and not _art_lru.is_empty():
+	var cap := MOBILE_MAX_CACHE_ENTRIES if _is_mobile else MAX_CACHE_ENTRIES
+	if _art_cache.size() >= cap and not _art_lru.is_empty():
 		var oldest: String = _art_lru.pop_front()
 		_art_cache.erase(oldest)
 	_art_cache[key] = tex

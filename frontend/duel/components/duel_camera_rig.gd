@@ -66,6 +66,8 @@ func _set_pcam_priority(pcam: Node3D, value: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	if _focus_timer > 0.0:
 		_focus_timer -= delta
 		# Smooth cinematic dolly drift while holding close-up on the summoned monster!

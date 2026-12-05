@@ -13,15 +13,23 @@ var _half_tint_meshes: Array[MeshInstance3D] = []
 var _base_skin_tex: Texture2D = null
 var _field_override_tex: Texture2D = null
 var _guide_mode: String = "self" # "self" | "oppo" | "chain"
+var _is_mobile: bool = false
+var _pulse_accum: float = 0.0
 
 
 func _ready() -> void:
+	_is_mobile = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
 	_build_spacious_arena()
-	_spawn_ambient_dust()
+	# 移动端跳过 GPUParticles3D 浮尘粒子，避免 GL Compatibility Transform-Feedback 额外开销
+	if not _is_mobile:
+		_spawn_ambient_dust()
 
 
 func set_playable_guide_mode(mode: String) -> void:
-	_guide_mode = mode
+	if _guide_mode != mode:
+		_guide_mode = mode
+		_pulse_accum = 99.0
 
 
 func apply_skin_mat_texture(tex: Texture2D) -> void:
@@ -55,8 +63,18 @@ func _refresh_mat_surface() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_idle_clock += delta
-	var lerp_t := minf(1.0, delta * 9.0)
+	var step_dt := delta
+	if _is_mobile:
+		# 移动端导光条呼吸动画按 ~15Hz 更新，视觉平滑且减少 75% 材质 uniform 上传
+		_pulse_accum += delta
+		if _pulse_accum < 0.066:
+			return
+		step_dt = minf(_pulse_accum, 0.20)
+		_pulse_accum = 0.0
+	var lerp_t := minf(1.0, step_dt * 9.0)
 	var pulse := 0.78 + 0.22 * sin(_idle_clock * 3.0)
 
 	if is_instance_valid(_frontier_mat):

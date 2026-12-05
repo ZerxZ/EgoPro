@@ -59,6 +59,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 	private ulong _leftPortraitId;
 	private ulong _rightPortraitId;
 	private bool _leftActive = true;
+	private bool _lastFrameHadContent;
 
 	public override void _Ready()
 	{
@@ -115,6 +116,18 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 			}
 		}
 
+		bool hasContent = _isVnActive || _sideVisible;
+		if (!Engine.IsEditorHint() && !hasContent)
+		{
+			if (_lastFrameHadContent)
+			{
+				_lastFrameHadContent = false;
+				base._Process(delta);
+			}
+			return;
+		}
+
+		_lastFrameHadContent = hasContent;
 		base._Process(delta);
 	}
 

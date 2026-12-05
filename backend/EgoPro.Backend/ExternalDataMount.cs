@@ -51,6 +51,7 @@ public sealed class ExternalDataMount : IDisposable
     private readonly List<DeckOptionInfo> _botDecks = new();
     private readonly Dictionary<int, (string ArchivePath, string EntryFullName)> _archiveArtIndex = new();
     private readonly ConcurrentDictionary<int, string> _extractedArchiveArtCache = new();
+    private readonly ConcurrentDictionary<int, string?> _resolvedArtPathCache = new();
     private readonly object _zipLock = new();
     private readonly Dictionary<string, ZipArchive> _openArtArchives = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
@@ -227,23 +228,20 @@ public sealed class ExternalDataMount : IDisposable
         if (code <= 0)
             return null;
 
-        string? direct = FindImageInDirs(_artDirs, code);
-        if (direct is not null)
-            return direct;
+        if (_resolvedArtPathCache.TryGetValue(code, out string? cachedPath))
+            return cachedPath;
 
-        string? fromArchive = TryResolveArchiveArt(code);
-        if (fromArchive is not null)
-            return fromArchive;
+        string? resolved = FindImageInDirs(_artDirs, code)
+            ?? TryResolveArchiveArt(code);
 
-        if (alias > 0)
+        if (resolved is null && alias > 0)
         {
-            direct = FindImageInDirs(_artDirs, alias);
-            if (direct is not null)
-                return direct;
-            return TryResolveArchiveArt(alias);
+            resolved = FindImageInDirs(_artDirs, alias)
+                ?? TryResolveArchiveArt(alias);
         }
 
-        return null;
+        _resolvedArtPathCache[code] = resolved;
+        return resolved;
     }
 
     public string? ResolveCloseupPath(int code, int alias = 0)
