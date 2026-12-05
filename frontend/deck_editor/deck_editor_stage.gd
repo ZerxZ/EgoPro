@@ -31,14 +31,14 @@ func _on_play_sfx(sfx_key: String) -> void:
 
 
 func _on_return_to_duel() -> void:
-	get_tree().change_scene_to_file("res://frontend/duel/duel_stage.tscn")
+	SceneRouter.goto_main_menu(true)
 
 
 func _on_start_duel_with_deck(deck_id: String) -> void:
 	if deck_id != "":
 		BackendBridge.set_selected_player_deck_id(deck_id)
-	get_tree().change_scene_to_file("res://frontend/duel/duel_stage.tscn")
+	SceneRouter.goto_duel({"player_deck_id": deck_id, "spectate": false})
 
 
-func _on_start_solitaire(_no_shuffle: bool, _start_hand: int, _go_first: bool) -> void:
-	get_tree().change_scene_to_file("res://frontend/duel/duel_stage.tscn")
+func _on_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+	SceneRouter.goto_solitaire("", no_shuffle, start_hand, go_first, true)

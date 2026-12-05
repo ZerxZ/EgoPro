@@ -36,7 +36,7 @@ public sealed class DeckEditorState
 	// P1: CardInfoType 3-Mode Thumbnail Overlay (0 = 简洁, 1 = 详情角标, 2 = 卡池OT)
 	public int CardInfoMode;
 
-	// Scroll & Drag states
+	// Scroll, Drag & FLIP Animator states
 	public readonly EgoVirtualGridState CatalogScroll = new();
 	public readonly EgoVirtualGridState DeckModalScroll = new();
 	public readonly EgoClampedScrollState DeckPreviewScroll = new();
@@ -46,7 +46,26 @@ public sealed class DeckEditorState
 	public readonly EgoClampedScrollState MobileDeckScroll = new();
 	public readonly EgoVirtualGridState OddsListScroll = new();
 	public readonly EgoClampedScrollState AnalyticsScroll = new();
+	public readonly EgoClampedScrollState SideRefScroll = new();
+	public readonly EgoClampedScrollState CosmeticsScroll = new();
+	public readonly EgoClampedScrollState CardExpandDescScroll = new();
 	public readonly EgoDeckDragState Drag = new();
+	public readonly DeckFlipAnimator FlipAnimator = new();
+
+	// P2: Match Bo3 ChangeSide Mode + sideReference Opponent Intel
+	public bool IsChangeSideMode;
+	public SideDeckChangeSession? SideSession;
+	public SideChangeValidation SideValidation = new(true, 0, 0, 0, true, "");
+	public SideChangeDiffSummary? SideDiff;
+	public float SideRemainingSeconds = 120f;
+	public int SideTotalSeconds = 120;
+	public IReadOnlyList<(int Code, string SourceNote)> OpponentExposedCards = [];
+
+	// P2: CardExpand HD Lightbox, Deck Cosmetics Modal & Keyboard/Gamepad Focus
+	public bool CardExpandOpen;
+	public bool CosmeticsModalOpen;
+	public int FocusZone = -1; // -1 = none, 0 = Main, 1 = Extra, 2 = Side, 3 = Catalog
+	public int FocusIndex = -1;
 
 	// Card inspection + 300-entry history (YGOPro2 pre_/next_)
 	public int InspectedCardCode;
@@ -66,11 +85,20 @@ public sealed class DeckEditorState
 	public int MobileSheetSourceIndex = -1;
 	public bool MobileSheetFromCatalog = true;
 
-	// Popups & Drawers
+	// Popups, Drawers & Master-Style Fullscreen Hub
+	public bool DeckHubOpen;
+	public string DeckMenuTargetId = "";
+	public bool DeckVisualPreviewOpen;
+	public bool NewDeckPromptOpen;
+	public bool SubmenuOpen;
 	public bool FilterDrawerOpen;
 	public bool BanlistDropdownOpen;
 	public bool SortDropdownOpen;
-	public bool DeckModalOpen;
+	public bool DeckModalOpen
+	{
+		get => DeckHubOpen;
+		set => DeckHubOpen = value;
+	}
 	public string DeckModalFilter = "all"; // all | local | external | builtin
 	public string DeckGroupFilter = "";    // "" = all local groups, else specific folder
 	public string DeckPreviewId = "";
@@ -82,6 +110,7 @@ public sealed class DeckEditorState
 	public bool ClearConfirmOpen;
 	public bool UnsavedExitConfirmOpen;
 	public bool PendingStartDuelAfterExit;
+	public bool PendingReturnToHubAfterSave;
 	public bool BookmarkAssignOpen;
 	public int BookmarkAssignCardCode;
 
@@ -145,9 +174,14 @@ public sealed class DeckEditorState
 	public float ToastTimer;
 
 	public bool HasAnyModalOpen =>
-		FilterDrawerOpen || DeckModalOpen || RenameModalOpen || YdkeModalOpen ||
+		DeckHubOpen || SubmenuOpen || !string.IsNullOrEmpty(DeckMenuTargetId) || DeckVisualPreviewOpen ||
+		NewDeckPromptOpen || FilterDrawerOpen || SortDropdownOpen || RenameModalOpen || YdkeModalOpen ||
 		ClearConfirmOpen || UnsavedExitConfirmOpen || MobileActionSheetOpen ||
-		TestHandModalOpen || BookmarkAssignOpen;
+		TestHandModalOpen || BookmarkAssignOpen || CardExpandOpen || CosmeticsModalOpen;
+
+	public bool HasDeckHubChildOverlayOpen =>
+		!string.IsNullOrEmpty(DeckMenuTargetId) || DeckVisualPreviewOpen || NewDeckPromptOpen ||
+		CosmeticsModalOpen || YdkeModalOpen || ClearConfirmOpen || RenameModalOpen;
 
 	public void ResetLineEditRects()
 	{
@@ -169,12 +203,17 @@ public sealed class DeckEditorState
 		YdkeInputRect = EgoRect.Empty;
 	}
 
-	public void CloseAllPopups()
+	public void CloseAllPopups(bool includeHub = true)
 	{
+		if (includeHub)
+			DeckHubOpen = false;
+		DeckMenuTargetId = "";
+		DeckVisualPreviewOpen = false;
+		NewDeckPromptOpen = false;
+		SubmenuOpen = false;
 		FilterDrawerOpen = false;
 		BanlistDropdownOpen = false;
 		SortDropdownOpen = false;
-		DeckModalOpen = false;
 		RenameModalOpen = false;
 		YdkeModalOpen = false;
 		ClearConfirmOpen = false;
@@ -182,6 +221,8 @@ public sealed class DeckEditorState
 		MobileActionSheetOpen = false;
 		TestHandModalOpen = false;
 		BookmarkAssignOpen = false;
+		CardExpandOpen = false;
+		CosmeticsModalOpen = false;
 	}
 
 	public void ShowToast(string text, bool isError = false, float duration = 2.4f)
@@ -197,6 +238,8 @@ public sealed class DeckEditorState
 	{
 		if (ToastTimer > 0f)
 			ToastTimer = MathF.Max(0f, ToastTimer - dt);
+		if (IsChangeSideMode && SideRemainingSeconds > 0f)
+			SideRemainingSeconds = MathF.Max(0f, SideRemainingSeconds - dt);
 	}
 
 	public void RecordCardHistory(int code)

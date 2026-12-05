@@ -503,6 +503,22 @@ public sealed class DeckEditSession
 		return new DeckMutationResult(true, msg);
 	}
 
+	public DeckMutationResult SetCosmetics(int caseId, int protectorId, int fieldId, int mateId)
+	{
+		if (!IsEditable)
+			return new DeckMutationResult(false, "只读卡组请先克隆到本地再修改外观。");
+
+		Metadata = Metadata with
+		{
+			CaseId = caseId,
+			ProtectorId = protectorId,
+			FieldId = fieldId,
+			MateId = mateId,
+		};
+		IsDirty = true;
+		return new DeckMutationResult(true, "已更新卡组外观绑定（保存卡组将写入 #case/#protector/#field/#mate）。");
+	}
+
 	public DeckBreakdownStats ComputeBreakdown()
 	{
 		int mMon = 0, mSp = 0, mTr = 0;
@@ -709,6 +725,7 @@ public sealed class DeckWorkspaceService
 				m = built.Main.Count;
 				e = built.Extra.Count;
 				s = built.Side.Count;
+				pickups = PickFallbackCoverCodes(built);
 			}
 
 			string cleanName = opt.DisplayName;
@@ -1256,12 +1273,48 @@ public sealed class DeckWorkspaceService
 		{
 			string content = File.ReadAllText(path, Encoding.UTF8);
 			(YdkDeckData ydk, DeckExtendedMetadata meta) = ParseExtendedYdk(content);
-			return (ydk.Main.Count, ydk.Extra.Count, ydk.Side.Count, meta.PickupCodes);
+			int[] pickups = meta.PickupCodes.Length > 0 ? meta.PickupCodes : PickFallbackCoverCodes(ydk);
+			return (ydk.Main.Count, ydk.Extra.Count, ydk.Side.Count, pickups);
 		}
 		catch
 		{
 			return (0, 0, 0, []);
 		}
+	}
+
+	public static (int Main, int Extra, int Side, int[] Pickups) QuickInspectDeckOption(DeckOptionInfo opt, ExternalDataMount mount, bool forBot)
+	{
+		if (!string.IsNullOrWhiteSpace(opt.FilePath) && File.Exists(opt.FilePath))
+			return QuickInspectYdkFile(opt.FilePath);
+
+		try
+		{
+			YdkDeckData deck = mount.LoadDeckData(opt.Id, forBot);
+			return (deck.Main.Count, deck.Extra.Count, deck.Side.Count, PickFallbackCoverCodes(deck));
+		}
+		catch
+		{
+			return (0, 0, 0, []);
+		}
+	}
+
+	private static int[] PickFallbackCoverCodes(YdkDeckData ydk)
+	{
+		var picked = new List<int>(3);
+		// Prefer Extra Deck boss monsters first, then Main Deck ace cards
+		for (int i = 0; i < ydk.Extra.Count && picked.Count < 3; i++)
+		{
+			int c = ydk.Extra[i];
+			if (c > 0 && !picked.Contains(c))
+				picked.Add(c);
+		}
+		for (int i = 0; i < ydk.Main.Count && picked.Count < 3; i++)
+		{
+			int c = ydk.Main[i];
+			if (c > 0 && !picked.Contains(c))
+				picked.Add(c);
+		}
+		return [.. picked];
 	}
 
 	private static string AllocateUniqueDeckName(string dir, string baseName)

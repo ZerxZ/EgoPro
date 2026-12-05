@@ -8,7 +8,14 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public sealed class DuelHudState
 {
-	public sealed record DeckItem(string Id, string Name);
+	public sealed record DeckItem(
+		string Id,
+		string Name,
+		string SourceKind = "",
+		int MainCount = 0,
+		int ExtraCount = 0,
+		int SideCount = 0,
+		int[]? PickupCodes = null);
 	public sealed record ContextAction(int ActionIndex, string Kind, string Verb);
 	public sealed record ModalChoiceItem(
 		int ActionIndex,
@@ -49,8 +56,10 @@ public sealed class DuelHudState
 	public string PartnerName = "搭档 · 艾莉娅";
 	public string Opp2Name = "凯尔 (WindBot)";
 	public bool IsTagDuel;
+	public bool IsMatchDuel;
 	public bool IsSolitaireHandTest;
 	public bool SettingsTagMode;
+	public bool SettingsMatchMode;
 	public string SettingsOcgEngine = "native";
 	public string ActiveOcgEngine = "native";
 	public int StartLp = 8000;
@@ -234,6 +243,7 @@ public sealed class DuelHudState
 	public int ModalFinishIdx = -999;
 	public string ModalFinishLabel = "完成选择";
 	public int ModalSinglePickedIdx = -1; // For MDPro3 single-click preview + confirm / double-click fast submit
+	public int ModalOptionTabIdx; // Selected numbered tab index for Master-Duel style select_option effect picker
 	public string ModalLastHoveredZone = "";
 	public readonly List<ModalChoiceItem> ModalChoices = [];
 	public readonly List<int> ModalSelectedOrder = [];
@@ -258,6 +268,18 @@ public sealed class DuelHudState
 	public EgoRect ModalSearchBoxRect;
 
 	public bool SettingsOpen;
+	public bool SettingsIsLobbyMode; // True when hosted inside standalone Main scene (hides in-duel surrender button)
+	public int SettingsActiveTab; // 0=常规与画面, 1=决斗, 2=卡组与头像, 3=素材与系统
+	public string SettingsActivePicker = ""; // Active RadioSheet or Visual Deck Grid picker key ("" = closed)
+	public readonly EgoClampedScrollState SettingsRightScroll = new();
+	public readonly EgoClampedScrollState SettingsRadioScroll = new();
+	public readonly EgoVirtualGridState SettingsDeckGridScroll = new();
+	public string SettingsDeckFilter = "all"; // "all" | "local" | "external" | "builtin"
+	public string SettingsDeckSearch = "";
+	public EgoRect SettingsDeckSearchRect;
+	public float BgmVolume01 = 0.72f;
+	public float SfxVolume01 = 0.85f;
+	public float VoiceVolume01 = 0.90f;
 	public int TargetMaxFps; // 0 = unlimited (desktop), 60 = mobile smooth default, 30 = mobile cool/power-save
 	public string SummonCutinMode = "ace"; // "ace" | "all" | "off"
 	public bool SmartAutoSelect = true;
@@ -328,6 +350,18 @@ public sealed class DuelHudState
 	public ulong CardArtTextureId;
 	public float CardArtAspect = 1f;
 	public int CardArtType;
+	public int CardCode;
+	public int CardAttribute;
+	public int CardRace;
+	public int CardLevel;
+	public int CardBaseLevel;
+	public int CardLinkMarker;
+	public int CardLScale;
+	public int CardRScale;
+	public int CardOverlayCount;
+	public string CardGenderLabel = "无性别";
+	public string CardLocationBadge = "";
+	public bool CardIsFaceDownOnField;
 
 	public bool PileModalOpen;
 	public bool PileThreeCol = true;

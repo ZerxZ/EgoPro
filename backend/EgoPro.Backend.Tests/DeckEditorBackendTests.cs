@@ -419,4 +419,161 @@ public sealed class DeckEditorBackendTests
 
 		await svc.StopDuelAsync();
 	}
+
+	[Fact]
+	public void P2SideDeckChangeSessionValidatesDeltasMultisetAndDiffBadges()
+	{
+		(INamedCardRepository named, _, _, _, _) = CreateSampleEnvironment();
+		var orig = new YdkDeckData(
+			"MatchDeck",
+			Main: [90010001, 90010003, 90010005, 90010006],
+			Extra: [90010004],
+			Side: [90010007, 90010006],
+			[]);
+
+		var side = new SideDeckChangeSession(orig, named, duelNumber: 2, timeoutSeconds: 120);
+		Assert.True(side.Validate().IsValid);
+
+		// 将主卡组第 1 张（90010003）移至副卡组 -> 主 -1 / 副 +1 -> 必须实时拦截！
+		Assert.True(side.TryQuickSwap(DeckZoneKind.Main, 1).Success);
+		SideChangeValidation unbalanced = side.Validate();
+		Assert.False(unbalanced.IsValid);
+		Assert.Equal(-1, unbalanced.MainDelta);
+		Assert.Equal(+1, unbalanced.SideDelta);
+
+		// 将副卡组第 0 张（90010007）换入主卡组 -> 恢复 4 / 1 / 2 平衡 -> 校验通过且生成精确 +IN / -OUT 差异！
+		Assert.True(side.TryQuickSwap(DeckZoneKind.Side, 0).Success);
+		SideChangeValidation balanced = side.Validate();
+		Assert.True(balanced.IsValid);
+		Assert.Equal(0, balanced.MainDelta);
+		Assert.Equal(0, balanced.SideDelta);
+
+		SideChangeDiffSummary diff = side.ComputeDiff();
+		Assert.Contains(90010007, diff.SidedInToMainOrExtra);
+		Assert.Contains(90010003, diff.SidedOutToSide);
+		Assert.Equal(1, diff.MainInExcessByCode[90010007]);
+		Assert.Equal(1, diff.SideOutExcessByCode[90010003]);
+
+		// Undo -> ResetToOriginal 验证
+		Assert.True(side.Undo());
+		Assert.False(side.Validate().IsValid);
+		Assert.True(side.Redo());
+		Assert.True(side.Validate().IsValid);
+		side.ResetToOriginal();
+		Assert.Empty(side.ComputeDiff().SidedInToMainOrExtra);
+		Assert.True(side.Validate().IsValid);
+	}
+
+	[Fact]
+	public void P2DeckCosmeticsCatalogPersistsPerDeckAppearance()
+	{
+		string tempDir = Path.Combine(Path.GetTempPath(), "EgoPro_CosmTest_" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var catalog = new DeckCosmeticsCatalog(mount: null, savesRoot: tempDir);
+			Assert.NotEmpty(catalog.Cases);
+			Assert.NotEmpty(catalog.Protectors);
+			Assert.NotEmpty(catalog.Fields);
+			Assert.NotEmpty(catalog.Mates);
+
+			var meta = new DeckExtendedMetadata
+			{
+				PickupCodes = [90010001, 90010004],
+				CaseId = 1002,
+				ProtectorId = 2003,
+				FieldId = 3003,
+				MateId = 4001,
+			};
+			catalog.SaveDeckAppearance("local:my_deck", meta);
+
+			var reloaded = new DeckCosmeticsCatalog(mount: null, savesRoot: tempDir);
+			DeckCustomAppearanceOverride ov = reloaded.GetDeckOverride("local:my_deck");
+			Assert.Equal("#E9C46A", ov.AccentHex);
+		}
+		finally
+		{
+			try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+		}
+	}
+
+	[Fact]
+	public async Task P2MatchBo3EntersChangeSideAfterGame1AndResumesGame2AfterSwap()
+	{
+		await using var svc = new DuelBackendService(allowAutoDetectExternal: false);
+		var main = Enumerable.Repeat(OriginalStarlightPack.AriaAceCode, 20)
+			.Concat(Enumerable.Repeat(90000103, 20))
+			.ToList();
+		var side = Enumerable.Repeat(90000105, 5).ToList();
+		var matchDeck = new YdkDeckData("Match原创测试", main, [], side, []);
+
+		await svc.StartDuelAsync(new StartDuelRequest(
+			PlayerName: "玩家",
+			IsMatch: true,
+			InlinePlayerDeck: matchDeck));
+
+		Assert.True(svc.IsActiveDuelMatch);
+
+		// 等待进入 Game 1（猜拳/先后攻或对局内），随后投降第 1 局触发 Match 局间换副卡组 (GameState.Side)
+		DateTime g1Deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+		while (DateTime.UtcNow < g1Deadline)
+		{
+			YGOProSharp.AgentBridge.AgentObservation? obs = svc.GetCurrentObservation();
+			if (obs?.PendingPrompt is { PromptType: "rock_paper_scissors" or "select_turn_order" } pre)
+			{
+				await svc.SubmitPromptResponseAsync(pre.PromptId, 0);
+			}
+			else if (obs is { State: YGOProSharp.AgentBridge.AgentSessionState.InDuel, TurnCount: >= 1 })
+			{
+				svc.Surrender();
+				break;
+			}
+			await Task.Delay(40);
+		}
+
+		// 等待后端发出 side_decking_started 并进入 SideDecking 状态
+		bool sawSideEvent = false;
+		DateTime sideDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+		while (DateTime.UtcNow < sideDeadline)
+		{
+			while (svc.TryDequeueEvent(out BackendOutboundEvent? ev))
+			{
+				if (ev?.EventType == "side_decking_started")
+					sawSideEvent = true;
+			}
+			YGOProSharp.AgentBridge.AgentObservation? obs = svc.GetCurrentObservation();
+			if (sawSideEvent && obs?.State == YGOProSharp.AgentBridge.AgentSessionState.SideDecking)
+				break;
+			await Task.Delay(40);
+		}
+
+		Assert.True(sawSideEvent, "Match 第 1 局结束后应发出 side_decking_started 事件。");
+		SideDeckChangeSession? sideSession = svc.CreateActiveSideDeckSession();
+		Assert.NotNull(sideSession);
+		Assert.Equal(2, sideSession!.DuelNumber);
+
+		// 实际互换 1 张主卡组与副卡组卡，提交换备并验证进入 Game 2
+		Assert.True(sideSession.TryQuickSwap(DeckZoneKind.Main, 0).Success);
+		Assert.True(sideSession.TryQuickSwap(DeckZoneKind.Side, 0).Success);
+		Assert.True(sideSession.Validate().IsValid);
+
+		(bool submitOk, string submitMsg) = svc.SubmitSideDeckChange(sideSession.ToYdkDeckData());
+		Assert.True(submitOk, submitMsg);
+
+		// 等待 Game 2 重新进入 InDuel（选先后攻或直接开局）
+		bool enteredGame2 = false;
+		DateTime g2Deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+		while (DateTime.UtcNow < g2Deadline)
+		{
+			YGOProSharp.AgentBridge.AgentObservation? obs = svc.GetCurrentObservation();
+			if (obs?.State == YGOProSharp.AgentBridge.AgentSessionState.InDuel)
+			{
+				enteredGame2 = true;
+				break;
+			}
+			await Task.Delay(40);
+		}
+		Assert.True(enteredGame2, "提交合法换备后应顺利进入 Match 第 2 局。");
+
+		await svc.StopDuelAsync();
+	}
 }

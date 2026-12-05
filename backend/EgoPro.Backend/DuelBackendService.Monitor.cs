@@ -62,9 +62,36 @@ public sealed partial class DuelBackendService
 					EnqueuePresentation("board_updated", BuildBoardSnapshotPayload(obs, duel));
 				}
 
+				if (obs.State == AgentSessionState.SideDecking)
+				{
+					if (!duel.SideDeckingEmitted)
+					{
+						duel.SideDeckingEmitted = true;
+						duel.MatchDuelNumber++;
+						firedStartCutin = false;
+						if (obs.PendingPrompt is not null)
+							duel.LastEmittedPromptId = obs.PendingPrompt.PromptId;
+
+						EnqueueSystem("side_decking_started", new Dictionary<string, object?>
+						{
+							["duel_number"] = duel.MatchDuelNumber,
+							["timeout_seconds"] = 120,
+							["deck_name"] = duel.CurrentPlayerDeck.Name,
+							["opponent_exposed_count"] = duel.PacketTracker.GetOpponentExposedSnapshot().Count,
+						});
+					}
+					await duel.WaitTickOrWakeAsync(35, ct).ConfigureAwait(false);
+					continue;
+				}
+
 				if (obs.HasPendingAction && obs.PendingPrompt is not null)
 				{
 					AgentPendingPrompt pending = obs.PendingPrompt;
+					if (string.Equals(pending.PromptType, "change_side", StringComparison.OrdinalIgnoreCase))
+					{
+						await duel.WaitTickOrWakeAsync(35, ct).ConfigureAwait(false);
+						continue;
+					}
 					if (duel.IsSolitaire)
 					{
 						string pt = (pending.PromptType ?? "").Trim().ToLowerInvariant();

@@ -49,7 +49,8 @@ public sealed record StartDuelRequest(
 	int StartHand = 5,
 	int StartLp = 0,
 	bool SolitaireGoFirst = true,
-	YdkDeckData? InlinePlayerDeck = null);
+	YdkDeckData? InlinePlayerDeck = null,
+	bool IsMatch = false);
 
 /// <summary>
 /// 纯 C# 决斗后端编排服务（零 Godot 依赖）：
@@ -68,6 +69,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly SetcodeCatalog _setcodes;
 	private readonly IReadOnlyDictionary<int, uint> _cardCategories;
 	private readonly CardBookmarkStore _bookmarks;
+	private readonly DeckCosmeticsCatalog _cosmetics;
 	private readonly RelatedCardsEngine _relatedCards;
 	private readonly CardCatalogSearchService _cardSearch;
 	private readonly DeckWorkspaceService _deckWorkspace;
@@ -88,6 +90,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private EraPlayerProfile _playerProfile = new();
 	private int _turnTimerSeconds;
 	private bool _isTagMode;
+	private bool _isMatchMode;
 	private string _ocgEngine = "native";
 	private readonly Dictionary<string, string> _avatarPaths = new(StringComparer.OrdinalIgnoreCase);
 	private ActiveDuelInstance? _activeDuel;
@@ -173,7 +176,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		string? wsStrings = workspace is not null ? Path.Combine(workspace.DataRoot, "strings.conf") : null;
 		_setcodes = SetcodeCatalog.LoadFromMount(_mount, wsStrings);
 		_cardCategories = CardCategorySideLoader.LoadCategories(safeDbPaths);
-		_bookmarks = new CardBookmarkStore(workspace?.SavesRoot ?? Path.Combine(_mount.TempWorkingRoot, "saves"));
+		string savesDir = workspace?.SavesRoot ?? Path.Combine(_mount.TempWorkingRoot, "saves");
+		_bookmarks = new CardBookmarkStore(savesDir);
+		_cosmetics = new DeckCosmeticsCatalog(_mount, savesDir);
 		_relatedCards = new RelatedCardsEngine(_namedCards, _mount, _setcodes);
 		_cardSearch = new CardCatalogSearchService(_namedCards, _setcodes, _banlists, _monsterGenders, _cardCategories);
 		string localDecksRoot = workspace?.DecksRoot ?? Path.Combine(_mount.TempWorkingRoot, "user_decks");
@@ -196,10 +201,13 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public SetcodeCatalog Setcodes => _setcodes;
 	public IReadOnlyDictionary<int, uint> CardCategories => _cardCategories;
 	public CardBookmarkStore Bookmarks => _bookmarks;
+	public DeckCosmeticsCatalog Cosmetics => _cosmetics;
 	public RelatedCardsEngine RelatedCards => _relatedCards;
 	public CardCatalogSearchService CardSearch => _cardSearch;
 	public DeckWorkspaceService DeckWorkspace => _deckWorkspace;
 	public bool IsSolitaireHandTest => _activeDuel?.IsSolitaire ?? false;
+	public bool IsMatchMode => _isMatchMode;
+	public bool IsActiveDuelMatch => _activeDuel?.IsMatch ?? false;
 	public string ExternalLoadWarning => _externalLoadWarning;
 	public EraMonsterGenderRegistry MonsterGenders => _monsterGenders;
 	public ExternalLocalizationManager Localization => _localization;
@@ -311,10 +319,27 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public void SetDuelMode(bool isTag)
 	{
 		_isTagMode = isTag;
+		if (isTag) _isMatchMode = false;
 		EnqueueSystem("duel_mode_changed", new Dictionary<string, object?>
 		{
 			["is_tag"] = _isTagMode,
-			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
+			["is_match"] = _isMatchMode,
+			["duel_mode"] = _isTagMode ? "tag_2v2" : (_isMatchMode ? "match_bo3" : "single_1v1"),
+			["ocg_engine"] = _ocgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
+			["start_lp"] = _isTagMode ? 16000 : 8000,
+		});
+	}
+
+	public void SetMatchMode(bool isMatch)
+	{
+		_isMatchMode = isMatch;
+		if (isMatch) _isTagMode = false;
+		EnqueueSystem("duel_mode_changed", new Dictionary<string, object?>
+		{
+			["is_tag"] = _isTagMode,
+			["is_match"] = _isMatchMode,
+			["duel_mode"] = _isTagMode ? "tag_2v2" : (_isMatchMode ? "match_bo3" : "single_1v1"),
 			["ocg_engine"] = _ocgEngine,
 			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
 			["start_lp"] = _isTagMode ? 16000 : 8000,
@@ -488,17 +513,33 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			["launcher_notice"] = EraGenderRules.LauncherComplianceNotice,
 			["player_decks"] = _deckWorkspace.GetLocalDeckOptions()
 				.Concat(_mount.PlayerDecks)
-				.Select(static d => (object?)new Dictionary<string, object?>
+				.Select(d =>
+				{
+					(int m, int e, int s, int[] pickups) = DeckWorkspaceService.QuickInspectDeckOption(d, _mount, forBot: false);
+					return (object?)new Dictionary<string, object?>
+					{
+						["id"] = d.Id,
+						["name"] = d.DisplayName,
+						["source"] = d.SourceKind,
+						["main_count"] = m,
+						["extra_count"] = e,
+						["side_count"] = s,
+						["pickup_codes"] = pickups.Select(static c => (object?)c).ToList(),
+					};
+				}).ToList(),
+			["bot_decks"] = _mount.BotDecks.Select(d =>
+			{
+				(int m, int e, int s, int[] pickups) = DeckWorkspaceService.QuickInspectDeckOption(d, _mount, forBot: true);
+				return (object?)new Dictionary<string, object?>
 				{
 					["id"] = d.Id,
 					["name"] = d.DisplayName,
 					["source"] = d.SourceKind,
-				}).ToList(),
-			["bot_decks"] = _mount.BotDecks.Select(static d => (object?)new Dictionary<string, object?>
-			{
-				["id"] = d.Id,
-				["name"] = d.DisplayName,
-				["source"] = d.SourceKind,
+					["main_count"] = m,
+					["extra_count"] = e,
+					["side_count"] = s,
+					["pickup_codes"] = pickups.Select(static c => (object?)c).ToList(),
+				};
 			}).ToList(),
 			["local_decks_root"] = _deckWorkspace.LocalDecksRoot,
 			["banlist_count"] = _banlists.Summaries.Count,
@@ -556,9 +597,11 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 			bool isSolitaire = request.SolitaireHandTest;
 			bool isTag = !isSolitaire && request.IsTag;
+			bool isMatch = !isSolitaire && !isTag && request.IsMatch;
 			int startLp = request.StartLp > 0 ? Math.Clamp(request.StartLp, 1000, 99999) : (isTag ? 16000 : 8000);
 			int startHand = Math.Clamp(request.StartHand, 1, 15);
 			_isTagMode = isTag;
+			_isMatchMode = isMatch;
 
 			YdkDeckData playerYdk = request.InlinePlayerDeck is not null
 				? request.InlinePlayerDeck
@@ -627,7 +670,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				ClientVersion = ProtocolClientVersion,
 				Game = new GameOptions
 				{
-					Mode = isTag ? 2 : 0,
+					Mode = isTag ? 2 : (isMatch ? 1 : 0),
 					Region = 3, // OCG + TCG + Custom/DIY
 					MasterRule = 5,
 					StartLp = startLp,
@@ -872,6 +915,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					solitaireDummySession,
 					isSolitaire,
 					request.SolitaireGoFirst,
+					isMatch,
+					playerYdk,
 					request.ChainMode,
 					request.AiVsAiSpectate ? [] : playerYdk.Main.ToArray(),
 					request.AiVsAiSpectate ? [] : playerYdk.Extra.ToArray(),
@@ -896,6 +941,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					instance.DummyPumpTask = Task.Run(() => RunSolitaireDummyLoopAsync(solitaireDummySession, instance.Cts.Token), CancellationToken.None);
 				instance.PumpTask = Task.Run(() => RunDuelMonitorLoopAsync(instance, instance.Cts.Token), CancellationToken.None);
 
+				DeckCustomAppearanceOverride deckCosm = _cosmetics.GetDeckOverride(request.PlayerDeckId);
 				EnqueueSystem("duel_session_created", new Dictionary<string, object?>
 				{
 					["session_id"] = humanSession!.SessionId,
@@ -904,6 +950,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					["partner_deck"] = isTag ? partnerYdk.Name : "",
 					["opp2_deck"] = isTag ? opp2Ydk.Name : "",
 					["is_tag"] = isTag,
+					["is_match"] = isMatch,
 					["start_lp"] = startLp,
 					["start_hand"] = startHand,
 					["solitaire_hand_test"] = isSolitaire,
@@ -915,6 +962,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					["mounted_root"] = _mount.MountedRoot ?? "",
 					["ocg_engine"] = resolvedEngine,
 					["ocg_engine_label"] = FormatOcgEngineLabel(resolvedEngine),
+					["deck_card_back_path"] = deckCosm.CardBackPath,
+					["deck_mat_path"] = deckCosm.MatPath,
+					["deck_accent_hex"] = deckCosm.AccentHex,
 				});
 			}
 			finally
@@ -1125,6 +1175,67 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cutinEngine.SkipVn();
 		duel.Session.Surrender();
 		duel.WakeMonitor();
+	}
+
+	/// <summary>
+	/// Match 局间换副卡组阶段：基于当前活跃对局卡组构建权威 <see cref="SideDeckChangeSession"/>。
+	/// </summary>
+	public SideDeckChangeSession? CreateActiveSideDeckSession(int timeoutSeconds = 120)
+	{
+		ActiveDuelInstance? duel = _activeDuel;
+		if (duel is null)
+			return null;
+		return new SideDeckChangeSession(duel.CurrentPlayerDeck, _namedCards, duel.MatchDuelNumber, timeoutSeconds);
+	}
+
+	/// <summary>
+	/// 获取上一局对手暴露过的所有卡片情报（供换备右侧 <c>sideReference</c> 情报窗参考）。
+	/// </summary>
+	public IReadOnlyList<(int Code, string SourceNote)> GetOpponentExposedForSide()
+	{
+		ActiveDuelInstance? duel = _activeDuel;
+		if (duel is null)
+			return [];
+		return duel.PacketTracker.GetOpponentExposedSnapshot()
+			.Select(static e => (e.Code, e.SourceNote))
+			.ToArray();
+	}
+
+	/// <summary>
+	/// 提交 Match 局间换备后的卡组并进入下一局（内置与服务端 <c>Deck.Check</c> 等价的前置校验）。
+	/// </summary>
+	public (bool Success, string Message) SubmitSideDeckChange(YdkDeckData updatedDeck)
+	{
+		ArgumentNullException.ThrowIfNull(updatedDeck);
+		ActiveDuelInstance? duel = _activeDuel;
+		if (duel is null)
+			return (false, "当前没有正在进行的 Match 对局。");
+
+		var verifier = new SideDeckChangeSession(duel.CurrentPlayerDeck, _namedCards, duel.MatchDuelNumber);
+		verifier.Main.Clear(); verifier.Main.AddRange(updatedDeck.Main);
+		verifier.Extra.Clear(); verifier.Extra.AddRange(updatedDeck.Extra);
+		verifier.Side.Clear(); verifier.Side.AddRange(updatedDeck.Side);
+		SideChangeValidation check = verifier.Validate();
+		if (!check.IsValid)
+			return (false, check.Message);
+
+		(bool ok, string msg) = duel.Session.SubmitDeck(updatedDeck);
+		if (!ok)
+			return (false, msg);
+
+		duel.CurrentPlayerDeck = updatedDeck;
+		duel.PlayerMainDeckCodes = updatedDeck.Main.ToArray();
+		duel.PlayerExtraDeckCodes = updatedDeck.Extra.ToArray();
+		duel.SideDeckingEmitted = false;
+		duel.WakeMonitor();
+		EnqueueSystem("side_decking_submitted", new Dictionary<string, object?>
+		{
+			["duel_number"] = duel.MatchDuelNumber,
+			["main_count"] = updatedDeck.Main.Count,
+			["extra_count"] = updatedDeck.Extra.Count,
+			["side_count"] = updatedDeck.Side.Count,
+		});
+		return (true, $"已提交第 {duel.MatchDuelNumber} 局换备卡组，正在进入下一局！");
 	}
 
 	/// <summary>
@@ -1363,6 +1474,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		AgentDuelSession? dummySession,
 		bool isSolitaire,
 		bool solitaireGoFirst,
+		bool isMatch,
+		YdkDeckData initialPlayerDeck,
 		string chainMode,
 		int[] playerMainDeckCodes,
 		int[] playerExtraDeckCodes,
@@ -1386,8 +1499,12 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		public AgentDuelSession? DummySession { get; } = dummySession;
 		public bool IsSolitaire { get; } = isSolitaire;
 		public bool SolitaireGoFirst { get; } = solitaireGoFirst;
-		public IReadOnlyList<int> PlayerMainDeckCodes { get; } = playerMainDeckCodes;
-		public IReadOnlyList<int> PlayerExtraDeckCodes { get; } = playerExtraDeckCodes;
+		public bool IsMatch { get; } = isMatch;
+		public YdkDeckData CurrentPlayerDeck { get; set; } = initialPlayerDeck;
+		public int MatchDuelNumber { get; set; } = 1;
+		public bool SideDeckingEmitted { get; set; }
+		public IReadOnlyList<int> PlayerMainDeckCodes { get; set; } = playerMainDeckCodes;
+		public IReadOnlyList<int> PlayerExtraDeckCodes { get; set; } = playerExtraDeckCodes;
 		public RpsStateBox RpsState { get; } = rpsState;
 		public ChainTimingStateBox ChainTimingState { get; } = chainTimingState;
 		public DuelClientPacketTracker PacketTracker { get; } = packetTracker;

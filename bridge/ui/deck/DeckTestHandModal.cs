@@ -33,44 +33,43 @@ public static class DeckTestHandModal
 		float x = (vpW - modalW) * 0.5f;
 		float y = (vpH - modalH) * 0.5f;
 
-		using (ui.Div("th_backdrop").Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).Bg(Backdrop).ZIndex(76).CapturePointer())
+		using (ui.Div("th_backdrop").Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
+			.Bg(DeckEditorTheme.BackdropDim).ZIndex(76).CapturePointer())
 		{
 			if (host.LeftPressedThisFrame && !new EgoRect(x, y, modalW, modalH).Contains(host.PointerPosCanvas))
 				s.TestHandModalOpen = false;
 		}
 
 		using (ui.Column("th_modal")
-			.Position(EgoPosition.Fixed).Inset(y, x).Size(modalW, modalH).Pad(14f).Gap(10f).ZIndex(78)
-			.Bg(ModalBg).Border(2f, BorderCyan).Radius(12f).Shadow(0f, 12f, 28f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(y, x).Size(modalW, modalH).Pad(16f).Gap(10f).ZIndex(78)
+			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
+			.Border(1.6f, DeckEditorTheme.CyanRule).Chamfer(12f, 12f, 12f, 12f)
+			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
 		{
-			float innerW = modalW - 28f;
+			float innerW = modalW - 32f;
 
-			// Header + 2-Tab switcher
+			// Header + 2-Tab switcher + Circle Close
 			using (ui.Row("th_hdr").Width(innerW).Height(42f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(8f))
 			{
-				ui.Label("th_ttl", $"✦ 试手与构筑分析 · {Truncate(s.Session?.DeckName ?? "当前卡组", 16)}").Bold().FontSize(16.5f).Color(BorderGold);
+				ui.Label("th_ttl", $"模拟起手与构筑分析 · {Truncate(s.Session?.DeckName ?? "当前牌组", 16)}")
+					.Bold().FontSize(17.5f).Color(DeckEditorTheme.TextPrimary);
 
 				using (ui.Row("th_tabs").Gap(8f).Align(EgoAlign.Center))
 				{
-					if (ui.Button("th_t0", "起手试手 & 单人展开").Height(34f).Pad(8f).Bold().FontSize(13.5f)
-						.Bg(s.TestHandTab == 0 ? BtnActiveBg : BtnBg)
-						.Border(1.4f, s.TestHandTab == 0 ? BorderMint : BtnBorder)
-						.Color(s.TestHandTab == 0 ? BorderMint : EgoColor.White).Radius(6f).Clicked())
+					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t0", "起手试手 & 单人展开", 168f, 34f, activeLime: s.TestHandTab == 0, fontSize: 13f))
 						s.TestHandTab = 0;
 
-					if (ui.Button("th_t1", "超几何概率 & 曲线").Height(34f).Pad(8f).Bold().FontSize(13.5f)
-						.Bg(s.TestHandTab == 1 ? BtnActiveBg : BtnBg)
-						.Border(1.4f, s.TestHandTab == 1 ? BorderGold : BtnBorder)
-						.Color(s.TestHandTab == 1 ? BorderGold : EgoColor.White).Radius(6f).Clicked())
+					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t1", "超几何概率 & 曲线", 156f, 34f, activeLime: s.TestHandTab == 1, fontSize: 13f))
 						s.TestHandTab = 1;
 
-					if (ui.Button("th_close", "关闭").Height(34f).Pad(8f).Bold().FontSize(13.5f)
-						.Bg(BtnBg).Border(1.3f, BtnBorder).Color(EgoColor.White).Radius(6f).Clicked())
+					if (DeckEditorTheme.RenderCircleCloseButton(ui, "th_close", 34f))
 						s.TestHandModalOpen = false;
 				}
 			}
 
-			float bodyH = MathF.Max(220f, modalH - 80f);
+			DeckEditorTheme.RenderCyanGlowDivider(ui, "th_div", innerW);
+
+			float bodyH = MathF.Max(220f, modalH - 92f);
 			if (s.TestHandTab == 0)
 				RenderHandTestAndSolitaireTab(ui, s, cb, innerW, bodyH);
 			else
@@ -205,10 +204,7 @@ public static class DeckTestHandModal
 					if (!canLaunch)
 						ui.Label("th_sol_warn", "主卡组至少需 5 张卡才可启动实操试手").FontSize(12.5f).Color(BorderDanger);
 
-					if (ui.Button("th_sol_launch", "✦ 启动可实操单人展开试手").Height(40f).Pad(12f).Bold().FontSize(14.5f)
-						.Bg(canLaunch ? EgoColor.FromHex("#14786A") : CardBg)
-						.Border(1.8f, canLaunch ? BorderMint : BtnBorder)
-						.Color(canLaunch ? EgoColor.White : TextMuted).Radius(8f).Clicked() && canLaunch)
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "th_sol_launch", "✦ 启动可实操单人展开试手", 248f, 40f, primary: canLaunch, danger: !canLaunch, fontSize: 14.5f) && canLaunch)
 					{
 						s.TestHandModalOpen = false;
 						cb.LaunchSolitaireHandTest(s.SolitaireNoShuffle, s.SolitaireStartHand, s.SolitaireGoFirst);

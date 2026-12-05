@@ -17,9 +17,12 @@ var _effect_overlay: DuelEffectActivateOverlay = null
 var _summon_overlay: DuelSummonNameOverlay = null
 var _active_field_art_path: String = ""
 var _solitaire_active: bool = false
+var _solitaire_return_to_main: bool = false
+var _solitaire_deck_id: String = ""
 var _solitaire_no_shuffle: bool = false
 var _solitaire_start_hand: int = 5
 var _solitaire_go_first: bool = true
+var _is_match_mode: bool = false
 var _is_2d_view: bool = false
 
 var _latest_snapshot: Dictionary = {}
@@ -110,8 +113,52 @@ func _ready() -> void:
 
 	_wire_signals()
 	_load_catalog_and_decks()
-	call_deferred("_start_duel", _hud.call("get_selected_player_deck_id"), _hud.call("get_selected_bot_deck_id"), false)
+	call_deferred("_start_initial_duel_from_router")
 	call_deferred("_schedule_android_startup_storage_permission")
+
+
+func _start_initial_duel_from_router() -> void:
+	var launch: Dictionary = SceneRouter.consume_pending_duel_launch()
+	if bool(launch.get("solitaire", false)):
+		var s_deck: String = String(launch.get("deck_id", ""))
+		if s_deck != "":
+			_hud.call("select_player_deck_by_id", s_deck)
+		_solitaire_active = true
+		_solitaire_return_to_main = bool(launch.get("return_to_main", true))
+		_solitaire_deck_id = s_deck
+		_solitaire_no_shuffle = bool(launch.get("no_shuffle", false))
+		_solitaire_start_hand = clampi(int(launch.get("start_hand", 5)), 1, 15)
+		_solitaire_go_first = bool(launch.get("go_first", true))
+		_hud.call("set_solitaire_hand_test", true)
+		_launch_solitaire_duel(_solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first, _solitaire_deck_id)
+		return
+
+	var mode_key: String = String(launch.get("mode_key", ""))
+	if mode_key in ["single_1v1", "match_bo3", "tag_2v2"]:
+		_is_tag_mode = (mode_key == "tag_2v2")
+		_is_match_mode = (mode_key == "match_bo3")
+		_hud.call("set_duel_mode_setting", _is_tag_mode)
+		_hud.call("set_match_mode_setting", _is_match_mode)
+		BackendBridge.set_duel_mode(mode_key)
+
+	var p_deck: String = String(launch.get("player_deck_id", ""))
+	var b_deck: String = String(launch.get("bot_deck_id", ""))
+	var pt_deck: String = String(launch.get("partner_deck_id", ""))
+	var b2_deck: String = String(launch.get("opp2_deck_id", ""))
+	if p_deck != "":
+		_hud.call("select_player_deck_by_id", p_deck)
+	if b_deck != "":
+		_hud.call("select_bot_deck_by_id", b_deck)
+	if pt_deck != "":
+		_hud.call("select_partner_deck_by_id", pt_deck)
+	if b2_deck != "":
+		_hud.call("select_opp2_deck_by_id", b2_deck)
+
+	var p_final: String = p_deck if p_deck != "" else String(_hud.call("get_selected_player_deck_id"))
+	var b_final: String = b_deck if b_deck != "" else String(_hud.call("get_selected_bot_deck_id"))
+	var spectate: bool = bool(launch.get("spectate", false))
+	var start_vn: bool = bool(launch.get("start_vn", false))
+	_start_duel(p_final, b_final, spectate, start_vn)
 
 
 func _schedule_android_startup_storage_permission() -> void:
@@ -224,6 +271,13 @@ func _is_deck_editor_open() -> bool:
 	return _deck_editor != null and _deck_editor.visible
 
 
+func _return_to_main_menu() -> void:
+	BackendBridge.stop_duel()
+	_clear_prompt_ui()
+	_event_queue.clear()
+	SceneRouter.goto_main_menu(true)
+
+
 func _open_deck_editor() -> void:
 	if _deck_editor == null:
 		return
@@ -249,6 +303,7 @@ func _on_deck_editor_closed() -> void:
 
 func _on_deck_editor_start_duel(deck_id: String) -> void:
 	_solitaire_active = false
+	_solitaire_return_to_main = false
 	_hud.call("set_solitaire_hand_test", false)
 	_hud.visible = true
 	_load_catalog_and_decks()
@@ -260,15 +315,20 @@ func _on_deck_editor_start_duel(deck_id: String) -> void:
 
 func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
 	_solitaire_active = true
+	_solitaire_return_to_main = false
+	_solitaire_deck_id = ""
 	_solitaire_no_shuffle = no_shuffle
 	_solitaire_start_hand = clampi(start_hand, 1, 15)
 	_solitaire_go_first = go_first
 	_hud.visible = true
 	_hud.call("set_solitaire_hand_test", true)
-	call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first)
+	call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first, "")
 
 
 func _return_from_solitaire_to_deck_editor() -> void:
+	if _solitaire_return_to_main:
+		_return_to_main_menu()
+		return
 	_solitaire_active = false
 	_hud.call("set_solitaire_hand_test", false)
 	BackendBridge.stop_duel()
@@ -288,7 +348,7 @@ func _return_from_solitaire_to_deck_editor() -> void:
 		_audio.play_bgm("deck")
 
 
-func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool, deck_id: String = "") -> void:
 	_clear_prompt_ui()
 	_hud.call("hide_duel_result")
 	_hud.call("clear_chain_solve")
@@ -329,7 +389,7 @@ func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool) -
 	var order_tag := "先攻" if go_first else "后攻"
 	_hud.call("flash_step_banner", "✦ 单人展开试手（%s · %s · 起手%d张）" % [mode_tag, order_tag, start_hand], 2.2)
 
-	BackendBridge.start_solitaire_hand_test({
+	var sol_opts: Dictionary = {
 		"player_name": _self_name,
 		"player_gender": _player_gender,
 		"no_shuffle_deck": no_shuffle,
@@ -337,12 +397,39 @@ func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool) -
 		"start_lp": 8000,
 		"solitaire_go_first": go_first,
 		"ocg_engine": _ocg_engine,
-	})
+	}
+	if deck_id != "":
+		sol_opts["player_deck_id"] = deck_id
+	BackendBridge.start_solitaire_hand_test(sol_opts)
 
 
 func _on_deck_editor_sfx(sfx_key: String) -> void:
 	if _audio != null:
 		_audio.play_sfx(sfx_key)
+
+
+func _open_change_side_editor(timeout_seconds: int) -> void:
+	if _deck_editor == null:
+		return
+	_clear_prompt_ui()
+	_hud.call("hide_duel_result")
+	_hud.call("close_context_menu")
+	_hud.call("close_phase_modal")
+	_hud.call("set_settings_open", false)
+	_hud.visible = false
+	_hand_fan.set_input_blocked(true)
+	if _deck_editor.has_method("set_ui_font_scale"):
+		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+	_deck_editor.call("open_change_side", timeout_seconds)
+	if _audio != null:
+		_audio.play_bgm("deck")
+
+
+func _on_change_side_confirmed() -> void:
+	_hud.visible = true
+	if _audio != null:
+		_audio.play_bgm("duel")
+	_hud.call("flash_step_banner", "✦ 换备已完成，正在进入 Match 下一局...", 1.8)
 
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
@@ -404,6 +491,7 @@ func _wire_signals() -> void:
 		_deck_editor.connect("CloseRequested", Callable(self, "_on_deck_editor_closed"))
 		_deck_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_deck_editor_start_duel"))
 		_deck_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_deck_editor_start_solitaire"))
+		_deck_editor.connect("ChangeSideConfirmed", Callable(self, "_on_change_side_confirmed"))
 		_deck_editor.connect("PlaySfxRequested", Callable(self, "_on_deck_editor_sfx"))
 
 	_hand_fan.hand_card_clicked.connect(_on_hand_card_clicked)
@@ -822,7 +910,9 @@ func _load_catalog_and_decks() -> void:
 	_has_external_era_script = bool(cat.get("has_external_era_script", false))
 	_hud.call("set_player_gender_ui", _player_gender, String(cat.get("player_gender_label", "男性")))
 	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
+	_is_match_mode = bool(cat.get("is_match", false))
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
+	_hud.call("set_match_mode_setting", _is_match_mode)
 	_hud.call("set_ocg_engine_setting", _ocg_engine)
 	_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
 	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
@@ -843,8 +933,10 @@ func _load_catalog_and_decks() -> void:
 		_hud.call("select_player_deck_by_id", saved_pdeck)
 
 
-func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) -> void:
+func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool, enable_interactive_vn: bool = false) -> void:
 	_solitaire_active = false
+	_solitaire_return_to_main = false
+	_hud.visible = true
 	_hud.call("set_solitaire_hand_test", false)
 	_clear_prompt_ui()
 	_hud.call("hide_duel_result")
@@ -853,7 +945,10 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 	_hud.call("set_flank_orbs_hidden", false)
 	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
 	var use_tag: bool = bool(_hud.call("get_duel_mode_is_tag"))
+	var use_match: bool = (not use_tag) and bool(_hud.call("get_duel_mode_is_match"))
 	_is_tag_mode = use_tag
+	_is_match_mode = use_match
+	_hud.call("set_active_match_duel", use_match)
 	_ocg_engine = String(_hud.call("get_ocg_engine_setting"))
 	_hud.call("set_active_ocg_engine", _ocg_engine)
 	var init_lp: int = 16000 if use_tag else 8000
@@ -894,6 +989,7 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 		"bot_deck_id": bot_deck_id,
 		"opponent_name": _opp_name,
 		"is_tag": use_tag,
+		"is_match": use_match,
 		"partner_deck_id": partner_deck_id,
 		"partner_name": _partner_name,
 		"opponent2_deck_id": opp2_deck_id,
@@ -903,7 +999,7 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 		"turn_timer_seconds": _turn_timer_seconds,
 		"spectate": spectate,
 		"ai_vs_ai_spectate": spectate,
-		"enable_interactive_vn": false,
+		"enable_interactive_vn": enable_interactive_vn,
 	})
 
 
@@ -922,6 +1018,21 @@ func _duck_hand_for_cinematic(duration: float) -> void:
 
 
 func _on_hud_action(action: String) -> void:
+	if action.begins_with("set_bgm_volume:"):
+		var bv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_bgm_volume"):
+			_audio.call("set_bgm_volume", bv)
+		return
+	if action.begins_with("set_sfx_volume:"):
+		var sv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_sfx_volume"):
+			_audio.call("set_sfx_volume", sv)
+		return
+	if action.begins_with("set_voice_volume:"):
+		var vv := clampf(float(action.substr(17).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_voice_volume"):
+			_audio.call("set_voice_volume", vv)
+		return
 	if action.begins_with("set_player_gender:"):
 		var gk := action.substr(18)
 		_player_gender = gk
@@ -984,7 +1095,9 @@ func _on_hud_action(action: String) -> void:
 	if action.begins_with("set_duel_mode:"):
 		var mstr := action.substr(14)
 		_is_tag_mode = (mstr == "tag_2v2")
+		_is_match_mode = (mstr == "match_bo3")
 		_hud.call("set_duel_mode_setting", _is_tag_mode)
+		_hud.call("set_match_mode_setting", _is_match_mode)
 		BackendBridge.set_duel_mode(mstr)
 		return
 	if action.begins_with("set_ocg_engine:"):
@@ -1050,6 +1163,8 @@ func _on_hud_action(action: String) -> void:
 			BackendBridge.reload_external_project()
 		"toggle_view_2d":
 			_set_view_mode_2d(not _is_2d_view)
+		"open_main_lobby":
+			_return_to_main_menu()
 		"open_deck_editor":
 			if _solitaire_active:
 				_return_from_solitaire_to_deck_editor()
@@ -1059,7 +1174,7 @@ func _on_hud_action(action: String) -> void:
 			_return_from_solitaire_to_deck_editor()
 		"restart_solitaire":
 			if _solitaire_active:
-				call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first)
+				call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first, _solitaire_deck_id)
 		"toggle_pause":
 			_is_paused = not _is_paused
 		"toggle_speed":
@@ -1143,13 +1258,22 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			var eng_key: String = String(payload.get("ocg_engine", _ocg_engine))
 			_ocg_engine = eng_key
 			_hud.call("set_active_ocg_engine", eng_key)
+			var is_match_sess: bool = bool(payload.get("is_match", false))
+			_hud.call("set_active_match_duel", is_match_sess)
 			var eng_tag: String = " [EgoOcg]" if eng_key == "ego_ocg" else ""
 			if bool(payload.get("is_tag", false)):
 				_hud.call("flash_step_banner", "✦ 2v2 双打%s (16000 LP) · %s & %s VS %s & %s" % [
 					eng_tag, _self_name, _partner_name, _opp_name, _opp2_name
 				], 1.5)
+			elif is_match_sess:
+				_hud.call("flash_step_banner", "⚔ Match Bo3 · %s  VS  %s%s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", "")), eng_tag], 1.5)
 			else:
 				_hud.call("flash_step_banner", "%s  VS  %s%s" % [String(payload.get("player_deck", "")), String(payload.get("bot_deck", "")), eng_tag], 1.2)
+		"side_decking_started":
+			var side_timeout: int = int(payload.get("timeout_seconds", 120))
+			_open_change_side_editor(side_timeout)
+		"side_decking_submitted":
+			_hud.call("flash_step_banner", "✦ 已提交第 %d 局换备卡组，准备开局..." % int(payload.get("duel_number", 2)), 1.8)
 		"ocg_engine_changed":
 			_ocg_engine = String(payload.get("ocg_engine", _ocg_engine))
 			_hud.call("set_ocg_engine_setting", _ocg_engine)
@@ -1159,7 +1283,9 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 				_clear_prompt_ui()
 		"duel_mode_changed":
 			_is_tag_mode = bool(payload.get("is_tag", _is_tag_mode))
+			_is_match_mode = bool(payload.get("is_match", _is_match_mode))
 			_hud.call("set_duel_mode_setting", _is_tag_mode)
+			_hud.call("set_match_mode_setting", _is_match_mode)
 		"avatar_changed":
 			var av_map: Dictionary = payload.get("avatars", {}) if payload.get("avatars", {}) is Dictionary else {}
 			_hud.call("set_avatar_paths", av_map)
@@ -1253,6 +1379,7 @@ func _execute_queued_item(item: Dictionary) -> float:
 			var atks: int = int(payload.get("total_attacks", 0))
 			var fav: int = int(payload.get("aria_favor", _aria_favor))
 			_hud.call("show_duel_result", won, is_draw, res, turns, slp, olp, sums, chs, atks, fav)
+			SceneRouter.record_duel_completed()
 			if _audio != null:
 				_audio.play_bgm("win" if won else "lose")
 			_append_log("self", {}, "=== %s（共 %d 回合）===" % [res, turns], "")
@@ -2487,7 +2614,10 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 	var art_path: String = String(card_data.get("art_path", full.get("art_path", "")))
 	var tex: Texture2D = CardTextureCache.get_card_art(code, art_path, ctype, attr)
 	var pos_str: String = String(card_data.get("position", "")).to_lower()
-	var title_str: String = "%s%s" % [String(full.get("name", card_data.get("name", ""))), " [里侧盖放]" if pos_str.contains("down") else ""]
+	var loc_str: String = String(card_data.get("location", "")).to_lower()
+	var is_on_field: bool = loc_str.contains("monster") or loc_str.contains("spell") or loc_str.contains("field")
+	var is_facedown_field: bool = is_on_field and pos_str.contains("down")
+	var title_str: String = String(full.get("name", card_data.get("name", "")))
 
 	var meta_str: String = _format_card_meta_mdpro3(ctype, attr, race, card_data, full)
 	var stat_badge: String = ""
@@ -2496,13 +2626,13 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 	var atk_trend: int = 0
 	var def_text: String = ""
 	var def_trend: int = 0
+	var ov: int = int(card_data.get("overlay_count", 0))
 	if (ctype & 0x1) != 0:
 		var atk: int = int(card_data.get("attack", full.get("attack", 0)))
 		var def_v: int = int(card_data.get("defense", full.get("defense", 0)))
 		var base_atk: int = int(card_data.get("base_attack", full.get("attack", atk)))
 		var base_def: int = int(card_data.get("base_defense", full.get("defense", def_v)))
 		var is_link: bool = (ctype & 0x4000000) != 0
-		var ov: int = int(card_data.get("overlay_count", 0))
 		var atk_val_s := "?" if atk < 0 else str(atk)
 		var def_val_s := "?" if def_v < 0 else str(def_v)
 		stat_badge = ("ATK %s" % atk_val_s) if is_link else ("ATK %s / DEF %s" % [atk_val_s, def_val_s])
@@ -2549,6 +2679,20 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 			stat_trend = -1
 
 	_hud.call("update_inspected_card_rich", title_str, meta_str, stat_badge, stat_trend, String(full.get("desc", "")), tex, ctype)
+
+	var lvl_val: int = int(card_data.get("level", full.get("level", 0)))
+	var base_lvl_val: int = int(card_data.get("base_level", full.get("level", lvl_val)))
+	var link_mk: int = int(card_data.get("link_marker", full.get("link_marker", 0)))
+	var l_sc: int = int(card_data.get("l_scale", full.get("l_scale", 0)))
+	var r_sc: int = int(card_data.get("r_scale", full.get("r_scale", 0)))
+	var g_lbl: String = String(full.get("gender_label", "无性别")) if (ctype & 0x1) != 0 else ""
+	if (ctype & 0x1) != 0 and g_lbl == "":
+		g_lbl = "无性别"
+	var loc_badge: String = _format_inspector_location_badge(card_data, loc_str)
+	_hud.call(
+		"update_inspected_card_structured",
+		code, attr, race, lvl_val, base_lvl_val, link_mk, l_sc, r_sc, ov, g_lbl, loc_badge, is_facedown_field
+	)
 
 	# P1 检视器战术强化：独立 ATK/DEF 升降色、效果无效红条、指示物汇总、可点击超量素材芯片
 	var is_disabled: bool = bool(card_data.get("is_disabled", false))
@@ -2775,19 +2919,38 @@ func _sanitize_player_hint(raw: String) -> String:
 	return s if s != "" else "请选择目标卡片"
 
 
+func _format_inspector_location_badge(card_data: Dictionary, loc_str: String) -> String:
+	if loc_str == "":
+		return ""
+	var side_str: String = String(card_data.get("side", "")).to_lower()
+	var is_opp: bool = side_str == "oppo" or side_str == "opponent" or int(card_data.get("controller", 0)) == 1
+	var prefix := "对手·" if is_opp else "我方·"
+	if loc_str.contains("hand"): return prefix + "手牌"
+	if loc_str.contains("monster"): return prefix + "怪兽区"
+	if loc_str.contains("spell") or loc_str.contains("field"): return prefix + "魔陷区"
+	if loc_str.contains("grave"): return prefix + "墓地"
+	if loc_str.contains("removed") or loc_str.contains("banish"): return prefix + "除外区"
+	if loc_str.contains("extra"): return prefix + "额外卡组"
+	if loc_str.contains("deck"): return prefix + "卡组"
+	return ""
+
+
 func _short_verb(kind: String, full_label: String) -> String:
 	match kind:
-		"summon": return "★ 通常召唤"
-		"spsummon": return "✦ 特殊召唤"
-		"set_monster": return "▼ 里侧守备盖放"
-		"set_spell": return "▼ 盖放魔陷"
-		"repos": return "↻ 改变表示形式"
-		"attack": return "⚔ 宣言攻击"
-		"activate":
-			var dash: int = full_label.find("—")
-			return ("⚡ 发动: " + full_label.substr(dash + 1).strip_edges()) if dash >= 0 else "⚡ 发动效果"
+		"summon": return "通常召唤"
+		"spsummon": return "特殊召唤"
+		"flipsummon": return "反转召唤"
+		"set_monster": return "里侧盖放"
+		"set_spell": return "盖放魔陷"
+		"repos": return "变更表示"
+		"attack": return "宣言攻击"
+		"activate": return "发动效果"
 		_:
-			return full_label
+			var clean := full_label.strip_edges()
+			var dash := clean.find("—")
+			if dash > 0:
+				clean = clean.substr(0, dash).strip_edges()
+			return clean.substr(0, 6) if clean.length() > 6 else clean
 
 
 func _short_modal_title(ptype: String, hint: String) -> String:

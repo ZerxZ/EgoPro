@@ -126,6 +126,8 @@ public partial class BackendBridge : Node
 		dict["selected_partner_deck_id"] = _userSettings.SelectedPartnerDeckId ?? "";
 		dict["selected_opp2_deck_id"] = _userSettings.SelectedOpp2DeckId ?? "";
 		dict["active_banlist_id"] = _userSettings.ActiveBanlistId ?? "";
+		dict["is_match"] = _service!.IsMatchMode;
+		dict["duel_mode"] = _service.IsTagMode ? "tag_2v2" : (_service.IsMatchMode ? "match_bo3" : "single_1v1");
 		return dict;
 	}
 
@@ -213,6 +215,7 @@ public partial class BackendBridge : Node
 		bool enableInteractiveVn = ReadBool(options, "enable_interactive_vn", true);
 		int turnTimerSeconds = ReadInt(options, "turn_timer_seconds", svc.TurnTimerSeconds);
 		bool isTag = options.ContainsKey("is_tag") ? ReadBool(options, "is_tag", svc.IsTagMode) : svc.IsTagMode;
+		bool isMatch = !isTag && (options.ContainsKey("is_match") ? ReadBool(options, "is_match", svc.IsMatchMode) : svc.IsMatchMode);
 		string partnerDeckId = ReadString(options, "partner_deck_id", "");
 		string partnerName = ReadString(options, "partner_name", "搭档 · 艾莉娅");
 		string opponent2DeckId = ReadString(options, "opponent2_deck_id", "");
@@ -234,7 +237,8 @@ public partial class BackendBridge : Node
 			PartnerName: partnerName,
 			Opponent2DeckId: string.IsNullOrWhiteSpace(opponent2DeckId) ? null : opponent2DeckId,
 			Opponent2Name: opponent2Name,
-			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine);
+			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine,
+			IsMatch: isMatch);
 
 		_ = Task.Run(async () =>
 		{
@@ -261,6 +265,11 @@ public partial class BackendBridge : Node
 	public void StageSolitaireDeck(YGOProSharp.Core.YdkDeckData? deck)
 	{
 		_stagedSolitaireDeck = deck;
+	}
+
+	public void clear_staged_solitaire_deck()
+	{
+		_stagedSolitaireDeck = null;
 	}
 
 	public void start_solitaire_hand_test(Godot.Collections.Dictionary options)
@@ -498,11 +507,20 @@ public partial class BackendBridge : Node
 	public void set_duel_mode(string mode)
 	{
 		EnsureBackendInitialized();
-		bool isTag = string.Equals(mode, "tag_2v2", StringComparison.OrdinalIgnoreCase)
-			|| string.Equals(mode, "2v2", StringComparison.OrdinalIgnoreCase)
-			|| string.Equals(mode, "tag", StringComparison.OrdinalIgnoreCase);
-		_service!.SetDuelMode(isTag);
-		_userSettings.DuelMode = isTag ? "tag_2v2" : "single_1v1";
+		string norm = (mode ?? "").Trim().ToLowerInvariant();
+		bool isTag = norm is "tag_2v2" or "2v2" or "tag";
+		bool isMatch = !isTag && norm is "match_bo3" or "match" or "bo3";
+		if (isMatch)
+		{
+			_service!.SetMatchMode(true);
+			_userSettings.DuelMode = "match_bo3";
+		}
+		else
+		{
+			_service!.SetMatchMode(false);
+			_service!.SetDuelMode(isTag);
+			_userSettings.DuelMode = isTag ? "tag_2v2" : "single_1v1";
+		}
 		SaveUserSettingsSafe();
 	}
 
@@ -1770,7 +1788,10 @@ public partial class BackendBridge : Node
 			: settings.PlayerName;
 		svc.SetPlayerProfile(savedName, savedGender);
 		svc.SetTurnTimerSeconds(settings.TurnTimerSeconds);
-		svc.SetDuelMode(string.Equals(settings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
+		if (string.Equals(settings.DuelMode, "match_bo3", StringComparison.OrdinalIgnoreCase))
+			svc.SetMatchMode(true);
+		else
+			svc.SetDuelMode(string.Equals(settings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
 		svc.SetOcgEngine(settings.OcgEngine);
 		svc.SetAvatarPath("player", settings.PlayerAvatarPath, emitEvent: false);
 		svc.SetAvatarPath("partner", settings.PartnerAvatarPath, emitEvent: false);

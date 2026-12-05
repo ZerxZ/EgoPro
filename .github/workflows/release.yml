@@ -453,6 +453,7 @@ jobs:
           UseSharedCompilation: 'false'
           MSBUILDDISABLENODEREUSE: '1'
           DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
         run: |
           set -euo pipefail
           GODOT_DIR="${RUNNER_TEMP}/godot-mono"
@@ -468,7 +469,7 @@ jobs:
           echo "Using Godot binary: $GODOT_BIN"
 
           mkdir -p "$(dirname "EgoPro/${{ matrix.export_file }}")"
-          "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}"
+          "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}" </dev/null
           dotnet build-server shutdown || true
 
       - name: Download Optional BYOD Data Pack (when staged by prepare-byod-pack)

@@ -17,6 +17,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	[Signal] public delegate void CloseRequestedEventHandler();
 	[Signal] public delegate void StartDuelWithDeckRequestedEventHandler(string deckId);
 	[Signal] public delegate void StartSolitaireHandTestRequestedEventHandler(bool noShuffle, int startHand, bool goFirst);
+	[Signal] public delegate void ChangeSideConfirmedEventHandler();
 	[Signal] public delegate void PlaySfxRequestedEventHandler(string sfxKey);
 	[Signal] public delegate void DeckCatalogChangedEventHandler();
 
@@ -26,6 +27,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	private bool _initialized;
 	private bool _searchDirty;
 	private float _searchDebounceTimer;
+	private float _gamepadNavCooldown;
 
 	public override void _Ready()
 	{
@@ -86,7 +88,15 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree())
 		{
+			_state.FlipAnimator.EndFrameAndTick(dt);
+			if (_state.FlipAnimator.HasActiveAnimations || _state.IsChangeSideMode)
+				QueueRedraw();
+
+			if (_gamepadNavCooldown > 0f)
+				_gamepadNavCooldown = MathF.Max(0f, _gamepadNavCooldown - dt);
+
 			HandleKeyboardShortcuts();
+			HandleGamepadNavigation();
 			HandleDragAndDrop();
 			SyncAllNativeLineEdits();
 		}
@@ -116,6 +126,12 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		else
 			_artLoader.UpdateMount(_bridge.Service.Mount);
 
+		_state.IsChangeSideMode = false;
+		_state.SideSession = null;
+		_state.OpponentExposedCards = [];
+		_state.FocusZone = -1;
+		_state.FocusIndex = -1;
+		_state.FlipAnimator.Reset();
 		_state.CloseAllPopups();
 		_state.Drag.Cancel();
 		string targetDeck = !string.IsNullOrWhiteSpace(preferredDeckId)
@@ -123,6 +139,50 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			: _bridge.UserSettings.SelectedPlayerDeckId;
 
 		EnsureSessionLoaded(targetDeck, forceReload: true);
+		_state.DeckHubOpen = true;
+		Visible = true;
+		QueueRedraw();
+	}
+
+	/// <summary>
+	/// Match 三局两胜局间换副卡组入口：复用整套卡组编辑器（锁定牌池防丢牌 + 右侧展示上局对手亮出卡牌情报 + 120 秒倒计时条 + 实时张数差值预校验）。
+	/// </summary>
+	public void open_change_side(int timeoutSeconds = 120)
+	{
+		if (Engine.IsEditorHint())
+			return;
+
+		_bridge ??= GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null)
+			return;
+
+		SideDeckChangeSession? sideSess = svc.CreateActiveSideDeckSession(timeoutSeconds);
+		if (sideSess is null)
+			return;
+
+		UiFontScale = _bridge!.UserSettings.UiFontScale;
+		if (_artLoader is null)
+			_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
+		else
+			_artLoader.UpdateMount(svc.Mount);
+
+		_state.CloseAllPopups();
+		_state.Drag.Cancel();
+		_state.FlipAnimator.Reset();
+		_state.IsChangeSideMode = true;
+		_state.SideSession = sideSess;
+		_state.SideTotalSeconds = sideSess.TimeoutSeconds;
+		_state.SideRemainingSeconds = sideSess.TimeoutSeconds;
+		_state.OpponentExposedCards = svc.GetOpponentExposedForSide();
+		_state.FocusZone = 0;
+		_state.FocusIndex = sideSess.Main.Count > 0 ? 0 : -1;
+		RefreshSessionMetrics();
+
+		int firstCode = sideSess.Main.FirstOrDefault();
+		if (firstCode <= 0) firstCode = sideSess.Side.FirstOrDefault();
+		if (firstCode > 0) _state.InspectCard(firstCode);
+
 		Visible = true;
 		QueueRedraw();
 	}
@@ -157,9 +217,34 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			ReleaseAllNativeLineEditFocus();
 			return;
 		}
-		if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen || _state.SortDropdownOpen)
+		if (_state.CardExpandOpen)
 		{
-			_state.CloseAllPopups();
+			_state.CardExpandOpen = false;
+			return;
+		}
+		if (_state.SubmenuOpen)
+		{
+			_state.SubmenuOpen = false;
+			return;
+		}
+		if (_state.DeckHubOpen)
+		{
+			if (_state.HasDeckHubChildOverlayOpen)
+			{
+				_state.CloseAllPopups(includeHub: false);
+				return;
+			}
+			HandleExitRequest(startDuelAfter: false);
+			return;
+		}
+		if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen)
+		{
+			_state.CloseAllPopups(includeHub: false);
+			return;
+		}
+		if (!_state.IsChangeSideMode)
+		{
+			OpenDeckManagerModal();
 			return;
 		}
 		HandleExitRequest(startDuelAfter: false);
@@ -215,6 +300,13 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void RefreshSessionMetrics()
 	{
+		if (_state.IsChangeSideMode && _state.SideSession is not null)
+		{
+			_state.Breakdown = _state.SideSession.ComputeBreakdown();
+			_state.SideValidation = _state.SideSession.Validate();
+			_state.SideDiff = _state.SideSession.ComputeDiff();
+			return;
+		}
 		if (_state.Session is null) return;
 		_state.Breakdown = _state.Session.ComputeBreakdown();
 		_state.Validation = _state.Session.Validate();
@@ -291,25 +383,52 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			{
 				ReleaseAllNativeLineEditFocus();
 			}
-			else if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen || _state.SortDropdownOpen)
+			else if (_state.CardExpandOpen)
 			{
-				_state.CloseAllPopups();
+				_state.CardExpandOpen = false;
+			}
+			else if (_state.SubmenuOpen)
+			{
+				_state.SubmenuOpen = false;
+			}
+			else if (_state.DeckHubOpen)
+			{
+				if (_state.HasDeckHubChildOverlayOpen)
+					_state.CloseAllPopups(includeHub: false);
+				else
+					HandleExitRequest(startDuelAfter: false);
+			}
+			else if (_state.HasAnyModalOpen || _state.BanlistDropdownOpen)
+			{
+				_state.CloseAllPopups(includeHub: false);
+			}
+			else if (!_state.IsChangeSideMode)
+			{
+				OpenDeckManagerModal();
 			}
 			else
 			{
-				HandleExitRequest(startDuelAfter: false);
+				_state.ShowToast("Match 换备中请点击右上「确认换备进入下一局」继续比赛");
 			}
 			return;
 		}
 
-		if (ConsumeShortcut(Key.F, ctrl: true, allowWhenLineEditFocused: true))
+		if (ConsumeShortcut(Key.Space) && !_state.HasAnyModalOpen && _state.InspectedCardCode > 0)
+		{
+			_state.CardExpandDescScroll.ResetScroll();
+			_state.CardExpandOpen = true;
+			EmitSfx("button");
+			return;
+		}
+
+		if (ConsumeShortcut(Key.F, ctrl: true, allowWhenLineEditFocused: true) && !_state.IsChangeSideMode)
 		{
 			_state.CloseAllPopups();
 			_state.RequestFocusSearch = true;
 			return;
 		}
 
-		if (ConsumeShortcut(Key.S, ctrl: true, allowWhenLineEditFocused: true))
+		if (ConsumeShortcut(Key.S, ctrl: true, allowWhenLineEditFocused: true) && !_state.IsChangeSideMode)
 		{
 			SaveCurrentDeck();
 			return;
@@ -317,7 +436,8 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 		if (ConsumeShortcut(Key.Z, ctrl: true))
 		{
-			if (_state.Session?.Undo() == true)
+			bool undone = _state.IsChangeSideMode ? (_state.SideSession?.Undo() == true) : (_state.Session?.Undo() == true);
+			if (undone)
 			{
 				RefreshSessionMetrics();
 				EmitSfx("cardpick");
@@ -328,7 +448,8 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 		if (ConsumeShortcut(Key.Y, ctrl: true) || ConsumeShortcut(Key.Z, ctrl: true, shift: true))
 		{
-			if (_state.Session?.Redo() == true)
+			bool redone = _state.IsChangeSideMode ? (_state.SideSession?.Redo() == true) : (_state.Session?.Redo() == true);
+			if (redone)
 			{
 				RefreshSessionMetrics();
 				EmitSfx("carddrop");
@@ -337,7 +458,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		if (ConsumeShortcut(Key.Tab))
+		if (ConsumeShortcut(Key.Tab) && !_state.IsChangeSideMode)
 		{
 			_state.FilterDrawerOpen = !_state.FilterDrawerOpen;
 			EmitSfx("button");
@@ -348,14 +469,21 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		{
 			if (ConsumeShortcut(Key.S))
 			{
-				if (_state.Session?.Sort() is { Success: true } r)
+				if (_state.IsChangeSideMode && _state.SideSession is not null)
+				{
+					_state.SideSession.Sort();
+					RefreshSessionMetrics();
+					EmitSfx("shuffle");
+					_state.ShowToast("已按 OCG 规范排序");
+				}
+				else if (_state.Session?.Sort() is { Success: true } r)
 				{
 					RefreshSessionMetrics();
 					EmitSfx("shuffle");
 					_state.ShowToast(r.Message);
 				}
 			}
-			else if (ConsumeShortcut(Key.R))
+			else if (ConsumeShortcut(Key.R) && !_state.IsChangeSideMode)
 			{
 				if (_state.Session?.ShuffleMain() is { Success: true } r)
 				{
@@ -364,16 +492,186 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 					_state.ShowToast(r.Message);
 				}
 			}
+			else if (ConsumeShortcut(Key.Left)) MoveFocusCursor(-1, 0);
+			else if (ConsumeShortcut(Key.Right)) MoveFocusCursor(+1, 0);
+			else if (ConsumeShortcut(Key.Up)) MoveFocusCursor(0, -1);
+			else if (ConsumeShortcut(Key.Down)) MoveFocusCursor(0, +1);
+			else if (ConsumeShortcut(Key.Enter) || ConsumeShortcut(Key.KpEnter)) ActivateFocusedCard();
+			else if (ConsumeShortcut(Key.Delete)) RemoveOrSwapFocusedCard();
+		}
+	}
+
+	private void HandleGamepadNavigation()
+	{
+		if (_state.HasAnyModalOpen || HasAnyNativeLineEditFocus() || _gamepadNavCooldown > 0f)
+			return;
+		if (Input.GetConnectedJoypads().Count == 0)
+			return;
+
+		int pad = Input.GetConnectedJoypads()[0];
+		if (Input.IsJoyButtonPressed(pad, JoyButton.DpadLeft)) { MoveFocusCursor(-1, 0); _gamepadNavCooldown = 0.14f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.DpadRight)) { MoveFocusCursor(+1, 0); _gamepadNavCooldown = 0.14f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.DpadUp)) { MoveFocusCursor(0, -1); _gamepadNavCooldown = 0.14f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.DpadDown)) { MoveFocusCursor(0, +1); _gamepadNavCooldown = 0.14f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.A)) { ActivateFocusedCard(); _gamepadNavCooldown = 0.22f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.X)) { RemoveOrSwapFocusedCard(); _gamepadNavCooldown = 0.22f; }
+		else if (Input.IsJoyButtonPressed(pad, JoyButton.Y) && _state.InspectedCardCode > 0)
+		{
+			_state.CardExpandDescScroll.ResetScroll();
+			_state.CardExpandOpen = true;
+			_gamepadNavCooldown = 0.25f;
+		}
+		else if (!_state.IsChangeSideMode && Input.IsJoyButtonPressed(pad, JoyButton.LeftShoulder))
+		{
+			int nextTab = (_state.CatalogTab + 2) % 3;
+			_state.RelatedModeActive = false;
+			_state.CatalogTab = nextTab;
+			if (nextTab is 0 or 1) ExecuteSearch(true);
+			_gamepadNavCooldown = 0.22f;
+		}
+		else if (!_state.IsChangeSideMode && Input.IsJoyButtonPressed(pad, JoyButton.RightShoulder))
+		{
+			int nextTab = (_state.CatalogTab + 1) % 3;
+			_state.RelatedModeActive = false;
+			_state.CatalogTab = nextTab;
+			if (nextTab is 0 or 1) ExecuteSearch(true);
+			_gamepadNavCooldown = 0.22f;
+		}
+	}
+
+	private IReadOnlyList<int> GetZoneCardsForFocus(int zone) => zone switch
+	{
+		0 => _state.IsChangeSideMode ? (_state.SideSession?.Main ?? []) : (_state.Session?.Main ?? []),
+		1 => _state.IsChangeSideMode ? (_state.SideSession?.Extra ?? []) : (_state.Session?.Extra ?? []),
+		2 => _state.IsChangeSideMode ? (_state.SideSession?.Side ?? []) : (_state.Session?.Side ?? []),
+		_ => [],
+	};
+
+	private void MoveFocusCursor(int dx, int dy)
+	{
+		if (_state.FocusZone < 0)
+		{
+			_state.FocusZone = 0;
+			_state.FocusIndex = 0;
+		}
+		else
+		{
+			IReadOnlyList<int> curList = GetZoneCardsForFocus(_state.FocusZone);
+			int step = dx != 0 ? dx : (dy * (_state.FocusZone == 0 ? 10 : 10));
+			int nextIdx = _state.FocusIndex + step;
+			if (nextIdx < 0)
+			{
+				if (_state.FocusZone > 0)
+				{
+					_state.FocusZone--;
+					IReadOnlyList<int> prev = GetZoneCardsForFocus(_state.FocusZone);
+					_state.FocusIndex = Math.Max(0, prev.Count - 1);
+				}
+				else _state.FocusIndex = 0;
+			}
+			else if (nextIdx >= curList.Count)
+			{
+				if (_state.FocusZone < 2)
+				{
+					_state.FocusZone++;
+					_state.FocusIndex = 0;
+				}
+				else _state.FocusIndex = Math.Max(0, curList.Count - 1);
+			}
+			else
+			{
+				_state.FocusIndex = nextIdx;
+			}
+		}
+
+		IReadOnlyList<int> active = GetZoneCardsForFocus(_state.FocusZone);
+		if (_state.FocusIndex >= 0 && _state.FocusIndex < active.Count)
+			_state.InspectCard(active[_state.FocusIndex]);
+		QueueRedraw();
+	}
+
+	private void ActivateFocusedCard()
+	{
+		if (_state.FocusZone is < 0 or > 2) return;
+		IReadOnlyList<int> list = GetZoneCardsForFocus(_state.FocusZone);
+		if (_state.FocusIndex < 0 || _state.FocusIndex >= list.Count) return;
+
+		DeckZoneKind zone = (DeckZoneKind)_state.FocusZone;
+		if (_state.IsChangeSideMode)
+		{
+			QuickSwapSideCardImpl(zone, _state.FocusIndex);
+		}
+		else if (_state.Session is not null)
+		{
+			DeckMutationResult r = _state.Session.TryDuplicateCard(zone, _state.FocusIndex);
+			if (r.Success) { RefreshSessionMetrics(); EmitSfx("carddrop"); }
+			else _state.ShowToast(r.Message, isError: true);
+		}
+	}
+
+	private void RemoveOrSwapFocusedCard()
+	{
+		if (_state.FocusZone is < 0 or > 2) return;
+		IReadOnlyList<int> list = GetZoneCardsForFocus(_state.FocusZone);
+		if (_state.FocusIndex < 0 || _state.FocusIndex >= list.Count) return;
+
+		DeckZoneKind zone = (DeckZoneKind)_state.FocusZone;
+		if (_state.IsChangeSideMode)
+		{
+			QuickSwapSideCardImpl(zone, _state.FocusIndex);
+		}
+		else if (_state.Session is not null)
+		{
+			DeckMutationResult r = _state.Session.TryRemoveCard(zone, _state.FocusIndex);
+			if (r.Success)
+			{
+				RefreshSessionMetrics();
+				EmitSfx("cardpick");
+				IReadOnlyList<int> after = GetZoneCardsForFocus(_state.FocusZone);
+				_state.FocusIndex = after.Count == 0 ? -1 : Math.Min(_state.FocusIndex, after.Count - 1);
+			}
+			else _state.ShowToast(r.Message, isError: true);
 		}
 	}
 
 	private void HandleDragAndDrop()
 	{
 		DeckDropCommit? commit = _state.Drag.Update(this);
-		if (commit is null || _state.Session is null)
+		if (commit is null)
 			return;
 
 		DeckDropCommit c = commit.Value;
+		if (_state.IsChangeSideMode)
+		{
+			if (_state.SideSession is null) return;
+			DeckZoneKind csFrom = c.SourceKind switch
+			{
+				DeckDragSourceKind.Extra => DeckZoneKind.Extra,
+				DeckDragSourceKind.Side => DeckZoneKind.Side,
+				_ => DeckZoneKind.Main,
+			};
+			if (c.TargetKind == DeckDragSourceKind.Catalog)
+			{
+				_state.ShowToast("换备模式下牌池锁定守恒，不可移除卡片（请拖至副卡组或右键互换）", isError: true);
+				return;
+			}
+			if (c.TargetKind is DeckDragSourceKind.Main or DeckDragSourceKind.Extra or DeckDragSourceKind.Side)
+			{
+				DeckZoneKind csTo = c.TargetKind switch
+				{
+					DeckDragSourceKind.Extra => DeckZoneKind.Extra,
+					DeckDragSourceKind.Side => DeckZoneKind.Side,
+					_ => DeckZoneKind.Main,
+				};
+				DeckMutationResult res = _state.SideSession.TryMoveCard(csFrom, c.SourceIndex, csTo, c.InsertIndex);
+				if (res.Success) { RefreshSessionMetrics(); EmitSfx("carddrop"); }
+				else if (!string.IsNullOrWhiteSpace(res.Message)) _state.ShowToast(res.Message, isError: true);
+			}
+			return;
+		}
+
+		if (_state.Session is null)
+			return;
 		if (c.SourceKind == DeckDragSourceKind.Catalog)
 		{
 			if (c.TargetKind is DeckDragSourceKind.Main or DeckDragSourceKind.Extra or DeckDragSourceKind.Side)
@@ -438,17 +736,17 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	{
 		BeginNativeLineEditSync();
 
-		bool blockBackgroundInputs = _state.HasAnyModalOpen;
+		bool blockBackgroundInputs = _state.HasAnyModalOpen || _state.IsChangeSideMode || _state.BanlistDropdownOpen;
 		SyncNativeLineEdit(
 			"catalog_search",
 			_state.SearchBoxRect,
 			_state.SearchText,
-			"卡名 / 效果 / 卡密 / @系列...",
+			"文字搜索（卡名 / 效果 / 卡密 / @系列）...",
 			text => { _state.SearchText = text; ScheduleDebouncedSearch(); },
 			_ => { _searchDirty = false; ExecuteSearch(resetScroll: true); },
 			visible: !blockBackgroundInputs && _state.SearchBoxRect.Width > 30f,
 			requestFocus: _state.RequestFocusSearch,
-			fontSize: 15f);
+			fontSize: 14.5f);
 		_state.RequestFocusSearch = false;
 
 		if (_state.FilterDrawerOpen)
@@ -463,31 +761,16 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			SyncNativeLineEdit("flt_df_max", _state.DefMaxRect, _state.DefMaxText, "最大 DEF", t => { _state.DefMaxText = t; ScheduleDebouncedSearch(); }, _ => ExecuteSearch(true), true, false, 14f, false);
 		}
 
-		if (_state.DeckModalOpen)
+		if (_state.DeckHubOpen && !_state.HasDeckHubChildOverlayOpen)
 		{
 			SyncNativeLineEdit(
 				"deck_search",
 				_state.DeckSearchRect,
 				_state.DeckSearchText,
-				"搜索卡组名 / 分组...",
+				"🔍 搜索牌组名 / 分组...",
 				t => { _state.DeckSearchText = t; _state.DeckModalScroll.ResetScroll(); },
 				_ => { },
 				visible: _state.DeckSearchRect.Width > 30f,
-				fontSize: 14f);
-
-			SyncNativeLineEdit(
-				"new_deck_name",
-				_state.NewDeckNameRect,
-				_state.NewDeckNameText,
-				"输入新卡组名（留空自动命名）...",
-				t => _state.NewDeckNameText = t,
-				_ =>
-				{
-					CreateNewDeck(_state.NewDeckNameText, importFromClipboard: false);
-					_state.NewDeckNameText = "";
-					_state.DeckModalOpen = false;
-				},
-				visible: _state.NewDeckNameRect.Width > 30f,
 				fontSize: 14f);
 
 			if (_state.BatchSelectMode)
@@ -502,6 +785,25 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 					visible: _state.BatchMoveGroupRect.Width > 30f,
 					fontSize: 13f);
 			}
+		}
+
+		if (_state.NewDeckPromptOpen)
+		{
+			SyncNativeLineEdit(
+				"new_deck_name",
+				_state.NewDeckNameRect,
+				_state.NewDeckNameText,
+				"输入新牌组名（留空自动命名）...",
+				t => _state.NewDeckNameText = t,
+				_ =>
+				{
+					CreateNewDeck(_state.NewDeckNameText, importFromClipboard: false);
+					_state.NewDeckNameText = "";
+					_state.NewDeckPromptOpen = false;
+					_state.DeckHubOpen = false;
+				},
+				visible: _state.NewDeckNameRect.Width > 30f,
+				fontSize: 14f);
 		}
 
 		bool showBookmarkInput = _state.BookmarkAssignOpen || (!blockBackgroundInputs && !_state.RelatedModeActive && _state.CatalogTab == 1);
@@ -591,6 +893,14 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		},
 		SortDeck: () =>
 		{
+			if (_state.IsChangeSideMode && _state.SideSession is not null)
+			{
+				_state.SideSession.Sort();
+				RefreshSessionMetrics();
+				EmitSfx("shuffle");
+				_state.ShowToast("已按 OCG 规范排序");
+				return;
+			}
 			if (_state.Session is null) return;
 			DeckMutationResult r = _state.Session.Sort();
 			if (r.Success) { RefreshSessionMetrics(); EmitSfx("shuffle"); _state.ShowToast(r.Message); }
@@ -612,11 +922,13 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		},
 		Undo: () =>
 		{
-			if (_state.Session?.Undo() == true) { RefreshSessionMetrics(); EmitSfx("cardpick"); _state.ShowToast("已撤销"); }
+			bool ok = _state.IsChangeSideMode ? (_state.SideSession?.Undo() == true) : (_state.Session?.Undo() == true);
+			if (ok) { RefreshSessionMetrics(); EmitSfx("cardpick"); _state.ShowToast("已撤销"); }
 		},
 		Redo: () =>
 		{
-			if (_state.Session?.Redo() == true) { RefreshSessionMetrics(); EmitSfx("carddrop"); _state.ShowToast("已重做"); }
+			bool ok = _state.IsChangeSideMode ? (_state.SideSession?.Redo() == true) : (_state.Session?.Redo() == true);
+			if (ok) { RefreshSessionMetrics(); EmitSfx("carddrop"); _state.ShowToast("已重做"); }
 		},
 		SaveDeck: SaveCurrentDeck,
 		SaveWithRename: SaveWithRename,
@@ -851,7 +1163,67 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			if (saveFirst)
 				SaveCurrentDeck();
 			FinishExit(startDuelAfter);
-		});
+		},
+		Tr: (key, fallback) => DeckEditorL10n.Tr(_bridge?.Service, key, fallback),
+		GetCosmeticsCatalog: () => _bridge?.Service?.Cosmetics,
+		OpenCosmetics: () =>
+		{
+			if (_state.Session is null || !_state.Session.IsEditable) return;
+			_state.CosmeticsScroll.ResetScroll();
+			_state.CosmeticsModalOpen = true;
+			EmitSfx("button");
+		},
+		ApplyCosmetics: (caseId, protId, fieldId, mateId) =>
+		{
+			if (_state.Session is null) return;
+			DeckMutationResult r = _state.Session.SetCosmetics(caseId, protId, fieldId, mateId);
+			if (r.Success)
+				_bridge?.Service?.Cosmetics.SaveDeckAppearance(_state.Session.DeckId, _state.Session.Metadata);
+			EmitSfx("button");
+			_state.ShowToast(r.Message, isError: !r.Success);
+		},
+		QuickSwapSideCard: QuickSwapSideCardImpl,
+		ResetSideChanges: () =>
+		{
+			if (_state.SideSession is null) return;
+			_state.SideSession.ResetToOriginal();
+			RefreshSessionMetrics();
+			EmitSfx("shuffle");
+			_state.ShowToast("已还原至换备前初始构筑");
+		},
+		ConfirmSideChanges: ConfirmSideChangesImpl);
+
+	private void QuickSwapSideCardImpl(DeckZoneKind fromZone, int fromIndex)
+	{
+		if (_state.SideSession is null) return;
+		DeckMutationResult r = _state.SideSession.TryQuickSwap(fromZone, fromIndex);
+		if (r.Success) { RefreshSessionMetrics(); EmitSfx("carddrop"); }
+		else if (!string.IsNullOrWhiteSpace(r.Message)) _state.ShowToast(r.Message, isError: true);
+	}
+
+	private void ConfirmSideChangesImpl()
+	{
+		DuelBackendService? svc = _bridge?.Service;
+		if (svc is null || _state.SideSession is null) return;
+		SideChangeValidation val = _state.SideSession.Validate();
+		if (!val.IsValid)
+		{
+			_state.ShowToast(val.Message, isError: true, duration: 3.2f);
+			return;
+		}
+		(bool ok, string msg) = svc.SubmitSideDeckChange(_state.SideSession.ToYdkDeckData());
+		if (!ok)
+		{
+			_state.ShowToast(msg, isError: true, duration: 3.2f);
+			return;
+		}
+		_state.IsChangeSideMode = false;
+		_state.SideSession = null;
+		_state.OpponentExposedCards = [];
+		close_editor_immediate();
+		EmitSfx("button");
+		EmitSignal(SignalName.ChangeSideConfirmed);
+	}
 
 	private void OpenDeckManagerModal()
 	{
@@ -954,6 +1326,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		_state.ShowToast(msg, isError: !ok);
 		if (ok)
 		{
+			svc.Cosmetics.SaveDeckAppearance(_state.Session.DeckId, _state.Session.Metadata);
 			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
 			RefreshDeckCatalog();
 			EmitSfx("button");
@@ -968,6 +1341,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		_state.ShowToast(msg, isError: !ok);
 		if (ok)
 		{
+			svc.Cosmetics.SaveDeckAppearance(_state.Session.DeckId, _state.Session.Metadata);
 			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
 			RefreshDeckCatalog();
 			EmitSfx("button");

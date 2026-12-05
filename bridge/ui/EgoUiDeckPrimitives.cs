@@ -42,7 +42,8 @@ public static class EgoVirtualGrid
 		float viewportWidth,
 		float viewportHeight,
 		Action<EgoUi, int, float, float> renderCell,
-		int overscanRows = 1)
+		int overscanRows = 1,
+		bool allowScroll = true)
 	{
 		columnCount = Math.Max(1, columnCount);
 		totalItemCount = Math.Max(0, totalItemCount);
@@ -58,8 +59,8 @@ public static class EgoVirtualGrid
 		state.LastTotalHeight = totalHeight;
 		state.LastMaxScroll = maxScroll;
 
-		// Handle pointer wheel inside viewport
-		if (!state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas) && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f)
+		// Handle pointer wheel inside viewport (strictly gated by allowScroll so overlays never bleed scroll behind!)
+		if (allowScroll && !state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas) && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f)
 		{
 			state.ScrollY = Math.Clamp(state.ScrollY - host.RawScrollDeltaYThisFrame * MathF.Max(56f, rowStride * 0.65f), 0f, maxScroll);
 			host.ScrollConsumedThisFrame = true;
@@ -70,6 +71,8 @@ public static class EgoVirtualGrid
 		}
 
 		// Handle scrollbar drag
+		if (!allowScroll)
+			state.DraggingThumb = false;
 		if (state.DraggingThumb)
 		{
 			if (!host.LeftDownThisFrame || maxScroll <= 0.5f)
@@ -149,7 +152,7 @@ public static class EgoVirtualGrid
 				{
 				}
 
-				if (hoveringTrack && host.LeftPressedThisFrame)
+				if (allowScroll && hoveringTrack && host.LeftPressedThisFrame)
 				{
 					float localY = host.PointerPosCanvas.Y - trackRect.Y;
 					if (localY >= thumbY && localY <= thumbY + thumbH)
@@ -209,13 +212,14 @@ public static class EgoClampedScroll
 		float viewportHeight,
 		Action<EgoUi, float> renderContent,
 		bool acceptUnconsumedGlobalWheel = false,
-		float wheelStepPx = 42f)
+		float wheelStepPx = 42f,
+		bool allowScroll = true)
 	{
 		float maxScroll = MathF.Max(0f, state.LastContentHeight - MathF.Max(1f, viewportHeight));
 		state.LastMaxScroll = maxScroll;
 
 		bool hovered = !state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas);
-		bool shouldWheel = MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f &&
+		bool shouldWheel = allowScroll && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f &&
 			(hovered || (acceptUnconsumedGlobalWheel && !host.ScrollConsumedThisFrame));
 
 		if (shouldWheel && maxScroll > 0.5f)
@@ -228,6 +232,8 @@ public static class EgoClampedScroll
 			state.ScrollY = Math.Clamp(state.ScrollY, 0f, maxScroll);
 		}
 
+		if (!allowScroll)
+			state.DraggingThumb = false;
 		if (state.DraggingThumb)
 		{
 			if (!host.LeftDownThisFrame || maxScroll <= 0.5f)
@@ -285,7 +291,7 @@ public static class EgoClampedScroll
 			{
 			}
 
-			if (hoveringTrack && host.LeftPressedThisFrame)
+			if (allowScroll && hoveringTrack && host.LeftPressedThisFrame)
 			{
 				float localY = host.PointerPosCanvas.Y - trackRect.Y;
 				if (localY >= thumbY && localY <= thumbY + thumbH)

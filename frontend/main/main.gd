@@ -1,0 +1,353 @@
+extends Node
+## Main — 独立主入口场景（仅包含赛博大厅、独立游戏设置与卡组编辑器，完全不挂载 3D/2D 决斗盘与手牌，彻底解耦 DuelStage）
+
+const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_player.gd")
+
+@onready var _lobby: Control = $UILayer/MainLobbyOverlay
+@onready var _settings: Control = $UILayer/GameSettingsOverlay
+@onready var _deck_editor: Control = $UILayer/DeckEditorOverlay
+
+var _audio: DuelAudioPlayer = null
+var _ui_font_scale: float = 0.0
+var _awaiting_android_storage_permission: bool = false
+
+
+func _ready() -> void:
+	_apply_mobile_content_scale()
+
+	_audio = DUEL_AUDIO_SCRIPT.new() as DuelAudioPlayer
+	_audio.name = "DuelAudioPlayer"
+	add_child(_audio)
+
+	_wire_signals()
+	_refresh_catalog_all()
+
+	var skip_title: bool = SceneRouter.consume_skip_title()
+	_settings.visible = false
+	_deck_editor.visible = false
+	_lobby.call("sync_session_progress", SceneRouter.session_duels_completed, SceneRouter.session_practice_runs, SceneRouter.session_deck_edits)
+	_lobby.call("open_lobby", not skip_title)
+	if _audio != null:
+		_audio.play_bgm("menu")
+
+	call_deferred("_schedule_android_startup_storage_permission")
+
+
+func _exit_tree() -> void:
+	if BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
+		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_request()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if bool(BackendBridge.is_android_platform()):
+			var has_perm: bool = bool(BackendBridge.has_android_all_files_access())
+			if has_perm and _awaiting_android_storage_permission:
+				_awaiting_android_storage_permission = false
+				if not bool(BackendBridge.has_external_data_mounted()) and not bool(BackendBridge.is_external_data_loading()):
+					BackendBridge.call_deferred("reload_external_data")
+
+
+func _apply_mobile_content_scale() -> void:
+	var is_mobile: bool = OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
+	if not is_mobile:
+		if _settings != null:
+			_settings.call("set_fps_cap_ui", Engine.max_fps)
+		return
+	Engine.max_fps = 60
+	if _settings != null:
+		_settings.call("set_fps_cap_ui", 60)
+	var win := get_window()
+	if win == null:
+		return
+	var screen_px: Vector2i = DisplayServer.screen_get_size()
+	var dpi: int = DisplayServer.screen_get_dpi()
+	var target_scale: float = 1.50
+	if dpi > 0 and screen_px.x > 0 and screen_px.y > 0:
+		var short_inches: float = float(mini(screen_px.x, screen_px.y)) / float(dpi)
+		if short_inches >= 6.2:
+			target_scale = 1.05
+		elif short_inches >= 4.5:
+			target_scale = 1.25
+		else:
+			target_scale = 1.50
+	win.content_scale_factor = target_scale
+
+
+func _schedule_android_startup_storage_permission() -> void:
+	if not bool(BackendBridge.is_android_platform()):
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	await tree.create_timer(0.25).timeout
+	if not is_inside_tree():
+		return
+	if bool(BackendBridge.should_request_android_storage_permission_on_startup()):
+		_awaiting_android_storage_permission = true
+		BackendBridge.request_android_storage_permission_on_startup()
+
+
+func _wire_signals() -> void:
+	_lobby.connect("StartDuelFromLobbyRequested", Callable(self, "_on_lobby_start_duel"))
+	_lobby.connect("OpenDeckEditorRequested", Callable(self, "_on_open_deck_editor"))
+	_lobby.connect("OpenSettingsRequested", Callable(self, "_on_open_settings"))
+	_lobby.connect("StartSolitairePracticeRequested", Callable(self, "_on_lobby_start_solitaire"))
+	_lobby.connect("LobbyActionRequested", Callable(self, "_on_lobby_action"))
+	_lobby.connect("PlaySfxRequested", Callable(self, "_on_play_sfx"))
+
+	_settings.connect("ClosedRequested", Callable(self, "_on_settings_closed"))
+	_settings.connect("StartDuelRequested", Callable(self, "_on_settings_start_duel"))
+	_settings.connect("OpenDeckEditorRequested", Callable(self, "_on_open_deck_editor"))
+	_settings.connect("SettingsActionRequested", Callable(self, "_on_settings_action"))
+
+	_deck_editor.connect("CloseRequested", Callable(self, "_on_deck_editor_closed"))
+	_deck_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_deck_editor_start_duel"))
+	_deck_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_deck_editor_start_solitaire"))
+	_deck_editor.connect("PlaySfxRequested", Callable(self, "_on_play_sfx"))
+
+	BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
+
+
+func _refresh_catalog_all() -> void:
+	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	_ui_font_scale = float(cat.get("ui_font_scale", 0.0))
+
+	if _audio != null:
+		var sfx_dict: Dictionary = cat.get("audio_sfx", {}) if cat.get("audio_sfx", {}) is Dictionary else {}
+		var bgm_dict: Dictionary = cat.get("audio_bgm", {}) if cat.get("audio_bgm", {}) is Dictionary else {}
+		_audio.configure_catalog(sfx_dict, bgm_dict)
+
+	if _lobby != null:
+		_lobby.call("set_ui_font_scale", _ui_font_scale)
+		_lobby.call("sync_catalog_snapshot", cat)
+	if _settings != null:
+		_settings.call("set_ui_font_scale", _ui_font_scale)
+		_settings.call("sync_catalog_snapshot", cat)
+	if _deck_editor != null and _deck_editor.has_method("set_ui_font_scale"):
+		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+
+
+func _handle_back_request() -> void:
+	if _deck_editor != null and _deck_editor.visible:
+		_deck_editor.call("handle_back_action")
+		return
+	if _settings != null and _settings.visible:
+		_settings.call("handle_back_action")
+		return
+	if _lobby != null and _lobby.visible:
+		_lobby.call("handle_back_action")
+
+
+# =============================================================================
+# Lobby <-> Settings <-> DeckEditor (In-Scene Overlays) & DuelStage (SceneRouter)
+# =============================================================================
+
+func _on_play_sfx(sfx_key: String) -> void:
+	if _audio != null:
+		_audio.play_sfx(sfx_key)
+
+
+func _on_lobby_start_duel(mode_key: String, player_deck_id: String, bot_deck_id: String, partner_deck_id: String, opp2_deck_id: String, spectate: bool, start_vn: bool) -> void:
+	if player_deck_id != "":
+		BackendBridge.set_selected_player_deck_id(player_deck_id)
+	SceneRouter.goto_duel({
+		"mode_key": mode_key,
+		"player_deck_id": player_deck_id,
+		"bot_deck_id": bot_deck_id,
+		"partner_deck_id": partner_deck_id,
+		"opp2_deck_id": opp2_deck_id,
+		"spectate": spectate,
+		"start_vn": start_vn,
+	})
+
+
+func _on_lobby_start_solitaire(deck_id: String) -> void:
+	BackendBridge.clear_staged_solitaire_deck()
+	if deck_id != "":
+		BackendBridge.set_selected_player_deck_id(deck_id)
+	SceneRouter.goto_solitaire(deck_id, false, 5, true, true)
+
+
+func _on_open_deck_editor() -> void:
+	SceneRouter.record_deck_edit()
+	_lobby.call("notify_deck_editor_visited")
+	_lobby.call("close_lobby")
+	_settings.call("close_settings")
+	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	var pref_id: String = String(cat.get("selected_player_deck_id", ""))
+	_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+	_deck_editor.call("open_editor", pref_id)
+	if _audio != null:
+		_audio.play_bgm("deck")
+
+
+func _on_deck_editor_closed() -> void:
+	_refresh_catalog_all()
+	_lobby.visible = true
+	if _audio != null:
+		_audio.play_bgm("menu")
+
+
+func _on_deck_editor_start_duel(deck_id: String) -> void:
+	if deck_id != "":
+		BackendBridge.set_selected_player_deck_id(deck_id)
+	SceneRouter.goto_duel({
+		"player_deck_id": deck_id,
+		"spectate": false,
+		"start_vn": false,
+	})
+
+
+func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+	# Staged inline deck is already prepared on BackendBridge by DeckEditorEgoUiHost
+	SceneRouter.goto_solitaire("", no_shuffle, start_hand, go_first, true)
+
+
+func _on_open_settings() -> void:
+	_lobby.visible = false
+	_deck_editor.call("close_editor_immediate")
+	_settings.call("open_settings", -1)
+
+
+func _on_settings_closed() -> void:
+	_refresh_catalog_all()
+	_lobby.visible = true
+
+
+func _on_settings_start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) -> void:
+	if player_deck_id != "":
+		BackendBridge.set_selected_player_deck_id(player_deck_id)
+	SceneRouter.goto_duel({
+		"mode_key": String(_settings.call("get_selected_duel_mode")),
+		"player_deck_id": player_deck_id,
+		"bot_deck_id": bot_deck_id,
+		"partner_deck_id": String(_settings.call("get_selected_partner_deck_id")),
+		"opp2_deck_id": String(_settings.call("get_selected_opp2_deck_id")),
+		"spectate": spectate,
+		"start_vn": false,
+	})
+
+
+func _on_lobby_action(action: String) -> void:
+	if action.begins_with("select_player_deck:"):
+		var did := action.substr("select_player_deck:".length()).strip_edges()
+		if did != "":
+			BackendBridge.set_selected_player_deck_id(did)
+		return
+	_on_settings_action(action)
+
+
+func _on_settings_action(action: String) -> void:
+	if action.begins_with("set_bgm_volume:"):
+		var bv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_bgm_volume"):
+			_audio.call("set_bgm_volume", bv)
+		return
+	if action.begins_with("set_sfx_volume:"):
+		var sv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_sfx_volume"):
+			_audio.call("set_sfx_volume", sv)
+		return
+	if action.begins_with("set_voice_volume:"):
+		var vv := clampf(float(action.substr(17).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_voice_volume"):
+			_audio.call("set_voice_volume", vv)
+		return
+	if action.begins_with("set_player_gender:"):
+		BackendBridge.set_player_gender(action.substr(18))
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_turn_timer:"):
+		BackendBridge.set_turn_timer_seconds(clampi(int(action.substr(15)), 0, 3600))
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_max_fps:"):
+		var fps := clampi(int(action.substr(12)), 0, 120)
+		Engine.max_fps = fps
+		_settings.call("set_fps_cap_ui", fps)
+		return
+	if action.begins_with("set_summon_cutin_mode:"):
+		BackendBridge.set_summon_cutin_mode(action.substr(22).strip_edges().to_lower())
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_smart_auto_select:"):
+		BackendBridge.set_smart_auto_select(action.substr(22).strip_edges() == "1")
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_auto_place_zone:"):
+		BackendBridge.set_auto_place_zone(action.substr(20).strip_edges() == "1")
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_ui_font_scale:"):
+		var fsc := float(action.substr(18).strip_edges())
+		_ui_font_scale = 0.0 if fsc <= 0.05 else clampf(fsc, 0.85, 1.80)
+		BackendBridge.set_ui_font_scale(_ui_font_scale)
+		_lobby.call("set_ui_font_scale", _ui_font_scale)
+		_settings.call("set_ui_font_scale", _ui_font_scale)
+		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+		return
+	if action.begins_with("set_confirm_hold_pause:"):
+		BackendBridge.set_confirm_hold_pause(action.substr(23).strip_edges() == "1")
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_duel_mode:"):
+		BackendBridge.set_duel_mode(action.substr(14))
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_ocg_engine:"):
+		var estr := action.substr(15)
+		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
+		_refresh_catalog_all()
+		return
+	if action.begins_with("pick_avatar:"):
+		BackendBridge.pick_avatar_file_async(action.substr(12))
+		return
+	if action.begins_with("clear_avatar:"):
+		BackendBridge.clear_avatar_path(action.substr(13))
+		_refresh_catalog_all()
+		return
+	if action.begins_with("set_locale:"):
+		BackendBridge.set_locale(action.substr(11))
+		_refresh_catalog_all()
+		return
+
+	match action:
+		"scan_mobile_ygomobile":
+			if bool(BackendBridge.needs_android_storage_permission()):
+				_awaiting_android_storage_permission = true
+			BackendBridge.scan_or_authorize_mobile_external_data()
+		"pick_external_data_folder":
+			BackendBridge.pick_external_data_folder_async()
+		"pick_external_archive":
+			BackendBridge.pick_external_archive_file_async()
+		"reload_external_data":
+			BackendBridge.reload_external_data()
+		"clear_external_data":
+			BackendBridge.clear_external_data_root()
+		"hot_reload_project":
+			BackendBridge.reload_external_project()
+			_refresh_catalog_all()
+
+
+func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
+	match event_type:
+		"external_data_loading":
+			var msg: String = String(payload.get("message", "正在后台加载外部素材..."))
+			_settings.call("set_external_mount_feedback", "⏳ " + msg)
+		"external_data_changed":
+			_awaiting_android_storage_permission = false
+			CardTextureCache.clear_art_cache()
+			_refresh_catalog_all()
+			_lobby.call("refresh_after_external_data_change")
+			_settings.call("refresh_after_external_data_change")
+			if _deck_editor != null:
+				_deck_editor.call("refresh_after_external_data_change")
+			_settings.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
+		"external_data_error":
+			_settings.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))
+		"project_hot_reloaded", "deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "locale_changed":
+			_refresh_catalog_all()

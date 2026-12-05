@@ -12,9 +12,10 @@ addons/ziva_agent/
 
 # .NET / C# build & test outputs
 bin/
+!addons/gdUnit4/bin/
 obj/
 dist/
-templates/
+/templates/
 TestResults/
 *.user
 *.suo

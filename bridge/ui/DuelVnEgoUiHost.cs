@@ -264,20 +264,19 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 				ui.Image("right_portrait", _rightPortraitId).Size(320f, 440f);
 		}
 
-		// Choice list (above dialogue box)
+		// Choice list (above dialogue box — styled with shared CyberPrimitives.SubmenuRow!)
 		if (_awaitingChoice && _choices.Count > 0)
 		{
-			float cw = MathF.Min(560f, vpW - 120f);
+			float cw = MathF.Min(580f, vpW - 100f);
 			using (ui.Column("vn_choices")
-				.Position(EgoPosition.Fixed).Inset(vpH * 0.34f, (vpW - cw) * 0.5f).Width(cw).Gap(10f).ZIndex(130))
+				.Position(EgoPosition.Fixed).Inset(vpH * 0.32f, (vpW - cw) * 0.5f).Width(cw).Gap(10f).ZIndex(130))
 			{
 				for (int i = 0; i < _choices.Count; i++)
 				{
 					var ch = _choices[i];
 					using (ui.Key(ch.Id))
 					{
-						if (ui.Button("choice", $"{i + 1}. {ch.Label}")
-							.Bg(EgoColor.FromRgba(24, 36, 58, 240)).Pad(12f).FontSize(16f).Clicked())
+						if (CyberPrimitives.SubmenuRow(ui, "choice", $"{i + 1}. {ch.Label}", cw, 52f, rightHint: $"[{i + 1}]"))
 						{
 							PickChoice(ch.Id);
 						}
@@ -286,48 +285,74 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 			}
 		}
 
-		// Dialogue box (bottom)
+		// Dialogue box (bottom — unified CyberTokens + CyanGlowDivider + TechCornerBrackets + ChamferSlashButton!)
 		float bw = MathF.Min(1080f, vpW - 80f);
+		const float bh = 196f;
 		using (ui.Column("vn_dialogue_box")
-			.Position(EgoPosition.Fixed).Inset(vpH - 210f, (vpW - bw) * 0.5f).Size(bw, 186f).Pad(18f).Gap(10f).ZIndex(125)
-			.Bg(EgoColor.FromRgba(14, 21, 35, 242))
-			.Border(2f, EgoColor.FromHex("#E9C46A")).Radius(10f).Chamfer(0f, 16f, 0f, 0f).Shadow(0f, 12f, 28f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(vpH - bh - 20f, (vpW - bw) * 0.5f).Size(bw, bh).Pad(0f).Gap(0f).ZIndex(125)
+			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
+			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(14f, 14f, 14f, 14f)
+			.Shadow(0f, 14f, 32f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
 		{
-			using (ui.Row("vn_hdr").Gap(10f))
+			using (ui.Row("vn_hdr").Width(bw).Pad(9f, 20f).Gap(10f).Shrink(0f).Align(EgoAlign.Center)
+				.Bg(EgoColor.FromRgba(5, 10, 18, 240)))
 			{
-				ui.Label("speaker", $"✦ {_speakerName}").Bold().FontSize(19f).Color(EgoColor.FromHex("#E9C46A")).Grow(1f);
-				ui.Label("favor", $"♥ {_totalFavor}").FontSize(15f).Color(EgoColor.FromHex("#F4845F"));
-				if (ui.Button("auto", _autoMode ? "AUTO ON" : "AUTO").Pad(5f).Clicked()) _autoMode = !_autoMode;
-				if (ui.Button("skip", "SKIP").Pad(5f).Clicked()) SkipVn();
+				ui.Label("speaker", $"✦ {_speakerName}").Bold().FontSize(19f).Color(CyberTokens.LimeBright).Grow(1f);
+				ui.Label("favor", $"♥ {_totalFavor}").Bold().FontSize(14.5f).Color(CyberTokens.Gold);
+				if (CyberPrimitives.OvalPillButton(ui, "auto", _autoMode ? "AUTO ON" : "AUTO", 88f, 30f, activeLime: _autoMode, fontSize: 12.5f))
+					_autoMode = !_autoMode;
+				if (CyberPrimitives.OvalPillButton(ui, "skip", "SKIP", 72f, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 12.5f))
+					SkipVn();
 			}
+			CyberPrimitives.CyanGlowDivider(ui, "vn_div", bw);
 
-			int visibleChars = _typingActive ? Math.Clamp((int)(_typingElapsed * CharsPerSec), 0, _fullText.Length) : _fullText.Length;
-			string shown = visibleChars < _fullText.Length ? _fullText[..visibleChars] : _fullText;
-			ui.Label("vn_text", shown).FontSize(18f).Grow(1f);
+			using (ui.Column("vn_body").Grow(1f).Pad(14f, 22f).Gap(8f))
+			{
+				int visibleChars = _typingActive ? Math.Clamp((int)(_typingElapsed * CharsPerSec), 0, _fullText.Length) : _fullText.Length;
+				string shown = visibleChars < _fullText.Length ? _fullText[..visibleChars] : _fullText;
+				ui.Label("vn_text", shown).Width(bw - 44f).FontSize(17.5f).Color(CyberTokens.TextPrimary).Grow(1f);
 
-			if (!_awaitingChoice && ui.Button("vn_next", _typingActive ? "显示全文" : "继续 ▸").AlignSelf(EgoAlign.End).Pad(6f).Clicked())
-				AdvanceOrFinishTyping();
+				if (!_awaitingChoice)
+				{
+					using (ui.Row("vn_next_row").Width(bw - 44f).Justify(EgoJustify.End).Shrink(0f))
+					{
+						if (CyberPrimitives.ChamferSlashButton(ui, "vn_next", _typingActive ? "显示全文" : "继续 ▸", 136f, 36f, primary: !_typingActive, fontSize: 14f))
+							AdvanceOrFinishTyping();
+					}
+				}
+			}
 		}
 	}
 
 	private void RenderSideCutin(EgoUi ui)
 	{
+		const float sw = 372f;
 		using (ui.Row("side_cutin")
-			.Position(EgoPosition.Fixed).Inset(82f, 16f).Width(360f).Pad(10f).Gap(10f).ZIndex(55)
-			.Bg(EgoColor.FromRgba(15, 22, 36, 232))
-			.Border(1.5f, EgoColor.FromHex("#E9C46A")).Radius(10f).Chamfer(0f, 12f, 0f, 0f).Shadow(0f, 8f, 22f))
+			.Position(EgoPosition.Fixed).Inset(78f, 16f).Width(sw).Pad(10f, 12f).Gap(10f).ZIndex(55)
+			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
+			.Border(1.4f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
+			.Shadow(0f, 10f, 24f, EgoColor.FromRgba(0, 0, 0, 210)))
 		{
+			// Acid-Lime left accent bar (Signature Cyber UI motif!)
+			using (ui.Div("side_bar").Position(EgoPosition.Absolute).Inset(6f, 0f).Size(3.5f, 84f).Bg(CyberTokens.LimeBright)) { }
+
 			if (_sideTexId != 0)
-				ui.Image("side_art", _sideTexId).Size(64f, 84f).Radius(6f);
+			{
+				using (ui.Div("side_art_fr").Size(68f, 88f).Pad(2f).Shrink(0f)
+					.Bg(CyberTokens.BgBlackBtn).Border(1.3f, CyberTokens.CyanRule).Radius(4f))
+				{
+					ui.Image("side_art", _sideTexId).Size(64f, 84f);
+				}
+			}
 
 			using (ui.Column("side_body").Grow(1f).Gap(4f))
 			{
-				using (ui.Row("side_top").Gap(6f))
+				using (ui.Row("side_top").Gap(6f).Align(EgoAlign.Center))
 				{
-					ui.Label("sp", _sideSpeaker).Bold().FontSize(14f).Color(EgoColor.FromHex("#E9C46A")).Grow(1f);
-					ui.Label("fv", _sideFavorText).FontSize(12f).Color(EgoColor.FromHex("#F4845F"));
+					ui.Label("sp", _sideSpeaker).Bold().FontSize(14.5f).Color(CyberTokens.LimeBright).Grow(1f);
+					ui.Label("fv", _sideFavorText).Bold().FontSize(12.5f).Color(CyberTokens.Gold);
 				}
-				ui.Label("tx", _sideText).FontSize(14f);
+				ui.Label("tx", _sideText).Width(sw - (_sideTexId != 0 ? 110f : 32f)).FontSize(13.8f).Color(CyberTokens.TextPrimary);
 			}
 		}
 	}
