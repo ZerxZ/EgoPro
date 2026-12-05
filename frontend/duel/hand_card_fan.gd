@@ -433,7 +433,14 @@ func _draw_hand_card(slot: Dictionary, alpha: float) -> void:
 	draw_rect(foot_rect, Color(0.94, 0.91, 0.85, 0.96 * alpha), true)
 	var foot_txt: String = "【陷阱卡】"
 	if (ctype & 0x1) != 0:
-		foot_txt = "%d / %d" % [int(cdata.get("attack", 0)), int(cdata.get("defense", 0))]
+		var a_val: int = int(cdata.get("attack", 0))
+		var d_val: int = int(cdata.get("defense", 0))
+		var a_txt: String = "?" if a_val < 0 else str(a_val)
+		var d_txt: String = "?" if d_val < 0 else str(d_val)
+		if (ctype & 0x4000000) != 0:
+			foot_txt = "ATK %s / L-%d" % [a_txt, lvl]
+		else:
+			foot_txt = "%s / %s" % [a_txt, d_txt]
 	elif (ctype & 0x2) != 0:
 		foot_txt = "【魔法卡】"
 	draw_string(bf, Vector2(foot_rect.position.x + 2.0, foot_rect.position.y + 17.5), foot_txt, HORIZONTAL_ALIGNMENT_CENTER, foot_rect.size.x - 4.0, 13, Color(0.06, 0.06, 0.10, alpha))

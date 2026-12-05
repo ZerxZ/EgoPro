@@ -322,7 +322,9 @@ func show_summon_nameplate(
 	stat_bg.modulate.a = 0.0
 	content.add_child(stat_bg)
 
-	var atk_str := ("ATK  %d" % atk) if is_link else ("ATK  %d     DEF  %d" % [atk, def_v])
+	var atk_txt := "?" if atk < 0 else str(atk)
+	var def_txt := "?" if def_v < 0 else str(def_v)
+	var atk_str := ("ATK  %s" % atk_txt) if is_link else ("ATK  %s     DEF  %s" % [atk_txt, def_txt])
 	var stat_lbl := Label.new()
 	stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

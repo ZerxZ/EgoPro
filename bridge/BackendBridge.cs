@@ -106,7 +106,54 @@ public partial class BackendBridge : Node
 		Godot.Collections.Dictionary dict = ToGodotDict(_service!.GetCatalogSnapshot());
 		dict["is_android"] = IsAndroidPlatform();
 		dict["android_has_storage_permission"] = HasAndroidAllFilesAccess();
+		dict["summon_cutin_mode"] = NormalizeSummonCutinMode(_userSettings.SummonCutinMode);
+		dict["smart_auto_select"] = _userSettings.SmartAutoSelect;
+		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
+		dict["ui_font_scale"] = _userSettings.UiFontScale;
+		dict["confirm_hold_pause"] = _userSettings.ConfirmHoldPause;
 		return dict;
+	}
+
+	private static string NormalizeSummonCutinMode(string? mode) => (mode ?? "ace").Trim().ToLowerInvariant() switch
+	{
+		"all" => "all",
+		"off" => "off",
+		_ => "ace",
+	};
+
+	public void set_summon_cutin_mode(string mode)
+	{
+		EnsureBackendInitialized();
+		_userSettings.SummonCutinMode = NormalizeSummonCutinMode(mode);
+		SaveUserSettingsSafe();
+	}
+
+	public void set_smart_auto_select(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_userSettings.SmartAutoSelect = enabled;
+		SaveUserSettingsSafe();
+	}
+
+	public void set_auto_place_zone(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_userSettings.AutoPlaceZone = enabled;
+		SaveUserSettingsSafe();
+	}
+
+	public void set_ui_font_scale(float scale)
+	{
+		EnsureBackendInitialized();
+		_userSettings.UiFontScale = scale <= 0.05f ? 0f : Math.Clamp(scale, 0.85f, 1.80f);
+		SaveUserSettingsSafe();
+	}
+
+	public void set_confirm_hold_pause(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_userSettings.ConfirmHoldPause = enabled;
+		SaveUserSettingsSafe();
 	}
 
 	public Godot.Collections.Dictionary get_card_detail(int code)

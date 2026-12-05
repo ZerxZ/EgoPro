@@ -243,49 +243,70 @@ public static class DuelHudFlowOverlays
 	}
 
 	/// <summary>
-	/// MDPro3 <c>GameMessage.ConfirmCards</c> reveal strip: showcases newly revealed opponent/searched cards with OCG frame &amp; hover inspection.
+	/// MDPro3 / YGOPro2 <c>GameMessage.ConfirmCards</c> reveal strip: showcases newly revealed opponent/searched cards with OCG frame, hover inspection &amp; P2 hold-until-ack pause mode!
 	/// </summary>
 	public static void RenderRevealToast(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
 	{
-		if (s.RevealToastTimer <= 0f || s.RevealCards.Count == 0) return;
+		if ((!s.RevealToastHold && s.RevealToastTimer <= 0f) || s.RevealCards.Count == 0) return;
 
 		float vpW = ui.Input.ViewportSize.X;
-		int count = Math.Min(5, s.RevealCards.Count);
-		float mw = Math.Clamp(count * 136f + 60f, 340f, MathF.Min(780f, vpW - 140f));
-		float topY = s.ActiveChains.Count > 0 ? 106f : 66f;
+		int count = Math.Min(8, s.RevealCards.Count);
+		int perRow = Math.Min(5, count);
+		float mw = Math.Clamp(perRow * 144f + 84f, 440f, MathF.Min(860f, vpW - 100f));
+		float topY = s.ActiveChains.Count > 0 ? 112f : 68f;
+		EgoColor borderCol = s.RevealToastHold ? PrimaryBtnBorder : BorderGold;
 
 		using (ui.Column("reveal_toast")
-			.Position(EgoPosition.Fixed).Inset(topY, (vpW - mw) * 0.5f).Width(mw).Pad(10f, 14f).Gap(8f).ZIndex(82)
-			.Bg(EgoColor.FromRgba(8, 13, 24, 246)).Border(2f, BorderGold).Radius(10f).Shadow(0f, 10f, 24f).CapturePointer())
+			.Position(EgoPosition.Fixed).Inset(topY, (vpW - mw) * 0.5f).Width(mw).Pad(12f, 16f).Gap(9f).ZIndex(82)
+			.Bg(EgoColor.FromRgba(8, 13, 24, 248)).Border(s.RevealToastHold ? 2.4f : 2f, borderCol).Radius(11f).Shadow(0f, 12f, 26f).CapturePointer())
 		{
 			using (ui.Row("rv_hdr").Gap(8f).Shrink(0f).Align(EgoAlign.Center))
 			{
-				ui.Label("rv_title", $"✦ {s.RevealToastTitle}").Bold().FontSize(14.5f).Color(BorderGold).Grow(1f);
-				if (ui.Button("rv_close", "关闭").Bg(SecondaryBtnBg).Border(1.2f, SecondaryBtnBorder).Pad(4f).Clicked())
+				ui.Label("rv_title", $"✦ {s.RevealToastTitle}").Bold().FontSize(15f).Color(s.RevealToastHold ? ColorLime : BorderGold).Grow(1f);
+				if (s.RevealToastHold)
+				{
+					if (ui.Button("rv_ack", "✓ 确认继续 [右键/Enter]").Bold().FontSize(13.5f)
+						.Bg(PrimaryBtnBg).Border(1.6f, PrimaryBtnBorder).Color(ColorLime).Pad(6f).Clicked())
+					{
+						s.RevealToastHold = false;
+						s.RevealToastTimer = 0f;
+						cb.EmitHudAction("dismiss_reveal_hold");
+					}
+				}
+				else if (ui.Button("rv_close", "关闭").Bg(SecondaryBtnBg).Border(1.2f, SecondaryBtnBorder).Pad(5f).Clicked())
+				{
 					s.RevealToastTimer = 0f;
+				}
 			}
 
-			using (ui.Row("rv_row").Gap(10f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
+			if (s.RevealToastHold)
+			{
+				ui.Label("rv_hint", "翻牌停留确认中 · 悬停或点击卡片查详情 · 点击确认 / 右键 / Enter / 空地继续演进")
+					.FontSize(12f).Color(ColorSelf).Shrink(0f);
+			}
+
+			using (ui.Row("rv_row").Wrap().Gap(10f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
 			{
 				for (int i = 0; i < count; i++)
 				{
 					var item = s.RevealCards[i];
 					using (ui.Key(i))
-					using (var tile = ui.Column("rv_card").Width(122f).Pad(5f).Gap(4f).Align(EgoAlign.Center).Interactive()
+					using (var tile = ui.Column("rv_card").Width(132f).Pad(6f).Gap(5f).Align(EgoAlign.Center).Interactive()
 						.Bg(DuelHudPrompts.GetCardFrameBg(item.CardType))
-						.Border(1.5f, DuelHudPrompts.GetCardFrameBorder(item.CardType)).Radius(6f))
+						.Border(1.6f, DuelHudPrompts.GetCardFrameBorder(item.CardType)).Radius(6f))
 					{
 						if (item.TextureId != 0)
 						{
 							bool sq = item.TextureAspect >= 0.85f;
-							float w = sq ? 96f : 74f;
-							float h = sq ? 96f : 106f;
+							float w = sq ? 102f : 80f;
+							float h = sq ? 102f : 114f;
 							using (ui.Div("rv_img_w").Size(w + 4f, h + 4f).Pad(2f).Bg(EgoColor.FromRgba(6, 10, 18, 235)).Radius(4f))
 								ui.Image("rv_img", item.TextureId).Size(w, h).Interactive();
 						}
-						ui.Label("rv_name", item.Name).Bold().Width(110f).FontSize(12f).Color(EgoColor.White);
-						if (tile.ContainsPointer() && item.CardData.Count > 0)
+						ui.Label("rv_name", item.Name).Bold().Width(118f).FontSize(12.5f).Color(EgoColor.White);
+						if ((tile.ContainsPointer() || tile.Clicked()) && item.CardData.Count > 0)
 						{
+							s.InspectorOverviewMode = false;
 							s.InspectorOpen = true;
 							cb.InspectCard(item.CardData);
 						}

@@ -540,7 +540,8 @@ public sealed partial class DuelBackendService
 
 			if (gm == GameMessage.Chaining || gm == GameMessage.ChainSolving || gm == GameMessage.ChainNegated ||
 				gm == GameMessage.ChainDisabled || gm == GameMessage.ChainEnd || gm == GameMessage.Equip ||
-				gm == GameMessage.Unequip || gm == GameMessage.CardTarget || gm == GameMessage.CancelTarget)
+				gm == GameMessage.Unequip || gm == GameMessage.CardTarget || gm == GameMessage.CancelTarget ||
+				gm == GameMessage.UpdateData || gm == GameMessage.UpdateCard || gm == GameMessage.AddCounter || gm == GameMessage.RemoveCounter)
 			{
 				_activeDuel?.WakeMonitor();
 			}
@@ -624,9 +625,9 @@ public sealed partial class DuelBackendService
 		AgentCardView? card = sideView.MonsterZone.FirstOrDefault(m => m.Index == seq || m.Sequence == seq);
 		if (card is null) return (0, 0);
 		int atk = card.Attack ?? 0;
-		if (atk <= 0 && card.Code > 0 && _namedCards.TryGetCard(card.Code, out NamedCard? nc))
-			atk = nc.Attack;
-		return (card.Code, atk);
+		if (card.Attack is null && card.Code > 0 && _namedCards.TryGetCard(card.Code, out NamedCard? nc))
+			atk = Math.Max(0, nc.Attack);
+		return (card.Code, Math.Max(0, atk));
 	}
 
 	private int LookupLatestSideLp(string side)

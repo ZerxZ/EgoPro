@@ -89,15 +89,26 @@ public sealed partial class DuelBackendService
 
 	private Dictionary<string, object?> BuildFieldSideDict(AgentFieldSideView side, bool isSelf, bool usePlayerDeckFallback, bool preDuelTagLpFix, ActiveDuelInstance duel)
 	{
-		List<object?> knownExtra = (side.KnownExtraDeck ?? []).Select(EnrichCardView).ToList();
+		List<object?> knownExtra = (side.KnownExtraDeck ?? []).Select(cv => EnrichCardView(cv, isSelf, duel)).ToList();
 		if (isSelf && usePlayerDeckFallback && knownExtra.Count == 0 && side.ExtraCount > 0 && duel.PlayerExtraDeckCodes.Count > 0)
 		{
 			knownExtra = BuildDeckCodesCardList(duel.PlayerExtraDeckCodes, "Extra");
 		}
 
 		List<object?> selfDeckRemaining = isSelf && usePlayerDeckFallback && duel.PlayerMainDeckCodes.Count > 0
-			? BuildRemainingSelfMainDeckList(side, duel.PlayerMainDeckCodes)
+			? BuildRemainingSelfMainDeckList(side, duel.PlayerMainDeckCodes, duel.PacketTracker.GetSelfOverlayCardCodes())
 			: [];
+
+		List<object?> oppExposed = [];
+		if (!isSelf)
+		{
+			foreach (DuelClientPacketTracker.ExposedCardEntry exp in duel.PacketTracker.GetOpponentExposedSnapshot())
+			{
+				Dictionary<string, object?> cardDict = LookupCardStepDict(exp.Code);
+				cardDict["source_note"] = exp.SourceNote;
+				oppExposed.Add(cardDict);
+			}
+		}
 
 		int effectiveLp = preDuelTagLpFix && side.LifePoints == 8000 ? duel.StartLp : side.LifePoints;
 
@@ -110,20 +121,21 @@ public sealed partial class DuelBackendService
 			["faceup_extra_count"] = side.FaceUpExtraCount,
 			["grave_count"] = side.GraveCount,
 			["banished_count"] = side.BanishedCount,
-			["hand"] = side.Hand.Select(EnrichCardView).ToList(),
-			["monsters"] = side.MonsterZone.Select(EnrichCardView).ToList(),
-			["spells"] = side.SpellZone.Select(EnrichCardView).ToList(),
-			["graveyard"] = (side.Graveyard ?? []).Select(EnrichCardView).ToList(),
-			["banished"] = (side.Banished ?? []).Select(EnrichCardView).ToList(),
+			["hand"] = side.Hand.Select(cv => EnrichCardView(cv, isSelf, duel)).ToList(),
+			["monsters"] = side.MonsterZone.Select(cv => EnrichCardView(cv, isSelf, duel)).ToList(),
+			["spells"] = side.SpellZone.Select(cv => EnrichCardView(cv, isSelf, duel)).ToList(),
+			["graveyard"] = (side.Graveyard ?? []).Select(cv => EnrichCardView(cv, isSelf, duel)).ToList(),
+			["banished"] = (side.Banished ?? []).Select(cv => EnrichCardView(cv, isSelf, duel)).ToList(),
 			["known_extra"] = knownExtra,
 			["deck"] = selfDeckRemaining,
+			["known_exposed"] = oppExposed,
 		};
 	}
 
 	/// <summary>
-	/// 计算我方主卡组剩余构成（按卡号排序，绝不暴露真实洗牌/抽卡顺序，严守战争迷雾公平规则）。
+	/// 计算我方主卡组剩余构成（按卡号排序，绝不暴露真实洗牌/抽卡顺序，严守战争迷雾公平规则；同时扣除场上超量素材卡）。
 	/// </summary>
-	private List<object?> BuildRemainingSelfMainDeckList(AgentFieldSideView selfSide, IReadOnlyList<int> submittedMain)
+	private List<object?> BuildRemainingSelfMainDeckList(AgentFieldSideView selfSide, IReadOnlyList<int> submittedMain, IReadOnlyList<int> selfOverlayCodes)
 	{
 		var counts = new Dictionary<int, int>(64);
 		foreach (int code in submittedMain)
@@ -147,6 +159,11 @@ public sealed partial class DuelBackendService
 		SubtractZone(counts, selfSide.SpellZone);
 		SubtractZone(counts, selfSide.Graveyard);
 		SubtractZone(counts, selfSide.Banished);
+		foreach (int ovCode in selfOverlayCodes)
+		{
+			if (ovCode > 0 && counts.TryGetValue(ovCode, out int c) && c > 0)
+				counts[ovCode] = c - 1;
+		}
 
 		var remaining = new List<int>(Math.Max(0, selfSide.DeckCount));
 		foreach (KeyValuePair<int, int> kv in counts.OrderBy(static k => k.Key))
@@ -209,19 +226,67 @@ public sealed partial class DuelBackendService
 		return result;
 	}
 
-	private object? EnrichCardView(AgentCardView cv)
+	private object? EnrichCardView(AgentCardView cv, bool isSelf, ActiveDuelInstance duel)
 	{
 		NamedCard? nc = null;
 		if (cv.Code > 0)
 			_namedCards.TryGetCard(cv.Code, out nc);
 
+		int effectiveSeq = cv.Location is "MonsterZone" or "SpellZone" ? cv.Index : cv.Sequence;
+		string sidePrefix = isSelf ? "self" : "oppo";
+		string fieldZoneKey = cv.Location switch
+		{
+			"MonsterZone" => ResolveMonsterZoneKey(sidePrefix, effectiveSeq),
+			"SpellZone" => effectiveSeq == 5 ? $"{sidePrefix}:F" : $"{sidePrefix}:S{Math.Clamp(effectiveSeq + 1, 1, 5)}",
+			_ => "",
+		};
+		DuelClientPacketTracker.ZoneRuntimeState? rt = !string.IsNullOrEmpty(fieldZoneKey)
+			? duel.PacketTracker.GetZoneRuntimeState(fieldZoneKey)
+			: null;
+
 		int alias = nc?.Alias ?? 0;
 		string? artPath = cv.Code > 0 ? _mount.ResolveCardArtPath(cv.Code, alias) : null;
 		string? closeupPath = cv.Code > 0 ? _mount.ResolveCloseupPath(cv.Code, alias) : null;
-		int ctype = nc?.Type ?? 0;
+		int baseType = nc?.Type ?? 0;
+		int ctype = rt?.RuntimeType is > 0 ? rt.RuntimeType.Value : baseType;
+		int attr = rt?.RuntimeAttribute is > 0 ? rt.RuntimeAttribute.Value : (nc?.Attribute ?? 0);
+		int race = rt?.RuntimeRace is > 0 ? rt.RuntimeRace.Value : (nc?.Race ?? 0);
+		int baseLevel = nc is not null ? (nc.Level & 0xFF) : 0;
+		int curLevel = rt?.RuntimeLevel is > 0 ? rt.RuntimeLevel.Value : (cv.Level ?? baseLevel);
+		int lScale = rt?.RuntimeLScale is > 0 ? rt.RuntimeLScale.Value : (nc?.LScale ?? 0);
+		int rScale = rt?.RuntimeRScale is > 0 ? rt.RuntimeRScale.Value : (nc?.RScale ?? 0);
+		int linkMarker = rt?.RuntimeLinkMarker is > 0 ? rt.RuntimeLinkMarker.Value : (nc?.LinkMarker ?? 0);
+		bool isDisabled = rt?.IsDisabled ?? false;
+
+		var countersList = new List<object?>();
+		int counterTotal = 0;
+		if (rt is not null && rt.Counters.Count > 0)
+		{
+			foreach (KeyValuePair<int, int> ckv in rt.Counters)
+			{
+				if (ckv.Value <= 0) continue;
+				counterTotal += ckv.Value;
+				countersList.Add(new Dictionary<string, object?>
+				{
+					["type"] = ckv.Key,
+					["count"] = ckv.Value,
+					["label"] = $"指示物(0x{ckv.Key:X}) ×{ckv.Value}",
+				});
+			}
+		}
+
+		var overlayCardsList = new List<object?>();
+		if (rt is not null && rt.OverlayCodes.Count > 0)
+		{
+			foreach (int ovCode in rt.OverlayCodes)
+			{
+				if (ovCode <= 0) continue;
+				overlayCardsList.Add(LookupCardStepDict(ovCode));
+			}
+		}
+
 		bool isFieldSpell = (ctype & 0x80000) != 0;
 		string? fieldArtPath = (cv.Code > 0 && isFieldSpell) ? _mount.ResolveFieldArtPath(cv.Code, alias) : null;
-		int effectiveSeq = cv.Location is "MonsterZone" or "SpellZone" ? cv.Index : cv.Sequence;
 		bool isMonster = (ctype & 0x1) != 0;
 		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(cv.Code) : EraGender.Genderless;
 
@@ -234,18 +299,23 @@ public sealed partial class DuelBackendService
 			["sequence"] = effectiveSeq,
 			["position"] = cv.Position,
 			["is_hidden"] = cv.IsHidden,
+			["is_disabled"] = isDisabled,
 			["attack"] = cv.Attack ?? nc?.Attack ?? 0,
 			["defense"] = cv.Defense ?? nc?.Defense ?? 0,
 			["base_attack"] = nc?.Attack ?? 0,
 			["base_defense"] = nc?.Defense ?? 0,
-			["level"] = cv.Level ?? (nc is not null ? (nc.Level & 0xFF) : 0),
+			["level"] = curLevel,
+			["base_level"] = baseLevel,
 			["type"] = ctype,
-			["attribute"] = nc?.Attribute ?? 0,
-			["race"] = nc?.Race ?? 0,
-			["link_marker"] = nc?.LinkMarker ?? 0,
-			["l_scale"] = nc?.LScale ?? 0,
-			["r_scale"] = nc?.RScale ?? 0,
-			["overlay_count"] = cv.OverlayCount,
+			["attribute"] = attr,
+			["race"] = race,
+			["link_marker"] = linkMarker,
+			["l_scale"] = lScale,
+			["r_scale"] = rScale,
+			["overlay_count"] = Math.Max(cv.OverlayCount, overlayCardsList.Count),
+			["overlay_cards"] = overlayCardsList,
+			["counter_total"] = counterTotal,
+			["counters"] = countersList,
 			["gender"] = isMonster ? mGender.ToKey() : "",
 			["gender_label"] = isMonster ? mGender.ToDisplayName() : "",
 			["short_effect"] = cv.ShortEffect ?? "",
@@ -368,11 +438,12 @@ public sealed partial class DuelBackendService
 		IReadOnlyList<DuelClientPacketTracker.TrackedChainLink> trackedChain = duel.PacketTracker.GetChainSnapshot();
 		int activeChainCnt = trackedChain.Count > 0 ? trackedChain.Count(static x => !x.Solved) : obs.CurrentChain.Count;
 		int linkCnt = duel.PacketTracker.GetLinksSnapshot().Count;
+		int zoneVer = duel.PacketTracker.GetZoneStateVersion();
 
 		return $"{obs.State}|{obs.TurnCount}|{obs.CurrentPhase}|{obs.CurrentTurnOwner}|" +
 			   $"{obs.SelfSide.LifePoints}:{obs.SelfSide.HandCount}:M[{ZoneSig(obs.SelfSide.MonsterZone)}]:S[{ZoneSig(obs.SelfSide.SpellZone)}]:{obs.SelfSide.GraveCount}:{obs.SelfSide.BanishedCount}|" +
 			   $"{obs.OpponentSide.LifePoints}:{obs.OpponentSide.HandCount}:M[{ZoneSig(obs.OpponentSide.MonsterZone)}]:S[{ZoneSig(obs.OpponentSide.SpellZone)}]:{obs.OpponentSide.GraveCount}:{obs.OpponentSide.BanishedCount}|" +
-			   $"C{activeChainCnt}:L{linkCnt}|P{obs.PendingPrompt?.PromptId ?? -1}|T{obs.RemainingTimeSeconds ?? -1}|TAG{(obs.IsTag ? 1 : 0)}:{(obs.ActiveTagDeckIsMine ? 1 : 0)}:{obs.TagContext?.CurrentActiveSeatIndex ?? -1}";
+			   $"C{activeChainCnt}:L{linkCnt}:Z{zoneVer}|P{obs.PendingPrompt?.PromptId ?? -1}|T{obs.RemainingTimeSeconds ?? -1}|TAG{(obs.IsTag ? 1 : 0)}:{(obs.ActiveTagDeckIsMine ? 1 : 0)}:{obs.TagContext?.CurrentActiveSeatIndex ?? -1}";
 	}
 
 	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)

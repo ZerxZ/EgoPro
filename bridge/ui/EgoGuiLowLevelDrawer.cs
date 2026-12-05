@@ -35,7 +35,10 @@ public sealed class EgoGuiLowLevelDrawer
 	/// <summary>移动端轻量几何模式：圆角细分 3 段 + 单层软阴影，减少约 55% 顶点数与数组分配。</summary>
 	public bool MobileLiteGeometry { get; set; }
 
-	public void DisposeCachedResources()
+	/// <summary>全局字体缩放倍率（与 <see cref="EgoGuiCanvasHost.UiFontScale"/> 严格同步）。</summary>
+	public float FontScale { get; set; } = 1.0f;
+
+	public void ClearTextCaches()
 	{
 		foreach (Dictionary<string, TextParagraph> b in _paraCache.Values)
 		{
@@ -44,6 +47,11 @@ public sealed class EgoGuiLowLevelDrawer
 		}
 		_paraCache.Clear();
 		_paraCacheCount = 0;
+	}
+
+	public void DisposeCachedResources()
+	{
+		ClearTextCaches();
 		_stringPool.Clear();
 	}
 
@@ -529,7 +537,7 @@ public sealed class EgoGuiLowLevelDrawer
 		if (clip.IsEmpty || cmd.Rect.Right <= clip.X || cmd.Rect.X >= clip.Right)
 			return;
 
-		int fsize = Math.Max(8, (int)MathF.Round(cmd.FontSize));
+		int fsize = EgoGuiCanvasHost.ResolveScaledFontPx(cmd.FontSize, FontScale);
 		float ascent = font.GetAscent(fsize);
 		float lineH = MathF.Max(1f, font.GetHeight(fsize));
 		float availW = MathF.Min(cmd.Rect.Width > 1f ? cmd.Rect.Width : clip.Right - cmd.Rect.X, clip.Right - cmd.Rect.X);

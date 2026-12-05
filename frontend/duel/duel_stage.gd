@@ -70,6 +70,21 @@ var _last_click_time_ms: int = 0
 var _last_click_target: String = ""
 var _awaiting_android_storage_permission: bool = false
 
+# P1: YGOPro2-inspired pacing & zero-friction ergonomics
+var _summon_cutin_mode: String = "ace"
+var _smart_auto_select: bool = true
+var _auto_place_zone: bool = false
+var _key_chain_holding: int = 0  # 0 = none, KEY_A = force ON, KEY_S = force OFF
+
+# P2: UI font scale, confirm-hold pause, inspect history & duplicate card-flight deduplication
+var _ui_font_scale: float = 0.0
+var _confirm_hold_pause: bool = true
+var _recent_hand_flight_self: int = 0
+var _recent_hand_flight_oppo: int = 0
+var _last_move_dedup_key: String = ""
+var _last_move_dedup_ms: int = 0
+var _suppress_inspect_history: bool = false
+
 
 func _ready() -> void:
 	_apply_mobile_content_scale()
@@ -171,6 +186,15 @@ func _notification(what: int) -> void:
 	# Android 物理返回键 / 全面屏侧滑返回手势统一映射（逐级关闭弹窗、取消选卡或呼出设置）
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back_request()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# 防止 Alt-Tab 切出窗口时按住 A/S/右键 导致时点覆盖卡死
+		if _rmb_chain_holding or _key_chain_holding != 0:
+			_rmb_chain_holding = false
+			_key_chain_holding = 0
+			_chain_mode = _saved_chain_mode
+			BackendBridge.set_chain_mode(_chain_mode)
+			if _hud != null:
+				_hud.call("set_chain_hold_override", "")
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		# Android 从系统「所有文件访问权限」设置页返回时（兼容仅发 RESUMED 或 FOCUS_IN 的国产 ROM）实时复检权限：
 		# - 已授权：自动关闭权限弹窗并后台异步加载 /storage/emulated/0/YGOMobile；
@@ -193,9 +217,12 @@ func _notification(what: int) -> void:
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
 	## 统一的取消/返回层级（ESC、鼠标右键、安卓物理返回键共用一套逻辑）：
-	## 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	## 翻牌停留确认 -> 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
 	if _hud == null:
 		return false
+	if bool(_hud.call("is_reveal_hold_active")):
+		_hud.call("dismiss_reveal_toast")
+		return true
 	if bool(_hud.call("is_card_detail_open")):
 		_hud.call("close_card_detail_lightbox")
 		return true
@@ -275,7 +302,8 @@ func _process(delta: float) -> void:
 			_chain_mode, _is_paused, _speed_mult > 1.5
 		)
 
-	if not _is_paused and not vn_active:
+	var reveal_hold: bool = bool(_hud.call("is_reveal_hold_active"))
+	if not _is_paused and not vn_active and not reveal_hold:
 		if _cinematic_lock_remaining > 0.0:
 			_cinematic_lock_remaining = maxf(0.0, _cinematic_lock_remaining - delta)
 		else:
@@ -294,23 +322,38 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Always honor RMB release & attack-drag release even if cursor moved over HUD
+	# Always honor RMB / A / S hold release & attack-drag release even if cursor moved over HUD
 	if event is InputEventMouseButton and not event.pressed:
 		var mb_up := event as InputEventMouseButton
 		if mb_up.button_index == MOUSE_BUTTON_RIGHT and _rmb_chain_holding:
 			_rmb_chain_holding = false
-			_chain_mode = _saved_chain_mode
-			BackendBridge.set_chain_mode(_chain_mode)
-			_hud.call("set_chain_hold_override", "")
+			if _key_chain_holding == 0:
+				_chain_mode = _saved_chain_mode
+				BackendBridge.set_chain_mode(_chain_mode)
+				_hud.call("set_chain_hold_override", "")
 		elif mb_up.button_index == MOUSE_BUTTON_LEFT and _attack_drag_zone != "":
 			_finish_attack_drag(mb_up.position)
 			return
+	elif event is InputEventKey and not event.pressed and _key_chain_holding != 0:
+		var kc_up := (event as InputEventKey).keycode
+		if kc_up == _key_chain_holding:
+			_key_chain_holding = 0
+			if _rmb_chain_holding:
+				BackendBridge.set_chain_mode("off")
+				_hud.call("set_chain_hold_override", "OFF(按住)")
+			else:
+				_chain_mode = _saved_chain_mode
+				BackendBridge.set_chain_mode(_chain_mode)
+				_hud.call("set_chain_hold_override", "")
 
 	if bool(_vn.call("is_vn_active")) or _hand_fan.is_dragging():
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
+		if bool(_hud.call("is_reveal_hold_active")) and (kc == KEY_ENTER or kc == KEY_KP_ENTER or kc == KEY_SPACE or kc == KEY_ESCAPE):
+			_hud.call("dismiss_reveal_toast")
+			return
 		if kc == KEY_ESCAPE:
 			_handle_cancel_or_back(false)
 			return
@@ -330,6 +373,22 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 		else:
 			match kc:
+				KEY_A:
+					if _key_chain_holding != KEY_A:
+						if not _rmb_chain_holding and _key_chain_holding == 0:
+							_saved_chain_mode = _chain_mode
+						_key_chain_holding = KEY_A
+						BackendBridge.set_chain_mode("on")
+						_hud.call("set_chain_hold_override", "ON(按住A)")
+					return
+				KEY_S:
+					if _key_chain_holding != KEY_S:
+						if not _rmb_chain_holding and _key_chain_holding == 0:
+							_saved_chain_mode = _chain_mode
+						_key_chain_holding = KEY_S
+						BackendBridge.set_chain_mode("off")
+						_hud.call("set_chain_hold_override", "OFF(按住S)")
+					return
 				KEY_V:
 					_set_view_mode_2d(not _is_2d_view)
 					return
@@ -341,7 +400,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_TAB:
 					_hud.call("set_inspector_visible", not bool(_hud.call("is_inspector_visible")))
 					return
-				KEY_L:
+				KEY_O:
+					_hud.call("toggle_inspector_overview")
+					return
+				KEY_L, KEY_I:
 					_hud.call("close_pile_viewer")
 					_hud.call("toggle_log_drawer")
 					return
@@ -389,13 +451,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hand_fan.set_attack_arrow(true, from_pt, mm_atk.position)
 		return
 
-	# 鼠标右键全局视同 ESC（优先级高于 HUD 鼠标捕获，避免在弹窗上右键被挡住）：
-	# 有弹窗/灯箱/菜单/选卡时直接逐级取消关闭；空闲时按住右键临时抑制时点 (OFF 按住)
+	# P1 YGOPro2 快捷右键全局逻辑（优先级高于 HUD 鼠标捕获）：
+	# 1. 多选/排序/凑和/棋盘选卡已满足提交条件时，右键直接确认提交；
+	# 2. 否则逐级取消/关闭弹窗/菜单；
+	# 3. 空闲时按住右键临时抑制时点 (OFF 按住)
 	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+		if _board_select_mode == "card" and _can_confirm_board_select():
+			_on_hud_action("board_confirm")
+			return
+		if bool(_hud.call("can_confirm_current_modal")):
+			if bool(_hud.call("trigger_modal_confirm")):
+				return
 		if _handle_cancel_or_back(false):
 			return
 		if not _rmb_chain_holding and _chain_mode != "off":
-			_saved_chain_mode = _chain_mode
+			if _key_chain_holding == 0:
+				_saved_chain_mode = _chain_mode
 			_rmb_chain_holding = true
 			BackendBridge.set_chain_mode("off")
 			_hud.call("set_chain_hold_override", "OFF(按住)")
@@ -416,6 +487,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and bool(_hud.call("is_reveal_hold_active")):
+			_hud.call("dismiss_reveal_toast")
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and _summon_overlay != null and _summon_overlay.is_showcase_active():
 			# Authentic MDPro3 Cut-In skip on Left-Click -> jumps directly to Stage 2 3D card slam!
 			_summon_overlay.skip_active_showcase()
@@ -450,6 +524,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			var cdata: Dictionary = _active_board().call("get_zone_card_data", zk)
 			if not cdata.is_empty():
 				_show_card_in_inspector(cdata)
+
+
+func _can_confirm_board_select() -> bool:
+	if _board_select_mode != "card" or _current_prompt.is_empty():
+		return false
+	if _board_select_finish_idx != -999:
+		return true
+	if bool(_current_prompt.get("supports_multi_select", false)):
+		var min_sel: int = int(_current_prompt.get("min_select", 1))
+		var max_sel: int = int(_current_prompt.get("max_select", 1))
+		return not _multi_selected_indices.is_empty() and _multi_selected_indices.size() >= min_sel and _multi_selected_indices.size() <= max_sel
+	return false
 
 
 func _has_attack_action(zone_key: String) -> bool:
@@ -584,11 +670,20 @@ func _load_catalog_and_decks() -> void:
 	_turn_timer_seconds = int(cat.get("turn_timer_seconds", 0))
 	_is_tag_mode = bool(cat.get("is_tag", false))
 	_ocg_engine = String(cat.get("ocg_engine", "native"))
+	_summon_cutin_mode = String(cat.get("summon_cutin_mode", "ace"))
+	_smart_auto_select = bool(cat.get("smart_auto_select", true))
+	_auto_place_zone = bool(cat.get("auto_place_zone", false))
+	_ui_font_scale = float(cat.get("ui_font_scale", 0.0))
+	_confirm_hold_pause = bool(cat.get("confirm_hold_pause", true))
 	_has_external_era_script = bool(cat.get("has_external_era_script", false))
 	_hud.call("set_player_gender_ui", _player_gender, String(cat.get("player_gender_label", "男性")))
 	_hud.call("set_turn_timer_ui", _turn_timer_seconds)
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
 	_hud.call("set_ocg_engine_setting", _ocg_engine)
+	_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
+	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
+	if _vn != null and _vn.has_method("set_ui_font_scale"):
+		_vn.call("set_ui_font_scale", _ui_font_scale)
 	var avatars_dict: Dictionary = cat.get("avatars", {}) if cat.get("avatars", {}) is Dictionary else {}
 	_hud.call("set_avatar_paths", avatars_dict)
 	var load_warn: String = String(cat.get("external_load_warning", ""))
@@ -623,6 +718,11 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool) ->
 	_hand_fan.position.y = 0.0
 	_prev_self_hand_codes.clear()
 	_prev_opp_hand_count = 0
+	_recent_hand_flight_self = 0
+	_recent_hand_flight_oppo = 0
+	_last_move_dedup_key = ""
+	_last_move_dedup_ms = 0
+	_hud.call("clear_inspect_history")
 	_hud.call("clear_log_entries")
 	_self_lp = init_lp
 	_opp_lp = init_lp
@@ -689,6 +789,44 @@ func _on_hud_action(action: String) -> void:
 		_hud.call("set_fps_cap_ui", fps)
 		var fps_label := "不限帧率" if fps <= 0 else ("%d FPS%s" % [fps, "（低温省电）" if fps <= 30 else "（流畅）"])
 		_hud.call("flash_step_banner", "✦ 帧率上限已切换为：%s" % fps_label, 1.8)
+		return
+	if action.begins_with("set_summon_cutin_mode:"):
+		var cmode := action.substr(22).strip_edges().to_lower()
+		if cmode not in ["ace", "all", "off"]:
+			cmode = "ace"
+		_summon_cutin_mode = cmode
+		BackendBridge.set_summon_cutin_mode(cmode)
+		_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
+		var cm_lbl := "仅王牌怪兽（★5+/ATK1800+/额外）" if cmode == "ace" else ("全部怪兽" if cmode == "all" else "关闭（极速出牌）")
+		_hud.call("flash_step_banner", "✦ 召唤名牌特写：%s" % cm_lbl, 1.8)
+		return
+	if action.begins_with("set_smart_auto_select:"):
+		_smart_auto_select = (action.substr(22).strip_edges() == "1")
+		BackendBridge.set_smart_auto_select(_smart_auto_select)
+		_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
+		_hud.call("flash_step_banner", "✦ 智能免点（唯一选项自动提交）：%s" % ("已开启" if _smart_auto_select else "已关闭"), 1.8)
+		return
+	if action.begins_with("set_auto_place_zone:"):
+		_auto_place_zone = (action.substr(20).strip_edges() == "1")
+		BackendBridge.set_auto_place_zone(_auto_place_zone)
+		_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
+		_hud.call("flash_step_banner", "✦ 居中自动选格（M3→M2→M4→M1→M5）：%s" % ("已开启" if _auto_place_zone else "已关闭"), 1.8)
+		return
+	if action.begins_with("set_ui_font_scale:"):
+		var fsc := float(action.substr(18).strip_edges())
+		_ui_font_scale = 0.0 if fsc <= 0.05 else clampf(fsc, 0.85, 1.80)
+		BackendBridge.set_ui_font_scale(_ui_font_scale)
+		_hud.call("set_ui_font_scale", _ui_font_scale)
+		if _vn != null and _vn.has_method("set_ui_font_scale"):
+			_vn.call("set_ui_font_scale", _ui_font_scale)
+		var f_lbl := "舒适自适应(推荐)" if _ui_font_scale <= 0.05 else ("%d%%" % int(roundf(_ui_font_scale * 100.0)))
+		_hud.call("flash_step_banner", "✦ 界面字体大小已切换：%s" % f_lbl, 1.8)
+		return
+	if action.begins_with("set_confirm_hold_pause:"):
+		_confirm_hold_pause = (action.substr(23).strip_edges() == "1")
+		BackendBridge.set_confirm_hold_pause(_confirm_hold_pause)
+		_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
+		_hud.call("flash_step_banner", "✦ 翻牌/检索停留确认：%s" % ("已开启（点确认/右键放行）" if _confirm_hold_pause else "已关闭（2.8秒自动消失）"), 1.8)
 		return
 	if action.begins_with("set_duel_mode:"):
 		var mstr := action.substr(14)
@@ -780,6 +918,20 @@ func _on_hud_action(action: String) -> void:
 			BackendBridge.surrender_duel()
 		"announce_search_clear":
 			_hud.call("clear_announce_search")
+		"dismiss_reveal_hold":
+			_hud.call("dismiss_reveal_toast")
+		"inspect_history_prev":
+			var prev_cd: Dictionary = _hud.call("navigate_inspect_history", -1)
+			if not prev_cd.is_empty():
+				_suppress_inspect_history = true
+				_show_card_in_inspector(prev_cd)
+				_suppress_inspect_history = false
+		"inspect_history_next":
+			var next_cd: Dictionary = _hud.call("navigate_inspect_history", 1)
+			if not next_cd.is_empty():
+				_suppress_inspect_history = true
+				_show_card_in_inspector(next_cd)
+				_suppress_inspect_history = false
 		"board_confirm":
 			var pid_bc := int(_current_prompt.get("prompt_id", 0))
 			if _board_select_finish_idx != -999:
@@ -997,14 +1149,50 @@ func _play_duel_step(step: Dictionary) -> float:
 			return 0.08
 		"card_move":
 			var mv_card: Dictionary = step.get("card", {})
+			var mv_code := int(mv_card.get("code", 0))
 			var from_zk := String(step.get("from_zone", ""))
 			var to_zk := String(step.get("to_zone", ""))
 			var from_side := String(step.get("from_side", side))
 			var to_side := String(step.get("to_side", side))
+			var to_loc := int(step.get("to_loc", 0))
 			var is_fd := bool(step.get("is_face_down", false))
 			var is_def := bool(step.get("is_defense", false))
 			var is_to_center := bool(step.get("is_to_center", false))
+
+			# 防重复飞行 1：过滤 160ms 内相同 (起止格 + 卡号) 的重复移动包
+			var dedup_key := "%s->%s#%d" % [from_zk, to_zk, mv_code]
+			var now_ms := Time.get_ticks_msec()
+			if dedup_key == _last_move_dedup_key and (now_ms - _last_move_dedup_ms) <= 160:
+				return 0.0
+			_last_move_dedup_key = dedup_key
+			_last_move_dedup_ms = now_ms
+
+			# 防重复飞行 2：若紧随其后 4 帧内即为同一格位的 summon 演出，跳过重复飞入（由 summon 拍桌演出统一承接，避免“飞一次 + 拍桌再掉一次”）
+			var has_upcoming_summon := false
+			if is_to_center and to_zk != "":
+				for qi in range(mini(_event_queue.size(), 4)):
+					var qit: Dictionary = _event_queue[qi]
+					if String(qit.get("kind", "")) == "presentation" and String(qit.get("event_type", "")) == "duel_step":
+						var qp: Dictionary = qit.get("payload", {})
+						if String(qp.get("step_kind", "")) == "summon" and String(qp.get("zone_key", "")) == to_zk:
+							has_upcoming_summon = true
+							break
+
+			if has_upcoming_summon:
+				_board_3d.call("mark_zone_flight_arriving", to_zk, 1.1)
+				_board_2d.call("mark_zone_flight_arriving", to_zk, 1.1)
+				return 0.0
+
 			_active_board().call("play_card_move", from_zk, to_zk, mv_card, is_fd, is_def, is_to_center, from_side, to_side)
+			if is_to_center and to_zk != "":
+				_board_3d.call("mark_zone_flight_arriving", to_zk, 0.95)
+				_board_2d.call("mark_zone_flight_arriving", to_zk, 0.95)
+			# 防重复飞行 3：入手机制登记，避免随后的 board_updated -> _record_draw_logs 再播一次抽卡飞行
+			if to_loc == 0x02:
+				if to_side == "self":
+					_recent_hand_flight_self += 1
+				else:
+					_recent_hand_flight_oppo += 1
 			if _audio != null:
 				if is_fd and is_to_center:
 					_audio.play_sfx("set")
@@ -1054,13 +1242,21 @@ func _play_duel_step(step: Dictionary) -> float:
 			var is_heavy: bool = is_ace or sum_cat in ["fusion", "synchro", "xyz", "link", "ritual", "pendulum", "tribute_high", "special_high"]
 			var is_opp_summon: bool = side == "oppo"
 
+			# P1 YGOPro2 节奏分级：默认仅王牌/高级/额外怪兽触发全屏召唤名牌特写，普通低星直接秒落场不打断连招
+			var card_lvl: int = int(card.get("level", 0))
+			var card_atk: int = int(card.get("attack", card.get("base_attack", 0)))
+			var meets_ace_threshold: bool = is_ace or is_heavy or card_lvl >= 5 or card_atk >= 1800
+			var play_full_cutin: bool = (_summon_overlay != null and not card.is_empty()) and (
+				_summon_cutin_mode == "all" or (_summon_cutin_mode == "ace" and meets_ace_threshold)
+			)
+
 			# Authentic MDPro3 2-Stage Summon Choreography (CutinViewer.Play -> GameCard.SequenceStrongSummon/NormalSummon -> ShowLabel + ResizeCloseup!):
 			var cutin_dur: float = (1.48 if is_heavy else 1.02) / maxf(1.0, _speed_mult)
-			var drop_dur: float = 0.76 if is_heavy else 0.56
+			var drop_dur: float = 0.76 if is_heavy else 0.48
 
 			# Defer an immediate queued board_updated until Stage 2 landing so the card drops cleanly AFTER the Cut-In!
 			var deferred_board_payload: Dictionary = {}
-			if zk != "" and _board_3d.is_zone_empty(zk):
+			if play_full_cutin and zk != "" and _board_3d.is_zone_empty(zk):
 				for qi in range(mini(_event_queue.size(), 4)):
 					var qitem: Dictionary = _event_queue[qi]
 					if String(qitem.get("kind", "")) == "presentation" and String(qitem.get("event_type", "")) == "board_updated":
@@ -1079,7 +1275,7 @@ func _play_duel_step(step: Dictionary) -> float:
 				if _audio != null:
 					_audio.play_sfx("summon" if sum_cat == "normal" else ("flip" if sum_cat == "flip" else "specialsummon"))
 
-			if _summon_overlay != null and not card.is_empty():
+			if play_full_cutin:
 				# Stage 1: Full-screen MDPro3 Monster Cut-In Showcase (hides both flank orbs & ducks hand; Left-Click skips to Stage 2!)
 				_hud.call("hide_flank_orbs_for", cutin_dur + drop_dur + 0.08)
 				_duck_hand_for_cinematic(cutin_dur)
@@ -1091,9 +1287,28 @@ func _play_duel_step(step: Dictionary) -> float:
 				_show_card_in_inspector(card)
 			var log_verb: String = _summon_log_label(sum_cat)
 			_append_log(side, card, log_verb, zk)
-			# Real-time lock covering Stage 1 Cut-In + Stage 2 Card Slam so follow-up trigger prompts appear cleanly AFTER landing!
-			_cinematic_lock_remaining = maxf(_cinematic_lock_remaining, cutin_dur + drop_dur + 0.14)
+			# Real-time lock: full Cut-In waits for Stage 1+2; fast summon only briefly cushions landing so combos fly!
+			if play_full_cutin:
+				_cinematic_lock_remaining = maxf(_cinematic_lock_remaining, cutin_dur + drop_dur + 0.14)
+			else:
+				_cinematic_lock_remaining = maxf(_cinematic_lock_remaining, (drop_dur * 0.45 + 0.06) / maxf(1.0, _speed_mult))
 			return 0.0
+		"counter_change":
+			var czk := String(step.get("zone_key", ""))
+			var is_add_cnt := bool(step.get("is_add", true))
+			var c_delta := int(step.get("delta", 1))
+			var c_total := int(step.get("total", 0))
+			if _audio != null:
+				_audio.play_sfx("addcounter" if is_add_cnt else "removecounter")
+			var cnt_msg := "◈ %s %s指示物 ×%d (现 %d)" % [
+				_format_log_zone_tag(czk),
+				"放置" if is_add_cnt else "取除",
+				c_delta,
+				c_total,
+			]
+			_hud.call("flash_step_banner", cnt_msg, 0.72)
+			_append_log(side, {}, cnt_msg, czk)
+			return 0.08
 		"chain_activate":
 			var card: Dictionary = step.get("card", {})
 			var hint: String = String(step.get("effect_hint", ""))
@@ -1102,7 +1317,10 @@ func _play_duel_step(step: Dictionary) -> float:
 			_active_board().call("play_chain_vfx", chain_zk, side, chain_idx)
 			if _effect_overlay != null and not card.is_empty():
 				_effect_overlay.show_effect_activation(card, side, chain_idx, hint, "activate", maxf(dur, 0.96))
-			if _audio != null: _audio.play_sfx("activate")
+			if _audio != null:
+				# P2 超越 YGOPro2：Master Duel 风格连锁逐级升调音效 (CL1 -> CL2 -> CL3...)
+				var chain_pitch := clampf(1.0 + float(mini(chain_idx - 1, 8)) * 0.065, 1.0, 1.52)
+				_audio.play_sfx("activate", chain_pitch)
 			_board_3d.call("set_playable_guide_mode", "chain")
 			_board_2d.call("set_playable_guide_mode", "chain")
 			if not card.is_empty():
@@ -1117,6 +1335,11 @@ func _play_duel_step(step: Dictionary) -> float:
 			var negated: bool = bool(step.get("negated", false))
 			_hud.call("show_chain_solve", cidx, cname, negated, 0.62)
 			_active_board().call("play_chain_solve_vfx", String(step.get("zone_key", "")), side, negated)
+			if _audio != null:
+				if negated:
+					_audio.play_sfx("activate", 0.78)
+				else:
+					_audio.play_sfx("activate", clampf(1.0 + float(mini(cidx - 1, 8)) * 0.05, 1.0, 1.42))
 			if _effect_overlay != null and not card.is_empty():
 				_effect_overlay.show_effect_activation(card, side, cidx, "", "negated" if negated else "resolve", maxf(dur, 0.78))
 			if not card.is_empty():
@@ -1132,10 +1355,12 @@ func _play_duel_step(step: Dictionary) -> float:
 			var rcards: Array = step.get("cards", [])
 			var rtitle: String = String(step.get("title", "公开卡片确认"))
 			if not rcards.is_empty():
-				_hud.call("show_reveal_cards", rtitle, rcards, 2.8)
+				_hud.call("show_reveal_cards", rtitle, rcards, 2.8, _confirm_hold_pause)
 				if rcards[0] is Dictionary:
 					_show_card_in_inspector(rcards[0])
 					_append_log(side, rcards[0], rtitle, "")
+				if _confirm_hold_pause:
+					return 0.0
 			return dur
 		"attack":
 			var atk_zone: String = String(step.get("attacker_zone", ""))
@@ -1145,6 +1370,8 @@ func _play_duel_step(step: Dictionary) -> float:
 			var atk_val: int = int(step.get("attacker_atk", 0))
 			var atk_card: Dictionary = step.get("card", {})
 			_active_board().call("play_attack_vfx", atk_zone, side, is_direct, target_zone, is_final_blow)
+			if atk_val >= 1500:
+				_active_board().call("add_camera_trauma", clampf(float(atk_val) / 4500.0, 0.16, 0.68))
 			if _audio != null:
 				_audio.play_sfx("directattack" if is_direct else "attack")
 			if is_final_blow:
@@ -1232,6 +1459,26 @@ func _apply_board_state(snap: Dictionary) -> float:
 		int(opp_side.get("grave_count", 0)),
 		int(opp_side.get("banished_count", 0))
 	)
+	var self_mons: Array = self_side.get("monsters", []) if self_side.get("monsters", []) is Array else []
+	var self_spls: Array = self_side.get("spells", []) if self_side.get("spells", []) is Array else []
+	var opp_mons: Array = opp_side.get("monsters", []) if opp_side.get("monsters", []) is Array else []
+	var opp_spls: Array = opp_side.get("spells", []) if opp_side.get("spells", []) is Array else []
+	_hud.call(
+		"sync_p2_tactical_overview",
+		hand_cards.size(),
+		self_mons.size(),
+		self_spls.size(),
+		int(opp_side.get("hand_count", 0)),
+		opp_mons.size(),
+		opp_spls.size(),
+		self_side.get("graveyard", []),
+		self_side.get("banished", []),
+		self_side.get("known_extra", []),
+		opp_side.get("graveyard", []),
+		opp_side.get("banished", []),
+		opp_side.get("known_extra", []),
+		opp_side.get("known_exposed", [])
+	)
 	if bool(_hud.call("is_pile_modal_open")):
 		_populate_pile(String(_hud.call("get_active_pile_key")), false)
 
@@ -1248,17 +1495,23 @@ func _record_draw_logs(self_hand: Array, opp_cnt: int) -> void:
 			new_codes.append(int(item.get("code", 0)))
 	if new_codes.size() > _prev_self_hand_codes.size():
 		var drawn_self: int = new_codes.size() - _prev_self_hand_codes.size()
-		if _audio != null and not _prev_self_hand_codes.is_empty():
+		var pure_draw_self: int = maxi(0, drawn_self - _recent_hand_flight_self)
+		if _audio != null and not _prev_self_hand_codes.is_empty() and pure_draw_self > 0:
 			_audio.play_sfx("draw")
-		_active_board().call("play_draw_flight", "self", mini(drawn_self, 5))
+		if pure_draw_self > 0:
+			_active_board().call("play_draw_flight", "self", mini(pure_draw_self, 5))
 		for idx in range(_prev_self_hand_codes.size(), new_codes.size()):
 			var cdict: Dictionary = self_hand[idx] if idx < self_hand.size() and self_hand[idx] is Dictionary else {}
 			_append_log("self", cdict, "抽卡", "")
+	_recent_hand_flight_self = 0
 	_prev_self_hand_codes = new_codes
 	if opp_cnt > _prev_opp_hand_count:
 		var drawn: int = opp_cnt - _prev_opp_hand_count
-		_active_board().call("play_draw_flight", "oppo", mini(drawn, 5))
+		var pure_draw_opp: int = maxi(0, drawn - _recent_hand_flight_oppo)
+		if pure_draw_opp > 0:
+			_active_board().call("play_draw_flight", "oppo", mini(pure_draw_opp, 5))
 		_append_log("oppo", {"code": 0, "is_hidden": true}, ("抽卡 x %d" % drawn) if drawn > 1 else "抽卡", "")
+	_recent_hand_flight_oppo = 0
 	_prev_opp_hand_count = opp_cnt
 
 
@@ -1462,6 +1715,9 @@ func _present_prompt(prompt_type: String, payload: Dictionary) -> void:
 		_present_idle_or_battle(payload)
 		return
 
+	if _smart_auto_select and _try_smart_auto_select(prompt_type, payload):
+		return
+
 	if prompt_type == "select_place" or prompt_type == "select_disfield":
 		_pending_attack_target_zone = ""
 		_present_board_place_prompt(payload)
@@ -1473,6 +1729,52 @@ func _present_prompt(prompt_type: String, payload: Dictionary) -> void:
 	_pending_drop_zone_key = ""
 	_pending_attack_target_zone = ""
 	_present_modal_prompt(prompt_type, payload)
+
+
+func _try_smart_auto_select(prompt_type: String, payload: Dictionary) -> bool:
+	## P1 YGOPro2 智能免点：面对无分支必选询问（唯一表示形式 / 唯一效果选项 / 不可取消的精确必选卡与解放祭品）自动秒提交
+	var pid: int = int(payload.get("prompt_id", 0))
+	if pid <= 0:
+		return false
+	var choices: Array = payload.get("choices", [])
+	if choices.is_empty():
+		return false
+
+	var real_indices: Array = []
+	var can_cancel: bool = false
+	for item in choices:
+		if not (item is Dictionary):
+			continue
+		var c: Dictionary = item
+		var kind: String = String(c.get("kind", ""))
+		if kind == "cancel" or kind == "finish" or kind == "pass_chain" or kind == "no":
+			can_cancel = true
+			continue
+		real_indices.append(int(c.get("action_index", 0)))
+
+	if real_indices.is_empty():
+		return false
+
+	if prompt_type == "select_position" or prompt_type == "select_option":
+		if not can_cancel and real_indices.size() == 1:
+			_submit_single_action(pid, int(real_indices[0]))
+			return true
+		return false
+
+	if prompt_type == "select_card" or prompt_type == "select_tribute":
+		if can_cancel:
+			return false
+		var min_sel: int = int(payload.get("min_select", 1))
+		var max_sel: int = int(payload.get("max_select", 1))
+		if min_sel > 0 and min_sel == max_sel and real_indices.size() <= min_sel:
+			if bool(payload.get("supports_multi_select", false)):
+				_submit_multi_action(pid, real_indices)
+				return true
+			elif real_indices.size() == 1:
+				_submit_single_action(pid, int(real_indices[0]))
+				return true
+
+	return false
 
 
 func _present_idle_or_battle(payload: Dictionary) -> void:
@@ -1548,9 +1850,9 @@ func _present_idle_or_battle(payload: Dictionary) -> void:
 	_hud.call("set_phase_transitions", pid, _phase_transitions)
 	var ptype_h := String(payload.get("prompt_type", ""))
 	if ptype_h == "select_battle_cmd":
-		_hud.call("set_action_hint", "战斗阶段 · 拖拽或点击发光怪兽攻击（按住右键跳过连锁 · P 切换阶段）")
+		_hud.call("set_action_hint", "战斗阶段 · 拖拽或点击发光怪兽攻击（按住 A/S/右键 控连锁 · P 切换阶段）")
 	else:
-		_hud.call("set_action_hint", "主要阶段 · 拖拽/双击发光手牌上场（V 2D/3D · G/E/B/D 区域 · C 连锁 · P 阶段）")
+		_hud.call("set_action_hint", "主要阶段 · 拖拽/双击发光手牌上场（V 2D/3D · G/E/B/D 区域 · A/S/C 连锁 · P 阶段）")
 
 
 func _present_board_place_prompt(payload: Dictionary) -> void:
@@ -1574,12 +1876,33 @@ func _present_board_place_prompt(payload: Dictionary) -> void:
 			_board_select_actions_by_zone[zk] = act_idx
 			hl[zk] = "select"
 
-	# 拖牌精确落格自动提交，零弹窗！
+	# 1. 拖牌精确落格自动提交，零弹窗！
 	if _pending_drop_zone_key != "" and _board_select_actions_by_zone.has(_pending_drop_zone_key):
 		var picked: int = int(_board_select_actions_by_zone[_pending_drop_zone_key])
 		_pending_drop_zone_key = ""
 		_submit_single_action(pid, picked)
 		return
+
+	var multi_place: bool = bool(payload.get("supports_multi_select", false))
+	# 2. P1 智能免点：仅剩唯一合法格子且不可取消时自动落格
+	if _smart_auto_select and not multi_place and _board_select_cancel_idx == -999 and _board_select_actions_by_zone.size() == 1:
+		for only_zk in _board_select_actions_by_zone.keys():
+			_pending_drop_zone_key = ""
+			_submit_single_action(pid, int(_board_select_actions_by_zone[only_zk]))
+			return
+
+	# 3. P1 居中自动选格（YGOPro2 优先级：M3→M2→M4→M1→M5→EMZ→S3→S2→S4→S1→S5→F；不对 select_disfield 自动封格）
+	if _auto_place_zone and not multi_place and String(payload.get("prompt_type", "")) == "select_place":
+		var center_order := PackedStringArray([
+			"self:M3", "self:M2", "self:M4", "self:M1", "self:M5",
+			"shared:EMZ_L", "shared:EMZ_R",
+			"self:S3", "self:S2", "self:S4", "self:S1", "self:S5", "self:F",
+		])
+		for pref_zk in center_order:
+			if _board_select_actions_by_zone.has(pref_zk):
+				_pending_drop_zone_key = ""
+				_submit_single_action(pid, int(_board_select_actions_by_zone[pref_zk]))
+				return
 
 	_pending_drop_zone_key = ""
 	_board_select_mode = "place"
@@ -1867,11 +2190,13 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 		if (ctype & 0x1) != 0:
 			var atk := int(c.get("attack", detail.get("attack", 0)))
 			var def_v := int(c.get("defense", detail.get("defense", 0)))
+			var atk_s := "?" if atk < 0 else str(atk)
+			var def_s := "?" if def_v < 0 else str(def_v)
 			if (ctype & 0x4000000) != 0:
-				stat_line = "LINK-%d · ATK %d" % [lvl, atk]
+				stat_line = "LINK-%d · ATK %s" % [lvl, atk_s]
 			else:
 				var star := "☆" if (ctype & 0x800000) != 0 else "★"
-				stat_line = "%s%d · %d/%d" % [star, lvl, atk, def_v]
+				stat_line = "%s%d · %s/%s" % [star, lvl, atk_s, def_s]
 		elif (ctype & 0x2) != 0:
 			stat_line = "魔法卡"
 		elif (ctype & 0x4) != 0:
@@ -1983,17 +2308,27 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 	if not full.has("desc") or String(full.get("desc", "")) == "":
 		full = BackendBridge.get_card_detail(code)
 
-	var ctype: int = int(full.get("type", 0))
-	var attr: int = int(full.get("attribute", 0))
-	var race: int = int(full.get("race", 0))
-	var art_path: String = String(full.get("art_path", ""))
+	var ctype: int = int(card_data.get("type", 0))
+	if ctype == 0:
+		ctype = int(full.get("type", 0))
+	var attr: int = int(card_data.get("attribute", 0))
+	if attr == 0:
+		attr = int(full.get("attribute", 0))
+	var race: int = int(card_data.get("race", 0))
+	if race == 0:
+		race = int(full.get("race", 0))
+	var art_path: String = String(card_data.get("art_path", full.get("art_path", "")))
 	var tex: Texture2D = CardTextureCache.get_card_art(code, art_path, ctype, attr)
 	var pos_str: String = String(card_data.get("position", "")).to_lower()
-	var title_str: String = "%s%s" % [String(full.get("name", "")), " [里侧盖放]" if pos_str.contains("down") else ""]
+	var title_str: String = "%s%s" % [String(full.get("name", card_data.get("name", ""))), " [里侧盖放]" if pos_str.contains("down") else ""]
 
-	var meta_str: String = _format_card_meta_mdpro3(ctype, attr, race, full)
+	var meta_str: String = _format_card_meta_mdpro3(ctype, attr, race, card_data, full)
 	var stat_badge: String = ""
 	var stat_trend: int = 0
+	var atk_text: String = ""
+	var atk_trend: int = 0
+	var def_text: String = ""
+	var def_trend: int = 0
 	if (ctype & 0x1) != 0:
 		var atk: int = int(card_data.get("attack", full.get("attack", 0)))
 		var def_v: int = int(card_data.get("defense", full.get("defense", 0)))
@@ -2001,33 +2336,96 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 		var base_def: int = int(card_data.get("base_defense", full.get("defense", def_v)))
 		var is_link: bool = (ctype & 0x4000000) != 0
 		var ov: int = int(card_data.get("overlay_count", 0))
-		stat_badge = ("ATK %d" % atk) if is_link else ("ATK %d / DEF %d" % [atk, def_v])
+		var atk_val_s := "?" if atk < 0 else str(atk)
+		var def_val_s := "?" if def_v < 0 else str(def_v)
+		stat_badge = ("ATK %s" % atk_val_s) if is_link else ("ATK %s / DEF %s" % [atk_val_s, def_val_s])
 		if ov > 0:
 			stat_badge += " · ✦超量素材×%d" % ov
-		if atk > base_atk or (not is_link and def_v > base_def):
+		if atk < 0:
+			atk_trend = 0
+			atk_text = "ATK ?"
+		elif base_atk < 0:
+			atk_trend = 0
+			atk_text = "ATK %d (原?)" % atk
+		else:
+			var atk_delta: int = atk - base_atk
+			if atk_delta > 0:
+				atk_trend = 1
+				atk_text = "ATK %d (↑%d)" % [atk, atk_delta]
+			elif atk_delta < 0:
+				atk_trend = -1
+				atk_text = "ATK %d (↓%d)" % [atk, -atk_delta]
+			else:
+				atk_text = "ATK %d" % atk
+
+		if not is_link:
+			if def_v < 0:
+				def_trend = 0
+				def_text = "DEF ?"
+			elif base_def < 0:
+				def_trend = 0
+				def_text = "DEF %d (原?)" % def_v
+			else:
+				var def_delta: int = def_v - base_def
+				if def_delta > 0:
+					def_trend = 1
+					def_text = "DEF %d (↑%d)" % [def_v, def_delta]
+				elif def_delta < 0:
+					def_trend = -1
+					def_text = "DEF %d (↓%d)" % [def_v, -def_delta]
+				else:
+					def_text = "DEF %d" % def_v
+
+		if atk_trend > 0 or (not is_link and def_trend > 0):
 			stat_trend = 1
-		elif atk < base_atk or (not is_link and def_v < base_def):
+		elif atk_trend < 0 or (not is_link and def_trend < 0):
 			stat_trend = -1
 
 	_hud.call("update_inspected_card_rich", title_str, meta_str, stat_badge, stat_trend, String(full.get("desc", "")), tex, ctype)
 
+	# P1 检视器战术强化：独立 ATK/DEF 升降色、效果无效红条、指示物汇总、可点击超量素材芯片
+	var is_disabled: bool = bool(card_data.get("is_disabled", false))
+	var counter_parts := PackedStringArray()
+	var raw_counters: Variant = card_data.get("counters", [])
+	if raw_counters is Array:
+		for cv_item in (raw_counters as Array):
+			if cv_item is Dictionary:
+				var clbl: String = String((cv_item as Dictionary).get("label", ""))
+				if clbl != "":
+					counter_parts.append(clbl)
+	var counters_summary: String = " · ".join(counter_parts)
+	if counters_summary == "":
+		var c_tot: int = int(card_data.get("counter_total", 0))
+		if c_tot > 0:
+			counters_summary = "指示物 ×%d" % c_tot
+	var raw_overlays: Variant = card_data.get("overlay_cards", [])
+	var overlay_cards: Array = raw_overlays as Array if raw_overlays is Array else []
+	_hud.call("update_inspected_card_tactical", atk_text, atk_trend, def_text, def_trend, is_disabled, counters_summary, overlay_cards)
+	if not _suppress_inspect_history and code > 0:
+		_hud.call("push_inspect_history", card_data)
 
-func _format_card_meta_mdpro3(ctype: int, attr: int, race: int, full: Dictionary) -> String:
+
+func _format_card_meta_mdpro3(ctype: int, attr: int, race: int, card_data: Dictionary, full: Dictionary) -> String:
 	if (ctype & 0x1) != 0:
 		var attr_name := _decode_attribute(attr)
 		var race_name := _decode_race(race)
 		var sub := _decode_monster_subtype(ctype)
-		var lvl := int(full.get("level", 0))
+		var lvl := int(card_data.get("level", full.get("level", 0)))
+		var base_lvl := int(card_data.get("base_level", full.get("level", lvl)))
 		var g_lbl := String(full.get("gender_label", "无性别"))
 		if g_lbl == "":
 			g_lbl = "无性别"
 		if (ctype & 0x4000000) != 0:
-			return "%s · %s · %s · LINK-%d %s · %s" % [attr_name, race_name, sub, lvl, _decode_link_arrows(int(full.get("link_marker", 0))), g_lbl]
+			var lm := int(card_data.get("link_marker", full.get("link_marker", 0)))
+			return "%s · %s · %s · LINK-%d %s · %s" % [attr_name, race_name, sub, lvl, _decode_link_arrows(lm), g_lbl]
 		var star := "☆" if (ctype & 0x800000) != 0 else "★"
+		var lvl_str := ("%s%d(原%d)" % [star, lvl, base_lvl]) if (base_lvl > 0 and lvl > 0 and lvl != base_lvl) else ("%s%d" % [star, lvl])
 		var pen := ""
 		if (ctype & 0x1000000) != 0:
-			pen = " · 灵摆 ◁%d/%d▷" % [int(full.get("l_scale", 0)), int(full.get("r_scale", 0))]
-		return "%s · %s · %s · %s%d%s · %s" % [attr_name, race_name, sub, star, lvl, pen, g_lbl]
+			var lsc := int(card_data.get("l_scale", full.get("l_scale", 0)))
+			var rsc := int(card_data.get("r_scale", full.get("r_scale", 0)))
+			pen = " · 灵摆 ◁%d/%d▷" % [lsc, rsc]
+		return "%s · %s · %s · %s%s · %s" % [attr_name, race_name, sub, lvl_str, pen, g_lbl]
 	if (ctype & 0x2) != 0:
 		if (ctype & 0x10000) != 0: return "速攻魔法 (Quick-Play)"
 		if (ctype & 0x20000) != 0: return "永续魔法 (Continuous)"

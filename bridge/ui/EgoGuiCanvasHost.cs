@@ -46,6 +46,45 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		|| string.Equals(OS.GetName(), "Android", StringComparison.OrdinalIgnoreCase)
 		|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
 
+	private float _uiFontScale = s_isMobilePlatform ? 1.08f : 1.26f;
+
+	/// <summary>默认自适应字体缩放倍率（桌面 1600×900 逻辑画布默认 1.26x，移动端因已设 content_scale_factor 默认 1.08x）。</summary>
+	public static float DefaultAutoFontScale => s_isMobilePlatform ? 1.08f : 1.26f;
+
+	/// <summary>全局 UI 字体缩放倍率（测量与绘制统一缩放，Flexbox 自动扩展绝不裁字；传 0 恢复平台默认自适应）。</summary>
+	public float UiFontScale
+	{
+		get => _uiFontScale;
+		set
+		{
+			float next = value <= 0.05f ? DefaultAutoFontScale : Math.Clamp(value, 0.85f, 1.80f);
+			if (MathF.Abs(next - _uiFontScale) < 0.005f)
+				return;
+			_uiFontScale = next;
+			_drawer.FontScale = next;
+			_measureCacheBuckets.Clear();
+			_measureCacheTotalCount = 0;
+			_drawer.ClearTextCaches();
+			QueueRedraw();
+		}
+	}
+
+	/// <summary>供 GDScript 动态调整全局字体缩放倍率（0 = 恢复平台默认自适应）。</summary>
+	public virtual void set_ui_font_scale(float uiFontScale) => UiFontScale = uiFontScale;
+
+	/// <summary>
+	/// 智能非线性字号缩放：对 10~16px 正文/按钮/标签按完整倍率放大（彻底告别小字看不清），
+	/// 对 18~30px 超大标题平滑收束，避免 LP 大数字与胜利横幅撑爆容器。
+	/// </summary>
+	public static int ResolveScaledFontPx(float rawFontSize, float fontScale)
+	{
+		float s = Math.Clamp(fontScale, 0.85f, 1.80f);
+		float effScale = rawFontSize <= 16f
+			? s
+			: (1f + (s - 1f) * Math.Clamp(16f / rawFontSize, 0.35f, 1f));
+		return Math.Max(10, (int)MathF.Round(rawFontSize * effScale));
+	}
+
 	private Vector2 _mousePos = new(-9999f, -9999f);
 	private Vector2 _prevMousePos = new(-9999f, -9999f);
 	private Vector2 _scrollDelta;
@@ -428,6 +467,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			return;
 
 		Vector2 vp = ResolveHostViewportSize();
+		_drawer.FontScale = _uiFontScale;
 		_drawer.Execute(this, _ui, _defaultFont, _boldFont, _textures, new EgoVec2(vp.X, vp.Y));
 	}
 
@@ -453,7 +493,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (font is null)
 			return DefaultTextMeasurer.Instance.MeasureText(text, fontSize, bold, maxWidth);
 
-		int fsize = Math.Max(8, (int)MathF.Round(fontSize));
+		int fsize = ResolveScaledFontPx(fontSize, _uiFontScale);
 		bool bounded = float.IsFinite(maxWidth) && maxWidth > 1f && maxWidth < 100_000f;
 		int widthKey = bounded ? Math.Max(8, (int)MathF.Round(maxWidth)) : 0;
 		long bucketKey = ((long)fsize << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthKey;

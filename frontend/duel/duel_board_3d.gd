@@ -153,7 +153,13 @@ func play_card_move(
 	var tex: Texture2D = sleeve if (is_face_down or code <= 0) else CardTextureCache.get_card_art(
 		code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0))
 	)
+	if is_to_center and to_zone != "":
+		_zone_grid.mark_zone_flight_arriving(to_zone, 0.95)
 	_vfx.play_card_flight(p0, p1, tex, is_to_center, is_defense, to_side == "oppo", 0.0)
+
+
+func mark_zone_flight_arriving(zone_key: String, ttl: float = 0.95) -> void:
+	_zone_grid.mark_zone_flight_arriving(zone_key, ttl)
 
 
 func play_pos_change(zone_key: String, flipped: bool, is_defense: bool, is_opponent: bool) -> void:

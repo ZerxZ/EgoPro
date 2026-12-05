@@ -175,8 +175,9 @@ public sealed class DuelHudState
 	public string BattleCalloutSub = "";
 	public bool BattleCalloutIsFinalBlow;
 
-	// MDPro3 ConfirmCards / Revealed Card Showcase Toast
+	// MDPro3 / YGOPro2 ConfirmCards / Revealed Card Showcase Strip (P2 pan_mode hold-until-ack support)
 	public float RevealToastTimer;
+	public bool RevealToastHold;
 	public string RevealToastTitle = "";
 	public readonly List<PileItem> RevealCards = [];
 
@@ -257,6 +258,11 @@ public sealed class DuelHudState
 
 	public bool SettingsOpen;
 	public int TargetMaxFps; // 0 = unlimited (desktop), 60 = mobile smooth default, 30 = mobile cool/power-save
+	public string SummonCutinMode = "ace"; // "ace" | "all" | "off"
+	public bool SmartAutoSelect = true;
+	public bool AutoPlaceZone;
+	public float UiFontScale; // 0 = platform auto (1.26 desktop / 1.08 mobile), or 1.00 / 1.26 / 1.42 / 1.58
+	public bool ConfirmHoldPause = true;
 	public bool IsAndroidPlatform;
 	public bool AndroidHasStoragePermission = true;
 	public bool AndroidPermissionModalOpen;
@@ -283,17 +289,40 @@ public sealed class DuelHudState
 	public int OppExtraCount = 15;
 	public int OppGraveCount;
 	public int OppBanishedCount;
+	public int SelfHandCount;
+	public int SelfMonsterCount;
+	public int SelfSpellCount;
+	public int OppHandCount;
+	public int OppMonsterCount;
+	public int OppSpellCount;
 	public bool SelfExtraActionable;
 	public bool SelfGraveActionable;
 	public bool SelfBanishedActionable;
 	public readonly List<ChainLinkItem> ActiveChains = [];
 
 	public bool InspectorOpen;
+	public bool InspectorOverviewMode;
 	public bool CardDetailLightboxOpen;
+	public readonly List<Godot.Collections.Dictionary> InspectHistory = [];
+	public int InspectHistoryIndex = -1;
+	public readonly List<PileItem> OverviewSelfGy = [];
+	public readonly List<PileItem> OverviewSelfBan = [];
+	public readonly List<PileItem> OverviewSelfEx = [];
+	public readonly List<PileItem> OverviewOppGy = [];
+	public readonly List<PileItem> OverviewOppBan = [];
+	public readonly List<PileItem> OverviewOppEx = [];
+	public readonly List<PileItem> OverviewOppExposed = [];
 	public string CardTitle = "点击或悬停任意卡片查看完整效果";
 	public string CardMeta = "EgoGui 零 GC 大字检视器";
 	public string CardStatBadge = "";
 	public int CardStatTrend; // +1 = cyan buffed, -1 = red debuffed, 0 = base
+	public string CardAtkText = "";
+	public int CardAtkTrend;
+	public string CardDefText = "";
+	public int CardDefTrend;
+	public bool CardIsDisabled;
+	public string CardCountersSummary = "";
+	public readonly List<PileItem> CardOverlays = [];
 	public string CardDesc = "将鼠标移至手牌或点击场上任意卡片即可查看完整效果。";
 	public ulong CardArtTextureId;
 	public float CardArtAspect = 1f;
@@ -301,6 +330,7 @@ public sealed class DuelHudState
 
 	public bool PileModalOpen;
 	public bool PileThreeCol = true;
+	public bool PileActionableOnly;
 	public string ActivePileKey = "self:GY";
 	public string PileTitle = "区域查看器";
 	public string PileSubtitle = "";
@@ -332,7 +362,7 @@ public sealed class DuelHudState
 			if (ChainSolveTimer <= 0f) { SolvingChainIndex = 0; ChainSolveNegated = false; }
 		}
 		if (BattleCalloutTimer > 0f) BattleCalloutTimer = MathF.Max(0f, BattleCalloutTimer - dt);
-		if (RevealToastTimer > 0f) RevealToastTimer = MathF.Max(0f, RevealToastTimer - dt);
+		if (!RevealToastHold && RevealToastTimer > 0f) RevealToastTimer = MathF.Max(0f, RevealToastTimer - dt);
 		if (DamageFlashTimer > 0f) DamageFlashTimer = MathF.Max(0f, DamageFlashTimer - dt);
 		if (CinematicHideOrbsTimer > 0f) CinematicHideOrbsTimer = MathF.Max(0f, CinematicHideOrbsTimer - dt);
 		int lowLpThreshold = Math.Max(2000, StartLp / 4);

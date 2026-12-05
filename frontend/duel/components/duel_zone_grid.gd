@@ -23,6 +23,8 @@ var _shared_border_mat_up: StandardMaterial3D
 var _shared_border_mat_down: StandardMaterial3D
 var _shared_opp_hand_quad: QuadMesh
 var _shared_opp_hand_mat: StandardMaterial3D
+var _shared_link_arrow_mesh: BoxMesh
+var _shared_link_arrow_mat: StandardMaterial3D
 var _is_mobile: bool = false
 var _zone_nodes: Dictionary = {}
 var _zone_highlights: Dictionary = {}
@@ -35,6 +37,7 @@ var _opp_ex_stack: Dictionary = {}
 var _last_opp_hand_count: int = -1
 var _idle_clock: float = 0.0
 var _monster_relief_enabled: bool = true
+var _recent_flight_zones: Dictionary = {} # zone_key -> expiry _idle_clock (suppresses duplicate drop entrance after card_move flight!)
 
 
 func _ready() -> void:
@@ -84,6 +87,12 @@ func _init_shared_geometry() -> void:
 	_shared_opp_hand_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shared_opp_hand_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shared_opp_hand_mat.albedo_texture = CardTextureCache.get_opponent_sleeve_texture()
+
+	_shared_link_arrow_mesh = BoxMesh.new()
+	_shared_link_arrow_mesh.size = Vector3(0.085, 0.016, 0.085)
+	_shared_link_arrow_mat = StandardMaterial3D.new()
+	_shared_link_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shared_link_arrow_mat.albedo_color = Color(1.0, 0.32, 0.22, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -463,6 +472,19 @@ func pick_zone(camera: Camera3D, screen_pos: Vector2, filter_keys: Array[String]
 	return best_key
 
 
+func mark_zone_flight_arriving(zone_key: String, ttl: float = 0.95) -> void:
+	if zone_key != "":
+		_recent_flight_zones[zone_key] = _idle_clock + ttl
+
+
+func _consume_recent_flight(zone_key: String) -> bool:
+	if not _recent_flight_zones.has(zone_key):
+		return false
+	var exp_t: float = float(_recent_flight_zones[zone_key])
+	_recent_flight_zones.erase(zone_key)
+	return exp_t >= _idle_clock
+
+
 func apply_snapshot(snapshot: Dictionary) -> void:
 	var self_side: Dictionary = snapshot.get("self", {})
 	var opp_side: Dictionary = snapshot.get("opponent", {})
@@ -500,7 +522,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			var cdata: Dictionary = info["card"]
 			var sig: String = _make_card_sig(cdata, int(info["chain_idx"]))
 			if String(slot.get("sig", "")) != sig:
-				_sync_zone_card_visual(zk, cdata, bool(info["is_monster"]), bool(info["is_opp"]), int(info["chain_idx"]), slot.get("sig", "") == "")
+				var was_empty: bool = String(slot.get("sig", "")) == ""
+				var had_flight: bool = _consume_recent_flight(zk) if was_empty else false
+				_sync_zone_card_visual(zk, cdata, bool(info["is_monster"]), bool(info["is_opp"]), int(info["chain_idx"]), was_empty and not had_flight)
 				slot["sig"] = sig
 		elif String(slot.get("sig", "")) != "":
 			_clear_zone_visual(zk)
@@ -797,9 +821,11 @@ func _resolve_monster_zone_key(side_prefix: String, seq: int) -> String:
 
 
 func _make_card_sig(c: Dictionary, chain_idx: int) -> String:
-	return "%d|%s|%s|%d|%d|%d|%d" % [
+	return "%d|%s|%s|%d|%d|%d|%d|%s|%d|%d|%d|%d" % [
 		int(c.get("code", 0)), str(bool(c.get("is_hidden", false))), String(c.get("position", "")),
 		int(c.get("attack", 0)), int(c.get("defense", 0)), int(c.get("overlay_count", 0)), chain_idx,
+		str(bool(c.get("is_disabled", false))), int(c.get("counter_total", 0)),
+		int(c.get("level", 0)), int(c.get("l_scale", 0)), int(c.get("link_marker", 0)),
 	]
 
 
@@ -873,6 +899,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var sleeve_tex: Texture2D = CardTextureCache.get_opponent_sleeve_texture() if is_opponent else CardTextureCache.get_sleeve_texture()
 	var tex: Texture2D = sleeve_tex if is_face_down else CardTextureCache.get_card_art(code, art_path, card_type, attribute)
 	var tex_aspect: float = float(tex.get_width()) / maxf(1.0, float(tex.get_height())) if tex != null else 0.69
+	var self_peek_art: Texture2D = CardTextureCache.get_card_art(code, art_path, card_type, attribute) if (is_face_down and not is_opponent and code > 0) else null
 
 	if not is_face_down and tex_aspect >= 0.85:
 		# MDPro3 1:1 square artwork: crisp unshaded card frame + unstretched 1:1 artwork (never blows out under directional light!)
@@ -904,9 +931,23 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		card_plane.position = Vector3(0, 0.011, 0)
 		var cmat := StandardMaterial3D.new()
 		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		cmat.albedo_color = Color(0.95, 0.95, 0.97, 1.0)
+		cmat.albedo_color = Color(0.62, 0.66, 0.78, 1.0) if self_peek_art != null else Color(0.95, 0.95, 0.97, 1.0)
 		cmat.albedo_texture = tex
 		card_plane.material_override = cmat; holder.add_child(card_plane)
+
+		# P1: Own face-down translucent card art peek (strictly self-only; opponent face-downs stay 100% hidden!)
+		if self_peek_art != null:
+			var peek_plane := MeshInstance3D.new()
+			peek_plane.mesh = _shared_mon_art_plane if is_monster_zone else _shared_st_art_plane
+			peek_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			peek_plane.position = Vector3(0, 0.014, 0)
+			var pmat := StandardMaterial3D.new()
+			pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			pmat.albedo_color = Color(0.84, 0.90, 1.0, 0.60)
+			pmat.albedo_texture = self_peek_art
+			peek_plane.material_override = pmat
+			holder.add_child(peek_plane)
 
 	holder.position = Vector3(0, 0.022, 0)
 	holder.rotation_degrees = Vector3(0, (180.0 if is_opponent else 0.0) + (90.0 if is_defense else 0.0), 0)
@@ -914,8 +955,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var lbl: Label3D = slot["label_3d"]
 	lbl.scale = Vector3.ONE
 	if is_monster_zone and not is_face_down:
-		# Mirrored clean placement: keep Y low (0.05) to eliminate perspective parallax drift into adjacent Spell/Trap row!
-		# Both opponent & self monster ATK/DEF sit cleanly on the front edge facing the center frontier (NEVER overlapping S/T zone!).
+		# YGOPro2 primary vs secondary stat focus: highlight active battle stat (ATK in Attack, DEF in Defense) with independent buff/debuff arrows!
 		var atk: int = int(card_data.get("attack", 0))
 		var def_val: int = int(card_data.get("defense", 0))
 		var base_atk: int = int(card_data.get("base_attack", atk))
@@ -924,18 +964,40 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		var is_xyz: bool = (card_type & 0x800000) != 0
 		var lvl: int = int(card_data.get("level", 0))
 		var ov: int = int(card_data.get("overlay_count", 0))
-		var stat_str: String = ("ATK %d" % atk) if is_link else ("%d / %d" % [atk, def_val])
+		var atk_s: String
+		if atk < 0:
+			atk_s = "?"
+		else:
+			var atk_arrow := "↑" if (base_atk >= 0 and atk > base_atk) else ("↓" if (base_atk >= 0 and atk < base_atk) else "")
+			atk_s = "%d%s" % [atk, atk_arrow]
+		var def_s: String
+		if def_val < 0:
+			def_s = "?"
+		else:
+			var def_arrow := "↑" if (base_def >= 0 and def_val > base_def) else ("↓" if (base_def >= 0 and def_val < base_def) else "")
+			def_s = "%d%s" % [def_val, def_arrow]
+		var stat_str: String
+		if is_link:
+			stat_str = "ATK %s" % atk_s
+		elif is_defense:
+			stat_str = "%s / [%s]" % [atk_s, def_s]
+		else:
+			stat_str = "[%s] / %s" % [atk_s, def_s]
 		if ov > 0:
 			stat_str += " ×%d" % ov
 		lbl.text = stat_str
 		lbl.position = Vector3(0.0, 0.055, 0.36 if is_opponent else 0.30)
-		lbl.font_size = 28
+		lbl.font_size = 27
 		lbl.outline_size = 12
-		# Master Duel color coding: white=normal, electric cyan=buffed, crimson=debuffed
-		if atk > base_atk or (not is_link and def_val > base_def):
-			lbl.modulate = Color(0.32, 0.94, 1.0, 1.0)
-		elif atk < base_atk or (not is_link and def_val < base_def):
-			lbl.modulate = Color(1.0, 0.34, 0.30, 1.0)
+		# Active battle stat drives primary pill color (ATK when Attack / Link, DEF when Defense)
+		var active_val: int = def_val if (is_defense and not is_link) else atk
+		var active_base: int = base_def if (is_defense and not is_link) else base_atk
+		if active_val >= 0 and active_base >= 0 and active_val > active_base:
+			lbl.modulate = Color(0.42, 0.98, 0.56, 1.0) # YGOPro2 green-cyan buff
+		elif active_val >= 0 and active_base >= 0 and active_val < active_base:
+			lbl.modulate = Color(1.0, 0.38, 0.36, 1.0) # Crimson debuff
+		elif is_defense and not is_link:
+			lbl.modulate = Color(0.62, 0.90, 1.0, 1.0) # Calm blue DEF stance
 		else:
 			lbl.modulate = Color(0.98, 0.99, 1.0, 1.0)
 
@@ -943,26 +1005,90 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 			var star_lbl := Label3D.new()
 			star_lbl.name = "StarLabel"
 			star_lbl.font = CardTextureCache.get_ui_font(true)
+			var base_lvl: int = int(card_data.get("base_level", lvl))
 			star_lbl.text = ("L-%d" % lvl) if is_link else (("☆%d" % lvl) if is_xyz else ("★%d" % lvl))
 			star_lbl.font_size = 22
 			star_lbl.pixel_size = 0.0044
-			# Strictly inside the monster card's own tile (mirrored left for opponent, right for self)
 			star_lbl.position = Vector3(-0.21 if is_opponent else 0.21, 0.06, 0.16 if is_opponent else 0.14)
 			star_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			star_lbl.no_depth_test = true
 			star_lbl.outline_size = 10
 			star_lbl.outline_modulate = Color(0.02, 0.02, 0.05, 0.98)
-			star_lbl.modulate = Color(0.38, 0.84, 1.0, 1.0) if is_link else Color(1.0, 0.84, 0.28, 1.0)
+			if lvl > base_lvl and base_lvl > 0:
+				star_lbl.modulate = Color(0.42, 0.98, 0.56, 1.0)
+			elif lvl < base_lvl and base_lvl > 0:
+				star_lbl.modulate = Color(1.0, 0.42, 0.38, 1.0)
+			else:
+				star_lbl.modulate = Color(0.38, 0.84, 1.0, 1.0) if is_link else Color(1.0, 0.84, 0.28, 1.0)
 			croot.add_child(star_lbl)
 			slot["star_label"] = star_lbl
+
+		# P1: 3D 8-direction Link Arrows around Link Monsters!
+		if is_link:
+			var lmask: int = int(card_data.get("link_marker", 0))
+			if lmask > 0:
+				_attach_3d_link_markers(croot, lmask, is_opponent)
 	elif not is_face_down:
 		lbl.position = Vector3(0.0, 0.055, 0.28)
 		lbl.font_size = 21
 		lbl.text = String(card_data.get("name", "")).substr(0, 6); lbl.modulate = Color(0.66, 1.0, 0.88, 0.98)
+		# P1: 3D Pendulum Scale badge in S1 / S5
+		if zone_key.ends_with(":S1") or zone_key.ends_with(":S5"):
+			var ls: int = int(card_data.get("l_scale", 0))
+			var rs: int = int(card_data.get("r_scale", 0))
+			if ls > 0 or rs > 0:
+				var sc_val := ls if zone_key.ends_with(":S1") else rs
+				var plbl := Label3D.new()
+				plbl.font = CardTextureCache.get_ui_font(true)
+				plbl.text = ("◁%d" % sc_val) if zone_key.ends_with(":S1") else ("%d▷" % sc_val)
+				plbl.font_size = 26
+				plbl.pixel_size = 0.0046
+				plbl.position = Vector3(0.0, 0.22, 0.0)
+				plbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				plbl.no_depth_test = true
+				plbl.outline_size = 10
+				plbl.outline_modulate = Color(0.02, 0.03, 0.07, 0.98)
+				plbl.modulate = Color(0.28, 0.92, 1.0, 1.0) if zone_key.ends_with(":S1") else Color(1.0, 0.44, 0.52, 1.0)
+				croot.add_child(plbl)
 	else:
 		lbl.position = Vector3(0.0, 0.055, 0.26)
-		lbl.font_size = 21
-		lbl.text = "SET"; lbl.modulate = Color(0.72, 0.78, 0.92, 0.85)
+		lbl.font_size = 20
+		if not is_opponent and code > 0:
+			lbl.text = "盖:" + String(card_data.get("name", "")).substr(0, 4)
+			lbl.modulate = Color(0.76, 0.88, 1.0, 0.94)
+		else:
+			lbl.text = "SET"
+			lbl.modulate = Color(0.72, 0.78, 0.92, 0.85)
+
+	# P1: 3D Effect-Disabled crimson X badge & Counter golden badge (always readable above card!)
+	if not is_face_down and bool(card_data.get("is_disabled", false)):
+		var dis_lbl := Label3D.new()
+		dis_lbl.font = CardTextureCache.get_ui_font(true)
+		dis_lbl.text = "✖ 无效"
+		dis_lbl.font_size = 30
+		dis_lbl.pixel_size = 0.0048
+		dis_lbl.position = Vector3(0.0, 0.28, 0.0)
+		dis_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		dis_lbl.no_depth_test = true
+		dis_lbl.outline_size = 12
+		dis_lbl.outline_modulate = Color(0.18, 0.02, 0.04, 0.98)
+		dis_lbl.modulate = Color(1.0, 0.30, 0.34, 1.0)
+		croot.add_child(dis_lbl)
+
+	var c_total: int = int(card_data.get("counter_total", 0))
+	if not is_face_down and c_total > 0:
+		var cnt_lbl := Label3D.new()
+		cnt_lbl.font = CardTextureCache.get_ui_font(true)
+		cnt_lbl.text = "◈×%d" % c_total
+		cnt_lbl.font_size = 24
+		cnt_lbl.pixel_size = 0.0044
+		cnt_lbl.position = Vector3(0.22 if is_opponent else -0.22, 0.14, -0.16 if is_opponent else -0.18)
+		cnt_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		cnt_lbl.no_depth_test = true
+		cnt_lbl.outline_size = 10
+		cnt_lbl.outline_modulate = Color(0.05, 0.04, 0.01, 0.98)
+		cnt_lbl.modulate = Color(1.0, 0.88, 0.28, 1.0)
+		croot.add_child(cnt_lbl)
 
 	if animate_entrance:
 		var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if is_defense else 0.0)
@@ -1129,6 +1255,29 @@ func _spawn_monster_relief(
 		tw.tween_interval(delay_s)
 		tw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(relief.set_meta.bind("entering", false))
+
+
+func _attach_3d_link_markers(croot: Node3D, mask: int, flip_for_opp: bool) -> void:
+	# OCG LinkMarker bitmask in XZ board coordinates: +Z is toward self, -Z is toward opponent
+	var dirs: Array = [
+		[0x001, Vector2(-1.0, 1.0)], [0x002, Vector2(0.0, 1.0)], [0x004, Vector2(1.0, 1.0)],
+		[0x008, Vector2(-1.0, 0.0)], [0x020, Vector2(1.0, 0.0)],
+		[0x040, Vector2(-1.0, -1.0)], [0x080, Vector2(0.0, -1.0)], [0x100, Vector2(1.0, -1.0)],
+	]
+	for entry in dirs:
+		var bit: int = int(entry[0])
+		if (mask & bit) == 0:
+			continue
+		var d: Vector2 = entry[1]
+		if flip_for_opp:
+			d = -d
+		var arrow := MeshInstance3D.new()
+		arrow.mesh = _shared_link_arrow_mesh
+		arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arrow.material_override = _shared_link_arrow_mat
+		arrow.position = Vector3(d.x * 0.34, 0.042, d.y * 0.44)
+		arrow.rotation_degrees = Vector3(0.0, 45.0, 0.0)
+		croot.add_child(arrow)
 
 
 func _attribute_relief_color(attr: int) -> Color:

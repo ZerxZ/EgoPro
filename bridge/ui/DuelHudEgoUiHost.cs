@@ -220,6 +220,152 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_pile_modal_open() => _state.PileModalOpen;
 	public bool is_settings_open() => _state.SettingsOpen;
 	public void set_fps_cap_ui(int maxFps) => _state.TargetMaxFps = Math.Max(0, maxFps);
+	public void set_p1_ux_settings(string summonCutinMode, bool smartAutoSelect, bool autoPlaceZone)
+	{
+		_state.SummonCutinMode = string.IsNullOrWhiteSpace(summonCutinMode) ? "ace" : summonCutinMode;
+		_state.SmartAutoSelect = smartAutoSelect;
+		_state.AutoPlaceZone = autoPlaceZone;
+	}
+
+	public void set_p2_ux_settings(float uiFontScale, bool confirmHoldPause)
+	{
+		_state.ConfirmHoldPause = confirmHoldPause;
+		set_ui_font_scale(uiFontScale);
+	}
+
+	public override void set_ui_font_scale(float uiFontScale)
+	{
+		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);
+		UiFontScale = _state.UiFontScale;
+		if (_announceSearchInput is not null)
+			_announceSearchInput.AddThemeFontSizeOverride("font_size", ResolveScaledFontPx(15f, UiFontScale));
+	}
+
+	public bool is_reveal_hold_active() => _state.RevealToastHold && _state.RevealCards.Count > 0;
+
+	public void dismiss_reveal_toast()
+	{
+		_state.RevealToastHold = false;
+		_state.RevealToastTimer = 0f;
+	}
+
+	public void toggle_inspector_overview()
+	{
+		if (!_state.InspectorOpen)
+		{
+			_state.InspectorOpen = true;
+			_state.InspectorOverviewMode = true;
+		}
+		else
+		{
+			_state.InspectorOverviewMode = !_state.InspectorOverviewMode;
+		}
+	}
+
+	public void set_inspector_overview(bool enabled)
+	{
+		_state.InspectorOverviewMode = enabled;
+		if (enabled) _state.InspectorOpen = true;
+	}
+
+	public void clear_inspect_history()
+	{
+		_state.InspectHistory.Clear();
+		_state.InspectHistoryIndex = -1;
+		_state.RevealToastHold = false;
+		_state.RevealToastTimer = 0f;
+		_state.OverviewOppExposed.Clear();
+	}
+
+	public void push_inspect_history(Godot.Collections.Dictionary cardData)
+	{
+		int code = ReadInt(cardData, "code", 0);
+		if (code <= 0) return;
+		if (_state.InspectHistoryIndex >= 0 && _state.InspectHistoryIndex < _state.InspectHistory.Count)
+		{
+			int curCode = ReadInt(_state.InspectHistory[_state.InspectHistoryIndex], "code", 0);
+			if (curCode == code)
+			{
+				// Refresh runtime tactical stats in-place without adding duplicate history step
+				_state.InspectHistory[_state.InspectHistoryIndex] = cardData.Duplicate();
+				return;
+			}
+		}
+
+		// Truncate forward branch when user inspects a brand-new card after stepping back
+		if (_state.InspectHistoryIndex >= 0 && _state.InspectHistoryIndex + 1 < _state.InspectHistory.Count)
+			_state.InspectHistory.RemoveRange(_state.InspectHistoryIndex + 1, _state.InspectHistory.Count - (_state.InspectHistoryIndex + 1));
+
+		_state.InspectHistory.Add(cardData.Duplicate());
+		if (_state.InspectHistory.Count > 300)
+			_state.InspectHistory.RemoveAt(0);
+		_state.InspectHistoryIndex = _state.InspectHistory.Count - 1;
+	}
+
+	public Godot.Collections.Dictionary navigate_inspect_history(int delta)
+	{
+		if (_state.InspectHistory.Count == 0)
+			return new Godot.Collections.Dictionary();
+		int nextIdx = Math.Clamp(_state.InspectHistoryIndex + delta, 0, _state.InspectHistory.Count - 1);
+		_state.InspectHistoryIndex = nextIdx;
+		_state.InspectorOverviewMode = false;
+		_state.InspectorOpen = true;
+		return _state.InspectHistory[nextIdx];
+	}
+
+	public void sync_p2_tactical_overview(
+		int selfHand, int selfMon, int selfSpell,
+		int oppHand, int oppMon, int oppSpell,
+		Godot.Collections.Array selfGy, Godot.Collections.Array selfBan, Godot.Collections.Array selfEx,
+		Godot.Collections.Array oppGy, Godot.Collections.Array oppBan, Godot.Collections.Array oppEx,
+		Godot.Collections.Array oppExposed)
+	{
+		_state.SelfHandCount = Math.Max(0, selfHand);
+		_state.SelfMonsterCount = Math.Max(0, selfMon);
+		_state.SelfSpellCount = Math.Max(0, selfSpell);
+		_state.OppHandCount = Math.Max(0, oppHand);
+		_state.OppMonsterCount = Math.Max(0, oppMon);
+		_state.OppSpellCount = Math.Max(0, oppSpell);
+
+		PopulateOverviewList(_state.OverviewSelfGy, selfGy, isExposed: false);
+		PopulateOverviewList(_state.OverviewSelfBan, selfBan, isExposed: false);
+		PopulateOverviewList(_state.OverviewSelfEx, selfEx, isExposed: false);
+		PopulateOverviewList(_state.OverviewOppGy, oppGy, isExposed: false);
+		PopulateOverviewList(_state.OverviewOppBan, oppBan, isExposed: false);
+		PopulateOverviewList(_state.OverviewOppEx, oppEx, isExposed: false);
+		PopulateOverviewList(_state.OverviewOppExposed, oppExposed, isExposed: true);
+	}
+
+	private void PopulateOverviewList(List<DuelHudState.PileItem> dst, Godot.Collections.Array cards, bool isExposed)
+	{
+		dst.Clear();
+		foreach (Variant v in cards)
+		{
+			if (v.VariantType != Variant.Type.Dictionary) continue;
+			var d = v.AsGodotDictionary();
+			int code = ReadInt(d, "code", 0);
+			bool hidden = (d.ContainsKey("is_hidden") && d["is_hidden"].AsBool()) || code <= 0;
+			int ctype = ReadInt(d, "type", 0);
+			string name = hidden ? "里侧卡" : ReadStr(d, "name", $"#{code}");
+			string meta = isExposed ? ReadStr(d, "source_note", "公开") : "";
+			ulong tid = hidden
+				? ResolveSleeveTextureId()
+				: ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ctype, ReadInt(d, "attribute", 0));
+			dst.Add(new DuelHudState.PileItem(name, meta, tid, GetTextureAspect(tid), hidden, d, ctype));
+		}
+	}
+
+	public bool can_confirm_current_modal()
+	{
+		if (!_state.ModalOpen || _state.ModalPeeking) return false;
+		if (_state.ModalSortActive)
+			return _state.ModalChoices.Count > 0 && _state.ModalSelectedOrder.Count == _state.ModalChoices.Count;
+		if (_state.ModalMulti)
+			return _state.ModalSumActive
+				? DuelHudPrompts.IsCurrentSumSelectionValid(_state)
+				: (_state.ModalSelected.Count >= _state.ModalMinSel && _state.ModalSelected.Count <= _state.ModalMaxSel);
+		return _state.ModalFinishIdx != -999;
+	}
 	public bool is_android_permission_modal_open() => _state.AndroidPermissionModalOpen;
 	public void set_android_storage_status(bool isAndroid, bool hasPermission)
 	{
@@ -638,7 +784,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.BattleCalloutTimer = dur;
 	}
 
-	public void show_reveal_cards(string title, Godot.Collections.Array cards, float duration = 2.6f)
+	public void show_reveal_cards(string title, Godot.Collections.Array cards, float duration = 2.6f, bool holdUntilAck = false)
 	{
 		_state.RevealToastTitle = string.IsNullOrWhiteSpace(title) ? "公开卡片确认" : title;
 		_state.RevealCards.Clear();
@@ -653,7 +799,10 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			_state.RevealCards.Add(new DuelHudState.PileItem(name, "", texId, GetTextureAspect(texId), false, d, ctype));
 		}
 		if (_state.RevealCards.Count > 0)
+		{
+			_state.RevealToastHold = holdUntilAck;
 			_state.RevealToastTimer = MathF.Max(1.2f, duration);
+		}
 	}
 
 	public void show_duel_result(
@@ -662,6 +811,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	{
 		_state.TurnBannerTimer = 0f;
 		_state.BattleCalloutTimer = 0f;
+		_state.RevealToastHold = false;
 		_state.RevealToastTimer = 0f;
 		_state.BannerTimer = 0f;
 		_state.SummonCutInTimer = 0f;
@@ -1069,6 +1219,13 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardMeta = meta;
 		_state.CardStatBadge = "";
 		_state.CardStatTrend = 0;
+		_state.CardAtkText = "";
+		_state.CardAtkTrend = 0;
+		_state.CardDefText = "";
+		_state.CardDefTrend = 0;
+		_state.CardIsDisabled = false;
+		_state.CardCountersSummary = "";
+		_state.CardOverlays.Clear();
 		_state.CardDesc = desc;
 		_state.CardArtTextureId = tex is not null ? RegisterTexture($"tex:{tex.GetInstanceId()}", tex) : 0UL;
 		_state.CardArtAspect = GetTextureAspect(_state.CardArtTextureId);
@@ -1080,10 +1237,40 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardMeta = meta;
 		_state.CardStatBadge = statBadge ?? "";
 		_state.CardStatTrend = statTrend;
+		_state.CardAtkText = "";
+		_state.CardAtkTrend = 0;
+		_state.CardDefText = "";
+		_state.CardDefTrend = 0;
+		_state.CardIsDisabled = false;
+		_state.CardCountersSummary = "";
+		_state.CardOverlays.Clear();
 		_state.CardDesc = desc;
 		_state.CardArtTextureId = tex is not null ? RegisterTexture($"tex:{tex.GetInstanceId()}", tex) : 0UL;
 		_state.CardArtAspect = GetTextureAspect(_state.CardArtTextureId);
 		_state.CardArtType = cardType;
+	}
+
+	public void update_inspected_card_tactical(
+		string atkText, int atkTrend, string defText, int defTrend,
+		bool isDisabled, string countersSummary, Godot.Collections.Array overlayCards)
+	{
+		_state.CardAtkText = atkText ?? "";
+		_state.CardAtkTrend = atkTrend;
+		_state.CardDefText = defText ?? "";
+		_state.CardDefTrend = defTrend;
+		_state.CardIsDisabled = isDisabled;
+		_state.CardCountersSummary = countersSummary ?? "";
+		_state.CardOverlays.Clear();
+		foreach (Variant v in overlayCards)
+		{
+			if (v.VariantType != Variant.Type.Dictionary) continue;
+			var d = v.AsGodotDictionary();
+			int code = ReadInt(d, "code", 0);
+			string name = ReadStr(d, "name", code > 0 ? $"Card #{code}" : "素材");
+			int ctype = ReadInt(d, "type", 0);
+			ulong tid = ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ctype, ReadInt(d, "attribute", 0));
+			_state.CardOverlays.Add(new DuelHudState.PileItem(name, "", tid, GetTextureAspect(tid), false, d, ctype));
+		}
 	}
 
 	public void show_card_inspector(Godot.Collections.Dictionary cardData, bool forceOpen = false)
@@ -1093,8 +1280,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardTitle = ReadStr(cardData, "name", code > 0 ? $"Card #{code}" : "未知卡片");
 		int atk = ReadInt(cardData, "attack", -1);
 		int def = ReadInt(cardData, "defense", -1);
+		int ctype = ReadInt(cardData, "type", 0);
 		int lvl = ReadInt(cardData, "level", 0);
-		_state.CardMeta = atk >= 0 ? $"LV {lvl} · ATK {atk} / DEF {def}" : ReadStr(cardData, "type_label", "魔法 / 陷阱");
+		_state.CardMeta = (ctype & 0x1) != 0
+			? $"LV {lvl} · ATK {FormatStat(atk)} / DEF {FormatStat(def)}"
+			: ReadStr(cardData, "type_label", "魔法 / 陷阱");
 		_state.CardDesc = ReadStr(cardData, "desc", "（暂无效果文本）");
 		_state.CardArtTextureId = ResolveCardTextureId(code, ReadStr(cardData, "art_path", ""), ReadInt(cardData, "type", 0), ReadInt(cardData, "attribute", 0));
 		_state.CardArtAspect = GetTextureAspect(_state.CardArtTextureId);
@@ -1137,8 +1327,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				meta = "未公开";
 			else if ((ctype & 0x1) != 0)
 				meta = (ctype & 0x4000000) != 0
-					? $"LINK · {ReadInt(d, "attack", 0)}"
-					: $"{ReadInt(d, "attack", 0)} / {ReadInt(d, "defense", 0)}";
+					? $"LINK · {FormatStat(ReadInt(d, "attack", 0))}"
+					: $"{FormatStat(ReadInt(d, "attack", 0))} / {FormatStat(ReadInt(d, "defense", 0))}";
 			else if ((ctype & 0x2) != 0)
 				meta = "魔法卡";
 			else if ((ctype & 0x4) != 0)
@@ -1227,6 +1417,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		ImageTexture rotTex = ImageTexture.CreateFromImage(rotImg);
 		return RegisterTexture(key, rotTex);
 	}
+
+	private static string FormatStat(int value) => value < 0 ? "?" : value.ToString();
 
 	private static string ReadStr(Godot.Collections.Dictionary d, string key, string fallback) =>
 		d.ContainsKey(key) && d[key].VariantType != Variant.Type.Nil ? d[key].AsString() : fallback;

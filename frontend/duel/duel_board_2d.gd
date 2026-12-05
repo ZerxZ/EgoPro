@@ -38,6 +38,7 @@ var _guide_mode: String = "self" # "self" | "oppo" | "chain"
 
 var _vfx_list: Array[Dictionary] = []
 var _flying_cards: Array[Dictionary] = [] # Parabolic MDPro3 card-flight trails (draw / play / grave / banish)
+var _recent_moved_zones: Dictionary = {} # zone_key -> expiry _pulse_clock (prevents duplicate snapshot-diff flights after play_card_move!)
 var _persistent_links: Array = [] # Equip & continuous CardTarget links from backend
 var _zone_anim: Dictionary = {} # zone_key -> {cur_angle, target_angle, flip_t, enter_t, lunge_t, lunge_vec, was_fd, last_code}
 var _attack_drag_active: bool = false
@@ -277,6 +278,10 @@ func play_card_move(
 	var tex := _get_sleeve_tex_safe() if (is_face_down or code <= 0) else _get_card_art_safe(
 		code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0))
 	)
+	if from_zone != "":
+		_recent_moved_zones[from_zone] = _pulse_clock + 1.0
+	if to_zone != "":
+		_recent_moved_zones[to_zone] = _pulse_clock + 1.0
 	_flying_cards.append({
 		"from": _resolve_2d_anchor(from_zone, from_side),
 		"to": _resolve_2d_anchor(to_zone, to_side),
@@ -287,6 +292,17 @@ func play_card_move(
 		"shrink_end": to_zone.ends_with(":GY") or to_zone.ends_with(":BAN") or to_zone.ends_with(":DECK"),
 	})
 	queue_redraw()
+
+
+func mark_zone_flight_arriving(zone_key: String, ttl: float = 0.95) -> void:
+	if zone_key != "":
+		_recent_moved_zones[zone_key] = _pulse_clock + ttl
+
+
+func _is_zone_recently_moved(zone_key: String) -> bool:
+	if not _recent_moved_zones.has(zone_key):
+		return false
+	return float(_recent_moved_zones[zone_key]) >= _pulse_clock
 
 
 func play_pos_change(zone_key: String, flipped: bool, is_defense: bool, is_opponent: bool) -> void:
@@ -481,7 +497,7 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 		var new_c: Dictionary = _zone_cards.get(zstr, {})
 		if old_c.is_empty(): continue
 		if new_c.is_empty() or int(new_c.get("code", 0)) != int(old_c.get("code", 0)):
-			if animate_now:
+			if animate_now and not _is_zone_recently_moved(zstr):
 				var is_self := zstr.begins_with("self:")
 				var dest_key := ""
 				if is_self and self_ban_up: dest_key = "self:BAN"
@@ -516,18 +532,19 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 		var target_angle := PI * 0.5 if is_def else (PI if is_opp else 0.0)
 
 		if not _zone_anim.has(zstr) or int(_zone_anim[zstr].get("last_code", -1)) != code:
+			var already_flew := _is_zone_recently_moved(zstr)
 			_zone_anim[zstr] = {
 				"cur_angle": target_angle,
 				"target_angle": target_angle,
 				"flip_t": 1.0,
-				"enter_t": 0.0 if animate_now else 1.0,
+				"enter_t": 1.0 if (not animate_now or already_flew) else 0.0,
 				"lunge_t": 1.0,
 				"lunge_vec": Vector2.ZERO,
 				"was_fd": is_fd,
 				"last_code": code,
 			}
-			# Spawn entry flight from Hand or Extra Deck -> Target Zone (only when 2D view is visible!)
-			if animate_now and not prev_cards.is_empty() and _zone_rects.has(zstr):
+			# Spawn entry flight from Hand or Extra Deck -> Target Zone (only when no authoritative play_card_move already flew!)
+			if animate_now and not already_flew and not prev_cards.is_empty() and _zone_rects.has(zstr):
 				var ctype := int(c.get("type", 0))
 				var from_extra := (ctype & (0x40 | 0x2000 | 0x800000 | 0x4000000)) != 0
 				var origin := Vector2(vp.x * 0.5, vp.y - 40.0) if not is_opp else Vector2(vp.x * 0.5, 28.0)
@@ -919,10 +936,15 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 	draw_rect(Rect2(cr.position + Vector2(2.0, 3.0), cr.size), Color(0.0, 0.0, 0.0, 0.45), true)
 	var fcol := Color(0.45, 0.52, 0.68, 0.90) if is_fd else _get_frame_color_safe(ctype)
 	_draw_card_texture_aspect(cr, tex, fcol, 1.0)
+	# P1: Own face-down translucent card art peek (strictly self-only!)
+	if is_fd and not is_opp and code > 0:
+		var peek_tex := _get_card_art_safe(code, String(card.get("art_path", "")), ctype, int(card.get("attribute", 0)))
+		if peek_tex != null:
+			_draw_card_texture_aspect(cr.grow(-3.0), peek_tex, fcol, 0.54)
 	draw_rect(cr, fcol, false, 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# MDPro3 bold large color-coded ATK / DEF bar (Master Duel scale: 16px bold with crisp outline & dark pill!)
+	# YGOPro2 primary vs secondary ATK/DEF color-coded bar (dim inactive stat to muted grey, highlight active battle stat!)
 	var bf: Font = _font_bold if _font_bold != null else _font
 	if is_monster and not is_fd:
 		var atk := int(card.get("attack", 0))
@@ -933,17 +955,24 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 		var stat_bar := Rect2(r.position.x - 3.0, r.end.y - 24.0, r.size.x + 6.0, 23.0)
 		draw_rect(stat_bar, Color(0.03, 0.05, 0.10, 0.94), true)
 
-		var stat_col := Color(1.0, 0.96, 0.82, 1.0)
-		if atk > base_atk or (not is_link and def_v > base_def):
-			stat_col = Color(0.32, 0.94, 1.0, 1.0)
-		elif atk < base_atk or (not is_link and def_v < base_def):
-			stat_col = Color(1.0, 0.40, 0.34, 1.0)
-		elif is_def:
-			stat_col = Color(0.62, 0.92, 1.0, 1.0)
+		var atk_col := Color(0.42, 0.98, 0.56, 1.0) if (atk >= 0 and base_atk >= 0 and atk > base_atk) else (Color(1.0, 0.40, 0.34, 1.0) if (atk >= 0 and base_atk >= 0 and atk < base_atk) else Color(1.0, 0.98, 0.90, 1.0))
+		var def_col := Color(0.42, 0.98, 0.56, 1.0) if (def_v >= 0 and base_def >= 0 and def_v > base_def) else (Color(1.0, 0.40, 0.34, 1.0) if (def_v >= 0 and base_def >= 0 and def_v < base_def) else Color(0.76, 0.94, 1.0, 1.0))
+		if not is_link and is_def:
+			atk_col = Color(0.56, 0.62, 0.72, 0.85)
+		elif not is_link:
+			def_col = Color(0.56, 0.62, 0.72, 0.85)
 
-		draw_rect(stat_bar, Color(stat_col.r, stat_col.g, stat_col.b, 0.78), false, 1.4)
-		var stat_txt := ("ATK %d" % atk) if is_link else ("%d / %d" % [atk, def_v])
-		draw_string(bf, Vector2(stat_bar.position.x + 2.0, stat_bar.position.y + 17.5), stat_txt, HORIZONTAL_ALIGNMENT_CENTER, stat_bar.size.x - 4.0, 15, stat_col)
+		var atk_txt := "?" if atk < 0 else str(atk)
+		var def_txt := "?" if def_v < 0 else str(def_v)
+		var border_col := def_col if (not is_link and is_def) else atk_col
+		draw_rect(stat_bar, Color(border_col.r, border_col.g, border_col.b, 0.78), false, 1.4)
+		if is_link:
+			draw_string(bf, Vector2(stat_bar.position.x + 2.0, stat_bar.position.y + 17.5), "ATK %s" % atk_txt, HORIZONTAL_ALIGNMENT_CENTER, stat_bar.size.x - 4.0, 15, atk_col)
+		else:
+			var half_w := (stat_bar.size.x - 8.0) * 0.5
+			draw_string(bf, Vector2(stat_bar.position.x + 2.0, stat_bar.position.y + 17.5), atk_txt, HORIZONTAL_ALIGNMENT_RIGHT, half_w - 3.0, 14, atk_col)
+			draw_string(bf, Vector2(stat_bar.position.x + 2.0 + half_w - 3.0, stat_bar.position.y + 17.5), "/", HORIZONTAL_ALIGNMENT_CENTER, 10.0, 13, Color(0.62, 0.70, 0.82, 0.85))
+			draw_string(bf, Vector2(stat_bar.position.x + 2.0 + half_w + 6.0, stat_bar.position.y + 17.5), def_txt, HORIZONTAL_ALIGNMENT_LEFT, half_w - 3.0, 14, def_col)
 
 		# Xyz Overlay Material count badge
 		var ov := int(card.get("overlay_count", 0))
@@ -952,6 +981,20 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 			draw_rect(ov_rect, Color(0.08, 0.06, 0.14, 0.94), true)
 			draw_rect(ov_rect, Color(1.0, 0.84, 0.28, 0.95), false, 1.4)
 			draw_string(bf, Vector2(ov_rect.position.x + 2.0, ov_rect.position.y + 15.5), "X%d" % ov, HORIZONTAL_ALIGNMENT_CENTER, ov_rect.size.x - 4.0, 13, Color(1.0, 0.90, 0.36, 1.0))
+
+	# P1: Effect-Disabled crimson X badge & Counter golden badge in 2D view
+	if not is_fd and bool(card.get("is_disabled", false)):
+		var dis_r := Rect2(r.get_center().x - 24.0, r.get_center().y - 11.0, 48.0, 22.0)
+		draw_rect(dis_r, Color(0.38, 0.04, 0.08, 0.92), true)
+		draw_rect(dis_r, Color(1.0, 0.30, 0.34, 0.98), false, 1.8)
+		draw_string(bf, Vector2(dis_r.position.x, dis_r.position.y + 16.0), "✖ 无效", HORIZONTAL_ALIGNMENT_CENTER, dis_r.size.x, 12, Color(1.0, 0.82, 0.82, 1.0))
+
+	var c_total := int(card.get("counter_total", 0))
+	if not is_fd and c_total > 0:
+		var cnt_r := Rect2(r.position.x + 3.0, r.end.y - 44.0, 38.0, 19.0)
+		draw_rect(cnt_r, Color(0.14, 0.10, 0.02, 0.92), true)
+		draw_rect(cnt_r, Color(1.0, 0.84, 0.28, 0.96), false, 1.3)
+		draw_string(bf, Vector2(cnt_r.position.x, cnt_r.position.y + 14.0), "◈%d" % c_total, HORIZONTAL_ALIGNMENT_CENTER, cnt_r.size.x, 12, Color(1.0, 0.92, 0.42, 1.0))
 
 	# Chain Link Badge
 	var cl := int(_zone_chains.get(zk, 0))

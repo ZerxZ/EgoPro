@@ -39,7 +39,7 @@ func set_muted(muted: bool) -> void:
 		_bgm_player.stop()
 
 
-func play_sfx(key: String) -> void:
+func play_sfx(key: String, pitch_scale: float = 1.0) -> void:
 	if _muted or _sfx_pool.is_empty():
 		return
 	var path: String = String(_sfx_map.get(key, ""))
@@ -57,6 +57,7 @@ func play_sfx(key: String) -> void:
 	var player: AudioStreamPlayer = _sfx_pool[_sfx_cursor % _sfx_pool.size()]
 	_sfx_cursor = (_sfx_cursor + 1) % _sfx_pool.size()
 	player.stream = stream
+	player.pitch_scale = clampf(pitch_scale, 0.55, 2.0)
 	player.play()
 
 

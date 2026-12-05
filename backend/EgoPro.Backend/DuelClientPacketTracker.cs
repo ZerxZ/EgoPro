@@ -21,6 +21,9 @@ public sealed class DuelClientPacketTracker
 
 	private readonly List<TrackedChainLink> _chain = [];
 	private readonly List<TrackedCardLink> _links = [];
+	private readonly List<ExposedCardEntry> _oppoExposed = [];
+	private readonly Dictionary<string, ZoneRuntimeState> _zoneStates = new(StringComparer.Ordinal);
+	private int _zoneStateVersion;
 
 	private SelectSumMeta? _latestSelectSum;
 	private SortCardMeta? _latestSortCard;
@@ -103,9 +106,83 @@ public sealed class DuelClientPacketTracker
 		IReadOnlyList<int> Opcodes);
 
 	/// <summary>
+	/// 严格遵守战争迷雾的「对手已暴露公开情报」记录（仅记录协议公开翻开、检索确认或从公开区回手/回卡组的对手卡片）。
+	/// </summary>
+	public sealed record ExposedCardEntry(
+		int Code,
+		string SourceNote,
+		int Location);
+
+	/// <summary>
+	/// 每格场上卡片的运行时动态战术状态（通过客户端 <c>MSG_UPDATE_DATA / MSG_UPDATE_CARD / MSG_ADD_COUNTER / MSG_REMOVE_COUNTER</c> 实时提取）。
+	/// </summary>
+	public sealed class ZoneRuntimeState
+	{
+		public string ControllerSide { get; set; } = "";
+		public bool IsDisabled { get; set; }
+		public int? RuntimeType { get; set; }
+		public int? RuntimeAttribute { get; set; }
+		public int? RuntimeRace { get; set; }
+		public int? RuntimeLevel { get; set; }
+		public int? RuntimeLScale { get; set; }
+		public int? RuntimeRScale { get; set; }
+		public int? RuntimeLinkMarker { get; set; }
+		public List<int> OverlayCodes { get; } = [];
+		public Dictionary<int, int> Counters { get; } = [];
+
+		public ZoneRuntimeState Clone()
+		{
+			var copy = new ZoneRuntimeState
+			{
+				ControllerSide = ControllerSide,
+				IsDisabled = IsDisabled,
+				RuntimeType = RuntimeType,
+				RuntimeAttribute = RuntimeAttribute,
+				RuntimeRace = RuntimeRace,
+				RuntimeLevel = RuntimeLevel,
+				RuntimeLScale = RuntimeLScale,
+				RuntimeRScale = RuntimeRScale,
+				RuntimeLinkMarker = RuntimeLinkMarker,
+			};
+			copy.OverlayCodes.AddRange(OverlayCodes);
+			foreach (var kv in Counters)
+				copy.Counters[kv.Key] = kv.Value;
+			return copy;
+		}
+	}
+
+	/// <summary>
 	/// 原子演化事件（严格按客户端收包顺序产出，供 <see cref="DuelBackendService"/> 推送给前端演出）。
 	/// </summary>
 	public sealed record EmittedAtomicEvent(string StepKind, Dictionary<string, object?> Payload);
+
+	public ZoneRuntimeState? GetZoneRuntimeState(string zoneKey)
+	{
+		if (string.IsNullOrEmpty(zoneKey)) return null;
+		lock (_sync)
+		{
+			return _zoneStates.TryGetValue(zoneKey, out ZoneRuntimeState? st) ? st.Clone() : null;
+		}
+	}
+
+	public int GetZoneStateVersion() => Volatile.Read(ref _zoneStateVersion);
+
+	public IReadOnlyList<int> GetSelfOverlayCardCodes()
+	{
+		lock (_sync)
+		{
+			var list = new List<int>();
+			foreach (KeyValuePair<string, ZoneRuntimeState> kv in _zoneStates)
+			{
+				if (string.Equals(kv.Value.ControllerSide, "self", StringComparison.Ordinal) ||
+					(string.IsNullOrEmpty(kv.Value.ControllerSide) && kv.Key.StartsWith("self:", StringComparison.Ordinal)))
+				{
+					list.AddRange(kv.Value.OverlayCodes);
+				}
+			}
+			return list;
+		}
+	}
 
 	public IReadOnlyList<TrackedChainLink> GetChainSnapshot()
 	{
@@ -120,6 +197,14 @@ public sealed class DuelClientPacketTracker
 		lock (_sync)
 		{
 			return _links.ToArray();
+		}
+	}
+
+	public IReadOnlyList<ExposedCardEntry> GetOpponentExposedSnapshot()
+	{
+		lock (_sync)
+		{
+			return _oppoExposed.ToArray();
 		}
 	}
 
@@ -157,6 +242,9 @@ public sealed class DuelClientPacketTracker
 						_isFirst = (type & 0xF) == 0;
 						_chain.Clear();
 						_links.Clear();
+						_oppoExposed.Clear();
+						_zoneStates.Clear();
+						Interlocked.Increment(ref _zoneStateVersion);
 						_latestSelectSum = null;
 						_latestSortCard = null;
 						_latestSelectCounter = null;
@@ -210,12 +298,32 @@ public sealed class DuelClientPacketTracker
 					int fromLocBase = pl & 0x7F;
 					int toLocBase = cl & 0x7F;
 
-					// 离场卡片自动清理失效的装备/永续对象连线
+					// 离场卡片自动清理失效的装备/永续对象连线与动态战术状态（共享 EMZ 按控制者隔离，避免误清对方占用格）
 					if (!string.IsNullOrEmpty(fromZone) &&
 						(fromLocBase is 0x04 or 0x08) &&
+						(pl & 0x80) == 0 &&
 						!string.Equals(fromZone, toZone, StringComparison.Ordinal))
 					{
 						RemoveLinksInvolvingZoneLocked(fromZone);
+						if (TryRemoveOwnedZoneStateLocked(fromZone, fromSide))
+							Interlocked.Increment(ref _zoneStateVersion);
+					}
+
+					// P2 战争迷雾合规情报追踪：记录对手从公开区回手/回卡组的已知卡，并在对手将其打出/弃置回公开区时自动核销
+					if (code > 0 && toSide == "oppo" && (toLocBase is 0x02 or 0x01) && (fromLocBase is 0x04 or 0x08 or 0x10 or 0x20 or 0x40))
+					{
+						string note = fromLocBase switch
+						{
+							0x10 => toLocBase == 0x02 ? "墓地回手" : "墓地回卡组",
+							0x20 => toLocBase == 0x02 ? "除外回手" : "除外回卡组",
+							0x04 or 0x08 => toLocBase == 0x02 ? "场上回手" : "场上回卡组",
+							_ => toLocBase == 0x02 ? "公开入手" : "公开回卡组",
+						};
+						RecordOpponentExposedLocked(code, note, toLocBase);
+					}
+					else if (code > 0 && fromSide == "oppo" && (fromLocBase is 0x02 or 0x01) && (toLocBase is 0x04 or 0x08 or 0x10 or 0x20))
+					{
+						ConsumeOpponentExposedLocked(code);
 					}
 
 					// 过滤无视觉价值的同区纯卡组重排
@@ -540,7 +648,12 @@ public sealed class DuelClientPacketTracker
 					{
 						int code = BinaryPrimitives.ReadInt32LittleEndian(body[off..(off + 4)]);
 						off += 7;
-						if (code > 0) cards.Add(lookupCard(code));
+						if (code > 0)
+						{
+							cards.Add(lookupCard(code));
+							if (p != 0)
+								RecordOpponentExposedLocked(code, gm == GameMessage.ConfirmExtratop ? "额外顶公开" : "卡组顶公开", gm == GameMessage.ConfirmExtratop ? 0x40 : 0x01);
+						}
 					}
 					if (cards.Count > 0)
 					{
@@ -572,9 +685,15 @@ public sealed class DuelClientPacketTracker
 					{
 						int code = BinaryPrimitives.ReadInt32LittleEndian(body[off..(off + 4)]);
 						int cOwner = ToLocalPlayer(body[off + 4]);
+						int cLoc = body[off + 5] & 0x7F;
 						if (i == 0) cardOwnerSide = cOwner == 0 ? "self" : "oppo";
 						off += 7;
-						if (code > 0) cards.Add(lookupCard(code));
+						if (code > 0)
+						{
+							cards.Add(lookupCard(code));
+							if (cOwner != 0)
+								RecordOpponentExposedLocked(code, "公开检索/确认", cLoc);
+						}
 					}
 					if (cards.Count > 0)
 					{
@@ -612,6 +731,54 @@ public sealed class DuelClientPacketTracker
 					break;
 				}
 
+				case GameMessage.UpdateData:
+				{
+					ParseUpdateDataLocked(body);
+					break;
+				}
+
+				case GameMessage.UpdateCard:
+				{
+					ParseUpdateCardLocked(body);
+					break;
+				}
+
+				case GameMessage.AddCounter:
+				case GameMessage.RemoveCounter:
+				{
+					if (body.Length < 7) break;
+					int ctype = BinaryPrimitives.ReadUInt16LittleEndian(body[0..2]);
+					int con = ToLocalPlayer(body[2]);
+					int loc = body[3];
+					int seq = unchecked((sbyte)body[4]);
+					int delta = BinaryPrimitives.ReadUInt16LittleEndian(body[5..7]);
+					string side = con == 0 ? "self" : "oppo";
+					string zk = ResolveFullZoneKey(side, loc, seq);
+					if (!string.IsNullOrEmpty(zk))
+					{
+						bool isAdd = gm == GameMessage.AddCounter;
+						ZoneRuntimeState st = GetOrCreateZoneStateLocked(zk, side);
+						int cur = st.Counters.TryGetValue(ctype, out int existing) ? existing : 0;
+						int next = isAdd ? cur + delta : Math.Max(0, cur - delta);
+						if (next > 0) st.Counters[ctype] = next;
+						else st.Counters.Remove(ctype);
+						Interlocked.Increment(ref _zoneStateVersion);
+
+						events.Add(new EmittedAtomicEvent("counter_change", new Dictionary<string, object?>
+						{
+							["step_kind"] = "counter_change",
+							["side"] = side,
+							["zone_key"] = zk,
+							["counter_type"] = ctype,
+							["delta"] = delta,
+							["is_add"] = isAdd,
+							["total"] = next,
+							["duration_ms"] = 120,
+						}));
+					}
+					break;
+				}
+
 				case GameMessage.SelectSum:
 				{
 					ParseSelectSumMetaLocked(body);
@@ -641,6 +808,227 @@ public sealed class DuelClientPacketTracker
 		}
 
 		return events;
+	}
+
+	private void RecordOpponentExposedLocked(int code, string sourceNote, int location)
+	{
+		if (code <= 0) return;
+		_oppoExposed.Add(new ExposedCardEntry(code, sourceNote, location));
+		if (_oppoExposed.Count > 40)
+			_oppoExposed.RemoveAt(0);
+		Interlocked.Increment(ref _zoneStateVersion);
+	}
+
+	private void ConsumeOpponentExposedLocked(int code)
+	{
+		for (int i = 0; i < _oppoExposed.Count; i++)
+		{
+			if (_oppoExposed[i].Code == code)
+			{
+				_oppoExposed.RemoveAt(i);
+				Interlocked.Increment(ref _zoneStateVersion);
+				return;
+			}
+		}
+	}
+
+	private ZoneRuntimeState GetOrCreateZoneStateLocked(string zoneKey, string controllerSide)
+	{
+		if (!_zoneStates.TryGetValue(zoneKey, out ZoneRuntimeState? st))
+		{
+			st = new ZoneRuntimeState { ControllerSide = controllerSide };
+			_zoneStates[zoneKey] = st;
+		}
+		else if (!string.IsNullOrEmpty(controllerSide))
+		{
+			st.ControllerSide = controllerSide;
+		}
+		return st;
+	}
+
+	private bool TryRemoveOwnedZoneStateLocked(string zoneKey, string side)
+	{
+		if (!_zoneStates.TryGetValue(zoneKey, out ZoneRuntimeState? existing))
+			return false;
+		if (zoneKey.StartsWith("shared:", StringComparison.Ordinal) &&
+			!string.IsNullOrEmpty(existing.ControllerSide) &&
+			!string.Equals(existing.ControllerSide, side, StringComparison.Ordinal))
+		{
+			return false;
+		}
+		return _zoneStates.Remove(zoneKey);
+	}
+
+	private void ParseUpdateDataLocked(ReadOnlySpan<byte> body)
+	{
+		if (body.Length < 2) return;
+		int p = ToLocalPlayer(body[0]);
+		CardLocation loc = (CardLocation)body[1];
+		if (loc is not (CardLocation.MonsterZone or CardLocation.SpellZone))
+			return;
+
+		string side = p == 0 ? "self" : "oppo";
+		int slotCount = loc == CardLocation.MonsterZone ? 7 : 8;
+		int off = 2;
+		bool changed = false;
+		for (int slot = 0; slot < slotCount; slot++)
+		{
+			if (off + 4 > body.Length) break;
+			int len = BinaryPrimitives.ReadInt32LittleEndian(body[off..(off + 4)]);
+			int payloadStart = off + 4;
+			string zk = ResolveFullZoneKey(side, (int)loc, slot);
+			if (len > 8 && payloadStart + len - 4 <= body.Length)
+			{
+				if (!string.IsNullOrEmpty(zk))
+				{
+					ZoneRuntimeState st = GetOrCreateZoneStateLocked(zk, side);
+					ReadQueryBlockIntoState(body[payloadStart..(payloadStart + len - 4)], st);
+					changed = true;
+				}
+			}
+			else if (!string.IsNullOrEmpty(zk) && TryRemoveOwnedZoneStateLocked(zk, side))
+			{
+				changed = true;
+			}
+			int next = payloadStart + len - 4;
+			if (next < payloadStart || next > body.Length) break;
+			off = next;
+		}
+		if (changed)
+			Interlocked.Increment(ref _zoneStateVersion);
+	}
+
+	private void ParseUpdateCardLocked(ReadOnlySpan<byte> body)
+	{
+		if (body.Length < 7) return;
+		int p = ToLocalPlayer(body[0]);
+		CardLocation loc = (CardLocation)body[1];
+		int seq = unchecked((sbyte)body[2]);
+		int len = BinaryPrimitives.ReadInt32LittleEndian(body[3..7]);
+		if (loc is not (CardLocation.MonsterZone or CardLocation.SpellZone))
+			return;
+
+		string side = p == 0 ? "self" : "oppo";
+		string zk = ResolveFullZoneKey(side, (int)loc, seq);
+		if (string.IsNullOrEmpty(zk)) return;
+
+		if (len > 8 && 7 + len - 4 <= body.Length)
+		{
+			ZoneRuntimeState st = GetOrCreateZoneStateLocked(zk, side);
+			ReadQueryBlockIntoState(body[7..(7 + len - 4)], st);
+			Interlocked.Increment(ref _zoneStateVersion);
+		}
+		else if (TryRemoveOwnedZoneStateLocked(zk, side))
+		{
+			Interlocked.Increment(ref _zoneStateVersion);
+		}
+	}
+
+	private static void ReadQueryBlockIntoState(ReadOnlySpan<byte> block, ZoneRuntimeState st)
+	{
+		if (block.Length < 4) return;
+		int off = 0;
+		bool TryReadInt32(ReadOnlySpan<byte> b, ref int cursor, out int val)
+		{
+			if (cursor + 4 > b.Length) { val = 0; return false; }
+			val = BinaryPrimitives.ReadInt32LittleEndian(b[cursor..(cursor + 4)]);
+			cursor += 4;
+			return true;
+		}
+
+		if (!TryReadInt32(block, ref off, out int flag)) return;
+		if ((flag & (int)Query.Code) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Position) != 0)
+		{
+			if (off + 4 > block.Length) return;
+			off += 4;
+		}
+		if ((flag & (int)Query.Alias) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Type) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int t)) return;
+			st.RuntimeType = t;
+		}
+		if ((flag & (int)Query.Level) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int lv)) return;
+			int v = lv & 0xFF;
+			if (v > 0) st.RuntimeLevel = v;
+		}
+		if ((flag & (int)Query.Rank) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int rk)) return;
+			int v = rk & 0xFF;
+			if (v > 0) st.RuntimeLevel = v;
+		}
+		if ((flag & (int)Query.Attribute) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int attr)) return;
+			st.RuntimeAttribute = attr;
+		}
+		if ((flag & (int)Query.Race) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int race)) return;
+			st.RuntimeRace = race;
+		}
+		if ((flag & (int)Query.Attack) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Defence) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.BaseAttack) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.BaseDefence) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Reason) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.ReasonCard) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.EquipCard) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.TargetCard) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int tc) || tc < 0 || off + tc * 4 > block.Length) return;
+			off += tc * 4;
+		}
+		if ((flag & (int)Query.OverlayCard) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int oc) || oc < 0 || off + oc * 4 > block.Length) return;
+			st.OverlayCodes.Clear();
+			for (int i = 0; i < oc; i++)
+			{
+				TryReadInt32(block, ref off, out int ovCode);
+				if (ovCode > 0) st.OverlayCodes.Add(ovCode);
+			}
+		}
+		if ((flag & (int)Query.Counters) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int cc) || cc < 0 || off + cc * 4 > block.Length) return;
+			st.Counters.Clear();
+			for (int i = 0; i < cc; i++)
+			{
+				TryReadInt32(block, ref off, out int raw);
+				int ctype = raw & 0xFFFF;
+				int cnt = (raw >> 16) & 0xFFFF;
+				if (cnt > 0) st.Counters[ctype] = cnt;
+			}
+		}
+		if ((flag & (int)Query.Owner) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Status) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int status)) return;
+			// STATUS_DISABLED (0x10000) | STATUS_FORBIDDEN (0x20000)
+			st.IsDisabled = (status & 0x30000) != 0;
+		}
+		if ((flag & (int)Query.LScale) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int ls)) return;
+			st.RuntimeLScale = ls;
+		}
+		if ((flag & (int)Query.RScale) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int rs)) return;
+			st.RuntimeRScale = rs;
+		}
+		if ((flag & (int)Query.Link) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int linkRating)) return;
+			if (!TryReadInt32(block, ref off, out int linkMarker)) return;
+			if (linkRating > 0) st.RuntimeLevel = linkRating;
+			if (linkMarker != 0) st.RuntimeLinkMarker = linkMarker;
+		}
 	}
 
 	private void ParseSelectSumMetaLocked(ReadOnlySpan<byte> body)

@@ -56,6 +56,26 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("ocg_engine")]
     public string OcgEngine { get; set; } = "native";
 
+    /// <summary>召唤全屏名牌特写策略（参考 YGOPro2）："ace" (默认仅王牌/额外/Lv≥5 或 ATK≥1800) | "all" (全部) | "off" (关闭全屏仅留3D拍桌)。</summary>
+    [JsonPropertyName("summon_cutin_mode")]
+    public string SummonCutinMode { get; set; } = "ace";
+
+    /// <summary>智能免点（参考 YGOPro2 smartSelect）：唯一可选解放/卡组同名必选/单一表示形式/单选项自动跳过确认。</summary>
+    [JsonPropertyName("smart_auto_select")]
+    public bool SmartAutoSelect { get; set; } = true;
+
+    /// <summary>居中自动选格（参考 YGOPro2 handPosition）：非拖拽出牌时按中→左→右顺序自动落位，加速连招。</summary>
+    [JsonPropertyName("auto_place_zone")]
+    public bool AutoPlaceZone { get; set; } = false;
+
+    /// <summary>全局 UI 字体缩放倍率：0 = 自动（桌面 1.26x 舒适大字，移动端 1.08x），或用户手动指定 1.00 / 1.26 / 1.42 / 1.58。</summary>
+    [JsonPropertyName("ui_font_scale")]
+    public float UiFontScale { get; set; } = 0f;
+
+    /// <summary>P2 翻牌/检索确认停留模式（参考 YGOPro2 pan_mode）：收到 ConfirmCards / ConfirmDecktop 时暂停等待玩家点击/右键确认后继续。</summary>
+    [JsonPropertyName("confirm_hold_pause")]
+    public bool ConfirmHoldPause { get; set; } = true;
+
     /// <summary>自定义决斗者头像本地图片路径（BYOD，空字符串时自动使用内置 100% 原创矢量/程序化头像或外部 avatars/ 目录）。</summary>
     [JsonPropertyName("player_avatar_path")]
     public string PlayerAvatarPath { get; set; } = "";

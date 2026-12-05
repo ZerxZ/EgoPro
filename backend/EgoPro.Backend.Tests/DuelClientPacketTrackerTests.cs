@@ -253,4 +253,285 @@ public sealed class DuelClientPacketTrackerTests
 		Assert.Equal(OriginalStarlightPack.AriaAceCode, first["card_code"]);
 		Assert.Equal(OriginalStarlightPack.AriaAceCode, first["action_index"]);
 	}
+
+	[Fact]
+	public void UpdateDataAndUpdateCard_TrackDisabledCountersOverlaysDynamicStats_AndIsolateSharedEmz()
+	{
+		var tracker = new DuelClientPacketTracker();
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Start, w => w.Write((byte)0)), DummyCard, (_, _) => "");
+
+		// 1. MSG_UPDATE_CARD on self EMZ_L (MonsterZone slot 5)
+		byte[] queryBlockSelf;
+		using (var qms = new MemoryStream())
+		using (var qw = new BinaryWriter(qms))
+		{
+			int flag = (int)(Query.Type | Query.Level | Query.Attribute | Query.Race |
+							 Query.OverlayCard | Query.Counters | Query.Status |
+							 Query.LScale | Query.RScale | Query.Link);
+			qw.Write(flag);
+			qw.Write((int)(CardType.Monster | CardType.Link | CardType.Effect)); // Type
+			qw.Write(6);             // Level
+			qw.Write(0x20);          // Attribute = Dark
+			qw.Write(0x2000);        // Race = Dragon
+			qw.Write(2);             // Overlay count
+			qw.Write(90000001);      // Overlay #1
+			qw.Write(90000002);      // Overlay #2
+			qw.Write(1);             // Counter count
+			qw.Write(0x1001 | (3 << 16)); // Counter 0x1001 x3
+			qw.Write(0x10000);       // STATUS_DISABLED
+			qw.Write(2);             // LScale
+			qw.Write(8);             // RScale
+			qw.Write(3);             // Link rating
+			qw.Write(0x007);         // Link markers (SW|S|SE)
+			qw.Flush();
+			queryBlockSelf = qms.ToArray();
+		}
+
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.UpdateCard, w =>
+		{
+			w.Write((byte)0); // self
+			w.Write((byte)CardLocation.MonsterZone);
+			w.Write((byte)5); // EMZ_L for self
+			w.Write(4 + queryBlockSelf.Length);
+			w.Write(queryBlockSelf);
+		}), DummyCard, (_, _) => "");
+
+		var emzL = tracker.GetZoneRuntimeState("shared:EMZ_L");
+		Assert.NotNull(emzL);
+		Assert.Equal("self", emzL!.ControllerSide);
+		Assert.True(emzL.IsDisabled);
+		Assert.Equal(0x20, emzL.RuntimeAttribute);
+		Assert.Equal(0x2000, emzL.RuntimeRace);
+		Assert.Equal(3, emzL.RuntimeLevel);
+		Assert.Equal(2, emzL.RuntimeLScale);
+		Assert.Equal(8, emzL.RuntimeRScale);
+		Assert.Equal(0x007, emzL.RuntimeLinkMarker);
+		Assert.Equal([90000001, 90000002], emzL.OverlayCodes);
+		Assert.Equal(3, emzL.Counters[0x1001]);
+		Assert.Equal([90000001, 90000002], tracker.GetSelfOverlayCardCodes());
+
+		// 2. MSG_UPDATE_DATA for opponent MonsterZone (7 slots):
+		// slot 5 (shared:EMZ_R) has opponent Xyz with overlay [90000009], slot 6 (shared:EMZ_L) is empty (len=4).
+		// Opponent's empty slot 6 MUST NOT wipe self's shared:EMZ_L, and opponent's overlay MUST NOT appear in GetSelfOverlayCardCodes!
+		byte[] queryBlockOpp;
+		using (var qms = new MemoryStream())
+		using (var qw = new BinaryWriter(qms))
+		{
+			qw.Write((int)Query.OverlayCard);
+			qw.Write(1);
+			qw.Write(90000009);
+			qw.Flush();
+			queryBlockOpp = qms.ToArray();
+		}
+
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.UpdateData, w =>
+		{
+			w.Write((byte)1); // opponent
+			w.Write((byte)CardLocation.MonsterZone);
+			for (int slot = 0; slot < 7; slot++)
+			{
+				if (slot == 5)
+				{
+					w.Write(4 + queryBlockOpp.Length);
+					w.Write(queryBlockOpp);
+				}
+				else
+				{
+					w.Write(4); // empty slot
+				}
+			}
+		}), DummyCard, (_, _) => "");
+
+		var emzLStillIntact = tracker.GetZoneRuntimeState("shared:EMZ_L");
+		Assert.NotNull(emzLStillIntact);
+		Assert.Equal("self", emzLStillIntact!.ControllerSide);
+		Assert.True(emzLStillIntact.IsDisabled);
+		Assert.Equal([90000001, 90000002], emzLStillIntact.OverlayCodes);
+
+		var emzR = tracker.GetZoneRuntimeState("shared:EMZ_R");
+		Assert.NotNull(emzR);
+		Assert.Equal("oppo", emzR!.ControllerSide);
+		Assert.Equal([90000009], emzR.OverlayCodes);
+
+		Assert.Equal([90000001, 90000002], tracker.GetSelfOverlayCardCodes());
+	}
+
+	[Fact]
+	public void AddAndRemoveCounter_EmitEvents_UpdateZoneState_AndClearOnLeaveField()
+	{
+		var tracker = new DuelClientPacketTracker();
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Start, w => w.Write((byte)0)), DummyCard, (_, _) => "");
+
+		var addEv = tracker.ProcessPacket(MakeGameMsg(GameMessage.AddCounter, w =>
+		{
+			w.Write((ushort)0x1001);
+			w.Write((byte)0); // self
+			w.Write((byte)CardLocation.SpellZone);
+			w.Write((byte)0); // S1
+			w.Write((ushort)2);
+		}), DummyCard, (_, _) => "");
+
+		Assert.Single(addEv);
+		Assert.Equal("counter_change", addEv[0].StepKind);
+		Assert.Equal("self:S1", addEv[0].Payload["zone_key"]);
+		Assert.Equal(true, addEv[0].Payload["is_add"]);
+		Assert.Equal(2, addEv[0].Payload["delta"]);
+		Assert.Equal(2, addEv[0].Payload["total"]);
+		Assert.Equal(2, tracker.GetZoneRuntimeState("self:S1")!.Counters[0x1001]);
+
+		var remEv = tracker.ProcessPacket(MakeGameMsg(GameMessage.RemoveCounter, w =>
+		{
+			w.Write((ushort)0x1001);
+			w.Write((byte)0);
+			w.Write((byte)CardLocation.SpellZone);
+			w.Write((byte)0);
+			w.Write((ushort)2);
+		}), DummyCard, (_, _) => "");
+
+		Assert.Single(remEv);
+		Assert.Equal(false, remEv[0].Payload["is_add"]);
+		Assert.Equal(0, remEv[0].Payload["total"]);
+		Assert.Empty(tracker.GetZoneRuntimeState("self:S1")!.Counters);
+
+		// Add again and move card from self:S1 -> self:GY => stale runtime state cleared
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.AddCounter, w =>
+		{
+			w.Write((ushort)0x1001);
+			w.Write((byte)0);
+			w.Write((byte)CardLocation.SpellZone);
+			w.Write((byte)0);
+			w.Write((ushort)1);
+		}), DummyCard, (_, _) => "");
+		Assert.NotNull(tracker.GetZoneRuntimeState("self:S1"));
+
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Move, w =>
+		{
+			w.Write(90000005);
+			w.Write((byte)0); w.Write((byte)CardLocation.SpellZone); w.Write((sbyte)0); w.Write((byte)1);
+			w.Write((byte)0); w.Write((byte)CardLocation.Grave); w.Write((sbyte)0); w.Write((byte)1);
+			w.Write(0);
+		}), DummyCard, (_, _) => "");
+		Assert.Null(tracker.GetZoneRuntimeState("self:S1"));
+	}
+
+	[Fact]
+	public void LauncherUserSettings_PersistsP1UxPreferencesWithSafeDefaults()
+	{
+		string tempDir = Path.Combine(Path.GetTempPath(), "EgoPro", "p1-settings-test-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var defaults = LauncherUserSettings.Load(tempDir);
+			Assert.Equal("ace", defaults.SummonCutinMode);
+			Assert.True(defaults.SmartAutoSelect);
+			Assert.False(defaults.AutoPlaceZone);
+
+			defaults.SummonCutinMode = "off";
+			defaults.SmartAutoSelect = false;
+			defaults.AutoPlaceZone = true;
+			defaults.Save(tempDir);
+
+			var reloaded = LauncherUserSettings.Load(tempDir);
+			Assert.Equal("off", reloaded.SummonCutinMode);
+			Assert.False(reloaded.SmartAutoSelect);
+			Assert.True(reloaded.AutoPlaceZone);
+		}
+		finally
+		{
+			if (Directory.Exists(tempDir))
+				Directory.Delete(tempDir, recursive: true);
+		}
+	}
+
+	[Fact]
+	public void OpponentExposedTracking_RecordsConfirmAndPublicBounce_ConsumesOnPlay_AndRespectsWarFog()
+	{
+		var tracker = new DuelClientPacketTracker();
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Start, w => w.Write((byte)0)), DummyCard, (_, _) => "");
+
+		// 1. Opponent ConfirmCards reveals 90000001
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.ConfirmCards, w =>
+		{
+			w.Write((byte)0); // viewer self
+			w.Write((byte)0); // skip_panel
+			w.Write((byte)1); // count
+			w.Write(90000001);
+			w.Write((byte)1); // owner = opponent
+			w.Write((byte)CardLocation.Hand);
+			w.Write((byte)0);
+		}), DummyCard, (_, _) => "");
+
+		// 2. Self ConfirmCards reveals 90000002 -> must NOT enter opponent exposed list
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.ConfirmCards, w =>
+		{
+			w.Write((byte)0);
+			w.Write((byte)0);
+			w.Write((byte)1);
+			w.Write(90000002);
+			w.Write((byte)0); // owner = self
+			w.Write((byte)CardLocation.Hand);
+			w.Write((byte)0);
+		}), DummyCard, (_, _) => "");
+
+		// 3. Opponent bounces 90000003 from Grave -> Hand
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Move, w =>
+		{
+			w.Write(90000003);
+			w.Write((byte)1); w.Write((byte)CardLocation.Grave); w.Write((sbyte)0); w.Write((byte)1);
+			w.Write((byte)1); w.Write((byte)CardLocation.Hand); w.Write((sbyte)0); w.Write((byte)0);
+			w.Write(0);
+		}), DummyCard, (_, _) => "");
+
+		// 4. Opponent hidden draw (code = 0, Deck -> Hand) must NOT add anything
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Move, w =>
+		{
+			w.Write(0);
+			w.Write((byte)1); w.Write((byte)CardLocation.Deck); w.Write((sbyte)0); w.Write((byte)0);
+			w.Write((byte)1); w.Write((byte)CardLocation.Hand); w.Write((sbyte)1); w.Write((byte)0);
+			w.Write(0);
+		}), DummyCard, (_, _) => "");
+
+		var exposedBeforePlay = tracker.GetOpponentExposedSnapshot();
+		Assert.Equal(2, exposedBeforePlay.Count);
+		Assert.Equal(90000001, exposedBeforePlay[0].Code);
+		Assert.Equal(90000003, exposedBeforePlay[1].Code);
+		Assert.Equal("墓地回手", exposedBeforePlay[1].SourceNote);
+
+		// 5. Opponent plays 90000001 from Hand -> MonsterZone => automatically consumed
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Move, w =>
+		{
+			w.Write(90000001);
+			w.Write((byte)1); w.Write((byte)CardLocation.Hand); w.Write((sbyte)0); w.Write((byte)0);
+			w.Write((byte)1); w.Write((byte)CardLocation.MonsterZone); w.Write((sbyte)2); w.Write((byte)1);
+			w.Write(0);
+		}), DummyCard, (_, _) => "");
+
+		var exposedAfterPlay = tracker.GetOpponentExposedSnapshot();
+		Assert.Single(exposedAfterPlay);
+		Assert.Equal(90000003, exposedAfterPlay[0].Code);
+	}
+
+	[Fact]
+	public void LauncherUserSettings_PersistsP2UiFontScaleAndConfirmHoldPause()
+	{
+		string tempDir = Path.Combine(Path.GetTempPath(), "EgoPro", "p2-settings-test-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var defaults = LauncherUserSettings.Load(tempDir);
+			Assert.Equal(0f, defaults.UiFontScale);
+			Assert.True(defaults.ConfirmHoldPause);
+
+			defaults.UiFontScale = 1.42f;
+			defaults.ConfirmHoldPause = false;
+			defaults.Save(tempDir);
+
+			var reloaded = LauncherUserSettings.Load(tempDir);
+			Assert.Equal(1.42f, reloaded.UiFontScale, 3);
+			Assert.False(reloaded.ConfirmHoldPause);
+		}
+		finally
+		{
+			if (Directory.Exists(tempDir))
+				Directory.Delete(tempDir, recursive: true);
+		}
+	}
 }
