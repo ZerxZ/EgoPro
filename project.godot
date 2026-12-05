@@ -33,10 +33,6 @@ window/handheld/orientation=4
 
 project/assembly_name="EgoPro"
 
-[input_devices]
-
-pointing/emulate_mouse_from_touch=true
-
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg")
@@ -50,7 +46,7 @@ enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg")
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size.mobile=512
 scaling_3d/scale.mobile=0.72
 anti_aliasing/quality/msaa_3d.mobile=0
 anti_aliasing/quality/msaa_2d.mobile=0
-lights_and_shadows/directional_shadow/size.mobile=512

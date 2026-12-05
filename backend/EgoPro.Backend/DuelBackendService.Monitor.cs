@@ -18,8 +18,6 @@ public sealed partial class DuelBackendService
 		int prevSelfLp = duel.StartLp;
 		long lastEmittedEventSeq = -1;
 		string lastBoardDigest = string.Empty;
-		List<AgentChainLinkView> prevChain = [];
-		HashSet<int> prevRevealedOppHandCodes = [];
 
 		try
 		{
@@ -27,59 +25,6 @@ public sealed partial class DuelBackendService
 			{
 				AgentObservation obs = duel.Session.GetObservation(AgentObservationDetail.Full);
 				duel.LatestObservation = obs;
-
-				// MDPro3 Chain Resolution flow: detect chain unwinding (C3 -> C2 -> C1) & clean end
-				if (prevChain.Count > obs.CurrentChain.Count)
-				{
-					for (int ci = prevChain.Count - 1; ci >= obs.CurrentChain.Count; ci--)
-					{
-						AgentChainLinkView solved = prevChain[ci];
-						EnqueuePresentation("duel_step", new Dictionary<string, object?>
-						{
-							["step_kind"] = "chain_solve",
-							["chain_index"] = solved.ChainIndex,
-							["side"] = solved.Side,
-							["card"] = LookupCardStepDict(solved.CardCode),
-							["duration_ms"] = 440,
-						});
-					}
-					if (obs.CurrentChain.Count == 0)
-					{
-						Interlocked.Exchange(ref duel.ActiveChainCounter, 0);
-						EnqueuePresentation("duel_step", new Dictionary<string, object?>
-						{
-							["step_kind"] = "chain_end",
-							["side"] = "self",
-							["duration_ms"] = 180,
-						});
-					}
-				}
-				prevChain = obs.CurrentChain.ToList();
-
-				// MDPro3 ConfirmCards / Opponent Revealed Hand toast detection
-				var revealedNow = new List<object?>();
-				var curOppRevealed = new HashSet<int>();
-				foreach (AgentCardView oc in obs.OpponentSide.Hand)
-				{
-					if (!oc.IsHidden && oc.Code > 0)
-					{
-						curOppRevealed.Add(oc.Code);
-						if (!prevRevealedOppHandCodes.Contains(oc.Code))
-							revealedNow.Add(LookupCardStepDict(oc.Code));
-					}
-				}
-				prevRevealedOppHandCodes = curOppRevealed;
-				if (revealedNow.Count > 0)
-				{
-					EnqueuePresentation("duel_step", new Dictionary<string, object?>
-					{
-						["step_kind"] = "confirm_cards",
-						["side"] = "oppo",
-						["title"] = "对手公开卡片",
-						["cards"] = revealedNow,
-						["duration_ms"] = 720,
-					});
-				}
 
 				if (!firedStartCutin && obs.State == AgentSessionState.InDuel && obs.TurnCount >= 1)
 				{
@@ -109,7 +54,7 @@ public sealed partial class DuelBackendService
 					}
 				}
 
-				string digest = BuildQuickStateSignature(obs);
+				string digest = BuildQuickStateSignature(obs, duel);
 				if (obs.LastEventSeq != lastEmittedEventSeq || !string.Equals(digest, lastBoardDigest, StringComparison.Ordinal))
 				{
 					lastEmittedEventSeq = obs.LastEventSeq;
@@ -122,7 +67,7 @@ public sealed partial class DuelBackendService
 					AgentPendingPrompt pending = obs.PendingPrompt;
 					if (string.Equals(pending.PromptType, "select_chain", StringComparison.OrdinalIgnoreCase))
 					{
-						int speCount = Volatile.Read(ref duel.ChainTimingState.LastSpeCount);
+						int speCount = Volatile.Read(ref duel.PacketTracker.LastChainSpeCount);
 						bool hasForced = !pending.CanCancel;
 						int activatableCount = pending.Choices.Count(static c => !string.Equals(c.Kind, "pass_chain", StringComparison.OrdinalIgnoreCase));
 						if (!ShouldPromptSelectChain(duel.ChainMode, speCount, hasForced, activatableCount))
@@ -176,7 +121,8 @@ public sealed partial class DuelBackendService
 							_ = Task.Run(() => _cutinEngine.RunInteractiveVnEventAsync(endEvent, endCtx, CancellationToken.None), CancellationToken.None);
 					}
 
-					int winReasonCode = Volatile.Read(ref duel.ChainTimingState.LastWinReason);
+					int winReasonCode = Volatile.Read(ref duel.PacketTracker.LastWinReason);
+					if (winReasonCode < 0) winReasonCode = Volatile.Read(ref duel.ChainTimingState.LastWinReason);
 					string detailedReason = FormatDuelEndReason(rawRes, won, isDraw, winReasonCode, duel.IsTag);
 					EnqueuePresentation("duel_ended", new Dictionary<string, object?>
 					{
@@ -190,8 +136,8 @@ public sealed partial class DuelBackendService
 						["oppo_lp"] = obs.OpponentSide.LifePoints,
 						["aria_favor"] = _cutinEngine.CurrentAriaFavor,
 						["total_summons"] = Volatile.Read(ref duel.TotalSummons),
-						["total_chains"] = Volatile.Read(ref duel.TotalChains),
-						["total_attacks"] = Volatile.Read(ref duel.TotalAttacks),
+						["total_chains"] = Volatile.Read(ref duel.PacketTracker.TotalChains),
+						["total_attacks"] = Volatile.Read(ref duel.PacketTracker.TotalAttacks),
 					});
 					break;
 				}
@@ -215,65 +161,202 @@ public sealed partial class DuelBackendService
 
 		duel.LastEmittedPromptId = prompt.PromptId;
 
-		List<object?> choices = new(prompt.Choices.Count);
-		foreach (AgentLegalActionChoice c in prompt.Choices)
-		{
-			string? artPath = null;
-			NamedCard? nc = null;
-			if (c.CardCode is > 0)
-			{
-				_namedCards.TryGetCard(c.CardCode.Value, out nc);
-				artPath = _mount.ResolveCardArtPath(c.CardCode.Value, nc?.Alias ?? 0);
-			}
+		string ptypeLower = (prompt.PromptType ?? "").Trim().ToLowerInvariant();
+		DuelClientPacketTracker.SelectSumMeta? sumMeta = ptypeLower == "select_sum" ? duel.PacketTracker.GetLatestSelectSum() : null;
+		DuelClientPacketTracker.SortCardMeta? sortMeta = ptypeLower is "sort_card" or "sort_chain" ? duel.PacketTracker.GetLatestSortCard() : null;
+		DuelClientPacketTracker.SelectCounterMeta? counterMeta = ptypeLower == "select_counter" ? duel.PacketTracker.GetLatestSelectCounter() : null;
 
+		List<object?> choices = new(Math.Max(prompt.Choices.Count, sortMeta?.Cards.Count ?? 0));
+		if (sortMeta is not null && sortMeta.Cards.Count > 0)
+		{
+			// 还原真实的待排序卡片列表（0..N-1），提交 multiIndices 即可直接驱动上游自定义排序！
+			foreach (DuelClientPacketTracker.SortCardEntry sc in sortMeta.Cards)
+			{
+				NamedCard? snc = null;
+				string? sArt = null;
+				if (sc.Code > 0)
+				{
+					_namedCards.TryGetCard(sc.Code, out snc);
+					sArt = _mount.ResolveCardArtPath(sc.Code, snc?.Alias ?? 0);
+				}
+				choices.Add(new Dictionary<string, object?>
+				{
+					["action_index"] = sc.Index,
+					["kind"] = "sort_item",
+					["label"] = snc?.Name ?? $"#{sc.Code}",
+					["card_code"] = sc.Code,
+					["card_name"] = snc?.Name ?? $"#{sc.Code}",
+					["zone"] = sc.ZoneText,
+					["effect_description"] = 0,
+					["attack"] = snc is not null && (snc.Type & 0x1) != 0 ? snc.Attack : -1,
+					["defense"] = snc is not null && (snc.Type & 0x1) != 0 ? snc.Defense : -1,
+					["level"] = snc is not null ? (snc.Level & 0xFF) : 0,
+					["type"] = snc?.Type ?? 0,
+					["attribute"] = snc?.Attribute ?? 0,
+					["short_effect"] = $"原位 #{sc.Index + 1}",
+					["effect_text"] = snc?.Description ?? "",
+					["art_path"] = sArt ?? "",
+				});
+			}
+			// 附带默认保序快捷按钮（单选 actionIndex=0 -> 上游发送 -1 保持原序）
 			choices.Add(new Dictionary<string, object?>
 			{
-				["action_index"] = c.ActionIndex,
-				["kind"] = c.Kind,
-				["label"] = c.Label,
-				["card_code"] = c.CardCode ?? 0,
-				["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (nc?.Name ?? ""),
-				["zone"] = c.Zone ?? "",
-				["effect_description"] = c.EffectDescription ?? 0,
-				["attack"] = c.Attack ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Attack : -1),
-				["defense"] = c.Defense ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Defense : -1),
-				["level"] = nc is not null ? (nc.Level & 0xFF) : 0,
-				["type"] = nc?.Type ?? 0,
-				["attribute"] = nc?.Attribute ?? 0,
-				["short_effect"] = c.ShortEffect ?? "",
-				["effect_text"] = c.EffectText ?? "",
-				["art_path"] = artPath ?? "",
+				["action_index"] = 0,
+				["kind"] = "sort_keep_default",
+				["label"] = "保持默认顺序",
+				["card_code"] = 0,
+				["card_name"] = "",
+				["zone"] = "",
+				["effect_description"] = 0,
+				["attack"] = -1,
+				["defense"] = -1,
+				["level"] = 0,
+				["type"] = 0,
+				["attribute"] = 0,
+				["short_effect"] = "",
+				["effect_text"] = "",
+				["art_path"] = "",
 			});
+		}
+		else
+		{
+			for (int ci = 0; ci < prompt.Choices.Count; ci++)
+			{
+				AgentLegalActionChoice c = prompt.Choices[ci];
+				string? artPath = null;
+				NamedCard? nc = null;
+				if (c.CardCode is > 0)
+				{
+					_namedCards.TryGetCard(c.CardCode.Value, out nc);
+					artPath = _mount.ResolveCardArtPath(c.CardCode.Value, nc?.Alias ?? 0);
+				}
+
+				string localizedLabel = ptypeLower switch
+				{
+					"announce_attrib" => DuelClientPacketTracker.LocalizeAttributeLabel(c.Label),
+					"announce_race" => DuelClientPacketTracker.LocalizeRaceLabel(c.Label),
+					_ => c.Label,
+				};
+
+				string resolvedZone = c.Zone ?? "";
+				int sumVal1 = 0;
+				int sumVal2 = 0;
+				int maxCounters = 0;
+				if (sumMeta is not null && c.ActionIndex >= 0 && c.ActionIndex < sumMeta.SelectableCards.Count)
+				{
+					DuelClientPacketTracker.SumCardMeta sm = sumMeta.SelectableCards[c.ActionIndex];
+					sumVal1 = sm.Val1;
+					sumVal2 = sm.Val2;
+					if (string.IsNullOrEmpty(resolvedZone)) resolvedZone = sm.ZoneText;
+				}
+				if (counterMeta is not null && c.ActionIndex >= 0 && c.ActionIndex < counterMeta.Cards.Count)
+				{
+					DuelClientPacketTracker.CounterCardMeta cm = counterMeta.Cards[c.ActionIndex];
+					maxCounters = cm.MaxCounters;
+					if (string.IsNullOrEmpty(resolvedZone)) resolvedZone = cm.ZoneText;
+				}
+
+				choices.Add(new Dictionary<string, object?>
+				{
+					["action_index"] = c.ActionIndex,
+					["kind"] = c.Kind,
+					["label"] = localizedLabel,
+					["card_code"] = c.CardCode ?? 0,
+					["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (nc?.Name ?? ""),
+					["zone"] = resolvedZone,
+					["effect_description"] = c.EffectDescription ?? 0,
+					["attack"] = c.Attack ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Attack : -1),
+					["defense"] = c.Defense ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Defense : -1),
+					["level"] = nc is not null ? (nc.Level & 0xFF) : 0,
+					["type"] = nc?.Type ?? 0,
+					["attribute"] = nc?.Attribute ?? 0,
+					["short_effect"] = c.ShortEffect ?? "",
+					["effect_text"] = c.EffectText ?? "",
+					["art_path"] = artPath ?? "",
+					["sum_val1"] = sumVal1,
+					["sum_val2"] = sumVal2,
+					["max_counters"] = maxCounters,
+				});
+			}
 		}
 
 		string rpsRecap = "";
-		if (prompt.PromptType.Equals("rock_paper_scissors", StringComparison.OrdinalIgnoreCase) &&
+		if (ptypeLower == "rock_paper_scissors" &&
 			string.Equals(duel.RpsState.LastOutcome, "draw", StringComparison.Ordinal))
 		{
 			rpsRecap = $"第 {Volatile.Read(ref duel.RpsState.Round)} 轮平局：{duel.RpsState.LastReason} — 请再次出招！";
 		}
-		else if (prompt.PromptType.Equals("select_turn_order", StringComparison.OrdinalIgnoreCase) &&
+		else if (ptypeLower == "select_turn_order" &&
 			string.Equals(duel.RpsState.LastOutcome, "win", StringComparison.Ordinal))
 		{
 			rpsRecap = $"猜拳获胜：{duel.RpsState.LastReason}";
 		}
 
+		int effectiveMin = sortMeta is not null && sortMeta.Cards.Count > 0 ? sortMeta.Cards.Count : prompt.MinSelect;
+		int effectiveMax = sortMeta is not null && sortMeta.Cards.Count > 0 ? sortMeta.Cards.Count : prompt.MaxSelect;
+
 		var payload = new Dictionary<string, object?>
 		{
 			["prompt_id"] = (int)prompt.PromptId,
-			["prompt_type"] = prompt.PromptType,
-			["hint_text"] = SanitizePlayerHint(prompt.PromptType, prompt.HintText),
+			["prompt_type"] = prompt.PromptType ?? "",
+			["hint_text"] = SanitizePlayerHint(prompt.PromptType ?? "", prompt.HintText),
 			["rps_recap"] = rpsRecap,
 			["can_cancel"] = prompt.CanCancel,
-			["min_select"] = prompt.MinSelect,
-			["max_select"] = prompt.MaxSelect,
-			["supports_multi_select"] = prompt.SupportsMultiSelect,
+			["min_select"] = effectiveMin,
+			["max_select"] = effectiveMax,
+			["supports_multi_select"] = prompt.SupportsMultiSelect || (sortMeta is not null && sortMeta.Cards.Count > 0),
+			["supports_card_search"] = ptypeLower is "announce_card" or "announce_card_filter",
 			["submit_field"] = prompt.SubmitField,
 			["after_seq_id"] = Volatile.Read(ref _presentationSeq),
 			["choices"] = choices,
 		};
 
-		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPrompt, (int)prompt.PromptId, prompt.PromptType, payload));
+		if (sumMeta is not null)
+		{
+			var mustList = new List<object?>(sumMeta.MustCards.Count);
+			foreach (DuelClientPacketTracker.SumCardMeta mc in sumMeta.MustCards)
+			{
+				NamedCard? mnc = null;
+				if (mc.Code > 0) _namedCards.TryGetCard(mc.Code, out mnc);
+				mustList.Add(new Dictionary<string, object?>
+				{
+					["code"] = mc.Code,
+					["name"] = mnc?.Name ?? $"#{mc.Code}",
+					["zone"] = mc.ZoneText,
+					["val1"] = mc.Val1,
+					["val2"] = mc.Val2,
+					["art_path"] = mc.Code > 0 ? (_mount.ResolveCardArtPath(mc.Code, mnc?.Alias ?? 0) ?? "") : "",
+				});
+			}
+			payload["sum_meta"] = new Dictionary<string, object?>
+			{
+				["exact"] = sumMeta.Exact,
+				["target_sum"] = sumMeta.TargetSum,
+				["min_select"] = prompt.MinSelect,
+				["max_select"] = prompt.MaxSelect,
+				["must_cards"] = mustList,
+			};
+		}
+
+		if (counterMeta is not null)
+		{
+			payload["counter_meta"] = new Dictionary<string, object?>
+			{
+				["counter_type"] = counterMeta.CounterType,
+				["required_quantity"] = counterMeta.RequiredQuantity,
+			};
+		}
+
+		if (sortMeta is not null)
+		{
+			payload["sort_meta"] = new Dictionary<string, object?>
+			{
+				["is_chain_sort"] = sortMeta.IsChainSort,
+				["card_count"] = sortMeta.Cards.Count,
+			};
+		}
+
+		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPrompt, (int)prompt.PromptId, prompt.PromptType ?? "", payload));
 	}
 
 	private static string SanitizePlayerHint(string promptType, string? rawHint)
@@ -415,35 +498,53 @@ public sealed partial class DuelBackendService
 		return string.IsNullOrWhiteSpace(reasonText) ? rawRes : reasonText;
 	}
 
-	private void HandleClientTransportPacket(byte[] packet, RpsStateBox rpsState, ChainTimingStateBox chainTimingState)
+	private void HandleClientTransportPacket(
+		byte[] packet,
+		RpsStateBox rpsState,
+		ChainTimingStateBox chainTimingState,
+		DuelClientPacketTracker packetTracker)
 	{
 		if (packet.Length >= 2 && packet[0] == (byte)StocMessage.GameMsg)
 		{
 			GameMessage gm = (GameMessage)packet[1];
 			if (gm == GameMessage.SelectChain && packet.Length >= 5)
 			{
-				// MSG_SELECT_CHAIN wire layout: [StocMessage.GameMsg][GameMessage.SelectChain][player][count][spcount][hint0:4][hint1:4]...
 				Volatile.Write(ref chainTimingState.LastCount, packet[3]);
 				Volatile.Write(ref chainTimingState.LastSpeCount, packet[4]);
-				return;
 			}
-			if (gm == GameMessage.Win && packet.Length >= 4)
+			else if (gm == GameMessage.Win && packet.Length >= 4)
 			{
 				Volatile.Write(ref chainTimingState.LastWinReason, packet[3]);
-				return;
 			}
-			if (gm == GameMessage.Retry)
+			else if (gm == GameMessage.Retry)
 			{
 				Interlocked.Increment(ref chainTimingState.RetryCount);
-				return;
 			}
-			if (gm == GameMessage.ChainEnd)
+			else if (gm == GameMessage.ChainEnd)
 			{
 				ActiveDuelInstance? activeCe = _activeDuel;
 				if (activeCe is not null)
 					Interlocked.Exchange(ref activeCe.ActiveChainCounter, 0);
-				return;
 			}
+
+			// 有序消费客户端全量 GameMsg 协议流（Move / PosChange / Attack / Chaining / Solving / Negated / Target / Equip / Confirm / Coin / Dice / 复杂 Prompt）
+			IReadOnlyList<DuelClientPacketTracker.EmittedAtomicEvent> atomicEvents = packetTracker.ProcessPacket(
+				packet,
+				LookupCardStepDict,
+				ResolveEffectHintText,
+				LookupLatestFieldMonster,
+				LookupLatestSideLp);
+
+			for (int i = 0; i < atomicEvents.Count; i++)
+				EnqueuePresentation("duel_step", atomicEvents[i].Payload);
+
+			if (gm == GameMessage.Chaining || gm == GameMessage.ChainSolving || gm == GameMessage.ChainNegated ||
+				gm == GameMessage.ChainDisabled || gm == GameMessage.ChainEnd || gm == GameMessage.Equip ||
+				gm == GameMessage.Unequip || gm == GameMessage.CardTarget || gm == GameMessage.CancelTarget)
+			{
+				_activeDuel?.WakeMonitor();
+			}
+			return;
 		}
 
 		if (packet.Length < 3 || packet[0] != (byte)StocMessage.HandResult)
@@ -508,6 +609,33 @@ public sealed partial class DuelBackendService
 		});
 	}
 
+	private string ResolveEffectHintText(int cardCode, int desc)
+	{
+		if (cardCode > 0 && desc >= 10000 && (desc >> 4) == cardCode && _namedCards.TryGetCard(cardCode, out NamedCard? nc))
+			return nc.GetEffectString(desc & 0xF) ?? "";
+		return "";
+	}
+
+	private (int Code, int Atk) LookupLatestFieldMonster(string side, int seq)
+	{
+		AgentObservation? snap = _activeDuel?.LatestObservation;
+		if (snap is null) return (0, 0);
+		AgentFieldSideView sideView = side == "self" ? snap.SelfSide : snap.OpponentSide;
+		AgentCardView? card = sideView.MonsterZone.FirstOrDefault(m => m.Index == seq || m.Sequence == seq);
+		if (card is null) return (0, 0);
+		int atk = card.Attack ?? 0;
+		if (atk <= 0 && card.Code > 0 && _namedCards.TryGetCard(card.Code, out NamedCard? nc))
+			atk = nc.Attack;
+		return (card.Code, atk);
+	}
+
+	private int LookupLatestSideLp(string side)
+	{
+		AgentObservation? snap = _activeDuel?.LatestObservation;
+		if (snap is null) return 0;
+		return side == "self" ? snap.SelfSide.LifePoints : snap.OpponentSide.LifePoints;
+	}
+
 	private static string FormatRpsHandLabel(int hand) => hand switch
 	{
 		1 => "剪刀",
@@ -558,14 +686,15 @@ public sealed partial class DuelBackendService
 			case "duel.phase":
 			{
 				string phaseLabel = DecodePhaseMask(e.Value);
-				if (phaseLabel is "BattleStep" or "Damage" or "DamageCal") return;
+				bool isDamageSub = phaseLabel is "BattleStep" or "Damage" or "DamageCal";
 				EnqueuePresentation("duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "phase_change",
 					["turn_count"] = e.TurnCount,
 					["side"] = side,
 					["phase"] = phaseLabel,
-					["duration_ms"] = phaseLabel is "Main1" or "Battle" or "Main2" or "End" ? 340 : 150,
+					["is_sub_phase"] = isDamageSub,
+					["duration_ms"] = isDamageSub ? 0 : (phaseLabel is "Main1" or "Battle" or "Main2" or "End" ? 300 : 120),
 				});
 				break;
 			}
@@ -602,81 +731,10 @@ public sealed partial class DuelBackendService
 			}
 
 			case "duel.chain":
-			{
-				ActiveDuelInstance? activeC = _activeDuel;
-				int chainIdx = activeC is not null ? Interlocked.Increment(ref activeC.ActiveChainCounter) : 1;
-				if (activeC is not null) Interlocked.Increment(ref activeC.TotalChains);
-
-				string effHint = "";
-				if (e.CardCode > 0 && e.Value >= 10000 && (e.Value >> 4) == e.CardCode && _namedCards.TryGetCard(e.CardCode, out NamedCard? nc))
-					effHint = nc.GetEffectString(e.Value & 0xF) ?? "";
-
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "chain_activate",
-					["chain_index"] = chainIdx,
-					["side"] = side,
-					["actor_name"] = actor,
-					["location"] = e.Location,
-					["zone_key"] = ResolveLocationZoneKey(side, e.Location, e.Sequence),
-					["effect_hint"] = effHint,
-					["card"] = LookupCardStepDict(e.CardCode),
-					["duration_ms"] = 700,
-				});
-				break;
-			}
-
 			case "duel.attack":
-			{
-				ActiveDuelInstance? activeA = _activeDuel;
-				if (activeA is not null) Interlocked.Increment(ref activeA.TotalAttacks);
-
-				bool isDirect = e.Location == 0;
-				string atkZone = ResolveMonsterZoneKey(side, e.Sequence);
-				string targetZone = "";
-				int attackerCode = e.CardCode;
-				int attackerAtk = 0;
-				int defLp = side == "self" ? e.Team1Lp : e.Team0Lp;
-
-				AgentObservation? snap = activeA?.LatestObservation;
-				if (snap is not null)
-				{
-					AgentFieldSideView atkSide = side == "self" ? snap.SelfSide : snap.OpponentSide;
-					AgentFieldSideView defSide = side == "self" ? snap.OpponentSide : snap.SelfSide;
-					defLp = defSide.LifePoints;
-					AgentCardView? attackerCard = atkSide.MonsterZone.FirstOrDefault(m => m.Index == e.Sequence || m.Sequence == e.Sequence);
-					if (attackerCard is not null)
-					{
-						if (attackerCode <= 0) attackerCode = attackerCard.Code;
-						attackerAtk = attackerCard.Attack ?? 0;
-					}
-					if (!isDirect && defSide.MonsterZone.Count > 0)
-					{
-						// When targeting a defender monster, resolve the best matching slot (exact target if single monster)
-						AgentCardView defTarget = defSide.MonsterZone[0];
-						int dSeq = defTarget.Index;
-						targetZone = ResolveMonsterZoneKey(side == "self" ? "oppo" : "self", dSeq);
-					}
-				}
-				if (attackerAtk <= 0 && attackerCode > 0 && _namedCards.TryGetCard(attackerCode, out NamedCard? ac))
-					attackerAtk = ac.Attack;
-
-				bool isFinalBlow = isDirect && attackerAtk > 0 && defLp > 0 && attackerAtk >= defLp;
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
-				{
-					["step_kind"] = "attack",
-					["side"] = side,
-					["actor_name"] = actor,
-					["attacker_zone"] = atkZone,
-					["target_zone"] = targetZone,
-					["attacker_atk"] = attackerAtk,
-					["is_direct"] = isDirect,
-					["is_final_blow"] = isFinalBlow,
-					["card"] = attackerCode > 0 ? LookupCardStepDict(attackerCode) : new Dictionary<string, object?>(),
-					["duration_ms"] = isFinalBlow ? 920 : (isDirect ? 680 : 580),
-				});
+				// 已全面由客户端有序协议流 DuelClientPacketTracker (MSG_CHAINING / MSG_ATTACK) 精确解析下发，
+				// 彻底消除守方格位硬编码 MonsterZone[0] 及连锁缺失 [seq] 导致的错位与重复发包。
 				break;
-			}
 
 			case "duel.damage":
 			case "duel.pay_lp":

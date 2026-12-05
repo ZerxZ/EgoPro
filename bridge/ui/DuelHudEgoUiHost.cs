@@ -17,6 +17,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	[Signal] public delegate void StartDuelRequestedEventHandler(string playerDeckId, string botDeckId, bool spectate);
 	[Signal] public delegate void InspectCardRequestedEventHandler(Godot.Collections.Dictionary cardData);
 	[Signal] public delegate void PromptHoverZoneChangedEventHandler(string zoneKey);
+	[Signal] public delegate void AnnounceSearchChangedEventHandler(string query);
 
 	private bool _editorPreviewInspector;
 	private bool _editorPreviewCardList;
@@ -45,11 +46,16 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	private readonly DuelHudState _state = new();
 	private Node? _cardTexCache;
+	private LineEdit? _announceSearchInput;
+	private bool _suppressSearchSignal;
 
 	public override void _Ready()
 	{
 		if (!Engine.IsEditorHint())
+		{
 			_cardTexCache = GetNodeOrNull("/root/CardTextureCache");
+			InitAnnounceSearchInput();
+		}
 
 		var callbacks = new DuelHudViews.Callbacks(
 			EmitHudAction: act => { if (!Engine.IsEditorHint()) EmitSignal(SignalName.HudActionRequested, act); },
@@ -110,6 +116,75 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		RequestEditorPreviewRefresh();
 	}
 
+	private void InitAnnounceSearchInput()
+	{
+		var le = new LineEdit
+		{
+			Name = "AnnounceCardSearchInput",
+			PlaceholderText = "输入卡名关键词或卡密 ID 搜索全卡库...",
+			Visible = false,
+			ClearButtonEnabled = true,
+			ZIndex = 120,
+		};
+		var boxNormal = new StyleBoxFlat
+		{
+			BgColor = new Color(0.05f, 0.08f, 0.14f, 0.96f),
+			BorderColor = new Color(0.32f, 0.70f, 0.92f, 0.95f),
+			BorderWidthLeft = 2,
+			BorderWidthTop = 2,
+			BorderWidthRight = 2,
+			BorderWidthBottom = 2,
+			CornerRadiusTopLeft = 7,
+			CornerRadiusTopRight = 7,
+			CornerRadiusBottomRight = 7,
+			CornerRadiusBottomLeft = 7,
+			ContentMarginLeft = 10,
+			ContentMarginRight = 10,
+			ContentMarginTop = 4,
+			ContentMarginBottom = 4,
+		};
+		var boxFocus = (StyleBoxFlat)boxNormal.Duplicate();
+		boxFocus.BorderColor = new Color(0.44f, 0.95f, 0.78f, 1.0f);
+		le.AddThemeStyleboxOverride("normal", boxNormal);
+		le.AddThemeStyleboxOverride("focus", boxFocus);
+		le.AddThemeColorOverride("font_color", Colors.White);
+		le.AddThemeColorOverride("font_placeholder_color", new Color(0.62f, 0.72f, 0.85f, 0.85f));
+		le.AddThemeFontSizeOverride("font_size", 15);
+		le.TextChanged += OnAnnounceSearchTextChanged;
+		AddChild(le);
+		_announceSearchInput = le;
+	}
+
+	private void OnAnnounceSearchTextChanged(string text)
+	{
+		if (_suppressSearchSignal) return;
+		_state.ModalSearchQuery = text ?? "";
+		if (!Engine.IsEditorHint())
+			EmitSignal(SignalName.AnnounceSearchChanged, _state.ModalSearchQuery);
+	}
+
+	private void SyncAnnounceSearchOverlay()
+	{
+		if (_announceSearchInput is null) return;
+		bool show = _state.ModalOpen && !_state.ModalPeeking && _state.ModalSearchActive && _state.ModalSearchBoxRect.Width > 20f;
+		if (!show)
+		{
+			if (_announceSearchInput.Visible)
+			{
+				_announceSearchInput.ReleaseFocus();
+				_announceSearchInput.Visible = false;
+			}
+			return;
+		}
+		_announceSearchInput.Position = new Vector2(_state.ModalSearchBoxRect.X, _state.ModalSearchBoxRect.Y);
+		_announceSearchInput.Size = new Vector2(_state.ModalSearchBoxRect.Width, _state.ModalSearchBoxRect.Height);
+		if (!_announceSearchInput.Visible)
+		{
+			_announceSearchInput.Visible = true;
+			_announceSearchInput.GrabFocus();
+		}
+	}
+
 	public override void _Process(double delta)
 	{
 		_state.TickTimers((float)delta);
@@ -119,11 +194,26 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.SafeRight = sa.Z;
 		_state.SafeBottom = sa.W;
 		base._Process(delta);
+		if (!Engine.IsEditorHint())
+			SyncAnnounceSearchOverlay();
 	}
 
 	// ==================== Typed & GDScript-Accessible Control API ====================
 
 	public bool wants_capture_mouse() => WantCaptureMouse;
+	public bool want_capture_keyboard() => WantCaptureKeyboard || (_announceSearchInput is not null && _announceSearchInput.Visible && _announceSearchInput.HasFocus());
+	public void clear_announce_search()
+	{
+		_state.ModalSearchQuery = "";
+		if (_announceSearchInput is not null)
+		{
+			_suppressSearchSignal = true;
+			_announceSearchInput.Text = "";
+			_suppressSearchSignal = false;
+		}
+		if (!Engine.IsEditorHint())
+			EmitSignal(SignalName.AnnounceSearchChanged, "");
+	}
 	public bool is_point_over_hud(Vector2 canvasPos) => IsPointOverHud(canvasPos);
 	public bool is_inspector_visible() => _state.InspectorOpen;
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
@@ -427,9 +517,21 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, idx);
 			return true;
 		}
+		if (_state.ModalSortActive)
+		{
+			bool sortReady = _state.ModalChoices.Count > 0 && _state.ModalSelectedOrder.Count == _state.ModalChoices.Count;
+			if (!sortReady) return false;
+			var arr = new Godot.Collections.Array();
+			foreach (int i in _state.ModalSelectedOrder) arr.Add(i);
+			_state.ModalOpen = false;
+			EmitSignal(SignalName.PromptMultiSubmitted, _state.ModalPromptId, arr);
+			return true;
+		}
 		if (_state.ModalMulti)
 		{
-			bool ready = _state.ModalSelected.Count >= _state.ModalMinSel && _state.ModalSelected.Count <= _state.ModalMaxSel;
+			bool ready = _state.ModalSumActive
+				? DuelHudPrompts.IsCurrentSumSelectionValid(_state)
+				: (_state.ModalSelected.Count >= _state.ModalMinSel && _state.ModalSelected.Count <= _state.ModalMaxSel);
 			if (!ready) return false;
 			var arr = new Godot.Collections.Array();
 			foreach (int i in _state.ModalSelectedOrder) arr.Add(i);
@@ -824,7 +926,105 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.ModalChoices.Clear();
 		_state.ModalSelected.Clear();
 		_state.ModalSelectedOrder.Clear();
+		_state.ModalSumActive = false;
+		_state.ModalSumExact = true;
+		_state.ModalSumTarget = 0;
+		_state.ModalSumMustCards.Clear();
+		_state.ModalSortActive = false;
+		_state.ModalSortIsChain = false;
+		_state.ModalSortKeepDefaultIdx = -999;
+		_state.ModalCounterActive = false;
+		_state.ModalCounterType = 0;
+		_state.ModalCounterRequired = 0;
+		_state.ModalSearchActive = false;
+		_state.ModalSearchQuery = "";
+		_state.ModalSearchBoxRect = default;
+		if (_announceSearchInput is not null)
+		{
+			_suppressSearchSignal = true;
+			_announceSearchInput.Text = "";
+			_suppressSearchSignal = false;
+		}
 
+		PopulateModalChoices(choices);
+
+		// Pre-populate hover text with first card's effect description for EffectYn / single-choice clarity
+		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
+			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
+
+		// Auto-preselect the single candidate on single-card modals (especially select_chain) so the primary confirm button is immediately visible!
+		if (!multiSelect &&
+			!string.Equals(promptType, "select_unselect", StringComparison.Ordinal) &&
+			_state.ModalChoices.Count == 1)
+		{
+			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
+		}
+
+		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no";
+		_state.ModalPeeking = false;
+	}
+
+	public void configure_modal_extras(Godot.Collections.Dictionary extras)
+	{
+		if (extras.ContainsKey("sum_meta") && extras["sum_meta"].VariantType == Variant.Type.Dictionary)
+		{
+			var sm = extras["sum_meta"].AsGodotDictionary();
+			_state.ModalSumActive = true;
+			_state.ModalSumExact = !sm.ContainsKey("exact") || sm["exact"].AsBool();
+			_state.ModalSumTarget = ReadInt(sm, "target_sum", 0);
+			_state.ModalSumMustCards.Clear();
+			if (sm.ContainsKey("must_cards") && sm["must_cards"].VariantType == Variant.Type.Array)
+			{
+				foreach (Variant mv in sm["must_cards"].AsGodotArray())
+				{
+					if (mv.VariantType != Variant.Type.Dictionary) continue;
+					var md = mv.AsGodotDictionary();
+					_state.ModalSumMustCards.Add(new DuelHudState.SumMustItem(
+						ReadStr(md, "name", "必选卡"),
+						ReadInt(md, "val1", 0),
+						ReadInt(md, "val2", 0),
+						ReadStr(md, "zone", "")));
+				}
+			}
+		}
+
+		if (extras.ContainsKey("sort_meta") && extras["sort_meta"].VariantType == Variant.Type.Dictionary)
+		{
+			var srt = extras["sort_meta"].AsGodotDictionary();
+			_state.ModalSortActive = true;
+			_state.ModalSortIsChain = srt.ContainsKey("is_chain_sort") && srt["is_chain_sort"].AsBool();
+			_state.ModalSortKeepDefaultIdx = ReadInt(extras, "sort_keep_default_idx", 0);
+			_state.ModalMulti = true;
+		}
+
+		if (extras.ContainsKey("counter_meta") && extras["counter_meta"].VariantType == Variant.Type.Dictionary)
+		{
+			var cm = extras["counter_meta"].AsGodotDictionary();
+			_state.ModalCounterActive = true;
+			_state.ModalCounterType = ReadInt(cm, "counter_type", 0);
+			_state.ModalCounterRequired = ReadInt(cm, "required_quantity", 1);
+		}
+
+		if (extras.ContainsKey("supports_card_search") && extras["supports_card_search"].AsBool())
+		{
+			_state.ModalSearchActive = true;
+			_state.ModalOpen = true;
+		}
+	}
+
+	public void update_modal_choices(Godot.Collections.Array choices)
+	{
+		_state.ModalChoices.Clear();
+		_state.ModalSinglePickedIdx = -1;
+		PopulateModalChoices(choices);
+		if (_state.ModalChoices.Count == 1 && !_state.ModalMulti)
+			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
+		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
+			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
+	}
+
+	private void PopulateModalChoices(Godot.Collections.Array choices)
+	{
 		foreach (Variant v in choices)
 		{
 			if (v.VariantType != Variant.Type.Dictionary) continue;
@@ -855,23 +1055,12 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				PreSelected: d.ContainsKey("pre_selected") && d["pre_selected"].AsBool(),
 				ZoneKey: ReadStr(d, "zone_key", ""),
 				StatLine: ReadStr(d, "stat_line", ""),
-				CardType: ReadInt(d, "type", detail.ContainsKey("type") ? detail["type"].AsInt32() : 0)));
+				CardType: ReadInt(d, "type", detail.ContainsKey("type") ? detail["type"].AsInt32() : 0),
+				SumVal1: ReadInt(d, "sum_val1", 0),
+				SumVal2: ReadInt(d, "sum_val2", 0),
+				MaxCounters: ReadInt(d, "max_counters", 0),
+				ShortEffect: ReadStr(d, "short_effect", "")));
 		}
-
-		// Pre-populate hover text with first card's effect description for EffectYn / single-choice clarity
-		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
-			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
-
-		// Auto-preselect the single candidate on single-card modals (especially select_chain) so the primary confirm button is immediately visible!
-		if (!multiSelect &&
-			!string.Equals(promptType, "select_unselect", StringComparison.Ordinal) &&
-			_state.ModalChoices.Count == 1)
-		{
-			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
-		}
-
-		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no";
-		_state.ModalPeeking = false;
 	}
 
 	public void update_inspected_card(string title, string meta, string desc, Texture2D? tex = null)

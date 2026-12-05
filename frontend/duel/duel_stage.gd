@@ -24,6 +24,7 @@ var _idle_actions_by_zone: Dictionary = {}
 var _idle_zone_highlights: Dictionary = {}
 var _phase_transitions: Dictionary = {}
 var _pending_drop_zone_key: String = ""
+var _pending_attack_target_zone: String = ""
 
 var _board_select_mode: String = ""
 var _board_select_actions_by_zone: Dictionary = {}
@@ -35,6 +36,7 @@ var _multi_selected_indices: Array[int] = []
 var _event_queue: Array[Dictionary] = []
 var _step_wait_remaining: float = 0.0
 var _cinematic_lock_remaining: float = 0.0
+var _pending_ack_seq_id: int = 0
 var _hand_duck_tween: Tween = null
 var _is_paused: bool = false
 var _speed_mult: float = 1.0
@@ -234,6 +236,7 @@ func _wire_signals() -> void:
 	_hud.connect("StartDuelRequested", Callable(self, "_start_duel"))
 	_hud.connect("InspectCardRequested", Callable(self, "_show_card_in_inspector"))
 	_hud.connect("PromptHoverZoneChanged", Callable(self, "_on_prompt_hover_zone_changed"))
+	_hud.connect("AnnounceSearchChanged", Callable(self, "_on_announce_search_changed"))
 
 	_vn.connect("FavorChanged", Callable(self, "_on_vn_favor_changed"))
 
@@ -279,9 +282,15 @@ func _process(delta: float) -> void:
 			var q_boost: float = 2.6 if _event_queue.size() >= 12 else (1.75 if _event_queue.size() >= 6 else 1.0)
 			if _step_wait_remaining > 0.0:
 				_step_wait_remaining -= delta * _speed_mult * q_boost
+			if _step_wait_remaining <= 0.0 and _pending_ack_seq_id > 0:
+				BackendBridge.ack_duel_presentation(_pending_ack_seq_id)
+				_pending_ack_seq_id = 0
 			while _step_wait_remaining <= 0.0 and _cinematic_lock_remaining <= 0.0 and not _event_queue.is_empty():
 				var item: Dictionary = _event_queue.pop_front()
 				_step_wait_remaining = _execute_queued_item(item)
+				if _step_wait_remaining <= 0.0 and _cinematic_lock_remaining <= 0.0 and _pending_ack_seq_id > 0:
+					BackendBridge.ack_duel_presentation(_pending_ack_seq_id)
+					_pending_ack_seq_id = 0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -305,13 +314,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if kc == KEY_ESCAPE:
 			_handle_cancel_or_back(false)
 			return
+		# 当原生搜索框（如宣言卡名）处于输入焦点时，除 ESC / Enter 外全部放行给输入法
+		if bool(_hud.call("want_capture_keyboard")):
+			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				if bool(_hud.call("trigger_modal_confirm")):
+					return
+			return
 		var modal_open: bool = bool(_hud.call("is_any_modal_open"))
 		if modal_open:
 			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				if bool(_hud.call("trigger_modal_confirm")):
-					return
-			elif kc == KEY_SPACE:
-				if bool(_hud.call("trigger_modal_cancel")):
 					return
 			elif kc >= KEY_1 and kc <= KEY_6:
 				if bool(_hud.call("trigger_modal_quick_pick", int(kc - KEY_1))):
@@ -463,11 +475,17 @@ func _finish_attack_drag(release_pos: Vector2) -> void:
 	var vp_h: float = get_viewport().get_visible_rect().size.y
 	var dragged_to_opp: bool = drag_dist >= 28.0 and (target_zk.begins_with("oppo:") or target_zk.begins_with("shared:EMZ") or release_pos.y < vp_h * 0.56)
 	if dragged_to_opp:
+		# 记住玩家精确拖向的敌方怪兽格：若随后弹出攻击目标选择，直接零弹窗命中该目标！
+		if target_zk.begins_with("oppo:M") or target_zk.begins_with("shared:EMZ"):
+			_pending_attack_target_zone = target_zk
+		else:
+			_pending_attack_target_zone = ""
 		for item in _idle_actions_by_zone.get(attacker, []):
 			if item is Dictionary and String(item.get("kind", "")) == "attack":
 				_submit_single_action(int(_current_prompt.get("prompt_id", 0)), int(item.get("action_index", 0)))
 				return
 	elif drag_dist < 28.0:
+		_pending_attack_target_zone = ""
 		_on_board_zone_clicked(attacker, _active_board().call("get_zone_card_data", attacker))
 
 
@@ -760,6 +778,8 @@ func _on_hud_action(action: String) -> void:
 			BackendBridge.auto_step_duel()
 		"surrender":
 			BackendBridge.surrender_duel()
+		"announce_search_clear":
+			_hud.call("clear_announce_search")
 		"board_confirm":
 			var pid_bc := int(_current_prompt.get("prompt_id", 0))
 			if _board_select_finish_idx != -999:
@@ -888,7 +908,8 @@ func _execute_queued_item(item: Dictionary) -> float:
 	var seq_id: int = int(item.get("seq_id", 0))
 	var ev_type: String = String(item.get("event_type", ""))
 	var payload: Dictionary = item.get("payload", {})
-	BackendBridge.ack_duel_presentation(seq_id)
+	if seq_id > _pending_ack_seq_id:
+		_pending_ack_seq_id = seq_id
 
 	match ev_type:
 		"board_updated":
@@ -962,14 +983,68 @@ func _play_duel_step(step: Dictionary) -> float:
 			return dur
 		"phase_change":
 			_current_phase = String(step.get("phase", _current_phase))
-			if _audio != null: _audio.play_sfx("phase")
+			var is_sub_ph: bool = bool(step.get("is_sub_phase", false))
+			if not is_sub_ph and _audio != null:
+				_audio.play_sfx("phase")
 			var ph_cn: String = _phase_label_cn(_current_phase)
 			var ph_hdr := "TURN %d · %s" % [_current_turn, ph_cn]
-			_hud.call("flash_step_banner", ph_hdr, 0.48)
+			_hud.call("flash_step_banner", ph_hdr, 0.36 if is_sub_ph else 0.48)
+			if is_sub_ph:
+				return 0.0
 			if _current_phase == "Battle" or _current_phase == "BattleStart":
 				_hud.call("append_log_header", "⚔ TURN %d · 战斗阶段" % _current_turn)
 				return 0.24
 			return 0.08
+		"card_move":
+			var mv_card: Dictionary = step.get("card", {})
+			var from_zk := String(step.get("from_zone", ""))
+			var to_zk := String(step.get("to_zone", ""))
+			var from_side := String(step.get("from_side", side))
+			var to_side := String(step.get("to_side", side))
+			var is_fd := bool(step.get("is_face_down", false))
+			var is_def := bool(step.get("is_defense", false))
+			var is_to_center := bool(step.get("is_to_center", false))
+			_active_board().call("play_card_move", from_zk, to_zk, mv_card, is_fd, is_def, is_to_center, from_side, to_side)
+			if _audio != null:
+				if is_fd and is_to_center:
+					_audio.play_sfx("set")
+				elif to_zk.ends_with(":GY") or to_zk.ends_with(":BAN"):
+					if from_zk.contains(":M"):
+						_audio.play_sfx("destroyed")
+			# YGOPro2 半时长重叠节拍：视觉飞 140-280ms，队列只停 ~110-135ms 形成丝滑波浪连飞
+			return clampf(float(step.get("duration_ms", 120)) / 1000.0, 0.07, 0.16)
+		"pos_change":
+			var pzk := String(step.get("zone_key", ""))
+			var flipped := bool(step.get("flipped", false))
+			var is_def_p := bool(step.get("is_defense", false))
+			_active_board().call("play_pos_change", pzk, flipped, is_def_p, side == "oppo")
+			if _audio != null:
+				_audio.play_sfx("flip" if flipped else "set")
+			return 0.14
+		"target_select":
+			var src_zk := String(step.get("source_zone", ""))
+			var t_zones: Array = step.get("target_zones", [])
+			var lkind := String(step.get("link_kind", ""))
+			_active_board().call("play_target_select", src_zk, t_zones, side, lkind)
+			if _audio != null and lkind == "equip":
+				_audio.play_sfx("equip")
+			return 0.24
+		"toss_rng":
+			var rng_kind := String(step.get("rng_kind", "coin"))
+			var res_arr: Array = step.get("results", [])
+			var parts := PackedStringArray()
+			for rv in res_arr:
+				var iv := int(rv)
+				if rng_kind == "coin":
+					parts.append("表(正)" if iv != 0 else "里(反)")
+				else:
+					parts.append("%d 点" % iv)
+			var title_rng := ("🪙 投掷硬币：" if rng_kind == "coin" else "🎲 投掷骰子：") + " / ".join(parts)
+			_hud.call("flash_step_banner", title_rng, 1.35)
+			if _audio != null:
+				_audio.play_sfx("coin" if rng_kind == "coin" else "dice")
+			_append_log(side, {}, title_rng, "")
+			return 0.72
 		"summon":
 			var card: Dictionary = step.get("card", {})
 			var zk: String = String(step.get("zone_key", ""))
@@ -1383,10 +1458,12 @@ func _present_prompt(prompt_type: String, payload: Dictionary) -> void:
 
 	if prompt_type == "select_idle_cmd" or prompt_type == "select_battle_cmd":
 		_pending_drop_zone_key = ""
+		_pending_attack_target_zone = ""
 		_present_idle_or_battle(payload)
 		return
 
 	if prompt_type == "select_place" or prompt_type == "select_disfield":
+		_pending_attack_target_zone = ""
 		_present_board_place_prompt(payload)
 		return
 
@@ -1394,6 +1471,7 @@ func _present_prompt(prompt_type: String, payload: Dictionary) -> void:
 		return
 
 	_pending_drop_zone_key = ""
+	_pending_attack_target_zone = ""
 	_present_modal_prompt(prompt_type, payload)
 
 
@@ -1540,6 +1618,16 @@ func _try_present_board_card_prompt(payload: Dictionary) -> bool:
 	if zone_map.is_empty():
 		return false
 
+	# 战阶拖拽直攻：若玩家拖到敌方某只怪兽格，直接零弹窗命中该攻击目标！
+	var pid_pre: int = int(payload.get("prompt_id", 0))
+	var multi_pre: bool = bool(payload.get("supports_multi_select", false))
+	if not multi_pre and _pending_attack_target_zone != "" and zone_map.has(_pending_attack_target_zone):
+		var picked_atk_idx: int = int(zone_map[_pending_attack_target_zone])
+		_pending_attack_target_zone = ""
+		_submit_single_action(pid_pre, picked_atk_idx)
+		return true
+	_pending_attack_target_zone = ""
+
 	_board_select_mode = "card"
 	_board_select_actions_by_zone = zone_map
 	_board_select_cancel_idx = cancel_idx
@@ -1651,11 +1739,12 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 		_hud.call("open_decision_modal_v2", pid, "position", ptype, hint, "", "", true, false, 1, 1, -999, "", -999, "", pos_items)
 		return
 
-	# 4. General CardStrip vs OptionList routing
+	# 4. General CardStrip vs OptionList routing (with P0 SelectSum / SortCard / SelectCounter / AnnounceCard Search!)
 	var cancel_idx: int = -999
 	var cancel_label: String = "取消 / 跳过"
 	var finish_idx: int = -999
 	var finish_label: String = "完成选择"
+	var sort_keep_default_idx: int = -999
 	var modal_items: Array = []
 	var has_card_art: bool = false
 
@@ -1664,6 +1753,9 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 		var c: Dictionary = item
 		var kind: String = String(c.get("kind", ""))
 		var act_idx: int = int(c.get("action_index", 0))
+		if kind == "sort_keep_default":
+			sort_keep_default_idx = act_idx
+			continue
 		if kind == "pass_chain":
 			cancel_idx = act_idx
 			cancel_label = "不连锁 / 放弃时点"
@@ -1687,10 +1779,14 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 			has_card_art = true
 		modal_items.append(built)
 
-	var force_option_list := ptype in ["select_option", "announce_attrib", "announce_race", "announce_number", "sort_card"]
+	var supports_search: bool = bool(payload.get("supports_card_search", false))
+	var has_sort_meta: bool = payload.has("sort_meta") and (payload.get("sort_meta") is Dictionary) and not modal_items.is_empty()
+	var force_option_list := ptype in ["select_option", "announce_attrib", "announce_race", "announce_number"] or (ptype in ["sort_card", "sort_chain"] and not has_sort_meta)
 	var modal_mode := "rps" if ptype == "rock_paper_scissors" else (
 		"turn_order" if ptype == "select_turn_order" else (
-			"option_list" if (force_option_list or not has_card_art) else "card_strip"
+			"card_strip" if (supports_search or has_sort_meta) else (
+				"option_list" if (force_option_list or not has_card_art) else "card_strip"
+			)
 		)
 	)
 	var rps_recap := String(payload.get("rps_recap", ""))
@@ -1700,6 +1796,8 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 		sub_txt = hint
 	elif ptype == "select_unselect":
 		sub_txt = "点击卡片加入或取消选择，满足条件后点击【完成选择】"
+	elif ptype == "select_sum":
+		sub_txt = "点击卡片凑出目标数值和（支持双星级 / 实时合法剪枝），达成后点击确认"
 	elif multi:
 		sub_txt = "点击卡片勾选（共需 %d~%d 张），选好后点击【确认选择】" % [min_sel, max_sel]
 	elif modal_mode == "card_strip":
@@ -1708,6 +1806,30 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 		sub_txt = "点击选项或按数字键确认"
 
 	_hud.call("open_decision_modal_v2", pid, modal_mode, ptype, short_title, sub_txt, rps_recap, modal_mode == "card_strip", multi, min_sel, max_sel, cancel_idx, cancel_label, finish_idx, finish_label, modal_items)
+
+	var extras: Dictionary = {}
+	if payload.has("sum_meta") and payload.get("sum_meta") is Dictionary:
+		extras["sum_meta"] = payload.get("sum_meta")
+	if has_sort_meta:
+		extras["sort_meta"] = payload.get("sort_meta")
+		extras["sort_keep_default_idx"] = sort_keep_default_idx
+	if payload.has("counter_meta") and payload.get("counter_meta") is Dictionary:
+		extras["counter_meta"] = payload.get("counter_meta")
+	if supports_search:
+		extras["supports_card_search"] = true
+	if not extras.is_empty():
+		_hud.call("configure_modal_extras", extras)
+
+
+func _on_announce_search_changed(query: String) -> void:
+	if _current_prompt.is_empty() or not bool(_current_prompt.get("supports_card_search", false)):
+		return
+	var raw_results: Array = BackendBridge.search_announce_cards(query, 48)
+	var built_items: Array = []
+	for item in raw_results:
+		if item is Dictionary:
+			built_items.append(_build_modal_choice_item(item as Dictionary, "announce_card"))
+	_hud.call("update_modal_choices", built_items)
 
 
 func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
@@ -1719,6 +1841,9 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 	var ctype: int = int(detail.get("type", c.get("type", 0)))
 	var attr: int = int(detail.get("attribute", c.get("attribute", 0)))
 	var lvl: int = int(detail.get("level", c.get("level", 0)))
+	var sum_v1: int = int(c.get("sum_val1", 0))
+	var sum_v2: int = int(c.get("sum_val2", 0))
+	var max_cnt: int = int(c.get("max_counters", 0))
 
 	var card_name: String = String(detail.get("name", ""))
 	if card_name == "" or card_name.begins_with("Card #"):
@@ -1734,7 +1859,11 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 	var hover_txt := ("【%s】%s\n%s" % [card_name, (" — " + eff_text) if eff_text != "" else "", desc_clean]) if desc_clean != "" else clean_label
 
 	var stat_line := ""
-	if code > 0:
+	if ptype == "select_sum" and (sum_v1 > 0 or sum_v2 > 0):
+		stat_line = ("数值 %d / %d" % [sum_v1, sum_v2]) if (sum_v2 > 0 and sum_v2 != sum_v1) else ("数值 %d" % sum_v1)
+	elif ptype == "select_counter" and max_cnt > 0:
+		stat_line = "持有指示物 ×%d" % max_cnt
+	elif code > 0:
 		if (ctype & 0x1) != 0:
 			var atk := int(c.get("attack", detail.get("attack", 0)))
 			var def_v := int(c.get("defense", detail.get("defense", 0)))
@@ -1747,6 +1876,10 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 			stat_line = "魔法卡"
 		elif (ctype & 0x4) != 0:
 			stat_line = "陷阱卡"
+
+	var short_eff := String(c.get("short_effect", "")).strip_edges()
+	if ptype == "select_chain" and short_eff == "" and eff_text != "":
+		short_eff = eff_text.substr(0, 18) + ("…" if eff_text.length() > 18 else "")
 
 	var zk := _parse_zone_key(zone_raw)
 	return {
@@ -1764,6 +1897,10 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 		"pre_selected": kind == "unselect_card",
 		"zone_key": zk,
 		"stat_line": stat_line,
+		"sum_val1": sum_v1,
+		"sum_val2": sum_v2,
+		"max_counters": max_cnt,
+		"short_effect": short_eff,
 	}
 
 
@@ -2096,7 +2233,14 @@ func _short_modal_title(ptype: String, hint: String) -> String:
 		"select_card": return hint if hint.length() <= 34 else "请选择卡片"
 		"select_tribute": return "选择上级召唤的解放祭品"
 		"select_unselect": return "选择素材 / 目标卡片"
-		"select_sum": return hint if hint.length() <= 38 else "选择卡片凑足等级/数值"
+		"select_sum": return "选择卡片凑足等级 / 数值"
+		"sort_card": return "排列卡片顺序"
+		"sort_chain": return "排列连锁发动顺序"
+		"select_counter": return "选择取除指示物的卡片"
+		"announce_card", "announce_card_filter": return "宣言卡名"
+		"announce_attrib": return "宣言属性"
+		"announce_race": return "宣言种族"
+		"announce_number": return "宣言数字"
 		"select_position": return "选择怪兽表示形式"
 		"select_option": return "选择发动的效果"
 		"rock_paper_scissors": return "猜拳决定先后攻"
@@ -2125,7 +2269,10 @@ func _phase_label_cn(phase: String) -> String:
 		"Draw": return "抽卡阶段"
 		"Standby": return "准备阶段"
 		"Main1": return "主要阶段 1"
-		"Battle", "BattleStart", "BattleStep", "Damage", "DamageCal": return "战斗阶段"
+		"Battle", "BattleStart": return "战斗阶段"
+		"BattleStep": return "战斗步骤"
+		"Damage": return "伤害步骤 (DMG STEP)"
+		"DamageCal": return "伤害计算 (DMG CALC)"
 		"Main2": return "主要阶段 2"
 		"End": return "结束阶段"
 		_: return phase

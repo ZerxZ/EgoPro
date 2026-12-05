@@ -38,6 +38,7 @@ var _guide_mode: String = "self" # "self" | "oppo" | "chain"
 
 var _vfx_list: Array[Dictionary] = []
 var _flying_cards: Array[Dictionary] = [] # Parabolic MDPro3 card-flight trails (draw / play / grave / banish)
+var _persistent_links: Array = [] # Equip & continuous CardTarget links from backend
 var _zone_anim: Dictionary = {} # zone_key -> {cur_angle, target_angle, flip_t, enter_t, lunge_t, lunge_vec, was_fd, last_code}
 var _attack_drag_active: bool = false
 var _attack_drag_zone: String = ""
@@ -249,6 +250,78 @@ func play_draw_flight(side: String, count: int = 1) -> void:
 	queue_redraw()
 
 
+func _resolve_2d_anchor(zone_key: String, fallback_side: String) -> Vector2:
+	if zone_key != "" and _zone_rects.has(zone_key):
+		return (_zone_rects[zone_key] as Rect2).get_center()
+	var vp := _get_board_size()
+	if zone_key == "oppo:HAND" or fallback_side == "oppo":
+		return Vector2(vp.x * 0.5, 30.0)
+	return Vector2(vp.x * 0.5, vp.y - 44.0)
+
+
+func play_card_move(
+	from_zone: String,
+	to_zone: String,
+	card_data: Dictionary,
+	is_face_down: bool,
+	_is_defense: bool,
+	is_to_center: bool,
+	from_side: String,
+	to_side: String
+) -> void:
+	if not visible or (from_zone == "" and to_zone == "") or from_zone == to_zone:
+		return
+	if _zone_rects.is_empty():
+		_recompute_layout()
+	var code := int(card_data.get("code", 0))
+	var tex := _get_sleeve_tex_safe() if (is_face_down or code <= 0) else _get_card_art_safe(
+		code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0))
+	)
+	_flying_cards.append({
+		"from": _resolve_2d_anchor(from_zone, from_side),
+		"to": _resolve_2d_anchor(to_zone, to_side),
+		"t": 0.0,
+		"dur": 0.24 if is_to_center else 0.28,
+		"tex": tex,
+		"trail": Color(0.92, 0.36, 0.62, 0.85) if to_zone.ends_with(":BAN") else (Color(0.28, 0.88, 1.0, 0.82) if is_to_center else Color(0.62, 0.44, 0.96, 0.82)),
+		"shrink_end": to_zone.ends_with(":GY") or to_zone.ends_with(":BAN") or to_zone.ends_with(":DECK"),
+	})
+	queue_redraw()
+
+
+func play_pos_change(zone_key: String, flipped: bool, is_defense: bool, is_opponent: bool) -> void:
+	if not visible or not _zone_anim.has(zone_key):
+		return
+	var st: Dictionary = _zone_anim[zone_key]
+	var is_mon := zone_key.contains(":M") or zone_key.begins_with("shared:")
+	st["target_angle"] = PI * 0.5 if (is_mon and is_defense) else (PI if is_opponent else 0.0)
+	if flipped:
+		st["flip_t"] = 0.0
+	queue_redraw()
+
+
+func play_target_select(source_zone: String, target_zones: Array, side: String, link_kind: String = "") -> void:
+	if not visible:
+		return
+	if _zone_rects.is_empty():
+		_recompute_layout()
+	var has_src := source_zone != "" and _zone_rects.has(source_zone)
+	var src_p := (_zone_rects[source_zone] as Rect2).get_center() if has_src else Vector2.INF
+	var col := Color(0.24, 0.90, 1.0) if link_kind == "equip" else (Color(1.0, 0.78, 0.28) if side == "self" else Color(1.0, 0.40, 0.30))
+	for tz in target_zones:
+		var zstr := String(tz)
+		if zstr != "" and _zone_rects.has(zstr):
+			_vfx_list.append({
+				"kind": "target_arc",
+				"from": src_p,
+				"to": (_zone_rects[zstr] as Rect2).get_center(),
+				"color": col,
+				"t": 0.0,
+				"dur": 0.46,
+			})
+	queue_redraw()
+
+
 func play_chain_vfx(zone_key: String, side: String, chain_index: int = 1) -> void:
 	if not visible:
 		return
@@ -365,8 +438,15 @@ func apply_board_snapshot(snapshot: Dictionary) -> void:
 
 	for item in chains:
 		if item is Dictionary:
-			var sp := "self" if String(item.get("side", "")) == "self" else "oppo"
-			_zone_chains["%s:%s" % [sp, String(item.get("location", ""))]] = int(item.get("chain_index", 1))
+			var cidx := int(item.get("chain_index", 1))
+			var exact_zk := String(item.get("zone_key", ""))
+			if exact_zk != "":
+				_zone_chains[exact_zk] = cidx
+			else:
+				var sp := "self" if String(item.get("side", "")) == "self" else "oppo"
+				_zone_chains["%s:%s" % [sp, String(item.get("location", ""))]] = cidx
+
+	_persistent_links = snapshot.get("links", [])
 
 	_ingest_side("self", self_side)
 	_ingest_side("oppo", opp_side)
@@ -659,7 +739,8 @@ func _draw() -> void:
 			continue
 		_draw_zone_2d(zk, _zone_rects[zk])
 
-	# 4. Drag-and-drop preview ghost & MDPro3 Battle Phase attack arrow
+	# 4. Persistent Equip/CardTarget links + Drag-and-drop preview ghost & Battle Phase attack arrow
+	_draw_persistent_links_2d()
 	if _drag_zone_key != "" and _zone_rects.has(_drag_zone_key):
 		_draw_drag_ghost_2d(_zone_rects[_drag_zone_key])
 	if _attack_drag_active and _zone_rects.has(_attack_drag_zone):
@@ -1005,13 +1086,36 @@ func _draw_attack_drag_arrow_2d(from_p: Vector2, to_p: Vector2) -> void:
 	draw_arc(to_p, 22.0 + sin(_pulse_clock * 9.0) * 3.0, _pulse_clock * 3.0, _pulse_clock * 3.0 + PI * 1.4, 20, Color(1.0, 0.84, 0.28, 0.92), 2.5, true)
 
 
+func _draw_persistent_links_2d() -> void:
+	for item in _persistent_links:
+		if not (item is Dictionary):
+			continue
+		var s_zk := String(item.get("source_zone", ""))
+		var d_zk := String(item.get("target_zone", ""))
+		if not _zone_rects.has(s_zk) or not _zone_rects.has(d_zk) or s_zk == d_zk:
+			continue
+		var p0 := (_zone_rects[s_zk] as Rect2).get_center()
+		var p1 := (_zone_rects[d_zk] as Rect2).get_center()
+		var is_equip := String(item.get("kind", "")) == "equip"
+		var col := Color(0.24, 0.90, 1.0, 0.82) if is_equip else Color(1.0, 0.74, 0.24, 0.82)
+		draw_dashed_line(p0, p1, col, 3.0, 8.0, true, true)
+		draw_circle(p1, 6.0, col)
+
+
 func _draw_vfx_2d() -> void:
 	for v in _vfx_list:
 		var t := clampf(float(v["t"]) / maxf(0.01, float(v["dur"])), 0.0, 1.0)
 		var alpha := 1.0 - t
 		var col: Color = v["color"]
 		var kind := String(v["kind"])
-		if kind == "summon":
+		if kind == "target_arc":
+			var to_p: Vector2 = v["to"]
+			var from_p: Vector2 = v["from"]
+			if from_p != Vector2.INF:
+				var cur_p := from_p.lerp(to_p, minf(1.0, t * 2.0))
+				draw_line(from_p, cur_p, Color(col.r, col.g, col.b, alpha * 0.90), 4.0, true)
+			draw_arc(to_p, 16.0 + t * 44.0, 0.0, TAU, 28, Color(col.r, col.g, col.b, alpha * 0.95), 3.4, true)
+		elif kind == "summon":
 			var pos: Vector2 = v["pos"]
 			var heavy := bool(v.get("heavy", false))
 			draw_arc(pos, 18.0 + t * (96.0 if heavy else 68.0), 0.0, TAU, 36, Color(col.r, col.g, col.b, alpha * 0.95), (5.5 if heavy else 4.0) * (1.0 - t * 0.5), true)

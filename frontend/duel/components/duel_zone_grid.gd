@@ -96,11 +96,12 @@ func _process(delta: float) -> void:
 	var i := _active_reliefs.size() - 1
 	while i >= 0:
 		var entry: Dictionary = _active_reliefs[i]
-		var holo: Node3D = entry["holo"]
-		if not is_instance_valid(holo):
+		var holo_val: Variant = entry.get("holo", null)
+		if not is_instance_valid(holo_val) or not (holo_val is Node3D):
 			_active_reliefs.remove_at(i)
 			i -= 1
 			continue
+		var holo := holo_val as Node3D
 		var is_entering: bool = bool(holo.get_meta("entering", false))
 		if is_entering:
 			# 自愈兜底：若入场 Tween 意外中断超过 1.25 秒仍处于 scale≈0，强制恢复全尺寸避免浮雕永久隐身
@@ -121,12 +122,22 @@ func _process(delta: float) -> void:
 		i -= 1
 
 
+func _remove_active_relief(zone_key: String) -> void:
+	var i := _active_reliefs.size() - 1
+	while i >= 0:
+		var entry: Dictionary = _active_reliefs[i]
+		var holo_val: Variant = entry.get("holo", null)
+		if String(entry.get("zone_key", "")) == zone_key or not is_instance_valid(holo_val):
+			_active_reliefs.remove_at(i)
+		i -= 1
+
+
 func set_monster_relief_enabled(enabled: bool) -> void:
 	_monster_relief_enabled = enabled
 	for zk in _zone_nodes.keys():
-		var holo: Node3D = _zone_nodes[zk].get("holo_sprite", null)
-		if is_instance_valid(holo):
-			holo.visible = enabled
+		var holo_val: Variant = _zone_nodes[zk].get("holo_sprite", null)
+		if is_instance_valid(holo_val) and holo_val is Node3D:
+			(holo_val as Node3D).visible = enabled
 
 
 func is_monster_relief_enabled() -> bool:
@@ -163,10 +174,13 @@ func play_mdpro_summon_landing(
 	slot["sig"] = _make_card_sig(synth, 0)
 
 	# 直接从 slot 取本次新建的节点引用（彻底避免同帧 queue_free 名称冲突误拿到即将销毁的旧 CardHolder！）
-	var holder: Node3D = slot.get("card_holder", null) as Node3D
+	var holder_val: Variant = slot.get("card_holder", null)
+	var holder: Node3D = (holder_val as Node3D) if is_instance_valid(holder_val) and holder_val is Node3D else null
 	var lbl: Label3D = slot["label_3d"]
-	var star_lbl: Label3D = slot.get("star_label", null) as Label3D
-	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
+	var star_val: Variant = slot.get("star_label", null)
+	var star_lbl: Label3D = (star_val as Label3D) if is_instance_valid(star_val) and star_val is Label3D else null
+	var relief_val: Variant = slot.get("holo_sprite", null)
+	var relief: MeshInstance3D = (relief_val as MeshInstance3D) if is_instance_valid(relief_val) and relief_val is MeshInstance3D else null
 
 	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
 	var is_def := is_monster_zone and String(synth.get("position", "")).to_lower().contains("def")
@@ -245,7 +259,7 @@ func play_mdpro_summon_landing(
 	return total_drop + 0.24
 
 
-func ensure_summon_card_visual(zone_key: String, card_data: Dictionary, is_opponent: bool, is_heavy: bool = false, hold_duration: float = 1.05) -> void:
+func ensure_summon_card_visual(zone_key: String, card_data: Dictionary, is_opponent: bool, is_heavy: bool = false, _hold_duration: float = 1.05) -> void:
 	play_mdpro_summon_landing(zone_key, card_data, is_opponent, is_heavy)
 
 
@@ -255,8 +269,11 @@ func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_du
 	if not _zone_nodes.has(zone_key):
 		return
 	var slot: Dictionary = _zone_nodes[zone_key]
-	var relief: MeshInstance3D = slot.get("holo_sprite", null) as MeshInstance3D
-	if not is_instance_valid(relief) or not (relief.material_override is ShaderMaterial):
+	var relief_val: Variant = slot.get("holo_sprite", null)
+	if not is_instance_valid(relief_val) or not (relief_val is MeshInstance3D):
+		return
+	var relief := relief_val as MeshInstance3D
+	if not (relief.material_override is ShaderMaterial):
 		return
 	if relief.has_meta("hero_tween"):
 		var old_tw = relief.get_meta("hero_tween")
@@ -332,7 +349,39 @@ func get_empty_self_zones(prefix: String) -> Array[String]:
 
 
 func get_zone_card_data(zone_key: String) -> Dictionary:
-	return _zone_nodes[zone_key].get("card_data", {}) if _zone_nodes.has(zone_key) else {}
+	if _zone_nodes.has(zone_key):
+		var cd: Variant = _zone_nodes[zone_key].get("card_data", {})
+		if cd is Dictionary:
+			return cd as Dictionary
+	return {}
+
+
+func play_pos_change_anim(zone_key: String, flipped: bool, is_defense: bool, is_opponent: bool) -> void:
+	## Smooth in-place flip & attack/defense rotation tween (eliminates abrupt destroy-recreate snapping!)
+	if not _zone_nodes.has(zone_key):
+		return
+	var slot: Dictionary = _zone_nodes[zone_key]
+	var holder_val: Variant = slot.get("card_holder", null)
+	if not is_instance_valid(holder_val) or not (holder_val is Node3D):
+		return
+	var holder := holder_val as Node3D
+	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
+	var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if (is_monster_zone and is_defense) else 0.0)
+
+	var tw := holder.create_tween()
+	if flipped:
+		tw.set_parallel(true)
+		tw.tween_property(holder, "position:y", 0.24, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(holder, "scale:x", 0.06, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.chain().set_parallel(true)
+		tw.tween_property(holder, "rotation_degrees:y", target_yaw, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(holder, "scale:x", 1.0, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(holder, "position:y", 0.022, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	else:
+		tw.set_parallel(true)
+		tw.tween_property(holder, "position:y", 0.14, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(holder, "rotation_degrees:y", target_yaw, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.chain().tween_property(holder, "position:y", 0.022, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func lunge_zone_card(zone_key: String, side: String, target_zone: String = "", is_final_blow: bool = false) -> void:
@@ -425,6 +474,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		if item is Dictionary:
 			var side_prefix := "self" if String(item.get("side", "")) == "self" else "oppo"
 			var cidx: int = int(item.get("chain_index", 1))
+			var exact_zk: String = String(item.get("zone_key", ""))
+			if exact_zk != "":
+				chain_by_zone[exact_zk] = cidx
 			var loc: String = String(item.get("location", ""))
 			if loc != "":
 				chain_by_zone["%s:%s" % [side_prefix, loc]] = cidx
@@ -680,14 +732,8 @@ func _attach_zone_meta(
 		var box := BoxShape3D.new(); box.size = Vector3(0.76, 0.42, 0.78)
 		col.shape = box; col.position = Vector3(0, 0.16, 0)
 		area.add_child(col)
-		area.input_event.connect(func(_cam: Node, ev: InputEvent, _p: Vector3, _n: Vector3, _idx: int) -> void:
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				zone_clicked.emit(zone_key, _zone_nodes.get(zone_key, {}).get("card_data", {}))
-		)
-		area.mouse_entered.connect(func() -> void:
-			var cd: Dictionary = _zone_nodes.get(zone_key, {}).get("card_data", {})
-			if not cd.is_empty(): zone_hovered.emit(cd)
-		)
+		area.input_event.connect(_on_zone_area_input_event.bind(zone_key))
+		area.mouse_entered.connect(_on_zone_area_mouse_entered.bind(zone_key))
 		zroot.add_child(area)
 
 	var lbl := Label3D.new()
@@ -765,9 +811,21 @@ func _kill_slot_tweens(slot: Dictionary) -> void:
 		slot[k] = null
 
 
+func _on_zone_area_input_event(_cam: Node, ev: InputEvent, _p: Vector3, _n: Vector3, _idx: int, zone_key: String) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		zone_clicked.emit(zone_key, get_zone_card_data(zone_key))
+
+
+func _on_zone_area_mouse_entered(zone_key: String) -> void:
+	var cd := get_zone_card_data(zone_key)
+	if not cd.is_empty():
+		zone_hovered.emit(cd)
+
+
 func _clear_zone_visual(zone_key: String) -> void:
 	var slot: Dictionary = _zone_nodes[zone_key]
 	_kill_slot_tweens(slot)
+	_remove_active_relief(zone_key)
 	slot["card_data"] = {}; slot["sig"] = ""; slot["holo_sprite"] = null
 	slot["card_holder"] = null; slot["star_label"] = null
 	var croot: Node3D = slot["card_root"]
@@ -782,6 +840,7 @@ func _clear_zone_visual(zone_key: String) -> void:
 func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_zone: bool, is_opponent: bool, chain_idx: int, animate_entrance: bool) -> void:
 	var slot: Dictionary = _zone_nodes[zone_key]
 	_kill_slot_tweens(slot)
+	_remove_active_relief(zone_key)
 	slot["card_data"] = card_data; slot["holo_sprite"] = null
 	slot["card_holder"] = null; slot["star_label"] = null
 	var croot: Node3D = slot["card_root"]
@@ -1052,6 +1111,7 @@ func _spawn_monster_relief(
 	slot["holo_base_y"] = base_y
 	slot["holo_base_z"] = base_z
 	_active_reliefs.append({
+		"zone_key": zone_key,
 		"holo": relief,
 		"phase_seed": phase_seed,
 		"base_y": base_y,
@@ -1140,7 +1200,10 @@ func _sync_pile_top_card(zone_key: String, cards: Array) -> void:
 		slot["card_data"] = {}
 		return
 
-	var top_card: Dictionary = cards[cards.size() - 1] if cards[cards.size() - 1] is Dictionary else {}
+	var last_item: Variant = cards[cards.size() - 1]
+	var top_card: Dictionary = {}
+	if last_item is Dictionary:
+		top_card = last_item as Dictionary
 	slot["sig"] = str(cards.size())
 	slot["card_data"] = top_card
 

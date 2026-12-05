@@ -109,8 +109,68 @@ func set_attack_drag(_active: bool, _attacker_zone: String, _cursor_pos: Vector2
 	pass
 
 
-func play_draw_flight(_side: String, _count: int = 1) -> void:
-	pass
+func _resolve_flight_anchor(zone_key: String, fallback_side: String) -> Vector3:
+	if zone_key != "" and _zone_grid.has_zone(zone_key):
+		return _zone_grid.get_zone_world_position(zone_key)
+	if zone_key == "self:HAND":
+		return Vector3(0.0, 0.36, 2.62)
+	if zone_key == "oppo:HAND":
+		return Vector3(0.0, 0.44, -2.56)
+	if fallback_side == "oppo":
+		return Vector3(0.0, 0.44, -2.56)
+	return Vector3(0.0, 0.36, 2.62)
+
+
+func play_draw_flight(side: String, count: int = 1) -> void:
+	if not visible:
+		return
+	var deck_key := "%s:DECK" % side
+	var from_p := _resolve_flight_anchor(deck_key, side)
+	var hand_center := Vector3(0.0, 0.36, 2.62) if side == "self" else Vector3(0.0, 0.44, -2.56)
+	var tex := CardTextureCache.get_opponent_sleeve_texture() if side == "oppo" else CardTextureCache.get_sleeve_texture()
+	var n := mini(count, 5)
+	for i in range(n):
+		var spread_x := (float(i) - float(n - 1) * 0.5) * 0.38
+		_vfx.play_card_flight(from_p, hand_center + Vector3(spread_x, 0.0, 0.0), tex, false, false, side == "oppo", float(i) * 0.055)
+
+
+func play_card_move(
+	from_zone: String,
+	to_zone: String,
+	card_data: Dictionary,
+	is_face_down: bool,
+	is_defense: bool,
+	is_to_center: bool,
+	from_side: String,
+	to_side: String
+) -> void:
+	if not visible or (from_zone == "" and to_zone == "") or from_zone == to_zone:
+		return
+	var p0 := _resolve_flight_anchor(from_zone, from_side)
+	var p1 := _resolve_flight_anchor(to_zone, to_side)
+	var code := int(card_data.get("code", 0))
+	var sleeve := CardTextureCache.get_opponent_sleeve_texture() if to_side == "oppo" else CardTextureCache.get_sleeve_texture()
+	var tex: Texture2D = sleeve if (is_face_down or code <= 0) else CardTextureCache.get_card_art(
+		code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0))
+	)
+	_vfx.play_card_flight(p0, p1, tex, is_to_center, is_defense, to_side == "oppo", 0.0)
+
+
+func play_pos_change(zone_key: String, flipped: bool, is_defense: bool, is_opponent: bool) -> void:
+	if not visible or zone_key == "":
+		return
+	_zone_grid.play_pos_change_anim(zone_key, flipped, is_defense, is_opponent)
+
+
+func play_target_select(source_zone: String, target_zones: Array, side: String, link_kind: String = "") -> void:
+	if not visible:
+		return
+	var src_pos := _zone_grid.get_zone_world_position(source_zone) if (source_zone != "" and _zone_grid.has_zone(source_zone)) else Vector3.INF
+	var col := Color(0.24, 0.90, 1.0) if link_kind == "equip" else (Color(1.0, 0.76, 0.26) if side == "self" else Color(1.0, 0.42, 0.30))
+	for tz in target_zones:
+		var zstr := String(tz)
+		if zstr != "" and _zone_grid.has_zone(zstr):
+			_vfx.play_target_arc(src_pos, _zone_grid.get_zone_world_position(zstr), col, 0.48)
 
 
 func play_chain_vfx(zone_key: String, side: String, _chain_index: int = 1) -> void:
@@ -202,3 +262,7 @@ func play_chain_solve_vfx(zone_key: String, side: String, negated: bool = false)
 
 func apply_board_snapshot(snapshot: Dictionary) -> void:
 	_zone_grid.apply_snapshot(snapshot)
+	var links: Array = snapshot.get("links", [])
+	_vfx.sync_persistent_links(links, func(zk: String) -> Vector3:
+		return _zone_grid.get_zone_world_position(zk) if _zone_grid.has_zone(zk) else Vector3.INF
+	)

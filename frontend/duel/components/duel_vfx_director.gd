@@ -9,6 +9,18 @@ const SUMMON_CIRCLE_SHADER := preload("res://frontend/duel/shaders/duel_vfx_summ
 const PILLAR_BEAM_SHADER := preload("res://frontend/duel/shaders/duel_vfx_pillar_beam.gdshader")
 const ACTIVATE_SHADER := preload("res://frontend/duel/shaders/duel_vfx_activate.gdshader")
 
+var _shared_flight_plane: PlaneMesh = null
+var _persistent_links_root: Node3D = null
+var _last_links_sig: String = ""
+
+
+func _ready() -> void:
+	_shared_flight_plane = PlaneMesh.new()
+	_shared_flight_plane.size = Vector2(0.56, 0.81)
+	_persistent_links_root = Node3D.new()
+	_persistent_links_root.name = "PersistentLinks"
+	add_child(_persistent_links_root)
+
 
 func play_summon(world_pos: Vector3, summon_category: String = "normal", is_ace: bool = false) -> void:
 	var palette := _summon_palette(summon_category)
@@ -301,3 +313,186 @@ func play_chain_solve(world_pos: Vector3, side: String, negated: bool = false) -
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(solve_plane): solve_plane.queue_free()
 	)
+
+
+func play_card_flight(
+	from_pos: Vector3,
+	to_pos: Vector3,
+	tex: Texture2D,
+	is_to_center: bool = false,
+	is_defense: bool = false,
+	is_opponent: bool = false,
+	delay_s: float = 0.0
+) -> void:
+	## YGOPro2 gameCard.TweenTo()-inspired 3D parabolic flight:
+	## 140-280ms distance-proportional timing, asymmetric slam (easeInQuad toward center) vs glide (easeOutQuad outward),
+	## and +0.62*sin(PI*t) vertical arc so flying cards clear board cards cleanly without clipping!
+	var dist := from_pos.distance_to(to_pos)
+	if dist < 0.08:
+		return
+	var dur := clampf(0.14 + dist * 0.036, 0.14, 0.28)
+	var arc_h := clampf(0.32 + dist * 0.11, 0.34, 0.72)
+
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.mesh = _shared_flight_plane
+	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.98, 0.98, 1.0, 0.96)
+	mat.albedo_texture = tex
+	mesh_inst.material_override = mat
+
+	var start_p := from_pos + Vector3(0.0, 0.10, 0.0)
+	var end_p := to_pos + Vector3(0.0, 0.08, 0.0)
+	var target_yaw := (180.0 if is_opponent else 0.0) + (90.0 if is_defense else 0.0)
+	mesh_inst.position = start_p
+	mesh_inst.rotation_degrees = Vector3(-18.0 if is_to_center else 12.0, target_yaw, 0.0)
+	mesh_inst.visible = delay_s <= 0.001
+	add_child(mesh_inst)
+
+	var tw := create_tween()
+	if delay_s > 0.001:
+		tw.tween_interval(delay_s)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(mesh_inst):
+				mesh_inst.visible = true
+		)
+
+	tw.tween_method(func(raw_u: float) -> void:
+		if not is_instance_valid(mesh_inst):
+			return
+		var u := (raw_u * raw_u) if is_to_center else (1.0 - (1.0 - raw_u) * (1.0 - raw_u))
+		var p := start_p.lerp(end_p, u)
+		p.y += sin(raw_u * PI) * arc_h
+		mesh_inst.position = p
+		mesh_inst.rotation_degrees = Vector3(lerpf(-18.0 if is_to_center else 14.0, 0.0, u), target_yaw, sin(raw_u * PI) * 8.0)
+		var scl := 1.0 + sin(raw_u * PI) * 0.14
+		mesh_inst.scale = Vector3(scl, scl, scl)
+	, 0.0, 1.0, dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mesh_inst):
+			mesh_inst.queue_free()
+	)
+
+
+func play_target_arc(from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.72, 0.24), dur: float = 0.48) -> void:
+	## Targeting / Equip pulse arc + target reticle burst (MSG_BECOME_TARGET / MSG_EQUIP / MSG_CARD_TARGET)
+	var p0 := from_pos + Vector3(0.0, 0.14, 0.0)
+	var p1 := to_pos + Vector3(0.0, 0.14, 0.0)
+	var delta := p1 - p0
+	var dist := delta.length()
+
+	var ring := MeshInstance3D.new()
+	var rplane := PlaneMesh.new()
+	rplane.size = Vector2(1.42, 1.42)
+	ring.mesh = rplane
+	ring.position = to_pos + Vector3(0.0, 0.064, 0.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat := ShaderMaterial.new()
+	rmat.shader = ACTIVATE_SHADER
+	rmat.set_shader_parameter("color_primary", color)
+	rmat.set_shader_parameter("color_accent", Color(1.0, 0.94, 0.62))
+	rmat.set_shader_parameter("progress", 0.0)
+	rmat.set_shader_parameter("effect_mode", 0)
+	ring.material_override = rmat
+	add_child(ring)
+
+	var beam: MeshInstance3D = null
+	var bmat: ShaderMaterial = null
+	if dist > 0.12 and from_pos != Vector3.INF:
+		beam = MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.065
+		cyl.bottom_radius = 0.065
+		cyl.height = dist
+		cyl.radial_segments = 12
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+		beam.mesh = cyl
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.position = (p0 + p1) * 0.5 + Vector3(0.0, 0.12, 0.0)
+		var up_dir := delta.normalized()
+		var ref_vec := Vector3.UP if absf(up_dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+		var right_dir := ref_vec.cross(up_dir).normalized()
+		var fwd_dir := up_dir.cross(right_dir).normalized()
+		beam.basis = Basis(right_dir, up_dir, fwd_dir)
+		bmat = ShaderMaterial.new()
+		bmat.shader = PILLAR_BEAM_SHADER
+		bmat.set_shader_parameter("color_primary", color)
+		bmat.set_shader_parameter("color_secondary", Color(1.0, 0.96, 0.78))
+		bmat.set_shader_parameter("progress", 0.0)
+		bmat.set_shader_parameter("scroll_speed", 7.5)
+		beam.material_override = bmat
+		add_child(beam)
+
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void:
+		rmat.set_shader_parameter("progress", v)
+		if bmat != null:
+			bmat.set_shader_parameter("progress", v)
+	, 0.0, 1.0, dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ring): ring.queue_free()
+		if beam != null and is_instance_valid(beam): beam.queue_free()
+	)
+
+
+func sync_persistent_links(links: Array, zone_pos_lookup: Callable) -> void:
+	if _persistent_links_root == null:
+		return
+	var sig_parts := PackedStringArray()
+	for item in links:
+		if item is Dictionary:
+			sig_parts.append("%s|%s|%s" % [String(item.get("kind", "")), String(item.get("source_zone", "")), String(item.get("target_zone", ""))])
+	var sig := ";".join(sig_parts)
+	if sig == _last_links_sig:
+		return
+	_last_links_sig = sig
+
+	for ch in _persistent_links_root.get_children():
+		ch.queue_free()
+
+	for item in links:
+		if not (item is Dictionary):
+			continue
+		var src_zk := String(item.get("source_zone", ""))
+		var dst_zk := String(item.get("target_zone", ""))
+		if src_zk == "" or dst_zk == "" or src_zk == dst_zk:
+			continue
+		var p0: Vector3 = zone_pos_lookup.call(src_zk)
+		var p1: Vector3 = zone_pos_lookup.call(dst_zk)
+		if p0 == Vector3.INF or p1 == Vector3.INF:
+			continue
+		p0 += Vector3(0.0, 0.14, 0.0)
+		p1 += Vector3(0.0, 0.14, 0.0)
+		var delta := p1 - p0
+		var dist := delta.length()
+		if dist < 0.12:
+			continue
+		var is_equip := String(item.get("kind", "")) == "equip"
+		var col := Color(0.24, 0.90, 1.0, 0.82) if is_equip else Color(1.0, 0.72, 0.24, 0.82)
+
+		var line_mesh := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.028
+		cyl.bottom_radius = 0.028
+		cyl.height = dist
+		cyl.radial_segments = 10
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+		line_mesh.mesh = cyl
+		line_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		line_mesh.position = (p0 + p1) * 0.5
+		var up_dir := delta.normalized()
+		var ref_vec := Vector3.UP if absf(up_dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+		var right_dir := ref_vec.cross(up_dir).normalized()
+		var fwd_dir := up_dir.cross(right_dir).normalized()
+		line_mesh.basis = Basis(right_dir, up_dir, fwd_dir)
+		var lmat := StandardMaterial3D.new()
+		lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lmat.albedo_color = col
+		line_mesh.material_override = lmat
+		_persistent_links_root.add_child(line_mesh)

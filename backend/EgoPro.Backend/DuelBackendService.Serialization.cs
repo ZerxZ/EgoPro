@@ -67,23 +67,14 @@ public sealed partial class DuelBackendService
 			["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
 			["self"] = BuildFieldSideDict(obs.SelfSide, isSelf: true, usePlayerDeckFallback, preDuelTagLpFix, duel),
 			["opponent"] = BuildFieldSideDict(obs.OpponentSide, isSelf: false, usePlayerDeckFallback: false, preDuelTagLpFix, duel),
-			["chain"] = obs.CurrentChain.Select(c =>
+			["chain"] = BuildChainSnapshotList(obs, duel),
+			["links"] = duel.PacketTracker.GetLinksSnapshot().Select(static l => (object?)new Dictionary<string, object?>
 			{
-				NamedCard? cnc = null;
-				if (c.CardCode > 0) _namedCards.TryGetCard(c.CardCode, out cnc);
-				string? cArt = c.CardCode > 0 ? _mount.ResolveCardArtPath(c.CardCode, cnc?.Alias ?? 0) : null;
-				return (object?)new Dictionary<string, object?>
-				{
-					["chain_index"] = c.ChainIndex,
-					["side"] = c.Side,
-					["card_code"] = c.CardCode,
-					["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (cnc?.Name ?? ""),
-					["location"] = c.Location,
-					["effect_text"] = c.EffectText ?? "",
-					["type"] = cnc?.Type ?? 0,
-					["attribute"] = cnc?.Attribute ?? 0,
-					["art_path"] = cArt ?? "",
-				};
+				["kind"] = l.Kind,
+				["source_zone"] = l.SourceZone,
+				["target_zone"] = l.TargetZone,
+				["source_side"] = l.SourceSide,
+				["target_side"] = l.TargetSide,
 			}).ToList(),
 			["new_events"] = (obs.NewEvents ?? []).Cast<object?>().ToList(),
 			["recent_events"] = obs.RecentEvents.TakeLast(24).Cast<object?>().ToList(),
@@ -312,17 +303,76 @@ public sealed partial class DuelBackendService
 		};
 	}
 
-	private static string BuildQuickStateSignature(AgentObservation obs)
+	private List<object?> BuildChainSnapshotList(AgentObservation obs, ActiveDuelInstance duel)
+	{
+		IReadOnlyList<DuelClientPacketTracker.TrackedChainLink> tracked = duel.PacketTracker.GetChainSnapshot();
+		if (tracked.Count > 0)
+		{
+			var list = new List<object?>(tracked.Count);
+			foreach (DuelClientPacketTracker.TrackedChainLink t in tracked)
+			{
+				if (t.Solved) continue;
+				NamedCard? cnc = null;
+				if (t.CardCode > 0) _namedCards.TryGetCard(t.CardCode, out cnc);
+				string? cArt = t.CardCode > 0 ? _mount.ResolveCardArtPath(t.CardCode, cnc?.Alias ?? 0) : null;
+				string effText = ResolveEffectHintText(t.CardCode, t.EffectDescription);
+				list.Add(new Dictionary<string, object?>
+				{
+					["chain_index"] = t.ChainIndex,
+					["side"] = t.Side,
+					["card_code"] = t.CardCode,
+					["card_name"] = cnc?.Name ?? $"#{t.CardCode}",
+					["location"] = DuelClientPacketTracker.FormatZoneText(t.Side, t.Location, t.Sequence),
+					["zone_key"] = t.ZoneKey,
+					["sequence"] = t.Sequence,
+					["negated"] = t.Negated,
+					["effect_text"] = effText,
+					["type"] = cnc?.Type ?? 0,
+					["attribute"] = cnc?.Attribute ?? 0,
+					["art_path"] = cArt ?? "",
+				});
+			}
+			return list;
+		}
+
+		return obs.CurrentChain.Select(c =>
+		{
+			NamedCard? cnc = null;
+			if (c.CardCode > 0) _namedCards.TryGetCard(c.CardCode, out cnc);
+			string? cArt = c.CardCode > 0 ? _mount.ResolveCardArtPath(c.CardCode, cnc?.Alias ?? 0) : null;
+			return (object?)new Dictionary<string, object?>
+			{
+				["chain_index"] = c.ChainIndex,
+				["side"] = c.Side,
+				["card_code"] = c.CardCode,
+				["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (cnc?.Name ?? ""),
+				["location"] = c.Location,
+				["zone_key"] = "",
+				["sequence"] = -1,
+				["negated"] = false,
+				["effect_text"] = c.EffectText ?? "",
+				["type"] = cnc?.Type ?? 0,
+				["attribute"] = cnc?.Attribute ?? 0,
+				["art_path"] = cArt ?? "",
+			};
+		}).ToList();
+	}
+
+	private static string BuildQuickStateSignature(AgentObservation obs, ActiveDuelInstance duel)
 	{
 		static string ZoneSig(IReadOnlyList<AgentCardView> cards) =>
 			cards.Count == 0
 				? "-"
 				: string.Join(',', cards.Select(static c => $"{c.Index}:{c.Code}:{c.Position}:{c.Attack ?? -1}:{c.Defense ?? -1}:{c.OverlayCount}"));
 
+		IReadOnlyList<DuelClientPacketTracker.TrackedChainLink> trackedChain = duel.PacketTracker.GetChainSnapshot();
+		int activeChainCnt = trackedChain.Count > 0 ? trackedChain.Count(static x => !x.Solved) : obs.CurrentChain.Count;
+		int linkCnt = duel.PacketTracker.GetLinksSnapshot().Count;
+
 		return $"{obs.State}|{obs.TurnCount}|{obs.CurrentPhase}|{obs.CurrentTurnOwner}|" +
 			   $"{obs.SelfSide.LifePoints}:{obs.SelfSide.HandCount}:M[{ZoneSig(obs.SelfSide.MonsterZone)}]:S[{ZoneSig(obs.SelfSide.SpellZone)}]:{obs.SelfSide.GraveCount}:{obs.SelfSide.BanishedCount}|" +
 			   $"{obs.OpponentSide.LifePoints}:{obs.OpponentSide.HandCount}:M[{ZoneSig(obs.OpponentSide.MonsterZone)}]:S[{ZoneSig(obs.OpponentSide.SpellZone)}]:{obs.OpponentSide.GraveCount}:{obs.OpponentSide.BanishedCount}|" +
-			   $"C{obs.CurrentChain.Count}|P{obs.PendingPrompt?.PromptId ?? -1}|T{obs.RemainingTimeSeconds ?? -1}|TAG{(obs.IsTag ? 1 : 0)}:{(obs.ActiveTagDeckIsMine ? 1 : 0)}:{obs.TagContext?.CurrentActiveSeatIndex ?? -1}";
+			   $"C{activeChainCnt}:L{linkCnt}|P{obs.PendingPrompt?.PromptId ?? -1}|T{obs.RemainingTimeSeconds ?? -1}|TAG{(obs.IsTag ? 1 : 0)}:{(obs.ActiveTagDeckIsMine ? 1 : 0)}:{obs.TagContext?.CurrentActiveSeatIndex ?? -1}";
 	}
 
 	private static void ApplyChainModeToSession(AgentDuelSession session, string? chainMode)

@@ -265,6 +265,20 @@ public partial class BackendBridge : Node
 	{
 		if (seqId > _lastAckSeqId)
 			_lastAckSeqId = seqId;
+		_service?.AckPresentationSeq(seqId);
+	}
+
+	public Godot.Collections.Array search_announce_cards(string query, int limit = 48)
+	{
+		EnsureBackendInitialized();
+		var arr = new Godot.Collections.Array();
+		List<object?> results = _service!.SearchAnnounceableCards(query, limit);
+		foreach (object? item in results)
+		{
+			if (item is IReadOnlyDictionary<string, object?> dict)
+				arr.Add(ToGodotDict(dict));
+		}
+		return arr;
 	}
 
 	public void trigger_era_talk(string eventName = "duel_talk")

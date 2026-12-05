@@ -68,6 +68,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly string _externalLoadWarning = "";
 
 	private int _presentationSeq;
+	private int _lastAckPresentationSeq;
 	private int _eraViewSeq;
 	private int _talkCount;
 	private bool _interactiveVnEnabled;
@@ -615,7 +616,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				// Seat 0: 人类玩家（或 AI 观战模式下的首名 AI）
 				var rpsState = new RpsStateBox();
 				var chainTimingState = new ChainTimingStateBox();
-				rpsSniffer = packet => HandleClientTransportPacket(packet, rpsState, chainTimingState);
+				var packetTracker = new DuelClientPacketTracker();
+				rpsSniffer = packet => HandleClientTransportPacket(packet, rpsState, chainTimingState, packetTracker);
 				if (request.AiVsAiSpectate)
 				{
 					string p1YdkPath = _mount.MaterializeTempYdk(playerYdk, "SpectateP1Deck");
@@ -787,6 +789,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					rpsSniffer,
 					rpsState,
 					chainTimingState,
+					packetTracker,
 					isTag,
 					startLp,
 					resolvedPartnerName,
@@ -948,6 +951,73 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		ApplyChainModeToSession(duel.Session, norm);
 		duel.WakeMonitor();
 		EnqueueSystem("chain_mode_changed", new Dictionary<string, object?> { ["mode"] = norm });
+	}
+
+	public void AckPresentationSeq(int seqId)
+	{
+		if (seqId <= 0) return;
+		int prev;
+		do
+		{
+			prev = Volatile.Read(ref _lastAckPresentationSeq);
+			if (seqId <= prev) return;
+		} while (Interlocked.CompareExchange(ref _lastAckPresentationSeq, seqId, prev) != prev);
+	}
+
+	public int LastAckPresentationSeq => Volatile.Read(ref _lastAckPresentationSeq);
+
+	/// <summary>
+	/// 供 <c>MSG_ANNOUNCE_CARD</c> 全卡库搜索框实时检索符合本次 OCG opcode 过滤条件的合法卡。
+	/// 选中后前端可直接把 <c>card_code (&gt; 1000)</c> 提交至 <c>SubmitPromptResponseAsync</c>，精准对接上游 <c>AgentDuelSession</c>。
+	/// </summary>
+	public List<object?> SearchAnnounceableCards(string? query, int limit = 48)
+	{
+		IReadOnlyList<int> opcodes = _activeDuel?.PacketTracker.GetLatestAnnounceCard()?.Opcodes ?? [];
+		string q = (query ?? "").Trim();
+		bool hasQuery = !string.IsNullOrEmpty(q);
+		int queryId = 0;
+		bool isExactId = hasQuery && int.TryParse(q, out queryId) && queryId > 0;
+		int cap = Math.Clamp(limit, 1, 100);
+
+		var results = new List<object?>(Math.Min(cap, 48));
+		foreach (NamedCard card in _namedCards.GetAllCards())
+		{
+			if (card.HasType(YGOProSharp.Abstractions.Ocg.Enums.CardType.Token) || NamedCard.IsAltartAlias(card.Id, card.Alias))
+				continue;
+			if (!DuelClientPacketTracker.MatchesAnnounceOpcodes(card, opcodes))
+				continue;
+			if (hasQuery)
+			{
+				bool match = (isExactId && card.Id == queryId)
+					|| card.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+					|| card.Id.ToString().Contains(q, StringComparison.Ordinal);
+				if (!match)
+					continue;
+			}
+
+			string? artPath = _mount.ResolveCardArtPath(card.Id, card.Alias);
+			results.Add(new Dictionary<string, object?>
+			{
+				["action_index"] = card.Id, // > 1000: AgentDuelSession.ParseAnnounceCardLocked 直接按卡密提交！
+				["kind"] = "announce_card",
+				["label"] = card.Name,
+				["card_code"] = card.Id,
+				["card_name"] = card.Name,
+				["zone"] = "",
+				["attack"] = (card.Type & 0x1) != 0 ? card.Attack : -1,
+				["defense"] = (card.Type & 0x1) != 0 ? card.Defense : -1,
+				["level"] = card.Level & 0xFF,
+				["type"] = card.Type,
+				["attribute"] = card.Attribute,
+				["art_path"] = artPath ?? "",
+				["effect_text"] = card.Description,
+				["short_effect"] = $"#{card.Id}",
+			});
+
+			if (results.Count >= cap)
+				break;
+		}
+		return results;
 	}
 
 	public void Surrender()
@@ -1129,6 +1199,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		Action<byte[]>? rpsSniffer,
 		RpsStateBox rpsState,
 		ChainTimingStateBox chainTimingState,
+		DuelClientPacketTracker packetTracker,
 		bool isTag,
 		int startLp,
 		string partnerName,
@@ -1145,6 +1216,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		public IReadOnlyList<int> PlayerExtraDeckCodes { get; } = playerExtraDeckCodes;
 		public RpsStateBox RpsState { get; } = rpsState;
 		public ChainTimingStateBox ChainTimingState { get; } = chainTimingState;
+		public DuelClientPacketTracker PacketTracker { get; } = packetTracker;
 		public bool IsTag { get; } = isTag;
 		public int StartLp { get; } = startLp;
 		public string PartnerName { get; } = partnerName;
@@ -1155,8 +1227,6 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		public string ChainMode { get; set; } = chainMode;
 		public long LastEmittedPromptId { get; set; } = -1;
 		public int TotalSummons;
-		public int TotalChains;
-		public int TotalAttacks;
 		public int ActiveChainCounter;
 		public volatile AgentObservation? LatestObservation;
 

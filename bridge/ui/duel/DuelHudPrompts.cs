@@ -547,10 +547,139 @@ public static class DuelHudPrompts
 	}
 
 	/// <summary>
-	/// MDPro3 <c>PopupDuelSelectCard.prefab</c> + <c>PopupDuelSelectCardItem.prefab</c>:
-	/// Opaque high-contrast panel, centered card strip (no empty black void!), borderless crisp card titles
-	/// (NO dark buttons fused into card frames!), clear ATK/DEF/Level badges, hover-to-aim field reticle,
-	/// and vivid Master Duel lime-cyan confirm buttons.
+	/// 校验当前 <c>select_sum</c> 已选卡片（含必选卡）是否已满足目标和（支持双数值 Val1 / Val2）。
+	/// </summary>
+	public static bool IsCurrentSumSelectionValid(DuelHudState s)
+	{
+		if (!s.ModalSumActive)
+			return s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
+		if (s.ModalSelected.Count < s.ModalMinSel || s.ModalSelected.Count > s.ModalMaxSel)
+			return false;
+
+		var sums = ComputeSelectedSumValues(s);
+		return s.ModalSumExact
+			? sums.Contains(s.ModalSumTarget)
+			: sums.Any(v => v >= s.ModalSumTarget);
+	}
+
+	private static List<int> ComputeSelectedSumValues(DuelHudState s)
+	{
+		var sums = new HashSet<int> { 0 };
+		foreach (var mc in s.ModalSumMustCards)
+			CombineSumValue(ref sums, mc.Val1, mc.Val2);
+		for (int i = 0; i < s.ModalChoices.Count; i++)
+		{
+			var c = s.ModalChoices[i];
+			if (!s.ModalSelected.Contains(c.ActionIndex)) continue;
+			CombineSumValue(ref sums, c.SumVal1, c.SumVal2);
+		}
+		var list = sums.ToList();
+		list.Sort();
+		return list;
+	}
+
+	private static void CombineSumValue(ref HashSet<int> sums, int v1, int v2)
+	{
+		var next = new HashSet<int>();
+		foreach (int prev in sums)
+		{
+			next.Add(prev + v1);
+			if (v2 > 0 && v2 != v1)
+				next.Add(prev + v2);
+		}
+		sums = next;
+	}
+
+	/// <summary>
+	/// 移植 YGOPro2 <c>Ocgcore.checkSum</c> 实时合法剪枝：判断将指定候选卡加入已选集合后，
+	/// 能否在 <c>[ModalMinSel, ModalMaxSel]</c> 范围内继续凑出满足目标和的合法组合。
+	/// </summary>
+	private static bool CanCardJoinLegalSum(DuelHudState s, int candidateActionIdx)
+	{
+		if (!s.ModalSumActive || s.ModalSelected.Contains(candidateActionIdx))
+			return true;
+		if (s.ModalSelected.Count >= s.ModalMaxSel)
+			return false;
+
+		DuelHudState.ModalChoiceItem? cand = null;
+		var remaining = new List<(int V1, int V2)>(s.ModalChoices.Count);
+		var baseSums = new HashSet<int> { 0 };
+		foreach (var mc in s.ModalSumMustCards)
+			CombineSumValue(ref baseSums, mc.Val1, mc.Val2);
+
+		foreach (var c in s.ModalChoices)
+		{
+			if (c.ActionIndex == candidateActionIdx)
+				cand = c;
+			else if (s.ModalSelected.Contains(c.ActionIndex))
+				CombineSumValue(ref baseSums, c.SumVal1, c.SumVal2);
+			else
+				remaining.Add((c.SumVal1, c.SumVal2));
+		}
+		if (cand is null) return false;
+		CombineSumValue(ref baseSums, cand.SumVal1, cand.SumVal2);
+
+		int pickedAfter = s.ModalSelected.Count + 1;
+		int minMore = Math.Max(0, s.ModalMinSel - pickedAfter);
+		int maxMore = Math.Min(remaining.Count, s.ModalMaxSel - pickedAfter);
+
+		if (minMore == 0)
+		{
+			bool okNow = s.ModalSumExact
+				? baseSums.Contains(s.ModalSumTarget)
+				: baseSums.Any(v => v >= s.ModalSumTarget);
+			if (okNow) return true;
+		}
+		if (maxMore <= 0)
+			return false;
+
+		// 候选数过多时用快速上下界估算防止高开销
+		if (remaining.Count > 18)
+		{
+			if (!s.ModalSumExact) return true;
+			int minBase = baseSums.Min();
+			if (minBase > s.ModalSumTarget) return false;
+			int maxAdd = remaining.Sum(static r => Math.Max(r.V1, r.V2));
+			return baseSums.Max() + maxAdd >= s.ModalSumTarget;
+		}
+
+		// 精确 DP: dp[k] = 额外选择 k 张后所有可达和（精确模式下剪掉 > targetSum 的分支）
+		var dp = new HashSet<int>[maxMore + 1];
+		dp[0] = baseSums;
+		for (int k = 1; k <= maxMore; k++) dp[k] = [];
+
+		foreach ((int v1, int v2) in remaining)
+		{
+			for (int k = maxMore - 1; k >= 0; k--)
+			{
+				if (dp[k].Count == 0) continue;
+				foreach (int prev in dp[k])
+				{
+					int s1 = prev + v1;
+					if (!s.ModalSumExact || s1 <= s.ModalSumTarget)
+						dp[k + 1].Add(s1);
+					if (v2 > 0 && v2 != v1)
+					{
+						int s2 = prev + v2;
+						if (!s.ModalSumExact || s2 <= s.ModalSumTarget)
+							dp[k + 1].Add(s2);
+					}
+				}
+			}
+		}
+
+		for (int k = minMore; k <= maxMore; k++)
+		{
+			if (s.ModalSumExact ? dp[k].Contains(s.ModalSumTarget) : dp[k].Any(v => v >= s.ModalSumTarget))
+				return true;
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// MDPro3 <c>PopupDuelSelectCard.prefab</c> + <c>PopupDuelSelectCardItem.prefab</c> + YGOPro2 Sum/Sort/Counter/Announce Search:
+	/// Opaque high-contrast panel, centered card strip (no empty black void!), borderless crisp card titles,
+	/// clear ATK/DEF/Level badges, hover-to-aim field reticle, and vivid Master Duel lime-cyan confirm buttons.
 	/// </summary>
 	private static void RenderCardStripModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
 	{
@@ -560,19 +689,44 @@ public static class DuelHudPrompts
 		float vpH = ui.Input.ViewportSize.Y;
 		bool isUnselect = string.Equals(s.ModalPromptType, "select_unselect", StringComparison.Ordinal);
 		int count = s.ModalChoices.Count;
-		bool useCenteredRow = count > 0 && count <= 6;
+		bool useCenteredRow = !s.ModalSearchActive && count > 0 && count <= 6;
 
 		float mw = useCenteredRow
-			? Math.Clamp(count * 176f + 92f, 520f, MathF.Min(1100f, vpW - 84f))
-			: MathF.Min(1080f, vpW - 84f);
-		float mh = MathF.Min(useCenteredRow ? 468f : 500f, vpH - 110f);
-		float topY = MathF.Max(74f, (vpH - mh) * 0.52f);
+			? Math.Clamp(count * 176f + 92f, 540f, MathF.Min(1120f, vpW - 84f))
+			: MathF.Min(1100f, vpW - 84f);
+		float extraBarH = (s.ModalSumActive || s.ModalSearchActive || s.ModalCounterActive) ? 50f : 0f;
+		float mh = MathF.Min((useCenteredRow ? 468f : 510f) + extraBarH, vpH - 96f);
+		float leftX = (vpW - mw) * 0.5f;
+		float topY = MathF.Max(60f, (vpH - mh) * 0.50f);
 
 		bool isChain = string.Equals(s.ModalPromptType, "select_chain", StringComparison.Ordinal);
 		int preSelectedCount = isUnselect ? s.ModalChoices.Count(static c => c.PreSelected) : 0;
-		string progressTitle = s.ModalMulti
-			? $"{s.ModalTitle}  ({s.ModalSelected.Count} / {(s.ModalMinSel == s.ModalMaxSel ? $"{s.ModalMaxSel}" : $"{s.ModalMinSel}~{s.ModalMaxSel}")})"
-			: (isUnselect && preSelectedCount > 0 ? $"{s.ModalTitle}  (已选 {preSelectedCount} 张)" : s.ModalTitle);
+		string progressTitle;
+		if (s.ModalSortActive)
+		{
+			progressTitle = $"{(s.ModalSortIsChain ? "排列连锁发动顺序" : "排列卡片顺序")}  (已排 {s.ModalSelectedOrder.Count} / {count})";
+		}
+		else if (s.ModalSumActive)
+		{
+			string cmp = s.ModalSumExact ? "恰好等于" : "至少达到";
+			progressTitle = $"{s.ModalTitle} · 目标 {cmp} {s.ModalSumTarget}";
+		}
+		else if (s.ModalCounterActive)
+		{
+			progressTitle = $"{s.ModalTitle} · 需取除 {s.ModalCounterRequired} 个指示物";
+		}
+		else if (s.ModalSearchActive)
+		{
+			progressTitle = $"宣言卡名（全卡库检索 · 命中 {count} 张）";
+		}
+		else if (s.ModalMulti)
+		{
+			progressTitle = $"{s.ModalTitle}  ({s.ModalSelected.Count} / {(s.ModalMinSel == s.ModalMaxSel ? $"{s.ModalMaxSel}" : $"{s.ModalMinSel}~{s.ModalMaxSel}")})";
+		}
+		else
+		{
+			progressTitle = isUnselect && preSelectedCount > 0 ? $"{s.ModalTitle}  (已选 {preSelectedCount} 张)" : s.ModalTitle;
+		}
 
 		// Accurate sub-instruction (never promise a finish button when select_unselect hasn't unlocked finish yet!)
 		string subLine = s.ModalSub;
@@ -582,11 +736,24 @@ public static class DuelHudPrompts
 				? $"已选 {preSelectedCount} 张：可继续点击增减素材，或点击右下角【完成选择】立即确认"
 				: "请直接点击下方卡片选入素材 / 目标（悬停可在左侧查看完整效果）";
 		}
+		else if (s.ModalSortActive)
+		{
+			subLine = "按先后顺序依次点击卡片编号（#1 为最先/最顶，再点已编号卡可撤销）；也可点击下方【保持默认顺序】";
+		}
+		else if (s.ModalCounterActive)
+		{
+			subLine = $"点击起始卡片开始依次取除共 {s.ModalCounterRequired} 个指示物（各卡持有量已标在卡面下方）";
+		}
+		else if (s.ModalSearchActive)
+		{
+			subLine = "在上方搜索框输入卡名关键词或卡密 ID 实时过滤全卡库，双击或选中后按【Enter】直接宣言";
+		}
 
 		string hoveredZoneThisFrame = "";
+		s.ModalSearchBoxRect = default;
 
 		using (ui.Column("card_strip_modal")
-			.Position(EgoPosition.Fixed).Inset(topY, (vpW - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
+			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(BgModal).Border(2f, BorderGold).Radius(12f).Chamfer(0f, 16f, 0f, 0f).Shadow(0f, 16f, 38f).CapturePointer())
 		{
 			// Crisp MDPro3 Top Header Bar
@@ -603,9 +770,59 @@ public static class DuelHudPrompts
 				if (!string.IsNullOrWhiteSpace(subLine))
 					ui.Label("cs_sub", subLine).FontSize(13.5f).Color(ColorSubBright).Shrink(0f);
 
+				// P0: SelectSum live target/running sum + must-select chips banner
+				if (s.ModalSumActive)
+				{
+					var curSums = ComputeSelectedSumValues(s);
+					bool sumOk = IsCurrentSumSelectionValid(s);
+					string sumText = curSums.Count == 0 ? "0" : string.Join(" / ", curSums.Take(4));
+					string mustText = s.ModalSumMustCards.Count > 0
+						? "  |  必选：" + string.Join("、", s.ModalSumMustCards.Select(m => $"{m.Name}({m.Val1}{(m.Val2 > 0 ? $"/{m.Val2}" : "")})"))
+						: "";
+					using (ui.Row("sum_bar").Pad(7f, 12f).Gap(10f).Shrink(0f).Align(EgoAlign.Center)
+						.Bg(sumOk ? EgoColor.FromRgba(16, 72, 68, 245) : BgWell)
+						.Border(1.5f, sumOk ? PrimaryBtnBorder : BorderCyan).Radius(7f))
+					{
+						ui.Label("sum_cur", $"当前总和：{sumText}  /  目标：{(s.ModalSumExact ? "=" : "≥")} {s.ModalSumTarget}{mustText}")
+							.Bold().FontSize(13.5f).Color(sumOk ? ColorLime : EgoColor.White).Grow(1f);
+						ui.Label("sum_st", sumOk ? "✓ 已达成" : $"已选 {s.ModalSelected.Count} 张")
+							.Bold().FontSize(13f).Color(sumOk ? ColorLime : BorderGold);
+					}
+				}
+
+				// P0: AnnounceCard live search slot (native Godot LineEdit aligns directly over this rect for full CJK IME & mobile keyboard!)
+				if (s.ModalSearchActive)
+				{
+					float slotH = 38f;
+					float slotX = leftX + 18f;
+					float slotY = topY + 78f;
+					float slotW = MathF.Max(220f, mw - 130f);
+					s.ModalSearchBoxRect = new EgoRect(slotX, slotY, slotW, slotH);
+
+					using (ui.Row("announce_search_row").Height(slotH).Gap(8f).Shrink(0f).Align(EgoAlign.Center))
+					{
+						using (ui.Div("search_slot_bg").Grow(1f).Height(slotH)
+							.Bg(EgoColor.FromRgba(12, 20, 36, 245)).Border(1.5f, BorderCyan).Radius(7f))
+						{
+							// Native LineEdit overlays this exact box
+						}
+						if (ui.Button("search_clear", "清空").Bold()
+							.Bg(SecondaryBtnBg).Border(1.4f, SecondaryBtnBorder).Color(EgoColor.White).Pad(7f).Clicked())
+						{
+							s.ModalSearchQuery = "";
+							cb.EmitHudAction("announce_search_clear");
+						}
+					}
+				}
+
 				using (ui.Scroll("cs_scroll").Grow(1f).Pad(4f))
 				{
-					if (useCenteredRow)
+					if (count == 0 && s.ModalSearchActive)
+					{
+						ui.Label("search_empty", "未找到匹配且符合本次宣言条件的卡片，请尝试更换关键词或卡密 ID。")
+							.FontSize(14f).Color(ColorMuted).Pad(24f);
+					}
+					else if (useCenteredRow)
 					{
 						using (ui.Row("cs_center_row").Gap(14f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
 						{
@@ -639,10 +856,39 @@ public static class DuelHudPrompts
 				// Always-clear Footer Bar with elevated MDPro3 Confirm/Cancel buttons
 				using (ui.Row("cs_footer").Gap(10f).Shrink(0f).Justify(EgoJustify.End).Align(EgoAlign.Center))
 				{
-					if (s.ModalMulti)
+					if (s.ModalSortActive)
 					{
-						bool ready = s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
-						if (ui.Button("cs_confirm_m", $"✓ 确认选择 ({s.ModalSelected.Count}/{s.ModalMinSel}) [Enter]").Bold()
+						if (s.ModalSelectedOrder.Count > 0 && ui.Button("sort_reset", "↺ 清空重排").Bold()
+							.Bg(SecondaryBtnBg).Border(1.4f, SecondaryBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+						{
+							s.ModalSelected.Clear();
+							s.ModalSelectedOrder.Clear();
+						}
+						if (s.ModalSortKeepDefaultIdx != -999 && ui.Button("sort_default", "保持默认顺序").Bold()
+							.Bg(SecondaryBtnBg).Border(1.4f, SecondaryBtnBorder).Color(EgoColor.White).Pad(9f).Clicked())
+						{
+							s.ModalOpen = false;
+							cb.SubmitSingle(s.ModalPromptId, s.ModalSortKeepDefaultIdx);
+						}
+						bool sortReady = s.ModalSelectedOrder.Count == count && count > 0;
+						if (ui.Button("sort_ok", $"✓ 确认排列 ({s.ModalSelectedOrder.Count}/{count}) [Enter]").Bold()
+							.Bg(sortReady ? PrimaryBtnBg : EgoColor.FromHex("#243045"))
+							.Border(1.8f, sortReady ? PrimaryBtnBorder : EgoColor.FromHex("#526480"))
+							.Color(sortReady ? ColorLime : EgoColor.FromHex("#9EB2CC")).Pad(9f).Clicked() && sortReady)
+						{
+							s.ModalOpen = false;
+							cb.SubmitMulti(s.ModalPromptId, s.ModalSelectedOrder.ToArray());
+						}
+					}
+					else if (s.ModalMulti)
+					{
+						bool ready = s.ModalSumActive
+							? IsCurrentSumSelectionValid(s)
+							: (s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel);
+						string confirmLbl = s.ModalSumActive
+							? $"✓ 确认凑和 ({s.ModalSelected.Count} 张) [Enter]"
+							: $"✓ 确认选择 ({s.ModalSelected.Count}/{s.ModalMinSel}) [Enter]";
+						if (ui.Button("cs_confirm_m", confirmLbl).Bold()
 							.Bg(ready ? PrimaryBtnBg : EgoColor.FromHex("#243045"))
 							.Border(1.8f, ready ? PrimaryBtnBorder : EgoColor.FromHex("#526480"))
 							.Color(ready ? ColorLime : EgoColor.FromHex("#9EB2CC")).Pad(9f).Clicked() && ready)
@@ -655,7 +901,7 @@ public static class DuelHudPrompts
 					{
 						string confirmTxt = isChain
 							? (count == 1 ? "✓ 发动连锁 [1 / Enter]" : "✓ 发动选中效果 [Enter]")
-							: "✓ 确认选择 [Enter]";
+							: (s.ModalSearchActive ? "✓ 宣言此卡名 [Enter]" : "✓ 确认选择 [Enter]");
 						if (ui.Button("cs_confirm_s", confirmTxt).Bold()
 							.Bg(PrimaryBtnBg).Border(1.8f, PrimaryBtnBorder).Color(ColorLime).Pad(9f).Clicked())
 						{
@@ -707,15 +953,19 @@ public static class DuelHudPrompts
 		ref string hoveredZoneThisFrame)
 	{
 		var item = s.ModalChoices[i];
-		bool picked = s.ModalMulti
+		bool isMultiBehavior = s.ModalMulti || s.ModalSortActive;
+		bool picked = isMultiBehavior
 			? s.ModalSelected.Contains(item.ActionIndex)
 			: (s.ModalSinglePickedIdx == item.ActionIndex || item.PreSelected);
-		int orderNum = s.ModalMulti ? (s.ModalSelectedOrder.IndexOf(item.ActionIndex) + 1) : 0;
+		int orderNum = isMultiBehavior ? (s.ModalSelectedOrder.IndexOf(item.ActionIndex) + 1) : 0;
+		bool sumBlocked = s.ModalSumActive && !picked && !CanCardJoinLegalSum(s, item.ActionIndex);
 
-		EgoColor frameBg = GetCardFrameBg(item.CardType);
+		EgoColor frameBg = sumBlocked ? EgoColor.FromRgba(16, 20, 30, 210) : GetCardFrameBg(item.CardType);
 		EgoColor frameBorder = picked
 			? ColorLime
-			: (item.PreSelected ? EgoColor.FromHex("#52F2AE") : GetCardFrameBorder(item.CardType));
+			: (sumBlocked
+				? EgoColor.FromHex("#3A475E")
+				: (item.PreSelected ? EgoColor.FromHex("#52F2AE") : GetCardFrameBorder(item.CardType)));
 
 		using (ui.Key(item.ActionIndex))
 		{
@@ -734,10 +984,14 @@ public static class DuelHudPrompts
 						ui.Label("loc_t", item.Badge).Bold().FontSize(11.5f).Color(EgoColor.White);
 				}
 
-				if (item.PreSelected)
+				if (s.ModalSortActive && orderNum > 0)
+					ui.Label("ord_lbl", $"✦ 顺序 #{orderNum}").Bold().FontSize(12.5f).Color(ColorLime);
+				else if (item.PreSelected)
 					ui.Label("pre_lbl", "✓ 已选 · 点此取消").Bold().FontSize(11.5f).Color(ColorLime);
 				else if (orderNum > 0)
 					ui.Label("ord_lbl", $"✓ 已选 #{orderNum}").Bold().FontSize(12f).Color(ColorLime);
+				else if (sumBlocked)
+					ui.Label("blk_lbl", "不可凑和").Bold().FontSize(11.5f).Color(ColorMuted);
 
 				bool imgHovered = false;
 				bool imgClicked = false;
@@ -756,14 +1010,18 @@ public static class DuelHudPrompts
 				}
 
 				// Clean borderless nameplate integrated directly into the card frame (ZERO dark button box!)
-				string keyPrefix = (!s.ModalMulti && i < 6) ? $"[{i + 1}] " : "";
+				string keyPrefix = (!isMultiBehavior && !s.ModalSearchActive && i < 6) ? $"[{i + 1}] " : "";
 				float nameW = fixedWidth > 0f ? (fixedWidth - 18f) : 138f;
 				using (ui.Column("name_band").Width(nameW).Pad(3f, 4f).Gap(2f).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(6, 10, 18, 120)).Radius(4f))
+					.Bg(EgoColor.FromRgba(6, 10, 18, 128)).Radius(4f))
 				{
-					ui.Label("card_title", $"{keyPrefix}{item.Label}").Bold().Width(nameW - 6f).FontSize(13f).Color(EgoColor.White);
+					ui.Label("card_title", $"{keyPrefix}{item.Label}").Bold().Width(nameW - 6f).FontSize(13f)
+						.Color(sumBlocked ? ColorMuted : EgoColor.White);
 					if (!string.IsNullOrEmpty(item.StatLine))
-						ui.Label("stat", item.StatLine).Bold().Width(nameW - 6f).FontSize(12f).Color(EgoColor.FromHex("#FFE89C"));
+						ui.Label("stat", item.StatLine).Bold().Width(nameW - 6f).FontSize(12f)
+							.Color(s.ModalSumActive || s.ModalCounterActive ? ColorLime : EgoColor.FromHex("#FFE89C"));
+					if (!string.IsNullOrEmpty(item.ShortEffect))
+						ui.Label("eff_tag", item.ShortEffect).Width(nameW - 6f).FontSize(11f).Color(ColorSelf);
 				}
 
 				bool isHoveringCard = tileScope.ContainsPointer() || imgHovered;
@@ -779,18 +1037,19 @@ public static class DuelHudPrompts
 				}
 
 				bool isClickedCard = imgClicked || tileScope.Clicked();
-				if (isClickedCard)
+				if (isClickedCard && !sumBlocked)
 				{
 					if (isUnselect)
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
 					}
-					else if (s.ModalMulti)
+					else if (isMultiBehavior)
 					{
 						if (s.ModalSelected.Add(item.ActionIndex))
 						{
-							if (s.ModalSelected.Count > s.ModalMaxSel)
+							int limitMax = s.ModalSortActive ? s.ModalChoices.Count : s.ModalMaxSel;
+							if (s.ModalSelected.Count > limitMax)
 							{
 								int oldest = s.ModalSelectedOrder[0];
 								s.ModalSelectedOrder.RemoveAt(0);

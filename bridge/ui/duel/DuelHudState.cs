@@ -23,7 +23,12 @@ public sealed class DuelHudState
 		bool PreSelected = false,
 		string ZoneKey = "",
 		string StatLine = "",
-		int CardType = 0);
+		int CardType = 0,
+		int SumVal1 = 0,
+		int SumVal2 = 0,
+		int MaxCounters = 0,
+		string ShortEffect = "");
+	public sealed record SumMustItem(string Name, int Val1, int Val2, string Zone);
 	public sealed record LogItem(string Side, string CardTitle, string Summary, string ZoneTag, ulong TextureId, float TextureAspect, Godot.Collections.Dictionary CardData, bool IsHeader = false, bool IsChainIndent = false);
 	public sealed record PileItem(string Name, string Meta, ulong TextureId, float TextureAspect, bool IsHidden, Godot.Collections.Dictionary CardData, int CardType = 0);
 	public sealed record ChainLinkItem(int ChainIndex, string Side, string CardName, ulong TextureId, float TextureAspect = 1f, int CardType = 0);
@@ -231,6 +236,24 @@ public sealed class DuelHudState
 	public readonly List<ModalChoiceItem> ModalChoices = [];
 	public readonly List<int> ModalSelectedOrder = [];
 	public readonly HashSet<int> ModalSelected = [];
+
+	// P0 Complex Prompt Extensions: SelectSum / SortCard / SelectCounter / AnnounceCard Search
+	public bool ModalSumActive;
+	public bool ModalSumExact = true;
+	public int ModalSumTarget;
+	public readonly List<SumMustItem> ModalSumMustCards = [];
+
+	public bool ModalSortActive;
+	public bool ModalSortIsChain;
+	public int ModalSortKeepDefaultIdx = -999;
+
+	public bool ModalCounterActive;
+	public int ModalCounterType;
+	public int ModalCounterRequired;
+
+	public bool ModalSearchActive;
+	public string ModalSearchQuery = "";
+	public EgoRect ModalSearchBoxRect;
 
 	public bool SettingsOpen;
 	public int TargetMaxFps; // 0 = unlimited (desktop), 60 = mobile smooth default, 30 = mobile cool/power-save
