@@ -160,7 +160,7 @@ public static class DuelSettingsModal
 					cb.EmitHudAction("open_deck_editor");
 				}
 
-				if (s.SettingsIsLobbyMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "人物角色编辑器 (.erc)", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.4f, icon: CyberIcon.Users))
+				if (s.SettingsIsLobbyMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "游戏与 Mod 工作台", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.4f, icon: CyberIcon.Pencil))
 				{
 					s.SettingsActivePicker = "";
 					s.CreditsPanel.CloseOverlayIfOpen();

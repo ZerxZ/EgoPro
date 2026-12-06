@@ -139,6 +139,25 @@ public sealed class EgoProWorkspaceLocator
         ResolutionSource is "explicit" or "cli_arg" or "env_var" or "exe_sibling";
 
     /// <summary>
+    /// 按 <c>mods/mod_load_order.json</c> 与各 <c>mod.json</c> 的启停状态与优先级顺序枚举启用的 Mod 目录。
+    /// 禁用的 Mod 自动跳过，确保 Mod 管理器与分类启动清单在运行时严格生效。
+    /// </summary>
+    public IReadOnlyList<string> EnumerateOrderedEnabledModDirectories()
+    {
+        if (!Directory.Exists(ModsRoot))
+            return [];
+
+        var mods = Studio.StudioManifestService.ScanMods(ModsRoot);
+        var list = new List<string>(mods.Count);
+        for (int i = 0; i < mods.Count; i++)
+        {
+            if (mods[i].Enabled && !string.IsNullOrWhiteSpace(mods[i].FolderPath) && Directory.Exists(mods[i].FolderPath))
+                list.Add(mods[i].FolderPath);
+        }
+        return list;
+    }
+
+    /// <summary>
     /// 按确定加载顺序枚举全部外部 EraScript 脚本（<c>scripts/</c> → <c>mods/*/scripts/</c> → 兼容 <c>content/</c>）。
     /// </summary>
     public IReadOnlyList<string> EnumerateEraScriptFiles()
@@ -165,14 +184,10 @@ public sealed class EgoProWorkspaceLocator
         AddMatching(ScriptsRoot, ".ers");
         AddMatching(ScriptsRoot, ".erk");
 
-        if (Directory.Exists(ModsRoot))
+        foreach (string modDir in EnumerateOrderedEnabledModDirectories())
         {
-            foreach (string modDir in Directory.EnumerateDirectories(ModsRoot)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                AddMatching(Path.Combine(modDir, "scripts"), ".ers");
-                AddMatching(Path.Combine(modDir, "scripts"), ".erk");
-            }
+            AddMatching(Path.Combine(modDir, "scripts"), ".ers");
+            AddMatching(Path.Combine(modDir, "scripts"), ".erk");
         }
 
         // 兼容旧版 content/kojo 与 content/scripts
@@ -213,13 +228,9 @@ public sealed class EgoProWorkspaceLocator
         }
 
         AddFrom(DataRoot);
-        if (Directory.Exists(ModsRoot))
+        foreach (string modDir in EnumerateOrderedEnabledModDirectories())
         {
-            foreach (string modDir in Directory.EnumerateDirectories(ModsRoot)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                AddFrom(Path.Combine(modDir, "data"));
-            }
+            AddFrom(Path.Combine(modDir, "data"));
         }
         if (result.Count == 0)
             AddFrom(Path.Combine(ContentRoot, "data"));
@@ -255,15 +266,11 @@ public sealed class EgoProWorkspaceLocator
         AddMatching(LocalizationRoot, ".zip");
         AddMatching(LocalizationRoot, ".json", ".po", ".csv", ".tsv");
 
-        if (Directory.Exists(ModsRoot))
+        foreach (string modDir in EnumerateOrderedEnabledModDirectories())
         {
-            foreach (string modDir in Directory.EnumerateDirectories(ModsRoot)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                string modLoc = Path.Combine(modDir, "localization");
-                AddMatching(modLoc, ".zip");
-                AddMatching(modLoc, ".json", ".po", ".csv", ".tsv");
-            }
+            string modLoc = Path.Combine(modDir, "localization");
+            AddMatching(modLoc, ".zip");
+            AddMatching(modLoc, ".json", ".po", ".csv", ".tsv");
         }
 
         if (result.Count == 0)
@@ -297,13 +304,9 @@ public sealed class EgoProWorkspaceLocator
         }
 
         AddPcks(PackageRoot);
-        if (Directory.Exists(ModsRoot))
+        foreach (string modDir in EnumerateOrderedEnabledModDirectories())
         {
-            foreach (string modDir in Directory.EnumerateDirectories(ModsRoot)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                AddPcks(Path.Combine(modDir, "package"));
-            }
+            AddPcks(Path.Combine(modDir, "package"));
         }
 
         return result;

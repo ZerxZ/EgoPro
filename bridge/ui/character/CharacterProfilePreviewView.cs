@@ -156,10 +156,10 @@ public static class CharacterProfilePreviewView
 				ui.Label("cprev_id_t", $"No.{c.Id}").Bold().FontSize(12.5f).Color(CyberTokens.TextMuted);
 			}
 
-			// Visual Portrait / Bound Card Art Frame
+			// Visual Portrait / Per-Expression Image / Bound Card Art Frame
 			float artBoxW = stageW - 36f;
-			float artBoxH = MathF.Max(140f, MathF.Min(artBoxW * 1.32f, stageH - 180f));
-			ulong portraitTex = s.CustomPortraitTexId != 0UL ? s.CustomPortraitTexId : s.CustomAvatarTexId;
+			float artBoxH = MathF.Max(140f, MathF.Min(artBoxW * 1.24f, stageH - 216f));
+			ulong portraitTex = s.ResolveActivePortraitTextureId();
 			ulong cardTex = c.PrimaryCardCode > 0 ? cb.ResolveCardArt(c.PrimaryCardCode).TexId : 0UL;
 			ulong showTex = portraitTex != 0UL ? portraitTex : cardTex;
 
@@ -184,6 +184,21 @@ public static class CharacterProfilePreviewView
 				{
 					CyberIcons.Render(ui, "cprev_glyph", CyberIcon.UserRound, 46f, accent);
 					ui.Label("cprev_g_sub", "原创几何立绘占位").FontSize(12f).Color(CyberTokens.TextMuted);
+				}
+			}
+
+			// Live Expression Switcher Strip on Profile Stage
+			if (c.Expressions.Count > 0)
+			{
+				using (ui.Row("cprev_exprs").Width(stageW - 28f).Wrap().Gap(4f).Justify(EgoJustify.Center))
+				{
+					foreach (string ex in c.Expressions.Take(6))
+					{
+						bool act = string.Equals(s.ActivePreviewExpression, ex, StringComparison.OrdinalIgnoreCase);
+						bool hasOwnImg = c.ExpressionPortraits.ContainsKey(ex);
+						if (CyberPrimitives.OvalPillButton(ui, $"cprev_ex_{ex}", hasOwnImg ? $"●{ex}" : ex, 66f, 22f, activeLime: act, fontSize: 9.8f))
+							s.ActivePreviewExpression = ex;
+					}
 				}
 			}
 

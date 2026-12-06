@@ -333,7 +333,7 @@ public static class MainLobbyViews
 						alertBadge: s.SoloGates.Any(static g => g.HasNewAlert) ? "!" : null))
 						s.NavigateTo(LobbyScreen.SoloHub);
 
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_chara", "CHARA", "人物档案 · .erc 角色编辑器", leftColW))
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_chara", "STUDIO", "游戏与 Mod 工作台 · 清单管理", leftColW))
 						cb.OpenCharacterEditor();
 
 					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_byod", "BYOD", "外部素材 · 模组与设置", leftColW,
@@ -499,7 +499,7 @@ public static class MainLobbyViews
 					badgeText: claimable > 0 ? claimable.ToString() : null))
 					s.NavigateTo(LobbyScreen.MissionBoard);
 
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_chr", CyberIcon.Users, "角色", 62f))
+				if (CyberLobbyWidgets.TopIconAction(ui, "top_chr", CyberIcon.Pencil, "工坊", 62f))
 					cb.OpenCharacterEditor();
 
 				if (CyberLobbyWidgets.TopIconAction(ui, "top_rel", CyberIcon.RefreshCw, "热载", 62f))
@@ -1021,7 +1021,7 @@ public static class MainLobbyViews
 				s.SubmenuOpen = false;
 				cb.OpenDeckEditor();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", "人物角色编辑器 (.erc 归类)", rowW, 48f, rightHint: ".erc"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", "游戏与 Mod 创作工作台 (剧本/角色/Mod/清单)", rowW, 48f, rightHint: "Studio"))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenCharacterEditor();

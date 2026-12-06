@@ -33,6 +33,61 @@ public static class CharacterEditorViews
 
 	private static readonly string[] WorkspaceModeLabels = ["图形编辑器", "档案卡预览", ".erc 源码"];
 
+	public static void RenderEmbeddedWorkspace(
+		EgoUi ui,
+		EgoGuiCanvasHost host,
+		CharacterEditorState s,
+		float width,
+		float height,
+		in Callbacks cb)
+	{
+		bool compact = width < 960f;
+		bool showVerticalRail = !compact && s.WorkspaceMode == 0;
+		const float subBarH = 40f;
+		float bodyH = MathF.Max(200f, height - subBarH - 8f);
+		float railW = showVerticalRail ? 106f : 0f;
+		float rosterW = compact ? 204f : 226f;
+		float gapSum = (showVerticalRail ? 8f : 0f) + 8f;
+		float mainW = MathF.Max(280f, width - railW - rosterW - gapSum);
+
+		using (ui.Column("ched_emb_root").Size(width, height).Gap(8f))
+		{
+			// Compact Character Sub-Toolbar: Mode Switcher + Check + Save
+			using (ui.Row("ched_emb_bar").Size(width, subBarH).Pad(3f, 10f).Gap(8f)
+				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgSteelDeep).Border(1f, CyberTokens.CyanHairline).Radius(6f))
+			{
+				int mode = s.WorkspaceMode;
+				if (EgoSegmentedControl.Render(ui, "ched_emb_mode", WorkspaceModeLabels, ref mode, height: 30f, accentOverride: CyberTokens.CyanBright))
+				{
+					s.WorkspaceMode = mode;
+					s.FormScroll.ResetScroll();
+					s.ProfilePreviewScroll.ResetScroll();
+					s.ErcSourceScroll.ResetScroll();
+				}
+
+				using (ui.Row("ched_emb_acts").Gap(6f).Align(EgoAlign.Center))
+				{
+					if (CyberPrimitives.OvalPillButton(ui, "ched_e_dir", "角色目录", 82f, 28f, fontSize: 11.4f, icon: CyberIcon.FolderOpen))
+						cb.OnPickExternalDirectory();
+					if (CyberPrimitives.OvalPillButton(ui, "ched_e_chk", "校验 .erc", 82f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.4f, icon: CyberIcon.Check))
+						cb.OnRunCheck();
+					if (CyberPrimitives.ChamferSlashButton(ui, "ched_e_sv", "保存角色", 98f, 30f, primary: true, fontSize: 11.8f, icon: CyberIcon.Save))
+						cb.OnSaveCurrent();
+				}
+			}
+
+			using (ui.Row("ched_emb_body").Size(width, bodyH).Gap(8f).Align(EgoAlign.Stretch))
+			{
+				if (showVerticalRail)
+					RenderVerticalCategoryRail(ui, s, railW, bodyH);
+
+				RenderNumberedEntityRoster(ui, host, s, rosterW, bodyH, in cb);
+				RenderMainWorkspace(ui, host, s, mainW, bodyH, compact, showVerticalRail, in cb);
+			}
+		}
+	}
+
 	public static void RenderAll(
 		EgoUi ui,
 		EgoGuiCanvasHost host,
@@ -645,16 +700,18 @@ public static class CharacterEditorViews
 					cb.OnPickImageFile("avatar");
 				}
 
-				// Slot 2: Full Portrait
+				// Slot 2: Full Portrait (auto-switches by ActivePreviewExpression!)
+				ulong activeExprTex = s.ResolveActivePortraitTextureId();
+				bool hasExactExprImg = c.ExpressionPortraits.ContainsKey(s.ActivePreviewExpression);
 				if (EgoAssetPreviewSlot.Render(
-					ui, "t0_pt_slot", "全身差分立绘",
-					s.CustomPortraitTexId,
+					ui, "t0_pt_slot", $"差分立绘 ({s.ActivePreviewExpression})",
+					activeExprTex,
 					slotSize, slotSize,
 					emptyGlyph: "◈",
-					badgeText: string.IsNullOrEmpty(c.PortraitPath) ? "未设定" : "已加载",
-					accentOverride: CyberTokens.Mint))
+					badgeText: hasExactExprImg ? $"表情图:{s.ActivePreviewExpression}" : (string.IsNullOrEmpty(c.PortraitPath) ? "点击选图" : "默认立绘"),
+					accentOverride: hasExactExprImg ? CyberTokens.LimeBright : CyberTokens.Mint))
 				{
-					cb.OnPickImageFile("portrait");
+					cb.OnPickImageFile($"expr:{s.ActivePreviewExpression}");
 				}
 
 				// Slot 3: Live Spine Preview (from PrimaryCardCode if BYOD Spine pack contains it!)
@@ -672,16 +729,37 @@ public static class CharacterEditorViews
 				}
 			}
 
+			// Quick Expression Switcher + Per-Expression Image Bind
+			var exprList = c.Expressions.Count > 0 ? c.Expressions : ErcCharacterSchemaCatalog.StandardExpressions.Take(6).ToList();
+			using (ui.Row("t0_expr_sw").Width(innerW).Wrap().Gap(4f).Align(EgoAlign.Center))
+			{
+				ui.Label("t0_exl", "预览表情:").Bold().FontSize(11f).Color(CyberTokens.TextMuted);
+				foreach (string ex in exprList)
+				{
+					bool isAct = string.Equals(s.ActivePreviewExpression, ex, StringComparison.OrdinalIgnoreCase);
+					bool hasImg = c.ExpressionPortraits.ContainsKey(ex);
+					string chipLbl = hasImg ? $"● {ex}" : ex;
+					if (CyberPrimitives.OvalPillButton(ui, $"t0_ex_{ex}", chipLbl, 78f, 24f, activeLime: isAct,
+						borderOverride: hasImg && !isAct ? CyberTokens.Mint : null, fontSize: 10.6f))
+					{
+						s.ActivePreviewExpression = ex;
+					}
+				}
+			}
+
 			using (ui.Row("t0_img_btns").Width(innerW).Wrap().Gap(6f))
 			{
-				if (CyberPrimitives.OvalPillButton(ui, "t0_b_av", "更换头像...", 96f, 26f, borderOverride: CyberTokens.CyanBright, fontSize: 11.2f))
+				if (CyberPrimitives.OvalPillButton(ui, "t0_b_av", "更换头像...", 98f, 26f, borderOverride: CyberTokens.CyanBright, fontSize: 11.2f))
 					cb.OnPickImageFile("avatar");
-				if (!string.IsNullOrEmpty(c.AvatarPath) && CyberPrimitives.OvalPillButton(ui, "t0_c_av", "清除头像", 74f, 26f, borderOverride: CyberTokens.Danger, fontSize: 11f))
+				if (!string.IsNullOrEmpty(c.AvatarPath) && CyberPrimitives.OvalPillButton(ui, "t0_c_av", "清除头像", 78f, 26f, borderOverride: CyberTokens.Danger, fontSize: 11f))
 					cb.OnClearImageFile("avatar");
-				if (CyberPrimitives.OvalPillButton(ui, "t0_b_pt", "更换立绘...", 96f, 26f, borderOverride: CyberTokens.Mint, fontSize: 11.2f))
+				if (CyberPrimitives.OvalPillButton(ui, "t0_b_pt", "默认立绘...", 98f, 26f, borderOverride: CyberTokens.Mint, fontSize: 11.2f))
 					cb.OnPickImageFile("portrait");
-				if (!string.IsNullOrEmpty(c.PortraitPath) && CyberPrimitives.OvalPillButton(ui, "t0_c_pt", "清除立绘", 74f, 26f, borderOverride: CyberTokens.Danger, fontSize: 11f))
-					cb.OnClearImageFile("portrait");
+				if (CyberPrimitives.OvalPillButton(ui, "t0_b_expt", $"绑定「{s.ActivePreviewExpression}」表情图", 156f, 26f, activeLime: true, fontSize: 11.2f))
+					cb.OnPickImageFile($"expr:{s.ActivePreviewExpression}");
+				if (c.ExpressionPortraits.ContainsKey(s.ActivePreviewExpression) &&
+					CyberPrimitives.OvalPillButton(ui, "t0_c_expt", "清除此表情图", 96f, 26f, borderOverride: CyberTokens.Danger, fontSize: 11f))
+					cb.OnClearImageFile($"expr:{s.ActivePreviewExpression}");
 			}
 		}
 	}
@@ -1386,17 +1464,19 @@ public static class CharacterEditorViews
 		using (EgoPropertyCard.Begin(ui, "t6_stage", "角色美术资源与动态 Spine 预览台", w, CyberTokens.CyanBright))
 		{
 			float boxW = Math.Clamp((innerW - 24f) / 3f, 120f, 220f);
+			ulong activeExprTex = s.ResolveActivePortraitTextureId();
 			using (ui.Row("t6_boxes").Width(innerW).Gap(12f).Align(EgoAlign.Start))
 			{
 				if (EgoAssetPreviewSlot.Render(ui, "t6_av", "头像 (Avatar)", s.CustomAvatarTexId != 0UL ? s.CustomAvatarTexId : cardTex, boxW, boxW, "☺", string.IsNullOrEmpty(c.AvatarPath) ? "点击选择" : "自定义头像", CyberTokens.CyanBright))
 					cb.OnPickImageFile("avatar");
-				if (EgoAssetPreviewSlot.Render(ui, "t6_pt", "全身立绘 (Portrait)", s.CustomPortraitTexId, boxW, boxW, "◈", string.IsNullOrEmpty(c.PortraitPath) ? "点击选择" : "自定义立绘", CyberTokens.Mint))
-					cb.OnPickImageFile("portrait");
+				if (EgoAssetPreviewSlot.Render(ui, "t6_pt", $"当前表情 ({s.ActivePreviewExpression})", activeExprTex, boxW, boxW, "◈", c.ExpressionPortraits.ContainsKey(s.ActivePreviewExpression) ? $"已绑定:{s.ActivePreviewExpression}" : (string.IsNullOrEmpty(c.PortraitPath) ? "点击选择" : "默认立绘"), CyberTokens.Mint))
+					cb.OnPickImageFile($"expr:{s.ActivePreviewExpression}");
 				EgoAssetPreviewSlot.Render(ui, "t6_sp", "Spine 动态立绘", 0UL, boxW, boxW, "✦", hasSpine ? $"LIVE · {s.SpinePreviewInstance!.CurrentAnimation}" : "无 Spine 关联", hasSpine ? CyberTokens.LimeBright : CyberTokens.Gold, hasSpine ? s.SpinePreviewDrawer : null);
 			}
 		}
 
-		using (EgoPropertyCard.Begin(ui, "t6_expr", "表情差分白名单 (ERA206 expressions)", w, CyberTokens.LimeBright))
+		using (EgoPropertyCard.Begin(ui, "t6_expr", "表情差分白名单与独立表情图片绑定 (expr_portraits)", w, CyberTokens.LimeBright,
+			"先勾选启用的表情，再为每个表情单独绑定立绘（自动存为相对路径；剧情播放与档案卡按表情自动切图）"))
 		{
 			using (ui.Row("t6_ex_row").Width(innerW).Wrap().Gap(6f))
 			{
@@ -1408,6 +1488,64 @@ public static class CharacterEditorViews
 						if (has) c.Expressions.Remove(expr);
 						else c.Expressions.Add(expr);
 						s.MarkEdited();
+					}
+				}
+			}
+
+			// Visual Per-Expression Portrait Slot Cards
+			var activeExprs = c.Expressions.Count > 0
+				? c.Expressions
+				: ErcCharacterSchemaCatalog.StandardExpressions.Take(6).ToList();
+
+			int gridCols = innerW >= 620f ? 4 : (innerW >= 420f ? 3 : 2);
+			float slotCardW = MathF.Max(118f, (innerW - (gridCols - 1) * 8f) / gridCols);
+			using (ui.Grid("t6_ep_grid", EgoGridTemplate.RepeatFr(gridCols)).Width(innerW).Gap(8f))
+			{
+				foreach (string expr in activeExprs)
+				{
+					bool isActivePrev = string.Equals(s.ActivePreviewExpression, expr, StringComparison.OrdinalIgnoreCase);
+					bool hasBound = c.ExpressionPortraits.TryGetValue(expr, out string? relPath) && !string.IsNullOrWhiteSpace(relPath);
+					ulong exTex = s.ExpressionPortraitTexIds.GetValueOrDefault(expr, 0UL);
+
+					using (ui.Key(expr))
+					using (var card = ui.Column("__epc").Width(slotCardW).Pad(8f).Gap(5f).Align(EgoAlign.Center)
+						.Bg(isActivePrev ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
+						.Border(isActivePrev ? 1.5f : 1f, isActivePrev ? CyberTokens.LimeBright : (hasBound ? CyberTokens.Mint : CyberTokens.SilverBorderDim))
+						.Radius(6f).Interactive())
+					{
+						float thumbW = slotCardW - 18f;
+						float thumbH = MathF.Min(92f, thumbW * 0.85f);
+						if (EgoAssetPreviewSlot.Render(
+							ui, "__epth", expr, exTex != 0UL ? exTex : s.CustomPortraitTexId,
+							thumbW, thumbH,
+							emptyGlyph: "☺",
+							badgeText: hasBound ? "专属图" : "继承默认",
+							accentOverride: hasBound ? CyberTokens.LimeBright : CyberTokens.CyanHairline))
+						{
+							s.ActivePreviewExpression = expr;
+						}
+
+						string pathLbl = hasBound ? relPath! : "未单独绑定图片";
+						ui.Label("__epp", pathLbl).Width(thumbW).FontSize(10f)
+							.Color(hasBound ? CyberTokens.Mint : CyberTokens.TextMuted).Ellipsis().MaxLines(1);
+
+						using (ui.Row("__epb").Width(thumbW).Gap(4f).Justify(EgoJustify.SpaceBetween))
+						{
+							if (CyberPrimitives.OvalPillButton(ui, "__ep_pk", "选图", hasBound ? thumbW * 0.56f : thumbW, 24f,
+								borderOverride: CyberTokens.CyanBright, fontSize: 10.6f))
+							{
+								s.ActivePreviewExpression = expr;
+								cb.OnPickImageFile($"expr:{expr}");
+							}
+							if (hasBound && CyberPrimitives.OvalPillButton(ui, "__ep_cl", "清除", thumbW * 0.38f, 24f,
+								borderOverride: CyberTokens.Danger, fontSize: 10.4f))
+							{
+								cb.OnClearImageFile($"expr:{expr}");
+							}
+						}
+
+						if (card.Clicked())
+							s.ActivePreviewExpression = expr;
 					}
 				}
 			}
@@ -1631,7 +1769,7 @@ public static class CharacterEditorViews
 		}
 	}
 
-	private static void RenderDeckPickerModal(EgoUi ui, EgoGuiCanvasHost host, CharacterEditorState s)
+	internal static void RenderDeckPickerModal(EgoUi ui, EgoGuiCanvasHost host, CharacterEditorState s)
 	{
 		var opts = new List<CyberPrimitives.RadioOption>
 		{

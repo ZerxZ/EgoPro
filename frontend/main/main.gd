@@ -2,6 +2,7 @@ extends Node
 ## Main — 独立主入口场景（仅包含赛博大厅、独立游戏设置与卡组编辑器，完全不挂载 3D/2D 决斗盘与手牌，彻底解耦 DuelStage）
 
 const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_player.gd")
+const STORY_VN_SCENE := preload("res://frontend/duel/scenes/duel_vn.tscn")
 
 @onready var _lobby: Control = $UILayer/MainLobbyOverlay
 @onready var _settings: Control = $UILayer/GameSettingsOverlay
@@ -9,6 +10,10 @@ const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_pl
 @onready var _chara_editor: Control = $UILayer/CharacterEditorOverlay
 
 var _audio: DuelAudioPlayer = null
+var _story_backdrop: ColorRect = null
+var _story_vn: Control = null
+var _story_playtest_active: bool = false
+var _story_playtest_event: String = ""
 var _ui_font_scale: float = 0.0
 var _awaiting_android_storage_permission: bool = false
 
@@ -20,24 +25,47 @@ func _ready() -> void:
 	_audio.name = "DuelAudioPlayer"
 	add_child(_audio)
 
+	_setup_story_playtest_stage()
 	_wire_signals()
 	_refresh_catalog_all()
 
 	var skip_title: bool = SceneRouter.consume_skip_title()
+	var reopen_studio: bool = SceneRouter.consume_reopen_studio()
 	_settings.visible = false
 	_deck_editor.visible = false
 	_chara_editor.visible = false
 	_lobby.call("sync_session_progress", SceneRouter.session_duels_completed, SceneRouter.session_practice_runs, SceneRouter.session_deck_edits)
-	_lobby.call("open_lobby", not skip_title)
+	if reopen_studio:
+		_lobby.visible = false
+		_chara_editor.call("set_ui_font_scale", _ui_font_scale)
+		_chara_editor.call("open_studio", "script", "")
+	else:
+		_lobby.call("open_lobby", not skip_title)
 	if _audio != null:
 		_audio.play_bgm("menu")
 
 	call_deferred("_schedule_android_startup_storage_permission")
 
 
+func _setup_story_playtest_stage() -> void:
+	_story_backdrop = ColorRect.new()
+	_story_backdrop.name = "StoryPlaytestBackdrop"
+	_story_backdrop.color = Color(0.05, 0.07, 0.13, 1.0)
+	_story_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_story_backdrop.visible = false
+	$UILayer.add_child(_story_backdrop)
+
+	_story_vn = STORY_VN_SCENE.instantiate() as Control
+	_story_vn.name = "StoryPlaytestVnHost"
+	_story_vn.visible = false
+	$UILayer.add_child(_story_vn)
+
+
 func _exit_tree() -> void:
 	if BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
 		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
+	if BackendBridge.EraViewUpdated.is_connected(_on_era_view_updated):
+		BackendBridge.EraViewUpdated.disconnect(_on_era_view_updated)
 
 
 func _notification(what: int) -> void:
@@ -115,7 +143,14 @@ func _wire_signals() -> void:
 
 	_chara_editor.connect("CloseRequested", Callable(self, "_on_character_editor_closed"))
 	_chara_editor.connect("PlaySfxRequested", Callable(self, "_on_play_sfx"))
+	_chara_editor.connect("LaunchManifestRequested", Callable(self, "_on_studio_launch_manifest"))
+	_chara_editor.connect("PlaytestStoryEventRequested", Callable(self, "_on_studio_playtest_story"))
+	_chara_editor.connect("PlaytestInDuelRequested", Callable(self, "_on_studio_playtest_in_duel"))
 
+	if _story_vn != null:
+		_story_vn.connect("VnActivityChanged", Callable(self, "_on_story_vn_activity_changed"))
+
+	BackendBridge.EraViewUpdated.connect(_on_era_view_updated)
 	BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
 
 
@@ -141,6 +176,9 @@ func _refresh_catalog_all() -> void:
 
 
 func _handle_back_request() -> void:
+	if _story_playtest_active:
+		BackendBridge.skip_era_vn()
+		return
 	if _chara_editor != null and _chara_editor.visible:
 		_chara_editor.call("handle_back_action")
 		return
@@ -211,6 +249,66 @@ func _on_character_editor_closed() -> void:
 	_lobby.visible = true
 	if _audio != null:
 		_audio.play_bgm("menu")
+
+
+func _on_studio_launch_manifest(_project_root: String, player_deck_id: String, bot_deck_id: String) -> void:
+	_refresh_catalog_all()
+	if player_deck_id != "":
+		BackendBridge.set_selected_player_deck_id(player_deck_id)
+	SceneRouter.goto_duel({
+		"player_deck_id": player_deck_id,
+		"bot_deck_id": bot_deck_id,
+		"spectate": false,
+		"start_vn": true,
+	})
+
+
+func _on_studio_playtest_story(event_name: String, sim_lp: int, sim_turn: int) -> void:
+	if _story_vn == null:
+		return
+	_story_playtest_active = true
+	_story_playtest_event = event_name
+	_story_backdrop.visible = true
+	_story_vn.visible = true
+	_story_vn.call("invalidate_portrait_cache")
+	_story_vn.call("set_ui_font_scale", _ui_font_scale)
+	_story_vn.call("set_playtest_banner", "@EVENT(\"%s\") · 模拟 LP %d · T%d" % [event_name, sim_lp, sim_turn])
+	BackendBridge.trigger_era_story_preview(event_name, sim_lp, sim_turn)
+
+
+func _on_studio_playtest_in_duel(event_name: String, player_deck_id: String, bot_deck_id: String) -> void:
+	_refresh_catalog_all()
+	if player_deck_id != "":
+		BackendBridge.set_selected_player_deck_id(player_deck_id)
+	SceneRouter.goto_duel({
+		"player_deck_id": player_deck_id,
+		"bot_deck_id": bot_deck_id,
+		"spectate": false,
+		"start_vn": true,
+		"test_era_event": event_name,
+		"return_to_studio": true,
+	})
+
+
+func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
+	if _story_playtest_active and _story_vn != null:
+		_story_vn.call("handle_era_view_event", event_type, payload)
+
+
+func _on_story_vn_activity_changed(active: bool) -> void:
+	if not active and _story_playtest_active:
+		_end_story_playtest("✓ 实机剧情模式试玩完毕：@EVENT(\"%s\")" % _story_playtest_event, false)
+
+
+func _end_story_playtest(msg: String, is_err: bool) -> void:
+	_story_playtest_active = false
+	if _story_backdrop != null:
+		_story_backdrop.visible = false
+	if _story_vn != null:
+		_story_vn.call("set_playtest_banner", "")
+		_story_vn.visible = false
+	if _chara_editor != null:
+		_chara_editor.call("resume_after_story_playtest", msg, is_err)
 
 
 func _on_deck_editor_closed() -> void:
@@ -385,5 +483,8 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_settings.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
 		"external_data_error":
 			_settings.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))
+		"story_playtest_empty":
+			if _story_playtest_active:
+				_end_story_playtest(String(payload.get("message", "未找到可播放的事件")), true)
 		"project_hot_reloaded", "deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "locale_changed":
 			_refresh_catalog_all()

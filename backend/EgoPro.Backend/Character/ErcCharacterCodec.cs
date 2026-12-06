@@ -24,7 +24,7 @@ public static partial class ErcCharacterCodec
         "base", "favor", "talents", "add_talents", "traits", "add_traits",
         "abl", "abilities", "exp", "experiences", "mark", "marks",
         "relations", "tags", "cflag",
-        "portrait_pack", "avatar", "portrait", "expressions", "outfits", "schedule",
+        "portrait_pack", "avatar", "portrait", "expr_portraits", "expressions", "outfits", "schedule",
     };
 
     public static bool IsValidCharacterKey(string? key, out string error)
@@ -274,20 +274,30 @@ public static partial class ErcCharacterCodec
 
         // --- 6. 立绘差分与行动日程 ---
         var cleanExprs = c.Expressions.Where(static e => !string.IsNullOrWhiteSpace(e)).Select(static e => e.Trim()).Distinct().ToList();
+        var cleanExprPortraits = c.ExpressionPortraits
+            .Where(static kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+            .OrderBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         var cleanOutfits = c.Outfits.Where(static o => !string.IsNullOrWhiteSpace(o)).Select(static o => o.Trim()).Distinct().ToList();
         var cleanSched = c.Schedule.Where(static kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)).ToList();
 
         if (!string.IsNullOrWhiteSpace(c.PortraitPack) || !string.IsNullOrWhiteSpace(c.AvatarPath) ||
-            !string.IsNullOrWhiteSpace(c.PortraitPath) || cleanExprs.Count > 0 || cleanOutfits.Count > 0 || cleanSched.Count > 0)
+            !string.IsNullOrWhiteSpace(c.PortraitPath) || cleanExprPortraits.Count > 0 ||
+            cleanExprs.Count > 0 || cleanOutfits.Count > 0 || cleanSched.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine("    // [6. 立绘差分与行动日程]");
             if (!string.IsNullOrWhiteSpace(c.PortraitPack))
-                sb.Append("    portrait_pack: ").Append(Quote(c.PortraitPack.Trim())).AppendLine(",");
+                sb.Append("    portrait_pack: ").Append(Quote(c.PortraitPack.Trim().Replace('\\', '/'))).AppendLine(",");
             if (!string.IsNullOrWhiteSpace(c.AvatarPath))
-                sb.Append("    avatar: ").Append(Quote(c.AvatarPath.Trim())).AppendLine(",");
+                sb.Append("    avatar: ").Append(Quote(c.AvatarPath.Trim().Replace('\\', '/'))).AppendLine(",");
             if (!string.IsNullOrWhiteSpace(c.PortraitPath))
-                sb.Append("    portrait: ").Append(Quote(c.PortraitPath.Trim())).AppendLine(",");
+                sb.Append("    portrait: ").Append(Quote(c.PortraitPath.Trim().Replace('\\', '/'))).AppendLine(",");
+            if (cleanExprPortraits.Count > 0)
+            {
+                var pairs = cleanExprPortraits.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key.Trim())}: {Quote(kv.Value.Trim().Replace('\\', '/'))}");
+                sb.Append("    expr_portraits: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+            }
             if (cleanExprs.Count > 0)
                 sb.Append("    expressions: [").Append(string.Join(", ", cleanExprs.Select(Quote))).AppendLine("],");
             if (cleanOutfits.Count > 0)
@@ -509,6 +519,13 @@ public static partial class ErcCharacterCodec
                     break;
                 case "portrait" when TryReadString(e.Value, out string ptp):
                     rec.PortraitPath = ptp;
+                    break;
+                case "expr_portraits" when e.Value is ObjectLiteralExpr epObj:
+                    foreach (var ep in epObj.Entries)
+                    {
+                        if (!ep.IsSpread && !string.IsNullOrWhiteSpace(ep.Key) && TryReadString(ep.Value, out string epPath))
+                            rec.ExpressionPortraits[ep.Key.Trim()] = epPath.Trim().Replace('\\', '/');
+                    }
                     break;
                 case "expressions" when e.Value is ArrayLiteralExpr exprArr:
                     rec.Expressions = ReadStringArray(exprArr);

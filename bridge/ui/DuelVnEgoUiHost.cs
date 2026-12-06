@@ -102,6 +102,8 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 	private readonly List<VnChoice> _choices = [];
 	private bool _leftActive = true;
 	private bool _lastFrameHadContent;
+	private string _playtestBanner = "";
+	private int _portraitCacheGeneration;
 
 	public override void _Ready()
 	{
@@ -153,6 +155,21 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 	}
 
 	public bool is_vn_active() => _isVnActive;
+
+	public void set_playtest_banner(string label)
+	{
+		_playtestBanner = label?.Trim() ?? "";
+		QueueRedraw();
+	}
+
+	public void invalidate_portrait_cache()
+	{
+		_portraitCacheGeneration++;
+		ClearDynamicLruTextures();
+		_leftSlot.StaticTexId = 0UL;
+		_rightSlot.StaticTexId = 0UL;
+		_sideSlot.StaticTexId = 0UL;
+	}
 
 	public override void _Process(double delta)
 	{
@@ -533,6 +550,23 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 
 			RenderStandingPortrait(ui, "left", _leftSlot, leftX, stageTop, portraitW, portraitH, isFocused: _leftActive);
 			RenderStandingPortrait(ui, "right", _rightSlot, rightX, stageTop, portraitW, portraitH, isFocused: !_leftActive);
+
+			// Studio Live Story Playtest Overlay Bar (only visible during Studio real-mode playtest!)
+			if (!string.IsNullOrWhiteSpace(_playtestBanner))
+			{
+				using (ui.Row("vn_pt_bar").Position(EgoPosition.Fixed).Inset(14f, 20f).Size(vpW - 40f, 40f).ZIndex(135)
+					.Pad(0f, 14f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
+					.Bg(CyberTokens.BgHeaderBar.WithAlpha(0.94f)).Border(1.2f, CyberTokens.LimeBright).Radius(8f))
+				{
+					using (ui.Row("vn_pt_l").Gap(8f).Align(EgoAlign.Center))
+					{
+						CyberIcons.Render(ui, "vn_pt_ic", CyberIcon.Sparkles, 16f, CyberTokens.LimeBright);
+						ui.Label("vn_pt_t", $"实机剧情模式试玩  ·  {_playtestBanner}").Bold().FontSize(13f).Color(CyberTokens.LimeBright);
+					}
+					if (CyberPrimitives.OvalPillButton(ui, "vn_pt_back", "← 返回创作工作台 (Esc)", 172f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.8f))
+						SkipVn();
+				}
+			}
 		}
 
 		// Choice list (above dialogue box — styled with shared CyberPrimitives.SubmenuRow!)
@@ -746,13 +780,73 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 
 	private ulong ResolvePortraitId(string speakerKey, string expr)
 	{
-		string key = $"portrait:{speakerKey}:{expr}";
+		string cleanSpeaker = (speakerKey ?? "").Trim();
+		string cleanExpr = string.IsNullOrWhiteSpace(expr) ? "normal" : expr.Trim();
+		string key = $"portrait:{_portraitCacheGeneration}:{cleanSpeaker}:{cleanExpr}";
 		ulong existing = GetTextureId(key);
 		if (existing != 0UL) return existing;
-		if (_portraitCacheScript is null) return 0UL;
 
-		Variant res = _portraitCacheScript.Call("get_portrait", speakerKey, expr);
-		return res.Obj is Texture2D tex ? RegisterTexture(key, tex) : 0UL;
+		// 1. Priority: Custom per-expression portrait bound on .erc character (ExpressionPortraits -> PortraitPath -> AvatarPath)
+		if (!Engine.IsEditorHint() && !string.IsNullOrWhiteSpace(cleanSpeaker))
+		{
+			_bridge ??= GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+			if (_bridge?.Service?.CharacterWorkspace is { } ws)
+			{
+				ErcCharacterRecord? rec = ws.FindByKey(cleanSpeaker)
+					?? ws.GetAllCharacters().FirstOrDefault(c =>
+						string.Equals(c.Name, cleanSpeaker, StringComparison.OrdinalIgnoreCase) ||
+						string.Equals(c.CallName, cleanSpeaker, StringComparison.OrdinalIgnoreCase) ||
+						c.Key.EndsWith("_" + cleanSpeaker, StringComparison.OrdinalIgnoreCase));
+
+				if (rec is not null)
+				{
+					string relOrAbs = rec.ResolvePortraitPathForExpression(cleanExpr);
+					if (!string.IsNullOrWhiteSpace(relOrAbs))
+					{
+						string? resolved = TryResolveCharacterImageFile(relOrAbs, _bridge.Workspace?.GameRoot, ws.WritableDataRoot);
+						if (!string.IsNullOrWhiteSpace(resolved))
+						{
+							try
+							{
+								var img = Image.LoadFromFile(resolved);
+								if (img is not null && !img.IsEmpty())
+								{
+									var tex = ImageTexture.CreateFromImage(img);
+									return RegisterTexture(key, tex);
+								}
+							}
+							catch
+							{
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// 2. Fallback: Procedural HD-2D PortraitCache
+		if (_portraitCacheScript is null) return 0UL;
+		Variant res = _portraitCacheScript.Call("get_portrait", cleanSpeaker, cleanExpr);
+		return res.Obj is Texture2D fallbackTex ? RegisterTexture(key, fallbackTex) : 0UL;
+	}
+
+	private static string? TryResolveCharacterImageFile(string rawPath, string? gameRoot, string? dataRoot)
+	{
+		string clean = rawPath.Trim();
+		if (System.IO.Path.IsPathRooted(clean))
+			return System.IO.File.Exists(clean) ? clean : null;
+
+		if (!string.IsNullOrWhiteSpace(gameRoot))
+		{
+			string p1 = System.IO.Path.Combine(gameRoot, clean);
+			if (System.IO.File.Exists(p1)) return p1;
+		}
+		if (!string.IsNullOrWhiteSpace(dataRoot))
+		{
+			string p2 = System.IO.Path.Combine(dataRoot, clean);
+			if (System.IO.File.Exists(p2)) return p2;
+		}
+		return null;
 	}
 
 	private static string ReadStr(Godot.Collections.Dictionary d, string key, string fallback) =>

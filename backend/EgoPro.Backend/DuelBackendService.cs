@@ -1258,6 +1258,17 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	}
 
 	/// <summary>
+	/// 供「游戏与 Mod 创作工作台」脱离决斗直接进行实机剧情模式试玩，支持自定义模拟 LP / 回合上下文。
+	/// </summary>
+	public Task<bool> TriggerInteractiveVnWithContextAsync(
+		string eventName,
+		DuelEraContext contextOverride,
+		CancellationToken ct = default)
+	{
+		return _cutinEngine.RunInteractiveVnEventAsync(eventName, contextOverride, ct);
+	}
+
+	/// <summary>
 	/// 触发非阻塞 EraScript 侧边事件演出（并返回生成的台词列表，方便 UI 与自动化测试直接校验热重载效果）。
 	/// </summary>
 	public Task<IReadOnlyList<EraCutinMessage>> TriggerEraCutinAsync(string eventName, CancellationToken ct = default)

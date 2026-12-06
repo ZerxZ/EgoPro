@@ -92,6 +92,8 @@ var _recent_hand_flight_oppo: int = 0
 var _last_move_dedup_key: String = ""
 var _last_move_dedup_ms: int = 0
 var _suppress_inspect_history: bool = false
+var _pending_test_era_event: String = ""
+var _return_to_studio_on_exit: bool = false
 
 
 func _ready() -> void:
@@ -158,7 +160,25 @@ func _start_initial_duel_from_router() -> void:
 	var b_final: String = b_deck if b_deck != "" else String(_hud.call("get_selected_bot_deck_id"))
 	var spectate: bool = bool(launch.get("spectate", false))
 	var start_vn: bool = bool(launch.get("start_vn", false))
+	_pending_test_era_event = String(launch.get("test_era_event", "")).strip_edges()
+	_return_to_studio_on_exit = bool(launch.get("return_to_studio", false))
+	if _vn != null and _vn.has_method("invalidate_portrait_cache"):
+		_vn.call("invalidate_portrait_cache")
 	_start_duel(p_final, b_final, spectate, start_vn)
+	if _pending_test_era_event != "":
+		call_deferred("_schedule_studio_duel_test_event", _pending_test_era_event)
+
+
+func _schedule_studio_duel_test_event(event_name: String) -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	await tree.create_timer(1.15).timeout
+	if not is_inside_tree():
+		return
+	_hud.call("flash_step_banner", "✦ 工作台 3D 决斗实测 · 触发 @EVENT(\"%s\")" % event_name, 2.4)
+	if event_name != "duel_start":
+		BackendBridge.trigger_era_talk(event_name)
 
 
 func _schedule_android_startup_storage_permission() -> void:
@@ -275,7 +295,10 @@ func _return_to_main_menu() -> void:
 	BackendBridge.stop_duel()
 	_clear_prompt_ui()
 	_event_queue.clear()
-	SceneRouter.goto_main_menu(true)
+	if _return_to_studio_on_exit:
+		SceneRouter.goto_studio_in_main()
+	else:
+		SceneRouter.goto_main_menu(true)
 
 
 func _open_deck_editor() -> void:

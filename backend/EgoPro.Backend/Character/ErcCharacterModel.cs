@@ -68,6 +68,7 @@ public sealed class ErcCharacterRecord
     public string PortraitPack { get; set; } = "";
     public string AvatarPath { get; set; } = "";
     public string PortraitPath { get; set; } = "";
+    public Dictionary<string, string> ExpressionPortraits { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Expressions { get; set; } = ["normal", "smile", "surprised", "serious"];
     public List<string> Outfits { get; set; } = [];
     public Dictionary<string, string> Schedule { get; set; } = new(StringComparer.Ordinal);
@@ -81,6 +82,25 @@ public sealed class ErcCharacterRecord
 
     public int PrimaryCardCode =>
         CardCodes.Count > 0 ? CardCodes[0] : 0;
+
+    /// <summary>
+    /// 按表情名解析最匹配的立绘路径（精确表情图 → <c>normal</c> 表情图 → 全身默认立绘 → 头像）。
+    /// </summary>
+    public string ResolvePortraitPathForExpression(string? expression)
+    {
+        if (!string.IsNullOrWhiteSpace(expression) &&
+            ExpressionPortraits.TryGetValue(expression.Trim(), out string? exact) &&
+            !string.IsNullOrWhiteSpace(exact))
+            return exact;
+
+        if (ExpressionPortraits.TryGetValue("normal", out string? norm) && !string.IsNullOrWhiteSpace(norm))
+            return norm;
+
+        if (!string.IsNullOrWhiteSpace(PortraitPath))
+            return PortraitPath;
+
+        return AvatarPath ?? "";
+    }
 
     public ErcCharacterRecord Clone()
     {
@@ -121,6 +141,7 @@ public sealed class ErcCharacterRecord
             PortraitPack = PortraitPack,
             AvatarPath = AvatarPath,
             PortraitPath = PortraitPath,
+            ExpressionPortraits = new Dictionary<string, string>(ExpressionPortraits, StringComparer.OrdinalIgnoreCase),
             Expressions = [.. Expressions],
             Outfits = [.. Outfits],
             Schedule = new Dictionary<string, string>(Schedule, StringComparer.Ordinal),

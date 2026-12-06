@@ -90,9 +90,23 @@ public sealed class CharacterEditorState
 	public EgoRect BioInputRect;
 	public readonly Dictionary<string, EgoRect> ScheduleInputRects = new(StringComparer.Ordinal);
 
-	// Custom portrait/avatar preview texture IDs
+	// Custom portrait/avatar & per-expression portrait preview texture IDs
 	public ulong CustomAvatarTexId;
 	public ulong CustomPortraitTexId;
+	public string ActivePreviewExpression = "normal";
+	public readonly Dictionary<string, ulong> ExpressionPortraitTexIds = new(StringComparer.OrdinalIgnoreCase);
+
+	public ulong ResolveActivePortraitTextureId()
+	{
+		if (!string.IsNullOrWhiteSpace(ActivePreviewExpression) &&
+			ExpressionPortraitTexIds.TryGetValue(ActivePreviewExpression, out ulong exprTex) && exprTex != 0UL)
+			return exprTex;
+		if (ExpressionPortraitTexIds.TryGetValue("normal", out ulong normTex) && normTex != 0UL)
+			return normTex;
+		if (CustomPortraitTexId != 0UL)
+			return CustomPortraitTexId;
+		return CustomAvatarTexId;
+	}
 
 	// Live .erc source & EraCompiler diagnostics
 	public string LiveErcSource = "";
@@ -135,13 +149,18 @@ public sealed class CharacterEditorState
 		RefreshLiveSourceAndDiagnostics();
 	}
 
-	public void LoadRecord(ErcCharacterRecord rec, bool isNewUnsaved, IReadOnlyList<EraScript.Semantics.EraTalentDefinition>? customTalents = null)
+	public void LoadRecord(
+		ErcCharacterRecord rec,
+		bool isNewUnsaved,
+		IReadOnlyList<EraScript.Semantics.EraTalentDefinition>? customTalents = null,
+		bool? markDirty = null)
 	{
 		Draft = rec.Clone();
 		OriginalKey = isNewUnsaved ? "" : rec.Key;
 		OriginalFilePath = isNewUnsaved ? "" : rec.SourceFilePath;
 		IsNewUnsaved = isNewUnsaved;
-		IsDirty = isNewUnsaved;
+		IsDirty = markDirty ?? isNewUnsaved;
+		ActivePreviewExpression = Draft.Expressions.Count > 0 ? Draft.Expressions[0] : "normal";
 		FormScroll.ResetScroll();
 		ProfilePreviewScroll.ResetScroll();
 		ErcSourceScroll.ResetScroll();

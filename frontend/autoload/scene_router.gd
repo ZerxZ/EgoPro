@@ -8,6 +8,7 @@ const DUEL_SCENE_PATH := "res://frontend/duel/duel_stage.tscn"
 const DECK_EDITOR_SCENE_PATH := "res://frontend/deck_editor/deck_editor_stage.tscn"
 
 var _skip_title_next: bool = false
+var _reopen_studio_next: bool = false
 var _pending_duel_launch: Dictionary = {}
 
 var session_duels_completed: int = 0
@@ -17,8 +18,22 @@ var session_deck_edits: int = 0
 
 func goto_main_menu(skip_title: bool = true) -> void:
 	_skip_title_next = skip_title
+	_reopen_studio_next = false
 	_pending_duel_launch.clear()
 	get_tree().change_scene_to_file(MAIN_SCENE_PATH)
+
+
+func goto_studio_in_main() -> void:
+	_skip_title_next = true
+	_reopen_studio_next = true
+	_pending_duel_launch.clear()
+	get_tree().change_scene_to_file(MAIN_SCENE_PATH)
+
+
+func consume_reopen_studio() -> bool:
+	var v := _reopen_studio_next
+	_reopen_studio_next = false
+	return v
 
 
 func goto_duel(params: Dictionary = {}) -> void:
