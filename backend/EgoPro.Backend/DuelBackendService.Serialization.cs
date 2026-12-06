@@ -290,11 +290,29 @@ public sealed partial class DuelBackendService
 		bool isMonster = (ctype & 0x1) != 0;
 		EraGender mGender = isMonster ? _monsterGenders.GetMonsterGender(cv.Code) : EraGender.Genderless;
 
+		// 保留原卡卡号/卡图不变，同时提取场上与墓地/除外区经 EFFECT_CHANGE_CODE 变更后的「卡名视为」展示信息
+		int runtimeAlias = rt?.RuntimeAlias ?? duel.PacketTracker.GetPileCardAlias(sidePrefix, cv.Location, effectiveSeq);
+		int treatedAsCode = 0;
+		string treatedAsName = "";
+		if (!cv.IsHidden && cv.Code > 0 && runtimeAlias > 0 && runtimeAlias != cv.Code && !NamedCard.IsAltartAlias(cv.Code, runtimeAlias))
+		{
+			_namedCards.TryGetCard(runtimeAlias, out NamedCard? aliasNc);
+			string resolvedAliasName = aliasNc?.Name ?? $"#{runtimeAlias}";
+			string printedName = nc?.Name ?? cv.Name ?? "";
+			if (!string.Equals(resolvedAliasName, printedName, StringComparison.Ordinal))
+			{
+				treatedAsCode = runtimeAlias;
+				treatedAsName = resolvedAliasName;
+			}
+		}
+
 		return new Dictionary<string, object?>
 		{
 			["index"] = cv.Index,
 			["code"] = cv.Code,
-			["name"] = cv.Name ?? nc?.Name ?? (cv.IsHidden ? "里侧表示" : $"#{cv.Code}"),
+			["name"] = nc?.Name ?? cv.Name ?? (cv.IsHidden ? "里侧表示" : $"#{cv.Code}"),
+			["treated_as_code"] = treatedAsCode,
+			["treated_as_name"] = treatedAsName,
 			["location"] = cv.Location,
 			["sequence"] = effectiveSeq,
 			["position"] = cv.Position,

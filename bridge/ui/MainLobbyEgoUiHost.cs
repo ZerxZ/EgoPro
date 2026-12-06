@@ -16,6 +16,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	[Signal] public delegate void StartDuelFromLobbyRequestedEventHandler(
 		string modeKey, string playerDeckId, string botDeckId, string partnerDeckId, string opp2DeckId, bool spectate, bool startVnStory);
 	[Signal] public delegate void OpenDeckEditorRequestedEventHandler();
+	[Signal] public delegate void OpenCharacterEditorRequestedEventHandler();
 	[Signal] public delegate void OpenSettingsRequestedEventHandler();
 	[Signal] public delegate void StartSolitairePracticeRequestedEventHandler(string deckId);
 	[Signal] public delegate void LobbyActionRequestedEventHandler(string action);
@@ -23,13 +24,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private int _editorPreviewScreen = (int)LobbyScreen.Home;
 
-	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards")]
+	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits")]
 	public int EditorPreviewScreen
 	{
 		get => _editorPreviewScreen;
 		set
 		{
-			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.FeaturedCards);
+			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.Credits);
 			if (Engine.IsEditorHint())
 			{
 				_state.CurrentScreen = (LobbyScreen)_editorPreviewScreen;
@@ -155,6 +156,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		_state.NoticeDialogOpen = false;
 		_state.SoloNodeDrawerOpen = false;
 		_state.InspectedFeaturedCardCode = 0;
+		_state.CreditsPanel.CloseOverlayIfOpen();
 		_state.History.Clear();
 		_state.CurrentScreen = startAtTitle ? LobbyScreen.Title : LobbyScreen.Home;
 		Visible = true;
@@ -166,6 +168,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		_state.SubmenuOpen = false;
 		_state.ActiveDeckPickerSeat = "";
 		_state.NoticeDialogOpen = false;
+		_state.CreditsPanel.CloseOverlayIfOpen();
 		ReleaseAllNativeLineEditFocus();
 		BeginNativeLineEditSync();
 		EndNativeLineEditSync();
@@ -175,6 +178,20 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	public bool is_lobby_open() => Visible;
 
 	public bool is_on_title_screen() => Visible && _state.CurrentScreen == LobbyScreen.Title;
+
+	public void open_credits(string inspectLicenseId = "")
+	{
+		_state.CreditsPanel.ActiveSectionIdx = 0;
+		_state.CreditsScroll.ResetScroll();
+		_state.NavigateTo(LobbyScreen.Credits);
+		if (!string.IsNullOrWhiteSpace(inspectLicenseId))
+		{
+			_state.CreditsPanel.SelectedLicenseId = inspectLicenseId;
+			_state.CreditsPanel.LicenseModalScroll.ResetScroll();
+		}
+		Visible = true;
+		QueueRedraw();
+	}
 
 	public bool handle_back_action()
 	{
@@ -343,6 +360,12 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			if (Engine.IsEditorHint()) return;
 			EmitSfx("button");
 			EmitSignal(SignalName.OpenDeckEditorRequested);
+		},
+		OpenCharacterEditor: () =>
+		{
+			if (Engine.IsEditorHint()) return;
+			EmitSfx("button");
+			EmitSignal(SignalName.OpenCharacterEditorRequested);
 		},
 		OpenSettings: () =>
 		{

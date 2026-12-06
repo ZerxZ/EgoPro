@@ -503,17 +503,19 @@ public static class DeckEditorModals
 				.Bg(EgoColor.FromRgba(6, 12, 20, 248)))
 			{
 				// Left Chamfered Trash Reset Button
-				using (var rstBtn = ui.Row("flt_reset").Size(124f, 42f).Shrink(0f)
+				using (var rstBtn = ui.Row("flt_reset").Size(124f, 42f).Shrink(0f).Gap(6f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.BgBlackBtn).Border(1.4f, DeckEditorTheme.SilverBorder)
 					.Chamfer(10f, 4f, 10f, 4f).Interactive())
 				{
-					if (rstBtn.Result().Hovered)
+					bool rHov = rstBtn.Result().Hovered;
+					if (rHov)
 					{
 						ref EgoNodeStyle st = ref ui.Arena.Get(rstBtn.NodeIndex).Style;
 						st.BorderColor = DeckEditorTheme.Danger;
 					}
-					ui.Label("flt_rst_t", "🗑 重置").Bold().FontSize(14.5f).Color(DeckEditorTheme.TextPrimary);
+					CyberIcons.Render(ui, "flt_rst_i", CyberIcon.Trash2, 16f, rHov ? DeckEditorTheme.Danger : DeckEditorTheme.TextPrimary);
+					ui.Label("flt_rst_t", "重置").Bold().FontSize(14.5f).Color(rHov ? DeckEditorTheme.Danger : DeckEditorTheme.TextPrimary);
 					if (rstBtn.Clicked())
 						cb.ResetAllFilters();
 				}
@@ -533,6 +535,18 @@ public static class DeckEditorModals
 		}
 	}
 
+	private static CyberIcon ResolveFilterRowIcon(string icon) => icon switch
+	{
+		"▤" => CyberIcon.Layers,
+		"◆" => CyberIcon.Gem,
+		"✦" => CyberIcon.Sparkles,
+		"❖" => CyberIcon.Users,
+		"★" => CyberIcon.Star,
+		"⊘" => CyberIcon.Ban,
+		"⚡" => CyberIcon.Zap,
+		_ => CyberIcon.Filter,
+	};
+
 	private static void RenderFilterRow(
 		EgoUi ui,
 		string key,
@@ -546,6 +560,7 @@ public static class DeckEditorModals
 		Action renderContent,
 		bool isLast = false)
 	{
+		CyberIcon svgIcon = ResolveFilterRowIcon(icon);
 		if (wide)
 		{
 			using (ui.Row($"frow_{key}").Width(totalW).Shrink(0f).Gap(18f).Align(EgoAlign.Start))
@@ -557,7 +572,7 @@ public static class DeckEditorModals
 						using (ui.Row($"fli_{key}").Size(26f, 26f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 							.Bg(EgoColor.FromRgba(18, 36, 58, 240)).Border(1.2f, DeckEditorTheme.CyanBright).Radius(13f))
 						{
-							ui.Label($"flit_{key}", icon).Bold().FontSize(12.5f).Color(DeckEditorTheme.Gold);
+							CyberIcons.Render(ui, $"flit_{key}", svgIcon, 14f, DeckEditorTheme.Gold);
 						}
 						ui.Label($"flt_{key}", title).Bold().FontSize(14.5f).Color(DeckEditorTheme.TextPrimary);
 					}
@@ -581,8 +596,12 @@ public static class DeckEditorModals
 		{
 			using (ui.Column($"frow_{key}").Width(totalW).Shrink(0f).Gap(8f))
 			{
-				ui.Label($"flt_{key}", $"{icon} {title}{(modeTag is not null ? $" ({modeTag})" : "")}")
-					.Bold().FontSize(14f).Color(DeckEditorTheme.CyanBright);
+				using (ui.Row($"flth_{key}").Gap(6f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, $"flti_{key}", svgIcon, 14f, DeckEditorTheme.Gold);
+					ui.Label($"flt_{key}", $"{title}{(modeTag is not null ? $" ({modeTag})" : "")}")
+						.Bold().FontSize(14f).Color(DeckEditorTheme.CyanBright);
+				}
 				renderContent();
 			}
 		}

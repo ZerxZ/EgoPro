@@ -97,8 +97,7 @@ public static class DeckTestHandModal
 					ui.Label("th_sim_ttl", $"轻量模拟起手（已抽 {shown} / 主卡组 {mainTotal} 张）").Bold().FontSize(15f).Color(BorderCyan);
 					using (ui.Row("th_sim_btns").Gap(8f).Align(EgoAlign.Center))
 					{
-						if (ui.Button("th_reshuf", "↻ 洗牌重抽 5 张").Height(34f).Pad(8f).Bold().FontSize(13.5f)
-							.Bg(BtnActiveBg).Border(1.4f, BorderMint).Color(BorderMint).Radius(6f).Clicked())
+						if (CyberPrimitives.OvalPillButton(ui, "th_reshuf", "洗牌重抽 5 张", 136f, 34f, borderOverride: BorderMint, fontSize: 13.5f, icon: CyberIcon.RefreshCw))
 							cb.RedrawTestHand();
 
 						bool canDrawMore = shown < s.TestHandOrder.Length && shown < 10;
@@ -204,7 +203,7 @@ public static class DeckTestHandModal
 					if (!canLaunch)
 						ui.Label("th_sol_warn", "主卡组至少需 5 张卡才可启动实操试手").FontSize(12.5f).Color(BorderDanger);
 
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "th_sol_launch", "✦ 启动可实操单人展开试手", 248f, 40f, primary: canLaunch, danger: !canLaunch, fontSize: 14.5f) && canLaunch)
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "th_sol_launch", "启动可实操单人展开试手", 254f, 40f, primary: canLaunch, danger: !canLaunch, fontSize: 14.5f, icon: CyberIcon.Play) && canLaunch)
 					{
 						s.TestHandModalOpen = false;
 						cb.LaunchSolitaireHandTest(s.SolitaireNoShuffle, s.SolitaireStartHand, s.SolitaireGoFirst);

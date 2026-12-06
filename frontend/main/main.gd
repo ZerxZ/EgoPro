@@ -6,6 +6,7 @@ const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_pl
 @onready var _lobby: Control = $UILayer/MainLobbyOverlay
 @onready var _settings: Control = $UILayer/GameSettingsOverlay
 @onready var _deck_editor: Control = $UILayer/DeckEditorOverlay
+@onready var _chara_editor: Control = $UILayer/CharacterEditorOverlay
 
 var _audio: DuelAudioPlayer = null
 var _ui_font_scale: float = 0.0
@@ -25,6 +26,7 @@ func _ready() -> void:
 	var skip_title: bool = SceneRouter.consume_skip_title()
 	_settings.visible = false
 	_deck_editor.visible = false
+	_chara_editor.visible = false
 	_lobby.call("sync_session_progress", SceneRouter.session_duels_completed, SceneRouter.session_practice_runs, SceneRouter.session_deck_edits)
 	_lobby.call("open_lobby", not skip_title)
 	if _audio != null:
@@ -94,6 +96,7 @@ func _schedule_android_startup_storage_permission() -> void:
 func _wire_signals() -> void:
 	_lobby.connect("StartDuelFromLobbyRequested", Callable(self, "_on_lobby_start_duel"))
 	_lobby.connect("OpenDeckEditorRequested", Callable(self, "_on_open_deck_editor"))
+	_lobby.connect("OpenCharacterEditorRequested", Callable(self, "_on_open_character_editor"))
 	_lobby.connect("OpenSettingsRequested", Callable(self, "_on_open_settings"))
 	_lobby.connect("StartSolitairePracticeRequested", Callable(self, "_on_lobby_start_solitaire"))
 	_lobby.connect("LobbyActionRequested", Callable(self, "_on_lobby_action"))
@@ -102,12 +105,16 @@ func _wire_signals() -> void:
 	_settings.connect("ClosedRequested", Callable(self, "_on_settings_closed"))
 	_settings.connect("StartDuelRequested", Callable(self, "_on_settings_start_duel"))
 	_settings.connect("OpenDeckEditorRequested", Callable(self, "_on_open_deck_editor"))
+	_settings.connect("OpenCharacterEditorRequested", Callable(self, "_on_open_character_editor"))
 	_settings.connect("SettingsActionRequested", Callable(self, "_on_settings_action"))
 
 	_deck_editor.connect("CloseRequested", Callable(self, "_on_deck_editor_closed"))
 	_deck_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_deck_editor_start_duel"))
 	_deck_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_deck_editor_start_solitaire"))
 	_deck_editor.connect("PlaySfxRequested", Callable(self, "_on_play_sfx"))
+
+	_chara_editor.connect("CloseRequested", Callable(self, "_on_character_editor_closed"))
+	_chara_editor.connect("PlaySfxRequested", Callable(self, "_on_play_sfx"))
 
 	BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
 
@@ -129,9 +136,14 @@ func _refresh_catalog_all() -> void:
 		_settings.call("sync_catalog_snapshot", cat)
 	if _deck_editor != null and _deck_editor.has_method("set_ui_font_scale"):
 		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+	if _chara_editor != null and _chara_editor.has_method("set_ui_font_scale"):
+		_chara_editor.call("set_ui_font_scale", _ui_font_scale)
 
 
 func _handle_back_request() -> void:
+	if _chara_editor != null and _chara_editor.visible:
+		_chara_editor.call("handle_back_action")
+		return
 	if _deck_editor != null and _deck_editor.visible:
 		_deck_editor.call("handle_back_action")
 		return
@@ -177,12 +189,28 @@ func _on_open_deck_editor() -> void:
 	_lobby.call("notify_deck_editor_visited")
 	_lobby.call("close_lobby")
 	_settings.call("close_settings")
+	_chara_editor.call("close_editor_immediate")
 	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
 	var pref_id: String = String(cat.get("selected_player_deck_id", ""))
 	_deck_editor.call("set_ui_font_scale", _ui_font_scale)
 	_deck_editor.call("open_editor", pref_id)
 	if _audio != null:
 		_audio.play_bgm("deck")
+
+
+func _on_open_character_editor() -> void:
+	_lobby.call("close_lobby")
+	_settings.call("close_settings")
+	_deck_editor.call("close_editor_immediate")
+	_chara_editor.call("set_ui_font_scale", _ui_font_scale)
+	_chara_editor.call("open_editor", "")
+
+
+func _on_character_editor_closed() -> void:
+	_refresh_catalog_all()
+	_lobby.visible = true
+	if _audio != null:
+		_audio.play_bgm("menu")
 
 
 func _on_deck_editor_closed() -> void:
@@ -210,6 +238,7 @@ func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first
 func _on_open_settings() -> void:
 	_lobby.visible = false
 	_deck_editor.call("close_editor_immediate")
+	_chara_editor.call("close_editor_immediate")
 	_settings.call("open_settings", -1)
 
 
@@ -289,6 +318,7 @@ func _on_settings_action(action: String) -> void:
 		_lobby.call("set_ui_font_scale", _ui_font_scale)
 		_settings.call("set_ui_font_scale", _ui_font_scale)
 		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
+		_chara_editor.call("set_ui_font_scale", _ui_font_scale)
 		return
 	if action.begins_with("set_confirm_hold_pause:"):
 		BackendBridge.set_confirm_hold_pause(action.substr(23).strip_edges() == "1")
@@ -346,6 +376,8 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_settings.call("refresh_after_external_data_change")
 			if _deck_editor != null:
 				_deck_editor.call("refresh_after_external_data_change")
+			if _chara_editor != null:
+				_chara_editor.call("refresh_after_external_data_change")
 			_settings.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
 		"external_data_error":
 			_settings.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))

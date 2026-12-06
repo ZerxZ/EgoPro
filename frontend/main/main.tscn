@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://frontend/main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://frontend/lobby/main_lobby_overlay.tscn" id="2_lobby"]
 [ext_resource type="PackedScene" path="res://frontend/main/game_settings_overlay.tscn" id="3_settings"]
 [ext_resource type="PackedScene" path="res://frontend/deck_editor/deck_editor_overlay.tscn" id="4_deck_editor"]
+[ext_resource type="PackedScene" path="res://frontend/character_editor/character_editor_overlay.tscn" id="5_chara_editor"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -17,4 +18,7 @@ visible = true
 visible = false
 
 [node name="DeckEditorOverlay" parent="UILayer" instance=ExtResource("4_deck_editor")]
+visible = false
+
+[node name="CharacterEditorOverlay" parent="UILayer" instance=ExtResource("5_chara_editor")]
 visible = false

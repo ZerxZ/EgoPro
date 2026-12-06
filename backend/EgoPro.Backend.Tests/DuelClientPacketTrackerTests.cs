@@ -534,4 +534,79 @@ public sealed class DuelClientPacketTrackerTests
 				Directory.Delete(tempDir, recursive: true);
 		}
 	}
+
+	[Fact]
+	public void UpdateDataAndUpdateCard_TrackRuntimeAliasOnFieldAndGraveyard_WithoutOverwritingPrintedCode()
+	{
+		var tracker = new DuelClientPacketTracker();
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Start, w => w.Write((byte)0)), DummyCard, (_, _) => "");
+
+		// 1. Field MonsterZone[1]: printed code 90000081, treated-as alias 90000001 (EFFECT_CHANGE_CODE)
+		byte[] fieldBlock;
+		using (var ms = new MemoryStream())
+		using (var qw = new BinaryWriter(ms))
+		{
+			qw.Write((int)(Query.Code | Query.Position | Query.Alias));
+			qw.Write(90000081); // printed code
+			qw.Write(0x01010400); // pos
+			qw.Write(90000001); // treated-as alias
+			qw.Flush();
+			fieldBlock = ms.ToArray();
+		}
+
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.UpdateCard, w =>
+		{
+			w.Write((byte)0); // self
+			w.Write((byte)CardLocation.MonsterZone);
+			w.Write((byte)1); // M2
+			w.Write(4 + fieldBlock.Length);
+			w.Write(fieldBlock);
+		}), DummyCard, (_, _) => "");
+
+		var m2 = tracker.GetZoneRuntimeState("self:M2");
+		Assert.NotNull(m2);
+		Assert.Equal(90000081, m2!.RuntimeCode);
+		Assert.Equal(90000001, m2.RuntimeAlias);
+
+		// 2. Graveyard MSG_UPDATE_DATA: [0] normal card (alias==code), [1] name-changed card (90000082 -> 90000002)
+		byte[] gyBlock0;
+		using (var ms = new MemoryStream())
+		using (var qw = new BinaryWriter(ms))
+		{
+			qw.Write((int)(Query.Code | Query.Alias));
+			qw.Write(90000010);
+			qw.Write(90000010);
+			qw.Flush();
+			gyBlock0 = ms.ToArray();
+		}
+
+		byte[] gyBlock1;
+		using (var ms = new MemoryStream())
+		using (var qw = new BinaryWriter(ms))
+		{
+			qw.Write((int)(Query.Code | Query.Alias));
+			qw.Write(90000082);
+			qw.Write(90000002);
+			qw.Flush();
+			gyBlock1 = ms.ToArray();
+		}
+
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.UpdateData, w =>
+		{
+			w.Write((byte)0); // self
+			w.Write((byte)CardLocation.Grave);
+			w.Write(4 + gyBlock0.Length);
+			w.Write(gyBlock0);
+			w.Write(4 + gyBlock1.Length);
+			w.Write(gyBlock1);
+		}), DummyCard, (_, _) => "");
+
+		Assert.Equal(90000010, tracker.GetPileCardAlias("self", "Grave", 0));
+		Assert.Equal(90000002, tracker.GetPileCardAlias("self", "Grave", 1));
+		Assert.Equal(0, tracker.GetPileCardAlias("self", "Grave", 5));
+
+		// 3. New duel clears cached pile aliases
+		tracker.ProcessPacket(MakeGameMsg(GameMessage.Start, w => w.Write((byte)0)), DummyCard, (_, _) => "");
+		Assert.Equal(0, tracker.GetPileCardAlias("self", "Grave", 1));
+	}
 }

@@ -151,7 +151,7 @@ public static class DeckCosmeticsModal
 								int lv = card.Level & 0xFF;
 								bool isXyz = card.HasType(CardType.Xyz);
 								bool isLink = card.HasType(CardType.Link);
-								string lvSym = isLink ? "L" : (isXyz ? "☆" : "★");
+								CyberIcon lvIcon = isLink ? CyberIcon.Link2 : (isXyz ? CyberIcon.Sparkles : CyberIcon.Star);
 								EgoColor lvBg = isLink ? EgoColor.FromHex("#1458A8") : (isXyz ? EgoColor.FromHex("#181C26") : EgoColor.FromHex("#C68A12"));
 
 								using (ui.Row("ce_st_r1").Width(infoW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
@@ -160,7 +160,7 @@ public static class DeckCosmeticsModal
 									{
 										using (ui.Row("ce_lv_c").Size(26f, 26f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 											.Bg(lvBg).Border(1.3f, DeckEditorTheme.Gold).Radius(13f))
-											ui.Label("ce_lv_s", lvSym).Bold().FontSize(14f).Color(EgoColor.White);
+											CyberIcons.Render(ui, "ce_lv_s", lvIcon, 15f, EgoColor.White);
 										ui.Label("ce_lv_n", lv.ToString()).Bold().FontSize(22f).Color(EgoColor.White);
 
 										EraGender g = cb.ResolveMonsterGender(card.Id);
@@ -177,19 +177,31 @@ public static class DeckCosmeticsModal
 								string atk = card.Attack < 0 ? "?" : card.Attack.ToString();
 								using (ui.Row("ce_st_r2").Gap(28f).Align(EgoAlign.Center))
 								{
-									ui.Label("ce_atk", $"⚔  {atk}").Bold().FontSize(21f).Color(EgoColor.White);
+									using (ui.Row("ce_atk_r").Gap(8f).Align(EgoAlign.Center))
+									{
+										CyberIcons.Render(ui, "ce_atk_i", CyberIcon.Swords, 20f, CyberTokens.SilverBorder);
+										ui.Label("ce_atk", atk).Bold().FontSize(21f).Color(EgoColor.White);
+									}
 									if (isLink)
 									{
 										string arr = DeckEditorViews.FormatLinkArrowsCompact(card.LinkMarker);
-										ui.Label("ce_def", $"🔗  LINK-{lv}  {arr}").Bold().FontSize(18f).Color(DeckEditorTheme.CyanBright);
+										using (ui.Row("ce_def_r").Gap(8f).Align(EgoAlign.Center))
+										{
+											CyberIcons.Render(ui, "ce_def_i", CyberIcon.Link2, 18f, DeckEditorTheme.CyanBright);
+											ui.Label("ce_def", $"LINK-{lv}  {arr}").Bold().FontSize(18f).Color(DeckEditorTheme.CyanBright);
+										}
 									}
 									else
 									{
 										string def = card.Defense < 0 ? "?" : card.Defense.ToString();
-										ui.Label("ce_def", $"🛡  {def}").Bold().FontSize(21f).Color(EgoColor.White);
+										using (ui.Row("ce_def_r").Gap(8f).Align(EgoAlign.Center))
+										{
+											CyberIcons.Render(ui, "ce_def_i", CyberIcon.Shield, 20f, CyberTokens.SilverBorder);
+											ui.Label("ce_def", def).Bold().FontSize(21f).Color(EgoColor.White);
+										}
 									}
 									if (card.HasType(CardType.Pendulum))
-										ui.Label("ce_psc", $"◆ 刻度 {card.LScale}/{card.RScale}").Bold().FontSize(16f).Color(DeckEditorTheme.CyanBright);
+										ui.Label("ce_psc", $"刻度 {card.LScale}/{card.RScale}").Bold().FontSize(16f).Color(DeckEditorTheme.CyanBright);
 								}
 							}
 							else
@@ -259,12 +271,12 @@ public static class DeckCosmeticsModal
 							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_add_s", "+1 副卡组", 110f, 38f, fontSize: 13.5f))
 								cb.AddCard(card.Id, DeckZoneKind.Side, -1);
 
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_bk", isBk ? "★ 已收藏" : "☆ 收藏", 104f, 38f, activeLime: isBk, fontSize: 13.5f))
+							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_bk", isBk ? "已收藏" : "收藏", 104f, 38f, activeLime: isBk, fontSize: 13.5f, icon: CyberIcon.Star))
 								cb.ToggleBookmark(card.Id, null);
 
 							if (s.Session?.IsEditable == true)
 							{
-								if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_pk", isPk ? "★ 封面" : "设为封面", 104f, 38f, activeLime: isPk, fontSize: 13.5f))
+								if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_pk", isPk ? "封面" : "设为封面", 104f, 38f, activeLime: isPk, fontSize: 13.5f, icon: isPk ? CyberIcon.Star : CyberIcon.Layers))
 									cb.TogglePickupCard(card.Id);
 							}
 						}

@@ -38,10 +38,10 @@ public static class DeckEditorL10n
 		["deck_editor.pickup"] = ("Cover", "表紙設定"),
 		["deck_editor.pickup_on"] = ("★ Cover", "★ 表紙"),
 		["deck_editor.expand"] = ("Expand", "拡大"),
-		["deck_editor.change_side_title"] = ("⚔ Match Side Decking", "⚔ マッチ サイドチェンジ"),
-		["deck_editor.change_side_confirm"] = ("✓ Confirm Side & Next Game", "✓ サイド確定・次戦へ"),
+		["deck_editor.change_side_title"] = ("Match Side Decking", "マッチ サイドチェンジ"),
+		["deck_editor.change_side_confirm"] = ("Confirm Side & Next Game", "サイド確定・次戦へ"),
 		["deck_editor.change_side_reset"] = ("Reset Side", "元に戻す"),
-		["deck_editor.opp_exposed_title"] = ("👁 Opponent Revealed Cards", "👁 相手公開カード情報"),
+		["deck_editor.opp_exposed_title"] = ("Opponent Revealed Cards", "相手公開カード情報"),
 	};
 
 	public static string Tr(DuelBackendService? svc, string key, string zhFallback)

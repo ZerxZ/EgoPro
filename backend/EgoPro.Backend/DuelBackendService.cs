@@ -73,6 +73,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly RelatedCardsEngine _relatedCards;
 	private readonly CardCatalogSearchService _cardSearch;
 	private readonly DeckWorkspaceService _deckWorkspace;
+	private readonly ErcCharacterWorkspaceService _characterWorkspace;
 	private readonly ExternalLocalizationManager _localization;
 	private readonly EraDuelCutinEngine _cutinEngine;
 	private readonly EgoProWorkspaceLocator? _workspace;
@@ -183,6 +184,10 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cardSearch = new CardCatalogSearchService(_namedCards, _setcodes, _banlists, _monsterGenders, _cardCategories);
 		string localDecksRoot = workspace?.DecksRoot ?? Path.Combine(_mount.TempWorkingRoot, "user_decks");
 		_deckWorkspace = new DeckWorkspaceService(localDecksRoot, _mount, _namedCards, _baseAndOriginalCards, _banlists);
+		string writableCharaDataRoot = (workspace is not null && workspace.ResolutionSource is not ("godot_project" or "fallback"))
+			? workspace.DataRoot
+			: Path.Combine(savesDir, "authoring_data");
+		_characterWorkspace = new ErcCharacterWorkspaceService(writableCharaDataRoot, _monsterGenders, workspace);
 
 		if (workspace is not null)
 		{
@@ -205,6 +210,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public RelatedCardsEngine RelatedCards => _relatedCards;
 	public CardCatalogSearchService CardSearch => _cardSearch;
 	public DeckWorkspaceService DeckWorkspace => _deckWorkspace;
+	public ErcCharacterWorkspaceService CharacterWorkspace => _characterWorkspace;
 	public bool IsSolitaireHandTest => _activeDuel?.IsSolitaire ?? false;
 	public bool IsMatchMode => _isMatchMode;
 	public bool IsActiveDuelMatch => _activeDuel?.IsMatch ?? false;
@@ -263,6 +269,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		IReadOnlyList<string> modDirs = ws.EnumerateModDirectories();
 
 		_monsterGenders.ReloadFromDataFiles(dataFiles);
+		_characterWorkspace.ReloadAll();
 		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
 
 		bool shouldLoadScripts = ws.IsExternalProjectSource ||

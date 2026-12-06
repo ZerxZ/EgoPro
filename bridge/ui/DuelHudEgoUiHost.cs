@@ -1015,13 +1015,19 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public void toggle_log_drawer() => _state.LogOpen = !_state.LogOpen;
 	public void set_settings_open(bool open)
 	{
+		if (!open && _state.SettingsOpen && _state.CreditsPanel.CloseOverlayIfOpen())
+			return;
 		if (!open && _state.SettingsOpen && !string.IsNullOrEmpty(_state.SettingsActivePicker))
 		{
 			_state.SettingsActivePicker = "";
 			return;
 		}
 		_state.SettingsOpen = open;
-		if (!open) _state.SettingsActivePicker = "";
+		if (!open)
+		{
+			_state.SettingsActivePicker = "";
+			_state.CreditsPanel.CloseOverlayIfOpen();
+		}
 	}
 	public void close_context_menu() => _state.ContextVisible = false;
 	public void close_phase_modal() => _state.PhaseModalOpen = false;
@@ -1361,16 +1367,25 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		PopulateModalChoices(choices);
 
-		// Pre-populate hover text with first card's effect description for EffectYn / single-choice clarity
-		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
-			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
-
 		// Auto-preselect the single candidate on single-card modals (especially select_chain) so the primary confirm button is immediately visible!
 		if (!multiSelect &&
 			!string.Equals(promptType, "select_unselect", StringComparison.Ordinal) &&
 			_state.ModalChoices.Count == 1)
 		{
 			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
+		}
+
+		// Master Duel / YGOPro2 convention: immediately sync first candidate card into the Left Card Detail Inspector
+		// instead of duplicating full card text inside the modal itself!
+		if (_state.ModalMode == "card_strip" &&
+			_state.ModalChoices.Count > 0 &&
+			_state.ModalChoices[0].CardDetail.Count > 0)
+		{
+			_state.InspectorOverviewMode = false;
+			if (!Engine.IsEditorHint())
+				EmitSignal(SignalName.InspectCardRequested, _state.ModalChoices[0].CardDetail);
+			if (GetViewportRect().Size.X >= 960f)
+				_state.InspectorOpen = true;
 		}
 
 		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no";
@@ -1432,8 +1447,13 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		PopulateModalChoices(choices);
 		if (_state.ModalChoices.Count == 1 && !_state.ModalMulti)
 			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
-		if (_state.ModalChoices.Count > 0 && !string.IsNullOrWhiteSpace(_state.ModalChoices[0].HoverDesc))
-			_state.ModalHoverDesc = _state.ModalChoices[0].HoverDesc;
+		if (_state.ModalMode == "card_strip" &&
+			_state.ModalChoices.Count > 0 &&
+			_state.ModalChoices[0].CardDetail.Count > 0 &&
+			!Engine.IsEditorHint())
+		{
+			EmitSignal(SignalName.InspectCardRequested, _state.ModalChoices[0].CardDetail);
+		}
 	}
 
 	private void PopulateModalChoices(Godot.Collections.Array choices)
@@ -1488,6 +1508,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardDefText = "";
 		_state.CardDefTrend = 0;
 		_state.CardIsDisabled = false;
+		_state.CardTreatedAsName = "";
 		_state.CardCountersSummary = "";
 		_state.CardOverlays.Clear();
 		_state.CardArtType = 0;
@@ -1519,6 +1540,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardDefText = "";
 		_state.CardDefTrend = 0;
 		_state.CardIsDisabled = false;
+		_state.CardTreatedAsName = "";
 		_state.CardCountersSummary = "";
 		_state.CardOverlays.Clear();
 		_state.CardAttribute = 0;
@@ -1559,13 +1581,15 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void update_inspected_card_tactical(
 		string atkText, int atkTrend, string defText, int defTrend,
-		bool isDisabled, string countersSummary, Godot.Collections.Array overlayCards)
+		bool isDisabled, string countersSummary, Godot.Collections.Array overlayCards,
+		string treatedAsName = "")
 	{
 		_state.CardAtkText = atkText ?? "";
 		_state.CardAtkTrend = atkTrend;
 		_state.CardDefText = defText ?? "";
 		_state.CardDefTrend = defTrend;
 		_state.CardIsDisabled = isDisabled;
+		_state.CardTreatedAsName = treatedAsName ?? "";
 		_state.CardCountersSummary = countersSummary ?? "";
 		_state.CardOverlays.Clear();
 		foreach (Variant v in overlayCards)
@@ -1604,6 +1628,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardGenderLabel = ReadStr(cardData, "gender_label", (ctype & 0x1) != 0 ? "无性别" : "");
 		_state.CardLocationBadge = "";
 		_state.CardIsFaceDownOnField = false;
+		_state.CardTreatedAsName = ReadStr(cardData, "treated_as_name", "");
 		_state.CardAtkText = (ctype & 0x1) != 0 ? FormatStat(atk) : "";
 		_state.CardDefText = (ctype & 0x1) != 0 && (ctype & 0x4000000) == 0 ? FormatStat(def) : "";
 		_state.CardMeta = (ctype & 0x1) != 0

@@ -16,6 +16,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 	[Signal] public delegate void ClosedRequestedEventHandler();
 	[Signal] public delegate void StartDuelRequestedEventHandler(string playerDeckId, string botDeckId, bool spectate);
 	[Signal] public delegate void OpenDeckEditorRequestedEventHandler();
+	[Signal] public delegate void OpenCharacterEditorRequestedEventHandler();
 	[Signal] public delegate void SettingsActionRequestedEventHandler(string action);
 
 	private readonly DuelHudState _state = new() { SettingsIsLobbyMode = true };
@@ -34,6 +35,12 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 				{
 					CloseInternal(emitClosed: false);
 					EmitSignal(SignalName.OpenDeckEditorRequested);
+					return;
+				}
+				if (act == "open_character_editor")
+				{
+					CloseInternal(emitClosed: false);
+					EmitSignal(SignalName.OpenCharacterEditorRequested);
 					return;
 				}
 				EmitSignal(SignalName.SettingsActionRequested, act);
@@ -139,9 +146,10 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 		}
 
-		if (initialTab >= 0 && initialTab <= 3)
+		if (initialTab >= 0 && initialTab <= 4)
 			_state.SettingsActiveTab = initialTab;
 		_state.SettingsActivePicker = "";
+		_state.CreditsPanel.CloseOverlayIfOpen();
 		_state.SettingsOpen = true;
 		_wasOpen = true;
 		Visible = true;
@@ -162,6 +170,8 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 			ReleaseAllNativeLineEditFocus();
 			return true;
 		}
+		if (_state.CreditsPanel.CloseOverlayIfOpen())
+			return true;
 		if (!string.IsNullOrEmpty(_state.SettingsActivePicker))
 		{
 			_state.SettingsActivePicker = "";

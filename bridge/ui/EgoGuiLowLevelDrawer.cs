@@ -123,7 +123,12 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.Image:
 				{
-					if (textures.TryGetValue(cmd.TextureId, out Texture2D? tex))
+					if (CyberIcons.TryDecodeTexture(cmd.TextureId, out Texture2D? iconTex, out Color iconTint) && iconTex is not null)
+					{
+						FlushTriangles(canvasRid);
+						EmitClippedTexture(target, iconTex, cmd.Rect, clip, iconTint);
+					}
+					else if (textures.TryGetValue(cmd.TextureId, out Texture2D? tex))
 					{
 						FlushTriangles(canvasRid);
 						EmitClippedTexture(target, tex, cmd.Rect, clip, ToColor(cmd.FillColor));

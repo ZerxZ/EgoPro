@@ -297,8 +297,13 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 			using (ui.Row("vn_hdr").Width(bw).Pad(9f, 20f).Gap(10f).Shrink(0f).Align(EgoAlign.Center)
 				.Bg(EgoColor.FromRgba(5, 10, 18, 240)))
 			{
-				ui.Label("speaker", $"✦ {_speakerName}").Bold().FontSize(19f).Color(CyberTokens.LimeBright).Grow(1f);
-				ui.Label("favor", $"♥ {_totalFavor}").Bold().FontSize(14.5f).Color(CyberTokens.Gold);
+				CyberIcons.Render(ui, "vn_spk_ic", CyberIcon.Sparkles, 18f, CyberTokens.LimeBright);
+				ui.Label("speaker", _speakerName).Bold().FontSize(19f).Color(CyberTokens.LimeBright).Grow(1f);
+				using (ui.Row("vn_fav_r").Gap(4f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, "vn_fav_ic", CyberIcon.Heart, 15f, CyberTokens.Gold);
+					ui.Label("favor", _totalFavor.ToString()).Bold().FontSize(14.5f).Color(CyberTokens.Gold);
+				}
 				if (CyberPrimitives.OvalPillButton(ui, "auto", _autoMode ? "AUTO ON" : "AUTO", 88f, 30f, activeLime: _autoMode, fontSize: 12.5f))
 					_autoMode = !_autoMode;
 				if (CyberPrimitives.OvalPillButton(ui, "skip", "SKIP", 72f, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 12.5f))

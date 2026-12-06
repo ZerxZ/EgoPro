@@ -252,19 +252,19 @@ public static class DeckEditorViews
 				// Compact Direct Duel CTA
 				if (!isCompact)
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "hdr_duel", "✦ 开局", 92f, 38f, primary: false, fontSize: 14f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "hdr_duel", "开局", 98f, 38f, primary: false, fontSize: 14f, icon: CyberIcon.Swords))
 						cb.RequestExit(true);
 				}
 
-				// Square Hamburger "≡" Button (opens Screenshot 5 Right Slide-Out Submenu Drawer!)
+				// Square Hamburger Menu Button (SVG Menu)
 				using (var menuBtn = ui.Row("hdr_submenu").Size(40f, 38f).Shrink(0f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 					.Bg(s.SubmenuOpen ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.BgBlackBtn)
 					.Border(1.5f, s.SubmenuOpen ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorder)
 					.Radius(6f).Interactive())
 				{
-					ui.Label("hdr_sub_ico", "≡").Bold().FontSize(22f)
-						.Color(s.SubmenuOpen ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
+					CyberIcons.Render(ui, "hdr_sub_ico", CyberIcon.Menu, 20f,
+						s.SubmenuOpen ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
 					if (menuBtn.Clicked())
 					{
 						s.BanlistDropdownOpen = false;
@@ -308,13 +308,21 @@ public static class DeckEditorViews
 			using (ui.Row("cs_hdr_l").Gap(12f).Align(EgoAlign.Center))
 			{
 				int duelNo = sideSess?.DuelNumber ?? 2;
-				string title = $"{cb.Tr("deck_editor.change_side_title", "⚔ Match 局间换副卡组")} · 第 {duelNo} 局";
-				ui.Label("cs_ttl", title).Bold().FontSize(isCompact ? 14f : 16f).Color(BorderGold);
+				using (ui.Row("cs_ttl_r").Gap(6f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, "cs_ttl_ic", CyberIcon.Swords, 16f, BorderGold);
+					string title = $"{cb.Tr("deck_editor.change_side_title", "Match 局间换副卡组").TrimStart('⚔', ' ')} · 第 {duelNo} 局";
+					ui.Label("cs_ttl", title).Bold().FontSize(isCompact ? 14f : 16f).Color(BorderGold);
+				}
 
 				float barW = isCompact ? 92f : 156f;
 				using (ui.Column("cs_tm_box").Width(barW).Gap(3f))
 				{
-					ui.Label("cs_tm_txt", $"⏱ 剩余 {timerStr}").Bold().FontSize(12.5f).Color(timerCol);
+					using (ui.Row("cs_tm_r").Gap(5f).Align(EgoAlign.Center))
+					{
+						CyberIcons.Render(ui, "cs_tm_ic", CyberIcon.Clock, 13f, timerCol);
+						ui.Label("cs_tm_txt", $"剩余 {timerStr}").Bold().FontSize(12.5f).Color(timerCol);
+					}
 					using (ui.Div("cs_tm_tr").Size(barW, 7f).Bg(DeckEditorTheme.BgBlackBtn).Radius(3f).Overflow(EgoOverflow.Hidden))
 					{
 						using (ui.Div("cs_tm_fl").Size(MathF.Max(2f, barW * ratio), 7f).Bg(timerCol).Radius(3f)) { }
@@ -327,7 +335,7 @@ public static class DeckEditorViews
 				bool canUndo = sideSess?.CanUndo ?? false;
 				if (!isCompact)
 				{
-					if (DeckEditorTheme.RenderOvalPillButton(ui, "cs_undo", "↶ 撤销", 84f, 34f, borderOverride: canUndo ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim, fontSize: 13f) && canUndo)
+					if (DeckEditorTheme.RenderOvalPillButton(ui, "cs_undo", "撤销", 84f, 34f, borderOverride: canUndo ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim, fontSize: 13f, icon: CyberIcon.Undo2) && canUndo)
 						cb.Undo();
 					if (DeckEditorTheme.RenderOvalPillButton(ui, "cs_sort", "排序 [S]", 88f, 34f, fontSize: 13f))
 						cb.SortDeck();
@@ -336,8 +344,8 @@ public static class DeckEditorViews
 				if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_rst", "还原初始", 104f, 36f, danger: true, fontSize: 13f))
 					cb.ResetSideChanges();
 
-				string confirmLbl = val.IsValid ? "✓ 确认换备进入下一局" : "张数未平衡 (不可提交)";
-				if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_ok", confirmLbl, isCompact ? 146f : 196f, 38f, primary: val.IsValid, danger: !val.IsValid, fontSize: 13.5f))
+				string confirmLbl = val.IsValid ? "确认换备进入下一局" : "张数未平衡 (不可提交)";
+				if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_ok", confirmLbl, isCompact ? 156f : 206f, 38f, primary: val.IsValid, danger: !val.IsValid, fontSize: 13.5f, icon: val.IsValid ? CyberIcon.Check : CyberIcon.TriangleAlert))
 					cb.ConfirmSideChanges();
 			}
 		}
@@ -423,7 +431,7 @@ public static class DeckEditorViews
 			{
 				if (s.IsChangeSideMode)
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_exp_cs", "🔍 高清卡图放大 [Space]", innerW, 40f, primary: false, fontSize: 13.5f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_exp_cs", "高清卡图放大 [Space]", innerW, 40f, primary: false, fontSize: 13.5f, icon: CyberIcon.ZoomIn))
 					{
 						s.CardExpandDescScroll.ResetScroll();
 						s.CardExpandOpen = true;
@@ -443,11 +451,11 @@ public static class DeckEditorViews
 						float halfW = (innerW - 8f) * 0.5f;
 						using (ui.Row("insp_pm_row").Width(innerW).Height(38f).Shrink(0f).Gap(8f).Align(EgoAlign.Center))
 						{
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ia_plus1", "⊞  +1", halfW, 36f, borderOverride: DeckEditorTheme.SilverBorder, fontSize: 14.5f))
+							if (DeckEditorTheme.RenderOvalPillButton(ui, "ia_plus1", "+1", halfW, 36f, borderOverride: DeckEditorTheme.SilverBorder, fontSize: 14.5f, icon: CyberIcon.Plus))
 								cb.AddCard(code, DeckZoneKind.Main, -1);
 
 							bool hasInDeck = copies > 0;
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ia_minus1", "⊟  -1", halfW, 36f, borderOverride: hasInDeck ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim, fontSize: 14.5f) && hasInDeck)
+							if (DeckEditorTheme.RenderOvalPillButton(ui, "ia_minus1", "-1", halfW, 36f, borderOverride: hasInDeck ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim, fontSize: 14.5f, icon: CyberIcon.Minus) && hasInDeck)
 								RemoveOneCopyFromSession(s, cb, code);
 						}
 
@@ -461,8 +469,8 @@ public static class DeckEditorViews
 								.Border(1.5f, isBk ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorder)
 								.Radius(7f).Interactive())
 							{
-								ui.Label("ia_bk_t", isBk ? "★" : "☆").Bold().FontSize(22f)
-									.Color(isBk ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
+								CyberIcons.Render(ui, "ia_bk_t", CyberIcon.Star, 22f,
+									isBk ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
 								EgoWidgetResult bkRes = bkTile.Result();
 								if (host.IsRightClicked(bkRes))
 								{
@@ -479,13 +487,13 @@ public static class DeckEditorViews
 
 							// Set Pickup Cover / Expand
 							using (var pkTile = ui.Column("ia_pk").Size(midBtnW, 48f).Shrink(0f)
-								.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(1f)
+								.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(3f)
 								.Bg(isPickup ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.BgBlackBtn)
 								.Border(1.4f, isPickup ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorder)
 								.Radius(7f).Interactive())
 							{
-								ui.Label("ia_pk_i", isPickup ? "★" : "▤").Bold().FontSize(14f)
-									.Color(isPickup ? DeckEditorTheme.LimeBright : DeckEditorTheme.CyanBright);
+								CyberIcons.Render(ui, "ia_pk_i", isPickup ? CyberIcon.Star : CyberIcon.Layers, 15f,
+									isPickup ? DeckEditorTheme.LimeBright : DeckEditorTheme.CyanBright);
 								ui.Label("ia_pk_t", canPickup ? (isPickup ? "封面卡" : "设为封面") : "高清大图")
 									.Bold().FontSize(12f).Color(DeckEditorTheme.TextPrimary);
 								if (pkTile.Clicked())
@@ -498,13 +506,13 @@ public static class DeckEditorViews
 							// Related Cards (triggers Right Pane Related Banner EXACTLY like Screenshot 6!)
 							bool relOn = s.RelatedModeActive && s.RelatedAnchorCode == code;
 							using (var relTile = ui.Column("ia_rel").Size(midBtnW, 48f).Shrink(0f)
-								.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(1f)
+								.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(3f)
 								.Bg(relOn ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.BgBlackBtn)
 								.Border(1.4f, relOn ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorder)
 								.Radius(7f).Interactive())
 							{
-								ui.Label("ia_rel_i", "◎").Bold().FontSize(14f)
-									.Color(relOn ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
+								CyberIcons.Render(ui, "ia_rel_i", CyberIcon.Compass, 15f,
+									relOn ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
 								ui.Label("ia_rel_t", "相关卡片").Bold().FontSize(12f)
 									.Color(relOn ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
 								if (relTile.Clicked())
@@ -518,10 +526,10 @@ public static class DeckEditorViews
 						// Row 3: "+ 副卡组" + "高清放大" Chamfered Utility Row
 						using (ui.Row("insp_bot_row").Width(innerW).Height(38f).Shrink(0f).Gap(8f).Align(EgoAlign.Center))
 						{
-							if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_side", "+ 加入副卡组", halfW, 36f, primary: false, fontSize: 13f))
+							if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_side", "加入副卡组", halfW, 36f, primary: false, fontSize: 13f, icon: CyberIcon.Plus))
 								cb.AddCard(code, DeckZoneKind.Side, -1);
 
-							if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_exp", "🔍 高清卡图", halfW, 36f, primary: false, fontSize: 13f))
+							if (DeckEditorTheme.RenderChamferSlashButton(ui, "ia_exp", "高清卡图", halfW, 36f, primary: false, fontSize: 13f, icon: CyberIcon.ZoomIn))
 							{
 								s.CardExpandDescScroll.ResetScroll();
 								s.CardExpandOpen = true;
@@ -608,16 +616,12 @@ public static class DeckEditorViews
 
 				using (ui.Row("ih_btns").Gap(4f))
 				{
-					if (ui.Button("ih_prev", "◀").Size(26f, 24f).Pad(2f).FontSize(11.5f)
-						.Bg(CyberTokens.BgBlackBtn)
-						.Border(1f, s.CanHistoryBack ? CyberTokens.Lime : CyberTokens.SilverBorderDim)
-						.Color(s.CanHistoryBack ? CyberTokens.LimeBright : CyberTokens.TextDim).Radius(4f).Clicked() && s.CanHistoryBack)
+					if (CyberPrimitives.CompactIconButton(ui, "ih_prev", CyberIcon.ChevronLeft, 26f, 24f,
+						borderColor: CyberTokens.Lime, iconColor: CyberTokens.LimeBright, iconSize: 14f, enabled: s.CanHistoryBack))
 						s.HistoryBack();
 
-					if (ui.Button("ih_next", "▶").Size(26f, 24f).Pad(2f).FontSize(11.5f)
-						.Bg(CyberTokens.BgBlackBtn)
-						.Border(1f, s.CanHistoryForward ? CyberTokens.Lime : CyberTokens.SilverBorderDim)
-						.Color(s.CanHistoryForward ? CyberTokens.LimeBright : CyberTokens.TextDim).Radius(4f).Clicked() && s.CanHistoryForward)
+					if (CyberPrimitives.CompactIconButton(ui, "ih_next", CyberIcon.ChevronRight, 26f, 24f,
+						borderColor: CyberTokens.Lime, iconColor: CyberTokens.LimeBright, iconSize: 14f, enabled: s.CanHistoryForward))
 						s.HistoryForward();
 				}
 			}
@@ -675,10 +679,11 @@ public static class DeckEditorViews
 			if (!s.IsChangeSideMode && !s.Validation.IsValid)
 			{
 				warnH = 32f;
-				string warnMsg = $"⚠ {s.Validation.Messages.FirstOrDefault() ?? "卡组不符合禁限规范"}{(s.Validation.Messages.Count > 1 ? $" (+{s.Validation.Messages.Count - 1}项)" : "")}";
-				using (ui.Row("dk_val_warn").Size(innerW, 28f).Shrink(0f).Pad(2f, 10f).Align(EgoAlign.Center)
+				string warnMsg = $"{s.Validation.Messages.FirstOrDefault() ?? "卡组不符合禁限规范"}{(s.Validation.Messages.Count > 1 ? $" (+{s.Validation.Messages.Count - 1}项)" : "")}";
+				using (ui.Row("dk_val_warn").Size(innerW, 28f).Shrink(0f).Pad(2f, 10f).Gap(6f).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.DangerBg).Border(1.2f, DeckEditorTheme.Danger).Radius(5f))
 				{
+					CyberIcons.Render(ui, "dvw_ic", CyberIcon.TriangleAlert, 14f, EgoColor.FromHex("#FFE0D6"));
 					ui.Label("dvw_t", warnMsg).Bold().FontSize(12.5f).Color(EgoColor.FromHex("#FFE0D6"));
 				}
 			}
@@ -775,8 +780,8 @@ public static class DeckEditorViews
 					.Bg(EgoColor.FromRgba(6, 12, 22, 110))
 					.Border(1f, DeckEditorTheme.SilverBorderDim).Radius(4f).Interactive())
 				{
-					ui.Label("dih_pen", editable ? "✎" : "🔒").Bold().FontSize(14f)
-						.Color(editable ? DeckEditorTheme.TextPrimary : DeckEditorTheme.TextMuted);
+					CyberIcons.Render(ui, "dih_pen", editable ? CyberIcon.Pencil : CyberIcon.Lock, 15f,
+						editable ? DeckEditorTheme.TextPrimary : DeckEditorTheme.TextMuted);
 					ui.Label("dih_nm", Truncate(nameDisplay, 26)).Bold().FontSize(15.5f)
 						.Color(nameClk.Result().Hovered && editable ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextPrimary);
 
@@ -797,16 +802,20 @@ public static class DeckEditorViews
 				}
 			}
 
-			// Right: 3 Master-Style Black Silver-Bordered Pill Tools ("排序 [S]", "↶", "🗑") matching Screenshot 2!
+			// Right: 3 Master-Style Black Silver-Bordered Pill Tools ("排序 [S]", Undo SVG, Trash SVG)
 			using (ui.Row("dih_r").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
 			{
 				if (DeckEditorTheme.RenderOvalPillButton(ui, "dih_sort", "排序 [S]", 88f, 32f, fontSize: 13f))
 					cb.SortDeck();
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dih_undo", "↶", 44f, 32f, borderOverride: canUndo ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim, fontSize: 16f) && canUndo)
+				if (CyberPrimitives.CompactIconButton(ui, "dih_undo", CyberIcon.Undo2, 42f, 32f,
+					borderColor: canUndo ? DeckEditorTheme.SilverBorder : DeckEditorTheme.SilverBorderDim,
+					iconColor: DeckEditorTheme.TextPrimary, iconSize: 16f, enabled: canUndo, radius: 16f))
 					cb.Undo();
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dih_clr", "🗑", 44f, 32f, borderOverride: DeckEditorTheme.SilverBorder, fontSize: 15f))
+				if (CyberPrimitives.CompactIconButton(ui, "dih_clr", CyberIcon.Trash2, 42f, 32f,
+					borderColor: DeckEditorTheme.SilverBorder,
+					iconColor: DeckEditorTheme.TextPrimary, iconSize: 16f, radius: 16f))
 					s.ClearConfirmOpen = true;
 			}
 		}
@@ -818,18 +827,19 @@ public static class DeckEditorViews
 	{
 		bool valid = s.IsChangeSideMode ? s.SideValidation.IsValid : s.Validation.IsValid;
 		string msg = s.IsChangeSideMode
-			? (string.IsNullOrWhiteSpace(s.SideValidation.Message) ? "✓ 右键卡片一键互换主/额外 ↔ 副卡组" : s.SideValidation.Message)
+			? (string.IsNullOrWhiteSpace(s.SideValidation.Message) ? "右键卡片一键互换主/额外 ↔ 副卡组" : s.SideValidation.Message)
 			: (valid
-				? "✓ 符合禁限规范 · 拖拽排序 · 右键删 · 双击/中键复制"
-				: $"⚠ {s.Validation.Messages.FirstOrDefault() ?? "卡组不符合规范"}");
+				? "符合禁限规范 · 拖拽排序 · 右键删 · 双击/中键复制"
+				: (s.Validation.Messages.FirstOrDefault() ?? "卡组不符合规范"));
 
+		EgoColor fg = valid ? DeckEditorTheme.LimeBright : EgoColor.FromHex("#FFE0D6");
 		using (ui.Row("dk_val_bar").Size(width, 34f).Shrink(0f).Pad(4f, 10f).Gap(8f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 			.Bg(valid ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.DangerBg)
 			.Border(1.3f, valid ? DeckEditorTheme.Lime : BorderDanger).Radius(6f))
 		{
-			ui.Label("dvb_t", msg).Grow(1f).Bold().FontSize(13f)
-				.Color(valid ? DeckEditorTheme.LimeBright : EgoColor.FromHex("#FFE0D6"));
+			CyberIcons.Render(ui, "dvb_ic", valid ? CyberIcon.Check : CyberIcon.TriangleAlert, 15f, fg);
+			ui.Label("dvb_t", msg).Grow(1f).Bold().FontSize(13f).Color(fg);
 		}
 	}
 
@@ -1149,8 +1159,12 @@ public static class DeckEditorViews
 				}
 			}
 
-			ui.Label("cs_opp_hdr", $"👁 上局对手亮出卡牌情报 ({s.OpponentExposedCards.Count})")
-				.Bold().FontSize(14f).Color(BorderGold);
+			using (ui.Row("cs_opp_hr").Gap(6f).Align(EgoAlign.Center))
+			{
+				CyberIcons.Render(ui, "cs_opp_ic", CyberIcon.Eye, 16f, BorderGold);
+				ui.Label("cs_opp_hdr", $"上局对手亮出卡牌情报 ({s.OpponentExposedCards.Count})")
+					.Bold().FontSize(14f).Color(BorderGold);
+			}
 
 			float listH = MathF.Max(140f, height - 180f);
 			if (s.OpponentExposedCards.Count == 0)
@@ -1221,10 +1235,10 @@ public static class DeckEditorViews
 		float tabH = 38f;
 		using (ui.Row("cat_tabs").Size(width, tabH).Shrink(0f).Gap(4f).Align(EgoAlign.End))
 		{
-			void FolderTab(int idx, string label, float grow)
+			void FolderTab(int idx, CyberIcon tabIcon, string label, float grow)
 			{
 				bool active = s.CatalogTab == idx;
-				using var tbtn = ui.Row($"ctab_{idx}").Grow(grow).Height(active ? tabH : tabH - 3f)
+				using var tbtn = ui.Row($"ctab_{idx}").Grow(grow).Height(active ? tabH : tabH - 3f).Gap(5f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 					.Bg(active ? DeckEditorTheme.LimeBright : DeckEditorTheme.BgTabInactive)
 					.Border(active ? 1.4f : 1f, active ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorderDim)
@@ -1238,16 +1252,17 @@ public static class DeckEditorViews
 					st.Background = EgoColor.FromRgba(36, 58, 86, 246);
 				}
 
-				ui.Label($"ctab_t_{idx}", label).Bold().FontSize(14f)
-					.Color(active ? DeckEditorTheme.LimeTextDark : DeckEditorTheme.TextPrimary);
+				EgoColor fg = active ? DeckEditorTheme.LimeTextDark : DeckEditorTheme.TextPrimary;
+				CyberIcons.Render(ui, $"ctab_i_{idx}", tabIcon, 14f, fg);
+				ui.Label($"ctab_t_{idx}", label).Bold().FontSize(14f).Color(fg);
 
 				if (tbtn.Clicked())
 					cb.SwitchCatalogTab(idx);
 			}
 
-			FolderTab(0, "▤ 卡片列表", 1.55f);
-			FolderTab(1, $"★ 收藏({totalBookmarks})", 1f);
-			FolderTab(2, $"⏱ 历史({s.CardHistoryMru.Count})", 1f);
+			FolderTab(0, CyberIcon.Layers, "卡片列表", 1.55f);
+			FolderTab(1, CyberIcon.Star, $"收藏({totalBookmarks})", 1f);
+			FolderTab(2, CyberIcon.Clock, $"历史({s.CardHistoryMru.Count})", 1f);
 		}
 
 		// Signature 2.5px Bright Acid-Lime Horizontal Divider Directly Below Folder Tabs (Screenshots 2 & 6!)
@@ -1278,11 +1293,12 @@ public static class DeckEditorViews
 
 				// Signature Acid-Lime Pill on Right of Search Box (Toggles Related Cards for Inspected Card!)
 				bool canRelated = s.InspectedCardCode > 0;
-				string greenPillLbl = s.RelatedModeActive ? "退关联" : "◎ 关联";
+				string greenPillLbl = s.RelatedModeActive ? "退关联" : "关联";
 				if (DeckEditorTheme.RenderOvalPillButton(
 					ui, "cat_lime_tog", greenPillLbl, 84f, 36f,
 					activeLime: s.RelatedModeActive || canRelated,
-					fontSize: 13f))
+					fontSize: 13f,
+					icon: s.RelatedModeActive ? CyberIcon.X : CyberIcon.Compass))
 				{
 					if (s.RelatedModeActive) cb.ExitRelatedCards();
 					else if (canRelated) cb.ShowRelatedCards(s.InspectedCardCode);
@@ -1290,19 +1306,20 @@ public static class DeckEditorViews
 			}
 			usedHeaderH += 45f;
 
-			// Row 2: 3 Signature Black Silver-Bordered Oval Pill Action Buttons: [筛选] [排序] [重置] (Screenshot 2 & 6!)
+			// Row 2: 3 Signature Black Silver-Bordered Oval Pill Action Buttons: [筛选] [排序] [重置]
 			if (s.CatalogTab != 2)
 			{
 				int activeFilters = s.Query.CountActiveStructuredFilters();
 				float pillW = (innerW - 14f) / 3f;
 				using (ui.Row("cat_3pills").Size(innerW, 36f).Shrink(0f).Gap(7f).Align(EgoAlign.Center))
 				{
-					string fltLbl = activeFilters > 0 ? $"≡ 筛选({activeFilters})" : "≡ 筛选";
+					string fltLbl = activeFilters > 0 ? $"筛选({activeFilters})" : "筛选";
 					if (DeckEditorTheme.RenderOvalPillButton(
 						ui, "cat_flt_btn", fltLbl, pillW, 34f,
 						activeLime: s.FilterDrawerOpen,
 						borderOverride: activeFilters > 0 ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorder,
-						fontSize: 13f))
+						fontSize: 13f,
+						icon: CyberIcon.Filter))
 					{
 						s.BanlistDropdownOpen = false;
 						s.SortDropdownOpen = false;
@@ -1313,9 +1330,10 @@ public static class DeckEditorViews
 					EgoLeafHandle sortDummy = ui.Label("sort_anch_sp", "").Size(0f, 0f);
 					_ = sortDummy;
 					if (DeckEditorTheme.RenderOvalPillButton(
-						ui, "cat_sort_btn", $"⇅ {Truncate(DeckEditorModals.GetShortSortLabel(s.Query.SortMode), 6)}", pillW, 34f,
+						ui, "cat_sort_btn", Truncate(DeckEditorModals.GetShortSortLabel(s.Query.SortMode), 6), pillW, 34f,
 						activeLime: s.SortDropdownOpen,
-						fontSize: 13f))
+						fontSize: 13f,
+						icon: CyberIcon.ArrowUpDown))
 					{
 						s.BanlistDropdownOpen = false;
 						s.SubmenuOpen = false;
@@ -1324,9 +1342,10 @@ public static class DeckEditorViews
 
 					bool hasAny = s.Query.HasAnyStructuredFilter || !string.IsNullOrWhiteSpace(s.SearchText) || s.RelatedModeActive;
 					if (DeckEditorTheme.RenderOvalPillButton(
-						ui, "cat_rst", "🗑 重置", pillW, 34f,
+						ui, "cat_rst", "重置", pillW, 34f,
 						borderOverride: hasAny ? DeckEditorTheme.Danger : DeckEditorTheme.SilverBorder,
-						fontSize: 13f))
+						fontSize: 13f,
+						icon: CyberIcon.Trash2))
 					{
 						if (s.RelatedModeActive) cb.ExitRelatedCards();
 						cb.ResetAllFilters();
@@ -1339,7 +1358,7 @@ public static class DeckEditorViews
 				using (ui.Row("cat_hist_bar").Size(innerW, 32f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
 					ui.Label("chb_l", $"最近浏览 / 操作记录：{s.CardHistoryMru.Count} 张").FontSize(12.5f).Color(TextMuted);
-					if (s.CardHistoryMru.Count > 0 && DeckEditorTheme.RenderOvalPillButton(ui, "cat_clr_hist", "🗑 清空历史", 98f, 28f, borderOverride: BorderDanger, fontSize: 12f))
+					if (s.CardHistoryMru.Count > 0 && DeckEditorTheme.RenderOvalPillButton(ui, "cat_clr_hist", "清空历史", 98f, 28f, borderOverride: BorderDanger, fontSize: 12f, icon: CyberIcon.Trash2))
 					{
 						s.CardHistoryMru.Clear();
 						s.CatalogScroll.ResetScroll();
@@ -1376,7 +1395,7 @@ public static class DeckEditorViews
 						.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 						.Bg(DeckEditorTheme.BgBlackBtn).Border(1.3f, DeckEditorTheme.SilverBorder).Radius(14f).Interactive())
 					{
-						ui.Label("rel_ex_g", "⌃").Bold().FontSize(16f).Color(DeckEditorTheme.TextPrimary);
+						CyberIcons.Render(ui, "rel_ex_g", CyberIcon.ChevronUp, 15f, DeckEditorTheme.TextPrimary);
 						if (closeRel.Clicked())
 							cb.ExitRelatedCards();
 					}

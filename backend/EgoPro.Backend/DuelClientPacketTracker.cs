@@ -23,6 +23,7 @@ public sealed class DuelClientPacketTracker
 	private readonly List<TrackedCardLink> _links = [];
 	private readonly List<ExposedCardEntry> _oppoExposed = [];
 	private readonly Dictionary<string, ZoneRuntimeState> _zoneStates = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, List<(int Code, int Alias)>> _pileAliases = new(StringComparer.Ordinal);
 	private int _zoneStateVersion;
 
 	private SelectSumMeta? _latestSelectSum;
@@ -120,6 +121,8 @@ public sealed class DuelClientPacketTracker
 	{
 		public string ControllerSide { get; set; } = "";
 		public bool IsDisabled { get; set; }
+		public int? RuntimeCode { get; set; }
+		public int? RuntimeAlias { get; set; }
 		public int? RuntimeType { get; set; }
 		public int? RuntimeAttribute { get; set; }
 		public int? RuntimeRace { get; set; }
@@ -136,6 +139,8 @@ public sealed class DuelClientPacketTracker
 			{
 				ControllerSide = ControllerSide,
 				IsDisabled = IsDisabled,
+				RuntimeCode = RuntimeCode,
+				RuntimeAlias = RuntimeAlias,
 				RuntimeType = RuntimeType,
 				RuntimeAttribute = RuntimeAttribute,
 				RuntimeRace = RuntimeRace,
@@ -162,6 +167,35 @@ public sealed class DuelClientPacketTracker
 		lock (_sync)
 		{
 			return _zoneStates.TryGetValue(zoneKey, out ZoneRuntimeState? st) ? st.Clone() : null;
+		}
+	}
+
+	/// <summary>
+	/// 获取墓地 / 除外区指定索引卡片的运行时有效别名（<c>Query.Alias</c>，用于展示「卡名视为 XXX」而不篡改原卡图）。
+	/// </summary>
+	public int GetPileCardAlias(string side, string location, int sequence)
+	{
+		if (sequence < 0 || string.IsNullOrEmpty(side) || string.IsNullOrEmpty(location))
+			return 0;
+
+		string? suffix = location switch
+		{
+			"Grave" or "Graveyard" => "GY",
+			"Removed" or "Banished" => "BAN",
+			_ => null,
+		};
+		if (suffix is null)
+			return 0;
+
+		string pileKey = $"{side}:{suffix}";
+		lock (_sync)
+		{
+			if (_pileAliases.TryGetValue(pileKey, out List<(int Code, int Alias)>? list) &&
+				sequence < list.Count)
+			{
+				return list[sequence].Alias;
+			}
+			return 0;
 		}
 	}
 
@@ -244,6 +278,7 @@ public sealed class DuelClientPacketTracker
 						_links.Clear();
 						_oppoExposed.Clear();
 						_zoneStates.Clear();
+						_pileAliases.Clear();
 						Interlocked.Increment(ref _zoneStateVersion);
 						_latestSelectSum = null;
 						_latestSortCard = null;
@@ -864,10 +899,37 @@ public sealed class DuelClientPacketTracker
 		if (body.Length < 2) return;
 		int p = ToLocalPlayer(body[0]);
 		CardLocation loc = (CardLocation)body[1];
+		string side = p == 0 ? "self" : "oppo";
+
+		if (loc is CardLocation.Grave or CardLocation.Removed)
+		{
+			string pileKey = loc == CardLocation.Grave ? $"{side}:GY" : $"{side}:BAN";
+			var entries = new List<(int Code, int Alias)>();
+			int pOff = 2;
+			while (pOff + 4 <= body.Length)
+			{
+				int len = BinaryPrimitives.ReadInt32LittleEndian(body[pOff..(pOff + 4)]);
+				int payloadStart = pOff + 4;
+				if (len > 8 && payloadStart + len - 4 <= body.Length)
+				{
+					entries.Add(ReadQueryCodeAndAlias(body[payloadStart..(payloadStart + len - 4)]));
+				}
+				else
+				{
+					entries.Add((0, 0));
+				}
+				int next = payloadStart + Math.Max(0, len - 4);
+				if (next <= pOff || next > body.Length) break;
+				pOff = next;
+			}
+			_pileAliases[pileKey] = entries;
+			Interlocked.Increment(ref _zoneStateVersion);
+			return;
+		}
+
 		if (loc is not (CardLocation.MonsterZone or CardLocation.SpellZone))
 			return;
 
-		string side = p == 0 ? "self" : "oppo";
 		int slotCount = loc == CardLocation.MonsterZone ? 7 : 8;
 		int off = 2;
 		bool changed = false;
@@ -905,10 +967,29 @@ public sealed class DuelClientPacketTracker
 		CardLocation loc = (CardLocation)body[1];
 		int seq = unchecked((sbyte)body[2]);
 		int len = BinaryPrimitives.ReadInt32LittleEndian(body[3..7]);
+		string side = p == 0 ? "self" : "oppo";
+
+		if (loc is CardLocation.Grave or CardLocation.Removed)
+		{
+			if (seq >= 0 && len > 8 && 7 + len - 4 <= body.Length)
+			{
+				string pileKey = loc == CardLocation.Grave ? $"{side}:GY" : $"{side}:BAN";
+				if (!_pileAliases.TryGetValue(pileKey, out List<(int Code, int Alias)>? list))
+				{
+					list = [];
+					_pileAliases[pileKey] = list;
+				}
+				while (list.Count <= seq)
+					list.Add((0, 0));
+				list[seq] = ReadQueryCodeAndAlias(body[7..(7 + len - 4)]);
+				Interlocked.Increment(ref _zoneStateVersion);
+			}
+			return;
+		}
+
 		if (loc is not (CardLocation.MonsterZone or CardLocation.SpellZone))
 			return;
 
-		string side = p == 0 ? "self" : "oppo";
 		string zk = ResolveFullZoneKey(side, (int)loc, seq);
 		if (string.IsNullOrEmpty(zk)) return;
 
@@ -924,6 +1005,33 @@ public sealed class DuelClientPacketTracker
 		}
 	}
 
+	private static (int Code, int Alias) ReadQueryCodeAndAlias(ReadOnlySpan<byte> block)
+	{
+		if (block.Length < 4) return (0, 0);
+		int off = 0;
+		int flag = BinaryPrimitives.ReadInt32LittleEndian(block[0..4]);
+		off += 4;
+		int code = 0;
+		int alias = 0;
+		if ((flag & (int)Query.Code) != 0)
+		{
+			if (off + 4 > block.Length) return (code, alias);
+			code = BinaryPrimitives.ReadInt32LittleEndian(block[off..(off + 4)]);
+			off += 4;
+		}
+		if ((flag & (int)Query.Position) != 0)
+		{
+			if (off + 4 > block.Length) return (code, alias);
+			off += 4;
+		}
+		if ((flag & (int)Query.Alias) != 0)
+		{
+			if (off + 4 > block.Length) return (code, alias);
+			alias = BinaryPrimitives.ReadInt32LittleEndian(block[off..(off + 4)]);
+		}
+		return (code, alias);
+	}
+
 	private static void ReadQueryBlockIntoState(ReadOnlySpan<byte> block, ZoneRuntimeState st)
 	{
 		if (block.Length < 4) return;
@@ -937,13 +1045,21 @@ public sealed class DuelClientPacketTracker
 		}
 
 		if (!TryReadInt32(block, ref off, out int flag)) return;
-		if ((flag & (int)Query.Code) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Code) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int qCode)) return;
+			st.RuntimeCode = qCode;
+		}
 		if ((flag & (int)Query.Position) != 0)
 		{
 			if (off + 4 > block.Length) return;
 			off += 4;
 		}
-		if ((flag & (int)Query.Alias) != 0 && !TryReadInt32(block, ref off, out _)) return;
+		if ((flag & (int)Query.Alias) != 0)
+		{
+			if (!TryReadInt32(block, ref off, out int qAlias)) return;
+			st.RuntimeAlias = qAlias;
+		}
 		if ((flag & (int)Query.Type) != 0)
 		{
 			if (!TryReadInt32(block, ref off, out int t)) return;

@@ -62,19 +62,28 @@ public static class DeckHubViews
 					{
 						if (!isCompact)
 						{
-							ui.Label("hub_cnt_all", $"▤ {s.AllDecks.Count} 套")
-								.Bold().FontSize(16f).Color(DeckEditorTheme.TextPrimary);
-							ui.Label("hub_cnt_loc", $"★ 本地 {localCount}")
-								.Bold().FontSize(14f).Color(DeckEditorTheme.CyanBright);
+							using (ui.Row("hub_cnt_r").Gap(5f).Align(EgoAlign.Center))
+							{
+								CyberIcons.Render(ui, "hub_cnt_ic", CyberIcon.Layers, 16f, DeckEditorTheme.CyanBright);
+								ui.Label("hub_cnt_all", $"{s.AllDecks.Count} 套")
+									.Bold().FontSize(16f).Color(DeckEditorTheme.TextPrimary);
+							}
+							using (ui.Row("hub_loc_r").Gap(4f).Align(EgoAlign.Center))
+							{
+								CyberIcons.Render(ui, "hub_loc_ic", CyberIcon.Star, 14f, DeckEditorTheme.CyanBright);
+								ui.Label("hub_cnt_loc", $"本地 {localCount}")
+									.Bold().FontSize(14f).Color(DeckEditorTheme.CyanBright);
+							}
 						}
 
-						// Batch Manage Oval Pill (matches trash-check pill in Screenshot 0)
+						// Batch Manage Oval Pill (SVG Trash2 / Check)
 						if (DeckEditorTheme.RenderOvalPillButton(
 							ui, "hub_batch",
-							s.BatchSelectMode ? "✓ 退出批量" : "🗑 批量管理",
-							isCompact ? 96f : 114f, 34f,
+							s.BatchSelectMode ? "退出批量" : "批量管理",
+							isCompact ? 98f : 116f, 34f,
 							activeLime: s.BatchSelectMode,
-							fontSize: 13f))
+							fontSize: 13f,
+							icon: s.BatchSelectMode ? CyberIcon.Check : CyberIcon.Trash2))
 						{
 							s.BatchSelectMode = !s.BatchSelectMode;
 							if (!s.BatchSelectMode)
@@ -137,9 +146,8 @@ public static class DeckHubViews
 						}
 						if (!string.IsNullOrEmpty(s.DeckSearchText))
 						{
-							if (ui.Button("hub_s_clr", "✕").Size(30f, 32f).Pad(2f).Bold().FontSize(12.5f)
-								.Bg(DeckEditorTheme.BgBlackBtn).Border(1.1f, DeckEditorTheme.SilverBorder)
-								.Color(DeckEditorTheme.TextMuted).Radius(5f).Clicked())
+							if (CyberPrimitives.CompactIconButton(ui, "hub_s_clr", CyberIcon.X, 30f, 32f,
+								borderColor: DeckEditorTheme.SilverBorder, iconColor: DeckEditorTheme.TextMuted, iconSize: 14f, radius: 5f))
 							{
 								s.DeckSearchText = "";
 								s.DeckModalScroll.ResetScroll();
@@ -401,12 +409,13 @@ public static class DeckHubViews
 						.Bg(isBatchSel ? DeckEditorTheme.Lime : DeckEditorTheme.BgBlackBtn)
 						.Border(1.4f, DeckEditorTheme.Lime).Radius(4f))
 					{
-						ui.Label("hdt_ckt", isBatchSel ? "✓" : "").Bold().FontSize(13f).Color(DeckEditorTheme.LimeTextDark);
+						if (isBatchSel)
+							CyberIcons.Render(ui, "hdt_ckt", CyberIcon.Check, 13f, DeckEditorTheme.LimeTextDark);
 					}
 				}
 				else
 				{
-					ui.Label("hdt_lk", "🔒").FontSize(12f).Color(DeckEditorTheme.TextDim);
+					CyberIcons.Render(ui, "hdt_lk", CyberIcon.Lock, 13f, DeckEditorTheme.TextDim);
 				}
 			}
 			else if (isCur)
@@ -607,7 +616,7 @@ public static class DeckHubViews
 					s.DeckVisualPreviewOpen = true;
 				}
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_duel", "✦ 用此牌组开始决斗", pillW, 44f, borderOverride: DeckEditorTheme.Lime, fontSize: 15f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_duel", "用此牌组开始决斗", pillW, 44f, borderOverride: DeckEditorTheme.Lime, fontSize: 15f, icon: CyberIcon.Swords))
 				{
 					cb.OpenDeck(target.Id);
 					s.DeckMenuTargetId = "";
@@ -735,7 +744,7 @@ public static class DeckHubViews
 			{
 				if (pv.IsEditable)
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_del", "🗑 删除牌组", 142f, 40f, danger: true, fontSize: 13.5f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_del", "删除牌组", 142f, 40f, danger: true, fontSize: 13.5f, icon: CyberIcon.Trash2))
 					{
 						cb.DeleteLocalDeck(pv.DeckId);
 						s.DeckVisualPreviewOpen = false;

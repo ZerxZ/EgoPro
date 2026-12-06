@@ -767,7 +767,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 				"deck_search",
 				_state.DeckSearchRect,
 				_state.DeckSearchText,
-				"🔍 搜索牌组名 / 分组...",
+				"搜索牌组名 / 分组...",
 				t => { _state.DeckSearchText = t; _state.DeckModalScroll.ResetScroll(); },
 				_ => { },
 				visible: _state.DeckSearchRect.Width > 30f,

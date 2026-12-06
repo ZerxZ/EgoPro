@@ -69,13 +69,15 @@ public static class DeckEditorTheme
 
 	public static bool RenderChamferSlashButton(
 		EgoUi ui, string id, string label, float width, float height,
-		bool primary = false, bool danger = false, float fontSize = 14.5f) =>
-		CyberPrimitives.ChamferSlashButton(ui, id, label, width, height, primary, danger, fontSize);
+		bool primary = false, bool danger = false, float fontSize = 14.5f,
+		CyberIcon icon = CyberIcon.None) =>
+		CyberPrimitives.ChamferSlashButton(ui, id, label, width, height, primary, danger, fontSize, icon);
 
 	public static bool RenderOvalPillButton(
 		EgoUi ui, string id, string label, float width, float height,
-		bool activeLime = false, EgoColor? borderOverride = null, float fontSize = 14.5f) =>
-		CyberPrimitives.OvalPillButton(ui, id, label, width, height, activeLime, borderOverride, fontSize);
+		bool activeLime = false, EgoColor? borderOverride = null, float fontSize = 14.5f,
+		CyberIcon icon = CyberIcon.None) =>
+		CyberPrimitives.OvalPillButton(ui, id, label, width, height, activeLime, borderOverride, fontSize, icon);
 
 	public static bool RenderSubmenuRow(
 		EgoUi ui, string id, string label, float width, float height = 50f,

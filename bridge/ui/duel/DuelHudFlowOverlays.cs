@@ -264,10 +264,10 @@ public static class DuelHudFlowOverlays
 			using (ui.Row("rv_hdr").Width(mw).Pad(9f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center)
 				.Bg(EgoColor.FromRgba(5, 10, 18, 240)))
 			{
-				ui.Label("rv_title", $"✦ {s.RevealToastTitle}").Bold().FontSize(15.5f).Color(s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.Gold).Grow(1f);
+				ui.Label("rv_title", s.RevealToastTitle).Bold().FontSize(15.5f).Color(s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.Gold).Grow(1f);
 				if (s.RevealToastHold)
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "✓ 确认继续 [Enter]", 176f, 34f, primary: true, fontSize: 13f))
+					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "确认继续 [Enter]", 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check))
 					{
 						s.RevealToastHold = false;
 						s.RevealToastTimer = 0f;
@@ -412,27 +412,27 @@ public static class DuelHudFlowOverlays
 			// Bottom Chamfered Slash CTA Row
 			using (ui.Row("res_btns").Wrap().Gap(12f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", "✦ 再来一局", 168f, 44f, primary: true, fontSize: 15f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", "再来一局", 168f, 44f, primary: true, fontSize: 15f, icon: CyberIcon.RefreshCw))
 				{
 					s.DuelResultOpen = false;
 					cb.EmitHudAction("rematch");
 				}
-				if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", "游戏设置 / 换卡组", 164f, 42f, primary: false, fontSize: 14f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", "游戏设置 / 换卡组", 184f, 42f, primary: false, fontSize: 14f, icon: CyberIcon.Settings))
 				{
 					s.DuelResultOpen = false;
 					s.SettingsOpen = true;
 				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_spec", "AI 观战", 98f, 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "res_spec", "AI 观战", 104f, 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13.5f, icon: CyberIcon.Eye))
 				{
 					s.DuelResultOpen = false;
 					cb.EmitHudAction("rematch_spectate");
 				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_lobby", "⌂ 主界面", 104f, 40f, borderOverride: CyberTokens.Gold, fontSize: 13.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "res_lobby", "主界面", 104f, 40f, borderOverride: CyberTokens.Gold, fontSize: 13.5f, icon: CyberIcon.Home))
 				{
 					s.DuelResultOpen = false;
 					cb.EmitHudAction("open_main_lobby");
 				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 100f, 40f, fontSize: 13.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 106f, 40f, fontSize: 13.5f, icon: CyberIcon.Eye))
 				{
 					s.DuelResultOpen = false;
 				}
@@ -443,7 +443,7 @@ public static class DuelHudFlowOverlays
 		using (ui.Row("res_log_fab")
 			.Position(EgoPosition.Fixed).Inset(vpH - 68f - s.SafeBottom, vpW - 68f - s.SafeRight).Size(52f, 52f).ZIndex(98))
 		{
-			if (CyberPrimitives.CircleIconOrb(ui, "res_log_btn", "≡", 50f, activeLime: s.LogOpen, glyphSize: 23f))
+			if (CyberPrimitives.CircleIconOrb(ui, "res_log_btn", CyberIcon.ScrollText, 50f, activeLime: s.LogOpen, iconSize: 22f))
 				s.LogOpen = !s.LogOpen;
 		}
 	}
@@ -476,7 +476,13 @@ public static class DuelHudFlowOverlays
 			using (ui.Column($"{id}_info").Grow(1f).Gap(3f).Align(isLeft ? EgoAlign.Start : EgoAlign.End))
 			{
 				if (isWinner)
-					ui.Label($"{id}_win", "👑 WINNER").Bold().FontSize(12f).Color(CyberTokens.Gold);
+				{
+					using (ui.Row($"{id}_win_r").Gap(5f).Align(EgoAlign.Center))
+					{
+						CyberIcons.Render(ui, $"{id}_win_ic", CyberIcon.Crown, 15f, CyberTokens.Gold);
+						ui.Label($"{id}_win", "WINNER").Bold().FontSize(12f).Color(CyberTokens.Gold);
+					}
+				}
 				ui.Label($"{id}_n", name).Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
 				ui.Label($"{id}_lp", $"LP {finalLp}").Bold().FontSize(22f).Color(isWinner ? CyberTokens.LimeBright : EgoColor.White);
 			}

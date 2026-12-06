@@ -286,11 +286,12 @@ public static class MainLobbySoloViews
 							.Bg(CyberTokens.BgSettingCard).Border(1.3f, CyberTokens.SilverBorderDim).Radius(6f)
 							.Overflow(EgoOverflow.Hidden))
 						{
-							using (ui.Row("sgl_ov_tab").Width(MathF.Min(240f, rightW * 0.56f)).Height(34f).Pad(0f, 14f).Shrink(0f)
+							using (ui.Row("sgl_ov_tab").Width(MathF.Min(240f, rightW * 0.56f)).Height(34f).Pad(0f, 14f).Gap(7f).Shrink(0f)
 								.Align(EgoAlign.Center)
 								.Bg(EgoColor.FromRgba(216, 228, 244, 240)).Chamfer(0f, 16f, 0f, 0f))
 							{
-								ui.Label("sgl_ov_tt", "📖  传送门概述").Bold().FontSize(14f).Color(CyberTokens.LimeTextDark);
+								CyberIcons.Render(ui, "sgl_ov_ic", CyberIcon.BookOpen, 15f, CyberTokens.LimeTextDark);
+								ui.Label("sgl_ov_tt", "传送门概述").Bold().FontSize(14f).Color(CyberTokens.LimeTextDark);
 							}
 
 							using (ui.Column("sgl_ov_body").Grow(1f).Pad(12f, 16f))

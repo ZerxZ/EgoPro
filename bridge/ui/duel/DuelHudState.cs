@@ -269,10 +269,11 @@ public sealed class DuelHudState
 
 	public bool SettingsOpen;
 	public bool SettingsIsLobbyMode; // True when hosted inside standalone Main scene (hides in-duel surrender button)
-	public int SettingsActiveTab; // 0=常规与画面, 1=决斗, 2=卡组与头像, 3=素材与系统
+	public int SettingsActiveTab; // 0=常规与画面, 1=决斗规则, 2=卡组与头像, 3=素材与系统, 4=许可与致谢
 	public string SettingsActivePicker = ""; // Active RadioSheet or Visual Deck Grid picker key ("" = closed)
 	public readonly EgoClampedScrollState SettingsRightScroll = new();
 	public readonly EgoClampedScrollState SettingsRadioScroll = new();
+	public readonly CyberCreditsPanel.State CreditsPanel = new();
 	public readonly EgoVirtualGridState SettingsDeckGridScroll = new();
 	public string SettingsDeckFilter = "all"; // "all" | "local" | "external" | "builtin"
 	public string SettingsDeckSearch = "";
@@ -344,6 +345,7 @@ public sealed class DuelHudState
 	public string CardDefText = "";
 	public int CardDefTrend;
 	public bool CardIsDisabled;
+	public string CardTreatedAsName = "";
 	public string CardCountersSummary = "";
 	public readonly List<PileItem> CardOverlays = [];
 	public string CardDesc = "将鼠标移至手牌或点击场上任意卡片即可查看完整效果。";

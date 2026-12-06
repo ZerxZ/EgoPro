@@ -12,6 +12,7 @@ public enum LobbyScreen
 	SoloGateList = 5,
 	SoloGateDetail = 6,
 	FeaturedCards = 7,
+	Credits = 8,
 }
 
 /// <summary>
@@ -136,13 +137,18 @@ public sealed class MainLobbyState
 	public readonly EgoClampedScrollState FeaturedCardsScroll = new();
 	public readonly EgoClampedScrollState FeaturedCardDetailScroll = new();
 
+	// Open-Source Licenses, Reference Projects & Acknowledgments Screen
+	public readonly CyberCreditsPanel.State CreditsPanel = new();
+	public readonly EgoClampedScrollState CreditsScroll = new();
+
 	// Session telemetry (updates Missions organically)
 	public int SessionDuelsPlayed;
 	public int SessionPracticeRuns;
 	public int SessionDeckEdits;
 
 	public bool HasAnyModalOverlay =>
-		SubmenuOpen || NoticeDialogOpen || !string.IsNullOrEmpty(ActiveDeckPickerSeat) || InspectedFeaturedCardCode > 0;
+		SubmenuOpen || NoticeDialogOpen || !string.IsNullOrEmpty(ActiveDeckPickerSeat)
+		|| InspectedFeaturedCardCode > 0 || CreditsPanel.HasModalOpen;
 
 	public void NavigateTo(LobbyScreen next)
 	{
@@ -154,12 +160,15 @@ public sealed class MainLobbyState
 		SubmenuOpen = false;
 		SoloNodeDrawerOpen = false;
 		InspectedFeaturedCardCode = 0;
+		CreditsPanel.CloseOverlayIfOpen();
 		if (next == LobbyScreen.MissionBoard)
 			MarkMissionProgress("visit_mission", 1);
 	}
 
 	public bool NavigateBack()
 	{
+		if (CreditsPanel.CloseOverlayIfOpen())
+			return true;
 		if (InspectedFeaturedCardCode > 0)
 		{
 			InspectedFeaturedCardCode = 0;

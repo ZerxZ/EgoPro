@@ -38,6 +38,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	private static SystemFont? _sharedRegularFont;
 	private static SystemFont? _sharedBoldFont;
+	private static int _activeHostCount;
 
 	private Font? _defaultFont;
 	private Font? _boldFont;
@@ -224,11 +225,20 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		}
 	}
 
+	public override void _EnterTree()
+	{
+		base._EnterTree();
+		_activeHostCount++;
+	}
+
 	public override void _ExitTree()
 	{
 		_drawer.DisposeCachedResources();
 		_measureCacheBuckets.Clear();
 		_measureCacheTotalCount = 0;
+		_activeHostCount = Math.Max(0, _activeHostCount - 1);
+		if (_activeHostCount == 0)
+			CyberIcons.ClearCache();
 		base._ExitTree();
 	}
 

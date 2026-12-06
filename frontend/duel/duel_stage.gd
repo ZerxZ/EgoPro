@@ -2200,8 +2200,17 @@ func _present_board_place_prompt(payload: Dictionary) -> void:
 
 	_pending_drop_zone_key = ""
 	_board_select_mode = "place"
+	_multi_selected_indices.clear()
+	_board_select_picked_zones.clear()
 	_sync_all_board_highlights(hl)
-	_hud.call("show_board_prompt_bar", pid, "请点击棋盘上发光的空位落子", false, false, _board_select_cancel_idx, false, "确认选择")
+	var min_sel: int = int(payload.get("min_select", 1))
+	var max_sel: int = int(payload.get("max_select", 1))
+	var place_hint: String = (
+		"请点击棋盘上发光的空位（需选 %d~%d 格后点击确认）" % [min_sel, max_sel]
+		if multi_place
+		else "请点击棋盘上发光的空位落子"
+	)
+	_hud.call("show_board_prompt_bar", pid, place_hint, multi_place, false, _board_select_cancel_idx, false, "确认选择")
 
 
 func _try_present_board_card_prompt(payload: Dictionary) -> bool:
@@ -2294,7 +2303,16 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 			if zk != "":
 				_sync_all_board_highlights({zk: "action"})
 			var eff_txt := String(yes_item.get("effect_text", "")).strip_edges()
-			var ctx_body := eff_txt if eff_txt != "" else String(built.get("hover_desc", hint))
+			var card_desc := String((built.get("detail", {}) as Dictionary).get("desc", "")).strip_edges()
+			var ctx_body := ""
+			if eff_txt != "" and card_desc != "" and not card_desc.begins_with(eff_txt):
+				ctx_body = "✦ 本次发动效果：%s\n\n%s" % [eff_txt, card_desc]
+			elif eff_txt != "":
+				ctx_body = eff_txt
+			elif card_desc != "":
+				ctx_body = card_desc
+			else:
+				ctx_body = hint
 			var clean_title := "是否发动「%s」的效果？" % String(built.get("label", "卡片"))
 			_hud.call("open_decision_modal_v2", pid, "effect_yn", ptype, clean_title, "", ctx_body, true, false, 1, 1, no_idx, "不发动", -999, "", [built])
 			return
@@ -2358,7 +2376,7 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 
 	# 4. General CardStrip vs OptionList routing (with P0 SelectSum / SortCard / SelectCounter / AnnounceCard Search!)
 	var cancel_idx: int = -999
-	var cancel_label: String = "取消 / 跳过"
+	var cancel_label: String = "取消"
 	var finish_idx: int = -999
 	var finish_label: String = "完成选择"
 	var sort_keep_default_idx: int = -999
@@ -2375,11 +2393,11 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 			continue
 		if kind == "pass_chain":
 			cancel_idx = act_idx
-			cancel_label = "不连锁 / 放弃时点"
+			cancel_label = "不连锁"
 			continue
 		if kind == "cancel":
 			cancel_idx = act_idx
-			cancel_label = "取消选择"
+			cancel_label = "取消"
 			continue
 		if kind == "finish":
 			var flbl := String(c.get("label", ""))
@@ -2388,7 +2406,7 @@ func _present_modal_prompt(ptype: String, payload: Dictionary) -> void:
 				finish_label = "完成选择"
 			else:
 				cancel_idx = act_idx
-				cancel_label = "取消选择"
+				cancel_label = "取消"
 			continue
 
 		var built := _build_modal_choice_item(c, ptype)
@@ -2454,7 +2472,12 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 	var act_idx: int = int(c.get("action_index", 0))
 	var code: int = int(c.get("card_code", 0))
 	var zone_raw: String = String(c.get("zone", ""))
-	var detail: Dictionary = BackendBridge.get_card_detail(code) if code > 0 else {}
+	var detail: Dictionary = BackendBridge.get_card_detail(code).duplicate() if code > 0 else {}
+	if not detail.is_empty() and zone_raw != "":
+		if not detail.has("location") or String(detail.get("location", "")) == "":
+			detail["location"] = zone_raw.to_lower()
+		if not detail.has("side") or String(detail.get("side", "")) == "":
+			detail["side"] = "opponent" if (zone_raw.begins_with("对方") or zone_raw.begins_with("1:")) else "self"
 	var ctype: int = int(detail.get("type", c.get("type", 0)))
 	var attr: int = int(detail.get("attribute", c.get("attribute", 0)))
 	var lvl: int = int(detail.get("level", c.get("level", 0)))
@@ -2497,8 +2520,8 @@ func _build_modal_choice_item(c: Dictionary, ptype: String) -> Dictionary:
 			stat_line = "陷阱卡"
 
 	var short_eff := String(c.get("short_effect", "")).strip_edges()
-	if ptype == "select_chain" and short_eff == "" and eff_text != "":
-		short_eff = eff_text.substr(0, 18) + ("…" if eff_text.length() > 18 else "")
+	if ptype == "select_chain" and short_eff == "" and int(c.get("effect_description", 0)) > 0 and eff_text != "":
+		short_eff = eff_text.substr(0, 26) + ("…" if eff_text.length() > 26 else "")
 
 	var zk := _parse_zone_key(zone_raw)
 	return {
@@ -2711,7 +2734,8 @@ func _show_card_in_inspector(card_data: Dictionary) -> void:
 			counters_summary = "指示物 ×%d" % c_tot
 	var raw_overlays: Variant = card_data.get("overlay_cards", [])
 	var overlay_cards: Array = raw_overlays as Array if raw_overlays is Array else []
-	_hud.call("update_inspected_card_tactical", atk_text, atk_trend, def_text, def_trend, is_disabled, counters_summary, overlay_cards)
+	var treated_as_name: String = String(card_data.get("treated_as_name", ""))
+	_hud.call("update_inspected_card_tactical", atk_text, atk_trend, def_text, def_trend, is_disabled, counters_summary, overlay_cards, treated_as_name)
 	if not _suppress_inspect_history and code > 0:
 		_hud.call("push_inspect_history", card_data)
 

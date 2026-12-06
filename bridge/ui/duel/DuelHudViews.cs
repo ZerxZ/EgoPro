@@ -50,15 +50,18 @@ public static class DuelHudViews
 		RenderOpponentWaitingPill(ui, s);
 		RenderBoardPromptBar(ui, s, in cb);
 
+		bool elevateInspectorForModal = s.ModalOpen && !s.ModalPeeking && !s.SettingsOpen && !s.DuelResultOpen && !s.CardDetailLightboxOpen;
 		if (!s.SettingsOpen)
 		{
-			if (s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb);
+			if (!elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb);
 			if (s.PileSlide01 > 0.02f) RenderCardListDrawer(ui, s, in cb);
 			if (!s.DuelResultOpen && s.LogSlide01 > 0.02f) RenderLogDrawer(ui, s, in cb);
 		}
 		if (s.ContextVisible) RenderContextMenu(ui, s, in cb);
 		if (s.PhaseModalOpen) RenderPhaseModal(ui, s, in cb);
 		if (s.ModalOpen) DuelHudPrompts.RenderDecisionModal(ui, s, in cb);
+		// Master Duel / YGOPro2: keep Left Card Detail Inspector crisp & scrollable above modal scrim (ZIndex 94 > scrim 92)
+		if (elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb, zIndexOverride: 94);
 		if (s.SettingsOpen) DuelSettingsModal.Render(ui, host, s, in cb);
 		if (s.AndroidPermissionModalOpen) RenderAndroidPermissionModal(ui, s, in cb);
 		if (s.CardDetailLightboxOpen) RenderCardDetailLightbox(ui, s);
@@ -180,13 +183,13 @@ public static class DuelHudViews
 			.Position(EgoPosition.Fixed).Inset(12f + s.SafeTop, 14f + s.SafeLeft).Height(46f).Gap(8f)
 			.Align(EgoAlign.Center).ZIndex(42))
 		{
-			if (CyberPrimitives.CircleIconOrb(ui, "btn_set", "⚙", 44f, activeLime: s.SettingsOpen, glyphSize: 22f))
+			if (CyberPrimitives.CircleIconOrb(ui, "btn_set", CyberIcon.Settings, 44f, activeLime: s.SettingsOpen, iconSize: 21f))
 				s.SettingsOpen = !s.SettingsOpen;
 
-			if (CyberPrimitives.CircleIconOrb(ui, "btn_home", "⌂", 40f, activeLime: false, glyphSize: 19f))
+			if (CyberPrimitives.CircleIconOrb(ui, "btn_home", CyberIcon.Home, 40f, activeLime: false, iconSize: 19f))
 				cb.EmitHudAction("open_main_lobby");
 
-			if (CyberPrimitives.OvalPillButton(ui, "btn_deck_ed", "▤ 卡组", 82f, 36f, borderOverride: CyberTokens.Gold, fontSize: 13.5f))
+			if (CyberPrimitives.OvalPillButton(ui, "btn_deck_ed", "卡组", 82f, 36f, borderOverride: CyberTokens.Gold, fontSize: 13.5f, icon: CyberIcon.Layers))
 				cb.EmitHudAction("open_deck_editor");
 
 			if (CyberPrimitives.OvalPillButton(ui, "btn_view", s.Is2DView ? "2D" : "3D", 54f, 36f, activeLime: s.Is2DView, borderOverride: CyberTokens.CyanRule, fontSize: 13.5f))
@@ -197,24 +200,26 @@ public static class DuelHudViews
 
 			if (s.IsSolitaireHandTest)
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "btn_sol_ret", "← 返回卡组编辑", 148f, 36f, primary: true, fontSize: 13.5f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "btn_sol_ret", "返回卡组编辑", 156f, 36f, primary: true, fontSize: 13.5f, icon: CyberIcon.ArrowLeft))
 					cb.EmitHudAction("return_to_deck_editor");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_sol_re", "重洗试手", 92f, 36f, borderOverride: BorderGold, fontSize: 13.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_sol_re", "重洗试手", 98f, 36f, borderOverride: BorderGold, fontSize: 13.5f, icon: CyberIcon.RefreshCw))
 					cb.EmitHudAction("restart_solitaire");
 			}
 			else if (s.IsMatchDuel)
 			{
-				using (ui.Row("tl_match_badge").Height(32f).Pad(0f, 12f).Align(EgoAlign.Center)
+				using (ui.Row("tl_match_badge").Height(32f).Pad(0f, 12f).Gap(6f).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.BgBlackBtn).Border(1.4f, BorderGold).Chamfer(8f, 8f, 8f, 8f))
 				{
-					ui.Label("tl_match_txt", "⚔ MATCH Bo3").Bold().FontSize(12.5f).Color(BorderGold);
+					CyberIcons.Render(ui, "tl_match_ic", CyberIcon.Swords, 14f, BorderGold);
+					ui.Label("tl_match_txt", "MATCH Bo3").Bold().FontSize(12.5f).Color(BorderGold);
 				}
 			}
 			else if (s.IsTagDuel)
 			{
-				using (ui.Row("tl_tag_badge").Height(32f).Pad(0f, 12f).Align(EgoAlign.Center)
+				using (ui.Row("tl_tag_badge").Height(32f).Pad(0f, 12f).Gap(6f).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.BgBlackBtn).Border(1.4f, DeckEditorTheme.Lime).Chamfer(8f, 8f, 8f, 8f))
 				{
+					CyberIcons.Render(ui, "tl_tag_ic", CyberIcon.Users, 14f, DeckEditorTheme.LimeBright);
 					ui.Label("tl_tag_txt", "2v2 TAG").Bold().FontSize(12.5f).Color(DeckEditorTheme.LimeBright);
 				}
 			}
@@ -501,9 +506,9 @@ public static class DuelHudViews
 			"Main1" => "Main 1",
 			"Main2" => "Main 2",
 			"End" => "End",
-			"BattleStep" => "⚔ 战步",
-			"Damage" => "⚔ DMG",
-			"DamageCal" => "💥 伤计",
+			"BattleStep" => "战步",
+			"Damage" => "DMG",
+			"DamageCal" => "伤计",
 			_ when isBattle => "Battle",
 			_ => s.Phase,
 		};
@@ -534,8 +539,15 @@ public static class DuelHudViews
 		{
 			ui.Label("orb_turn", $"Turn {s.TurnCount}").Bold().FontSize(13.5f)
 				.Color(s.IsSelfTurn ? EgoColor.FromHex("#E6F6FF") : EgoColor.FromHex("#FFD6D6"));
-			ui.Label("orb_phase", phaseShort).Bold().FontSize(20f)
-				.Color(isBattle ? DeckEditorTheme.LimeBright : EgoColor.White);
+			using (ui.Row("orb_ph_row").Gap(4f).Align(EgoAlign.Center).Justify(EgoJustify.Center))
+			{
+				if (isDmgStep)
+					CyberIcons.Render(ui, "orb_ph_ic", s.Phase == "DamageCal" ? CyberIcon.Flame : CyberIcon.Swords, 16f, DeckEditorTheme.LimeBright);
+				else if (s.Phase == "BattleStep")
+					CyberIcons.Render(ui, "orb_ph_ic", CyberIcon.Swords, 16f, DeckEditorTheme.LimeBright);
+				ui.Label("orb_phase", phaseShort).Bold().FontSize(20f)
+					.Color(isBattle ? DeckEditorTheme.LimeBright : EgoColor.White);
+			}
 			if (isDmgStep)
 				ui.Label("orb_dmg", s.Phase == "DamageCal" ? "DMG CALC" : "DMG STEP").Bold().FontSize(10.5f).Color(EgoColor.FromHex("#FFD6A5"));
 			else if (canSwitchPhase)
@@ -548,11 +560,11 @@ public static class DuelHudViews
 		// 1-Click inline quick phase pills neatly stacked ABOVE the Phase Orb (never overlaps Banished/Graveyard circles below!)
 		if (canSwitchPhase)
 		{
-			(string Key, string Label, EgoColor Border)[] quickPhases =
+			(string Key, string Label, EgoColor Border, CyberIcon Icon)[] quickPhases =
 			[
-				("Battle", "⚔ 战阶", CyberTokens.Gold),
-				("Main2", "▶ M2", CyberTokens.CyanBright),
-				("End", "⏭ 结束", CyberTokens.CrimsonStripe),
+				("Battle", "战阶", CyberTokens.Gold, CyberIcon.Swords),
+				("Main2", "主阶2", CyberTokens.CyanBright, CyberIcon.Play),
+				("End", "结束", CyberTokens.CrimsonStripe, CyberIcon.SkipForward),
 			];
 			int visibleQuick = 0;
 			foreach (var qp in quickPhases)
@@ -569,11 +581,11 @@ public static class DuelHudViews
 				using (ui.Column("flank_phase_quick")
 					.Position(EgoPosition.Fixed).Inset(stripY, stripX).Width(stripW).Pad(0f).Gap(gapY).ZIndex(43))
 				{
-					foreach (var (pk, plbl, pbd) in quickPhases)
+					foreach (var (pk, plbl, pbd, pico) in quickPhases)
 					{
 						if (!s.PhaseTransitions.TryGetValue(pk, out int actIdx))
 							continue;
-						if (CyberPrimitives.OvalPillButton(ui, $"qph_{pk}", plbl, stripW, btnH, borderOverride: pbd, fontSize: 12.5f))
+						if (CyberPrimitives.OvalPillButton(ui, $"qph_{pk}", plbl, stripW, btnH, borderOverride: pbd, fontSize: 12.5f, icon: pico))
 						{
 							s.PhaseModalOpen = false;
 							cb.SubmitSingle(s.PhasePromptId, actIdx);
@@ -686,8 +698,8 @@ public static class DuelHudViews
 			if (DeckEditorTheme.RenderOvalPillButton(ui, "btn_pause", s.IsPaused ? "继续" : "暂停", 58f, 34f, activeLime: s.IsPaused, fontSize: 13f))
 				cb.EmitHudAction("toggle_pause");
 
-			// Circle 1: ℹ Field Overview / Inspector
-			if (CyberPrimitives.CircleIconOrb(ui, "btn_info_orb", "i", 48f, activeLime: s.InspectorOpen && s.InspectorOverviewMode, glyphSize: 22f))
+			// Circle 1: Field Overview / Inspector (SVG Info)
+			if (CyberPrimitives.CircleIconOrb(ui, "btn_info_orb", CyberIcon.Info, 48f, activeLime: s.InspectorOpen && s.InspectorOverviewMode, iconSize: 22f))
 			{
 				s.InspectorOpen = true;
 				s.InspectorOverviewMode = !s.InspectorOverviewMode;
@@ -707,8 +719,8 @@ public static class DuelHudViews
 			if (CyberPrimitives.CircleIconOrb(ui, "btn_chain", chainShort, 48f, activeLime: !hasHoldOverride && string.Equals(s.ChainMode, "on", StringComparison.OrdinalIgnoreCase), accentOverride: chainBorder, glyphSize: 12.2f))
 				cb.EmitHudAction("cycle_chain");
 
-			// Circle 3: ≡ Duel Log Drawer
-			if (CyberPrimitives.CircleIconOrb(ui, "btn_log", "≡", 48f, activeLime: s.LogOpen, glyphSize: 22f))
+			// Circle 3: Duel Log Drawer (SVG ScrollText)
+			if (CyberPrimitives.CircleIconOrb(ui, "btn_log", CyberIcon.ScrollText, 48f, activeLime: s.LogOpen, iconSize: 21f))
 			{
 				s.LogOpen = !s.LogOpen;
 				if (s.LogOpen) s.PileModalOpen = false;
@@ -859,14 +871,15 @@ public static class DuelHudViews
 				EgoColor coreBot = isDangerOrb
 					? EgoColor.FromRgba(64, 10, 18, 248)
 					: (isPrimaryOrb ? EgoColor.FromRgba(30, 52, 8, 248) : EgoColor.FromRgba(6, 26, 52, 248));
-				string glyph = act.Kind switch
+				CyberIcon orbIcon = act.Kind switch
 				{
-					"activate" => "✦",
-					"attack" => "⚔",
-					"summon" or "spsummon" or "flipsummon" or "pendulum_summon" => "▲",
-					"set" or "set_monster" or "set_spell" or "mset" or "sset" => "▬",
-					"repos" or "to_attack" or "to_defense" or "reposition" => "↻",
-					_ => "◆",
+					"activate" => CyberIcon.Zap,
+					"attack" => CyberIcon.Swords,
+					"summon" => CyberIcon.ArrowUp,
+					"spsummon" or "flipsummon" or "pendulum_summon" => CyberIcon.Sparkles,
+					"set" or "set_monster" or "set_spell" or "mset" or "sset" => CyberIcon.ArrowDownToLine,
+					"repos" or "to_attack" or "to_defense" or "reposition" => CyberIcon.RotateCw,
+					_ => CyberIcon.Gem,
 				};
 
 				using (ui.Key(act.ActionIndex))
@@ -881,7 +894,7 @@ public static class DuelHudViews
 						.Radius(orbSz * 0.5f)
 						.Shadow(0f, 0f, hov ? 22f : 14f, EgoColor.FromRgba(ringCol.R, ringCol.G, ringCol.B, 165)))
 					{
-						ui.Label("ctx_g", glyph).Bold().FontSize(26f).Color(EgoColor.White);
+						CyberIcons.Render(ui, "ctx_g", orbIcon, 28f, EgoColor.White);
 					}
 
 					using (ui.Row("ctx_lbl_bg").Width(colW).Height(24f).Pad(0f, 6f)
@@ -938,19 +951,19 @@ public static class DuelHudViews
 
 				using (ui.Row("pm_wheel").Shrink(0f).Gap(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					(string Key, string Glyph, string En, string Cn)[] wheelPhases =
+					(string Key, CyberIcon Icon, string En, string Cn)[] wheelPhases =
 					[
-						("Draw", "🃏", "DP", "抽卡"),
-						("Standby", "⏳", "SP", "准备"),
-						("Main1", "◈", "M1", "主阶1"),
-						("Battle", "⚔", "BP", "战斗"),
-						("Main2", "◈", "M2", "主阶2"),
-						("End", "⏭", "EP", "结束"),
+						("Draw", CyberIcon.SquareStack, "DP", "抽卡"),
+						("Standby", CyberIcon.Hourglass, "SP", "准备"),
+						("Main1", CyberIcon.Layers, "M1", "主阶1"),
+						("Battle", CyberIcon.Swords, "BP", "战斗"),
+						("Main2", CyberIcon.Layers, "M2", "主阶2"),
+						("End", CyberIcon.SkipForward, "EP", "结束"),
 					];
 
 					for (int i = 0; i < wheelPhases.Length; i++)
 					{
-						var (phaseKey, glyph, enLbl, cnLbl) = wheelPhases[i];
+						var (phaseKey, phaseIcon, enLbl, cnLbl) = wheelPhases[i];
 						bool isCurrent = MatchesPhaseChip(s.Phase, phaseKey);
 						bool canSwitch = s.PhaseTransitions.TryGetValue(phaseKey, out int actIdx);
 
@@ -998,8 +1011,9 @@ public static class DuelHudViews
 								? EgoColor.White
 								: (canSwitch ? (hov ? EgoColor.White : CyberTokens.LimeBright) : CyberTokens.TextDim);
 
-							ui.Label("pm_en", enLbl).Bold().FontSize(17f).Color(txtCol);
-							ui.Label("pm_cn", cnLbl).Bold().FontSize(11.5f).Color(isCurrent ? CyberTokens.Gold : (canSwitch ? CyberTokens.TextPrimary : CyberTokens.TextDim));
+							CyberIcons.Render(ui, "pm_ico", phaseIcon, 16f, isCurrent ? CyberTokens.Gold : txtCol);
+							ui.Label("pm_en", enLbl).Bold().FontSize(15.5f).Color(txtCol);
+							ui.Label("pm_cn", cnLbl).Bold().FontSize(11f).Color(isCurrent ? CyberTokens.Gold : (canSwitch ? CyberTokens.TextPrimary : CyberTokens.TextDim));
 
 							if (node.Clicked() && canSwitch)
 							{
@@ -1104,7 +1118,7 @@ public static class DuelHudViews
 		return false;
 	}
 
-	private static void RenderInspectorDrawer(EgoUi ui, DuelHudState s, in Callbacks cb)
+	private static void RenderInspectorDrawer(EgoUi ui, DuelHudState s, in Callbacks cb, int zIndexOverride = 60)
 	{
 		float vpH = ui.Input.ViewportSize.Y;
 		float t = Math.Clamp(s.InspectorSlide01, 0f, 1f);
@@ -1115,7 +1129,7 @@ public static class DuelHudViews
 		float drawerH = MathF.Max(260f, vpH - inspReserveBottom);
 
 		using (ui.Column("inspector_drawer")
-			.Position(EgoPosition.Fixed).Inset(62f + s.SafeTop, leftX + s.SafeLeft).Width(drawerW).Height(drawerH).Pad(0f).Gap(0f).ZIndex(60)
+			.Position(EgoPosition.Fixed).Inset(62f + s.SafeTop, leftX + s.SafeLeft).Width(drawerW).Height(drawerH).Pad(0f).Gap(0f).ZIndex(zIndexOverride)
 			.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(6f, 6f, 6f, 6f)
 			.Shadow(0f, 12f, 28f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
@@ -1174,6 +1188,7 @@ public static class DuelHudViews
 				LocationBadge = s.CardLocationBadge,
 				IsFaceDownOnField = s.CardIsFaceDownOnField,
 				IsDisabled = s.CardIsDisabled,
+				TreatedAsName = s.CardTreatedAsName,
 				CountersSummary = s.CardCountersSummary,
 				MetaFallback = s.CardMeta,
 				Description = s.CardDesc,
@@ -1215,20 +1230,16 @@ public static class DuelHudViews
 		{
 			bool canPrev = s.InspectHistoryIndex > 0 && s.InspectHistory.Count > 1;
 			bool canNext = s.InspectHistoryIndex >= 0 && s.InspectHistoryIndex + 1 < s.InspectHistory.Count;
-			if (ui.Button("insp_hprev", "◀").Size(24f, 22f).FontSize(11f).Pad(1f)
-				.Bg(CyberTokens.BgBlackBtn)
-				.Border(1f, canPrev ? CyberTokens.Lime : CyberTokens.SilverBorderDim)
-				.Color(canPrev ? CyberTokens.LimeBright : CyberTokens.TextDim).Radius(4f).Clicked() && canPrev)
+			if (CyberPrimitives.CompactIconButton(ui, "insp_hprev", CyberIcon.ChevronLeft, 24f, 22f,
+				borderColor: CyberTokens.Lime, iconColor: CyberTokens.LimeBright, iconSize: 14f, enabled: canPrev))
 			{
 				s.InspectorOverviewMode = false;
 				cb.EmitHudAction("inspect_history_prev");
 			}
 			string histLbl = s.InspectHistory.Count > 0 ? $"史 {s.InspectHistoryIndex + 1}/{s.InspectHistory.Count}" : "历史 0";
 			ui.Label("insp_hcnt", histLbl).FontSize(11f).Color(CyberTokens.TextMuted);
-			if (ui.Button("insp_hnext", "▶").Size(24f, 22f).FontSize(11f).Pad(1f)
-				.Bg(CyberTokens.BgBlackBtn)
-				.Border(1f, canNext ? CyberTokens.Lime : CyberTokens.SilverBorderDim)
-				.Color(canNext ? CyberTokens.LimeBright : CyberTokens.TextDim).Radius(4f).Clicked() && canNext)
+			if (CyberPrimitives.CompactIconButton(ui, "insp_hnext", CyberIcon.ChevronRight, 24f, 22f,
+				borderColor: CyberTokens.Lime, iconColor: CyberTokens.LimeBright, iconSize: 14f, enabled: canNext))
 			{
 				s.InspectorOverviewMode = false;
 				cb.EmitHudAction("inspect_history_next");
@@ -1259,8 +1270,8 @@ public static class DuelHudViews
 			if (s.OverviewOppExposed.Count > 0)
 			{
 				RenderOverviewZoneSection(
-					ui, s, "ov_opp_exp", $"👁 对手已暴露情报 ({s.OverviewOppExposed.Count})",
-					"", EgoColor.FromHex("#FFD166"), s.OverviewOppExposed, reverseOrder: true, in cb);
+					ui, s, "ov_opp_exp", $"对手已暴露情报 ({s.OverviewOppExposed.Count})",
+					"", EgoColor.FromHex("#FFD166"), s.OverviewOppExposed, reverseOrder: true, in cb, icon: CyberIcon.Eye);
 			}
 
 			RenderOverviewZoneSection(ui, s, "ov_s_gy", $"我方墓地 ({s.SelfGraveCount})", "self:GY", ColorSelf, s.OverviewSelfGy, reverseOrder: true, in cb);
@@ -1274,13 +1285,15 @@ public static class DuelHudViews
 
 	private static void RenderOverviewZoneSection(
 		EgoUi ui, DuelHudState s, string id, string title, string pileKey, EgoColor accent,
-		List<DuelHudState.PileItem> items, bool reverseOrder, in Callbacks cb)
+		List<DuelHudState.PileItem> items, bool reverseOrder, in Callbacks cb, CyberIcon icon = CyberIcon.None)
 	{
 		using (ui.Column(id).Shrink(0f).Pad(6f, 7f).Gap(5f)
 			.Bg(EgoColor.FromRgba(14, 21, 35, 228)).Border(1.1f, EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, 0.65f)).Radius(6f))
 		{
 			using (ui.Row(id + "_h").Align(EgoAlign.Center).Gap(6f))
 			{
+				if (icon != CyberIcon.None)
+					CyberIcons.Render(ui, id + "_ic", icon, 14f, accent);
 				ui.Label(id + "_t", title).Bold().FontSize(12f).Color(accent).Grow(1f);
 				if (!string.IsNullOrEmpty(pileKey) && items.Count > 0 && ui.Button(id + "_open", "展开").FontSize(10.8f).Pad(2f)
 					.Bg(BtnSurface).Border(1f, BtnBorder).Color(EgoColor.White).Clicked())
@@ -1420,9 +1433,9 @@ public static class DuelHudViews
 			using (ui.Row("pm_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 			{
 				ui.Label("pm_title", s.PileTitle).Bold().FontSize(15f).Color(DeckEditorTheme.CyanBright).Grow(1f);
-				if (ui.Button("pm_layout", s.PileThreeCol ? "1列" : "⊞").Bold().Bg(DeckEditorTheme.BgBlackBtn).Border(1.2f, DeckEditorTheme.SilverBorder).Color(EgoColor.White).Pad(4f).Radius(4f).Clicked())
+				if (CyberPrimitives.CompactIconButton(ui, "pm_layout", s.PileThreeCol ? CyberIcon.List : CyberIcon.LayoutGrid, 28f, 26f, borderColor: DeckEditorTheme.SilverBorder, iconColor: EgoColor.White, iconSize: 15f))
 					s.PileThreeCol = !s.PileThreeCol;
-				if (ui.Button("pm_close_x", "✕").Bold().Bg(DeckEditorTheme.BgBlackBtn).Border(1.2f, DeckEditorTheme.Lime).Color(DeckEditorTheme.LimeBright).Pad(4f).Radius(4f).Clicked())
+				if (CyberPrimitives.CompactIconButton(ui, "pm_close_x", CyberIcon.X, 28f, 26f, borderColor: DeckEditorTheme.Lime, iconColor: DeckEditorTheme.LimeBright, iconSize: 15f))
 					s.PileModalOpen = false;
 			}
 
@@ -1647,9 +1660,7 @@ public static class DuelHudViews
 				}
 				if (s.OverviewOppExposed.Count > 0)
 				{
-					if (ui.Button("adv_exp_btn", $"👁 对手已暴露情报 ({s.OverviewOppExposed.Count} 张 · 点此查看)")
-						.Bold().FontSize(11.2f).Pad(4f)
-						.Bg(EgoColor.FromHex("#523C12")).Border(1.1f, BorderGold).Color(ColorLime).Clicked())
+					if (CyberPrimitives.OvalPillButton(ui, "adv_exp_btn", $"对手已暴露情报 ({s.OverviewOppExposed.Count} 张)", drawerW - 36f, 26f, borderOverride: BorderGold, fontSize: 11.2f, icon: CyberIcon.Eye))
 					{
 						s.InspectorOpen = true;
 						s.InspectorOverviewMode = true;

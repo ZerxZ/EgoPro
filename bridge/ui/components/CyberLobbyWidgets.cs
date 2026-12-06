@@ -28,7 +28,45 @@ public static class CyberLobbyWidgets
 		}
 	}
 
-	/// <summary>主界面顶部右侧紧凑图标动作（如 通知 / 观战 / 卡组 / 设置 / 副菜单）。</summary>
+	/// <summary>主界面顶部右侧紧凑矢量 SVG 图标动作（如 任务 / 角色 / 热载 / 观战 / 致谢 / 设置 / 副菜单）。</summary>
+	public static bool TopIconAction(
+		EgoUi ui,
+		string id,
+		CyberIcon icon,
+		string label,
+		float width = 68f,
+		bool active = false,
+		string? badgeText = null)
+	{
+		using var box = ui.Column(id).Size(width, 50f).Shrink(0f).Gap(3f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(active ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(8, 16, 28, 160))
+			.Border(active ? 1.4f : 1f, active ? CyberTokens.LimeBright : EgoColor.FromRgba(68, 96, 128, 110))
+			.Radius(6f)
+			.Interactive();
+
+		bool hov = box.Result().Hovered;
+		if (hov && !active)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(box.NodeIndex).Style;
+			st.Background = EgoColor.FromRgba(18, 34, 54, 224);
+			st.BorderColor = CyberTokens.CyanBright;
+		}
+
+		EgoColor col = active ? CyberTokens.LimeBright : (hov ? EgoColor.White : CyberTokens.TextPrimary);
+		CyberIcons.Render(ui, $"{id}_ico", icon, 19f, col);
+		ui.Label($"{id}_l", label).Bold().FontSize(10.5f).Color(active ? CyberTokens.LimeBright : CyberTokens.TextMuted);
+
+		if (!string.IsNullOrEmpty(badgeText))
+		{
+			using (ui.Div($"{id}_bw").Position(EgoPosition.Absolute).Inset(-4f, width - 16f).Size(18f, 18f))
+				AlertBadge(ui, $"{id}_b", badgeText, 18f);
+		}
+
+		return box.Clicked();
+	}
+
+	/// <summary>主界面顶部右侧紧凑文字图标动作（兼容重载）。</summary>
 	public static bool TopIconAction(
 		EgoUi ui,
 		string id,
@@ -113,7 +151,7 @@ public static class CyberLobbyWidgets
 		}
 
 		if (hov)
-			ui.Label($"{id}_arr", "▸").Bold().FontSize(18f).Color(CyberTokens.LimeBright);
+			CyberIcons.Render(ui, $"{id}_arr", CyberIcon.ChevronRight, 18f, CyberTokens.LimeBright);
 
 		return row.Clicked();
 	}
@@ -225,7 +263,7 @@ public static class CyberLobbyWidgets
 					.Bg(EgoColor.FromRgba(6, 12, 24, 175)).Border(1.4f, CyberTokens.CyanBright)
 					.Chamfer(10f, 10f, 10f, 10f))
 				{
-					ui.Label($"{id}_emg", "✦").Bold().FontSize(20f).Color(CyberTokens.LimeBright);
+					CyberIcons.Render(ui, $"{id}_emg", CyberIcon.Sparkles, 22f, CyberTokens.LimeBright);
 				}
 			}
 
@@ -335,7 +373,8 @@ public static class CyberLobbyWidgets
 				}
 				using (ui.Row($"{id}_rw_b").Grow(1f).Gap(6f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					ui.Label($"{id}_rw_g", rewardGlyph).Bold().FontSize(16f).Color(claimable ? CyberTokens.LimeBright : CyberTokens.CyanBright);
+					CyberIcon rwIcon = ResolveGlyphIcon(rewardGlyph);
+					CyberIcons.Render(ui, $"{id}_rw_g", rwIcon, 16f, claimable ? CyberTokens.LimeBright : CyberTokens.CyanBright);
 					ui.Label($"{id}_rw_v", rewardText).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary);
 				}
 			}
@@ -380,15 +419,22 @@ public static class CyberLobbyWidgets
 			ui.Label($"{id}_k", kindLabel).Bold().FontSize(12f)
 				.Color(selected ? CyberTokens.LimeTextDark : EgoColor.White);
 			if (difficultyStars > 0)
-				ui.Label($"{id}_st", $"★{difficultyStars}").Bold().FontSize(11f)
-					.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.Gold);
+			{
+				EgoColor stCol = selected ? CyberTokens.LimeTextDark : CyberTokens.Gold;
+				using (ui.Row($"{id}_st_r").Gap(2f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, $"{id}_sti", CyberIcon.Star, 11f, stCol);
+					ui.Label($"{id}_st", difficultyStars.ToString()).Bold().FontSize(11f).Color(stCol);
+				}
+			}
 		}
 
-		// Center Large Emblem
+		// Center Large Vector Emblem
 		using (ui.Column($"{id}_mid").Grow(1f).Width(width).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 		{
-			ui.Label($"{id}_g", glyph).Bold().FontSize(34f)
-				.Color(selected ? CyberTokens.LimeBright : (completed ? CyberTokens.CyanBright : CyberTokens.TextMuted));
+			CyberIcon nodeIcon = ResolveGlyphIcon(glyph);
+			CyberIcons.Render(ui, $"{id}_g", nodeIcon, 36f,
+				selected ? CyberTokens.LimeBright : (completed ? CyberTokens.CyanBright : CyberTokens.TextMuted));
 		}
 
 		// Bottom-Right Completed Checkmark Badge
@@ -398,7 +444,7 @@ public static class CyberLobbyWidgets
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 				.Bg(CyberTokens.LimeTextDark).Border(1.6f, CyberTokens.LimeBright).Radius(11f))
 			{
-				ui.Label($"{id}_chkt", "✓").Bold().FontSize(12.5f).Color(CyberTokens.LimeBright);
+				CyberIcons.Render(ui, $"{id}_chkt", CyberIcon.Check, 13f, CyberTokens.LimeBright);
 			}
 		}
 
@@ -415,4 +461,17 @@ public static class CyberLobbyWidgets
 
 		return node.Clicked();
 	}
+
+	private static CyberIcon ResolveGlyphIcon(string glyph) => (glyph ?? "").Trim() switch
+	{
+		"📖" or "story" or "book" => CyberIcon.BookOpen,
+		"⚔" or "duel" or "practice" or "swords" => CyberIcon.Swords,
+		"👑" or "boss" or "crown" => CyberIcon.Crown,
+		"🎓" or "tutorial" or "edu" => CyberIcon.GraduationCap,
+		"▤" or "deck" or "layers" => CyberIcon.Layers,
+		"♥" or "heart" => CyberIcon.Heart,
+		"★" or "star" => CyberIcon.Star,
+		"✦" or "sparkles" => CyberIcon.Sparkles,
+		_ => CyberIcon.Gem,
+	};
 }

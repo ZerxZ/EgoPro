@@ -265,6 +265,17 @@ public sealed partial class DuelBackendService
 		}
 		else
 		{
+			Dictionary<int, int>? chainCodeCounts = null;
+			if (ptypeLower == "select_chain")
+			{
+				chainCodeCounts = new Dictionary<int, int>();
+				foreach (AgentLegalActionChoice item in prompt.Choices)
+				{
+					if (item.CardCode is > 0 and int cc)
+						chainCodeCounts[cc] = chainCodeCounts.TryGetValue(cc, out int prev) ? prev + 1 : 1;
+				}
+			}
+
 			for (int ci = 0; ci < prompt.Choices.Count; ci++)
 			{
 				AgentLegalActionChoice c = prompt.Choices[ci];
@@ -301,22 +312,31 @@ public sealed partial class DuelBackendService
 					if (string.IsNullOrEmpty(resolvedZone)) resolvedZone = cm.ZoneText;
 				}
 
+				string resolvedName = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (nc?.Name ?? "");
+				int effDesc = c.EffectDescription ?? 0;
+				bool multiEffectSameCard = chainCodeCounts is not null
+					&& c.CardCode is > 0 and int codeVal
+					&& chainCodeCounts.TryGetValue(codeVal, out int cnt)
+					&& cnt > 1;
+				string cleanShortEffect = SanitizeChoiceEffectTag(ptypeLower, effDesc, c.EffectText, resolvedName, nc?.Description, multiEffectSameCard);
+				string cleanEffectText = SanitizeEffectDetailText(effDesc, c.EffectText, resolvedName, nc?.Description);
+
 				choices.Add(new Dictionary<string, object?>
 				{
 					["action_index"] = c.ActionIndex,
 					["kind"] = c.Kind,
 					["label"] = localizedLabel,
 					["card_code"] = c.CardCode ?? 0,
-					["card_name"] = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (nc?.Name ?? ""),
+					["card_name"] = resolvedName,
 					["zone"] = resolvedZone,
-					["effect_description"] = c.EffectDescription ?? 0,
+					["effect_description"] = effDesc,
 					["attack"] = c.Attack ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Attack : -1),
 					["defense"] = c.Defense ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Defense : -1),
 					["level"] = nc is not null ? (nc.Level & 0xFF) : 0,
 					["type"] = nc?.Type ?? 0,
 					["attribute"] = nc?.Attribute ?? 0,
-					["short_effect"] = c.ShortEffect ?? "",
-					["effect_text"] = c.EffectText ?? "",
+					["short_effect"] = cleanShortEffect,
+					["effect_text"] = cleanEffectText,
 					["art_path"] = artPath ?? "",
 					["sum_val1"] = sumVal1,
 					["sum_val2"] = sumVal2,
@@ -404,7 +424,7 @@ public sealed partial class DuelBackendService
 		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPrompt, (int)prompt.PromptId, prompt.PromptType ?? "", payload));
 	}
 
-	private static string SanitizePlayerHint(string promptType, string? rawHint)
+	public static string SanitizePlayerHint(string promptType, string? rawHint)
 	{
 		if (string.IsNullOrWhiteSpace(rawHint))
 			return "请选择操作";
@@ -424,7 +444,48 @@ public sealed partial class DuelBackendService
 		if (promptType.Equals("select_unselect", StringComparison.OrdinalIgnoreCase) && s == "逐步选卡")
 			return "请选择素材 / 目标卡片（点击增减，满足条件后点击完成）";
 
-		// 3. 将原始英文区域与阶段标识翻译为玩家自然中文
+		// 3. 参照 Master Duel / YGOPro2：精简 select_chain 冗余连锁上下文，严禁把上一环卡片全文和 @MonsterZone 塞进提示栏
+		if (promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase))
+		{
+			var chainMatch = System.Text.RegularExpressions.Regex.Match(
+				s,
+				@"上一环\s*Chain\s*(\d+)\s*为\s*(我方|对方)\s*发动\s*「([^」]+)」");
+			if (chainMatch.Success)
+			{
+				string prevChain = chainMatch.Groups[1].Value;
+				string side = chainMatch.Groups[2].Value;
+				string cardName = chainMatch.Groups[3].Value.Trim();
+				return $"响应 Chain {prevChain} {side}「{cardName}」发动 · 是否连锁？";
+			}
+
+			int evIdx = s.IndexOf("最近场面事件：", StringComparison.Ordinal);
+			if (evIdx >= 0)
+			{
+				string evBody = s[(evIdx + "最近场面事件：".Length)..].TrimEnd('）', ')', '。', ' ');
+				evBody = System.Text.RegularExpressions.Regex.Replace(evBody, @"\s*\[[^\]]*\]", "").Trim();
+				evBody = LocalizeRawZoneTokens(evBody);
+				evBody = LocalizePhaseTokens(evBody);
+				return string.IsNullOrWhiteSpace(evBody) ? "可发动连锁效果 · 是否连锁？" : $"可发动连锁效果 · {evBody}";
+			}
+			if (s.StartsWith("自由时点", StringComparison.Ordinal) || s.StartsWith("连锁响应询问", StringComparison.Ordinal))
+				return "可发动连锁效果 · 是否连锁？";
+		}
+
+		// 4. 将原始英文区域与阶段标识翻译为玩家自然中文
+		s = LocalizeRawZoneTokens(s);
+		s = LocalizePhaseTokens(s);
+
+		// 5. 修复重复问号与冗余后缀
+		s = s.Replace("：是否在该时点发动诱发效果？？", "？")
+			.Replace("：是否在该时点发动诱发效果？", "？")
+			.Replace("？？", "？")
+			.Replace("??", "？");
+
+		return string.IsNullOrWhiteSpace(s) ? "请选择操作" : s;
+	}
+
+	private static string LocalizeRawZoneTokens(string s)
+	{
 		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?MonsterZone\[(\d+)\]", m =>
 		{
 			int slot = int.TryParse(m.Groups[1].Value, out int n) ? n + 1 : 1;
@@ -448,7 +509,19 @@ public sealed partial class DuelBackendService
 		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Deck\[\d+\]", m =>
 			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方卡组" : "卡组");
 
-		s = s.Replace("进入阶段：Draw", "进入抽卡阶段")
+		// 清理裸 @MonsterZone / @SpellZone 等无索引区域标记
+		s = s.Replace("@MonsterZone", "（怪兽区）")
+			.Replace("@SpellZone", "（魔陷区）")
+			.Replace("@Hand", "（手牌）")
+			.Replace("@Grave", "（墓地）")
+			.Replace("@Removed", "（除外区）")
+			.Replace("@Extra", "（额外卡组）")
+			.Replace("@Deck", "（卡组）");
+		return s;
+	}
+
+	private static string LocalizePhaseTokens(string s) =>
+		s.Replace("进入阶段：Draw", "进入抽卡阶段")
 			.Replace("进入阶段：Standby", "进入准备阶段")
 			.Replace("进入阶段：Main1", "进入主要阶段1")
 			.Replace("进入阶段：BattleStart", "进入战斗阶段")
@@ -456,26 +529,85 @@ public sealed partial class DuelBackendService
 			.Replace("进入阶段：Main2", "进入主要阶段2")
 			.Replace("进入阶段：End", "进入结束阶段");
 
-		// 4. 精简 select_chain 冗余括号说明，仅保留事件摘要
-		if (promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase))
+	/// <summary>
+	/// 参照 Master Duel / YGOPro2：仅在存在明确的卡片脚本效果标签（<c>str1..str16</c> 或同卡多效果区分）时返回短标签，
+	/// 绝不把卡面全文截断后重复贴在候选卡格或弹窗里（完整卡文统一在左侧卡详面板浏览）。
+	/// </summary>
+	public static string SanitizeChoiceEffectTag(
+		string promptType,
+		int effectDescription,
+		string? rawEffectText,
+		string? cardName,
+		string? cardDesc,
+		bool multiEffectSameCard = false)
+	{
+		if (!promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase) &&
+			!promptType.Equals("select_effect_yn", StringComparison.OrdinalIgnoreCase) &&
+			!promptType.Equals("select_effectyn", StringComparison.OrdinalIgnoreCase))
+			return "";
+
+		if (effectDescription <= 0 || string.IsNullOrWhiteSpace(rawEffectText))
+			return "";
+
+		string cleaned = ExtractDistinctEffectLabel(rawEffectText, cardName, cardDesc, out string? fallbackIndexTag);
+		if (!string.IsNullOrEmpty(cleaned))
 		{
-			int evIdx = s.IndexOf("最近场面事件：", StringComparison.Ordinal);
-			if (evIdx >= 0)
-			{
-				string evBody = s[(evIdx + "最近场面事件：".Length)..].TrimEnd('）', ')', '。', ' ');
-				return string.IsNullOrWhiteSpace(evBody) ? "可发动连锁效果" : $"可发动连锁效果 · {evBody}";
-			}
-			if (s.StartsWith("自由时点", StringComparison.Ordinal))
-				return "可发动连锁效果";
+			cleaned = cleaned.Replace("\r", "").Replace("\n", " ").Trim();
+			return cleaned.Length > 26 ? cleaned[..26] + "…" : cleaned;
 		}
 
-		// 5. 修复重复问号与冗余后缀
-		s = s.Replace("：是否在该时点发动诱发效果？？", "？")
-			.Replace("：是否在该时点发动诱发效果？", "？")
-			.Replace("？？", "？")
-			.Replace("??", "？");
+		// 若 cards.cdb 无自定义 str1..str16 文本，仅在同一张卡有多个可发动效果时展示「效果 #1 / #2」以供区分
+		return multiEffectSameCard && !string.IsNullOrEmpty(fallbackIndexTag) ? fallbackIndexTag : "";
+	}
 
-		return string.IsNullOrWhiteSpace(s) ? "请选择操作" : s;
+	/// <summary>
+	/// 为 <c>select_effect_yn</c> 清洗明确脚本效果文本；若仅为卡文全文回退，返回空串由面板直接展示干净卡文，避免重复。
+	/// </summary>
+	public static string SanitizeEffectDetailText(int effectDescription, string? rawEffectText, string? cardName, string? cardDesc)
+	{
+		if (effectDescription <= 0 || string.IsNullOrWhiteSpace(rawEffectText))
+			return "";
+
+		string cleaned = ExtractDistinctEffectLabel(rawEffectText, cardName, cardDesc, out _);
+		return cleaned;
+	}
+
+	private static string ExtractDistinctEffectLabel(string rawEffectText, string? cardName, string? cardDesc, out string? fallbackIndexTag)
+	{
+		fallbackIndexTag = null;
+		string txt = rawEffectText.Trim();
+		if (string.IsNullOrEmpty(txt))
+			return "";
+
+		// 1. 识别 AgentDuelSession 的无 str 文本回退格式：「卡名」效果#1（卡文前80字...）
+		var fallbackMatch = System.Text.RegularExpressions.Regex.Match(txt, @"^「[^」]+」\s*效果\s*#\s*(\d+)\s*[（(]");
+		if (fallbackMatch.Success)
+		{
+			fallbackIndexTag = $"效果 #{fallbackMatch.Groups[1].Value}";
+			return "";
+		}
+
+		// 2. 剥离与卡名重复的「卡名」：前缀
+		if (!string.IsNullOrWhiteSpace(cardName))
+		{
+			string fullPrefix = $"「{cardName}」：";
+			string halfPrefix = $"「{cardName}」:";
+			if (txt.StartsWith(fullPrefix, StringComparison.Ordinal))
+				txt = txt[fullPrefix.Length..].Trim();
+			else if (txt.StartsWith(halfPrefix, StringComparison.Ordinal))
+				txt = txt[halfPrefix.Length..].Trim();
+		}
+
+		// 3. 若本身就是卡面全文（或其截断前缀），视为重复内容返回空串
+		if (!string.IsNullOrWhiteSpace(cardDesc))
+		{
+			string normDesc = cardDesc.Replace("\r", "").Replace("\n", "").Trim();
+			string normTxt = txt.Replace("\r", "").Replace("\n", "").Trim().TrimEnd('.', '…');
+			if (normTxt.Length >= 12 && normDesc.StartsWith(normTxt, StringComparison.Ordinal))
+				return "";
+		}
+
+		return txt;
 	}
 
 	private async Task EmitEraCutinsAsync(string eventName, DuelEraContext ctx, CancellationToken ct)

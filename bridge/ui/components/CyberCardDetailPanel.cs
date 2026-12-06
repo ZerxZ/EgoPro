@@ -37,6 +37,7 @@ public static class CyberCardDetailPanel
 		public string LocationBadge = "";
 		public bool IsFaceDownOnField;
 		public bool IsDisabled;
+		public string TreatedAsName = "";
 		public string CountersSummary = "";
 		public string MetaFallback = "";
 		public string Description = "";
@@ -148,7 +149,10 @@ public static class CyberCardDetailPanel
 							.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 							.Bg(limBg).Border(1.5f, EgoColor.White).Radius(11f))
 						{
-							ui.Label($"{id}_lim_t", m.LimitCopies == 0 ? "✕" : m.LimitCopies.ToString()).Bold().FontSize(12f).Color(EgoColor.White);
+							if (m.LimitCopies == 0)
+								CyberIcons.Render(ui, $"{id}_lim_x", CyberIcon.X, 13f, EgoColor.White);
+							else
+								ui.Label($"{id}_lim_t", m.LimitCopies.ToString()).Bold().FontSize(12f).Color(EgoColor.White);
 						}
 					}
 
@@ -167,10 +171,11 @@ public static class CyberCardDetailPanel
 					else if (hov)
 					{
 						using (ui.Row($"{id}_zh").Position(EgoPosition.Absolute).Inset(artH - 20f, 4f).Size(artW - 4f, 18f)
-							.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+							.Gap(4f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 							.Bg(EgoColor.FromRgba(6, 12, 22, 215)).Radius(3f))
 						{
-							ui.Label($"{id}_zht", "🔍 点击放大").Bold().FontSize(10.5f).Color(CyberTokens.LimeBright);
+							CyberIcons.Render(ui, $"{id}_zhi", CyberIcon.ZoomIn, 12f, CyberTokens.LimeBright);
+							ui.Label($"{id}_zht", "点击放大").Bold().FontSize(10.5f).Color(CyberTokens.LimeBright);
 						}
 					}
 
@@ -189,7 +194,7 @@ public static class CyberCardDetailPanel
 						// Row 1: Level / Rank / Link Orb + Large Value + 4-Gender Micro Tag
 						int lv = m.Level & 0xFF;
 						int baseLv = m.BaseLevel & 0xFF;
-						string lvSym = isLink ? "L" : (isXyz ? "☆" : "★");
+						CyberIcon lvIcon = isLink ? CyberIcon.Link2 : (isXyz ? CyberIcon.Sparkles : CyberIcon.Star);
 						EgoColor lvBg = isLink
 							? EgoColor.FromHex("#1458A8")
 							: (isXyz ? EgoColor.FromHex("#181C26") : EgoColor.FromHex("#C68A12"));
@@ -205,7 +210,7 @@ public static class CyberCardDetailPanel
 						{
 							using (ui.Row($"{id}_lv_l").Gap(6f).Align(EgoAlign.Center))
 							{
-								RenderStatIconOrb(ui, $"{id}_lv_i", lvSym, lvBg, lvRim, 23f);
+								RenderStatIconOrb(ui, $"{id}_lv_i", lvIcon, lvBg, lvRim, 23f);
 								ui.Label($"{id}_lv_n", lvText).Bold().FontSize(17.5f).Color(lvNumCol);
 							}
 
@@ -224,7 +229,7 @@ public static class CyberCardDetailPanel
 						{
 							using (ui.Row($"{id}_ov_r").Gap(6f).Align(EgoAlign.Center))
 							{
-								RenderStatIconOrb(ui, $"{id}_ov_i", "◈", EgoColor.FromHex("#2A2210"), CyberTokens.Gold, 23f);
+								RenderStatIconOrb(ui, $"{id}_ov_i", CyberIcon.Layers, EgoColor.FromHex("#2A2210"), CyberTokens.Gold, 23f, CyberTokens.Gold);
 								ui.Label($"{id}_ov_n", m.OverlayCount.ToString()).Bold().FontSize(17f).Color(CyberTokens.Gold);
 								ui.Label($"{id}_ov_s", "素材").FontSize(11.5f).Color(CyberTokens.TextMuted);
 							}
@@ -235,7 +240,7 @@ public static class CyberCardDetailPanel
 						{
 							using (ui.Row($"{id}_atk_r").Gap(6f).Align(EgoAlign.Center))
 							{
-								RenderStatIconOrb(ui, $"{id}_atk_i", "⚔", EgoColor.FromRgba(34, 44, 62, 240), CyberTokens.SilverBorder, 23f);
+								RenderStatIconOrb(ui, $"{id}_atk_i", CyberIcon.Swords, EgoColor.FromRgba(34, 44, 62, 240), CyberTokens.SilverBorder, 23f);
 								ui.Label($"{id}_atk_v", m.AtkDisplay).Bold().FontSize(17.5f).Color(ResolveTrendColor(m.AtkTrend));
 							}
 						}
@@ -248,7 +253,7 @@ public static class CyberCardDetailPanel
 							{
 								using (ui.Row($"{id}_lnk_r").Gap(6f).Align(EgoAlign.Center))
 								{
-									RenderStatIconOrb(ui, $"{id}_lnk_i", "◇", EgoColor.FromHex("#123C6E"), CyberTokens.CyanBright, 23f);
+									RenderStatIconOrb(ui, $"{id}_lnk_i", CyberIcon.Link2, EgoColor.FromHex("#123C6E"), CyberTokens.CyanBright, 23f, CyberTokens.CyanBright);
 									ui.Label($"{id}_lnk_v", arrows).Bold().FontSize(14f).Color(CyberTokens.CyanBright);
 								}
 							}
@@ -257,7 +262,7 @@ public static class CyberCardDetailPanel
 						{
 							using (ui.Row($"{id}_def_r").Gap(6f).Align(EgoAlign.Center))
 							{
-								RenderStatIconOrb(ui, $"{id}_def_i", "🛡", EgoColor.FromRgba(34, 44, 62, 240), CyberTokens.SilverBorder, 23f);
+								RenderStatIconOrb(ui, $"{id}_def_i", CyberIcon.Shield, EgoColor.FromRgba(34, 44, 62, 240), CyberTokens.SilverBorder, 23f);
 								ui.Label($"{id}_def_v", m.DefDisplay).Bold().FontSize(17.5f).Color(ResolveTrendColor(m.DefTrend));
 							}
 						}
@@ -300,7 +305,16 @@ public static class CyberCardDetailPanel
 			}
 		}
 
-		// 3. Tactical Status Alerts (Negated / Counters / Interactive Xyz Material Chips)
+		// 3. Tactical Status Alerts (Treated-As Card Name / Negated / Counters / Interactive Xyz Material Chips)
+		if (!string.IsNullOrWhiteSpace(m.TreatedAsName))
+		{
+			using (ui.Row($"{id}_alias").Width(width).Pad(5f, 10f).Shrink(0f)
+				.Bg(EgoColor.FromRgba(14, 42, 66, 236)).Border(1.2f, CyberTokens.CyanBright).Radius(4f))
+			{
+				ui.Label($"{id}_alias_t", $"✦ 卡名视为「{m.TreatedAsName}」").Bold().Width(width - 22f).FontSize(12f).Color(CyberTokens.CyanBright);
+			}
+		}
+
 		if (m.IsDisabled)
 		{
 			using (ui.Row($"{id}_dis").Width(width).Pad(5f, 10f).Shrink(0f)
@@ -419,13 +433,13 @@ public static class CyberCardDetailPanel
 		return new Interaction(artClicked, clickedOverlay, clickedArchetype);
 	}
 
-	private static void RenderStatIconOrb(EgoUi ui, string id, string sym, EgoColor bg, EgoColor rim, float size)
+	private static void RenderStatIconOrb(EgoUi ui, string id, CyberIcon icon, EgoColor bg, EgoColor rim, float size, EgoColor? iconTint = null)
 	{
 		using (ui.Row(id).Size(size, size).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(bg).Border(1.3f, rim).Radius(size * 0.5f))
 		{
-			ui.Label($"{id}_g", sym).Bold().FontSize(size * 0.54f).Color(EgoColor.White);
+			CyberIcons.Render(ui, $"{id}_g", icon, size * 0.60f, iconTint ?? EgoColor.White);
 		}
 	}
 

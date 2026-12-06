@@ -31,7 +31,7 @@ public static class CyberPrimitives
 			st.Background = EgoColor.FromRgba(34, 52, 10, 246);
 			st.BorderColor = CyberTokens.LimeBright;
 		}
-		ui.Label($"{id}_ico", "◀").Bold().FontSize(size * 0.46f).Color(hov ? CyberTokens.LimeBright : CyberTokens.Lime);
+		CyberIcons.Render(ui, $"{id}_ico", CyberIcon.ChevronLeft, size * 0.58f, hov ? CyberTokens.LimeBright : CyberTokens.Lime);
 		return btn.Clicked();
 	}
 
@@ -50,11 +50,44 @@ public static class CyberPrimitives
 			st.Background = EgoColor.FromRgba(36, 54, 10, 248);
 			st.BorderColor = CyberTokens.LimeBright;
 		}
-		ui.Label($"{id}_ico", "✕").Bold().FontSize(size * 0.48f).Color(hov ? CyberTokens.LimeBright : CyberTokens.Lime);
+		CyberIcons.Render(ui, $"{id}_ico", CyberIcon.X, size * 0.52f, hov ? CyberTokens.LimeBright : CyberTokens.Lime);
 		return btn.Clicked();
 	}
 
-	/// <summary>通用发光圆环图标按钮（用于左上 ⚙、右下 i / AUTO / ≡ 等 HUD 圆钮）。</summary>
+	/// <summary>通用发光圆环图标按钮（SVG 矢量图标版：用于左上设置/主页、右下详情/日志等 HUD 圆钮）。</summary>
+	public static bool CircleIconOrb(
+		EgoUi ui,
+		string id,
+		CyberIcon icon,
+		float size = 48f,
+		bool activeLime = false,
+		EgoColor? accentOverride = null,
+		float iconSize = 0f)
+	{
+		EgoColor ring = activeLime ? CyberTokens.LimeBright : (accentOverride ?? CyberTokens.CyanBright);
+		EgoColor bg = activeLime ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(6, 16, 32, 240);
+		EgoColor glow = activeLime ? CyberTokens.LimeGlow : EgoColor.FromRgba(ring.R, ring.G, ring.B, 120);
+
+		using var orb = ui.Row(id).Size(size, size).Shrink(0f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(bg).Border(2.2f, ring).Radius(size * 0.5f)
+			.Shadow(0f, 0f, 12f, glow)
+			.Interactive();
+
+		bool hov = orb.Result().Hovered;
+		if (hov)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(orb.NodeIndex).Style;
+			st.BorderWidth = 2.8f;
+			st.BorderColor = activeLime ? CyberTokens.LimeBright : EgoColor.White;
+		}
+
+		float sz = iconSize > 0f ? iconSize : size * 0.48f;
+		CyberIcons.Render(ui, $"{id}_ico", icon, sz, hov ? EgoColor.White : ring);
+		return orb.Clicked();
+	}
+
+	/// <summary>通用发光圆环文字钮（用于 AUTO / ON / OFF 等短英文状态球）。</summary>
 	public static bool CircleIconOrb(
 		EgoUi ui,
 		string id,
@@ -85,6 +118,40 @@ public static class CyberPrimitives
 		float fs = glyphSize > 0f ? glyphSize : (glyph.Length <= 1 ? size * 0.46f : size * 0.26f);
 		ui.Label($"{id}_g", glyph).Bold().FontSize(fs).Color(hov ? EgoColor.White : ring);
 		return orb.Clicked();
+	}
+
+	/// <summary>紧凑方形矢量图标按钮（用于轮播左右翻页、搜索清空、数值微调与历史前后退）。</summary>
+	public static bool CompactIconButton(
+		EgoUi ui,
+		string id,
+		CyberIcon icon,
+		float width,
+		float height,
+		EgoColor? borderColor = null,
+		EgoColor? iconColor = null,
+		float iconSize = 0f,
+		bool enabled = true,
+		float radius = 4f)
+	{
+		EgoColor bCol = enabled ? (borderColor ?? CyberTokens.SilverBorderDim) : CyberTokens.SilverBorderDim;
+		EgoColor iCol = enabled ? (iconColor ?? EgoColor.White) : CyberTokens.TextDim;
+
+		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(CyberTokens.BgBlackBtn).Border(1f, bCol).Radius(radius)
+			.Interactive();
+
+		bool hov = enabled && btn.Result().Hovered;
+		if (hov)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
+			st.Background = CyberTokens.BgBlackBtnHover;
+			st.BorderColor = CyberTokens.LimeBright;
+		}
+
+		float sz = iconSize > 0f ? iconSize : MathF.Min(width, height) * 0.58f;
+		CyberIcons.Render(ui, $"{id}_ico", icon, sz, hov ? CyberTokens.LimeBright : iCol);
+		return enabled && btn.Clicked();
 	}
 
 	// =========================================================================
@@ -142,13 +209,15 @@ public static class CyberPrimitives
 		float height,
 		bool primary = false,
 		bool danger = false,
-		float fontSize = 14.5f)
+		float fontSize = 14.5f,
+		CyberIcon icon = CyberIcon.None)
 	{
 		EgoColor slashCol = danger ? CyberTokens.Danger : CyberTokens.LimeBright;
 		EgoColor borderCol = danger ? CyberTokens.Danger : (primary ? CyberTokens.Lime : CyberTokens.SilverBorder);
 		EgoColor textCol = danger ? EgoColor.FromHex("#FFD4CC") : (primary ? CyberTokens.LimeBright : CyberTokens.Lime);
 
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
+			.Pad(0f, 16f).Gap(icon != CyberIcon.None ? 6f : 0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(primary ? EgoColor.FromRgba(18, 30, 12, 248) : CyberTokens.BgBlackBtn)
 			.Border(primary ? 1.8f : 1.3f, borderCol)
@@ -175,7 +244,11 @@ public static class CyberPrimitives
 			.Bg(slashCol).Chamfer(0f, 0f, 15f, 0f))
 		{ }
 
-		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(hov ? EgoColor.White : textCol);
+		EgoColor fg = hov ? EgoColor.White : textCol;
+		if (icon != CyberIcon.None)
+			CyberIcons.Render(ui, $"{id}_ic", icon, MathF.Max(14f, fontSize + 1.5f), fg);
+
+		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(fg);
 		return btn.Clicked();
 	}
 
@@ -187,10 +260,12 @@ public static class CyberPrimitives
 		float height,
 		bool activeLime = false,
 		EgoColor? borderOverride = null,
-		float fontSize = 14.5f)
+		float fontSize = 14.5f,
+		CyberIcon icon = CyberIcon.None)
 	{
 		float radius = height * 0.5f;
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
+			.Gap(icon != CyberIcon.None ? 5f : 0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(activeLime ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
 			.Border(activeLime ? 1.8f : 1.3f, activeLime ? CyberTokens.LimeBright : (borderOverride ?? CyberTokens.SilverBorder))
@@ -210,7 +285,11 @@ public static class CyberPrimitives
 			st.BorderColor = CyberTokens.Lime;
 		}
 
-		ui.Label($"{id}_t", label).Bold().FontSize(fontSize).Color(activeLime ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
+		EgoColor fg = activeLime ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary;
+		if (icon != CyberIcon.None)
+			CyberIcons.Render(ui, $"{id}_ic", icon, MathF.Max(13f, fontSize + 1f), activeLime ? CyberTokens.LimeTextDark : (borderOverride ?? fg));
+
+		ui.Label($"{id}_t", label).Bold().FontSize(fontSize).Color(fg);
 		return btn.Clicked();
 	}
 
@@ -337,8 +416,8 @@ public static class CyberPrimitives
 			using (var muteBtn = ui.Row($"{id}_m").Size(26f, 26f).Shrink(0f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive())
 			{
-				ui.Label($"{id}_mi", value01 <= 0.01f ? "✕" : "🔈").Bold().FontSize(15f)
-					.Color(value01 <= 0.01f ? CyberTokens.Danger : CyberTokens.TextMuted);
+				CyberIcons.Render(ui, $"{id}_mi", value01 <= 0.01f ? CyberIcon.VolumeX : CyberIcon.Volume1, 17f,
+					value01 <= 0.01f ? CyberTokens.Danger : CyberTokens.TextMuted);
 				if (muteBtn.Clicked())
 				{
 					value01 = value01 > 0.01f ? 0f : 0.75f;
@@ -382,7 +461,7 @@ public static class CyberPrimitives
 			using (var maxBtn = ui.Row($"{id}_x").Size(26f, 26f).Shrink(0f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center).Interactive())
 			{
-				ui.Label($"{id}_xi", "🔊").Bold().FontSize(15f).Color(CyberTokens.TextPrimary);
+				CyberIcons.Render(ui, $"{id}_xi", CyberIcon.Volume2, 17f, CyberTokens.TextPrimary);
 				if (maxBtn.Clicked() && value01 < 0.99f)
 				{
 					value01 = 1f;
@@ -506,7 +585,7 @@ public static class CyberPrimitives
 			.Radius(circ * 0.5f))
 		{
 			if (selected)
-				ui.Label($"{id}_chk", "✓").Bold().FontSize(circ * 0.62f).Color(CyberTokens.LimeBright);
+				CyberIcons.Render(ui, $"{id}_chk", CyberIcon.Check, circ * 0.65f, CyberTokens.LimeBright);
 		}
 
 		// Centered Label (+ optional subtle hint)

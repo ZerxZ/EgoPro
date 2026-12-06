@@ -12,7 +12,7 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DuelSettingsModal
 {
-	private static readonly string[] CategoryTabs = ["常规与画面", "决斗规则", "卡组与头像", "素材与系统"];
+	private static readonly string[] CategoryTabs = ["常规与画面", "决斗规则", "卡组与头像", "素材与系统", "许可与致谢"];
 
 	private static readonly CyberPrimitives.RadioOption[] GenderOptions =
 	[
@@ -25,14 +25,14 @@ public static class DuelSettingsModal
 	private static readonly CyberPrimitives.RadioOption[] DuelModeOptions =
 	[
 		new("single_1v1", "1v1 单局决斗", "标准 8000 LP · 经典单局对战"),
-		new("match_bo3", "⚔ Match Bo3 (三局两胜换备)", "每局结束自动进入副卡组换备界面"),
-		new("tag_2v2", "✦ 2v2 Tag Force 双打", "共享 16000 LP 与场面 · 与 AI 搭档联手作战"),
+		new("match_bo3", "Match Bo3 (三局两胜换备)", "每局结束自动进入副卡组换备界面"),
+		new("tag_2v2", "2v2 Tag Force 双打", "共享 16000 LP 与场面 · 与 AI 搭档联手作战"),
 	];
 
 	private static readonly CyberPrimitives.RadioOption[] EngineOptions =
 	[
-		new("native", "OCGCore (原生 C++ 核心)", "原生 libocgcore 完整兼容传统 Lua 卡脚"),
-		new("ego_ocg", "✦ EgoOcg (纯 C# 规则核心)", "零原生依赖 · 同时支持 EraScript 与传统 Lua 卡脚"),
+		new("native", "OCGCore (原生 C++ · 推荐)", "完整兼容全部传统 OCG Lua 卡脚（含接触融合、规则特召、战伤自肃、手动选格与超量素材同步）"),
+		new("ego_ocg", "EgoOcg (纯 C# · 实验性)", "零原生依赖实验引擎（开发中；部分复杂 OCG Lua 规则、手动选格与超量素材事件仍在补全）"),
 	];
 
 	private static readonly CyberPrimitives.RadioOption[] TurnTimerOptions =
@@ -117,6 +117,7 @@ public static class DuelSettingsModal
 					if (CyberPrimitives.CircleBackButton(ui, "set_back", 38f))
 					{
 						s.SettingsActivePicker = "";
+						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsOpen = false;
 					}
 					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(19f).Color(CyberTokens.TextPrimary);
@@ -131,6 +132,7 @@ public static class DuelSettingsModal
 					{
 						s.SettingsActiveTab = i;
 						s.SettingsActivePicker = "";
+						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsRightScroll.ResetScroll();
 					}
 				}
@@ -140,8 +142,8 @@ public static class DuelSettingsModal
 				CyberPrimitives.CyanGlowDivider(ui, "set_sb_div", tabW);
 				ui.Div("set_sb_sp1").Height(2f).Shrink(0f).Dispose();
 
-				string startLbl = s.SettingsTagMode ? "✦ 应用并开 2v2" : (s.SettingsMatchMode ? "✦ 应用并开 Bo3" : "✦ 应用并开局");
-				if (CyberPrimitives.ChamferSlashButton(ui, "set_apply_start", startLbl, tabW, 40f, primary: true, fontSize: 13.5f))
+				string startLbl = s.SettingsTagMode ? "应用并开 2v2" : (s.SettingsMatchMode ? "应用并开 Bo3" : "应用并开局");
+				if (CyberPrimitives.ChamferSlashButton(ui, "set_apply_start", startLbl, tabW, 40f, primary: true, fontSize: 13.5f, icon: CyberIcon.Play))
 				{
 					s.SettingsActivePicker = "";
 					s.SettingsOpen = false;
@@ -150,14 +152,23 @@ public static class DuelSettingsModal
 					cb.StartDuel(pid, bid, false);
 				}
 
-				if (CyberPrimitives.OvalPillButton(ui, "set_open_deck", "▤ 卡组编辑器", tabW, 36f, borderOverride: CyberTokens.Gold, fontSize: 13f))
+				if (CyberPrimitives.OvalPillButton(ui, "set_open_deck", "卡组编辑器", tabW, 36f, borderOverride: CyberTokens.Gold, fontSize: 13f, icon: CyberIcon.Layers))
 				{
 					s.SettingsActivePicker = "";
+					s.CreditsPanel.CloseOverlayIfOpen();
 					s.SettingsOpen = false;
 					cb.EmitHudAction("open_deck_editor");
 				}
 
-				if (CyberPrimitives.OvalPillButton(ui, "set_open_lobby", s.SettingsIsLobbyMode ? "← 返回主大厅" : "⌂ 返回主界面", tabW, 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f))
+				if (s.SettingsIsLobbyMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "人物角色编辑器 (.erc)", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.4f, icon: CyberIcon.Users))
+				{
+					s.SettingsActivePicker = "";
+					s.CreditsPanel.CloseOverlayIfOpen();
+					s.SettingsOpen = false;
+					cb.EmitHudAction("open_character_editor");
+				}
+
+				if (CyberPrimitives.OvalPillButton(ui, "set_open_lobby", s.SettingsIsLobbyMode ? "返回主大厅" : "返回主界面", tabW, 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f, icon: s.SettingsIsLobbyMode ? CyberIcon.ArrowLeft : CyberIcon.Home))
 				{
 					s.SettingsActivePicker = "";
 					s.SettingsOpen = false;
@@ -167,7 +178,7 @@ public static class DuelSettingsModal
 
 				if (s.SettingsIsLobbyMode)
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战演示", tabW, 34f, fontSize: 12.5f))
+					if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战演示", tabW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
 					{
 						s.SettingsActivePicker = "";
 						s.SettingsOpen = false;
@@ -181,7 +192,7 @@ public static class DuelSettingsModal
 					using (ui.Row("set_sb_bot2").Width(tabW).Gap(6f).Shrink(0f))
 					{
 						float halfW = (tabW - 6f) * 0.5f;
-						if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战", halfW, 34f, fontSize: 12.5f))
+						if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战", halfW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
@@ -189,7 +200,7 @@ public static class DuelSettingsModal
 							string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
 							cb.StartDuel(pid, bid, true);
 						}
-						if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "投降", halfW, 34f, danger: true, fontSize: 12.5f))
+						if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "投降", halfW, 34f, danger: true, fontSize: 12.5f, icon: CyberIcon.Flag))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
@@ -232,20 +243,28 @@ public static class DuelSettingsModal
 								case 2:
 									RenderDecksAndAvatarsTab(u, s, cardW, in cbLocal);
 									break;
-								default:
+								case 3:
 									RenderAssetsAndSystemTab(u, s, cardW, in cbLocal);
+									break;
+								default:
+									CyberCreditsPanel.RenderContent(
+										u, "set_cred", s.CreditsPanel, cardW,
+										showInlineSectionTabs: true,
+										onResetParentScroll: () => s.SettingsRightScroll.ResetScroll());
 									break;
 							}
 						}
 					},
 					wheelStepPx: 54f,
-					allowScroll: !hasPickerOpen);
+					allowScroll: !hasPickerOpen && !s.CreditsPanel.HasModalOpen);
 			}
 		}
 
 		// Centered Full-Height Radio Option Sheet (zero scroll bleed-through into background!)
 		if (hasPickerOpen)
 			RenderActiveRadioPicker(ui, host, s, in cb);
+		else if (s.CreditsPanel.HasModalOpen)
+			CyberCreditsPanel.RenderLicenseDetailModal(ui, host, s.CreditsPanel, "set_lic_dlg", zIndex: 100);
 	}
 
 	private static void OpenRadioPicker(DuelHudState s, string pickerKey)
@@ -311,8 +330,8 @@ public static class DuelSettingsModal
 
 		bool isEgo = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
 		if (CyberPrimitives.SettingValueCard(ui, "opt_engine", "OCG 规则核心",
-			isEgo ? "EgoOcg (纯 C#)" : "OCGCore (原生 C++)",
-			isEgo ? "零原生库纯 C# 引擎，同时兼容 EraScript 与传统 Lua 卡脚" : "原生 C++ 核心，兼容完整传统 OCG Lua 卡脚生态", w))
+			isEgo ? "EgoOcg (纯 C# · 实验性)" : "OCGCore (原生 C++ · 推荐)",
+			isEgo ? "纯 C# 实验引擎（开发中；复杂 Lua 规则与手动选格请切回原生 OCGCore）" : "原生 C++ 核心（推荐），完整兼容传统 OCG Lua 卡脚生态", w))
 			OpenRadioPicker(s, "engine");
 
 		string timerVal = s.TurnTimerSeconds <= 0 ? "无限 (默认)" : $"{s.TurnTimerSeconds} 秒";
@@ -423,11 +442,16 @@ public static class DuelSettingsModal
 
 			if (s.IsAndroidPlatform)
 			{
-				string permTxt = s.AndroidHasStoragePermission
-					? "✓ Android「所有文件访问权限」已授予"
-					: "⚠ Android「所有文件访问权限」未授予（点击下方按钮授权）";
-				ui.Label("sext_ap", permTxt).Bold().Width(w - 36f).FontSize(13f)
-					.Color(s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
+				using (ui.Row("sext_ap_r").Width(w - 36f).Gap(6f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, "sext_ap_ic", s.AndroidHasStoragePermission ? CyberIcon.Check : CyberIcon.TriangleAlert, 15f,
+						s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
+					string permTxt = s.AndroidHasStoragePermission
+						? "Android「所有文件访问权限」已授予"
+						: "Android「所有文件访问权限」未授予（点击下方按钮授权）";
+					ui.Label("sext_ap", permTxt).Bold().Width(w - 60f).FontSize(13f)
+						.Color(s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
+				}
 			}
 
 			if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
@@ -437,26 +461,34 @@ public static class DuelSettingsModal
 
 			using (ui.Row("sext_btns").Wrap().Gap(10f).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "btn_scan_ygo", "✦ 一键读取 YGOMobile", 204f, 38f, primary: true, fontSize: 13.5f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "btn_scan_ygo", "一键读取 YGOMobile", 210f, 38f, primary: true, fontSize: 13.5f, icon: CyberIcon.Sparkles))
 					cb.EmitHudAction("scan_mobile_ygomobile");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_dir", "选择外部目录...", 146f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 13f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_dir", "选择外部目录...", 152f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 13f, icon: CyberIcon.FolderOpen))
 					cb.EmitHudAction("pick_external_data_folder");
 				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_ypk", "导入 .ypk / .zip...", 156f, 36f, borderOverride: CyberTokens.Mint, fontSize: 13f))
 					cb.EmitHudAction("pick_external_archive");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", "重新扫描", 104f, 36f, fontSize: 13f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", "重新扫描", 108f, 36f, fontSize: 13f, icon: CyberIcon.RefreshCw))
 					cb.EmitHudAction("reload_external_data");
-				if (s.HasExternalData && CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "恢复内置原创", 136f, 36f, danger: true, fontSize: 13f))
+				if (s.HasExternalData && CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "恢复内置原创", 142f, 36f, danger: true, fontSize: 13f, icon: CyberIcon.Trash2))
 					cb.EmitHudAction("clear_external_data");
 			}
 		}
 
-		using (ui.Column("set_notice_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(6f)
+		using (ui.Column("set_notice_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(3f))
 		{
 			ui.Label("snc_h", "合规与架构说明").Bold().FontSize(15f).Color(CyberTokens.Gold);
 			ui.Label("snc_e", "外部 EraScript 剧本状态：" + (s.HasExternalEraScript ? "已挂载外部项目" : "纯净启动器模式（无内置剧情）"))
 				.Width(w - 36f).FontSize(13f).Color(CyberTokens.CyanBright);
 			ui.Label("snc_b", s.LauncherNotice).Width(w - 36f).FontSize(12.5f).Color(CyberTokens.TextMuted);
+
+			if (CyberPrimitives.ChamferSlashButton(
+				ui, "snc_to_cred", "查看开源许可证、参考项目与特别致谢",
+				MathF.Min(346f, w - 36f), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Heart))
+			{
+				s.SettingsActiveTab = 4;
+				s.SettingsRightScroll.ResetScroll();
+			}
 		}
 	}
 
@@ -549,9 +581,13 @@ public static class DuelSettingsModal
 						if (!isCompact)
 						{
 							ui.Label("sdh_cur_l", $"当前：{currentDeckName}").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
-							ui.Label("sdh_cnt", $"▤ {sourceList.Count} 套").Bold().FontSize(15f).Color(CyberTokens.CyanBright);
+							using (ui.Row("sdh_cnt_r").Gap(5f).Align(EgoAlign.Center))
+							{
+								CyberIcons.Render(ui, "sdh_cnt_ic", CyberIcon.Layers, 15f, CyberTokens.CyanBright);
+								ui.Label("sdh_cnt", $"{sourceList.Count} 套").Bold().FontSize(15f).Color(CyberTokens.CyanBright);
+							}
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "sdh_to_ed", "▤ 卡组编辑器", 116f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f))
+						if (CyberPrimitives.OvalPillButton(ui, "sdh_to_ed", "卡组编辑器", 118f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
@@ -585,9 +621,7 @@ public static class DuelSettingsModal
 						}
 						if (!string.IsNullOrEmpty(s.SettingsDeckSearch))
 						{
-							if (ui.Button("sdh_s_clr", "✕").Size(30f, 32f).Pad(2f).Bold().FontSize(12.5f)
-								.Bg(CyberTokens.BgBlackBtn).Border(1.1f, CyberTokens.SilverBorder)
-								.Color(CyberTokens.TextMuted).Radius(5f).Clicked())
+							if (CyberPrimitives.CompactIconButton(ui, "sdh_s_clr", CyberIcon.X, 30f, 32f, borderColor: CyberTokens.SilverBorder, iconColor: CyberTokens.TextMuted, iconSize: 14f, radius: 5f))
 							{
 								s.SettingsDeckSearch = "";
 								s.SettingsDeckGridScroll.ResetScroll();
