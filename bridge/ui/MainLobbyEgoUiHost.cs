@@ -1,5 +1,6 @@
 using EgoGui.Core;
 using EgoPro.Backend;
+using EgoPro.Backend.Spine;
 using Godot;
 using YGOProSharp.Core.Cards;
 
@@ -24,13 +25,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private int _editorPreviewScreen = (int)LobbyScreen.Home;
 
-	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits")]
+	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery")]
 	public int EditorPreviewScreen
 	{
 		get => _editorPreviewScreen;
 		set
 		{
-			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.Credits);
+			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.SpineGallery);
 			if (Engine.IsEditorHint())
 			{
 				_state.CurrentScreen = (LobbyScreen)_editorPreviewScreen;
@@ -99,6 +100,17 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				QueueRedraw();
 			else if (_state.CurrentScreen == LobbyScreen.Title)
 				QueueRedraw();
+
+			if (_state.CurrentScreen == LobbyScreen.SpineGallery)
+			{
+				var g = _state.SpineGallery;
+				if (g.ActiveInstance is { } inst && !g.Paused)
+				{
+					inst.TimeScale = g.TimeScale;
+					inst.Update(dt);
+					QueueRedraw();
+				}
+			}
 		}
 
 		base._Process(delta);
@@ -396,7 +408,55 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		},
 		ResolveMonsterGender: code =>
 			_bridge?.Service?.MonsterGenders.GetMonsterGender(code) ?? EraGenderRules.DefaultMonsterGender,
-		GetCosmetics: () => _bridge?.Service?.Cosmetics);
+		GetCosmetics: () => _bridge?.Service?.Cosmetics,
+		GetSpineCatalog: () => _bridge?.SpineService?.Catalog ?? SpineAssetCatalog.Empty,
+		SelectSpineDescriptor: SelectSpineGalleryDescriptor);
+
+	private void SelectSpineGalleryDescriptor(SpineAssetDescriptor desc)
+	{
+		var g = _state.SpineGallery;
+		var svc = _bridge?.SpineService;
+		if (svc is null)
+		{
+			g.StatusMessage = "Spine 服务尚未初始化";
+			return;
+		}
+
+		int gen = ++g.LoadGeneration;
+		g.ActiveKey = desc.Key;
+		g.ActiveDescriptor = desc;
+		g.ActiveInstance = null;
+		g.IsLoading = true;
+		g.StatusMessage = $"正在加载 {desc.Key}...";
+
+		svc.RequestDescriptor(desc, gen, (asset, error) =>
+		{
+			if (g.LoadGeneration != gen)
+				return;
+
+			g.IsLoading = false;
+			if (asset is null)
+			{
+				g.StatusMessage = string.IsNullOrWhiteSpace(error) ? $"加载失败: {desc.Key}" : $"加载失败: {error}";
+				QueueRedraw();
+				return;
+			}
+
+			var inst = asset.CreateInstance();
+			inst.TimeScale = g.TimeScale;
+			if (!string.IsNullOrWhiteSpace(desc.PreferredSkin))
+				inst.SetSkin(desc.PreferredSkin);
+			string? anim = inst.ResolveDefaultAnimationName(desc.PreferredAnimation);
+			if (anim is not null)
+				inst.SetAnimation(0, anim, g.Loop, 0f);
+
+			g.ActiveInstance = inst;
+			g.Paused = false;
+			g.StatusMessage = "";
+			QueueRedraw();
+		});
+		QueueRedraw();
+	}
 
 	private CyberDeckBoxCard.CardVisual ResolveCardArtVisual(int code)
 	{
@@ -442,6 +502,25 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				},
 				visible: true,
 				fontSize: 13.5f);
+		}
+		bool showSpineSearch = IsVisibleInTree()
+			&& _state.CurrentScreen == LobbyScreen.SpineGallery
+			&& !_state.SubmenuOpen
+			&& _state.SpineGallery.SearchBoxRect.Width > 20f;
+		if (showSpineSearch)
+		{
+			SyncNativeLineEdit(
+				"lobby_spine_search",
+				_state.SpineGallery.SearchBoxRect,
+				_state.SpineGallery.SearchQuery,
+				"搜索卡密 / 卡名 / 骨骼 ID...",
+				onChanged: txt =>
+				{
+					_state.SpineGallery.SearchQuery = txt;
+					_state.SpineGallery.ListScroll.ResetScroll();
+				},
+				visible: true,
+				fontSize: 13f);
 		}
 		EndNativeLineEditSync();
 	}

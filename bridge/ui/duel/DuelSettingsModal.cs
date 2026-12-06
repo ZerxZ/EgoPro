@@ -283,6 +283,15 @@ public static class DuelSettingsModal
 
 	private static void RenderGeneralAndAudioTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
+		// HeroUI-style Visual Theme Appearance Studio (6 built-in Dark & Light themes, instant live preview!)
+		if (CyberPrimitives.ThemePresetGrid(ui, "set_theme_grid", w, out string? pickedTheme) && !string.IsNullOrEmpty(pickedTheme))
+		{
+			EgoProThemes.SetActive(pickedTheme, showToast: true);
+			cb.EmitHudAction($"set_ui_theme:{pickedTheme}");
+		}
+
+		CyberPrimitives.CyanGlowDivider(ui, "set_theme_div", w);
+
 		if (CyberPrimitives.SettingSliderCard(ui, "sl_bgm", "背景音乐", ref s.BgmVolume01, w))
 			cb.EmitHudAction($"set_bgm_volume:{s.BgmVolume01:0.00}");
 

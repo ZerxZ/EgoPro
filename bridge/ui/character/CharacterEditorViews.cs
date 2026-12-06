@@ -135,7 +135,7 @@ public static class CharacterEditorViews
 					using (ui.Column("ched_htxt").Gap(1f))
 					{
 						string dirtyMark = s.IsDirty ? "  *" : "";
-						ui.Label("ched_title", $"人物角色编辑器 (.erc){dirtyMark}").Bold().FontSize(compact ? 17f : 19.5f).Color(EgoColor.White);
+						ui.Label("ched_title", $"人物角色编辑器 (.erc){dirtyMark}").Bold().FontSize(compact ? 17f : 19.5f).Color(CyberTokens.TextPrimary);
 						if (!compact && !string.IsNullOrWhiteSpace(s.WorkspacePathDisplay))
 							ui.Label("ched_ws", $"工作区：{s.WorkspacePathDisplay}").FontSize(11.2f).Color(CyberTokens.CyanBright);
 					}
@@ -143,6 +143,9 @@ public static class CharacterEditorViews
 
 				using (ui.Row("ched_hr").Gap(8f).Align(EgoAlign.Center))
 				{
+					if (!compact && CyberPrimitives.ThemeQuickPill(ui, "ched_theme", 34f))
+						EgoProThemes.CycleNext(showToast: true, persist: true);
+
 					if (!compact)
 					{
 						if (CyberPrimitives.OvalPillButton(ui, "ched_dir", "外部目录", 104f, 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.2f, icon: CyberIcon.FolderOpen))

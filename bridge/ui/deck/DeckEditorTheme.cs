@@ -70,8 +70,8 @@ public static class DeckEditorTheme
 	public static bool RenderChamferSlashButton(
 		EgoUi ui, string id, string label, float width, float height,
 		bool primary = false, bool danger = false, float fontSize = 14.5f,
-		CyberIcon icon = CyberIcon.None) =>
-		CyberPrimitives.ChamferSlashButton(ui, id, label, width, height, primary, danger, fontSize, icon);
+		CyberIcon icon = CyberIcon.None, string? keyHint = null) =>
+		CyberPrimitives.ChamferSlashButton(ui, id, label, width, height, primary, danger, fontSize, icon, keyHint);
 
 	public static bool RenderOvalPillButton(
 		EgoUi ui, string id, string label, float width, float height,

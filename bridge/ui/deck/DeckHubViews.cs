@@ -60,6 +60,9 @@ public static class DeckHubViews
 
 					using (ui.Row("hub_hdr_r").Gap(10f).Align(EgoAlign.Center))
 					{
+						if (!isCompact && CyberPrimitives.ThemeQuickPill(ui, "hub_theme", 34f))
+							EgoProThemes.CycleNext(showToast: true, persist: true);
+
 						if (!isCompact)
 						{
 							using (ui.Row("hub_cnt_r").Gap(5f).Align(EgoAlign.Center))

@@ -36,6 +36,22 @@ public enum EgoShaderFlags : uint
     BackdropBlur = 1 << 2,
 }
 
+public enum EgoBlendMode : byte
+{
+    Normal = 0,
+    Additive = 1,
+    Multiply = 2,
+    Screen = 3,
+}
+
+[Flags]
+public enum EgoMeshFlags : byte
+{
+    None = 0,
+    PremultipliedAlpha = 1 << 0,
+    TwoColorTint = 1 << 1,
+}
+
 [StructLayout(LayoutKind.Sequential)]
 public struct EgoDrawBatch
 {
@@ -44,6 +60,9 @@ public struct EgoDrawBatch
     public int IndexOffset;
     public int IndexCount;
     public EgoShaderFlags ShaderFlags;
+    public EgoBlendMode BlendMode;
+    public EgoMeshFlags MeshFlags;
+    public EgoColor DarkColor;
 }
 
 public enum EgoDrawCmdKind : byte
@@ -54,6 +73,7 @@ public enum EgoDrawCmdKind : byte
     Line = 3,
     PushClip = 4,
     PopClip = 5,
+    TexturedMesh = 6,
 }
 
 /// <summary>
@@ -81,6 +101,13 @@ public struct EgoDrawCmd
     public ulong TextureId;
     public float RotationDeg;
     public int ZIndex;
+    public int MeshVertexOffset;
+    public int MeshVertexCount;
+    public int MeshIndexOffset;
+    public int MeshIndexCount;
+    public EgoBlendMode BlendMode;
+    public EgoMeshFlags MeshFlags;
+    public EgoColor DarkColor;
 }
 
 /// <summary>
@@ -269,6 +296,53 @@ public sealed class EgoDrawBuffer
         AppendToBatch(CurrentClip, 0UL, EgoShaderFlags.SolidOrTexture, baseIndex, 6);
     }
 
+    /// <summary>
+    /// Appends an arbitrary indexed textured triangle mesh (e.g. Spine skeletal sub-batch) into the draw stream
+    /// in strict painter's order. Input <paramref name="localIndices"/> are 0-based relative to <paramref name="vertices"/>.
+    /// Always stores vertices/indices regardless of <see cref="EmitTessellatedMesh"/> so high-level backends can
+    /// read <see cref="EgoDrawCmd.MeshVertexOffset"/> / <see cref="EgoDrawCmd.MeshIndexOffset"/> directly with 0 allocations.
+    /// </summary>
+    public void AddTexturedMesh(
+        ReadOnlySpan<EgoDrawVertex> vertices,
+        ReadOnlySpan<uint> localIndices,
+        ulong textureId,
+        EgoRect bounds,
+        EgoBlendMode blendMode = EgoBlendMode.Normal,
+        EgoMeshFlags meshFlags = EgoMeshFlags.None,
+        EgoColor darkColor = default,
+        int zIndex = 0)
+    {
+        if (vertices.IsEmpty || localIndices.IsEmpty)
+            return;
+
+        var baseVertex = ReserveVertices(vertices.Length);
+        var baseIndex = ReserveIndices(localIndices.Length);
+
+        vertices.CopyTo(_vertices.AsSpan(baseVertex, vertices.Length));
+
+        var bv = (uint)baseVertex;
+        for (var i = 0; i < localIndices.Length; i++)
+            _indices[baseIndex + i] = bv + localIndices[i];
+
+        AddCommand(new EgoDrawCmd
+        {
+            Kind = EgoDrawCmdKind.TexturedMesh,
+            Rect = bounds,
+            TextureId = textureId,
+            ZIndex = zIndex,
+            MeshVertexOffset = baseVertex,
+            MeshVertexCount = vertices.Length,
+            MeshIndexOffset = baseIndex,
+            MeshIndexCount = localIndices.Length,
+            BlendMode = blendMode,
+            MeshFlags = meshFlags,
+            DarkColor = darkColor,
+        });
+
+        if (EmitTessellatedMesh)
+            AppendToBatch(CurrentClip, textureId, EgoShaderFlags.SolidOrTexture, baseIndex, localIndices.Length, blendMode, meshFlags, darkColor);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AddCommand(in EgoDrawCmd cmd)
     {
@@ -356,7 +430,15 @@ public sealed class EgoDrawBuffer
         return start;
     }
 
-    private void AppendToBatch(EgoRect clip, ulong textureId, EgoShaderFlags flags, int indexOffset, int indexCount)
+    private void AppendToBatch(
+        EgoRect clip,
+        ulong textureId,
+        EgoShaderFlags flags,
+        int indexOffset,
+        int indexCount,
+        EgoBlendMode blendMode = EgoBlendMode.Normal,
+        EgoMeshFlags meshFlags = EgoMeshFlags.None,
+        EgoColor darkColor = default)
     {
         if (_batchCount > 0)
         {
@@ -364,6 +446,9 @@ public sealed class EgoDrawBuffer
             if (last.TextureId == textureId &&
                 last.ShaderFlags == flags &&
                 last.ClipRect == clip &&
+                last.BlendMode == blendMode &&
+                last.MeshFlags == meshFlags &&
+                last.DarkColor.PackedRgba == darkColor.PackedRgba &&
                 last.IndexOffset + last.IndexCount == indexOffset)
             {
                 last.IndexCount += indexCount;
@@ -381,6 +466,9 @@ public sealed class EgoDrawBuffer
             IndexOffset = indexOffset,
             IndexCount = indexCount,
             ShaderFlags = flags,
+            BlendMode = blendMode,
+            MeshFlags = meshFlags,
+            DarkColor = darkColor,
         };
     }
 }

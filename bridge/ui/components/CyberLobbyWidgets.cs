@@ -40,8 +40,8 @@ public static class CyberLobbyWidgets
 	{
 		using var box = ui.Column(id).Size(width, 50f).Shrink(0f).Gap(3f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(active ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(8, 16, 28, 160))
-			.Border(active ? 1.4f : 1f, active ? CyberTokens.LimeBright : EgoColor.FromRgba(68, 96, 128, 110))
+			.Bg(active ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
+			.Border(active ? 1.4f : 1f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
 			.Radius(6f)
 			.Interactive();
 
@@ -49,11 +49,11 @@ public static class CyberLobbyWidgets
 		if (hov && !active)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(box.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(18, 34, 54, 224);
+			st.Background = CyberTokens.PanelGlassHover;
 			st.BorderColor = CyberTokens.CyanBright;
 		}
 
-		EgoColor col = active ? CyberTokens.LimeBright : (hov ? EgoColor.White : CyberTokens.TextPrimary);
+		EgoColor col = active ? CyberTokens.LimeBright : (hov ? CyberTokens.AccentBright : CyberTokens.TextPrimary);
 		CyberIcons.Render(ui, $"{id}_ico", icon, 19f, col);
 		ui.Label($"{id}_l", label).Bold().FontSize(10.5f).Color(active ? CyberTokens.LimeBright : CyberTokens.TextMuted);
 
@@ -78,8 +78,8 @@ public static class CyberLobbyWidgets
 	{
 		using var box = ui.Column(id).Size(width, 50f).Shrink(0f).Gap(2f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(active ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(8, 16, 28, 160))
-			.Border(active ? 1.4f : 1f, active ? CyberTokens.LimeBright : EgoColor.FromRgba(68, 96, 128, 110))
+			.Bg(active ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
+			.Border(active ? 1.4f : 1f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
 			.Radius(6f)
 			.Interactive();
 
@@ -87,11 +87,11 @@ public static class CyberLobbyWidgets
 		if (hov && !active)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(box.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(18, 34, 54, 224);
+			st.Background = CyberTokens.PanelGlassHover;
 			st.BorderColor = CyberTokens.CyanBright;
 		}
 
-		EgoColor col = active ? CyberTokens.LimeBright : (hov ? EgoColor.White : CyberTokens.TextPrimary);
+		EgoColor col = active ? CyberTokens.LimeBright : (hov ? CyberTokens.AccentBright : CyberTokens.TextPrimary);
 		ui.Label($"{id}_g", glyph).Bold().FontSize(18f).Color(col);
 		ui.Label($"{id}_l", label).Bold().FontSize(10.5f).Color(active ? CyberTokens.LimeBright : CyberTokens.TextMuted);
 
@@ -117,8 +117,8 @@ public static class CyberLobbyWidgets
 		float height = emphasized ? 62f : 48f;
 		using var row = ui.Row(id).Size(width, height).Shrink(0f).Pad(4f, 10f).Gap(12f)
 			.Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(6, 12, 22, emphasized ? (byte)155 : (byte)85))
-			.Border(1f, EgoColor.FromRgba(62, 92, 128, emphasized ? (byte)130 : (byte)45))
+			.Bg(emphasized ? CyberTokens.PanelGlass : CyberTokens.PanelGlass.WithAlpha(CyberTokens.IsLight ? 0.78f : 0.45f))
+			.Border(1f, emphasized ? CyberTokens.CyanHairline : CyberTokens.SilverBorderDim.WithAlpha(0.55f))
 			.Chamfer(0f, 10f, 0f, 0f)
 			.Interactive();
 
@@ -126,17 +126,17 @@ public static class CyberLobbyWidgets
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(row.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(20, 38, 18, 232);
+			st.Background = CyberTokens.LimeSelectedTint;
 			st.BorderColor = CyberTokens.LimeBright;
 			st.BorderWidth = 1.6f;
-			st.Shadow = new EgoShadow(0f, 0f, 18f, 0f, EgoColor.FromRgba(184, 238, 24, 115));
+			st.Shadow = new EgoShadow(0f, 0f, 18f, 0f, CyberTokens.LimeGlow);
 		}
 
 		// Optional alert dot on the far left
 		if (!string.IsNullOrEmpty(alertBadge))
 			AlertBadge(ui, $"{id}_al", alertBadge, 20f);
 
-		// Iconic Acid-Lime vertical accent bar
+		// Signature vertical accent bar
 		using (ui.Div($"{id}_vbar").Size(hov || emphasized ? 4f : 3f, emphasized ? 40f : 28f).Shrink(0f)
 			.Bg(hov || emphasized ? CyberTokens.LimeBright : CyberTokens.Lime)
 			.Shadow(0f, 0f, hov ? 10f : 4f, CyberTokens.LimeGlow))
@@ -145,9 +145,9 @@ public static class CyberLobbyWidgets
 		using (ui.Row($"{id}_txts").Grow(1f).Gap(10f).Align(EgoAlign.Center))
 		{
 			ui.Label($"{id}_en", titleEn).Bold().FontSize(emphasized ? 34f : 22f)
-				.Color(hov ? CyberTokens.LimeBright : EgoColor.White);
+				.Color(hov ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
 			ui.Label($"{id}_cn", subtitleCn).Bold().FontSize(emphasized ? 14f : 12.5f)
-				.Color(hov ? EgoColor.White : CyberTokens.TextMuted);
+				.Color(hov ? CyberTokens.TextPrimary : CyberTokens.TextMuted);
 		}
 
 		if (hov)
@@ -168,7 +168,7 @@ public static class CyberLobbyWidgets
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.LimeBright).Grad(ui, CyberTokens.LimeDark, 90f)
-			.Border(2f, EgoColor.FromHex("#EAFF6A"))
+			.Border(2f, CyberTokens.LimeBright)
 			.Chamfer(12f, 12f, 12f, 12f)
 			.Shadow(0f, 0f, 22f, CyberTokens.LimeGlow)
 			.Overflow(EgoOverflow.Hidden)
@@ -178,9 +178,9 @@ public static class CyberLobbyWidgets
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = EgoColor.FromHex("#DCFF44");
+			st.Background = EgoColor.Lerp(CyberTokens.LimeBright, EgoColor.White, 0.16f);
 			st.BorderColor = EgoColor.White;
-			st.Shadow = new EgoShadow(0f, 0f, 30f, 0f, EgoColor.FromRgba(208, 250, 36, 210));
+			st.Shadow = new EgoShadow(0f, 0f, 30f, 0f, CyberTokens.LimeGlow);
 		}
 
 		// Subtle inner geometric accent stripes left & right
@@ -226,14 +226,14 @@ public static class CyberLobbyWidgets
 			st.Shadow = new EgoShadow(0f, 0f, 18f, 0f, CyberTokens.LimeGlow);
 		}
 
-		// Top dark title strip
+		// Top header strip
 		const float hdrH = 30f;
 		using (ui.Row($"{id}_h").Size(width, hdrH).Pad(0f, 10f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(selected ? CyberTokens.LimeBright : EgoColor.FromRgba(6, 10, 18, 246)))
+			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgHeaderBar))
 		{
 			ui.Label($"{id}_t", title).Bold().FontSize(13f)
-				.Color(selected ? CyberTokens.LimeTextDark : EgoColor.White).Grow(1f);
+				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary).Grow(1f);
 			if (!string.IsNullOrEmpty(tag))
 				ui.Label($"{id}_tg", tag).Bold().FontSize(10.5f)
 					.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.CyanBright);
@@ -340,7 +340,7 @@ public static class CyberLobbyWidgets
 			using (ui.Div($"{id}_rail_wrap").Size(trackW, 24f).Shrink(0f))
 			{
 				using (ui.Div($"{id}_rail_bg").Position(EgoPosition.Absolute).Inset(10f, 8f).Size(MathF.Max(10f, trackW - 8f), 4f)
-					.Bg(EgoColor.FromRgba(62, 74, 92, 220)).Radius(2f))
+					.Bg(CyberTokens.RailTrackBg).Radius(2f))
 				{ }
 
 				float fillW = MathF.Max(0f, (trackW - 8f) * ratio);
@@ -354,19 +354,19 @@ public static class CyberLobbyWidgets
 
 				// Starting circle node
 				using (ui.Div($"{id}_node0").Position(EgoPosition.Absolute).Inset(4f, 0f).Size(16f, 16f)
-					.Bg(ratio > 0f ? CyberTokens.LimeBright : EgoColor.FromHex("#7B8494")).Radius(8f))
+					.Bg(ratio > 0f ? CyberTokens.LimeBright : CyberTokens.SilverBorder).Radius(8f))
 				{ }
 			}
 
-			// Right Reward Box (glows acid-lime when claimable!)
+			// Right Reward Box (glows accent when claimable!)
 			using (ui.Column($"{id}_rew").Size(rewardW, 56f).Shrink(0f).Pad(0f).Gap(0f)
-				.Bg(EgoColor.FromRgba(12, 22, 38, 240))
+				.Bg(CyberTokens.BgSubmenuPanel)
 				.Border(claimable ? 2f : 1.2f, claimable ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
 				.Chamfer(6f, 6f, 6f, 6f)
 				.Shadow(0f, 0f, claimable ? 14f : 0f, CyberTokens.LimeGlow))
 			{
 				using (ui.Row($"{id}_rw_h").Size(rewardW, 18f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(claimable ? CyberTokens.LimeBright : EgoColor.FromRgba(24, 34, 52, 236)))
+					.Bg(claimable ? CyberTokens.LimeBright : CyberTokens.BgTabInactive))
 				{
 					ui.Label($"{id}_rw_ht", claimed ? "已达成" : (claimable ? "可领取" : $"{target}"))
 						.Bold().FontSize(10.5f).Color(claimable ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
@@ -397,7 +397,7 @@ public static class CyberLobbyWidgets
 		float height = 148f)
 	{
 		using var node = ui.Column(id).Size(width, height).Shrink(0f).Pad(0f).Gap(0f)
-			.Bg(selected ? EgoColor.FromRgba(22, 34, 18, 246) : EgoColor.FromRgba(10, 18, 32, 238))
+			.Bg(selected ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
 			.Border(selected ? 2.4f : 1.4f, selected ? CyberTokens.LimeBright : (completed ? CyberTokens.Lime : CyberTokens.SilverBorderDim))
 			.Chamfer(0f, 12f, 0f, 12f)
 			.Interactive();
@@ -414,10 +414,10 @@ public static class CyberLobbyWidgets
 		// Top Kind Header Bar
 		using (ui.Row($"{id}_top").Size(width, 26f).Pad(0f, 8f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(selected ? CyberTokens.LimeBright : EgoColor.FromRgba(26, 44, 68, 240)))
+			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgTabInactive))
 		{
 			ui.Label($"{id}_k", kindLabel).Bold().FontSize(12f)
-				.Color(selected ? CyberTokens.LimeTextDark : EgoColor.White);
+				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
 			if (difficultyStars > 0)
 			{
 				EgoColor stCol = selected ? CyberTokens.LimeTextDark : CyberTokens.Gold;

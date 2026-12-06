@@ -1,34 +1,186 @@
 using EgoGui.Core;
+using EgoGui.Widgets;
 using YGOProSharp.Core.Cards;
 
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// EgoPro 赛博电竞风可复用组件库（纯 EgoGui 即时模式组件，零第三方素材）：
-/// 包含圆形返回/关闭/图标球、45° 酸柠绿斜切按钮、椭圆胶囊、左侧分类栏标签、右侧副菜单行、
-/// 设置页酸柠绿滑块卡 / 值选择卡 / 开关卡、居中满高单选列表弹窗（RadioSheet）与科技角标确认框。
+/// EgoPro 多主题可复用组件库（融合 EgoGui HeroUI v3 原语与电竞斜切美学，零第三方素材）：
+/// 包含圆形返回/关闭/图标球、45° 主题强调斜切按钮、椭圆胶囊、左侧分类栏、右侧副菜单行、
+/// 设置页主题滑块卡 / 值选择卡 / 物理弹簧开关卡、6 主题外观工坊选择墙、快捷键帽（Kbd）、
+/// 居中满高单选列表弹窗（RadioSheet）与科技角标确认框。
 /// </summary>
 public static class CyberPrimitives
 {
 	public readonly record struct RadioOption(string Key, string Label, string? SubHint = null);
 
 	// =========================================================================
-	// 1. Circular Buttons & Glowing HUD Orbs
+	// 1. Circular Buttons, Glowing HUD Orbs & Theme Swatch Pills
 	// =========================================================================
+
+	public static void KeyCap(EgoUi ui, string id, string keyText, EgoSize size = EgoSize.Sm) =>
+		EgoKbd.Key(ui, id, keyText, size);
+
+	/// <summary>顶栏/工具条紧凑 3 色主题色板切换胶囊（显示当前主题 3 色圆点与名称，点击循环或打开主题工坊）。</summary>
+	public static bool ThemeQuickPill(EgoUi ui, string id, float height = 36f)
+	{
+		EgoProThemePalette cur = EgoProThemes.Current;
+		using var pill = ui.Row(id).Height(height).Pad(0f, 12f).Gap(7f).Shrink(0f)
+			.Align(EgoAlign.Center)
+			.Bg(CyberTokens.BgBlackBtn)
+			.Border(1.2f, CyberTokens.Accent)
+			.Chamfer(8f, 8f, 8f, 8f)
+			.Interactive();
+
+		bool hov = pill.Result().Hovered;
+		if (hov)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(pill.NodeIndex).Style;
+			st.Background = CyberTokens.BgBlackBtnHover;
+			st.BorderColor = CyberTokens.AccentBright;
+			st.Shadow = new EgoShadow(0f, 0f, 10f, 0f, CyberTokens.AccentGlow);
+		}
+
+		// 3-dot live theme swatch preview
+		using (ui.Row($"{id}_sw").Gap(3f).Align(EgoAlign.Center))
+		{
+			using (ui.Div($"{id}_s1").Size(8f, 8f).Radius(4f).Bg(cur.BgCyberTop).Border(1f, CyberTokens.SilverBorder)) { }
+			using (ui.Div($"{id}_s2").Size(8f, 8f).Radius(4f).Bg(cur.Accent)) { }
+			using (ui.Div($"{id}_s3").Size(8f, 8f).Radius(4f).Bg(cur.CyanRule)) { }
+		}
+
+		ui.Label($"{id}_nm", cur.Name).Bold().FontSize(12.2f).Color(hov ? CyberTokens.AccentBright : CyberTokens.TextPrimary);
+		return pill.Clicked();
+	}
+
+	/// <summary>设置页可视化「主题外观工坊」卡片网格（带实时双色预览条、3 色色板、暗/亮徽标与勾选高亮）。</summary>
+	public static bool ThemePresetGrid(EgoUi ui, string id, float width, out string? pickedThemeId)
+	{
+		pickedThemeId = null;
+		IReadOnlyList<EgoProThemePalette> presets = EgoProThemes.Presets;
+		string activeId = EgoProThemes.ActiveId;
+
+		int cols = width >= 680f ? 3 : (width >= 420f ? 2 : 1);
+		const float gap = 10f;
+		float cardW = MathF.Floor((width - gap * (cols - 1)) / cols);
+
+		using (ui.Column(id).Width(width).Gap(10f).Shrink(0f))
+		{
+			using (ui.Row($"{id}_hdr").Width(width).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			{
+				using (ui.Row($"{id}_hl").Gap(8f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, $"{id}_ico", CyberIcon.Sparkles, 18f, CyberTokens.AccentBright);
+					ui.Label($"{id}_t", "界面主题外观").Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
+				}
+				EgoBadge.Text(ui, $"{id}_cur", $"当前：{EgoProThemes.Current.Name}", EgoStatusIntent.Info, solid: false, size: EgoSize.Sm);
+			}
+
+			int rows = (presets.Count + cols - 1) / cols;
+			for (int r = 0; r < rows; r++)
+			{
+				using (ui.Row($"{id}_r_{r}").Width(width).Gap(gap).Shrink(0f))
+				{
+					for (int c = 0; c < cols; c++)
+					{
+						int idx = r * cols + c;
+						if (idx >= presets.Count)
+							break;
+
+						EgoProThemePalette p = presets[idx];
+						bool selected = string.Equals(p.Id, activeId, StringComparison.OrdinalIgnoreCase);
+
+						using var card = ui.Column($"{id}_p_{idx}")
+							.Size(cardW, 114f).Shrink(0f).Pad(0f).Gap(0f)
+							.Bg(CyberTokens.BgSettingCard)
+							.Border(selected ? 2.2f : 1.2f, selected ? p.AccentBright : CyberTokens.SilverBorderDim)
+							.Radius(8f)
+							.Overflow(EgoOverflow.Hidden)
+							.Interactive();
+
+						bool hov = card.Result().Hovered;
+						if (selected || hov)
+						{
+							ref EgoNodeStyle st = ref ui.Arena.Get(card.NodeIndex).Style;
+							st.BorderColor = p.AccentBright;
+							st.BorderWidth = selected ? 2.4f : 1.8f;
+							st.Shadow = new EgoShadow(0f, 0f, selected ? 16f : 10f, 0f, p.AccentGlow);
+						}
+
+						// Mini live theme canvas preview strip
+						using (ui.Row($"{id}_pv_{idx}").Size(cardW, 44f).Shrink(0f).Pad(6f, 10f).Gap(6f)
+							.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
+							.Bg(p.BgCyberTop).Grad(ui, p.BgCyberBot, 135f))
+						{
+							// Mini mock HUD bars in theme colors
+							using (ui.Row($"{id}_mk_{idx}").Gap(5f).Align(EgoAlign.Center))
+							{
+								using (ui.Div($"{id}_b1_{idx}").Size(4f, 24f).Radius(2f).Bg(p.AccentBright)) { }
+								using (ui.Column($"{id}_bc_{idx}").Gap(3f))
+								{
+									using (ui.Div($"{id}_l1_{idx}").Size(54f, 6f).Radius(3f).Bg(p.TextPrimary.WithAlpha(0.9f))) { }
+									using (ui.Div($"{id}_l2_{idx}").Size(36f, 4f).Radius(2f).Bg(p.CyanBright.WithAlpha(0.85f))) { }
+								}
+							}
+
+							// Swatch dots + Light/Dark chip
+							using (ui.Row($"{id}_sw_{idx}").Gap(4f).Align(EgoAlign.Center))
+							{
+								using (ui.Div($"{id}_d1_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.AccentBright).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
+								using (ui.Div($"{id}_d2_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.CyanRule).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
+								using (ui.Div($"{id}_d3_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.Gold).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
+							}
+						}
+
+						// Bottom meta row
+						using (ui.Column($"{id}_bd_{idx}").Grow(1f).Width(cardW).Pad(8f, 10f).Gap(3f).Justify(EgoJustify.Center))
+						{
+							using (ui.Row($"{id}_bt_{idx}").Width(cardW - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+							{
+								using (ui.Row($"{id}_bn_{idx}").Gap(5f).Align(EgoAlign.Center))
+								{
+									ui.Label($"{id}_nm_{idx}", p.Name).Bold().FontSize(14f).Color(selected ? CyberTokens.AccentBright : CyberTokens.TextPrimary);
+									using (ui.Row($"{id}_md_{idx}").Pad(1f, 5f).Radius(999f)
+										.Bg(p.IsLight ? EgoColor.FromRgba(37, 99, 235, 34) : EgoColor.FromRgba(148, 163, 184, 34)))
+									{
+										ui.Label($"{id}_ml_{idx}", p.IsLight ? "浅色" : "暗色").FontSize(10f).Bold().Color(CyberTokens.TextMuted);
+									}
+								}
+								if (selected)
+								{
+									using (ui.Row($"{id}_ck_{idx}").Size(18f, 18f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+										.Radius(9f).Bg(CyberTokens.AccentBright))
+									{
+										CyberIcons.Render(ui, $"{id}_cki_{idx}", CyberIcon.Check, 11f, CyberTokens.TextOnAccent);
+									}
+								}
+							}
+							ui.Label($"{id}_sb_{idx}", p.Subtitle).Width(cardW - 20f).FontSize(11f).Color(CyberTokens.TextMuted).Ellipsis();
+						}
+
+						if (card.Clicked() && !selected)
+							pickedThemeId = p.Id;
+					}
+				}
+			}
+		}
+
+		return !string.IsNullOrEmpty(pickedThemeId);
+	}
 
 	public static bool CircleBackButton(EgoUi ui, string id, float size = 38f)
 	{
 		using var btn = ui.Row(id).Size(size, size).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgBlackBtn).Border(2.2f, CyberTokens.Lime).Radius(size * 0.5f)
-			.Shadow(0f, 0f, 10f, EgoColor.FromRgba(184, 238, 24, 90))
+			.Shadow(0f, 0f, 10f, CyberTokens.LimeGlow.WithAlpha(0.55f))
 			.Interactive();
 
 		bool hov = btn.Result().Hovered;
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(34, 52, 10, 246);
+			st.Background = CyberTokens.LimeSelectedTint;
 			st.BorderColor = CyberTokens.LimeBright;
 		}
 		CyberIcons.Render(ui, $"{id}_ico", CyberIcon.ChevronLeft, size * 0.58f, hov ? CyberTokens.LimeBright : CyberTokens.Lime);
@@ -40,14 +192,14 @@ public static class CyberPrimitives
 		using var btn = ui.Row(id).Size(size, size).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgBlackBtn).Border(2.2f, CyberTokens.Lime).Radius(size * 0.5f)
-			.Shadow(0f, 0f, 12f, EgoColor.FromRgba(184, 238, 24, 105))
+			.Shadow(0f, 0f, 12f, CyberTokens.LimeGlow.WithAlpha(0.6f))
 			.Interactive();
 
 		bool hov = btn.Result().Hovered;
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(36, 54, 10, 248);
+			st.Background = CyberTokens.LimeSelectedTint;
 			st.BorderColor = CyberTokens.LimeBright;
 		}
 		CyberIcons.Render(ui, $"{id}_ico", CyberIcon.X, size * 0.52f, hov ? CyberTokens.LimeBright : CyberTokens.Lime);
@@ -65,8 +217,8 @@ public static class CyberPrimitives
 		float iconSize = 0f)
 	{
 		EgoColor ring = activeLime ? CyberTokens.LimeBright : (accentOverride ?? CyberTokens.CyanBright);
-		EgoColor bg = activeLime ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(6, 16, 32, 240);
-		EgoColor glow = activeLime ? CyberTokens.LimeGlow : EgoColor.FromRgba(ring.R, ring.G, ring.B, 120);
+		EgoColor bg = activeLime ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass;
+		EgoColor glow = activeLime ? CyberTokens.LimeGlow : EgoColor.FromRgba(ring.R, ring.G, ring.B, 110);
 
 		using var orb = ui.Row(id).Size(size, size).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
@@ -79,11 +231,11 @@ public static class CyberPrimitives
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(orb.NodeIndex).Style;
 			st.BorderWidth = 2.8f;
-			st.BorderColor = activeLime ? CyberTokens.LimeBright : EgoColor.White;
+			st.BorderColor = activeLime ? CyberTokens.LimeBright : CyberTokens.TextPrimary;
 		}
 
 		float sz = iconSize > 0f ? iconSize : size * 0.48f;
-		CyberIcons.Render(ui, $"{id}_ico", icon, sz, hov ? EgoColor.White : ring);
+		CyberIcons.Render(ui, $"{id}_ico", icon, sz, hov ? CyberTokens.TextPrimary : ring);
 		return orb.Clicked();
 	}
 
@@ -98,8 +250,8 @@ public static class CyberPrimitives
 		float glyphSize = 0f)
 	{
 		EgoColor ring = activeLime ? CyberTokens.LimeBright : (accentOverride ?? CyberTokens.CyanBright);
-		EgoColor bg = activeLime ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(6, 16, 32, 240);
-		EgoColor glow = activeLime ? CyberTokens.LimeGlow : EgoColor.FromRgba(ring.R, ring.G, ring.B, 120);
+		EgoColor bg = activeLime ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass;
+		EgoColor glow = activeLime ? CyberTokens.LimeGlow : EgoColor.FromRgba(ring.R, ring.G, ring.B, 110);
 
 		using var orb = ui.Row(id).Size(size, size).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
@@ -112,11 +264,11 @@ public static class CyberPrimitives
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(orb.NodeIndex).Style;
 			st.BorderWidth = 2.8f;
-			st.BorderColor = activeLime ? CyberTokens.LimeBright : EgoColor.White;
+			st.BorderColor = activeLime ? CyberTokens.LimeBright : CyberTokens.TextPrimary;
 		}
 
 		float fs = glyphSize > 0f ? glyphSize : (glyph.Length <= 1 ? size * 0.46f : size * 0.26f);
-		ui.Label($"{id}_g", glyph).Bold().FontSize(fs).Color(hov ? EgoColor.White : ring);
+		ui.Label($"{id}_g", glyph).Bold().FontSize(fs).Color(hov ? CyberTokens.TextPrimary : ring);
 		return orb.Clicked();
 	}
 
@@ -134,7 +286,7 @@ public static class CyberPrimitives
 		float radius = 4f)
 	{
 		EgoColor bCol = enabled ? (borderColor ?? CyberTokens.SilverBorderDim) : CyberTokens.SilverBorderDim;
-		EgoColor iCol = enabled ? (iconColor ?? EgoColor.White) : CyberTokens.TextDim;
+		EgoColor iCol = enabled ? (iconColor ?? CyberTokens.TextPrimary) : CyberTokens.TextDim;
 
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
@@ -161,7 +313,7 @@ public static class CyberPrimitives
 	public static void CyanGlowDivider(EgoUi ui, string id, float width)
 	{
 		using (ui.Div(id).Size(width, 2f).Shrink(0f)
-			.Bg(EgoColor.FromRgba(16, 104, 178, 210))
+			.Bg(CyberTokens.CyanRule.WithAlpha(0.85f))
 			.Grad(ui, CyberTokens.CyanBright, 0f)
 			.Shadow(0f, 0f, 10f, CyberTokens.CyanGlow))
 		{ }
@@ -169,7 +321,7 @@ public static class CyberPrimitives
 
 	public static void TechCornerBrackets(EgoUi ui, string id, float width, float height, EgoColor? col = null)
 	{
-		EgoColor c = col ?? EgoColor.FromRgba(168, 194, 224, 210);
+		EgoColor c = col ?? CyberTokens.SilverBorder.WithAlpha(0.85f);
 		const float len = 12f;
 		const float t = 1.6f;
 
@@ -210,16 +362,19 @@ public static class CyberPrimitives
 		bool primary = false,
 		bool danger = false,
 		float fontSize = 14.5f,
-		CyberIcon icon = CyberIcon.None)
+		CyberIcon icon = CyberIcon.None,
+		string? keyHint = null)
 	{
 		EgoColor slashCol = danger ? CyberTokens.Danger : CyberTokens.LimeBright;
 		EgoColor borderCol = danger ? CyberTokens.Danger : (primary ? CyberTokens.Lime : CyberTokens.SilverBorder);
-		EgoColor textCol = danger ? EgoColor.FromHex("#FFD4CC") : (primary ? CyberTokens.LimeBright : CyberTokens.Lime);
+		EgoColor textCol = danger
+			? (CyberTokens.IsLight ? CyberTokens.Danger : EgoColor.FromHex("#FFD4CC"))
+			: (primary ? CyberTokens.LimeBright : (CyberTokens.IsLight ? CyberTokens.TextPrimary : CyberTokens.Lime));
 
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
-			.Pad(0f, 16f).Gap(icon != CyberIcon.None ? 6f : 0f)
+			.Pad(0f, 16f).Gap((icon != CyberIcon.None || !string.IsNullOrEmpty(keyHint)) ? 6f : 0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(primary ? EgoColor.FromRgba(18, 30, 12, 248) : CyberTokens.BgBlackBtn)
+			.Bg(primary ? CyberTokens.LimeTileTop : CyberTokens.BgBlackBtn)
 			.Border(primary ? 1.8f : 1.3f, borderCol)
 			.Chamfer(13f, 4f, 13f, 4f)
 			.Overflow(EgoOverflow.Hidden)
@@ -229,14 +384,14 @@ public static class CyberPrimitives
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = danger ? EgoColor.FromRgba(74, 22, 30, 248) : EgoColor.FromRgba(34, 54, 16, 248);
+			st.Background = danger ? CyberTokens.DangerBg : CyberTokens.LimeSelectedTint;
 			st.BorderColor = danger ? CyberTokens.Danger : CyberTokens.LimeBright;
-			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, danger ? EgoColor.FromRgba(240, 98, 86, 110) : CyberTokens.LimeGlow);
+			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, danger ? CyberTokens.Danger.WithAlpha(0.45f) : CyberTokens.LimeGlow);
 		}
 		else if (primary)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Shadow = new EgoShadow(0f, 0f, 10f, 0f, EgoColor.FromRgba(184, 238, 24, 85));
+			st.Shadow = new EgoShadow(0f, 0f, 10f, 0f, CyberTokens.LimeGlow.WithAlpha(0.55f));
 		}
 
 		using (ui.Div($"{id}_sl1")
@@ -244,11 +399,13 @@ public static class CyberPrimitives
 			.Bg(slashCol).Chamfer(0f, 0f, 15f, 0f))
 		{ }
 
-		EgoColor fg = hov ? EgoColor.White : textCol;
+		EgoColor fg = hov ? (CyberTokens.IsLight ? CyberTokens.AccentBright : EgoColor.White) : textCol;
 		if (icon != CyberIcon.None)
 			CyberIcons.Render(ui, $"{id}_ic", icon, MathF.Max(14f, fontSize + 1.5f), fg);
 
 		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(fg);
+		if (!string.IsNullOrEmpty(keyHint))
+			KeyCap(ui, $"{id}_kbd", keyHint, EgoSize.Xs);
 		return btn.Clicked();
 	}
 
@@ -305,7 +462,7 @@ public static class CyberPrimitives
 		using var row = ui.Row(id).Size(width, height).Shrink(0f)
 			.Pad(0f, 16f).Justify(EgoJustify.Start).Align(EgoAlign.Center)
 			.Bg(active ? CyberTokens.LimeBright : CyberTokens.BgSubmenuRow)
-			.Border(active ? 1.8f : 1f, active ? CyberTokens.LimeBright : EgoColor.FromRgba(62, 98, 128, 155))
+			.Border(active ? 1.8f : 1f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
 			.Interactive();
 
 		bool hov = row.Result().Hovered;
@@ -346,15 +503,15 @@ public static class CyberPrimitives
 	{
 		using var row = ui.Row(id).Size(width, height).Shrink(0f)
 			.Pad(0f, 16f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(accentPrimary ? EgoColor.FromRgba(24, 54, 48, 246) : CyberTokens.BgSubmenuRow)
-			.Border(1f, EgoColor.FromRgba(62, 98, 128, 155))
+			.Bg(accentPrimary ? CyberTokens.LimeSelectedTint : CyberTokens.BgSubmenuRow)
+			.Border(1f, accentPrimary ? CyberTokens.Lime : CyberTokens.SilverBorderDim)
 			.Interactive();
 
 		bool hov = row.Result().Hovered;
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(row.NodeIndex).Style;
-			st.Background = accentPrimary ? EgoColor.FromRgba(32, 74, 62, 250) : CyberTokens.BgSubmenuRowHover;
+			st.Background = accentPrimary ? CyberTokens.LimeSelectedTint : CyberTokens.BgSubmenuRowHover;
 			st.BorderColor = CyberTokens.Lime;
 		}
 
@@ -402,7 +559,7 @@ public static class CyberPrimitives
 			ref EgoNodeStyle st = ref ui.Arena.Get(card.NodeIndex).Style;
 			st.Background = CyberTokens.BgSettingCardHover;
 			st.BorderColor = CyberTokens.Lime;
-			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, EgoColor.FromRgba(184, 238, 24, 65));
+			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, CyberTokens.LimeGlow.WithAlpha(0.42f));
 		}
 
 		using (ui.Row($"{id}_hdr").Width(width - 36f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
@@ -442,7 +599,7 @@ public static class CyberPrimitives
 				float fillW = MathF.Max(2f, trackW * value01);
 				// Background rail
 				using (ui.Div($"{id}_rail").Position(EgoPosition.Absolute).Inset(12f, 0f).Size(trackW, 4f)
-					.Bg(EgoColor.FromRgba(52, 68, 88, 220)).Radius(2f))
+					.Bg(CyberTokens.RailTrackBg).Radius(2f))
 				{ }
 				// Acid-Lime filled rail
 				using (ui.Div($"{id}_fill").Position(EgoPosition.Absolute).Inset(11.5f, 0f).Size(fillW, 5f)
@@ -500,7 +657,7 @@ public static class CyberPrimitives
 			st.Background = CyberTokens.BgSettingCardHover;
 			st.BorderColor = CyberTokens.LimeBright;
 			st.BorderWidth = 1.6f;
-			st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, EgoColor.FromRgba(184, 238, 24, 95));
+			st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, CyberTokens.LimeGlow.WithAlpha(0.55f));
 		}
 
 		using (ui.Row($"{id}_top").Width(cardW - 36f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(12f))
@@ -522,7 +679,7 @@ public static class CyberPrimitives
 		return card.Clicked();
 	}
 
-	/// <summary>设置页开关卡片（点击即刻切换，右侧显示酸柠绿「有/开启」或银灰「否/关闭」）。</summary>
+	/// <summary>设置页物理弹簧开关卡片（融合 EgoGui HeroUI 弹簧 Switch + 语义状态标签，点击整卡即刻切换）。</summary>
 	public static bool SettingToggleCard(
 		EgoUi ui,
 		string id,
@@ -532,13 +689,57 @@ public static class CyberPrimitives
 		string offLabel,
 		string description,
 		float width,
-		float indentPx = 0f) =>
-		SettingValueCard(
-			ui, id, title,
-			isOn ? onLabel : offLabel,
-			description, width, indentPx,
-			showChevron: false,
-			valueColor: isOn ? CyberTokens.LimeBright : CyberTokens.TextMuted);
+		float indentPx = 0f)
+	{
+		float cardW = MathF.Max(220f, width - indentPx);
+		using var wrap = ui.Row($"{id}_w").Width(width).Shrink(0f).Justify(EgoJustify.End);
+
+		using var card = ui.Column(id).Width(cardW).Shrink(0f).Pad(13f, 18f).Gap(8f)
+			.Bg(CyberTokens.BgSettingCard)
+			.Border(1.2f, CyberTokens.SilverBorderDim).Radius(4f)
+			.Interactive();
+
+		bool hov = card.Result().Hovered;
+		if (hov)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(card.NodeIndex).Style;
+			st.Background = CyberTokens.BgSettingCardHover;
+			st.BorderColor = CyberTokens.LimeBright;
+			st.BorderWidth = 1.6f;
+			st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, CyberTokens.LimeGlow.WithAlpha(0.55f));
+		}
+
+		float knobProgress = ui.UseSpring(isOn ? 1f : 0f, stiffness: 420f, damping: 30f);
+
+		using (ui.Row($"{id}_top").Width(cardW - 36f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(12f))
+		{
+			ui.Label($"{id}_t", title).Bold().FontSize(15.5f).Color(CyberTokens.TextPrimary).Grow(1f);
+			using (ui.Row($"{id}_val").Gap(10f).Align(EgoAlign.Center).Shrink(0f))
+			{
+				ui.Label($"{id}_v", isOn ? onLabel : offLabel).Bold().FontSize(14f)
+					.Color(isOn ? CyberTokens.LimeBright : CyberTokens.TextMuted);
+
+				const float trW = 42f;
+				const float trH = 22f;
+				const float knSz = 16f;
+				float t = Math.Clamp(knobProgress, 0f, 1f);
+				float knX = 3f + t * (trW - knSz - 6f);
+				using (ui.Div($"{id}_sw_tr").Size(trW, trH).Shrink(0f).Radius(trH * 0.5f)
+					.Bg(EgoColor.Lerp(CyberTokens.RailTrackBg, CyberTokens.Lime, t))
+					.Border(1.2f, isOn ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim))
+				{
+					using (ui.Div($"{id}_sw_kn").Position(EgoPosition.Absolute).Inset(3f, knX).Size(knSz, knSz).Radius(knSz * 0.5f)
+						.Bg(EgoColor.White).Shadow(0f, 1f, 4f, EgoColor.FromRgba(0, 0, 0, 120)))
+					{ }
+				}
+			}
+		}
+
+		if (!string.IsNullOrWhiteSpace(description))
+			ui.Label($"{id}_d", description).Width(cardW - 36f).FontSize(12.8f).Color(CyberTokens.TextMuted);
+
+		return card.Clicked();
+	}
 
 	// =========================================================================
 	// 5. Centered Full-Height Radio Option Sheet (Exact Reference Images 4 & 6!)
@@ -571,12 +772,12 @@ public static class CyberPrimitives
 		else if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(row.NodeIndex).Style;
-			st.Background = EgoColor.FromRgba(18, 30, 22, 248);
+			st.Background = CyberTokens.LimeSelectedTint;
 			st.BorderColor = CyberTokens.Lime;
-			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, EgoColor.FromRgba(184, 238, 24, 90));
+			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, CyberTokens.LimeGlow.WithAlpha(0.55f));
 		}
 
-		// Left Acid-Lime Radio Circle Indicator (✓ when selected)
+		// Left Theme-Accent Radio Circle Indicator (✓ when selected)
 		float circ = MathF.Min(30f, height - 14f);
 		using (ui.Row($"{id}_rad").Size(circ, circ).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
@@ -595,7 +796,7 @@ public static class CyberPrimitives
 				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
 			if (!string.IsNullOrWhiteSpace(subHint))
 				ui.Label($"{id}_s", subHint).FontSize(11.5f)
-					.Color(selected ? EgoColor.FromHex("#1D2E08") : CyberTokens.TextMuted);
+					.Color(selected ? CyberTokens.LimeTextDark.WithAlpha(0.82f) : CyberTokens.TextMuted);
 		}
 
 		// Balance right spacing to keep label optically dead-center
@@ -643,7 +844,7 @@ public static class CyberPrimitives
 		{
 			using (ui.Row($"{id}_hdr").Size(mw, 56f).Shrink(0f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(10, 18, 28, 240)))
+				.Bg(CyberTokens.BgHeaderBar))
 			{
 				ui.Label($"{id}_title", title).Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
 			}
@@ -693,10 +894,10 @@ public static class CyberPrimitives
 
 			using (ui.Row($"{id}_foot").Size(mw, 72f).Shrink(0f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(5, 10, 18, 238))
+				.Bg(CyberTokens.BgHeaderBar)
 				.Border(1f, CyberTokens.CyanHairline))
 			{
-				if (ChamferSlashButton(ui, $"{id}_cancel", "取消", MathF.Min(340f, mw - 56f), 44f, primary: false, fontSize: 15f))
+				if (ChamferSlashButton(ui, $"{id}_cancel", "取消", MathF.Min(340f, mw - 56f), 44f, primary: false, fontSize: 15f, keyHint: "ESC"))
 					cancelled = true;
 			}
 		}
@@ -741,7 +942,7 @@ public static class CyberPrimitives
 		{
 			using (ui.Row($"{id}_hdr").Size(mw, 54f).Shrink(0f).Gap(10f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(12, 18, 26, 240)))
+				.Bg(CyberTokens.BgHeaderBar))
 			{
 				if (isErrorAlert)
 				{
@@ -761,7 +962,7 @@ public static class CyberPrimitives
 				float boxW = mw - 48f;
 				float boxH = 84f;
 				using (ui.Div($"{id}_msg_wrap").Size(boxW, boxH).Shrink(0f)
-					.Bg(EgoColor.FromRgba(18, 30, 44, 155)))
+					.Bg(CyberTokens.PanelGlass))
 				{
 					using (ui.Scroll($"{id}_scr").Position(EgoPosition.Absolute).Inset(10f, 14f).Size(boxW - 28f, boxH - 20f))
 					{

@@ -44,6 +44,8 @@ public sealed class EgoUi
 
     private ScopeEntry[] _scopeStack = new ScopeEntry[64];
     private int _scopeDepth;
+    private IEgoCustomDrawer?[] _customDrawers = new IEgoCustomDrawer?[32];
+    private int _customDrawerCount;
     private EgoInputFrame _input;
     private IEgoTextMeasurer _textMeasurer;
     private char[] _typedTextBuf = new char[64];
@@ -152,6 +154,11 @@ public sealed class EgoUi
         _arena.Reset();
         _textArena.Reset();
         _fibers.BeginFrame();
+        if (_customDrawerCount > 0)
+        {
+            Array.Clear(_customDrawers, 0, _customDrawerCount);
+            _customDrawerCount = 0;
+        }
         _scopeDepth = 0;
 
         var rootStyle = EgoNodeStyle.Default;
@@ -168,7 +175,7 @@ public sealed class EgoUi
         // Close any unclosed scopes safely back to root
         _scopeDepth = 0;
 
-        _solver.Solve(_arena, _textArena, _textMeasurer, _input, _drawBuffer);
+        _solver.Solve(_arena, _textArena, _textMeasurer, _input, _drawBuffer, _customDrawers.AsSpan(0, _customDrawerCount));
 
         // Cache resolved layout rects & content sizes for next-frame zero-latency hit/scroll/MultiPass queries
         var nodes = _arena.Nodes;
@@ -414,6 +421,23 @@ public sealed class EgoUi
         style.AlignItems = EgoAlign.Center;
         style.JustifyContent = EgoJustify.Center;
         return style;
+    }
+
+    public EgoLeafHandle CustomDraw(ReadOnlySpan<char> id, IEgoCustomDrawer? drawer)
+    {
+        var style = EgoNodeStyle.Default;
+        var nodeId = DeriveChildId(id);
+        var idx = _arena.AllocNode(CurrentScope.NodeIndex, nodeId, UiNodeKind.CustomDraw, style);
+        if (drawer is not null)
+        {
+            var handle = _customDrawerCount;
+            if (handle >= _customDrawers.Length)
+                Array.Resize(ref _customDrawers, _customDrawers.Length * 2);
+            _customDrawers[handle] = drawer;
+            _customDrawerCount = handle + 1;
+            _arena.Get(idx).CustomDrawHandle = handle;
+        }
+        return new EgoLeafHandle(this, idx);
     }
 
     public EgoLeafHandle Image(ReadOnlySpan<char> id, ulong textureId)

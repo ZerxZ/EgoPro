@@ -15,6 +15,7 @@ public enum UiNodeKind : byte
     Input = 7,
     Scroll = 8,
     Window = 9,
+    CustomDraw = 10,
 }
 
 [Flags]
@@ -57,6 +58,7 @@ public struct UiNodeData
 
     public EgoTextSlice Text;
     public ulong TextureId;
+    public int CustomDrawHandle;
     public float ScalarValue; // progress [0..1] or slider normalized value
     public EgoColor AccentColor;
 
@@ -105,6 +107,7 @@ public sealed class UiNodeArena
         node.FirstChild = -1;
         node.LastChild = -1;
         node.NextSibling = -1;
+        node.CustomDrawHandle = -1;
         node.Style = style;
 
         if (parentIndex >= 0)

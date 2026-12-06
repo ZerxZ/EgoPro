@@ -15,6 +15,7 @@
     <ProjectReference Include="egogui\src\EgoGui.Core\EgoGui.Core.csproj" />
     <ProjectReference Include="egogui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
     <ProjectReference Include="egogui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
+    <ProjectReference Include="egogui\src\EgoGui.Spine\EgoGui.Spine.csproj" />
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

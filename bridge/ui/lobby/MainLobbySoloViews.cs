@@ -420,9 +420,9 @@ public static class MainLobbySoloViews
 					// Drawer Header ("剧情 / 练习 / 决斗" + Golden "COMPLETE!!")
 					using (ui.Row("sgd_dh").Size(panelW, 52f).Pad(0f, 24f).Shrink(0f)
 						.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(6, 14, 24, 240)))
+						.Bg(CyberTokens.BgHeaderBar))
 					{
-						ui.Label("sgd_dht", $"{activeNode.KindLabel} · {activeNode.Title}").Bold().FontSize(18f).Color(EgoColor.White);
+						ui.Label("sgd_dht", $"{activeNode.KindLabel} · {activeNode.Title}").Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
 						if (activeNode.Completed)
 							ui.Label("sgd_comp", "COMPLETE!!").Bold().FontSize(18f).Color(CyberTokens.Gold);
 					}
@@ -468,7 +468,7 @@ public static class MainLobbySoloViews
 
 								// Node Objective & Reward Well
 								using (ui.Column("sgd_well").Width(colW).Pad(16f, 18f).Gap(10f)
-									.Bg(EgoColor.FromRgba(10, 16, 28, 224))
+									.Bg(CyberTokens.PanelGlass)
 									.Border(1.2f, CyberTokens.SilverBorderDim).Radius(6f))
 								{
 									ui.Label("sgd_w_h", "节点说明与目标").Bold().FontSize(13f).Color(CyberTokens.CyanBright);

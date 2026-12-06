@@ -256,7 +256,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 		// Fullscreen translucent dimmer
 		using (ui.Div("vn_backdrop")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(120)
-			.Bg(EgoColor.FromRgba(6, 10, 18, 175)).CapturePointer())
+			.Bg(CyberTokens.BackdropDim).CapturePointer())
 		{
 			if (_leftPortraitId != 0)
 				ui.Image("left_portrait", _leftPortraitId).Size(320f, 440f);
@@ -295,7 +295,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 			.Shadow(0f, 14f, 32f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
 		{
 			using (ui.Row("vn_hdr").Width(bw).Pad(9f, 20f).Gap(10f).Shrink(0f).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(5, 10, 18, 240)))
+				.Bg(CyberTokens.BgHeaderBar))
 			{
 				CyberIcons.Render(ui, "vn_spk_ic", CyberIcon.Sparkles, 18f, CyberTokens.LimeBright);
 				ui.Label("speaker", _speakerName).Bold().FontSize(19f).Color(CyberTokens.LimeBright).Grow(1f);

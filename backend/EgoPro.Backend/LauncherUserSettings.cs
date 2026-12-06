@@ -72,6 +72,10 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("ui_font_scale")]
     public float UiFontScale { get; set; } = 0f;
 
+    /// <summary>全局 UI 界面主题标识："cyber_lime" | "azure_starlight" | "crimson_obsidian" | "sakura_twilight" | "emerald_tactical" | "ivory_daylight"。</summary>
+    [JsonPropertyName("ui_theme")]
+    public string UiTheme { get; set; } = "cyber_lime";
+
     /// <summary>P2 翻牌/检索确认停留模式（参考 YGOPro2 pan_mode）：收到 ConfirmCards / ConfirmDecktop 时暂停等待玩家点击/右键确认后继续。</summary>
     [JsonPropertyName("confirm_hold_pause")]
     public bool ConfirmHoldPause { get; set; } = true;

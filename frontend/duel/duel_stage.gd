@@ -1086,6 +1086,10 @@ func _on_hud_action(action: String) -> void:
 		var f_lbl := "舒适自适应(推荐)" if _ui_font_scale <= 0.05 else ("%d%%" % int(roundf(_ui_font_scale * 100.0)))
 		_hud.call("flash_step_banner", "✦ 界面字体大小已切换：%s" % f_lbl, 1.8)
 		return
+	if action.begins_with("set_ui_theme:"):
+		var tid := action.substr(13).strip_edges()
+		BackendBridge.set_ui_theme(tid)
+		return
 	if action.begins_with("set_confirm_hold_pause:"):
 		_confirm_hold_pause = (action.substr(23).strip_edges() == "1")
 		BackendBridge.set_confirm_hold_pause(_confirm_hold_pause)

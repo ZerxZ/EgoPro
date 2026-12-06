@@ -34,7 +34,8 @@ public sealed class EgoLayoutSolver
         FrameTextArena textArena,
         IEgoTextMeasurer textMeasurer,
         in EgoInputFrame input,
-        EgoDrawBuffer drawBuffer)
+        EgoDrawBuffer drawBuffer,
+        ReadOnlySpan<IEgoCustomDrawer?> customDrawers = default)
     {
         if (arena.Count == 0)
         {
@@ -123,7 +124,7 @@ public sealed class EgoLayoutSolver
 
         // Pass 3B: Emit draw commands and 20-byte triangle batches
         drawBuffer.Reset(viewport);
-        EmitSubtree(arena, drawBuffer, 0, viewport);
+        EmitSubtree(arena, drawBuffer, 0, viewport, customDrawers);
     }
 
     private EgoVec2 MeasureNode(
@@ -837,7 +838,12 @@ public sealed class EgoLayoutSolver
         }
     }
 
-    private void EmitSubtree(UiNodeArena arena, EgoDrawBuffer drawBuffer, int nodeIdx, EgoRect viewport)
+    private void EmitSubtree(
+        UiNodeArena arena,
+        EgoDrawBuffer drawBuffer,
+        int nodeIdx,
+        EgoRect viewport,
+        ReadOnlySpan<IEgoCustomDrawer?> customDrawers)
     {
         ref var node = ref arena.Get(nodeIdx);
         if (node.Style.Display == EgoDisplay.None) return;
@@ -908,6 +914,15 @@ public sealed class EgoLayoutSolver
             if (opacity < 0.999f)
                 tint = tint.WithAlpha(tint.Af * opacity);
             drawBuffer.AddImage(rect, node.TextureId, tint, style.Radius, style.ZIndex, style.RotationDeg);
+        }
+        else if (node.Kind == UiNodeKind.CustomDraw &&
+                 node.CustomDrawHandle >= 0 &&
+                 node.CustomDrawHandle < customDrawers.Length &&
+                 customDrawers[node.CustomDrawHandle] is { } customDrawer &&
+                 !rect.IsEmpty &&
+                 opacity > 0.001f)
+        {
+            customDrawer.EmitDrawCommands(drawBuffer, rect, opacity, style.ZIndex);
         }
         else if (node.Kind is UiNodeKind.ProgressBar or UiNodeKind.Slider)
         {
@@ -983,7 +998,7 @@ public sealed class EgoLayoutSolver
         while (c >= 0)
         {
             if (arena.Get(c).Style.ZIndex <= 0)
-                EmitSubtree(arena, drawBuffer, c, viewport);
+                EmitSubtree(arena, drawBuffer, c, viewport, customDrawers);
             else
                 highZCount++;
             c = arena.Get(c).NextSibling;
@@ -1013,7 +1028,7 @@ public sealed class EgoLayoutSolver
                 highZ[j + 1] = item;
             }
             for (var i = 0; i < k; i++)
-                EmitSubtree(arena, drawBuffer, highZ[i], viewport);
+                EmitSubtree(arena, drawBuffer, highZ[i], viewport, customDrawers);
         }
 
         if (pushedClip)

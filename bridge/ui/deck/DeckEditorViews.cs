@@ -14,11 +14,11 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DeckEditorViews
 {
-	private static readonly EgoColor BorderCyan = DeckEditorTheme.CyanBright;
-	private static readonly EgoColor BorderGold = DeckEditorTheme.Gold;
-	private static readonly EgoColor BorderMint = DeckEditorTheme.Mint;
-	private static readonly EgoColor BorderDanger = DeckEditorTheme.Danger;
-	private static readonly EgoColor TextMuted = DeckEditorTheme.TextMuted;
+	private static EgoColor BorderCyan => DeckEditorTheme.CyanBright;
+	private static EgoColor BorderGold => DeckEditorTheme.Gold;
+	private static EgoColor BorderMint => DeckEditorTheme.Mint;
+	private static EgoColor BorderDanger => DeckEditorTheme.Danger;
+	private static EgoColor TextMuted => DeckEditorTheme.TextMuted;
 
 	public sealed record Callbacks(
 		Func<int, NamedCard?> LookupCard,

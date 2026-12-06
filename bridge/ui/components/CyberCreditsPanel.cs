@@ -109,7 +109,7 @@ public static class CyberCreditsPanel
 		bool compact = width < 640f;
 
 		using (ui.Column(id).Width(width).Shrink(0f).Pad(18f, 20f).Gap(10f)
-			.Bg(EgoColor.FromRgba(12, 28, 48, 246)).Grad(ui, EgoColor.FromRgba(6, 14, 28, 250), 120f)
+			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 120f)
 			.Border(1.6f, CyberTokens.CyanBright)
 			.Chamfer(14f, 6f, 14f, 6f)
 			.Shadow(0f, 0f, 22f, EgoColor.FromRgba(36, 174, 255, 78)))
@@ -127,7 +127,7 @@ public static class CyberCreditsPanel
 
 				using (ui.Column($"{id}_titles").Grow(1f).Gap(4f))
 				{
-					ui.Label($"{id}_t", g.Title).Bold().Width(width - 110f).FontSize(compact ? 17.5f : 20f).Color(EgoColor.White);
+					ui.Label($"{id}_t", g.Title).Bold().Width(width - 110f).FontSize(compact ? 17.5f : 20f).Color(CyberTokens.TextPrimary);
 					ui.Label($"{id}_sub", g.Subtitle).Width(width - 110f).FontSize(12.8f).Color(CyberTokens.CyanBright);
 				}
 			}
@@ -146,7 +146,7 @@ public static class CyberCreditsPanel
 	private static void RenderStatPill(EgoUi ui, string id, CyberIcon icon, string text, EgoColor accent)
 	{
 		using (ui.Row(id).Height(28f).Pad(0f, 12f).Gap(6f).Shrink(0f).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(6, 12, 22, 228))
+			.Bg(CyberTokens.PanelGlass)
 			.Border(1.1f, EgoColor.FromRgba(accent.R, accent.G, accent.B, 175))
 			.Radius(14f))
 		{
@@ -187,7 +187,7 @@ public static class CyberCreditsPanel
 						{
 							ui.Label($"{id}_bt_{i}", p.Badge).Bold().FontSize(11f).Color(acc);
 						}
-						ui.Label($"{id}_hd_{i}", p.Heading).Bold().FontSize(15f).Color(EgoColor.White);
+						ui.Label($"{id}_hd_{i}", p.Heading).Bold().FontSize(15f).Color(CyberTokens.TextPrimary);
 					}
 
 					ui.Label($"{id}_bd_{i}", p.Body).Width(textW).FontSize(13.2f).Color(CyberTokens.TextPrimary);
@@ -260,7 +260,7 @@ public static class CyberCreditsPanel
 				{
 					using (ui.Row($"ref_tl_{r.Id}").Wrap().Gap(8f).Align(EgoAlign.Center))
 					{
-						ui.Label($"ref_nm_{r.Id}", r.Name).Bold().FontSize(15.8f).Color(EgoColor.White);
+						ui.Label($"ref_nm_{r.Id}", r.Name).Bold().FontSize(15.8f).Color(CyberTokens.TextPrimary);
 						using (ui.Row($"ref_tag_{r.Id}").Height(22f).Pad(0f, 8f).Align(EgoAlign.Center)
 							.Bg(EgoColor.FromRgba(groupAcc.R, groupAcc.G, groupAcc.B, 34))
 							.Border(1f, groupAcc).Radius(4f))
@@ -347,7 +347,7 @@ public static class CyberCreditsPanel
 				{
 					using (ui.Row($"lic_tl_{lic.Id}").Wrap().Gap(8f).Align(EgoAlign.Center))
 					{
-						ui.Label($"lic_nm_{lic.Id}", lic.Name).Bold().FontSize(15.5f).Color(hov ? CyberTokens.LimeBright : EgoColor.White);
+						ui.Label($"lic_nm_{lic.Id}", lic.Name).Bold().FontSize(15.5f).Color(hov ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
 						ui.Label($"lic_ver_{lic.Id}", lic.VersionOrScope).FontSize(12f).Color(CyberTokens.TextMuted);
 					}
 
@@ -391,7 +391,7 @@ public static class CyberCreditsPanel
 				using (ui.Div($"{id}_bar").Size(4f, 20f).Shrink(0f).Bg(accent)) { }
 				if (icon != CyberIcon.None)
 					CyberIcons.Render(ui, $"{id}_ic", icon, 18f, accent);
-				ui.Label($"{id}_t", title).Bold().FontSize(17.5f).Color(EgoColor.White);
+				ui.Label($"{id}_t", title).Bold().FontSize(17.5f).Color(CyberTokens.TextPrimary);
 			}
 			ui.Label($"{id}_s", subtitle).Width(MathF.Max(160f, width - 12f)).FontSize(12.4f).Color(CyberTokens.TextMuted);
 		}
@@ -454,7 +454,7 @@ public static class CyberCreditsPanel
 			{
 				using (ui.Row($"{idPrefix}_hl").Gap(10f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 				{
-					ui.Label($"{idPrefix}_nm", entry.Name).Bold().FontSize(18f).Color(EgoColor.White);
+					ui.Label($"{idPrefix}_nm", entry.Name).Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
 					using (ui.Row($"{idPrefix}_sp").Height(24f).Pad(0f, 10f).Align(EgoAlign.Center)
 						.Bg(EgoColor.FromRgba(spdxCol.R, spdxCol.G, spdxCol.B, 38))
 						.Border(1.2f, spdxCol).Radius(12f))
@@ -531,7 +531,7 @@ public static class CyberCreditsPanel
 			// Footer Close Button
 			using (ui.Row($"{idPrefix}_foot").Width(innerW).Height(38f).Shrink(0f).Justify(EgoJustify.End).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, $"{idPrefix}_done", "返回名录  [ESC]", 164f, 36f, primary: true, fontSize: 13.2f))
+				if (CyberPrimitives.ChamferSlashButton(ui, $"{idPrefix}_done", "返回名录", 164f, 36f, primary: true, fontSize: 13.2f, keyHint: "ESC"))
 					state.CloseOverlayIfOpen();
 			}
 		}

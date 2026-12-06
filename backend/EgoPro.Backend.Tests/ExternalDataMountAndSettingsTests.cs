@@ -410,4 +410,25 @@ public sealed class ExternalDataMountAndSettingsTests
         Task disposeTask = svc.DisposeAsync().AsTask();
         await Task.WhenAll(startTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(10));
     }
+
+    [Fact]
+    public void LauncherUserSettings_UiTheme_DefaultsAndPersistsRoundTrip()
+    {
+        string tempRoot = CreateTempDir("ui_theme_settings");
+        try
+        {
+            var fresh = LauncherUserSettings.Load(tempRoot);
+            Assert.Equal("cyber_lime", fresh.UiTheme);
+
+            fresh.UiTheme = "ivory_daylight";
+            fresh.Save(tempRoot);
+
+            var reloaded = LauncherUserSettings.Load(tempRoot);
+            Assert.Equal("ivory_daylight", reloaded.UiTheme);
+        }
+        finally
+        {
+            TryDeleteDir(tempRoot);
+        }
+    }
 }

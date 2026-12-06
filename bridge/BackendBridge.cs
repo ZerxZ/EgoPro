@@ -20,6 +20,7 @@ public partial class BackendBridge : Node
 	public delegate void SystemEventEmittedEventHandler(string eventType, Godot.Collections.Dictionary payload);
 
 	private DuelBackendService? _service;
+	private EgoPro.GodotBridge.Spine.GodotSpineAssetService? _spineService;
 	private EgoProWorkspaceLocator? _workspace;
 	private LauncherUserSettings _userSettings = new();
 	private YGOProSharp.Core.YdkDeckData? _stagedSolitaireDeck;
@@ -57,6 +58,17 @@ public partial class BackendBridge : Node
 		}
 	}
 
+	public EgoPro.GodotBridge.Spine.GodotSpineAssetService? SpineService
+	{
+		get
+		{
+			EnsureBackendInitialized();
+			if (_spineService is null && _service is not null)
+				_spineService = new EgoPro.GodotBridge.Spine.GodotSpineAssetService(_service.Mount.SpineCatalog, IsAndroidPlatform());
+			return _spineService;
+		}
+	}
+
 	public IReadOnlyCollection<string> MountedPackages => _mountedPckPaths;
 
 	public override void _Ready()
@@ -66,6 +78,8 @@ public partial class BackendBridge : Node
 
 	public override void _Process(double delta)
 	{
+		_spineService?.PumpMainThreadUploads(IsAndroidPlatform() ? 1 : 2);
+
 		if (_service is null)
 			return;
 
@@ -100,6 +114,9 @@ public partial class BackendBridge : Node
 	public override void _ExitTree()
 	{
 		_exitingTree = true;
+		EgoPro.GodotBridge.UI.EgoProThemes.PersistThemeCallback = null;
+		_spineService?.Dispose();
+		_spineService = null;
 		DuelBackendService? svc = _service;
 		_service = null;
 		if (svc is not null)
@@ -120,6 +137,7 @@ public partial class BackendBridge : Node
 		dict["smart_auto_select"] = _userSettings.SmartAutoSelect;
 		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
 		dict["ui_font_scale"] = _userSettings.UiFontScale;
+		dict["ui_theme"] = EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(_userSettings.UiTheme);
 		dict["confirm_hold_pause"] = _userSettings.ConfirmHoldPause;
 		dict["selected_player_deck_id"] = _userSettings.SelectedPlayerDeckId ?? "";
 		dict["selected_bot_deck_id"] = _userSettings.SelectedBotDeckId ?? "";
@@ -149,6 +167,49 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		EmitSignal(SignalName.SystemEventEmitted, "deck_catalog_updated", get_catalog_snapshot());
+	}
+
+	public int get_spine_catalog_count() => SpineService?.Catalog.Count ?? 0;
+
+	public bool has_spine_asset(int cardCode, int alias = 0)
+		=> SpineService?.Catalog.HasCard(cardCode, alias) ?? false;
+
+	public void prewarm_spine_card(int cardCode, int alias = 0)
+		=> SpineService?.PrewarmCard(cardCode, alias);
+
+	public EgoPro.GodotBridge.Spine.GodotSpineCanvasNode? create_spine_cutin_node(
+		int cardCode,
+		int alias = 0,
+		float boxWidth = 960f,
+		float boxHeight = 600f)
+	{
+		var svc = SpineService;
+		if (svc is null || !svc.Catalog.TryGetByCardId(cardCode, alias, out var desc) || desc is null)
+			return null;
+
+		var node = new EgoPro.GodotBridge.Spine.GodotSpineCanvasNode
+		{
+			Name = $"SpineCutIn_{desc.Key}",
+			AutoFitToViewportBox = true,
+			FitBoxSize = new Vector2(MathF.Max(128f, boxWidth), MathF.Max(128f, boxHeight)),
+			FillRatio = 0.85f,
+			Loop = false,
+			TimeScale = 1.0f,
+		};
+
+		if (svc.TryGetCachedByKey(desc.Key, out var cached) && cached is not null)
+		{
+			node.AttachSharedAsset(cached);
+			return node;
+		}
+
+		// Load asynchronously if not prewarmed yet; attaches seamlessly once uploaded!
+		svc.RequestDescriptor(desc, generation: 1, (asset, _) =>
+		{
+			if (asset is not null && GodotObject.IsInstanceValid(node))
+				node.AttachSharedAsset(asset);
+		});
+		return node;
 	}
 
 	private static string NormalizeSummonCutinMode(string? mode) => (mode ?? "ace").Trim().ToLowerInvariant() switch
@@ -183,6 +244,22 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		_userSettings.UiFontScale = scale <= 0.05f ? 0f : Math.Clamp(scale, 0.85f, 1.80f);
+		SaveUserSettingsSafe();
+	}
+
+	public string get_ui_theme()
+	{
+		EnsureBackendInitialized();
+		return EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(_userSettings.UiTheme);
+	}
+
+	public void set_ui_theme(string themeId)
+	{
+		EnsureBackendInitialized();
+		string norm = EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(themeId);
+		bool wasDifferent = !string.Equals(EgoPro.GodotBridge.UI.EgoProThemes.ActiveId, norm, StringComparison.OrdinalIgnoreCase);
+		_userSettings.UiTheme = norm;
+		EgoPro.GodotBridge.UI.EgoProThemes.SetActive(norm, showToast: wasDifferent, persist: false);
 		SaveUserSettingsSafe();
 	}
 
@@ -1704,6 +1781,13 @@ public partial class BackendBridge : Node
 		MountWorkspacePackages(ws);
 		ExtractBundledByodPackIfPresent(ws.ExternalDataRoot);
 		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
+		EgoPro.GodotBridge.UI.EgoProThemes.PersistThemeCallback = tid =>
+		{
+			if (_exitingTree) return;
+			_userSettings.UiTheme = EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(tid);
+			SaveUserSettingsSafe();
+		};
+		EgoPro.GodotBridge.UI.EgoProThemes.SetActive(_userSettings.UiTheme, showToast: false, persist: false);
 
 		// Android 首次启动优先以内置原创卡包秒开（<50ms，零 FUSE / 209MB pics.zip / SQLite 主线程卡顿与 ANR），
 		// 随后在后台线程静默探测 /storage/emulated/0/YGOMobile 与外部扩展包，就绪后无缝热切换并重启对局。

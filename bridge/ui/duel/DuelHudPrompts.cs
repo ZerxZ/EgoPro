@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoGui.Spine;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -10,24 +11,24 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DuelHudPrompts
 {
-	private static readonly EgoColor BgModal = EgoColor.FromRgba(9, 14, 25, 252);
-	private static readonly EgoColor BgHeader = EgoColor.FromRgba(5, 9, 18, 252);
-	private static readonly EgoColor BgScrim = EgoColor.FromRgba(2, 5, 12, 118);
-	private static readonly EgoColor BgCard = EgoColor.FromRgba(26, 39, 62, 248);
-	private static readonly EgoColor BgWell = EgoColor.FromRgba(14, 22, 38, 245);
-	private static readonly EgoColor BorderCyan = EgoColor.FromHex("#52B2EB");
-	private static readonly EgoColor BorderGold = EgoColor.FromHex("#ECC76B");
-	private static readonly EgoColor ColorSelf = EgoColor.FromHex("#56CFE1");
-	private static readonly EgoColor ColorOpp = EgoColor.FromHex("#F4845F");
-	private static readonly EgoColor ColorSubBright = EgoColor.FromHex("#D6E7FF");
-	private static readonly EgoColor ColorMuted = EgoColor.FromHex("#A8BCD8");
-	private static readonly EgoColor ColorLime = EgoColor.FromHex("#E2FF70");
-	private static readonly EgoColor PrimaryBtnBg = EgoColor.FromHex("#145C6E");
-	private static readonly EgoColor PrimaryBtnBorder = EgoColor.FromHex("#6FF2C6");
-	private static readonly EgoColor SecondaryBtnBg = EgoColor.FromHex("#2E4366");
-	private static readonly EgoColor SecondaryBtnBorder = EgoColor.FromHex("#82ACE2");
-	private static readonly EgoColor CancelBtnBg = EgoColor.FromHex("#3A4761");
-	private static readonly EgoColor CancelBtnBorder = EgoColor.FromHex("#8FA5C9");
+	private static EgoColor BgModal => CyberTokens.BgModalTop;
+	private static EgoColor BgHeader => CyberTokens.BgHeaderBar;
+	private static EgoColor BgScrim => CyberTokens.BackdropDim.WithAlpha(0.55f);
+	private static EgoColor BgCard => CyberTokens.BgSubmenuRow;
+	private static EgoColor BgWell => CyberTokens.BgSettingCard;
+	private static EgoColor BorderCyan => CyberTokens.CyanRule;
+	private static EgoColor BorderGold => CyberTokens.Gold;
+	private static EgoColor ColorSelf => CyberTokens.CyanBright;
+	private static EgoColor ColorOpp => CyberTokens.Danger;
+	private static EgoColor ColorSubBright => CyberTokens.TextPrimary;
+	private static EgoColor ColorMuted => CyberTokens.TextMuted;
+	private static EgoColor ColorLime => CyberTokens.LimeBright;
+	private static EgoColor PrimaryBtnBg => CyberTokens.LimeSelectedTint;
+	private static EgoColor PrimaryBtnBorder => CyberTokens.LimeBright;
+	private static EgoColor SecondaryBtnBg => CyberTokens.BgSubmenuRow;
+	private static EgoColor SecondaryBtnBorder => CyberTokens.SilverBorder;
+	private static EgoColor CancelBtnBg => CyberTokens.BgBlackBtn;
+	private static EgoColor CancelBtnBorder => CyberTokens.SilverBorderDim;
 
 	public static EgoColor GetCardFrameBg(int cardType, bool hidden = false)
 	{
@@ -147,7 +148,21 @@ public static class DuelHudPrompts
 			.Border(2.5f, EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, alpha))
 			.Radius(10f).Chamfer(24f, 0f, 24f, 0f))
 		{
-			if (s.SummonCutInTexId != 0)
+			if (s.SummonCutInSpine is not null)
+			{
+				using (ui.Div("sc_spine_box").Size(112f, 112f).Shrink(0f).Overflow(EgoOverflow.Hidden)
+					.Bg(EgoColor.FromFloats(0.06f, 0.09f, 0.18f, alpha))
+					.Border(1.5f, EgoColor.FromFloats(accent.Rf, accent.Gf, accent.Bf, alpha)).Radius(4f))
+				{
+					var opts = new EgoSpineDrawOptions(
+						FitMode: EgoSpineFitMode.Contain,
+						FillRatio: 0.92f,
+						Tint: EgoColor.FromFloats(1f, 1f, 1f, alpha),
+						FlipY: true);
+					ui.Spine("sc_spine_live", s.SummonCutInSpine, opts).Size(112f, 112f);
+				}
+			}
+			else if (s.SummonCutInTexId != 0)
 			{
 				bool sq = s.SummonCutInAspect >= 0.85f;
 				float aw = sq ? 106f : 76f;
@@ -285,14 +300,14 @@ public static class DuelHudPrompts
 
 					using (ui.Row("eyn_btns").Gap(14f).Shrink(0f).Justify(EgoJustify.End))
 					{
-						const string noText = "否 · 不发动 [ESC]";
-						const string yesText = "是 · 发动效果 [Enter]";
-						if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "eyn_no", noText, EstimateSlashButtonWidth(noText, 14f, 168f), 40f, primary: false, fontSize: 14f))
+						const string noText = "否 · 不发动";
+						const string yesText = "是 · 发动效果";
+						if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "eyn_no", noText, EstimateSlashButtonWidth(noText, 14f, 168f) + 38f, 40f, primary: false, fontSize: 14f, keyHint: "ESC"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 						}
-						if (DeckEditorTheme.RenderChamferSlashButton(ui, "eyn_yes", yesText, EstimateSlashButtonWidth(yesText, 14f, 192f), 40f, primary: true, fontSize: 14f))
+						if (DeckEditorTheme.RenderChamferSlashButton(ui, "eyn_yes", yesText, EstimateSlashButtonWidth(yesText, 14f, 192f) + 46f, 40f, primary: true, fontSize: 14f, keyHint: "Enter"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, card.ActionIndex);
@@ -323,7 +338,7 @@ public static class DuelHudPrompts
 			.Border(1.5f, DeckEditorTheme.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
 			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
 		{
-			using (ui.Row("yn_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(EgoColor.FromRgba(5, 10, 18, 236)))
+			using (ui.Row("yn_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
 				ui.Label("yn_title", s.ModalTitle).Bold().FontSize(17.5f).Color(DeckEditorTheme.TextPrimary).Grow(1f);
 				if (RenderPeekBoardButton(ui, "yn_peek"))
@@ -348,12 +363,12 @@ public static class DuelHudPrompts
 				float btnW = MathF.Min(210f, (boxW - 18f) * 0.5f);
 				using (ui.Row("yn_btns").Gap(18f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "yn_no", "否 [ESC]", btnW, 42f, primary: false, fontSize: 15f))
+					if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "yn_no", "否", btnW, 42f, primary: false, fontSize: 15f, keyHint: "ESC"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 					}
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "yn_yes", "是 [Enter]", btnW, 42f, primary: true, fontSize: 15f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "yn_yes", "是", btnW, 42f, primary: true, fontSize: 15f, keyHint: "Enter"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, yesIdx);
@@ -954,9 +969,9 @@ public static class DuelHudPrompts
 					else if (!isUnselect && s.ModalSinglePickedIdx >= 0)
 					{
 						string confirmTxt = isChain
-							? (count == 1 ? "发动连锁 [Enter]" : "发动选中效果 [Enter]")
-							: (s.ModalSearchActive ? "宣言此卡名 [Enter]" : "选择 [Enter]");
-						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_confirm_s", confirmTxt, EstimateSlashButtonWidth(confirmTxt, 14f, 176f), 40f, primary: true, fontSize: 14f))
+							? (count == 1 ? "发动连锁" : "发动选中效果")
+							: (s.ModalSearchActive ? "宣言此卡名" : "选择");
+						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_confirm_s", confirmTxt, EstimateSlashButtonWidth(confirmTxt, 14f, 160f) + 46f, 40f, primary: true, fontSize: 14f, keyHint: "Enter"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalSinglePickedIdx);
@@ -964,18 +979,18 @@ public static class DuelHudPrompts
 					}
 					else if (!isUnselect && !s.ModalMulti)
 					{
-						ui.Label("cs_pick_tip", isChain ? "✦ 点击卡片选中，双击或点击确认发动连锁" : "✦ 单击预览，双击卡片确认选择")
+						ui.Label("cs_pick_tip", isChain ? "点击卡片选中，双击或点击确认发动连锁" : "单击预览，双击卡片确认选择")
 							.Bold().FontSize(12.5f).Color(ColorSubBright).Grow(1f);
 					}
 					else if (isUnselect && s.ModalFinishIdx == -999)
 					{
-						ui.Label("cs_pick_tip", "✦ 点击上方卡片立即选入").Bold().FontSize(13f).Color(DeckEditorTheme.LimeBright).Grow(1f);
+						ui.Label("cs_pick_tip", "点击上方卡片立即选入").Bold().FontSize(13f).Color(DeckEditorTheme.LimeBright).Grow(1f);
 					}
 
 					if (s.ModalFinishIdx != -999)
 					{
-						string finishTxt = $"{s.ModalFinishLabel} [Enter]";
-						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_finish", finishTxt, EstimateSlashButtonWidth(finishTxt, 14f, 164f), 40f, primary: true, fontSize: 14f))
+						string finishTxt = s.ModalFinishLabel;
+						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_finish", finishTxt, EstimateSlashButtonWidth(finishTxt, 14f, 148f) + 46f, 40f, primary: true, fontSize: 14f, keyHint: "Enter"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalFinishIdx);
@@ -984,8 +999,8 @@ public static class DuelHudPrompts
 
 					if (s.ModalCancelIdx != -999)
 					{
-						string cancelTxt = $"{s.ModalCancelLabel} [ESC]";
-						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_cancel", cancelTxt, EstimateSlashButtonWidth(cancelTxt, 14f, 146f), 40f, primary: false, fontSize: 14f))
+						string cancelTxt = s.ModalCancelLabel;
+						if (DeckEditorTheme.RenderChamferSlashButton(ui, "cs_cancel", cancelTxt, EstimateSlashButtonWidth(cancelTxt, 14f, 140f) + 38f, 40f, primary: false, fontSize: 14f, keyHint: "ESC"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
@@ -1325,12 +1340,12 @@ public static class DuelHudPrompts
 				// Bottom Centered Acid-Lime Chamfered OK (and optional Cancel)
 				using (ui.Row("ott_btns").Gap(16f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "ott_cancel", "取消 [ESC]", 168f, 42f, primary: false, fontSize: 14.5f))
+					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "ott_cancel", "取消", 168f, 42f, primary: false, fontSize: 14.5f, keyHint: "ESC"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 					}
-					if (CyberPrimitives.ChamferSlashButton(ui, "ott_ok", "OK  [Enter]", 224f, 42f, primary: true, fontSize: 15.5f))
+					if (CyberPrimitives.ChamferSlashButton(ui, "ott_ok", "确认", 224f, 42f, primary: true, fontSize: 15.5f, keyHint: "Enter"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, activeItem.ActionIndex);

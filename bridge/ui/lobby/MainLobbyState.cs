@@ -13,6 +13,7 @@ public enum LobbyScreen
 	SoloGateDetail = 6,
 	FeaturedCards = 7,
 	Credits = 8,
+	SpineGallery = 9,
 }
 
 /// <summary>
@@ -140,6 +141,9 @@ public sealed class MainLobbyState
 	// Open-Source Licenses, Reference Projects & Acknowledgments Screen
 	public readonly CyberCreditsPanel.State CreditsPanel = new();
 	public readonly EgoClampedScrollState CreditsScroll = new();
+
+	// Interactive BYOD Spine Cut-In & Portrait Preview Gallery
+	public readonly MainLobbySpineGalleryViews.GalleryState SpineGallery = new();
 
 	// Session telemetry (updates Missions organically)
 	public int SessionDuelsPlayed;

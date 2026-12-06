@@ -80,6 +80,7 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 - **EgoProMaker 类 RPG Maker 可视化创作工作台架构**：[docs/EGOPROMAKER_ARCHITECTURE.md](docs/EGOPROMAKER_ARCHITECTURE.md)
 - **EgoUI 纯 C# ImGui + Flex 自研 UI 与 UML 引擎架构**：[docs/EGOUI_ARCHITECTURE.md](docs/EGOUI_ARCHITECTURE.md)
 - **EgoGui 跨平台语言无关独立 UI 引擎总规划（融合 PanGui + ImGui + React Hooks + HTML/CSS + UXML）**：[docs/EGOGUI_PLAN.md](docs/EGOGUI_PLAN.md)
+- **Spine C# 运行时适配总规划（`spine-csharp` 4.3/4.2 兼容 → `EgoGui` + Godot 4.7.2 C# 2D/3D）**：[docs/SPINE_ADAPTATION_PLAN.md](docs/SPINE_ADAPTATION_PLAN.md)
 - GDScript 前端 ↔ C# 后端契约：[docs/GDS_CSHARP_CONTRACT.md](docs/GDS_CSHARP_CONTRACT.md)
 - **EraScript 语言、Jai 特性与编译器规范（主方案：现代 C#/TS + Jai → 零内置库 Lua + Roslyn 生成器）**：[docs/ERASCRIPT_SPEC.md](docs/ERASCRIPT_SPEC.md)
 - 角色建模、自动绑定与全链路 i18n / ParaTranz 方案：[docs/CHARACTER_DSL_AND_I18N.md](docs/CHARACTER_DSL_AND_I18N.md)

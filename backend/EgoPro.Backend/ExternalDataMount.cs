@@ -103,6 +103,8 @@ public sealed class ExternalDataMount : IDisposable
         CardBackPath ??= Skin.CardBackPath;
         try { Audio = DuelAudioCatalog.Discover(_soundDirs); }
         catch { Audio = DuelAudioCatalog.Empty; }
+        try { SpineCatalog = Spine.SpineAssetCatalog.Discover(MountedRoot); }
+        catch { SpineCatalog = Spine.SpineAssetCatalog.Empty; }
     }
 
     private static string ResolveTempWorkDir(string? explicitRoot)
@@ -209,6 +211,7 @@ public sealed class ExternalDataMount : IDisposable
     public int PackDeckCount { get; private set; }
     public DuelSkinProfile Skin { get; private set; } = DuelSkinProfile.BuiltInDefault;
     public DuelAudioCatalog Audio { get; private set; } = DuelAudioCatalog.Empty;
+    public Spine.SpineAssetCatalog SpineCatalog { get; private set; } = Spine.SpineAssetCatalog.Empty;
     public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0 || _archiveArtIndex.Count > 0);
     public string TempWorkingRoot => _tempWorkDir;
 

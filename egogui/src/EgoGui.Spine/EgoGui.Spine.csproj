@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>EgoGui.Spine</AssemblyName>
+    <RootNamespace>EgoGui.Spine</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\..\third_party\spine-csharp-4.3\SpineCSharp.V43.csproj" Aliases="Spine43" />
+    <ProjectReference Include="..\..\third_party\spine-csharp-4.2\SpineCSharp.V42.csproj" Aliases="Spine42" />
+  </ItemGroup>
+</Project>

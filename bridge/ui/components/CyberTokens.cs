@@ -6,60 +6,72 @@ using YGOProSharp.Core.Cards;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// EgoPro 全局统一赛博电竞风 UI 设计令牌与基础视觉解析器（零第三方版权资产，全模块共享）。
-/// 被卡组大厅、卡组编辑器、决斗 HUD、游戏设置、弹窗与 Gal/VN 舞台共同复用。
+/// EgoPro 全局统一多主题 UI 设计令牌与基础视觉解析器（零第三方版权资产，全模块共享）。
+/// 所有颜色属性实时映射至 <see cref="EgoProThemes.Current"/>，任意时刻切换主题全应用同帧零重启换肤。
+/// 被卡组大厅、卡组编辑器、决斗 HUD、游戏设置、角色编辑器、弹窗与 Gal/VN 舞台共同复用。
 /// </summary>
 public static class CyberTokens
 {
-	// Core Cyber Obsidian + Deep Steel + Modal Glass Palette
-	public static readonly EgoColor BgVoid = EgoColor.FromRgba(5, 7, 15, 254);
-	public static readonly EgoColor BgCyberTop = EgoColor.FromRgba(10, 16, 38, 254);
-	public static readonly EgoColor BgCyberBot = EgoColor.FromRgba(5, 8, 18, 254);
-	public static readonly EgoColor BgSteelTop = EgoColor.FromRgba(15, 38, 60, 246);
-	public static readonly EgoColor BgSteelBot = EgoColor.FromRgba(7, 18, 32, 248);
-	public static readonly EgoColor BgSteelDeep = EgoColor.FromRgba(7, 17, 30, 244);
-	public static readonly EgoColor BgModalTop = EgoColor.FromRgba(18, 40, 58, 250);
-	public static readonly EgoColor BgModalBot = EgoColor.FromRgba(6, 13, 22, 252);
-	public static readonly EgoColor BgHeaderBar = EgoColor.FromRgba(7, 11, 20, 244);
-	public static readonly EgoColor BgBlackBtn = EgoColor.FromRgba(5, 8, 14, 248);
-	public static readonly EgoColor BgBlackBtnHover = EgoColor.FromRgba(18, 29, 44, 248);
-	public static readonly EgoColor BgInputDark = EgoColor.FromRgba(24, 30, 40, 244);
-	public static readonly EgoColor BgTabInactive = EgoColor.FromRgba(26, 44, 66, 240);
-	public static readonly EgoColor BgSubmenuPanel = EgoColor.FromRgba(11, 27, 44, 252);
-	public static readonly EgoColor BgSubmenuRow = EgoColor.FromRgba(22, 46, 68, 244);
-	public static readonly EgoColor BgSubmenuRowHover = EgoColor.FromRgba(32, 64, 92, 248);
-	public static readonly EgoColor BgSettingCard = EgoColor.FromRgba(7, 10, 16, 238);
-	public static readonly EgoColor BgSettingCardHover = EgoColor.FromRgba(12, 20, 30, 246);
-	public static readonly EgoColor BackdropDim = EgoColor.FromRgba(3, 6, 14, 204);
+	public static EgoProThemePalette Theme => EgoProThemes.Current;
+	public static bool IsLight => Theme.IsLight;
 
-	// Signature Acid-Lime Accent
-	public static readonly EgoColor Lime = EgoColor.FromHex("#B6E618");
-	public static readonly EgoColor LimeBright = EgoColor.FromHex("#D0FA24");
-	public static readonly EgoColor LimeDark = EgoColor.FromHex("#88B80A");
-	public static readonly EgoColor LimeGlow = EgoColor.FromRgba(184, 238, 24, 135);
-	public static readonly EgoColor LimeTileTop = EgoColor.FromRgba(8, 20, 10, 248);
-	public static readonly EgoColor LimeTileBot = EgoColor.FromRgba(54, 88, 14, 244);
-	public static readonly EgoColor LimeSelectedTint = EgoColor.FromRgba(34, 54, 10, 242);
-	public static readonly EgoColor LimeTextDark = EgoColor.FromHex("#0A1204");
+	// Core Surfaces & Glass Palette (100% live theme-driven)
+	public static EgoColor BgVoid => Theme.BgVoid;
+	public static EgoColor BgCyberTop => Theme.BgCyberTop;
+	public static EgoColor BgCyberBot => Theme.BgCyberBot;
+	public static EgoColor BgSteelTop => Theme.BgSteelTop;
+	public static EgoColor BgSteelBot => Theme.BgSteelBot;
+	public static EgoColor BgSteelDeep => Theme.BgSteelDeep;
+	public static EgoColor BgModalTop => Theme.BgModalTop;
+	public static EgoColor BgModalBot => Theme.BgModalBot;
+	public static EgoColor BgHeaderBar => Theme.BgHeaderBar;
+	public static EgoColor BgBlackBtn => Theme.BgBlackBtn;
+	public static EgoColor BgBlackBtnHover => Theme.BgBlackBtnHover;
+	public static EgoColor BgInputDark => Theme.BgInputDark;
+	public static EgoColor BgTabInactive => Theme.BgTabInactive;
+	public static EgoColor BgSubmenuPanel => Theme.BgSubmenuPanel;
+	public static EgoColor BgSubmenuRow => Theme.BgSubmenuRow;
+	public static EgoColor BgSubmenuRowHover => Theme.BgSubmenuRowHover;
+	public static EgoColor BgSettingCard => Theme.BgSettingCard;
+	public static EgoColor BgSettingCardHover => Theme.BgSettingCardHover;
+	public static EgoColor BackdropDim => Theme.BackdropDim;
+	public static EgoColor PanelGlass => Theme.PanelGlass;
+	public static EgoColor PanelGlassHover => Theme.PanelGlassHover;
+	public static EgoColor RailTrackBg => Theme.RailTrackBg;
 
-	// Electric Cyan & Metallic Silver Borders
-	public static readonly EgoColor CyanRule = EgoColor.FromHex("#24AEFF");
-	public static readonly EgoColor CyanBright = EgoColor.FromHex("#6AE0FF");
-	public static readonly EgoColor CyanGlow = EgoColor.FromRgba(36, 174, 255, 140);
-	public static readonly EgoColor CyanHairline = EgoColor.FromRgba(54, 118, 168, 165);
-	public static readonly EgoColor SilverBorder = EgoColor.FromHex("#8498B0");
-	public static readonly EgoColor SilverBorderDim = EgoColor.FromRgba(92, 118, 148, 165);
+	// Primary Signature Accent (Dynamic per Theme — keeps Lime* API aliases for 100% compatibility)
+	public static EgoColor Lime => Theme.Accent;
+	public static EgoColor LimeBright => Theme.AccentBright;
+	public static EgoColor LimeDark => Theme.AccentDark;
+	public static EgoColor LimeGlow => Theme.AccentGlow;
+	public static EgoColor LimeTileTop => Theme.AccentTileTop;
+	public static EgoColor LimeTileBot => Theme.AccentTileBot;
+	public static EgoColor LimeSelectedTint => Theme.AccentSelectedTint;
+	public static EgoColor LimeTextDark => Theme.TextOnAccent;
+	public static EgoColor Accent => Theme.Accent;
+	public static EgoColor AccentBright => Theme.AccentBright;
+	public static EgoColor AccentDark => Theme.AccentDark;
+	public static EgoColor AccentGlow => Theme.AccentGlow;
+	public static EgoColor TextOnAccent => Theme.TextOnAccent;
 
-	// Semantic Accents
-	public static readonly EgoColor Gold = EgoColor.FromHex("#F2CE74");
-	public static readonly EgoColor Mint = EgoColor.FromHex("#6CF2C2");
-	public static readonly EgoColor Violet = EgoColor.FromHex("#C084FC");
-	public static readonly EgoColor Danger = EgoColor.FromHex("#F06256");
-	public static readonly EgoColor DangerBg = EgoColor.FromRgba(86, 22, 30, 244);
-	public static readonly EgoColor CrimsonStripe = EgoColor.FromHex("#EB3448");
-	public static readonly EgoColor TextPrimary = EgoColor.FromHex("#F4F8FF");
-	public static readonly EgoColor TextMuted = EgoColor.FromHex("#9FB5CE");
-	public static readonly EgoColor TextDim = EgoColor.FromHex("#6C829D");
+	// Secondary Rule & Metallic Borders
+	public static EgoColor CyanRule => Theme.CyanRule;
+	public static EgoColor CyanBright => Theme.CyanBright;
+	public static EgoColor CyanGlow => Theme.CyanGlow;
+	public static EgoColor CyanHairline => Theme.CyanHairline;
+	public static EgoColor SilverBorder => Theme.SilverBorder;
+	public static EgoColor SilverBorderDim => Theme.SilverBorderDim;
+
+	// Semantic Accents & Typography
+	public static EgoColor Gold => Theme.Gold;
+	public static EgoColor Mint => Theme.Mint;
+	public static EgoColor Violet => Theme.Violet;
+	public static EgoColor Danger => Theme.Danger;
+	public static EgoColor DangerBg => Theme.DangerBg;
+	public static EgoColor CrimsonStripe => Theme.CrimsonStripe;
+	public static EgoColor TextPrimary => Theme.TextPrimary;
+	public static EgoColor TextMuted => Theme.TextMuted;
+	public static EgoColor TextDim => Theme.TextDim;
 
 	// =========================================================================
 	// Zero-Alloc Hardware Linear Gradient Fluent Helpers
@@ -82,33 +94,34 @@ public static class CyberTokens
 	}
 
 	// =========================================================================
-	// Cyber-Space Diagonal Light Ribbon Backdrop
+	// Theme-Aware Geometric Light Ribbon Backdrop
 	// =========================================================================
 
 	public static void RenderCyberBackdrop(EgoUi ui, float vpW, float vpH, string prefix)
 	{
+		EgoProThemePalette th = Theme;
 		float ribbonW = vpW * 0.48f;
 		using (ui.Div($"{prefix}_rib1")
 			.Position(EgoPosition.Absolute).Inset(0f, vpW * 0.24f).Size(ribbonW, vpH)
-			.Bg(EgoColor.FromRgba(24, 34, 72, 115)).Grad(ui, EgoColor.FromRgba(10, 14, 34, 40), 145f)
+			.Bg(th.Ribbon1Start).Grad(ui, th.Ribbon1End, 145f)
 			.Chamfer(vpW * 0.14f, 0f, vpW * 0.14f, 0f))
 		{ }
 
 		using (ui.Div($"{prefix}_rib2")
 			.Position(EgoPosition.Absolute).Inset(vpH * 0.12f, 0f).Size(vpW * 0.36f, vpH * 0.88f)
-			.Bg(EgoColor.FromRgba(34, 24, 68, 72)).Grad(ui, EgoColor.FromRgba(8, 12, 28, 0), 120f)
+			.Bg(th.Ribbon2Start).Grad(ui, th.Ribbon2End, 120f)
 			.Chamfer(0f, vpW * 0.18f, 0f, 0f))
 		{ }
 
 		using (ui.Div($"{prefix}_rib3")
 			.Position(EgoPosition.Absolute).Inset(vpH * 0.34f, vpW * 0.62f).Size(vpW * 0.38f, vpH * 0.66f)
-			.Bg(EgoColor.FromRgba(22, 42, 82, 74)).Grad(ui, EgoColor.FromRgba(38, 22, 74, 96), 135f)
+			.Bg(th.Ribbon3Start).Grad(ui, th.Ribbon3End, 135f)
 			.Chamfer(vpW * 0.12f, 0f, 0f, 0f))
 		{ }
 
 		using (ui.Div($"{prefix}_glw_t")
 			.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(vpW, 3f)
-			.Bg(EgoColor.FromRgba(38, 152, 232, 90)).Grad(ui, EgoColor.FromRgba(120, 76, 224, 60), 0f))
+			.Bg(th.TopGlowStart).Grad(ui, th.TopGlowEnd, 0f))
 		{ }
 	}
 

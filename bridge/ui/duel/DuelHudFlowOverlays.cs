@@ -13,14 +13,14 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DuelHudFlowOverlays
 {
-	private static readonly EgoColor BorderGold = EgoColor.FromHex("#E9C46A");
-	private static readonly EgoColor ColorSelf = EgoColor.FromHex("#56CFE1");
-	private static readonly EgoColor ColorOpp = EgoColor.FromHex("#F4845F");
-	private static readonly EgoColor ColorLime = EgoColor.FromHex("#E2FF70");
-	private static readonly EgoColor PrimaryBtnBg = EgoColor.FromHex("#145C6E");
-	private static readonly EgoColor PrimaryBtnBorder = EgoColor.FromHex("#6FF2C6");
-	private static readonly EgoColor SecondaryBtnBg = EgoColor.FromHex("#2E4366");
-	private static readonly EgoColor SecondaryBtnBorder = EgoColor.FromHex("#7FA6DB");
+	private static EgoColor BorderGold => CyberTokens.Gold;
+	private static EgoColor ColorSelf => CyberTokens.CyanBright;
+	private static EgoColor ColorOpp => CyberTokens.Danger;
+	private static EgoColor ColorLime => CyberTokens.LimeBright;
+	private static EgoColor PrimaryBtnBg => CyberTokens.LimeSelectedTint;
+	private static EgoColor PrimaryBtnBorder => CyberTokens.LimeBright;
+	private static EgoColor SecondaryBtnBg => CyberTokens.BgSubmenuRow;
+	private static EgoColor SecondaryBtnBorder => CyberTokens.SilverBorder;
 
 	/// <summary>
 	/// Master Duel full-width dramatic Turn Change slash band (<c>YOUR TURN</c> blue vs <c>OPPONENT'S TURN</c> crimson).
@@ -267,7 +267,7 @@ public static class DuelHudFlowOverlays
 				ui.Label("rv_title", s.RevealToastTitle).Bold().FontSize(15.5f).Color(s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.Gold).Grow(1f);
 				if (s.RevealToastHold)
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "确认继续 [Enter]", 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check))
+					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "确认继续", 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check, keyHint: "Enter"))
 					{
 						s.RevealToastHold = false;
 						s.RevealToastTimer = 0f;

@@ -1,5 +1,6 @@
 using EgoGui.Core;
 using EgoGui.Markup;
+using EgoGui.Widgets;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -39,6 +40,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private static SystemFont? _sharedRegularFont;
 	private static SystemFont? _sharedBoldFont;
 	private static int _activeHostCount;
+	private static readonly List<EgoGuiCanvasHost> s_activeHosts = [];
+	private int _appliedThemeRevision = -1;
 
 	private Font? _defaultFont;
 	private Font? _boldFont;
@@ -198,13 +201,58 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_ui = new EgoUi(this);
 		_ui.DrawBuffer.EmitTessellatedMesh = false;
 		_ui.Clipboard = new GodotClipboardBridge();
-		// MDPro3 / Master Duel high-contrast elevated button palette (never blends into dark glass panels)
-		_ui.Theme
-			.SetColor("--bg-card", EgoColor.FromHex("#2A3E5E"))
-			.SetColor("--bg-card-hover", EgoColor.FromHex("#3A5784"))
-			.SetColor("--border-subtle", EgoColor.FromHex("#6B95CC"))
-			.SetColor("--accent-primary", EgoColor.FromHex("#4EA8DE"))
-			.SetColor("--text-primary", EgoColor.FromHex("#F4F8FF"));
+		SyncThemeToUi();
+	}
+
+	private void SyncThemeToUi()
+	{
+		_ui.Theme = EgoProThemes.ActiveThemeVars;
+		_appliedThemeRevision = EgoProThemes.Revision;
+		RefreshNativeLineEditThemes();
+	}
+
+	private void OnGlobalThemeChanged(EgoProThemePalette _)
+	{
+		SyncThemeToUi();
+		QueueRedraw();
+	}
+
+	private void RefreshNativeLineEditThemes()
+	{
+		if (_nativeLineEdits.Count == 0)
+			return;
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+			ApplyThemeToLineEdit(slot.Control);
+	}
+
+	private static Color ToGodotColor(EgoColor c) => new(c.Rf, c.Gf, c.Bf, c.Af);
+
+	protected static void ApplyThemeToLineEdit(LineEdit le)
+	{
+		var boxNormal = new StyleBoxFlat
+		{
+			BgColor = ToGodotColor(CyberTokens.BgInputDark),
+			BorderColor = ToGodotColor(CyberTokens.CyanHairline),
+			BorderWidthLeft = 2,
+			BorderWidthTop = 2,
+			BorderWidthRight = 2,
+			BorderWidthBottom = 2,
+			CornerRadiusTopLeft = 6,
+			CornerRadiusTopRight = 6,
+			CornerRadiusBottomRight = 6,
+			CornerRadiusBottomLeft = 6,
+			ContentMarginLeft = 8,
+			ContentMarginRight = 8,
+			ContentMarginTop = 3,
+			ContentMarginBottom = 3,
+		};
+		var boxFocus = (StyleBoxFlat)boxNormal.Duplicate();
+		boxFocus.BorderColor = ToGodotColor(CyberTokens.AccentBright);
+		le.AddThemeStyleboxOverride("normal", boxNormal);
+		le.AddThemeStyleboxOverride("focus", boxFocus);
+		le.AddThemeColorOverride("font_color", ToGodotColor(CyberTokens.TextPrimary));
+		le.AddThemeColorOverride("font_placeholder_color", ToGodotColor(CyberTokens.TextDim));
+		le.AddThemeColorOverride("caret_color", ToGodotColor(CyberTokens.AccentBright));
 	}
 
 	[Export] public string ExternalBlueprintPath { get; set; } = string.Empty;
@@ -240,10 +288,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	{
 		base._EnterTree();
 		_activeHostCount++;
+		if (!s_activeHosts.Contains(this))
+			s_activeHosts.Add(this);
+		EgoProThemes.ThemeChanged += OnGlobalThemeChanged;
+		SyncThemeToUi();
 	}
 
 	public override void _ExitTree()
 	{
+		EgoProThemes.ThemeChanged -= OnGlobalThemeChanged;
+		s_activeHosts.Remove(this);
 		_drawer.DisposeCachedResources();
 		_measureCacheBuckets.Clear();
 		_measureCacheTotalCount = 0;
@@ -364,29 +418,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				ClearButtonEnabled = clearButton,
 				ZIndex = 130,
 			};
-			var boxNormal = new StyleBoxFlat
-			{
-				BgColor = new Color(0.06f, 0.09f, 0.16f, 0.96f),
-				BorderColor = new Color(0.32f, 0.62f, 0.88f, 0.92f),
-				BorderWidthLeft = 2,
-				BorderWidthTop = 2,
-				BorderWidthRight = 2,
-				BorderWidthBottom = 2,
-				CornerRadiusTopLeft = 6,
-				CornerRadiusTopRight = 6,
-				CornerRadiusBottomRight = 6,
-				CornerRadiusBottomLeft = 6,
-				ContentMarginLeft = 8,
-				ContentMarginRight = 8,
-				ContentMarginTop = 3,
-				ContentMarginBottom = 3,
-			};
-			var boxFocus = (StyleBoxFlat)boxNormal.Duplicate();
-			boxFocus.BorderColor = new Color(0.44f, 0.95f, 0.78f, 1.0f);
-			le.AddThemeStyleboxOverride("normal", boxNormal);
-			le.AddThemeStyleboxOverride("focus", boxFocus);
-			le.AddThemeColorOverride("font_color", Colors.White);
-			le.AddThemeColorOverride("font_placeholder_color", new Color(0.60f, 0.72f, 0.86f, 0.84f));
+			ApplyThemeToLineEdit(le);
 			le.AddThemeFontSizeOverride("font_size", ResolveScaledFontPx(fontSize, _uiFontScale));
 			EnsureFonts();
 			if (_defaultFont is not null)
@@ -985,14 +1017,34 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_rawKeyShift = false;
 		_rawKeyAlt = false;
 
+		if (_appliedThemeRevision != EgoProThemes.Revision)
+			SyncThemeToUi();
+
 		_ui.BeginFrame(input);
 		if (RenderCallback is not null)
 			RenderCallback(_ui);
 		else if (_loadedBlueprint is not null)
 			EgoBlueprintRunner.Render(_ui, _loadedBlueprint, BlueprintBindings, OnBlueprintEvent);
 
+		if (!isEditor && IsTopMostVisibleToastHost())
+			EgoToastHost.Render(_ui, EgoProThemes.GlobalToasts, EgoPlacement.TopEnd, width: 340f, zIndex: 1200);
+
 		_ui.EndFrame();
 		_hasFrameData = true;
+	}
+
+	private bool IsTopMostVisibleToastHost()
+	{
+		EgoGuiCanvasHost? top = null;
+		for (int i = 0; i < s_activeHosts.Count; i++)
+		{
+			EgoGuiCanvasHost h = s_activeHosts[i];
+			if (!GodotObject.IsInstanceValid(h) || !h.IsInsideTree() || !h.IsVisibleInTree())
+				continue;
+			if (top is null || h.ZIndex >= top.ZIndex)
+				top = h;
+		}
+		return ReferenceEquals(top, this);
 	}
 
 	private Vector2 ResolveHostViewportSize()

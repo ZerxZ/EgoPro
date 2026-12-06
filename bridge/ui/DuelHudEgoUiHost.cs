@@ -88,6 +88,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public override void _ExitTree()
 	{
+		EgoProThemes.ThemeChanged -= OnAnnounceSearchThemeChanged;
 		_deckCoverArtLoader?.Dispose();
 		_deckCoverArtLoader = null;
 		base._ExitTree();
@@ -173,33 +174,18 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			ClearButtonEnabled = true,
 			ZIndex = 120,
 		};
-		var boxNormal = new StyleBoxFlat
-		{
-			BgColor = new Color(0.05f, 0.08f, 0.14f, 0.96f),
-			BorderColor = new Color(0.32f, 0.70f, 0.92f, 0.95f),
-			BorderWidthLeft = 2,
-			BorderWidthTop = 2,
-			BorderWidthRight = 2,
-			BorderWidthBottom = 2,
-			CornerRadiusTopLeft = 7,
-			CornerRadiusTopRight = 7,
-			CornerRadiusBottomRight = 7,
-			CornerRadiusBottomLeft = 7,
-			ContentMarginLeft = 10,
-			ContentMarginRight = 10,
-			ContentMarginTop = 4,
-			ContentMarginBottom = 4,
-		};
-		var boxFocus = (StyleBoxFlat)boxNormal.Duplicate();
-		boxFocus.BorderColor = new Color(0.44f, 0.95f, 0.78f, 1.0f);
-		le.AddThemeStyleboxOverride("normal", boxNormal);
-		le.AddThemeStyleboxOverride("focus", boxFocus);
-		le.AddThemeColorOverride("font_color", Colors.White);
-		le.AddThemeColorOverride("font_placeholder_color", new Color(0.62f, 0.72f, 0.85f, 0.85f));
+		ApplyThemeToLineEdit(le);
 		le.AddThemeFontSizeOverride("font_size", 15);
 		le.TextChanged += OnAnnounceSearchTextChanged;
 		AddChild(le);
 		_announceSearchInput = le;
+		EgoProThemes.ThemeChanged += OnAnnounceSearchThemeChanged;
+	}
+
+	private void OnAnnounceSearchThemeChanged(EgoProThemePalette _)
+	{
+		if (_announceSearchInput is not null && GodotObject.IsInstanceValid(_announceSearchInput))
+			ApplyThemeToLineEdit(_announceSearchInput);
 	}
 
 	private void OnAnnounceSearchTextChanged(string text)

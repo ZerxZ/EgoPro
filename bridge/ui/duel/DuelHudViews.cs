@@ -10,19 +10,19 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DuelHudViews
 {
-	private static readonly EgoColor BgGlass = EgoColor.FromRgba(12, 18, 30, 236);
-	private static readonly EgoColor BgCard = EgoColor.FromRgba(26, 38, 58, 244);
-	private static readonly EgoColor BtnSurface = EgoColor.FromHex("#2A3E5E");
-	private static readonly EgoColor BtnBorder = EgoColor.FromHex("#729DD4");
-	private static readonly EgoColor PrimaryBtnBg = EgoColor.FromHex("#145C6E");
-	private static readonly EgoColor PrimaryBtnBorder = EgoColor.FromHex("#6FF2C6");
-	private static readonly EgoColor ColorLime = EgoColor.FromHex("#E2FF70");
-	private static readonly EgoColor BorderCyan = EgoColor.FromHex("#4EA8DE");
-	private static readonly EgoColor BorderGold = EgoColor.FromHex("#E9C46A");
-	private static readonly EgoColor ColorSelf = EgoColor.FromHex("#56CFE1");
-	private static readonly EgoColor ColorOpp = EgoColor.FromHex("#F4845F");
-	private static readonly EgoColor ColorHeal = EgoColor.FromHex("#52B788");
-	private static readonly EgoColor ColorMuted = EgoColor.FromHex("#A8BCD8");
+	private static EgoColor BgGlass => CyberTokens.PanelGlass;
+	private static EgoColor BgCard => CyberTokens.BgSubmenuRow;
+	private static EgoColor BtnSurface => CyberTokens.BgTabInactive;
+	private static EgoColor BtnBorder => CyberTokens.SilverBorder;
+	private static EgoColor PrimaryBtnBg => CyberTokens.LimeSelectedTint;
+	private static EgoColor PrimaryBtnBorder => CyberTokens.LimeBright;
+	private static EgoColor ColorLime => CyberTokens.LimeBright;
+	private static EgoColor BorderCyan => CyberTokens.CyanRule;
+	private static EgoColor BorderGold => CyberTokens.Gold;
+	private static EgoColor ColorSelf => CyberTokens.CyanBright;
+	private static EgoColor ColorOpp => CyberTokens.Danger;
+	private static EgoColor ColorHeal => CyberTokens.Mint;
+	private static EgoColor ColorMuted => CyberTokens.TextMuted;
 
 	public readonly record struct Callbacks(
 		Action<string> EmitHudAction,
@@ -1024,7 +1024,7 @@ public static class DuelHudViews
 					}
 				}
 
-				if (CyberPrimitives.ChamferSlashButton(ui, "pm_cancel", "取消 [ESC]", 210f, 40f, primary: false, fontSize: 14.5f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "pm_cancel", "取消", 210f, 40f, primary: false, fontSize: 14.5f, keyHint: "ESC"))
 					s.PhaseModalOpen = false;
 			}
 		}

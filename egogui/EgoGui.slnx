@@ -13,7 +13,12 @@
     <Project Path="src/EgoGui.Generator/EgoGui.Generator.csproj" />
     <Project Path="src/EgoGui.Markup/EgoGui.Markup.csproj" />
     <Project Path="src/EgoGui.Native/EgoGui.Native.csproj" />
+    <Project Path="src/EgoGui.Spine/EgoGui.Spine.csproj" />
     <Project Path="src/EgoGui.Widgets/EgoGui.Widgets.csproj" />
+  </Folder>
+  <Folder Name="/third_party/">
+    <Project Path="third_party/spine-csharp-4.2/SpineCSharp.V42.csproj" />
+    <Project Path="third_party/spine-csharp-4.3/SpineCSharp.V43.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EgoGui.Benchmarks/EgoGui.Benchmarks.csproj" />

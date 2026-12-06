@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>EgoGui.ThirdParty.Spine43</AssemblyName>
+    <RootNamespace>Spine</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0219;CS0414;CS0618;CS1591;CA2022</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ColorMono.cs is exclusively for MonoGame/XNA; ColorOther.cs provides pure .NET Color32F -->
+    <Compile Remove="src\ColorMono.cs" />
+  </ItemGroup>
+</Project>

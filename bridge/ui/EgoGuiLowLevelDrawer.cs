@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoPro.GodotBridge.Spine;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -31,6 +32,7 @@ public sealed class EgoGuiLowLevelDrawer
 	private readonly Dictionary<long, Dictionary<string, TextParagraph>> _paraCache = new(16);
 	private int _paraCacheCount;
 	private readonly HashSet<string> _stringPool = new(256, StringComparer.Ordinal);
+	private readonly GodotSpineCanvasLayerPool _layerPool = new();
 
 	/// <summary>移动端轻量几何模式：圆角细分 3 段 + 单层软阴影，减少约 55% 顶点数与数组分配。</summary>
 	public bool MobileLiteGeometry { get; set; }
@@ -53,6 +55,7 @@ public sealed class EgoGuiLowLevelDrawer
 	{
 		ClearTextCaches();
 		_stringPool.Clear();
+		_layerPool.Dispose();
 	}
 
 	private EgoRect[] _clipStack = new EgoRect[16];
@@ -80,7 +83,7 @@ public sealed class EgoGuiLowLevelDrawer
 		IReadOnlyDictionary<ulong, Texture2D> textures,
 		EgoVec2 viewportSize)
 	{
-		Rid canvasRid = target.GetCanvasItem();
+		Rid rootRid = target.GetCanvasItem();
 		_verts.Clear();
 		_cols.Clear();
 		_indices.Clear();
@@ -90,6 +93,23 @@ public sealed class EgoGuiLowLevelDrawer
 		_clipStack[0] = new EgoRect(0f, 0f, MathF.Max(1f, viewportSize.X), MathF.Max(1f, viewportSize.Y));
 
 		var commands = ui.DrawBuffer.Commands;
+		bool hasTexturedMesh = false;
+		for (int i = 0; i < commands.Length; i++)
+		{
+			if (commands[i].Kind == EgoDrawCmdKind.TexturedMesh)
+			{
+				hasTexturedMesh = true;
+				break;
+			}
+		}
+
+		if (hasTexturedMesh)
+			_layerPool.BeginFrame(rootRid);
+		else if (_layerPool.HasAnyAllocated)
+			_layerPool.HideAll();
+
+		Rid activeUiRid = hasTexturedMesh ? _layerPool.AcquireLayer(default) : rootRid;
+
 		for (int i = 0; i < commands.Length; i++)
 		{
 			ref readonly var cmd = ref commands[i];
@@ -112,6 +132,15 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.SdfRect:
 				{
+					if (hasTexturedMesh)
+					{
+						Rid nextUiRid = _layerPool.AcquireLayer(default);
+						if (nextUiRid != activeUiRid)
+						{
+							FlushTriangles(activeUiRid);
+							activeUiRid = nextUiRid;
+						}
+					}
 					if (cmd.FillColor.A > 0)
 					{
 						EgoRect hit = cmd.Rect.Intersect(clip);
@@ -123,38 +152,88 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.Image:
 				{
+					if (hasTexturedMesh)
+					{
+						Rid nextUiRid = _layerPool.AcquireLayer(default);
+						if (nextUiRid != activeUiRid)
+						{
+							FlushTriangles(activeUiRid);
+							activeUiRid = nextUiRid;
+						}
+					}
 					if (CyberIcons.TryDecodeTexture(cmd.TextureId, out Texture2D? iconTex, out Color iconTint) && iconTex is not null)
 					{
-						FlushTriangles(canvasRid);
-						EmitClippedTexture(target, iconTex, cmd.Rect, clip, iconTint);
+						FlushTriangles(activeUiRid);
+						EmitClippedTexture(activeUiRid, iconTex, cmd.Rect, clip, iconTint);
 					}
 					else if (textures.TryGetValue(cmd.TextureId, out Texture2D? tex))
 					{
-						FlushTriangles(canvasRid);
-						EmitClippedTexture(target, tex, cmd.Rect, clip, ToColor(cmd.FillColor));
+						FlushTriangles(activeUiRid);
+						EmitClippedTexture(activeUiRid, tex, cmd.Rect, clip, ToColor(cmd.FillColor));
 					}
 					break;
 				}
 				case EgoDrawCmdKind.Text:
 				{
+					if (hasTexturedMesh)
+					{
+						Rid nextUiRid = _layerPool.AcquireLayer(default);
+						if (nextUiRid != activeUiRid)
+						{
+							FlushTriangles(activeUiRid);
+							activeUiRid = nextUiRid;
+						}
+					}
 					ReadOnlySpan<char> txt = ui.GetText(cmd.Text);
 					Font? font = (cmd.Bold ? boldFont : regularFont) ?? regularFont ?? boldFont;
 					if (!txt.IsEmpty && font is not null)
 					{
-						FlushTriangles(canvasRid);
-						EmitClippedText(target, canvasRid, font, txt, in cmd, clip);
+						FlushTriangles(activeUiRid);
+						EmitClippedText(activeUiRid, font, txt, in cmd, clip);
 					}
 					break;
 				}
 				case EgoDrawCmdKind.Line:
 				{
+					if (hasTexturedMesh)
+					{
+						Rid nextUiRid = _layerPool.AcquireLayer(default);
+						if (nextUiRid != activeUiRid)
+						{
+							FlushTriangles(activeUiRid);
+							activeUiRid = nextUiRid;
+						}
+					}
 					EmitClippedLine(cmd.Rect, MathF.Max(1f, cmd.BorderWidth), ToColor(cmd.FillColor), clip);
+					break;
+				}
+				case EgoDrawCmdKind.TexturedMesh:
+				{
+					FlushTriangles(activeUiRid);
+					if (cmd.MeshVertexCount > 0 && cmd.MeshIndexCount > 0 &&
+						!clip.IsEmpty &&
+						(GodotSpineTextureRegistry.TryGet(cmd.TextureId, out Texture2D? meshTex) ||
+						 textures.TryGetValue(cmd.TextureId, out meshTex)) &&
+						meshTex is not null)
+					{
+						ShaderMaterial mat = GodotSpineShaderCache.Get2DMaterial(cmd.BlendMode, cmd.MeshFlags, cmd.DarkColor);
+						bool needClip = !IsRectFullyInside(cmd.Rect, clip);
+						Rid meshRid = _layerPool.AcquireLayer(mat.GetRid(), needClip, clip);
+						GodotSpineCanvasLayerPool.DrawTexturedMesh(
+							meshRid,
+							meshTex,
+							ui.DrawBuffer.Vertices.Slice(cmd.MeshVertexOffset, cmd.MeshVertexCount),
+							ui.DrawBuffer.Indices.Slice(cmd.MeshIndexOffset, cmd.MeshIndexCount),
+							cmd.MeshVertexOffset);
+					}
 					break;
 				}
 			}
 		}
 
-		FlushTriangles(canvasRid);
+		FlushTriangles(activeUiRid);
+		if (hasTexturedMesh)
+			_layerPool.EndFrame();
 	}
 
 	private void FlushTriangles(Rid canvasRid)
@@ -442,7 +521,7 @@ public sealed class EgoGuiLowLevelDrawer
 		EmitClippedQuad(a + perp, b + perp, b - perp, a - perp, col, clip);
 	}
 
-	private static void EmitClippedTexture(CanvasItem target, Texture2D tex, EgoRect dst, EgoRect clip, Color modulate)
+	private static void EmitClippedTexture(Rid canvasRid, Texture2D tex, EgoRect dst, EgoRect clip, Color modulate)
 	{
 		if (clip.IsEmpty || dst.Width <= 0.01f || dst.Height <= 0.01f)
 			return;
@@ -480,7 +559,7 @@ public sealed class EgoGuiLowLevelDrawer
 
 		Rect2 dstRect = new(inter.X, inter.Y, inter.Width, inter.Height);
 		Rect2 srcRect = new(u0 * texSize.X, v0 * texSize.Y, (u1 - u0) * texSize.X, (v1 - v0) * texSize.Y);
-		target.DrawTextureRectRegion(tex, dstRect, srcRect, modulate);
+		RenderingServer.CanvasItemAddTextureRectRegion(canvasRid, dstRect, tex.GetRid(), srcRect, modulate);
 	}
 
 	private string GetPooledString(ReadOnlySpan<char> txt)
@@ -537,7 +616,7 @@ public sealed class EgoGuiLowLevelDrawer
 		return para;
 	}
 
-	private void EmitClippedText(CanvasItem target, Rid canvasRid, Font font, ReadOnlySpan<char> txt, in EgoDrawCmd cmd, EgoRect clip)
+	private void EmitClippedText(Rid canvasRid, Font font, ReadOnlySpan<char> txt, in EgoDrawCmd cmd, EgoRect clip)
 	{
 		if (clip.IsEmpty || cmd.Rect.Right <= clip.X || cmd.Rect.X >= clip.Right)
 			return;
@@ -611,8 +690,8 @@ public sealed class EgoGuiLowLevelDrawer
 				drawStr = lo > 0 ? drawStr[..lo] + "…" : "…";
 			}
 
-			target.DrawString(
-				font,
+			font.DrawString(
+				canvasRid,
 				new Vector2(cmd.Rect.X, topY + ascent),
 				drawStr,
 				hAlign,

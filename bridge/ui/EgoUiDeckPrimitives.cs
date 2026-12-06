@@ -124,12 +124,15 @@ public static class EgoVirtualGrid
 					}
 				}
 			}
+
+			if (maxScroll > 1f)
+				EgoGui.Widgets.EgoScrollShadow.RenderVertical(ui, state.ScrollY, maxScroll, shadowSize: 18f, fadeColor: CyberTokens.BgCyberBot);
 		}
 
-		// Right: Interactive vertical scrollbar track + thumb
+		// Right: Interactive vertical scrollbar track + thumb (theme-adaptive)
 		using (var trackScope = ui.Div("vg_sb_track")
 			.Size(scrollbarWidth, viewportHeight)
-			.Bg(EgoColor.FromRgba(14, 22, 36, 180))
+			.Bg(CyberTokens.RailTrackBg.WithAlpha(0.55f))
 			.Radius(5f)
 			.Interactive())
 		{
@@ -140,8 +143,8 @@ public static class EgoVirtualGrid
 				float thumbY = (viewportHeight - thumbH) * (state.ScrollY / maxScroll);
 				bool hoveringTrack = !trackRect.IsEmpty && trackRect.Contains(host.PointerPosCanvas);
 				EgoColor thumbCol = state.DraggingThumb
-					? EgoColor.FromHex("#6FF2C6")
-					: (hoveringTrack ? EgoColor.FromHex("#5AAEE8") : EgoColor.FromHex("#3A5B84"));
+					? CyberTokens.AccentBright
+					: (hoveringTrack ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim);
 
 				using (ui.Div("vg_sb_thumb")
 					.Position(EgoPosition.Absolute)
@@ -266,24 +269,29 @@ public static class EgoClampedScroll
 			clipNode.ScrollOffset = new EgoVec2(0f, state.ScrollY);
 
 			// 关键：Shrink(0f) 阻止 Flexbox 将滚动内容压缩到视口高度以内！
-			using var innerCol = ui.Column("cs_inner").Width(contentW).Shrink(0f);
-			EgoRect innerRect = ui.GetLastRect(ui.Arena.Get(innerCol.NodeIndex).Id);
-			if (innerRect.Height > 0.5f)
-				state.LastContentHeight = innerRect.Height;
+			using (var innerCol = ui.Column("cs_inner").Width(contentW).Shrink(0f))
+			{
+				EgoRect innerRect = ui.GetLastRect(ui.Arena.Get(innerCol.NodeIndex).Id);
+				if (innerRect.Height > 0.5f)
+					state.LastContentHeight = innerRect.Height;
 
-			renderContent(ui, contentW);
+				renderContent(ui, contentW);
+			}
+
+			if (maxScroll > 1f)
+				EgoGui.Widgets.EgoScrollShadow.RenderVertical(ui, state.ScrollY, maxScroll, shadowSize: 18f, fadeColor: CyberTokens.BgCyberBot);
 		}
 
 		if (maxScroll > 0.5f && viewportHeight > 8f)
 		{
 			float thumbH = Math.Clamp(viewportHeight * (viewportHeight / MathF.Max(viewportHeight, state.LastContentHeight)), 26f, viewportHeight);
 			float thumbY = (viewportHeight - thumbH) * (state.ScrollY / maxScroll);
-			using var trackScope = ui.Div("cs_sb").Size(sbW, viewportHeight).Bg(EgoColor.FromRgba(14, 22, 36, 170)).Radius(4f).Interactive();
+			using var trackScope = ui.Div("cs_sb").Size(sbW, viewportHeight).Bg(CyberTokens.RailTrackBg.WithAlpha(0.55f)).Radius(4f).Interactive();
 			EgoRect trackRect = ui.GetLastRect(ui.Arena.Get(trackScope.NodeIndex).Id);
 			bool hoveringTrack = !trackRect.IsEmpty && trackRect.Contains(host.PointerPosCanvas);
 			EgoColor thumbCol = state.DraggingThumb
-				? EgoColor.FromHex("#6FF2C6")
-				: (hoveringTrack ? EgoColor.FromHex("#5AAEE8") : EgoColor.FromHex("#4B74A6"));
+				? CyberTokens.AccentBright
+				: (hoveringTrack ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim);
 
 			using (ui.Div("cs_thumb")
 				.Position(EgoPosition.Absolute).Inset(thumbY, 0f).Size(sbW, thumbH)

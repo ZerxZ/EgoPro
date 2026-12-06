@@ -121,8 +121,16 @@ func show_summon_nameplate(
 	bot_bar.size = Vector2(vp.x, bar_h)
 	root_box.add_child(bot_bar)
 
-	# 3. Center-Stage Hero Monster Cut-In (MDPro3 transparent Closeup PNG or clean cropped illustration showcase!)
-	var cutout_tex: Texture2D = CardTextureCache.load_closeup_cutout(code, closeup_path)
+	# 3. Center-Stage Hero Monster Cut-In:
+	#    Tier 1: Live BYOD Spine Cut-In (GodotSpineCanvasNode via BackendBridge.SpineService)
+	#    Tier 2: MDPro3 transparent Closeup PNG cutout
+	#    Tier 3: Cropped card artwork portrait in attribute frame
+	var alias_code := int(card_data.get("alias", 0))
+	var spine_node: Node2D = null
+	if BackendBridge != null and BackendBridge.has_method("has_spine_asset") and BackendBridge.has_spine_asset(code, alias_code):
+		spine_node = BackendBridge.create_spine_cutin_node(code, alias_code, vp.x * 0.78, vp.y * 0.82)
+
+	var cutout_tex: Texture2D = null if spine_node != null else CardTextureCache.load_closeup_cutout(code, closeup_path)
 	var hero_holder := Control.new()
 	hero_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hero_center := Vector2(vp.x * 0.5, vp.y * 0.41)
@@ -130,8 +138,10 @@ func show_summon_nameplate(
 	hero_holder.modulate.a = 0.0
 	root_box.add_child(hero_holder)
 
-	var use_cutout := cutout_tex != null
-	if use_cutout:
+	var use_cutout := spine_node != null or cutout_tex != null
+	if spine_node != null:
+		hero_holder.add_child(spine_node)
+	elif cutout_tex != null:
 		var cw := maxf(1.0, float(cutout_tex.get_width()))
 		var ch := maxf(1.0, float(cutout_tex.get_height()))
 		var asp := clampf(cw / ch, 0.60, 1.55)

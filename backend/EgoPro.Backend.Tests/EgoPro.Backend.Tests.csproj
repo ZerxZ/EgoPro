@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\EgoPro.Backend\EgoPro.Backend.csproj" />
     <ProjectReference Include="..\..\egogui\src\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\..\egogui\src\EgoGui.Spine\EgoGui.Spine.csproj" />
     <ProjectReference Include="..\..\egogui\src\EgoGui.Codegen\EgoGui.Codegen.csproj" />
     <ProjectReference Include="..\..\egogui\src\EgoGui.Designer\EgoGui.Designer.csproj" />
     <ProjectReference Include="..\..\egogui\src\EgoGui.Diagrams\EgoGui.Diagrams.csproj" />

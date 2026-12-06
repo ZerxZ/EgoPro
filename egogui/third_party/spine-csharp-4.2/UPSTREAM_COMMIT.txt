@@ -1,0 +1,1 @@
+EsotericSoftware/spine-runtimes branch=4.2 commit=5cb78e7

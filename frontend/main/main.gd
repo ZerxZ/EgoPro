@@ -320,6 +320,10 @@ func _on_settings_action(action: String) -> void:
 		_deck_editor.call("set_ui_font_scale", _ui_font_scale)
 		_chara_editor.call("set_ui_font_scale", _ui_font_scale)
 		return
+	if action.begins_with("set_ui_theme:"):
+		var tid := action.substr(13).strip_edges()
+		BackendBridge.set_ui_theme(tid)
+		return
 	if action.begins_with("set_confirm_hold_pause:"):
 		BackendBridge.set_confirm_hold_pause(action.substr(23).strip_edges() == "1")
 		_refresh_catalog_all()

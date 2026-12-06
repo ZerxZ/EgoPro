@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoGui.Spine;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -149,6 +150,7 @@ public sealed class DuelHudState
 	public string SummonCutInStats = "";
 	public ulong SummonCutInTexId;
 	public float SummonCutInAspect = 1f;
+	public ISpineSkeletonInstance? SummonCutInSpine;
 
 	// MDPro3 Turn Transition Slash Banner (DuelTurnChange00 / 01)
 	public float TurnBannerTimer;
@@ -390,7 +392,13 @@ public sealed class DuelHudState
 		if (SelfLpDeltaTimer > 0f) SelfLpDeltaTimer = MathF.Max(0f, SelfLpDeltaTimer - dt);
 		if (OppLpDeltaTimer > 0f) OppLpDeltaTimer = MathF.Max(0f, OppLpDeltaTimer - dt);
 		if (BannerTimer > 0f) BannerTimer = MathF.Max(0f, BannerTimer - dt);
-		if (SummonCutInTimer > 0f) SummonCutInTimer = MathF.Max(0f, SummonCutInTimer - dt);
+		if (SummonCutInTimer > 0f)
+		{
+			SummonCutInTimer = MathF.Max(0f, SummonCutInTimer - dt);
+			SummonCutInSpine?.Update(dt);
+			if (SummonCutInTimer <= 0f)
+				SummonCutInSpine = null;
+		}
 		if (TurnBannerTimer > 0f) TurnBannerTimer = MathF.Max(0f, TurnBannerTimer - dt);
 		if (RpsResultTimer > 0f) RpsResultTimer = MathF.Max(0f, RpsResultTimer - dt);
 		if (ChainSolveTimer > 0f)
