@@ -130,6 +130,7 @@ public interface ISpineSkeletonInstance
     bool SetAnimation(int trackIndex, string animationName, bool loop, float mixDuration = -1f);
     bool AddAnimation(int trackIndex, string animationName, bool loop, float delay = 0f, float mixDuration = -1f);
     void SetEmptyAnimation(int trackIndex, float mixDuration = 0.2f);
+    void AddEmptyAnimation(int trackIndex, float mixDuration = 0.2f, float delay = 0f);
     void ClearTrack(int trackIndex);
     void ClearTracks();
     bool SetSkin(string? skinName);

@@ -104,7 +104,10 @@ public partial class BackendBridge : Node
 					break;
 				case BackendEventChannel.System:
 					if (ev.EventType == "project_hot_reloaded" && _workspace is not null)
+					{
 						MountWorkspacePackages(_workspace);
+						_service.Mount.ScanAdditionalSpineRoot(_workspace.GameRoot);
+					}
 					EmitSignal(SignalName.SystemEventEmitted, ev.EventType, gdPayload);
 					break;
 			}
@@ -134,6 +137,9 @@ public partial class BackendBridge : Node
 		dict["is_android"] = IsAndroidPlatform();
 		dict["android_has_storage_permission"] = HasAndroidAllFilesAccess();
 		dict["summon_cutin_mode"] = NormalizeSummonCutinMode(_userSettings.SummonCutinMode);
+		dict["spine_3d_board_enabled"] = _userSettings.Spine3DBoardEnabled;
+		dict["spine_catalog_count"] = SpineService?.Catalog.Count ?? 0;
+		dict["spine_3d_max_active"] = get_spine_3d_max_active();
 		dict["smart_auto_select"] = _userSettings.SmartAutoSelect;
 		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
 		dict["ui_font_scale"] = _userSettings.UiFontScale;
@@ -171,11 +177,61 @@ public partial class BackendBridge : Node
 
 	public int get_spine_catalog_count() => SpineService?.Catalog.Count ?? 0;
 
+	public int get_spine_3d_max_active() => IsAndroidPlatform() ? 2 : 6;
+
+	public bool is_spine_3d_board_enabled()
+	{
+		EnsureBackendInitialized();
+		return _userSettings.Spine3DBoardEnabled;
+	}
+
+	public void set_spine_3d_board_enabled(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_userSettings.Spine3DBoardEnabled = enabled;
+		SaveUserSettingsSafe();
+	}
+
 	public bool has_spine_asset(int cardCode, int alias = 0)
 		=> SpineService?.Catalog.HasCard(cardCode, alias) ?? false;
 
 	public void prewarm_spine_card(int cardCode, int alias = 0)
 		=> SpineService?.PrewarmCard(cardCode, alias);
+
+	public EgoPro.GodotBridge.Spine.GodotSpineStage3D? create_spine_stage_3d(
+		int cardCode,
+		int alias = 0,
+		float targetWorldHeight = 1.28f,
+		bool isOpponent = false)
+	{
+		var svc = SpineService;
+		if (svc is null || !svc.Catalog.TryGetByCardId(cardCode, alias, out var desc) || desc is null)
+			return null;
+
+		var stage = new EgoPro.GodotBridge.Spine.GodotSpineStage3D
+		{
+			Name = $"SpineStage3D_{desc.Key}",
+			TargetWorldHeight = Math.Clamp(targetWorldHeight, 0.55f, 3.0f),
+			MaxWorldWidth = Math.Clamp(targetWorldHeight * 1.12f, 0.65f, 2.8f),
+			FaceActiveCameraY = false,
+			FlipX = isOpponent,
+			Loop = true,
+			TimeScale = 1.0f,
+		};
+
+		if (svc.TryGetCachedByKey(desc.Key, out var cached) && cached is not null)
+		{
+			stage.AttachSharedAsset(cached);
+			return stage;
+		}
+
+		svc.RequestDescriptor(desc, generation: 1, (asset, _) =>
+		{
+			if (asset is not null && GodotObject.IsInstanceValid(stage))
+				stage.AttachSharedAsset(asset);
+		});
+		return stage;
+	}
 
 	public EgoPro.GodotBridge.Spine.GodotSpineCanvasNode? create_spine_cutin_node(
 		int cardCode,
@@ -1806,6 +1862,9 @@ public partial class BackendBridge : Node
 				allowAutoDetectExternal: false,
 				extraExpansionsDir: null);
 		}
+
+		_service.Mount.ScanAdditionalSpineRoot(ws.GameRoot);
+		_service.Mount.ScanAdditionalSpineRoot(ws.ExternalDataRoot);
 
 		if (deferExternalMountOnAndroid)
 			ScheduleAndroidDeferredAutoMount(ws);

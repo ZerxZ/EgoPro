@@ -48,6 +48,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 	public override void _ExitTree()
 	{
+		_state.SpineLoadGeneration++;
+		_state.SpinePreviewInstance = null;
+		_state.SpinePreviewDrawer.Instance = null;
 		_artLoader?.Dispose();
 		_artLoader = null;
 		base._ExitTree();
@@ -73,6 +76,13 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		{
 			if (_artLoader?.PumpGpuUploads(this, IsMobilePlatform ? 2 : 4) == true)
 				QueueRedraw();
+
+			SyncLiveSpinePreviewForPrimaryCard();
+			if (_state.SpinePreviewInstance is { } spInst)
+			{
+				spInst.Update(dt);
+				QueueRedraw();
+			}
 		}
 
 		base._Process(delta);
@@ -144,9 +154,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			_state.ConfirmDeleteModalOpen = false;
 			return true;
 		}
-		if (_state.IsProfilePreviewMode)
+		if (_state.WorkspaceMode != 0)
 		{
-			_state.IsProfilePreviewMode = false;
+			_state.WorkspaceMode = 0;
 			return true;
 		}
 		CloseAndEmit();
@@ -409,7 +419,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				fontSize: 12.5f);
 		}
 
-		if (!_state.IsProfilePreviewMode)
+		if (!_state.IsProfilePreviewMode && _state.WorkspaceMode == 0)
 		{
 			if (_state.ActiveTabIdx == 0)
 			{
@@ -419,9 +429,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				SyncSlotIfVisible("ched_f_title", _state.TitleInputRect, _state.Draft.Title, "称号或头衔", v => { _state.Draft.Title = v; _state.MarkEdited(); });
 				SyncSlotIfVisible("ched_f_orig", _state.OriginInputRect, _state.Draft.Origin, "所属篇章、系列或阵营", v => { _state.Draft.Origin = v; _state.MarkEdited(); });
 				SyncSlotIfVisible("ched_f_color", _state.ColorInputRect, _state.Draft.ColorHex, "#6AE0FF", v => { _state.Draft.ColorHex = v.Trim(); _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_bio", _state.BioInputRect, _state.Draft.Bio, "角色图鉴与性格简介...", v => { _state.Draft.Bio = v; _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_bio", _state.BioInputRect, _state.Draft.Bio, "支持富文本：**加粗** [color=gold]金色[/color] [tag=cyan]标签[/tag]", v => { _state.Draft.Bio = v; _state.MarkEdited(); });
 			}
-			else if (_state.ActiveTabIdx == 1)
+			else if (_state.ActiveTabIdx == 4)
 			{
 				SyncSlotIfVisible("ched_card_search", _state.CardSearchRect, _state.CardSearchKeyword, "输入卡名关键词或卡密数字搜索...", v =>
 				{
@@ -429,12 +439,12 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 					ExecuteCardSearch();
 				});
 			}
-			else if (_state.ActiveTabIdx == 4)
+			else if (_state.ActiveTabIdx == 5)
 			{
 				SyncSlotIfVisible("ched_rel_key", _state.NewRelationKeyRect, _state.NewRelationTargetKey, "输入目标角色英文 Key...", v => _state.NewRelationTargetKey = v);
 				SyncSlotIfVisible("ched_tag_in", _state.NewTagRect, _state.NewTagText, "输入新标签名后点击右侧添加...", v => _state.NewTagText = v);
 			}
-			else if (_state.ActiveTabIdx == 5)
+			else if (_state.ActiveTabIdx == 6)
 			{
 				foreach (var (sk, _, defPlace) in ErcCharacterSchemaCatalog.ScheduleSlots)
 				{
@@ -453,6 +463,43 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		}
 
 		EndNativeLineEditSync();
+	}
+
+	private void SyncLiveSpinePreviewForPrimaryCard()
+	{
+		int targetCode = _state.Draft.PrimaryCardCode;
+		if (targetCode == _state.SpinePreviewCardCode)
+			return;
+
+		_state.SpinePreviewCardCode = targetCode;
+		_state.SpinePreviewInstance = null;
+		_state.SpinePreviewDrawer.Instance = null;
+		int gen = ++_state.SpineLoadGeneration;
+
+		if (targetCode <= 0)
+			return;
+
+		var svc = _bridge?.SpineService;
+		if (svc is null)
+			return;
+
+		int alias = 0;
+		if (_bridge?.Service?.NamedCards is { } repo && repo.TryGetCard(targetCode, out NamedCard? nc) && nc is not null)
+			alias = nc.Alias;
+
+		svc.RequestByCardId(targetCode, alias, gen, (asset, _) =>
+		{
+			if (_state.SpineLoadGeneration != gen || asset is null)
+				return;
+
+			var inst = asset.CreateInstance();
+			string? anim = inst.ResolveDefaultAnimationName();
+			if (anim is not null)
+				inst.SetAnimation(0, anim, loop: true, mixDuration: 0f);
+			_state.SpinePreviewInstance = inst;
+			_state.SpinePreviewDrawer.Instance = inst;
+			QueueRedraw();
+		});
 	}
 
 	private void SyncSlotIfVisible(string key, EgoRect rect, string value, string placeholder, Action<string> onChanged)

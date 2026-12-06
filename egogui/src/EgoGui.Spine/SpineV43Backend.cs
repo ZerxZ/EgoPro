@@ -237,7 +237,7 @@ public sealed class SpineV43Backend : ISpineRuntimeBackend
             if (mixDuration >= 0f)
                 entry.MixDuration = mixDuration;
             _state.Apply(_skeleton);
-            _skeleton.UpdateWorldTransform(S43.Physics.Reset);
+            _skeleton.UpdateWorldTransform(trackIndex == 0 && mixDuration <= 0f ? S43.Physics.Reset : S43.Physics.Update);
             return true;
         }
 
@@ -254,6 +254,9 @@ public sealed class SpineV43Backend : ISpineRuntimeBackend
 
         public void SetEmptyAnimation(int trackIndex, float mixDuration = 0.2f)
             => _state.SetEmptyAnimation(trackIndex, MathF.Max(0f, mixDuration));
+
+        public void AddEmptyAnimation(int trackIndex, float mixDuration = 0.2f, float delay = 0f)
+            => _state.AddEmptyAnimation(trackIndex, MathF.Max(0f, mixDuration), delay);
 
         public void ClearTrack(int trackIndex) => _state.ClearTrack(trackIndex);
         public void ClearTracks() => _state.ClearTracks();

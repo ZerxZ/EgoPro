@@ -116,6 +116,7 @@ public static class GodotSpineShaderCache
         var mat = new ShaderMaterial
         {
             Shader = GetSpatialPmaShader(),
+            RenderPriority = 5,
         };
         mat.SetShaderParameter("albedo_texture", texture);
         mat.SetShaderParameter("is_pma", isPma ? 1.0f : 0.0f);

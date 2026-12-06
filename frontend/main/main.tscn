@@ -1,24 +1,20 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://d1h6upu7f7e6"]
 
-[ext_resource type="Script" path="res://frontend/main/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://ldjwfuqt7857" path="res://frontend/main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://frontend/lobby/main_lobby_overlay.tscn" id="2_lobby"]
 [ext_resource type="PackedScene" path="res://frontend/main/game_settings_overlay.tscn" id="3_settings"]
 [ext_resource type="PackedScene" path="res://frontend/deck_editor/deck_editor_overlay.tscn" id="4_deck_editor"]
 [ext_resource type="PackedScene" path="res://frontend/character_editor/character_editor_overlay.tscn" id="5_chara_editor"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=1816924469]
 script = ExtResource("1_main")
 
-[node name="UILayer" type="CanvasLayer" parent="."]
+[node name="UILayer" type="CanvasLayer" parent="." unique_id=1282612219]
 
-[node name="MainLobbyOverlay" parent="UILayer" instance=ExtResource("2_lobby")]
-visible = true
+[node name="MainLobbyOverlay" parent="UILayer" unique_id=164414495 instance=ExtResource("2_lobby")]
 
-[node name="GameSettingsOverlay" parent="UILayer" instance=ExtResource("3_settings")]
-visible = false
+[node name="GameSettingsOverlay" parent="UILayer" unique_id=1995123315 instance=ExtResource("3_settings")]
 
-[node name="DeckEditorOverlay" parent="UILayer" instance=ExtResource("4_deck_editor")]
-visible = false
+[node name="DeckEditorOverlay" parent="UILayer" unique_id=664782780 instance=ExtResource("4_deck_editor")]
 
-[node name="CharacterEditorOverlay" parent="UILayer" instance=ExtResource("5_chara_editor")]
-visible = false
+[node name="CharacterEditorOverlay" parent="UILayer" unique_id=658502362 instance=ExtResource("5_chara_editor")]

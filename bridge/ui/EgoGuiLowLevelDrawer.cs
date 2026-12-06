@@ -210,21 +210,31 @@ public sealed class EgoGuiLowLevelDrawer
 				case EgoDrawCmdKind.TexturedMesh:
 				{
 					FlushTriangles(activeUiRid);
-					if (cmd.MeshVertexCount > 0 && cmd.MeshIndexCount > 0 &&
-						!clip.IsEmpty &&
-						(GodotSpineTextureRegistry.TryGet(cmd.TextureId, out Texture2D? meshTex) ||
-						 textures.TryGetValue(cmd.TextureId, out meshTex)) &&
-						meshTex is not null)
+					if (cmd.MeshVertexCount > 0 && cmd.MeshIndexCount > 0 && !clip.IsEmpty)
 					{
-						ShaderMaterial mat = GodotSpineShaderCache.Get2DMaterial(cmd.BlendMode, cmd.MeshFlags, cmd.DarkColor);
 						bool needClip = !IsRectFullyInside(cmd.Rect, clip);
-						Rid meshRid = _layerPool.AcquireLayer(mat.GetRid(), needClip, clip);
-						GodotSpineCanvasLayerPool.DrawTexturedMesh(
-							meshRid,
-							meshTex,
-							ui.DrawBuffer.Vertices.Slice(cmd.MeshVertexOffset, cmd.MeshVertexCount),
-							ui.DrawBuffer.Indices.Slice(cmd.MeshIndexOffset, cmd.MeshIndexCount),
-							cmd.MeshVertexOffset);
+						if (cmd.TextureId == 0UL)
+						{
+							Rid colorMeshRid = _layerPool.AcquireLayer(default, needClip, clip);
+							GodotSpineCanvasLayerPool.DrawColoredMesh(
+								colorMeshRid,
+								ui.DrawBuffer.Vertices.Slice(cmd.MeshVertexOffset, cmd.MeshVertexCount),
+								ui.DrawBuffer.Indices.Slice(cmd.MeshIndexOffset, cmd.MeshIndexCount),
+								cmd.MeshVertexOffset);
+						}
+						else if ((GodotSpineTextureRegistry.TryGet(cmd.TextureId, out Texture2D? meshTex) ||
+						          textures.TryGetValue(cmd.TextureId, out meshTex)) &&
+						         meshTex is not null)
+						{
+							ShaderMaterial mat = GodotSpineShaderCache.Get2DMaterial(cmd.BlendMode, cmd.MeshFlags, cmd.DarkColor);
+							Rid meshRid = _layerPool.AcquireLayer(mat.GetRid(), needClip, clip);
+							GodotSpineCanvasLayerPool.DrawTexturedMesh(
+								meshRid,
+								meshTex,
+								ui.DrawBuffer.Vertices.Slice(cmd.MeshVertexOffset, cmd.MeshVertexCount),
+								ui.DrawBuffer.Indices.Slice(cmd.MeshIndexOffset, cmd.MeshIndexCount),
+								cmd.MeshVertexOffset);
+						}
 					}
 					break;
 				}

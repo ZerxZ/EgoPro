@@ -212,6 +212,19 @@ public sealed class ExternalDataMount : IDisposable
     public DuelSkinProfile Skin { get; private set; } = DuelSkinProfile.BuiltInDefault;
     public DuelAudioCatalog Audio { get; private set; } = DuelAudioCatalog.Empty;
     public Spine.SpineAssetCatalog SpineCatalog { get; private set; } = Spine.SpineAssetCatalog.Empty;
+
+    /// <summary>
+    /// 增量扫描额外外部项目目录或 <c>mods/</c> 根目录中的 Spine 素材（例如外置 EraScript 工程的 <c>mods/&lt;id&gt;/assets/spine/</c>）。
+    /// </summary>
+    public int ScanAdditionalSpineRoot(string? rootDir, bool overwrite = true)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
+            return 0;
+        if (ReferenceEquals(SpineCatalog, Spine.SpineAssetCatalog.Empty))
+            SpineCatalog = new Spine.SpineAssetCatalog();
+        try { return SpineCatalog.ScanRoot(rootDir, overwrite); }
+        catch { return 0; }
+    }
     public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0 || _archiveArtIndex.Count > 0);
     public string TempWorkingRoot => _tempWorkDir;
 

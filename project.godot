@@ -22,6 +22,10 @@ BackendBridge="*res://bridge/BackendBridge.cs"
 SceneRouter="*res://frontend/autoload/scene_router.gd"
 PhantomCameraManager="*uid://duq6jhf6unyis"
 
+[dialogue_manager]
+
+runtime/advanced/uses_dotnet=true
+
 [display]
 
 window/size/viewport_width=1600
@@ -36,7 +40,7 @@ project/assembly_name="EgoPro"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg", "res://addons/phantom_camera/plugin.cfg")
+enabled=PackedStringArray("res://addons/at-icons/plugin.cfg", "res://addons/phantom_camera/plugin.cfg")
 
 [physics]
 

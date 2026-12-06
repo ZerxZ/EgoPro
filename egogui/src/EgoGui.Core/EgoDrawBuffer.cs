@@ -343,6 +343,17 @@ public sealed class EgoDrawBuffer
             AppendToBatch(CurrentClip, textureId, EgoShaderFlags.SolidOrTexture, baseIndex, localIndices.Length, blendMode, meshFlags, darkColor);
     }
 
+    /// <summary>
+    /// Appends an untextured vertex-colored triangle mesh (used by 2D HSV color squares, rainbow hue bars,
+    /// checkerboards, filled parameter curve charts, and stat radar polygons).
+    /// </summary>
+    public void AddColoredMesh(
+        ReadOnlySpan<EgoDrawVertex> vertices,
+        ReadOnlySpan<uint> localIndices,
+        EgoRect bounds,
+        int zIndex = 0)
+        => AddTexturedMesh(vertices, localIndices, 0UL, bounds, EgoBlendMode.Normal, EgoMeshFlags.None, default, zIndex);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AddCommand(in EgoDrawCmd cmd)
     {

@@ -285,6 +285,9 @@ public sealed class DuelHudState
 	public float VoiceVolume01 = 0.90f;
 	public int TargetMaxFps; // 0 = unlimited (desktop), 60 = mobile smooth default, 30 = mobile cool/power-save
 	public string SummonCutinMode = "ace"; // "ace" | "all" | "off"
+	public bool Spine3DBoardEnabled = true;
+	public int SpineCatalogCount;
+	public int Spine3DMaxActive = 6;
 	public bool SmartAutoSelect = true;
 	public bool AutoPlaceZone;
 	public float UiFontScale; // 0 = platform auto (1.26 desktop / 1.08 mobile), or 1.00 / 1.26 / 1.42 / 1.58

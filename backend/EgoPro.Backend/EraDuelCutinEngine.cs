@@ -235,12 +235,14 @@ public sealed class EraDuelCutinEngine : IDisposable
         rt.Compiler.Catalog.RegisterGlobal("tr", EraType.Any);
         rt.Compiler.Catalog.RegisterGlobal("t", EraType.Any);
         rt.Compiler.Catalog.RegisterGlobal("current_locale", EraType.Any);
+        rt.Compiler.Catalog.RegisterGlobal("vn_spine_cue", EraType.Any);
         rt.RegisterFunction("ask", HandleAskChoiceAsync);
         rt.RegisterFunction("monster_gender", HandleMonsterGenderLookup);
         rt.RegisterFunction("player_gender", HandlePlayerGenderLookup);
         rt.RegisterFunction("tr", HandleTranslateLookup);
         rt.RegisterFunction("t", HandleTranslateLookup);
         rt.RegisterFunction("current_locale", HandleCurrentLocaleLookup);
+        rt.RegisterFunction("vn_spine_cue", HandleVnSpineCue);
         rt.UseSayHandler(HandleSayAsync);
 
         EraCompileResult resetChunk = rt.Compiler.Compile(
@@ -269,6 +271,34 @@ public sealed class EraDuelCutinEngine : IDisposable
     private ValueTask<int> HandlePlayerGenderLookup(LuaFunctionExecutionContext context, CancellationToken ct)
     {
         return ValueTask.FromResult(context.Return(ReadStringField(_playerTable, "gender", EraGenderRules.DefaultPlayerGender.ToKey())));
+    }
+
+    /// <summary>
+    /// 允许外部 EraScript 剧本显式发送多轨 Spine 动态立绘指令：
+    /// <c>vn_spine_cue(side, spine_key, base_anim, expression, gesture, skin, mix)</c>
+    /// </summary>
+    private ValueTask<int> HandleVnSpineCue(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        string side = context.HasArgument(0) && context.GetArgument(0).TryRead<string>(out string? s0) && !string.IsNullOrWhiteSpace(s0) ? s0 : "left";
+        string spineKey = context.HasArgument(1) && context.GetArgument(1).TryRead<string>(out string? s1) ? s1 : "";
+        string baseAnim = context.HasArgument(2) && context.GetArgument(2).TryRead<string>(out string? s2) ? s2 : "";
+        string expression = context.HasArgument(3) && context.GetArgument(3).TryRead<string>(out string? s3) ? s3 : "";
+        string gesture = context.HasArgument(4) && context.GetArgument(4).TryRead<string>(out string? s4) ? s4 : "";
+        string skin = context.HasArgument(5) && context.GetArgument(5).TryRead<string>(out string? s5) ? s5 : "";
+        double mix = context.HasArgument(6) && context.GetArgument(6).TryRead<double>(out double d6) ? d6 : 0.22;
+
+        EmitVn("era_vn_spine_cue", new Dictionary<string, object?>
+        {
+            ["side"] = side,
+            ["spine_key"] = spineKey,
+            ["base_anim"] = baseAnim,
+            ["expression"] = expression,
+            ["gesture"] = gesture,
+            ["skin"] = skin,
+            ["mix"] = mix,
+        });
+
+        return ValueTask.FromResult(context.Return(true));
     }
 
     private ValueTask<int> HandleTranslateLookup(LuaFunctionExecutionContext context, CancellationToken ct)

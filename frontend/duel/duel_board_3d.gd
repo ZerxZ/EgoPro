@@ -87,6 +87,14 @@ func is_monster_relief_enabled() -> bool:
 	return _zone_grid.is_monster_relief_enabled()
 
 
+func set_spine_3d_enabled(enabled: bool) -> void:
+	_zone_grid.set_spine_3d_enabled(enabled)
+
+
+func is_spine_3d_enabled() -> bool:
+	return _zone_grid.is_spine_3d_enabled()
+
+
 func add_camera_trauma(amount: float) -> void:
 	_camera_rig.add_trauma(amount)
 
@@ -182,6 +190,8 @@ func play_target_select(source_zone: String, target_zones: Array, side: String, 
 func play_chain_vfx(zone_key: String, side: String, _chain_index: int = 1) -> void:
 	var fallback := Vector3(0.0, 0.16, 2.25 if side == "self" else -2.25)
 	var pos := _zone_grid.get_zone_world_position(zone_key) if (zone_key != "" and _zone_grid.has_zone(zone_key)) else fallback
+	if zone_key != "":
+		_zone_grid.trigger_spine_action(zone_key, "effect")
 	_vfx.play_chain(pos, side)
 
 

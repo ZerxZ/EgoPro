@@ -423,6 +423,32 @@ public sealed class SpineAssetCatalog
     public bool TryGetByCardId(int cardId, out SpineAssetDescriptor? descriptor)
         => TryGetByCardId(cardId, 0, out descriptor);
 
+    /// <summary>
+    /// Resolves a VN / character portrait Spine asset by character key (exact key, <c>chara_</c>/<c>vn_</c>/<c>portrait_</c> prefix),
+    /// gracefully falling back to the character's bound <paramref name="primaryCardId"/> when available.
+    /// </summary>
+    public bool TryGetByCharacterKey(string? characterKey, int primaryCardId, out SpineAssetDescriptor? descriptor)
+    {
+        if (!string.IsNullOrWhiteSpace(characterKey))
+        {
+            var key = characterKey.Trim();
+            if (_byKey.TryGetValue(key, out descriptor))
+                return true;
+            if (_byKey.TryGetValue("chara_" + key, out descriptor))
+                return true;
+            if (_byKey.TryGetValue("vn_" + key, out descriptor))
+                return true;
+            if (_byKey.TryGetValue("portrait_" + key, out descriptor))
+                return true;
+        }
+
+        if (primaryCardId > 0 && TryGetByCardId(primaryCardId, 0, out descriptor))
+            return true;
+
+        descriptor = null;
+        return false;
+    }
+
     public bool HasCard(int cardId, int alias = 0)
         => (cardId > 0 && _byCardId.ContainsKey(cardId)) || (alias > 0 && _byCardId.ContainsKey(alias));
 
@@ -487,7 +513,9 @@ public sealed class SpineAssetCatalog
         [
             texturesSpineDir,
             Path.Combine(fullRoot, "spine"),
+            Path.Combine(fullRoot, "spine", "characters"),
             Path.Combine(fullRoot, "assets", "spine"),
+            Path.Combine(fullRoot, "assets", "spine", "characters"),
             Path.Combine(fullRoot, "MonsterCutin"),
             fullRoot,
         ];
@@ -496,6 +524,36 @@ public sealed class SpineAssetCatalog
         {
             if (Directory.Exists(dir))
                 added += ScanLooseDirectory(dir, "directory_scan", overwrite);
+        }
+
+        // 4) Open Mod layout: mods/<mod_id>/assets/spine/ or mods/<mod_id>/spine/ (plus optional spine.toml)
+        var modsDir = Path.Combine(fullRoot, "mods");
+        if (Directory.Exists(modsDir))
+        {
+            try
+            {
+                foreach (var modDir in Directory.EnumerateDirectories(modsDir))
+                {
+                    var modToml = Path.Combine(modDir, "assets", "spine", "spine.toml");
+                    var modAssetsSpine = Path.Combine(modDir, "assets", "spine");
+                    if (File.Exists(modToml))
+                        added += LoadTomlInternal(modToml, modAssetsSpine, "mod_toml", overwrite: true);
+
+                    if (Directory.Exists(modAssetsSpine))
+                        added += ScanLooseDirectory(modAssetsSpine, "mod_spine", overwrite: true);
+
+                    var modAssetsChars = Path.Combine(modAssetsSpine, "characters");
+                    if (Directory.Exists(modAssetsChars))
+                        added += ScanLooseDirectory(modAssetsChars, "mod_spine_chara", overwrite: true);
+
+                    var modPlainSpine = Path.Combine(modDir, "spine");
+                    if (Directory.Exists(modPlainSpine))
+                        added += ScanLooseDirectory(modPlainSpine, "mod_spine", overwrite: true);
+                }
+            }
+            catch
+            {
+            }
         }
 
         return added;

@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoGui.Widgets;
 using EgoPro.Backend;
 using YGOProSharp.Core.Cards;
 
@@ -162,12 +163,20 @@ public static class CharacterProfilePreviewView
 			ulong cardTex = c.PrimaryCardCode > 0 ? cb.ResolveCardArt(c.PrimaryCardCode).TexId : 0UL;
 			ulong showTex = portraitTex != 0UL ? portraitTex : cardTex;
 
+			bool showLiveSpine = portraitTex == 0UL
+				&& s.SpinePreviewInstance is not null
+				&& s.SpinePreviewCardCode == c.PrimaryCardCode;
+
 			using (ui.Column("cprev_art_frame").Size(artBoxW, artBoxH).Shrink(0f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-				.Bg(CyberTokens.BgVoid).Border(1.5f, CyberTokens.CyanHairline)
+				.Bg(CyberTokens.BgVoid).Border(1.5f, showLiveSpine ? CyberTokens.LimeBright : CyberTokens.CyanHairline)
 				.Chamfer(12f, 12f, 12f, 12f).Overflow(EgoOverflow.Hidden))
 			{
-				if (showTex != 0UL)
+				if (showLiveSpine)
+				{
+					ui.CustomDraw("cprev_spine", s.SpinePreviewDrawer).Size(artBoxW - 6f, artBoxH - 6f);
+				}
+				else if (showTex != 0UL)
 				{
 					ui.Image("cprev_img", showTex).Size(artBoxW - 6f, artBoxH - 6f);
 				}
@@ -286,7 +295,7 @@ public static class CharacterProfilePreviewView
 				ui.Label("cp1_t_empty", "当前全部特质均为默认常态值。可在「③ 特质归类」分页点选设定。").FontSize(12.2f).Color(CyberTokens.TextMuted);
 		}
 
-		// 4. Bio & Tags
+		// 4. Bio & Tags (RichText rendering!)
 		if (!string.IsNullOrWhiteSpace(c.Bio) || c.Tags.Count > 0)
 		{
 			using (ui.Column("cp1_bio").Width(width).Shrink(0f).Pad(12f, 14f).Gap(6f)
@@ -294,7 +303,13 @@ public static class CharacterProfilePreviewView
 			{
 				ui.Label("cp1_bio_h", "角色简介与标签").Bold().FontSize(13.5f).Color(CyberTokens.Gold);
 				if (!string.IsNullOrWhiteSpace(c.Bio))
-					ui.Label("cp1_bio_t", c.Bio).Width(width - 28f).FontSize(13f).Color(CyberTokens.TextPrimary);
+				{
+					EgoRichText.Render(
+						ui, "cp1_bio_rt", c.Bio, width - 28f,
+						out _,
+						baseFontSize: 13f,
+						defaultColor: CyberTokens.TextPrimary);
+				}
 				if (c.Tags.Count > 0)
 					ui.Label("cp1_tags", "标签：" + string.Join("  ·  ", c.Tags.Select(static t => "#" + t)))
 						.Width(width - 28f).FontSize(11.8f).Color(CyberTokens.CyanBright);
@@ -304,6 +319,32 @@ public static class CharacterProfilePreviewView
 
 	private static void RenderPage2AbilitiesAndHistory(EgoUi ui, ErcCharacterRecord c, float width)
 	{
+		// 0. Compact Multi-Axis Ability Radar Polygon Summary
+		if (ErcCharacterSchemaCatalog.Abilities.Count >= 3)
+		{
+			var radarAxes = new EgoRadarChart.AxisItem[Math.Min(8, ErcCharacterSchemaCatalog.Abilities.Count)];
+			for (int i = 0; i < radarAxes.Length; i++)
+			{
+				var ab = ErcCharacterSchemaCatalog.Abilities[i];
+				int lv = Math.Clamp(c.Abilities.GetValueOrDefault(ab.Key, 0), 0, 9);
+				radarAxes[i] = new EgoRadarChart.AxisItem(ab.Name, lv / 9f);
+			}
+			using (ui.Row("cp2_radar_box").Width(width).Shrink(0f).Pad(10f, 14f).Gap(12f).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.CyanHairline).Radius(5f))
+			{
+				EgoRadarChart.Render(
+					ui, "cp2_radar", radarAxes,
+					accentColor: ParseSafeHex(c.ColorHex, CyberTokens.CyanBright),
+					size: MathF.Min(210f, width * 0.44f));
+				using (ui.Column("cp2_radar_info").Grow(1f).Gap(4f))
+				{
+					ui.Label("cp2_ri_t", "能力倾向雷达图 (F ~ Ex)").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
+					ui.Label("cp2_ri_s", "由核心能力等级 (0–9) 实时计算的多边形分布，直观展示角色偏科与专长方向。")
+						.FontSize(11.6f).Color(CyberTokens.TextMuted);
+				}
+			}
+		}
+
 		// 1. Categorized 0–9 Abilities with F~Ex Rank Badges
 		foreach (var grp in ErcCharacterSchemaCatalog.AbilityGroups)
 		{

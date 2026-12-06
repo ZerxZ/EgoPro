@@ -1,21 +1,23 @@
 using EgoGui.Core;
+using EgoGui.Spine;
 using EgoPro.Backend;
 
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// 人物角色编辑器（<c>.erc</c>）纯视图状态容器。
+/// 人物角色编辑器（<c>.erc</c>）纯视图状态容器（RPG Maker 数据库 × WebGAL Terre 现代工作台架构）。
 /// </summary>
 public sealed class CharacterEditorState
 {
-	public static readonly (string Key, string ShortLabel, string FullTitle)[] EditorTabs =
+	public static readonly (string Key, string ShortLabel, string FullTitle, CyberIcon Icon)[] EditorTabs =
 	[
-		("identity", "① 基础档案", "基础档案与四性别归类"),
-		("cards", "② 卡牌卡组", "关联卡片与决斗卡组联动"),
-		("talents", "③ 特质归类", "基础数值池与 5 大类特质"),
-		("abilities", "④ 能力评级", "能力等级与 F~Ex 评级"),
-		("relations", "⑤ 经历相性", "经验计数、刻印与角色相性"),
-		("erc_code", "⑥ 立绘·.erc", "立绘日程与 .erc 源码校验"),
+		("identity", "基础设定", "角色基础档案、代表色取色器、棋盘格立绘与富文本简介", CyberIcon.UserRound),
+		("curves", "数值曲线", "基础数值池、成长曲线预览与好感度配置", CyberIcon.Zap),
+		("talents", "特质归类", "5 大类特质开关、分级与枚举特性矩阵", CyberIcon.Sparkles),
+		("abilities", "能力评级", "能力等级 (F~Ex) 与多维能力雷达图", CyberIcon.Swords),
+		("cards", "卡牌卡组", "OCG 关联卡片、怪兽性别同步与主/副出战卡组", CyberIcon.Layers),
+		("relations", "相性经历", "刻印阶位、初始经验计数、角色相性与标签", CyberIcon.Heart),
+		("visuals", "立绘日程", "头像/全身立绘/Spine 预览、表情白名单与每日日程", CyberIcon.Eye),
 	];
 
 	// Safe area
@@ -38,11 +40,30 @@ public sealed class CharacterEditorState
 	public bool IsNewUnsaved = true;
 	public bool IsDirty;
 
-	// Active tab / preview mode
-	public int ActiveTabIdx; // 0..5
-	public bool IsProfilePreviewMode;
+	// Workspace View Mode (WebGAL Terre style: 0=图形编辑器, 1=档案卡预览, 2=.erc 源码视图)
+	public int WorkspaceMode;
+	public int ActiveTabIdx; // 0..6
+	public bool IsProfilePreviewMode
+	{
+		get => WorkspaceMode == 1;
+		set => WorkspaceMode = value ? 1 : 0;
+	}
 	public int ProfilePreviewPage; // 0=档案与特质, 1=能力与经历
 	public string ActiveTalentCategory = "body";
+
+	// Rich Text Bio live preview & curve growth preset
+	public bool ShowBioRichPreview = true;
+	public int SelectedCurveStatIdx;
+	public float CurveExponent = 1.0f;
+
+	// Live Spine Preview bound to PrimaryCardCode (if BYOD Spine pack has this card!)
+	public int SpinePreviewCardCode;
+	public int SpineLoadGeneration;
+	public ISpineSkeletonInstance? SpinePreviewInstance;
+	public readonly EgoSpineDrawer SpinePreviewDrawer = new()
+	{
+		Options = new EgoSpineDrawOptions(EgoSpineFitMode.Contain, 0.90f, 1.0f, EgoVec2.Zero, EgoColor.White, true),
+	};
 
 	// Card & Deck binding helpers
 	public string CardSearchKeyword = "";
@@ -123,6 +144,7 @@ public sealed class CharacterEditorState
 		IsDirty = isNewUnsaved;
 		FormScroll.ResetScroll();
 		ProfilePreviewScroll.ResetScroll();
+		ErcSourceScroll.ResetScroll();
 		RefreshLiveSourceAndDiagnostics(customTalents);
 	}
 
