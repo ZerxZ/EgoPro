@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
+  </ItemGroup>
+</Project>

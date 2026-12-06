@@ -1,0 +1,6 @@
+[package]
+name = "egogui"
+version = "0.1.0"
+edition = "2021"
+description = "Safe Rust bindings to the EgoGui C99 NativeAOT UI engine (20-byte ImDrawVert compatible)"
+license = "MIT"

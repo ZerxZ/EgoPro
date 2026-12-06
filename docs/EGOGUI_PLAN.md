@@ -387,12 +387,12 @@ if (ui.BeginWindow("inspector", "实体检视器", ref showInspector))
 
 ---
 
-## 6. 独立仓库结构（与 `EraScript` / `YGOProSharp` 并列）
+## 6. 仓库目录结构（已迁入 `EgoPro\egogui\`，保持零耦合独立分层）
 
-独立孵化于 **`C:\RiderProject\EgoGui`**，`EgoPro` 通过 ProjectReference / NuGet 单向引用，保持 `EgoGui` **100% 游戏无关、零 Godot/ImGui 内核依赖、零第三方版权素材**：
+`EgoGui` 已迁入本仓库 **`egogui\`** 目录（带 `.gdignore`，并通过 `EgoPro.csproj` / `EgoPro.sln` 直接引用，继续保持 **100% 游戏无关、零 Godot/ImGui 内核依赖、零第三方版权素材**）：
 
 ```text
-C:\RiderProject\EgoGui\
+egogui\
 ├── src\
 │   ├── EgoGui.Core\                  # 纯 C# 14 / .NET 10 零依赖内核（DOD Arena / Multi-Pass Flex+Grid / Fiber Hooks / CSS Engine / SDF / IME / Spring）
 │   ├── EgoGui.Markup\                # EgoUiBlueprint 规范 IR + HTML/UXML/CSS/USS 双向解析与热重载 + {binding} / Q<T>()
@@ -432,6 +432,7 @@ C:\RiderProject\EgoGui\
 | **Phase 3：可视化「手动拼 UI」设计器 + 专业工作台组件** | 上线 **`EgoGui.Designer`**（4 栏所见即所得设计器：组件箱拼装、层级树重排/复制/删除、Undo/Redo、实时画布预览、样式/斜切/颜色检视器、右侧实时 C#/ImGui/EraScript/Lua/Luau/`.egox` 代码预览与导出）与 **`EgoGui.Widgets`**（`EgoDockSpace` 停靠分屏、`EgoVirtualList` 10 万行虚拟滚动、`EgoFocusNavigator` 键盘/手柄焦点环），同步接入 `EgoPro` | 10 万行虚拟列表 **P50 0.0137 ms / 0.00 B/frame**；`EgoGui.slnx` 10 工程 Release 0 警告 0 错误 + `16/16` 测试全绿；`EgoPro` `14/14` 测试全绿 | **已完成** |
 | **Phase 4：NativeAOT C99 ABI + 多语言运行时绑定** | 完成 **`EgoGui.Native`**（.NET 10 NativeAOT C99 ABI `egogui_*` 导出，含 UTF-8 控件、Hooks 状态与 20B `ImDrawVert` 视图指针）与 **`bindings/c/egogui.h`**；产出 **`bindings/cpp/egogui.hpp`**（C++20 RAII）、**`bindings/rust`**（Safe Crate）、**`bindings/lua/egogui_lua_bridge.lua`**（LuaJIT FFI，1:1 匹配 Codegen 输出），并在 `EgoPro.Backend` 落地 **`EraGuiSandboxHost`**（零内置库 `EraRuntime` 沙箱实时运行 `EgoGui.Codegen` 生成的 `.ers` 界面） | `EgoGui.slnx` 11 工程 **`17/17`** 全绿（含 C99 ABI 全链路指针/Hooks 验证）；`EgoPro` **`15/15`** 全绿（实测：**可视化设计器拼 UI → 生成 `.ers` → `EraCompiler` 0 错编译 → `EraRuntime` 沙箱驱动 `EgoUi` → 点击触发 C# 回调**全链路贯通） | **已完成** |
 | **Phase 5：Standalone 原生桌面后端 + Live DevTools + Godot 设计器集成** | 落地 **`EgoGui.Backend.Standalone`**（零第三方依赖抗锯齿 BGRA32 SDF 软件光栅器 + 原生 Win32 桌面窗口 + 0-CPU `WaitMessage` 休眠）、**`EgoLiveDevTools` + `EgoFrameProfiler`**（120 帧零 GC 性能曲线、Arena 节点审查与 Chrome 风格盒模型高亮）、独立可执行桌面设计器 **`Sample.StandaloneDesigner`**（`EgoGuiDesigner`），并在 `EgoPro` 落地零 Control 场景 **`egogui_designer.tscn`**（`EgoGuiDesignerSceneHost`，按 `F12` 唤出 DevTools） | `EgoGui.slnx` 13 工程 **`19/19`** 全绿；`EgoGuiDesigner --smoke-test` 渲染 `651,868` UI 像素 Exit 0；`EgoPro` 0 警告 0 错误 + **`15/15`** 测试全绿 + Godot 4.7.2 无头启动 `egogui_designer.tscn` Exit 0 | **已完成** |
+| **Phase 6：迁入 `EgoPro\egogui\` + HeroUI v3 风格语义令牌与完整组件库补充** | 迁入 `egogui\` 并更新 `EgoPro.csproj` / `EgoPro.sln` / CI；升级 `EgoGui.Core`（HeroUI v3 分层 `Surface`/`Overlay` 与成对前景令牌、`CreateDefaultLight`/`CreateCyberNeon`、`ImageTint`/`RotationDeg`/`Disabled`/`Selected`/`Invalid`/`Opacity`/`TextOverflow`/`MaxLines`、正 ZIndex 确定性排序、滚轮隔离与 `ContentSize` 限位、`IEgoClipboard`/`IEgoImeBridge`）；在 `EgoGui.Widgets` 补全 9 大组件家族：`EgoSurface`/`EgoCard`/`EgoSeparator`/`EgoToolbar`/`EgoSplitPane`、`EgoButton`/`EgoButtonGroup`/`EgoKbd`/`EgoBadge`/`EgoChip`/`EgoTagGroup`/`EgoAvatar`、`EgoAlert`/`EgoMeter`/`EgoSpinner`/`EgoProgressCircle`/`EgoSkeleton`/`EgoToastQueue`/`EgoToastHost`、`EgoScrollView`/`EgoScrollShadow`/`EgoVirtualGrid`/`EgoListBox`、`EgoFormField`/`EgoTextInput`/`EgoNumberField`/`EgoInputOtp`/`EgoSelectionControls`、`EgoOverlayStack`/`EgoModal`/`EgoAlertDialog`/`EgoDrawer`/`EgoPopover`/`EgoTooltip`、`EgoTabs`/`EgoDisclosure`/`EgoBreadcrumbs`/`EgoPagination`/`EgoPickers`、`EgoColorWidgets`、`EgoDataTable`/`EgoTreeView` | `EgoGui.Core.Tests` 全绿；`EgoPro` 0 警告 0 错误 + 全部后端与场景校验全绿 | **已完成** |
 
 ---
 

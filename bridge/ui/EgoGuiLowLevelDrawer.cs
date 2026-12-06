@@ -549,11 +549,19 @@ public sealed class EgoGuiLowLevelDrawer
 		if (availW <= 2f) return;
 
 		Color col = ToColor(cmd.FillColor);
-		bool hasNewline = txt.Contains('\n');
-		// 快路径：不含换行符且容器高度不足 1.45 行时必然是单行，彻底省去每帧重复 font.GetStringSize() 调用！
+		HorizontalAlignment hAlign = cmd.TextAlign switch
+		{
+			EgoAlign.Center => HorizontalAlignment.Center,
+			EgoAlign.End => HorizontalAlignment.Right,
+			_ => HorizontalAlignment.Left,
+		};
+		bool singleLineForced = cmd.TextOverflow == EgoTextOverflow.NoWrap ||
+			(cmd.TextOverflow == EgoTextOverflow.Ellipsis && cmd.MaxLines <= 1);
+		bool hasNewline = !singleLineForced && txt.Contains('\n');
+		// 快路径：不含换行符且容器高度不足 1.45 行或强制单行时走单行绘制，省去每帧重复 font.GetStringSize() 调用
 		bool multiLine = hasNewline;
 		string? pooledStr = null;
-		if (!multiLine && cmd.Rect.Height > lineH * 1.45f)
+		if (!singleLineForced && !multiLine && cmd.Rect.Height > lineH * 1.45f)
 		{
 			pooledStr = GetPooledString(txt);
 			float singleW = font.GetStringSize(pooledStr, HorizontalAlignment.Left, -1f, fsize).X;
@@ -564,6 +572,8 @@ public sealed class EgoGuiLowLevelDrawer
 		{
 			TextParagraph para = GetOrShapeParagraph(txt, font, fsize, cmd.Bold, availW);
 			int lines = para.GetLineCount();
+			if (cmd.MaxLines > 0 && lines > cmd.MaxLines)
+				lines = cmd.MaxLines;
 			float curY = cmd.Rect.Y;
 			for (int li = 0; li < lines; li++)
 			{
@@ -585,11 +595,27 @@ public sealed class EgoGuiLowLevelDrawer
 			if (topY + lineH * 0.35f < clip.Y || topY + lineH * 0.65f > clip.Bottom)
 				return;
 
+			string drawStr = pooledStr ?? GetPooledString(txt);
+			if (cmd.TextOverflow == EgoTextOverflow.Ellipsis && font.GetStringSize(drawStr, HorizontalAlignment.Left, -1f, fsize).X > availW)
+			{
+				int lo = 0, hi = drawStr.Length;
+				while (lo < hi)
+				{
+					int mid = (lo + hi + 1) >> 1;
+					string cand = drawStr[..mid] + "…";
+					if (font.GetStringSize(cand, HorizontalAlignment.Left, -1f, fsize).X <= availW)
+						lo = mid;
+					else
+						hi = mid - 1;
+				}
+				drawStr = lo > 0 ? drawStr[..lo] + "…" : "…";
+			}
+
 			target.DrawString(
 				font,
 				new Vector2(cmd.Rect.X, topY + ascent),
-				pooledStr ?? GetPooledString(txt),
-				HorizontalAlignment.Left,
+				drawStr,
+				hAlign,
 				availW,
 				fsize,
 				col);

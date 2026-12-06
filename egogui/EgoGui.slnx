@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Sample.StandaloneDesigner/Sample.StandaloneDesigner.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/EgoGui.Backend.ImGui/EgoGui.Backend.ImGui.csproj" />
+    <Project Path="src/EgoGui.Backend.Standalone/EgoGui.Backend.Standalone.csproj" />
+    <Project Path="src/EgoGui.Cli/EgoGui.Cli.csproj" />
+    <Project Path="src/EgoGui.Codegen/EgoGui.Codegen.csproj" />
+    <Project Path="src/EgoGui.Core/EgoGui.Core.csproj" />
+    <Project Path="src/EgoGui.Designer/EgoGui.Designer.csproj" />
+    <Project Path="src/EgoGui.Diagrams/EgoGui.Diagrams.csproj" />
+    <Project Path="src/EgoGui.Generator/EgoGui.Generator.csproj" />
+    <Project Path="src/EgoGui.Markup/EgoGui.Markup.csproj" />
+    <Project Path="src/EgoGui.Native/EgoGui.Native.csproj" />
+    <Project Path="src/EgoGui.Widgets/EgoGui.Widgets.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EgoGui.Benchmarks/EgoGui.Benchmarks.csproj" />
+    <Project Path="tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj" />
+  </Folder>
+</Solution>

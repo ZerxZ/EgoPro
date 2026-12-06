@@ -183,10 +183,21 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	/// <summary>同步判断画布坐标是否命中当前已渲染的 HUD 面板/按钮/遮罩。</summary>
 	public bool IsPointOverHud(Vector2 canvasPos) => _hasFrameData && _drawer.HitTestHud(canvasPos);
 
+	private sealed class GodotClipboardBridge : IEgoClipboard
+	{
+		public string GetText() => Engine.IsEditorHint() ? string.Empty : (DisplayServer.ClipboardGet() ?? string.Empty);
+		public void SetText(ReadOnlySpan<char> text)
+		{
+			if (!Engine.IsEditorHint())
+				DisplayServer.ClipboardSet(text.IsEmpty ? string.Empty : text.ToString());
+		}
+	}
+
 	public EgoGuiCanvasHost()
 	{
 		_ui = new EgoUi(this);
 		_ui.DrawBuffer.EmitTessellatedMesh = false;
+		_ui.Clipboard = new GodotClipboardBridge();
 		// MDPro3 / Master Duel high-contrast elevated button palette (never blends into dark glass panels)
 		_ui.Theme
 			.SetColor("--bg-card", EgoColor.FromHex("#2A3E5E"))
@@ -931,8 +942,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			PointerDown = !isEditor && _leftDown,
 			PointerPressed = !isEditor && _leftPressed,
 			PointerReleased = !isEditor && _leftReleased,
+			DoubleClicked = !isEditor && _leftDoubleClicked,
 			RightPointerDown = !isEditor && _rightDown,
 			RightPointerPressed = !isEditor && _rightPressed,
+			RightPointerReleased = !isEditor && _rightReleased,
+			MiddlePointerPressed = !isEditor && _middlePressed,
+			MiddlePointerReleased = !isEditor && _middleReleased,
 			PressedKey = isEditor ? EgoKey.None : _pressedKey,
 			Modifiers = isEditor ? EgoKeyModifiers.None : _modifiers,
 			TypedChar = isEditor ? '\0' : _typedChar,

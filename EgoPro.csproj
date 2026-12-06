@@ -7,14 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EgoPro</RootNamespace>
     <UseSharedCompilation Condition="'$(CI)' == 'true'">false</UseSharedCompilation>
-    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;egogui/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="backend\EgoPro.Backend\EgoPro.Backend.csproj" />
-    <ProjectReference Include="..\EgoGui\src\EgoGui.Core\EgoGui.Core.csproj" />
-    <ProjectReference Include="..\EgoGui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
-    <ProjectReference Include="..\EgoGui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
+    <ProjectReference Include="egogui\src\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="egogui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
+    <ProjectReference Include="egogui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

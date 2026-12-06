@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Markup\EgoGui.Markup.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Codegen\EgoGui.Codegen.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Designer\EgoGui.Designer.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Native\EgoGui.Native.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Backend.ImGui\EgoGui.Backend.ImGui.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Backend.Standalone\EgoGui.Backend.Standalone.csproj" />
+    <ProjectReference Include="..\..\src\EgoGui.Generator\EgoGui.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="SampleGeneratedHud.egox" />
+  </ItemGroup>
+</Project>

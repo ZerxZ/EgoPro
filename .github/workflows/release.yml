@@ -116,7 +116,7 @@ jobs:
         with:
           path: EgoPro
 
-      - name: Checkout sibling repos (EraScript, YGOProSharp, EgoGui)
+      - name: Checkout sibling repos (EraScript, YGOProSharp)
         uses: actions/checkout@v7
         with:
           repository: ZerxZ/EraScript
@@ -131,17 +131,13 @@ jobs:
           submodules: recursive
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
-      - name: Checkout EgoGui
-        uses: actions/checkout@v7
-        with:
-          repository: ZerxZ/EgoGui
-          path: EgoGui
-          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
-
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Run EgoGui Core & Widgets xUnit tests
+        run: dotnet test EgoPro/egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj -c Release --nologo
 
       - name: Run EgoPro Backend xUnit tests
         run: dotnet test EgoPro/backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj -c Release --nologo
@@ -388,13 +384,6 @@ jobs:
           path: YGOProSharp
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
-      - name: Checkout EgoGui
-        uses: actions/checkout@v7
-        with:
-          repository: ZerxZ/EgoGui
-          path: EgoGui
-          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
-
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v6
         with:
@@ -588,13 +577,6 @@ jobs:
           repository: ZerxZ/YGOProSharp
           path: YGOProSharp
           submodules: recursive
-          token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
-
-      - name: Checkout EgoGui
-        uses: actions/checkout@v7
-        with:
-          repository: ZerxZ/EgoGui
-          path: EgoGui
           token: ${{ secrets.DEPS_READ_TOKEN || github.token }}
 
       # 安全护栏：正式 Tag 发布必须配置固定签名密钥，绝不允许静默用随机 debug key 导致用户无法覆盖更新！
