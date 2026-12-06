@@ -193,22 +193,4 @@ public sealed class SpineMultiTrackAndCatalogTests
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }
-
-    [Fact]
-    public void LauncherUserSettings_PersistsSpine3DBoardEnabled()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), "EgoPro_SetSpine_" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var s = new LauncherUserSettings { Spine3DBoardEnabled = false };
-            s.Save(tempDir);
-
-            var reloaded = LauncherUserSettings.Load(tempDir);
-            Assert.False(reloaded.Spine3DBoardEnabled);
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
-    }
 }

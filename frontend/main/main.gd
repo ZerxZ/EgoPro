@@ -303,10 +303,6 @@ func _on_settings_action(action: String) -> void:
 		BackendBridge.set_summon_cutin_mode(action.substr(22).strip_edges().to_lower())
 		_refresh_catalog_all()
 		return
-	if action.begins_with("set_spine_3d_board:"):
-		BackendBridge.set_spine_3d_board_enabled(action.substr(19).strip_edges() == "1")
-		_refresh_catalog_all()
-		return
 	if action.begins_with("set_smart_auto_select:"):
 		BackendBridge.set_smart_auto_select(action.substr(22).strip_edges() == "1")
 		_refresh_catalog_all()

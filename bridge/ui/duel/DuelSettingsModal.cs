@@ -319,15 +319,6 @@ public static class DuelSettingsModal
 		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", "决斗盘视角模式", s.Is2DView, "2D 俯视", "3D 箱庭", "一键切换 3D HD-2D 体素决斗场与经典 2D 平面决斗盘", w))
 			cb.EmitHudAction("toggle_view_2d");
 
-		string spDesc = s.SpineCatalogCount > 0
-			? $"已索引 {s.SpineCatalogCount} 套 Spine 素材（同屏活跃上限 {s.Spine3DMaxActive} 个，超额或无素材自动回退 3D 浮雕）"
-			: "挂载 BYOD Spine 素材后在 3D 体素决斗盘以 GodotSpineStage3D 播放动态怪兽投影（无素材时自动回退 3D 浮雕）";
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_spine3d", "3D 决斗盘 Spine 怪兽投影", s.Spine3DBoardEnabled, "开启", "关闭", spDesc, w))
-		{
-			s.Spine3DBoardEnabled = !s.Spine3DBoardEnabled;
-			cb.EmitHudAction(s.Spine3DBoardEnabled ? "set_spine_3d_board:1" : "set_spine_3d_board:0");
-		}
-
 		if (CyberPrimitives.SettingValueCard(ui, "opt_lang", "显示语言", FormatLocaleDisplay(s.ActiveLocale), "切换界面与外置本地化语言包（支持热重载）", w))
 			OpenRadioPicker(s, "locale");
 

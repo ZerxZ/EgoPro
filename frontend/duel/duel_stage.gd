@@ -916,11 +916,6 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_ocg_engine_setting", _ocg_engine)
 	_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
 	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
-	var sp3d_on := bool(cat.get("spine_3d_board_enabled", true))
-	if _hud != null and _hud.has_method("set_spine_3d_board_setting"):
-		_hud.call("set_spine_3d_board_setting", sp3d_on, int(cat.get("spine_catalog_count", 0)), int(cat.get("spine_3d_max_active", 6)))
-	if _board_3d != null and _board_3d.has_method("set_spine_3d_enabled"):
-		_board_3d.call("set_spine_3d_enabled", sp3d_on)
 	if _vn != null and _vn.has_method("set_ui_font_scale"):
 		_vn.call("set_ui_font_scale", _ui_font_scale)
 	if _deck_editor != null and _deck_editor.has_method("set_ui_font_scale"):
@@ -1066,15 +1061,6 @@ func _on_hud_action(action: String) -> void:
 		_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
 		var cm_lbl := "仅王牌怪兽（★5+/ATK1800+/额外）" if cmode == "ace" else ("全部怪兽" if cmode == "all" else "关闭（极速出牌）")
 		_hud.call("flash_step_banner", "✦ 召唤名牌特写：%s" % cm_lbl, 1.8)
-		return
-	if action.begins_with("set_spine_3d_board:"):
-		var sp_en := (action.substr(19).strip_edges() == "1")
-		BackendBridge.set_spine_3d_board_enabled(sp_en)
-		if _board_3d != null and _board_3d.has_method("set_spine_3d_enabled"):
-			_board_3d.call("set_spine_3d_enabled", sp_en)
-		if _hud != null and _hud.has_method("set_spine_3d_board_setting"):
-			_hud.call("set_spine_3d_board_setting", sp_en, BackendBridge.get_spine_catalog_count(), BackendBridge.get_spine_3d_max_active())
-		_hud.call("flash_step_banner", "✦ 3D 决斗盘 Spine 怪兽投影：%s" % ("已开启" if sp_en else "已关闭（回退 3D 浮雕）"), 1.8)
 		return
 	if action.begins_with("set_smart_auto_select:"):
 		_smart_auto_select = (action.substr(22).strip_edges() == "1")

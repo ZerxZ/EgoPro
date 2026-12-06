@@ -302,13 +302,6 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		set_ui_font_scale(uiFontScale);
 	}
 
-	public void set_spine_3d_board_setting(bool enabled, int catalogCount, int maxActive)
-	{
-		_state.Spine3DBoardEnabled = enabled;
-		_state.SpineCatalogCount = Math.Max(0, catalogCount);
-		_state.Spine3DMaxActive = Math.Clamp(maxActive, 1, 12);
-	}
-
 	public override void set_ui_font_scale(float uiFontScale)
 	{
 		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);

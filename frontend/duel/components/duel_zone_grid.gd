@@ -37,8 +37,6 @@ var _opp_ex_stack: Dictionary = {}
 var _last_opp_hand_count: int = -1
 var _idle_clock: float = 0.0
 var _monster_relief_enabled: bool = true
-var _spine_3d_enabled: bool = true
-var _active_spine_zones: Array[String] = []
 var _recent_flight_zones: Dictionary = {} # zone_key -> expiry _idle_clock (suppresses duplicate drop entrance after card_move flight!)
 
 
@@ -128,9 +126,8 @@ func _process(delta: float) -> void:
 				holo.scale = Vector3.ONE
 			# Authentic MDPro3 Ani_Closeup Loop.anim (5.0s cosine loop: glides smoothly in Y + Z!)
 			var breath: float = 0.5 - 0.5 * cos(_idle_clock * 1.256637 + float(entry["phase_seed"]))
-			var is_spine_node: bool = bool(entry.get("is_spine", false))
-			holo.position.y = float(entry["base_y"]) + breath * (0.022 if is_spine_node else 0.042)
-			holo.position.z = float(entry["base_z"]) + breath * (0.020 if is_spine_node else 0.082)
+			holo.position.y = float(entry["base_y"]) + breath * 0.042
+			holo.position.z = float(entry["base_z"]) + breath * 0.082
 		i -= 1
 
 
@@ -142,28 +139,6 @@ func _remove_active_relief(zone_key: String) -> void:
 		if String(entry.get("zone_key", "")) == zone_key or not is_instance_valid(holo_val):
 			_active_reliefs.remove_at(i)
 		i -= 1
-	_remove_active_spine(zone_key)
-
-
-func _remove_active_spine(zone_key: String) -> void:
-	var idx := _active_spine_zones.find(zone_key)
-	if idx >= 0:
-		_active_spine_zones.remove_at(idx)
-
-
-func _count_active_spines(exclude_zone: String = "") -> int:
-	var cnt := 0
-	var i := _active_spine_zones.size() - 1
-	while i >= 0:
-		var zk: String = _active_spine_zones[i]
-		var slot: Dictionary = _zone_nodes.get(zk, {})
-		var sp: Variant = slot.get("spine_stage", null)
-		if not is_instance_valid(sp):
-			_active_spine_zones.remove_at(i)
-		elif zk != exclude_zone:
-			cnt += 1
-		i -= 1
-	return cnt
 
 
 func set_monster_relief_enabled(enabled: bool) -> void:
@@ -172,44 +147,10 @@ func set_monster_relief_enabled(enabled: bool) -> void:
 		var holo_val: Variant = _zone_nodes[zk].get("holo_sprite", null)
 		if is_instance_valid(holo_val) and holo_val is Node3D:
 			(holo_val as Node3D).visible = enabled
-		var sp_val: Variant = _zone_nodes[zk].get("spine_stage", null)
-		if is_instance_valid(sp_val) and sp_val is Node3D:
-			var is_loaded: bool = bool(sp_val.call("is_loaded")) if sp_val.has_method("is_loaded") else true
-			(sp_val as Node3D).visible = enabled and _spine_3d_enabled and is_loaded
 
 
 func is_monster_relief_enabled() -> bool:
 	return _monster_relief_enabled
-
-
-func set_spine_3d_enabled(enabled: bool) -> void:
-	if _spine_3d_enabled == enabled:
-		return
-	_spine_3d_enabled = enabled
-	# Refresh occupied monster zones immediately so toggling in Settings reflects live on the 3D board
-	for zk in _zone_nodes.keys():
-		var zstr := String(zk)
-		var is_mon := zstr.contains(":M") or zstr.begins_with("shared:")
-		if not is_mon:
-			continue
-		var slot: Dictionary = _zone_nodes[zstr]
-		var cd: Dictionary = slot.get("card_data", {})
-		if cd.is_empty():
-			continue
-		var is_opp := zstr.begins_with("oppo:") or bool(cd.get("is_opponent", false))
-		_sync_zone_card_visual(zstr, cd, true, is_opp, 0, false)
-
-
-func is_spine_3d_enabled() -> bool:
-	return _spine_3d_enabled
-
-
-func trigger_spine_action(zone_key: String, action_kind: String) -> void:
-	if zone_key == "" or not _zone_nodes.has(zone_key):
-		return
-	var sp_val: Variant = _zone_nodes[zone_key].get("spine_stage", null)
-	if is_instance_valid(sp_val) and sp_val.has_method("play_action_pulse"):
-		sp_val.call("play_action_pulse", action_kind)
 
 
 func play_mdpro_summon_landing(
@@ -248,13 +189,13 @@ func play_mdpro_summon_landing(
 	var star_val: Variant = slot.get("star_label", null)
 	var star_lbl: Label3D = (star_val as Label3D) if is_instance_valid(star_val) and star_val is Label3D else null
 	var relief_val: Variant = slot.get("holo_sprite", null)
-	var relief: Node3D = (relief_val as Node3D) if is_instance_valid(relief_val) and relief_val is Node3D else null
+	var relief: MeshInstance3D = (relief_val as MeshInstance3D) if is_instance_valid(relief_val) and relief_val is MeshInstance3D else null
 
 	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
 	var is_def := is_monster_zone and String(synth.get("position", "")).to_lower().contains("def")
 	var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if is_def else 0.0)
 
-	# Hide ATK/DEF, Level badge, and Closeup relief/Spine until exact board impact (matching MDPro3 MoveStartAction -> MoveEndAction -> ShowLabel)
+	# Hide ATK/DEF, Level badge, and Closeup relief until exact board impact (matching MDPro3 MoveStartAction -> MoveEndAction -> ShowLabel)
 	lbl.scale = Vector3.ZERO
 	if is_instance_valid(star_lbl):
 		star_lbl.scale = Vector3.ZERO
@@ -262,8 +203,8 @@ func play_mdpro_summon_landing(
 		relief.set_meta("entering", true)
 		relief.set_meta("enter_started_at", _idle_clock)
 		relief.scale = Vector3.ZERO
-		if relief is MeshInstance3D and (relief as MeshInstance3D).material_override is ShaderMaterial:
-			((relief as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
+		if relief.material_override is ShaderMaterial:
+			(relief.material_override as ShaderMaterial).set_shader_parameter("reveal", 1.0)
 
 	var rise_s := 0.24 if is_heavy else 0.18
 	var hang_s := 0.14 if is_heavy else 0.08
@@ -307,13 +248,12 @@ func play_mdpro_summon_landing(
 			if is_instance_valid(star_lbl):
 				var stw := star_lbl.create_tween()
 				stw.tween_property(star_lbl, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			# MDPro3 TextureManager.ResizeCloseup() (0.30s scale 0 -> full size!) + Spine summon pulse!
+			# MDPro3 TextureManager.ResizeCloseup() (0.30s scale 0 -> full size!)
 			if is_instance_valid(relief):
 				var rtw := relief.create_tween()
 				slot["relief_tween"] = rtw
 				rtw.tween_property(relief, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				rtw.tween_callback(relief.set_meta.bind("entering", false))
-			trigger_spine_action(zone_key, "summon")
 		)
 	else:
 		lbl.scale = Vector3.ONE
@@ -339,18 +279,18 @@ func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_du
 		return
 	var slot: Dictionary = _zone_nodes[zone_key]
 	var relief_val: Variant = slot.get("holo_sprite", null)
-	if not is_instance_valid(relief_val) or not (relief_val is Node3D):
+	if not is_instance_valid(relief_val) or not (relief_val is MeshInstance3D):
 		return
-	var relief := relief_val as Node3D
-	var is_mesh_relief := relief is MeshInstance3D and (relief as MeshInstance3D).material_override is ShaderMaterial
+	var relief := relief_val as MeshInstance3D
+	if not (relief.material_override is ShaderMaterial):
+		return
 	if relief.has_meta("hero_tween"):
 		var old_tw = relief.get_meta("hero_tween")
 		if old_tw is Tween and (old_tw as Tween).is_valid():
 			(old_tw as Tween).kill()
 
-	var mat: ShaderMaterial = ((relief as MeshInstance3D).material_override as ShaderMaterial) if is_mesh_relief else null
+	var mat := relief.material_override as ShaderMaterial
 	var base_y: float = float(slot.get("holo_base_y", 0.38))
-	var settle_pitch: float = -48.0 if is_mesh_relief else -28.0
 	var hero_y: float = base_y + (0.30 if is_heavy else 0.22)
 	var hero_scale: Vector3 = Vector3(1.26, 1.26, 1.26) if is_heavy else Vector3(1.16, 1.16, 1.16)
 	var rise_s := 0.34 if is_heavy else 0.28
@@ -359,22 +299,19 @@ func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_du
 
 	relief.set_meta("entering", true)
 	relief.set_meta("enter_started_at", _idle_clock)
-	relief.position.y = base_y - (0.24 if is_mesh_relief else 0.08)
+	relief.position.y = base_y - 0.24
 	relief.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
 	relief.scale = Vector3(0.45, 0.16, 0.45)
-	if mat != null:
-		mat.set_shader_parameter("reveal", 0.0)
-	trigger_spine_action(zone_key, "summon")
+	mat.set_shader_parameter("reveal", 0.0)
 
 	var tw := relief.create_tween()
 	relief.set_meta("hero_tween", tw)
 	tw.tween_interval(0.06)
 	# Phase 1: Dramatic upright emergence facing the close-up camera + holographic scanline reveal!
 	tw.set_parallel(true)
-	if mat != null:
-		tw.tween_method(func(v: float) -> void:
-			mat.set_shader_parameter("reveal", v)
-		, 0.0, 1.0, rise_s)
+	tw.tween_method(func(v: float) -> void:
+		mat.set_shader_parameter("reveal", v)
+	, 0.0, 1.0, rise_s)
 	tw.tween_property(relief, "position:y", hero_y, rise_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(relief, "scale", hero_scale, rise_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(relief, "rotation_degrees:x", -18.0, rise_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -384,7 +321,7 @@ func play_summon_hero_showcase(zone_key: String, is_heavy: bool = false, hold_du
 	tw.chain().set_parallel(true)
 	tw.tween_property(relief, "position:y", base_y, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(relief, "scale", Vector3.ONE, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(relief, "rotation_degrees:x", settle_pitch, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(relief, "rotation_degrees:x", -48.0, settle_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.chain().tween_callback(relief.set_meta.bind("entering", false))
 
 
@@ -440,10 +377,6 @@ func play_pos_change_anim(zone_key: String, flipped: bool, is_defense: bool, is_
 	var is_monster_zone := zone_key.contains(":M") or zone_key.begins_with("shared:")
 	var target_yaw: float = (180.0 if is_opponent else 0.0) + (90.0 if (is_monster_zone and is_defense) else 0.0)
 
-	var sp_val: Variant = slot.get("spine_stage", null)
-	if is_instance_valid(sp_val) and sp_val.has_method("set_defense_stance"):
-		sp_val.call("set_defense_stance", is_monster_zone and is_defense)
-
 	var tw := holder.create_tween()
 	if flipped:
 		tw.set_parallel(true)
@@ -476,10 +409,6 @@ func lunge_zone_card(zone_key: String, side: String, target_zone: String = "", i
 			delta_vec = dir.normalized() * minf(0.82 if is_final_blow else 0.58, dir.length() * 0.42)
 	elif is_final_blow:
 		delta_vec = Vector3(0.0, 0.0, -0.78 if side == "self" else 0.78)
-
-	trigger_spine_action(zone_key, "attack")
-	if target_zone != "":
-		trigger_spine_action(target_zone, "hit")
 
 	# MDPro3 attack lunge: brief coil back -> explosive forward strike -> smooth recoil
 	var rear_pos := Vector3(-delta_vec.x * 0.28, 0.14 if is_final_blow else 0.08, -delta_vec.z * 0.28)
@@ -923,7 +852,7 @@ func _clear_zone_visual(zone_key: String) -> void:
 	var slot: Dictionary = _zone_nodes[zone_key]
 	_kill_slot_tweens(slot)
 	_remove_active_relief(zone_key)
-	slot["card_data"] = {}; slot["sig"] = ""; slot["holo_sprite"] = null; slot["spine_stage"] = null
+	slot["card_data"] = {}; slot["sig"] = ""; slot["holo_sprite"] = null
 	slot["card_holder"] = null; slot["star_label"] = null
 	var croot: Node3D = slot["card_root"]
 	for ch in croot.get_children():
@@ -938,7 +867,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	var slot: Dictionary = _zone_nodes[zone_key]
 	_kill_slot_tweens(slot)
 	_remove_active_relief(zone_key)
-	slot["card_data"] = card_data; slot["holo_sprite"] = null; slot["spine_stage"] = null
+	slot["card_data"] = card_data; slot["holo_sprite"] = null
 	slot["card_holder"] = null; slot["star_label"] = null
 	var croot: Node3D = slot["card_root"]
 	# 立即 remove_child 再 queue_free，杜绝同帧二次重建时新旧 CardHolder / StarLabel 名称冲突导致浮雕 Tween 绑定到已销毁节点！
@@ -1249,70 +1178,12 @@ func _spawn_monster_relief(
 	## MDPro3 Closeup-style 3D floating monster artwork relief:
 	## Uses real transparent PNG cutout when Picture/Closeup exists, or real-time 3D Sobel sculpted relief plaque for YGOPro scans!
 	var code: int = int(card_data.get("code", 0))
-	var alias: int = int(card_data.get("alias", 0))
 	var card_type: int = int(card_data.get("type", 0))
 	var attribute: int = int(card_data.get("attribute", 0))
 	var lvl: int = int(card_data.get("level", 0))
 	var atk: int = int(card_data.get("attack", 0))
-	var is_def: bool = String(card_data.get("position", "")).to_lower().contains("def")
 	var closeup_path: String = String(card_data.get("closeup_path", ""))
 	var is_heavy: bool = (lvl >= 7 or atk >= 2500 or (card_type & 0x4000000) != 0 or (card_type & 0x40) != 0 or (card_type & 0x2000) != 0 or (card_type & 0x800000) != 0)
-	var phase_seed: float = float(zone_key.hash() & 255) * 0.05
-	var base_z: float = 0.02 if is_opponent else -0.06
-
-	# M5: 3D Voxel Duel Board Spine Monster Projection (strictly bounded: Desktop <= 6, Mobile <= 2; zero-flicker async promotion!)
-	var pending_spine: Node3D = null
-	var spine_base_y: float = 0.055
-	if _spine_3d_enabled and code > 0 and BackendBridge != null and BackendBridge.has_method("has_spine_asset"):
-		var max_spines: int = int(BackendBridge.call("get_spine_3d_max_active")) if BackendBridge.has_method("get_spine_3d_max_active") else (2 if _is_mobile else 6)
-		if bool(BackendBridge.call("has_spine_asset", code, alias)) and _count_active_spines(zone_key) < max_spines:
-			var target_h: float = 1.44 if is_heavy else 1.18
-			var sp_raw: Variant = BackendBridge.call("create_spine_stage_3d", code, alias, target_h, is_opponent)
-			if sp_raw is Node3D:
-				var sp_node := sp_raw as Node3D
-				sp_node.position = Vector3(0.0, spine_base_y, base_z)
-				sp_node.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
-				if is_def and sp_node.has_method("set_defense_stance"):
-					sp_node.call("set_defense_stance", true)
-				croot.add_child(sp_node)
-				slot["spine_stage"] = sp_node
-				if not _active_spine_zones.has(zone_key):
-					_active_spine_zones.append(zone_key)
-
-				var already_loaded: bool = bool(sp_node.call("is_loaded")) if sp_node.has_method("is_loaded") else false
-				if already_loaded:
-					sp_node.visible = _monster_relief_enabled
-					slot["holo_sprite"] = sp_node
-					slot["holo_base_y"] = spine_base_y
-					slot["holo_base_z"] = base_z
-					_active_reliefs.append({
-						"zone_key": zone_key,
-						"holo": sp_node,
-						"phase_seed": phase_seed,
-						"base_y": spine_base_y,
-						"base_z": base_z,
-						"is_spine": true,
-					})
-					if animate_entrance:
-						sp_node.set_meta("entering", true)
-						sp_node.set_meta("enter_started_at", _idle_clock)
-						sp_node.scale = Vector3.ZERO
-						var s_delay := 0.28 if is_heavy else 0.22
-						var stw := sp_node.create_tween()
-						slot["relief_tween"] = stw
-						stw.tween_interval(s_delay)
-						stw.tween_property(sp_node, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-						stw.tween_callback(func() -> void:
-							if is_instance_valid(sp_node):
-								sp_node.set_meta("entering", false)
-								if sp_node.has_method("play_action_pulse"):
-									sp_node.call("play_action_pulse", "summon")
-						)
-					return
-				else:
-					# Async decode in flight: keep hidden until spine_ready fires, while static relief displays immediately!
-					sp_node.visible = false
-					pending_spine = sp_node
 
 	var cutout_tex: Texture2D = CardTextureCache.load_closeup_cutout(code, closeup_path)
 	var use_cutout := cutout_tex != null
@@ -1343,10 +1214,12 @@ func _spawn_monster_relief(
 	var quad := QuadMesh.new()
 	quad.size = q_size
 	relief.mesh = quad
+	var base_z := 0.02 if is_opponent else -0.06
 	relief.position = Vector3(0.0, base_y, base_z)
 	relief.rotation_degrees = Vector3(-48.0, 0.0, 0.0)
 	relief.visible = _monster_relief_enabled
 
+	var phase_seed: float = float(zone_key.hash() & 255) * 0.05
 	var mat := ShaderMaterial.new()
 	mat.shader = MONSTER_RELIEF_SHADER
 	mat.render_priority = 4
@@ -1370,41 +1243,6 @@ func _spawn_monster_relief(
 		"base_y": base_y,
 		"base_z": base_z,
 	})
-
-	if pending_spine != null and pending_spine.has_signal("SpineReady"):
-		pending_spine.connect("SpineReady", func() -> void:
-			if not is_instance_valid(pending_spine) or not _zone_nodes.has(zone_key):
-				return
-			var cur_slot: Dictionary = _zone_nodes[zone_key]
-			if cur_slot.get("spine_stage", null) != pending_spine:
-				return
-			if is_instance_valid(relief):
-				relief.visible = false
-				relief.queue_free()
-			# Replace relief entry with live Spine stage cleanly (preserving _active_spine_zones!)
-			var r_idx := _active_reliefs.size() - 1
-			while r_idx >= 0:
-				if String(_active_reliefs[r_idx].get("zone_key", "")) == zone_key:
-					_active_reliefs.remove_at(r_idx)
-				r_idx -= 1
-			pending_spine.visible = _monster_relief_enabled and _spine_3d_enabled
-			pending_spine.scale = Vector3(0.84, 0.84, 0.84)
-			cur_slot["holo_sprite"] = pending_spine
-			cur_slot["holo_base_y"] = spine_base_y
-			cur_slot["holo_base_z"] = base_z
-			_active_reliefs.append({
-				"zone_key": zone_key,
-				"holo": pending_spine,
-				"phase_seed": phase_seed,
-				"base_y": spine_base_y,
-				"base_z": base_z,
-				"is_spine": true,
-			})
-			var ptw := pending_spine.create_tween()
-			ptw.tween_property(pending_spine, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			if pending_spine.has_method("play_action_pulse"):
-				pending_spine.call("play_action_pulse", "summon")
-		, CONNECT_ONE_SHOT)
 
 	if animate_entrance:
 		# Exact MDPro3 TextureManager.ResizeCloseup: smoothly pops scale 0 -> 1 over 0.30s after landing!

@@ -60,10 +60,6 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("summon_cutin_mode")]
     public string SummonCutinMode { get; set; } = "ace";
 
-    /// <summary>3D 体素决斗盘 Spine 怪兽投影开关（桌面端同屏上限 6，移动端上限 2；无素材或超额时自动平滑回退 3D 浮雕立牌）。</summary>
-    [JsonPropertyName("spine_3d_board_enabled")]
-    public bool Spine3DBoardEnabled { get; set; } = true;
-
     /// <summary>智能免点（参考 YGOPro2 smartSelect）：唯一可选解放/卡组同名必选/单一表示形式/单选项自动跳过确认。</summary>
     [JsonPropertyName("smart_auto_select")]
     public bool SmartAutoSelect { get; set; } = true;

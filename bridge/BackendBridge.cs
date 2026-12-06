@@ -137,9 +137,7 @@ public partial class BackendBridge : Node
 		dict["is_android"] = IsAndroidPlatform();
 		dict["android_has_storage_permission"] = HasAndroidAllFilesAccess();
 		dict["summon_cutin_mode"] = NormalizeSummonCutinMode(_userSettings.SummonCutinMode);
-		dict["spine_3d_board_enabled"] = _userSettings.Spine3DBoardEnabled;
 		dict["spine_catalog_count"] = SpineService?.Catalog.Count ?? 0;
-		dict["spine_3d_max_active"] = get_spine_3d_max_active();
 		dict["smart_auto_select"] = _userSettings.SmartAutoSelect;
 		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
 		dict["ui_font_scale"] = _userSettings.UiFontScale;
@@ -176,21 +174,6 @@ public partial class BackendBridge : Node
 	}
 
 	public int get_spine_catalog_count() => SpineService?.Catalog.Count ?? 0;
-
-	public int get_spine_3d_max_active() => IsAndroidPlatform() ? 2 : 6;
-
-	public bool is_spine_3d_board_enabled()
-	{
-		EnsureBackendInitialized();
-		return _userSettings.Spine3DBoardEnabled;
-	}
-
-	public void set_spine_3d_board_enabled(bool enabled)
-	{
-		EnsureBackendInitialized();
-		_userSettings.Spine3DBoardEnabled = enabled;
-		SaveUserSettingsSafe();
-	}
 
 	public bool has_spine_asset(int cardCode, int alias = 0)
 		=> SpineService?.Catalog.HasCard(cardCode, alias) ?? false;

@@ -252,9 +252,6 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		_state.SettingsMatchMode = !_state.SettingsTagMode && ReadBool(cat, "is_match", false);
 		_state.SettingsOcgEngine = ReadStr(cat, "ocg_engine", "native");
 		_state.SummonCutinMode = ReadStr(cat, "summon_cutin_mode", "ace");
-		_state.Spine3DBoardEnabled = ReadBool(cat, "spine_3d_board_enabled", true);
-		_state.SpineCatalogCount = ReadInt(cat, "spine_catalog_count", 0);
-		_state.Spine3DMaxActive = Math.Clamp(ReadInt(cat, "spine_3d_max_active", 6), 1, 12);
 		_state.SmartAutoSelect = ReadBool(cat, "smart_auto_select", true);
 		_state.AutoPlaceZone = ReadBool(cat, "auto_place_zone", false);
 		_state.ConfirmHoldPause = ReadBool(cat, "confirm_hold_pause", true);
