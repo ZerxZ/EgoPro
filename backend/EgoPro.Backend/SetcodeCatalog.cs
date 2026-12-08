@@ -36,9 +36,11 @@ public sealed class SetcodeCatalog
 		}
 
 		AddFile(mount.StringsConfPath);
-		if (!string.IsNullOrWhiteSpace(mount.MountedRoot) && Directory.Exists(mount.MountedRoot))
+		foreach (string root in mount.MountedRoots)
 		{
-			string root = mount.MountedRoot;
+			if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+				continue;
+
 			AddFile(Path.Combine(root, "strings.conf"));
 			AddFile(Path.Combine(root, "conf", "strings.conf"));
 			AddFile(Path.Combine(root, "Data", "locales", mount.Locale, "strings.conf"));

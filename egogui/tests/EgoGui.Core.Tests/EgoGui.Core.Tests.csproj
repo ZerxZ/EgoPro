@@ -14,16 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\EgoGui.Core\EgoGui.Core.csproj" />
     <ProjectReference Include="..\..\src\EgoGui.Markup\EgoGui.Markup.csproj" />
-    <ProjectReference Include="..\..\src\EgoGui.Codegen\EgoGui.Codegen.csproj" />
     <ProjectReference Include="..\..\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
-    <ProjectReference Include="..\..\src\EgoGui.Designer\EgoGui.Designer.csproj" />
-    <ProjectReference Include="..\..\src\EgoGui.Native\EgoGui.Native.csproj" />
-    <ProjectReference Include="..\..\src\EgoGui.Backend.ImGui\EgoGui.Backend.ImGui.csproj" />
-    <ProjectReference Include="..\..\src\EgoGui.Backend.Standalone\EgoGui.Backend.Standalone.csproj" />
     <ProjectReference Include="..\..\src\EgoGui.Generator\EgoGui.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <AdditionalFiles Include="SampleGeneratedHud.egox" />
   </ItemGroup>
 </Project>

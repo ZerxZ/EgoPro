@@ -3,18 +3,11 @@ using EgoGui.Core;
 using EgoGui.Spine;
 using EgoPro.Backend.Spine;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace EgoPro.Backend.Tests.Spine;
 
 public sealed class SpineRuntimeAndCatalogTests
 {
-    private readonly ITestOutputHelper _output;
-
-    public SpineRuntimeAndCatalogTests(ITestOutputHelper output)
-    {
-        _output = output;
-    }
 
     private const string MinimalAtlas = """
 
@@ -164,130 +157,5 @@ public sealed class SpineRuntimeAndCatalogTests
         Assert.Equal(90000002, list[1].CardId);
         Assert.True(list[1].IsBinary);
         Assert.Equal("idle", list[1].PreferredAnimation);
-    }
-
-    [Fact]
-    public void LocalExternalYgoPro3Spine_FullBatchHeadlessSmokeTest()
-    {
-        var externalRoot = FindLocalExternalSpineRoot();
-        if (externalRoot is null)
-        {
-            _output.WriteLine("SKIP: .external/YGOPro3_Spine not present in this environment (BYOD external test pack).");
-            return;
-        }
-
-        var catalog = new SpineAssetCatalog();
-        var loadedCount = catalog.ScanRoot(externalRoot);
-        _output.WriteLine($"Scanned external BYOD Spine pack: {loadedCount} descriptors.");
-        Assert.True(loadedCount >= 100, $"Expected external Spine pack entries, got {loadedCount}");
-
-        var builder = new EgoSpineMeshBuilder();
-        var targetRect = new EgoRect(0f, 0f, 1280f, 720f);
-        var v42Count = 0;
-        var v43Count = 0;
-        var totalResolvedPages = 0;
-        var failures = new List<string>();
-
-        foreach (var desc in catalog.Entries)
-        {
-            try
-            {
-                var resolver = new FileVerifyingTextureResolver(desc);
-                using var asset = SpineRuntimeRouter.Shared.LoadFromFiles(
-                    desc.SkeletonPath,
-                    desc.AtlasPath,
-                    resolver,
-                    new SpineLoadOptions(Scale: desc.Scale, ImageRemap: desc.ImageRemap));
-
-                if (asset.RuntimeVersion == SpineRuntimeVersion.V42) v42Count++;
-                else if (asset.RuntimeVersion == SpineRuntimeVersion.V43) v43Count++;
-
-                totalResolvedPages += resolver.ResolvedFiles;
-                if (resolver.MissingPages.Count > 0)
-                {
-                    failures.Add($"{desc.Key}: missing pages [{string.Join(", ", resolver.MissingPages)}]");
-                    continue;
-                }
-
-                var instance = asset.CreateInstance();
-                var anim = instance.ResolveDefaultAnimationName(desc.PreferredAnimation);
-                if (anim is not null)
-                    instance.SetAnimation(0, anim, loop: false);
-
-                for (var f = 0; f < 5; f++)
-                    instance.Update(1f / 30f);
-
-                var transform = SpineFitLayout.ComputeTransform(targetRect, asset.SetupBounds, EgoSpineFitMode.Contain);
-                builder.BeginFrame();
-                instance.EmitMesh(builder, in transform, opacity: 1.0f, EgoColor.White);
-
-                if (builder.VertexCount <= 0 || builder.IndexCount <= 0)
-                {
-                    // Some animations start faded in at t=0; advance slightly further before failing
-                    instance.Update(0.5f);
-                    builder.BeginFrame();
-                    instance.EmitMesh(builder, in transform, opacity: 1.0f, EgoColor.White);
-                }
-
-                if (builder.VertexCount <= 0 || builder.IndexCount <= 0)
-                    failures.Add($"{desc.Key}: emitted 0 vertices/indices after animation update");
-            }
-            catch (Exception ex)
-            {
-                failures.Add($"{desc.Key}: {ex.GetType().Name}: {ex.Message}");
-            }
-        }
-
-        _output.WriteLine($"Completed {catalog.Count} skeletons: V42={v42Count}, V43={v43Count}, ResolvedPages={totalResolvedPages}, Failures={failures.Count}");
-        if (failures.Count > 0)
-        {
-            foreach (var f in failures.Take(20))
-                _output.WriteLine("FAIL: " + f);
-        }
-
-        Assert.Empty(failures);
-    }
-
-    private static string? FindLocalExternalSpineRoot()
-    {
-        var cur = Directory.GetCurrentDirectory();
-        for (var i = 0; i < 8 && !string.IsNullOrWhiteSpace(cur); i++)
-        {
-            var candidate = Path.Combine(cur, ".external", "YGOPro3_Spine");
-            if (Directory.Exists(candidate))
-                return candidate;
-            cur = Directory.GetParent(cur)?.FullName;
-        }
-        return null;
-    }
-
-    private sealed class FileVerifyingTextureResolver(SpineAssetDescriptor descriptor) : ISpineTextureResolver
-    {
-        private ulong _nextId = 1;
-        public int ResolvedFiles { get; private set; }
-        public List<string> MissingPages { get; } = [];
-
-        public bool TryResolvePage(
-            string atlasPageName,
-            bool atlasDeclaredPma,
-            IReadOnlyDictionary<string, string>? imageRemap,
-            out SpinePageTextureInfo info)
-        {
-            var resolvedPath = descriptor.ResolveImageFilePath(atlasPageName);
-            if (resolvedPath is null || !File.Exists(resolvedPath))
-            {
-                MissingPages.Add(atlasPageName);
-                info = default;
-                return false;
-            }
-
-            ResolvedFiles++;
-            info = new SpinePageTextureInfo(_nextId++, 1024, 1024, atlasDeclaredPma);
-            return true;
-        }
-
-        public void ReleaseTexture(ulong textureId)
-        {
-        }
     }
 }

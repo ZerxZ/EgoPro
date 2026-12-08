@@ -156,28 +156,35 @@ public static class EgoRadarChart
             return;
 
         var t = ui.Theme;
-        using (ui.Div(id).Size(size, size))
+        // Generous horizontal padding around the radar polygon so multi-char CJK axis labels never clip
+        var boxW = size + 64f;
+        var boxH = size + 18f;
+        using (ui.Div(id).Size(boxW, boxH).Shrink(0f))
         {
             var drawerBox = ui.UseManagedState<RadarDrawer?>(null);
             drawerBox.Value ??= new RadarDrawer();
             drawerBox.Value.SetData(axes, accentColor);
 
-            ui.CustomDraw("__radar_mesh", drawerBox.Value).Size(size, size);
+            ui.CustomDraw("__radar_mesh", drawerBox.Value).Size(boxW, boxH);
 
-            // Place crisp axis labels around perimeter
-            var cx = size * 0.5f;
-            var cy = size * 0.5f;
-            var labelR = size * 0.43f;
+            // Place crisp, dynamically-measured axis labels around perimeter
+            var cx = boxW * 0.5f;
+            var cy = boxH * 0.5f;
+            var polyR = MathF.Min(boxW - 72f, boxH - 36f) * 0.42f;
+            var labelRx = polyR + 30f;
+            var labelRy = polyR + 18f;
             for (var i = 0; i < axes.Length; i++)
             {
                 var angle = -MathF.PI * 0.5f + i * (MathF.PI * 2f / axes.Length);
-                var lx = cx + MathF.Cos(angle) * labelR - 26f;
-                var ly = cy + MathF.Sin(angle) * labelR - 8f;
+                var measuredW = ui.MeasureText(axes[i].Label, 11f, bold: true).X;
+                var lblW = MathF.Max(56f, MathF.Ceiling(measuredW) + 8f);
+                var lx = Math.Clamp(cx + MathF.Cos(angle) * labelRx - lblW * 0.5f, 0f, MathF.Max(0f, boxW - lblW));
+                var ly = Math.Clamp(cy + MathF.Sin(angle) * labelRy - 9f, 0f, MathF.Max(0f, boxH - 18f));
                 using (ui.Key(i))
-                using (ui.Row("__al").Position(EgoPosition.Absolute).Inset(ly, lx).Size(52f, 16f)
+                using (ui.Row("__al").Position(EgoPosition.Absolute).Inset(ly, lx).Size(lblW, 18f)
                     .Justify(EgoJustify.Center).Align(EgoAlign.Center))
                 {
-                    ui.Label("__at", axes[i].Label).FontSize(10.8f).Bold()
+                    ui.Label("__at", axes[i].Label).FontSize(11f).Bold()
                         .Color(t.GetColor("--foreground", EgoColor.White)).NoWrap();
                 }
             }
@@ -206,8 +213,9 @@ public static class EgoRadarChart
             if (r.IsEmpty || _count < 3) return;
             var cx = r.X + r.Width * 0.5f;
             var cy = r.Y + r.Height * 0.5f;
-            var maxR = MathF.Min(r.Width, r.Height) * 0.34f;
-            var ringCol = EgoColor.FromRgba(125, 150, 190, (byte)(68 * opacity));
+            var maxR = MathF.Min(r.Width - 72f, r.Height - 36f) * 0.42f;
+            if (maxR < 16f) maxR = MathF.Min(r.Width, r.Height) * 0.34f;
+            var ringCol = EgoColor.FromRgba(125, 150, 190, (byte)(82 * opacity));
 
             // 3 concentric guide rings
             for (var ring = 1; ring <= 3; ring++)

@@ -148,8 +148,14 @@ public partial class BackendBridge : Node
 		dict["selected_partner_deck_id"] = _userSettings.SelectedPartnerDeckId ?? "";
 		dict["selected_opp2_deck_id"] = _userSettings.SelectedOpp2DeckId ?? "";
 		dict["active_banlist_id"] = _userSettings.ActiveBanlistId ?? "";
+		dict["developer_mode"] = _userSettings.DeveloperMode;
+		dict["ocg_engine"] = _userSettings.DeveloperMode ? _service!.OcgEngine : "native";
+		dict["ocg_engine_label"] = DuelBackendService.FormatOcgEngineLabel(_userSettings.DeveloperMode ? _service!.OcgEngine : "native");
 		dict["is_match"] = _service!.IsMatchMode;
 		dict["duel_mode"] = _service.IsTagMode ? "tag_2v2" : (_service.IsMatchMode ? "match_bo3" : "single_1v1");
+		dict["byod_guide_path"] = _workspace is not null
+			? System.IO.Path.Combine(_workspace.ExternalDataRoot, "README_BYOD外挂使用指南.md")
+			: "";
 		return dict;
 	}
 
@@ -163,7 +169,9 @@ public partial class BackendBridge : Node
 	public void set_selected_player_deck_id(string deckId)
 	{
 		EnsureBackendInitialized();
-		_userSettings.SelectedPlayerDeckId = (deckId ?? "").Trim();
+		string clean = (deckId ?? "").Trim();
+		_userSettings.SelectedPlayerDeckId = clean;
+		_service?.SetSelectedPlayerDeckId(clean);
 		SaveUserSettingsSafe();
 	}
 
@@ -336,7 +344,9 @@ public partial class BackendBridge : Node
 		string partnerName = ReadString(options, "partner_name", "搭档 · 艾莉娅");
 		string opponent2DeckId = ReadString(options, "opponent2_deck_id", "");
 		string opponent2Name = ReadString(options, "opponent2_name", "凯尔 (WindBot)");
-		string ocgEngine = ReadString(options, "ocg_engine", svc.OcgEngine);
+		string ocgEngine = _userSettings.DeveloperMode
+			? ReadString(options, "ocg_engine", svc.OcgEngine)
+			: "native";
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -401,7 +411,9 @@ public partial class BackendBridge : Node
 		int startHand = Math.Clamp(ReadInt(options, "start_hand", 5), 1, 15);
 		int startLp = Math.Clamp(ReadInt(options, "start_lp", 8000), 1000, 99999);
 		bool goFirst = ReadBool(options, "solitaire_go_first", true);
-		string ocgEngine = ReadString(options, "ocg_engine", svc.OcgEngine);
+		string ocgEngine = _userSettings.DeveloperMode
+			? ReadString(options, "ocg_engine", svc.OcgEngine)
+			: "native";
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -627,6 +639,651 @@ public partial class BackendBridge : Node
 		_service?.SkipEraVn();
 	}
 
+	// =========================================================================
+	// Open-World Player Card Shop Bridge (thin forwarding to pure C# backend)
+	// =========================================================================
+
+	public Godot.Collections.Dictionary get_card_shop_snapshot()
+	{
+		EnsureBackendInitialized();
+		return ToGodotDict(_service!.CardShop.GetSnapshot());
+	}
+
+	public Godot.Collections.Dictionary shop_set_open(bool isOpen)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.SetOpen(isOpen));
+	}
+
+	public Godot.Collections.Dictionary shop_rename(string newName)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.RenameShop(newName));
+	}
+
+	public Godot.Collections.Dictionary shop_buy_and_open_pack(string packId)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.BuyAndOpenPack(packId));
+	}
+
+	public Godot.Collections.Dictionary shop_restock_boxes()
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.RestockAllBoxes(isDailyAutoRestock: false));
+	}
+
+	public Godot.Collections.Dictionary shop_adjust_pack_quota(string packId, int delta)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.AdjustPackQuota(packId, delta));
+	}
+
+	public Godot.Collections.Dictionary shop_list_card(int slotIndex, int cardCode, string rarity, int askPrice)
+	{
+		EnsureBackendInitialized();
+		CardShopRarity parsedRarity = Enum.TryParse<CardShopRarity>(rarity, ignoreCase: true, out var r)
+			? r
+			: CardShopRarity.N;
+		return EmitCardShopResult(_service!.CardShop.ListCardOnShelf(slotIndex, cardCode, parsedRarity, askPrice));
+	}
+
+	public Godot.Collections.Dictionary shop_auto_stock_shelves()
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.AutoStockEmptyShelves());
+	}
+
+	public Godot.Collections.Dictionary shop_remove_shelf(int slotIndex)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.RemoveShelfItem(slotIndex));
+	}
+
+	public Godot.Collections.Dictionary shop_serve_customer(string customerId, string action)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.ServeCustomer(customerId, action));
+	}
+
+	public Godot.Collections.Dictionary shop_upgrade_tier()
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.UpgradeShopTier());
+	}
+
+	public Godot.Collections.Dictionary shop_claim_duel_reward(string customerId = "")
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.ClaimDuelReward(customerId));
+	}
+
+	public void shop_tick(float deltaSeconds)
+	{
+		if (_service is null)
+			return;
+		if (_service.CardShop.TickWorld(deltaSeconds))
+		{
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+	}
+
+	private Godot.Collections.Dictionary EmitCardShopResult(IReadOnlyDictionary<string, object?> result)
+	{
+		Godot.Collections.Dictionary gdRes = ToGodotDict(result);
+		if (gdRes.TryGetValue("snapshot", out Variant snapVar) && snapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", snapVar.AsGodotDictionary());
+		PushExplorationSnapshotIfReady();
+		return gdRes;
+	}
+
+	// =========================================================================
+	// Starlight City Storyteller Bridge (thin forwarding to pure C#)
+	// =========================================================================
+
+	public Godot.Collections.Dictionary get_storyteller_snapshot()
+	{
+		EnsureBackendInitialized();
+		return ToGodotDict(_service!.Storyteller.GetSnapshot());
+	}
+
+	public Godot.Collections.Dictionary set_storyteller(string storytellerId)
+	{
+		EnsureBackendInitialized();
+		return EmitStorytellerResult(_service!.Storyteller.SetStoryteller(storytellerId));
+	}
+
+	public Godot.Collections.Dictionary storyteller_trigger_now(string activeZoneId = "zone_starlight_city", string forcedKind = "")
+	{
+		EnsureBackendInitialized();
+		EgoIncidentKind? parsed = !string.IsNullOrWhiteSpace(forcedKind) && Enum.TryParse<EgoIncidentKind>(forcedKind, ignoreCase: true, out var k)
+			? k
+			: null;
+		return EmitStorytellerResult(_service!.Storyteller.TriggerNow(activeZoneId, parsed));
+	}
+
+	public Godot.Collections.Dictionary storyteller_resolve_incident(string incidentId, bool playerWon = true)
+	{
+		EnsureBackendInitialized();
+		return EmitStorytellerResult(_service!.Storyteller.ResolveIncident(incidentId, playerWon));
+	}
+
+	public Godot.Collections.Dictionary storyteller_dismiss_incident(string incidentId)
+	{
+		EnsureBackendInitialized();
+		return EmitStorytellerResult(_service!.Storyteller.DismissIncident(incidentId));
+	}
+
+	public void storyteller_tick(float deltaSeconds, string activeZoneId = "zone_starlight_city")
+	{
+		if (_service is null)
+			return;
+		if (_service.Storyteller.Tick(deltaSeconds, activeZoneId))
+		{
+			EmitSignal(SignalName.SystemEventEmitted, "storyteller_updated", ToGodotDict(_service.Storyteller.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+	}
+
+	private Godot.Collections.Dictionary EmitStorytellerResult(IReadOnlyDictionary<string, object?> result)
+	{
+		Godot.Collections.Dictionary gdRes = ToGodotDict(result);
+		if (gdRes.TryGetValue("snapshot", out Variant snapVar) && snapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "storyteller_updated", snapVar.AsGodotDictionary());
+		if (gdRes.TryGetValue("card_shop_snapshot", out Variant shopSnapVar) && shopSnapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", shopSnapVar.AsGodotDictionary());
+		if (_service is not null)
+		{
+			EmitSignal(SignalName.SystemEventEmitted, "rpg_world_updated", ToGodotDict(_service.RpgWorld.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+		return gdRes;
+	}
+
+	// =========================================================================
+	// Roguelike Exploration + SLG Daily Life + Multi-Character Thin Bridge
+	// =========================================================================
+
+	public event Action<ExplorationUiSnapshot>? ExplorationSnapshotChanged;
+
+	[Signal]
+	public delegate void ExplorationSnapshotPushedEventHandler(int revision, string statusMessage);
+
+	public bool GetLowEffectsMode()
+	{
+		EnsureBackendInitialized();
+		return _userSettings.LowEffectsMode;
+	}
+
+	public void SetLowEffectsMode(bool enabled)
+	{
+		EnsureBackendInitialized();
+		if (_userSettings.LowEffectsMode == enabled)
+			return;
+		_userSettings.LowEffectsMode = enabled;
+		SaveUserSettingsSafe();
+	}
+
+	public ExplorationUiSnapshot GetExplorationSnapshot()
+	{
+		EnsureBackendInitialized();
+		return _service!.RpgWorld.GetExplorationSnapshot();
+	}
+
+	public ExplorationActionOutcome ExplorationMoveToRoom(string roomId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.MoveToRoomTyped(roomId));
+	}
+
+	public ExplorationActionOutcome ExplorationTravelToDistrict(string districtId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.TravelToDistrictTyped(districtId));
+	}
+
+	public ExplorationActionOutcome ExplorationTravelToCity(string cityId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.TravelToCityTyped(cityId));
+	}
+
+	public EgoPro.Backend.World.OpenWorldCatalog StudioGetOpenWorldCatalog()
+	{
+		EnsureBackendInitialized();
+		return _service!.RpgWorld.OpenWorld;
+	}
+
+	public (bool Success, string Path, string Message) StudioSaveOpenWorldErc(string? explicitPath = null)
+	{
+		EnsureBackendInitialized();
+		try
+		{
+			string path = string.IsNullOrWhiteSpace(explicitPath) ? _service!.ResolveWritableWorldErcPath() : explicitPath!;
+			_service!.RpgWorld.OpenWorld.SaveToErcFile(path);
+			var reloaded = EgoPro.Backend.Content.EraGameContentRegistry.LoadFromWorkspace(_workspace);
+			_service.RpgWorld.ReloadOpenWorldFromContent(reloaded);
+			return (true, path, $"已保存开放世界地图至 {Path.GetFileName(path)} 并即时热重载！");
+		}
+		catch (Exception ex)
+		{
+			return (false, explicitPath ?? "", $"保存失败：{ex.Message}");
+		}
+	}
+
+	public ExplorationActionOutcome ExplorationRerollOverworld()
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.RerollOverworldTopologyTyped());
+	}
+
+	public ExplorationActionOutcome ExplorationSelectTarget(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SelectTargetNpcTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationToggleGroupMode()
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.ToggleGroupInteractionMode());
+	}
+
+	public ExplorationActionOutcome ExplorationExecuteCommand(int commandCode)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.ExecuteCommandByCode(commandCode));
+	}
+
+	public ExplorationActionOutcome ExplorationToggleCompanion(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.ToggleCompanionTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationSetLeadCompanion(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SetLeadCompanionTyped(npcId));
+	}
+
+	public void ExplorationDismissAllCompanions()
+	{
+		EnsureBackendInitialized();
+		EmitRpgWorldResult(_service!.RpgWorld.DismissCompanion("all"));
+	}
+
+	public ExplorationActionOutcome ExplorationRecordDuelOutcome(
+		bool playerWon,
+		bool isDraw,
+		int turns,
+		string npcId = "",
+		string partnerNpcId = "",
+		bool isTagDuel = false,
+		string incidentId = "",
+		string shopCustomerId = "",
+		string wagerKind = "friendly")
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.RecordDuelOutcomeTyped(
+			playerWon, isDraw, turns, npcId, partnerNpcId, isTagDuel, incidentId, shopCustomerId, wagerKind));
+	}
+
+	public ExplorationActionOutcome ExplorationSummonSpirit(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SummonSpiritToCurrentRoomTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationDismissSpirit(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.DismissSpiritToCardTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationBatchSummonFavorites()
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.BatchSummonFavoritesTyped());
+	}
+
+	public ExplorationActionOutcome ExplorationToggleFavoriteNpc(string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.ToggleFavoriteNpcTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationToggleShopStaff(string npcId)
+	{
+		EnsureBackendInitialized();
+		var outcome = DispatchExplorationOutcome(_service!.RpgWorld.ToggleShopStaffTyped(npcId));
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		return outcome;
+	}
+
+	public ExplorationActionOutcome ExplorationSetNpcOutfit(string npcId, string outfitTag)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SetNpcOutfitTagTyped(npcId, outfitTag));
+	}
+
+	// =========================================================================
+	// Roguelike Branching Dungeon Duel Tower Thin Bridge
+	// =========================================================================
+
+	public DungeonRunSnapshot GetDungeonSnapshot()
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.GetSnapshot();
+	}
+
+	public DungeonActionOutcome DungeonStartRun(string playerDeckId = "")
+	{
+		EnsureBackendInitialized();
+		string resolvedDeck = !string.IsNullOrWhiteSpace(playerDeckId)
+			? playerDeckId
+			: (!string.IsNullOrWhiteSpace(_userSettings.SelectedPlayerDeckId) ? _userSettings.SelectedPlayerDeckId : "builtin:ego_resonance");
+		return _service!.StartDungeonRunWithDeck(resolvedDeck);
+	}
+
+	public DungeonActionOutcome DungeonEnterNode(string nodeId)
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.EnterNode(nodeId);
+	}
+
+	public DungeonActionOutcome DungeonResolveRestHeal()
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.ResolveRestHeal();
+	}
+
+	public DungeonActionOutcome DungeonResolveRestPurgeCard(int cardCode)
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.ResolveRestPurgeCard(cardCode);
+	}
+
+	public DungeonActionOutcome DungeonPickRelic(string relicId)
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.ResolveTreasurePickRelic(relicId);
+	}
+
+	public DungeonActionOutcome DungeonResolveMystery(string choiceKey)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.Dungeon.ResolveMysteryChoice(choiceKey);
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public DungeonActionOutcome DungeonAbandonRun()
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.AbandonActiveRun();
+	}
+
+	public DungeonActionOutcome DungeonRecordDuelResult(string nodeId, bool playerWon, int remainingPlayerLp, int turns)
+	{
+		EnsureBackendInitialized();
+		DungeonActionOutcome outcome = _service!.Dungeon.RecordDuelResult(nodeId, playerWon, remainingPlayerLp, turns);
+		if (playerWon && outcome.TriggeredSpiritResonance)
+			_service.RpgWorld.UnlockNextSpiritForMilestone("在星轨分支迷宫塔突破强敌后与卡片产生了共鸣");
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		PushExplorationSnapshotIfReady();
+		return outcome;
+	}
+
+	public void start_dungeon_duel(string nodeId)
+	{
+		EnsureBackendInitialized();
+		DuelBackendService svc = _service!;
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await svc.StartDungeonNodeDuelAsync(nodeId, "auto").ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Callable.From(() =>
+				{
+					EmitSignal(SignalName.SystemEventEmitted, "duel_runtime_error", new Godot.Collections.Dictionary
+					{
+						["message"] = ex.Message,
+					});
+				}).CallDeferred();
+			}
+		});
+	}
+
+	public void ExplorationCycleStoryteller()
+	{
+		EnsureBackendInitialized();
+		string cur = _service!.Storyteller.ActiveStorytellerId;
+		string next = cur switch
+		{
+			"order_cass" => "chill_phoebe",
+			"chill_phoebe" => "chaos_randy",
+			_ => "order_cass",
+		};
+		EmitStorytellerResult(_service.Storyteller.SetStoryteller(next));
+	}
+
+	public void ExplorationTriggerIncidentNow()
+	{
+		EnsureBackendInitialized();
+		var snap = _service!.RpgWorld.GetExplorationSnapshot();
+		EmitStorytellerResult(_service.Storyteller.TriggerNow(snap.DistrictId, null));
+	}
+
+	public void ExplorationResolveIncident(string incidentId, bool playerWon = true)
+	{
+		EnsureBackendInitialized();
+		EmitStorytellerResult(_service!.Storyteller.ResolveIncident(incidentId, playerWon));
+	}
+
+	public void ExplorationDismissIncident(string incidentId)
+	{
+		EnsureBackendInitialized();
+		EmitStorytellerResult(_service!.Storyteller.DismissIncident(incidentId));
+	}
+
+	private ExplorationActionOutcome DispatchExplorationOutcome(ExplorationActionOutcome outcome)
+	{
+		ExplorationSnapshotChanged?.Invoke(outcome.Snapshot);
+		EmitSignal(SignalName.ExplorationSnapshotPushed, outcome.Snapshot.Revision, outcome.Message);
+		return outcome;
+	}
+
+	private void PushExplorationSnapshotIfReady()
+	{
+		if (_service is null)
+			return;
+		var snap = _service.RpgWorld.GetExplorationSnapshot();
+		ExplorationSnapshotChanged?.Invoke(snap);
+		EmitSignal(SignalName.ExplorationSnapshotPushed, snap.Revision, snap.LastStatusMessage);
+	}
+
+	public Godot.Collections.Dictionary get_rpg_world_snapshot()
+	{
+		EnsureBackendInitialized();
+		return ToGodotDict(_service!.RpgWorld.GetSnapshot());
+	}
+
+	public Godot.Collections.Dictionary rpg_move_to_room(string roomId)
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.MoveToRoom(roomId));
+	}
+
+	public Godot.Collections.Dictionary rpg_travel_to_district(string districtId)
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.TravelToDistrict(districtId));
+	}
+
+	public Godot.Collections.Dictionary rpg_select_target(string npcId)
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.SelectTargetNpc(npcId));
+	}
+
+	public Godot.Collections.Dictionary rpg_invite_companion(string npcId = "")
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.InviteCompanion(npcId));
+	}
+
+	public Godot.Collections.Dictionary rpg_dismiss_companion(string npcId = "all")
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.DismissCompanion(npcId));
+	}
+
+	public Godot.Collections.Dictionary rpg_execute_action(string actionId, string targetNpcId = "")
+	{
+		EnsureBackendInitialized();
+		return EmitRpgWorldResult(_service!.RpgWorld.ExecuteAction(actionId, targetNpcId));
+	}
+
+	public Godot.Collections.Dictionary rpg_record_duel_outcome(
+		bool playerWon,
+		bool isDraw,
+		int turns,
+		string npcId = "",
+		string incidentId = "",
+		string shopCustomerId = "",
+		string partnerNpcId = "",
+		bool isTagDuel = false)
+	{
+		EnsureBackendInitialized();
+		if (isTagDuel || !string.IsNullOrWhiteSpace(partnerNpcId))
+		{
+			var outcome = DispatchExplorationOutcome(_service!.RpgWorld.RecordDuelOutcomeTyped(
+				playerWon, isDraw, turns, npcId, partnerNpcId, isTagDuel, incidentId, shopCustomerId));
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = outcome.Success,
+				["message"] = outcome.Message,
+			};
+		}
+		return EmitRpgWorldResult(_service!.RpgWorld.RecordDuelOutcome(playerWon, isDraw, turns, npcId, incidentId, shopCustomerId));
+	}
+
+	// =========================================================================
+	// Multi-Slot World Save / Load & eraOCG2 New Game Flow (Thin Bridge)
+	// =========================================================================
+
+	public WorldSaveSlotCatalog GetWorldSaveCatalog()
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.ListAllSlots();
+	}
+
+	public bool GetSafeStreamMode()
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.SafeStreamMode;
+	}
+
+	public void SetSafeStreamMode(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_service!.WorldSaves.SetSafeStreamMode(enabled);
+	}
+
+	public WorldSaveActionResult StartNewWorldGame(WorldNewGameOptions options)
+	{
+		EnsureBackendInitialized();
+		_service!.SetSelectedPlayerDeckId(_userSettings.SelectedPlayerDeckId);
+		WorldSaveActionResult res = _service.WorldSaves.StartNewGame(options);
+		if (res.Success)
+		{
+			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
+				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
+			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
+			SaveUserSettingsSafe();
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+		return res;
+	}
+
+	public WorldSaveActionResult SaveWorldToSlot(int slotId, string note = "")
+	{
+		EnsureBackendInitialized();
+		_service!.SetSelectedPlayerDeckId(_userSettings.SelectedPlayerDeckId);
+		return _service.WorldSaves.SaveToSlot(slotId, alsoUpdateAuto99: true, note: note);
+	}
+
+	public WorldSaveActionResult AutoSaveWorld(string reason = "离开世界自动存档")
+	{
+		EnsureBackendInitialized();
+		_service!.SetSelectedPlayerDeckId(_userSettings.SelectedPlayerDeckId);
+		return _service.WorldSaves.PerformAutoSave(reason);
+	}
+
+	public WorldSaveActionResult LoadWorldFromSlot(int slotId)
+	{
+		EnsureBackendInitialized();
+		WorldSaveActionResult res = _service!.WorldSaves.LoadFromSlot(slotId);
+		if (res.Success)
+		{
+			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
+				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
+			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
+			SaveUserSettingsSafe();
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+		return res;
+	}
+
+	public WorldSaveActionResult QuickContinueLatestWorld()
+	{
+		EnsureBackendInitialized();
+		WorldSaveActionResult res = _service!.WorldSaves.QuickContinueLatest();
+		if (res.Success)
+		{
+			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
+				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
+			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
+			SaveUserSettingsSafe();
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+			PushExplorationSnapshotIfReady();
+		}
+		return res;
+	}
+
+	public WorldSaveActionResult DeleteWorldSaveSlot(int slotId)
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.DeleteSlot(slotId);
+	}
+
+	public void rpg_save_now()
+	{
+		EnsureBackendInitialized();
+		_service!.RpgWorld.SaveNow();
+		_service.WorldSaves.PerformAutoSave("快速同步存档");
+	}
+
+	private Godot.Collections.Dictionary EmitRpgWorldResult(IReadOnlyDictionary<string, object?> result)
+	{
+		Godot.Collections.Dictionary gdRes = ToGodotDict(result);
+		if (gdRes.TryGetValue("snapshot", out Variant snapVar) && snapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "rpg_world_updated", snapVar.AsGodotDictionary());
+		if (gdRes.TryGetValue("card_shop_snapshot", out Variant shopSnapVar) && shopSnapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", shopSnapVar.AsGodotDictionary());
+		if (gdRes.TryGetValue("storyteller_snapshot", out Variant stSnapVar) && stSnapVar.VariantType == Variant.Type.Dictionary)
+			EmitSignal(SignalName.SystemEventEmitted, "storyteller_updated", stSnapVar.AsGodotDictionary());
+		PushExplorationSnapshotIfReady();
+		return gdRes;
+	}
+
 	public void dispatch_system_command(string action, Godot.Collections.Dictionary args)
 	{
 		switch (action)
@@ -687,12 +1344,27 @@ public partial class BackendBridge : Node
 		SaveUserSettingsSafe();
 	}
 
+	public void set_developer_mode(bool enabled)
+	{
+		EnsureBackendInitialized();
+		_userSettings.DeveloperMode = enabled;
+		if (!enabled && string.Equals(_userSettings.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase))
+			_userSettings.OcgEngine = "native";
+		_service!.SetDeveloperMode(enabled);
+		SaveUserSettingsSafe();
+	}
+
+	public bool get_developer_mode()
+	{
+		EnsureBackendInitialized();
+		return _userSettings.DeveloperMode;
+	}
+
 	public void set_ocg_engine(string engine)
 	{
 		EnsureBackendInitialized();
-		string norm = DuelBackendService.NormalizeOcgEngine(engine);
-		_service!.SetOcgEngine(norm);
-		_userSettings.OcgEngine = norm;
+		_service!.SetOcgEngine(engine, requireDeveloperMode: true);
+		_userSettings.OcgEngine = _service.OcgEngine;
 		SaveUserSettingsSafe();
 	}
 
@@ -1211,12 +1883,12 @@ public partial class BackendBridge : Node
 			return invalidErr;
 		}
 
-		_userSettings.ExternalDataRoot = normalizedPath;
+		_userSettings.AddOrUpdateExternalSource(normalizedPath, "folder", enabled: true);
 		_userSettings.DisableAutoDetectExternalData = false;
 		SaveUserSettingsSafe();
 
 		bool started = StartAsyncExternalRebuild(
-			loadingMessage: $"正在后台加载外部目录：{normalizedPath}...",
+			loadingMessage: $"正在后台叠加加载外部目录：{normalizedPath}...",
 			onBuilt: svc =>
 			{
 				string warnSuffix = string.IsNullOrWhiteSpace(svc.ExternalLoadWarning) ? "" : $"（{svc.ExternalLoadWarning}）";
@@ -1232,16 +1904,201 @@ public partial class BackendBridge : Node
 		};
 	}
 
+	public Godot.Collections.Dictionary add_external_data_source(string rawPath, string kind = "", string label = "")
+	{
+		EnsureBackendInitialized();
+		string normKind = ByodExternalSourceEntry.NormalizeKind(kind, rawPath);
+		if (normKind == "folder")
+			return set_external_data_root(rawPath);
+
+		string resolvedPath = ExternalDataMount.TryConvertAndroidContentUriToPath(rawPath ?? "");
+		if (string.IsNullOrWhiteSpace(resolvedPath) || !System.IO.File.Exists(resolvedPath))
+		{
+			var missErr = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = rawPath ?? "",
+				["message"] = $"外部来源文件不存在：{resolvedPath}",
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", missErr);
+			return missErr;
+		}
+
+		string ext = System.IO.Path.GetExtension(resolvedPath);
+		if (normKind == "archive" && !ext.Equals(".ypk", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+		{
+			var extErr = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = resolvedPath,
+				["message"] = "仅支持挂载 .ypk 或 .zip 扩展包/卡图包/脚本包。",
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", extErr);
+			return extErr;
+		}
+		if (normKind == "database" && !ext.Equals(".cdb", StringComparison.OrdinalIgnoreCase))
+		{
+			var extErr = new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = resolvedPath,
+				["message"] = "仅支持挂载 .cdb SQLite 卡片数据库文件。",
+			};
+			EmitSignal(SignalName.SystemEventEmitted, "external_data_error", extErr);
+			return extErr;
+		}
+
+		_userSettings.AddOrUpdateExternalSource(resolvedPath, normKind, label, enabled: true);
+		_userSettings.DisableAutoDetectExternalData = false;
+		SaveUserSettingsSafe();
+
+		string fileName = System.IO.Path.GetFileName(resolvedPath);
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: $"正在后台叠加挂载外部来源：{fileName}...",
+			onBuilt: svc =>
+			{
+				string warnSuffix = string.IsNullOrWhiteSpace(svc.ExternalLoadWarning) ? "" : $"（{svc.ExternalLoadWarning}）";
+				string summary = $"已叠加挂载 {fileName} · 当前共 {svc.NamedCards.GetAllCards().Count} 张卡{warnSuffix}";
+				return (true, summary, true);
+			});
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? $"正在叠加挂载 {fileName}..." : "已有加载任务正在进行，请稍候。",
+		};
+	}
+
+	public Godot.Collections.Dictionary remove_external_data_source(string idOrPath)
+	{
+		EnsureBackendInitialized();
+		if (!_userSettings.RemoveExternalSource(idOrPath))
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = "未找到指定的外部素材来源。",
+			};
+		}
+
+		if (_userSettings.ExternalDataSources.Count == 0)
+			_userSettings.DisableAutoDetectExternalData = true;
+		SaveUserSettingsSafe();
+
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: "正在更新外部素材来源列表...",
+			onBuilt: svc =>
+			{
+				string msg = svc.Mount.HasExternalData
+					? $"已移除指定来源 · 当前挂载 {svc.Mount.DetectedClientKind}（{svc.NamedCards.GetAllCards().Count} 张卡）"
+					: "已移除全部外部来源，切换回内置 100% 原创星光卡包";
+				return (true, msg, true);
+			});
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在更新外部来源..." : "已有加载任务正在进行，请稍候。",
+		};
+	}
+
+	public Godot.Collections.Dictionary toggle_external_data_source(string idOrPath)
+	{
+		EnsureBackendInitialized();
+		if (!_userSettings.ToggleExternalSource(idOrPath))
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = "未找到指定的外部素材来源。",
+			};
+		}
+		SaveUserSettingsSafe();
+
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: "正在切换外部素材来源启停状态...",
+			onBuilt: svc =>
+			{
+				string msg = svc.Mount.HasExternalData
+					? $"已更新启停状态 · 当前挂载 {svc.Mount.DetectedClientKind}（{svc.NamedCards.GetAllCards().Count} 张卡）"
+					: "所有外部来源已停用 · 当前使用内置 100% 原创星光卡包";
+				return (true, msg, true);
+			});
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在应用来源启停..." : "已有加载任务正在进行，请稍候。",
+		};
+	}
+
+	public Godot.Collections.Dictionary move_external_data_source(string idOrPath, int delta)
+	{
+		EnsureBackendInitialized();
+		if (!_userSettings.MoveExternalSource(idOrPath, delta))
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["message"] = "该来源已位于边界位置。",
+			};
+		}
+		SaveUserSettingsSafe();
+
+		bool started = StartAsyncExternalRebuild(
+			loadingMessage: "正在按新优先级重新叠加外部来源...",
+			onBuilt: svc => (true, $"已调整来源优先级 · 当前挂载 {svc.Mount.DetectedClientKind}（{svc.NamedCards.GetAllCards().Count} 张卡）", true));
+
+		return new Godot.Collections.Dictionary
+		{
+			["success"] = started,
+			["async"] = true,
+			["message"] = started ? "正在调整优先级..." : "已有加载任务正在进行，请稍候。",
+		};
+	}
+
+	public Godot.Collections.Dictionary open_external_data_directory()
+	{
+		EnsureBackendInitialized();
+		if (_workspace is null)
+			return new Godot.Collections.Dictionary { ["success"] = false, ["message"] = "工作区未初始化。" };
+
+		WorkspaceBootstrapService.EnsureInitialLayoutAndGuides(_workspace);
+		string dir = _workspace.ExternalDataRoot;
+		try
+		{
+			OS.ShellOpen(dir);
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = true,
+				["path"] = dir,
+				["message"] = $"已打开 BYOD 外部素材目录：{dir}",
+			};
+		}
+		catch (Exception ex)
+		{
+			return new Godot.Collections.Dictionary
+			{
+				["success"] = false,
+				["path"] = dir,
+				["message"] = $"目录路径：{dir}（打开文件管理器失败：{ex.Message}）",
+			};
+		}
+	}
+
 	public Godot.Collections.Dictionary clear_external_data_root()
 	{
 		EnsureBackendInitialized();
-		_userSettings.ExternalDataRoot = "";
+		_userSettings.ClearAllExternalSources();
 		_userSettings.DisableAutoDetectExternalData = true;
 		SaveUserSettingsSafe();
 
 		bool started = StartAsyncExternalRebuild(
 			loadingMessage: "正在切换回内置 100% 原创星光卡包...",
-			onBuilt: _ => (true, "已切换回内置 100% 原创星光卡包（已卸载外部卡库）", true));
+			onBuilt: _ => (true, "已切换回内置 100% 原创星光卡包（已卸载全部外部来源）", true));
 
 		return new Godot.Collections.Dictionary
 		{
@@ -1407,8 +2264,43 @@ public partial class BackendBridge : Node
 			path => OnPickedExternalArchiveFile(path));
 	}
 
-	private void OnPickedExternalDataFolder(string folderPath) => set_external_data_root(folderPath);
+	public void pick_external_source_file_async()
+	{
+		EnsureBackendInitialized();
+		string startDir = !string.IsNullOrWhiteSpace(_service?.Mount.MountedRoot) && System.IO.Directory.Exists(_service.Mount.MountedRoot)
+			? _service.Mount.MountedRoot
+			: _workspace!.ExternalDataRoot;
+
+		string[] filters = ["*.ypk,*.zip,*.cdb ; BYOD 外部来源 (*.ypk, *.zip, *.cdb)"];
+		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
+		{
+			DisplayServer.FileDialogShow(
+				"外链添加外部扩展包 / 卡图包 / 卡库文件（只读挂载，不复制原文件）",
+				startDir,
+				"",
+				false,
+				DisplayServer.FileDialogMode.OpenFile,
+				filters,
+				Callable.From<bool, string[], int>((status, selectedPaths, _) =>
+				{
+					if (!status || selectedPaths.Length == 0 || string.IsNullOrWhiteSpace(selectedPaths[0]))
+						return;
+					CallDeferred(MethodName.OnPickedExternalSourceFile, selectedPaths[0]);
+				}));
+			return;
+		}
+
+		ShowFallbackFileDialog(
+			"外链添加外部扩展包 / 卡库文件 (.ypk / .zip / .cdb)",
+			startDir,
+			FileDialog.FileModeEnum.OpenFile,
+			filters,
+			path => OnPickedExternalSourceFile(path));
+	}
+
+	private void OnPickedExternalDataFolder(string folderPath) => add_external_data_source(folderPath, "folder");
 	private void OnPickedExternalArchiveFile(string archivePath) => import_external_archive(archivePath);
+	private void OnPickedExternalSourceFile(string filePath) => add_external_data_source(filePath, "");
 
 	private void ShowFallbackFileDialog(
 		string title,
@@ -1604,15 +2496,18 @@ public partial class BackendBridge : Node
 		_androidDeferredMountScheduled = true;
 
 		LauncherUserSettings settingsSnapshot = CloneUserSettings(_userSettings);
-		if (settingsSnapshot.DisableAutoDetectExternalData && string.IsNullOrWhiteSpace(settingsSnapshot.ExternalDataRoot))
+		if (settingsSnapshot.DisableAutoDetectExternalData &&
+			string.IsNullOrWhiteSpace(settingsSnapshot.ExternalDataRoot) &&
+			settingsSnapshot.ExternalDataSources.Count == 0)
 			return;
 
 		_ = Task.Run(() =>
 		{
 			try
 			{
-				(string? explicitExt, bool allowAutoDetect, string? extraExpDir) = ResolveExternalMountInputs(ws, settingsSnapshot);
-				if (!ExternalDataMount.HasReadableExternalCandidate(explicitExt, allowAutoDetect, extraExpDir))
+				(string? explicitExt, bool allowAutoDetect, string? extraExpDir, List<ByodExternalSourceEntry> explicitSources) =
+					ResolveExternalMountInputs(ws, settingsSnapshot);
+				if (!ExternalDataMount.HasReadableExternalCandidate(explicitExt, allowAutoDetect, extraExpDir, explicitSources))
 					return;
 
 				if (Interlocked.CompareExchange(ref _externalReloadInFlight, 1, 0) != 0)
@@ -1676,7 +2571,9 @@ public partial class BackendBridge : Node
 	private static LauncherUserSettings CloneUserSettings(LauncherUserSettings src) => new()
 	{
 		ExternalDataRoot = src.ExternalDataRoot,
+		ExternalDataSources = src.GetNormalizedExternalSources().Select(static s => s.Clone()).ToList(),
 		DisableAutoDetectExternalData = src.DisableAutoDetectExternalData,
+		DeveloperMode = src.DeveloperMode,
 		AndroidStoragePermissionPrompted = src.AndroidStoragePermissionPrompted,
 		Locale = src.Locale,
 		PlayerName = src.PlayerName,
@@ -1692,6 +2589,8 @@ public partial class BackendBridge : Node
 		SmartAutoSelect = src.SmartAutoSelect,
 		AutoPlaceZone = src.AutoPlaceZone,
 		UiFontScale = src.UiFontScale,
+		UiTheme = src.UiTheme,
+		LowEffectsMode = src.LowEffectsMode,
 		ConfirmHoldPause = src.ConfirmHoldPause,
 		SelectedPlayerDeckId = src.SelectedPlayerDeckId,
 		SelectedBotDeckId = src.SelectedBotDeckId,
@@ -1864,6 +2763,10 @@ public partial class BackendBridge : Node
 
 	private void InitializeServiceFromWorkspace(EgoProWorkspaceLocator ws, bool deferExternalMountOnAndroid = false)
 	{
+		// 首次打开游戏自动创建全部标准开放目录（external_data/、decks/、avatars/、scripts/、data/voxels/、mods/ 等）与中文使用指南（幂等不覆盖）
+		try { WorkspaceBootstrapService.EnsureInitialLayoutAndGuides(ws); }
+		catch (Exception ex) { GD.PushWarning($"[BackendBridge] Workspace bootstrap skipped: {ex.Message}"); }
+
 		MountWorkspacePackages(ws);
 		ExtractBundledByodPackIfPresent(ws.ExternalDataRoot);
 		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
@@ -1900,30 +2803,45 @@ public partial class BackendBridge : Node
 			ScheduleAndroidDeferredAutoMount(ws);
 	}
 
-	private static (string? ExplicitExt, bool AllowAutoDetect, string? ExtraExpansionsDir) ResolveExternalMountInputs(
+	private static (string? ExplicitExt, bool AllowAutoDetect, string? ExtraExpansionsDir, List<ByodExternalSourceEntry> ExplicitSources) ResolveExternalMountInputs(
 		EgoProWorkspaceLocator ws,
 		LauncherUserSettings settings)
 	{
 		bool allowAutoDetect = !settings.DisableAutoDetectExternalData;
+		List<ByodExternalSourceEntry> sources = settings.GetNormalizedExternalSources();
+
+		// 若便携 external_data/ 中用户直接放入了可读的卡库/卡图/脚本/皮肤，且尚未显式列入多源列表，则自动附加叠加
+		if (allowAutoDetect &&
+			System.IO.Directory.Exists(ws.ExternalDataRoot) &&
+			ExternalDataMount.LooksLikeCardDataDir(ws.ExternalDataRoot) &&
+			ExternalDataMount.HasReadablePayload(ws.ExternalDataRoot))
+		{
+			string fullPortable = System.IO.Path.GetFullPath(ws.ExternalDataRoot);
+			bool alreadyInList = sources.Any(s =>
+				string.Equals(s.Kind, "folder", StringComparison.OrdinalIgnoreCase) &&
+				string.Equals(ExternalDataMount.NormalizeSelectedRoot(s.Path), fullPortable, StringComparison.OrdinalIgnoreCase));
+			if (!alreadyInList)
+			{
+				sources.Add(new ByodExternalSourceEntry
+				{
+					Id = "portable_external_data",
+					Path = fullPortable,
+					Kind = "folder",
+					Label = "external_data (便携目录)",
+					Enabled = true,
+				});
+			}
+		}
+
 		string? explicitExt = null;
-		if (!string.IsNullOrWhiteSpace(settings.ExternalDataRoot) &&
-			System.IO.Directory.Exists(settings.ExternalDataRoot))
-		{
+		if (sources.Count == 0 && !string.IsNullOrWhiteSpace(settings.ExternalDataRoot) && System.IO.Directory.Exists(settings.ExternalDataRoot))
 			explicitExt = settings.ExternalDataRoot;
-		}
-		else if (allowAutoDetect &&
-				 System.IO.Directory.Exists(ws.ExternalDataRoot) &&
-				 ExternalDataMount.LooksLikeCardDataDir(ws.ExternalDataRoot) &&
-				 ExternalDataMount.HasReadablePayload(ws.ExternalDataRoot))
-		{
-			explicitExt = ws.ExternalDataRoot;
-		}
 
 		string? extraExpansionsDir = allowAutoDetect
 			? System.IO.Path.Combine(ws.ExternalDataRoot, "expansions")
 			: null;
 
-		return (explicitExt, allowAutoDetect, extraExpansionsDir);
+		return (explicitExt, allowAutoDetect, extraExpansionsDir, sources);
 	}
 
 	private static DuelBackendService CreateConfiguredServiceForWorkspace(
@@ -1940,8 +2858,9 @@ public partial class BackendBridge : Node
 		string? explicitExt = null;
 		bool allowAutoDetect = false;
 		string? extraExpansionsDir = null;
+		List<ByodExternalSourceEntry>? explicitSources = null;
 		if (!skipExternalMount)
-			(explicitExt, allowAutoDetect, extraExpansionsDir) = ResolveExternalMountInputs(ws, settings);
+			(explicitExt, allowAutoDetect, extraExpansionsDir, explicitSources) = ResolveExternalMountInputs(ws, settings);
 
 		string initLocale = !string.IsNullOrWhiteSpace(settings.Locale)
 			? settings.Locale
@@ -1953,7 +2872,8 @@ public partial class BackendBridge : Node
 			locale: initLocale,
 			workspace: ws,
 			allowAutoDetectExternal: allowAutoDetect,
-			extraExpansionsDir: extraExpansionsDir);
+			extraExpansionsDir: extraExpansionsDir,
+			explicitExternalSources: explicitSources);
 
 		EraGender savedGender = EraGenderRules.Parse(settings.PlayerGender, EraGenderRules.DefaultPlayerGender);
 		string savedName = string.IsNullOrWhiteSpace(settings.PlayerName)
@@ -1965,7 +2885,8 @@ public partial class BackendBridge : Node
 			svc.SetMatchMode(true);
 		else
 			svc.SetDuelMode(string.Equals(settings.DuelMode, "tag_2v2", StringComparison.OrdinalIgnoreCase));
-		svc.SetOcgEngine(settings.OcgEngine);
+		svc.SetDeveloperMode(settings.DeveloperMode);
+		svc.SetOcgEngine(settings.OcgEngine, requireDeveloperMode: true);
 		svc.SetAvatarPath("player", settings.PlayerAvatarPath, emitEvent: false);
 		svc.SetAvatarPath("partner", settings.PartnerAvatarPath, emitEvent: false);
 		svc.SetAvatarPath("opp1", settings.Opponent1AvatarPath, emitEvent: false);

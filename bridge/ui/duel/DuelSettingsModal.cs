@@ -26,13 +26,13 @@ public static class DuelSettingsModal
 	[
 		new("single_1v1", "1v1 单局决斗", "标准 8000 LP · 经典单局对战"),
 		new("match_bo3", "Match Bo3 (三局两胜换备)", "每局结束自动进入副卡组换备界面"),
-		new("tag_2v2", "2v2 Tag Force 双打", "共享 16000 LP 与场面 · 与 AI 搭档联手作战"),
+		new("tag_2v2", "2v2 搭档双打", "共享 16000 LP 与场面 · 与 AI 搭档联手作战"),
 	];
 
 	private static readonly CyberPrimitives.RadioOption[] EngineOptions =
 	[
 		new("native", "OCGCore (原生 C++ · 推荐)", "完整兼容全部传统 OCG Lua 卡脚（含接触融合、规则特召、战伤自肃、手动选格与超量素材同步）"),
-		new("ego_ocg", "EgoOcg (纯 C# · 实验性)", "零原生依赖实验引擎（开发中；部分复杂 OCG Lua 规则、手动选格与超量素材事件仍在补全）"),
+		new("ego_ocg", "EgoOCG [实验性] (纯 C# · 开发者测试)", "实验性功能（仅开发者模式可见；开发中，部分复杂 OCG Lua 规则、手动选格与超量素材事件仍在持续补全）"),
 	];
 
 	private static readonly CyberPrimitives.RadioOption[] TurnTimerOptions =
@@ -316,7 +316,7 @@ public static class DuelSettingsModal
 		if (CyberPrimitives.SettingValueCard(ui, "opt_font", "界面字体大小", fontLabel, "实时缩放全局卡片详情、弹窗与按钮文字尺寸", w))
 			OpenRadioPicker(s, "font");
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", "决斗盘视角模式", s.Is2DView, "2D 俯视", "3D 箱庭", "一键切换 3D HD-2D 体素决斗场与经典 2D 平面决斗盘", w))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", "决斗盘视角模式", s.Is2DView, "2D 俯视", "3D 决斗盘", "一键切换 3D 立体决斗场与经典 2D 平面决斗盘", w))
 			cb.EmitHudAction("toggle_view_2d");
 
 		if (CyberPrimitives.SettingValueCard(ui, "opt_lang", "显示语言", FormatLocaleDisplay(s.ActiveLocale), "切换界面与外置本地化语言包（支持热重载）", w))
@@ -328,7 +328,7 @@ public static class DuelSettingsModal
 
 	private static void RenderDuelRulesTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
-		string modeVal = s.SettingsTagMode ? "2v2 Tag Force" : (s.SettingsMatchMode ? "Match Bo3 (换备)" : "1v1 单局");
+		string modeVal = s.SettingsTagMode ? "2v2 搭档双打" : (s.SettingsMatchMode ? "Match Bo3 (换备)" : "1v1 单局");
 		string modeDesc = s.SettingsTagMode
 			? "你与 AI 搭档共享 16000 LP 与场面，轮流执子对抗敌方双人组"
 			: (s.SettingsMatchMode
@@ -337,11 +337,16 @@ public static class DuelSettingsModal
 		if (CyberPrimitives.SettingValueCard(ui, "opt_dmode", "决斗模式", modeVal, modeDesc, w))
 			OpenRadioPicker(s, "duel_mode");
 
-		bool isEgo = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-		if (CyberPrimitives.SettingValueCard(ui, "opt_engine", "OCG 规则核心",
-			isEgo ? "EgoOcg (纯 C# · 实验性)" : "OCGCore (原生 C++ · 推荐)",
-			isEgo ? "纯 C# 实验引擎（开发中；复杂 Lua 规则与手动选格请切回原生 OCGCore）" : "原生 C++ 核心（推荐），完整兼容传统 OCG Lua 卡脚生态", w))
-			OpenRadioPicker(s, "engine");
+		if (s.DeveloperMode)
+		{
+			bool isEgo = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+			if (CyberPrimitives.SettingValueCard(ui, "opt_engine", "OCG 规则核心 [实验性]",
+				isEgo ? "EgoOCG [实验性] (纯 C#)" : "OCGCore (原生 C++ · 推荐)",
+				isEgo
+					? "实验性功能（开发者模式）：纯 C# 托管规则引擎开发中，如遇复杂 Lua 规则异常请切回原生 OCGCore"
+					: "开发者模式已解锁：默认使用原生 OCGCore，可按需切换实验性纯 C# EgoOCG 进行测试", w))
+				OpenRadioPicker(s, "engine");
+		}
 
 		string timerVal = s.TurnTimerSeconds <= 0 ? "无限 (默认)" : $"{s.TurnTimerSeconds} 秒";
 		if (CyberPrimitives.SettingValueCard(ui, "opt_timer", "回合思考计时器", timerVal, "开启后将在棋盘左侧显示倒计时圆环", w))
@@ -393,7 +398,7 @@ public static class DuelSettingsModal
 			DuelHudState.DeckItem? ptDeck = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPartnerDeckIdx] : pDeck;
 			if (CyberPrimitives.SettingValueCard(ui, "opt_ptdeck", "2v2 AI 搭档卡组",
 				ptDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(ptDeck.Name) : "星光默认卡组",
-				FormatDeckCardDesc(ptDeck, s.PlayerDecks.Count, "2v2 Tag Force 搭档卡组 · "), w, indentPx: 30f))
+				FormatDeckCardDesc(ptDeck, s.PlayerDecks.Count, "2v2 搭档双打队友卡组 · "), w, indentPx: 30f))
 				OpenVisualDeckPicker(s, "deck_partner");
 		}
 
@@ -408,7 +413,7 @@ public static class DuelSettingsModal
 			DuelHudState.DeckItem? b2Deck = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedOpp2DeckIdx] : bDeck;
 			if (CyberPrimitives.SettingValueCard(ui, "opt_b2deck", "对手 2 卡组",
 				b2Deck is not null ? CyberDeckBoxCard.CleanDeckLabel(b2Deck.Name) : "试作型卡组",
-				FormatDeckCardDesc(b2Deck, s.BotDecks.Count, "2v2 Tag Force 敌方搭档 · "), w, indentPx: 30f))
+				FormatDeckCardDesc(b2Deck, s.BotDecks.Count, "2v2 搭档双打敌方搭档 · "), w, indentPx: 30f))
 				OpenVisualDeckPicker(s, "deck_bot2");
 		}
 
@@ -439,48 +444,141 @@ public static class DuelSettingsModal
 
 	private static void RenderAssetsAndSystemTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
+		float innerW = MathF.Max(200f, w - 36f);
 		EgoColor extBorder = s.HasExternalData ? CyberTokens.Lime : CyberTokens.CyanRule;
 		using (ui.Column("set_ext_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(10f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.4f, extBorder).Radius(3f))
 		{
 			string badge = s.HasExternalData
-				? $"BYOD 外部素材已挂载 · {s.ExternalClientKind}"
-				: "BYOD 外部素材（YGOMobile / MDPro3 / YGOPro / .ypk）· 当前内置原创";
+				? $"BYOD 多来源外部素材已挂载 · {s.ExternalClientKind}"
+				: "BYOD 多来源外部素材（MDPro3 / YGOPro / YGOMobile / DIY 目录 / .ypk / .cdb）· 当前内置原创";
 			ui.Label("sext_h", badge).Bold().FontSize(15.5f).Color(s.HasExternalData ? CyberTokens.LimeBright : CyberTokens.Gold);
-			ui.Label("sext_m", s.MountStatus).Width(w - 36f).FontSize(13f).Color(CyberTokens.TextPrimary);
+			ui.Label("sext_m", s.MountStatus).Width(innerW).FontSize(13f).Color(CyberTokens.TextPrimary);
+			ui.Label("sext_tip", "支持同时添加多个客户端/素材文件夹与独立 .ypk/.zip/.cdb 来源；列表靠前的来源在卡图/皮肤/音效冲突时优先覆盖（只读挂载，绝不改动原目录）。")
+				.Width(innerW).FontSize(12f).Color(CyberTokens.TextMuted);
 
 			if (s.IsAndroidPlatform)
 			{
-				using (ui.Row("sext_ap_r").Width(w - 36f).Gap(6f).Align(EgoAlign.Center))
+				using (ui.Row("sext_ap_r").Width(innerW).Gap(6f).Align(EgoAlign.Center))
 				{
 					CyberIcons.Render(ui, "sext_ap_ic", s.AndroidHasStoragePermission ? CyberIcon.Check : CyberIcon.TriangleAlert, 15f,
 						s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
 					string permTxt = s.AndroidHasStoragePermission
 						? "Android「所有文件访问权限」已授予"
 						: "Android「所有文件访问权限」未授予（点击下方按钮授权）";
-					ui.Label("sext_ap", permTxt).Bold().Width(w - 60f).FontSize(13f)
+					ui.Label("sext_ap", permTxt).Bold().Width(innerW - 24f).FontSize(13f)
 						.Color(s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
 				}
 			}
 
 			if (!string.IsNullOrWhiteSpace(s.ExternalMountStats))
-				ui.Label("sext_st", s.ExternalMountStats).Width(w - 36f).FontSize(12.5f).Color(CyberTokens.CyanBright);
+				ui.Label("sext_st", s.ExternalMountStats).Width(innerW).FontSize(12.5f).Color(CyberTokens.CyanBright);
 			if (!string.IsNullOrWhiteSpace(s.ExternalMountFeedback))
-				ui.Label("sext_fb", s.ExternalMountFeedback).Width(w - 36f).FontSize(12.5f).Color(CyberTokens.Gold);
+				ui.Label("sext_fb", s.ExternalMountFeedback).Width(innerW).FontSize(12.5f).Color(CyberTokens.Gold);
+
+			// Multi-Source BYOD Stack List
+			if (s.ExternalSources.Count > 0)
+			{
+				using (ui.Column("sext_src_list").Width(innerW).Gap(6f))
+				{
+					ui.Label("sext_src_hdr", $"已挂载 / 已配置外部来源（共 {s.ExternalSources.Count} 项 · 靠前优先覆盖）")
+						.Bold().FontSize(12.5f).Color(CyberTokens.CyanBright);
+
+					for (int i = 0; i < s.ExternalSources.Count; i++)
+					{
+						DuelHudState.ExternalSourceUiItem src = s.ExternalSources[i];
+						bool isAutoEntry = src.Id is "auto_detected" or "portable_expansions" or "portable_external_data";
+						string kindTag = src.Kind switch
+						{
+							"archive" => "[扩展包]",
+							"database" => "[卡库]",
+							_ => "[目录]",
+						};
+						EgoColor rowBorder = !src.Enabled
+							? CyberTokens.SilverBorderDim
+							: (src.Available ? CyberTokens.CyanRule : CyberTokens.Danger);
+						EgoColor titleCol = !src.Enabled
+							? CyberTokens.TextMuted
+							: (src.Available ? CyberTokens.TextPrimary : CyberTokens.Danger);
+
+						using (ui.Column($"sext_s_{i}").Width(innerW).Pad(8f, 10f).Gap(4f)
+							.Bg(CyberTokens.BgBlackBtn).Border(1.1f, rowBorder).Radius(4f))
+						{
+							using (ui.Row($"sext_sr_{i}").Width(innerW - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(8f))
+							{
+								using (ui.Column($"sext_si_{i}").Grow(1f).Gap(2f))
+								{
+									string stateTag = !src.Enabled ? " [已停用]" : (src.Available ? "" : " [不可用]");
+									ui.Label($"sext_st_{i}", $"#{i + 1} {kindTag} {src.Label} · {src.DetectedKind}{stateTag}")
+										.Bold().FontSize(12.8f).Color(titleCol);
+									ui.Label($"sext_sp_{i}", src.Path).FontSize(11.5f).Color(CyberTokens.TextMuted);
+									if (!string.IsNullOrWhiteSpace(src.StatusNote))
+										ui.Label($"sext_sn_{i}", src.StatusNote).FontSize(11.5f).Color(src.Available && src.Enabled ? CyberTokens.Mint : CyberTokens.Gold);
+								}
+
+								if (!isAutoEntry)
+								{
+									using (ui.Row($"sext_sa_{i}").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
+									{
+										if (CyberPrimitives.OvalPillButton(ui, $"sext_tog_{i}", src.Enabled ? "停用" : "启用", 54f, 26f,
+											borderOverride: src.Enabled ? CyberTokens.Mint : CyberTokens.Gold, fontSize: 11.5f))
+											cb.EmitHudAction("toggle_external_source:" + src.Id);
+										if (i > 0 && CyberPrimitives.OvalPillButton(ui, $"sext_up_{i}", "↑", 30f, 26f, fontSize: 12f))
+											cb.EmitHudAction("move_external_source_up:" + src.Id);
+										if (i < s.ExternalSources.Count - 1 && CyberPrimitives.OvalPillButton(ui, $"sext_dn_{i}", "↓", 30f, 26f, fontSize: 12f))
+											cb.EmitHudAction("move_external_source_down:" + src.Id);
+										if (CyberPrimitives.OvalPillButton(ui, $"sext_rm_{i}", "移除", 50f, 26f,
+											borderOverride: CyberTokens.Danger, fontSize: 11.5f))
+											cb.EmitHudAction("remove_external_source:" + src.Id);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 
 			using (ui.Row("sext_btns").Wrap().Gap(10f).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "btn_scan_ygo", "一键读取 YGOMobile", 210f, 38f, primary: true, fontSize: 13.5f, icon: CyberIcon.Sparkles))
-					cb.EmitHudAction("scan_mobile_ygomobile");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_dir", "选择外部目录...", 152f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 13f, icon: CyberIcon.FolderOpen))
+				if (CyberPrimitives.ChamferSlashButton(ui, "btn_pick_dir", "+ 添加来源文件夹...", 194f, 38f, primary: true, fontSize: 13.2f, icon: CyberIcon.FolderOpen))
 					cb.EmitHudAction("pick_external_data_folder");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_ypk", "导入 .ypk / .zip...", 156f, 36f, borderOverride: CyberTokens.Mint, fontSize: 13f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_src_file", "+ 外链 .ypk/.zip/.cdb...", 186f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f))
+					cb.EmitHudAction("pick_external_source_file");
+				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_ypk", "导入 .ypk 到本地...", 156f, 36f, borderOverride: CyberTokens.Mint, fontSize: 12.8f))
 					cb.EmitHudAction("pick_external_archive");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", "重新扫描", 108f, 36f, fontSize: 13f, icon: CyberIcon.RefreshCw))
+				if (!s.IsAndroidPlatform && CyberPrimitives.OvalPillButton(ui, "btn_open_byod", "打开 BYOD 目录与指南", 174f, 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.FolderOpen))
+					cb.EmitHudAction("open_external_data_dir");
+				if (CyberPrimitives.OvalPillButton(ui, "btn_scan_ygo", s.IsAndroidPlatform ? "一键读取 YGOMobile" : "自动扫描本机客户端", 172f, 36f, borderOverride: CyberTokens.Lime, fontSize: 12.8f, icon: CyberIcon.Sparkles))
+					cb.EmitHudAction("scan_mobile_ygomobile");
+				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", "重新扫描", 104f, 36f, fontSize: 12.8f, icon: CyberIcon.RefreshCw))
 					cb.EmitHudAction("reload_external_data");
-				if (s.HasExternalData && CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "恢复内置原创", 142f, 36f, danger: true, fontSize: 13f, icon: CyberIcon.Trash2))
+				if ((s.HasExternalData || s.ExternalSources.Count > 0) &&
+					CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "清空来源 · 恢复内置", 168f, 36f, danger: true, fontSize: 12.8f, icon: CyberIcon.Trash2))
 					cb.EmitHudAction("clear_external_data");
 			}
+		}
+
+		// Developer Mode Gate Card (controls experimental features like EgoOCG)
+		if (CyberPrimitives.SettingToggleCard(
+			ui,
+			"opt_dev_mode",
+			"开发者模式",
+			s.DeveloperMode,
+			"已开启",
+			"已关闭",
+			s.DeveloperMode
+				? "已开启开发者模式：已解锁实验性功能（可在「决斗规则」或模式台切换 EgoOCG [实验性] 规则核心）"
+				: "开启后将解锁实验性功能与开发调试选项（默认关闭，普通游玩无需开启）",
+			w))
+		{
+			s.DeveloperMode = !s.DeveloperMode;
+			if (!s.DeveloperMode)
+			{
+				s.SettingsOcgEngine = "native";
+				if (s.SettingsActivePicker == "engine")
+					s.SettingsActivePicker = "";
+			}
+			cb.EmitHudAction(s.DeveloperMode ? "set_developer_mode:1" : "set_developer_mode:0");
 		}
 
 		using (ui.Column("set_notice_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(8f)
@@ -488,12 +586,12 @@ public static class DuelSettingsModal
 		{
 			ui.Label("snc_h", "合规与架构说明").Bold().FontSize(15f).Color(CyberTokens.Gold);
 			ui.Label("snc_e", "外部 EraScript 剧本状态：" + (s.HasExternalEraScript ? "已挂载外部项目" : "纯净启动器模式（无内置剧情）"))
-				.Width(w - 36f).FontSize(13f).Color(CyberTokens.CyanBright);
-			ui.Label("snc_b", s.LauncherNotice).Width(w - 36f).FontSize(12.5f).Color(CyberTokens.TextMuted);
+				.Width(innerW).FontSize(13f).Color(CyberTokens.CyanBright);
+			ui.Label("snc_b", s.LauncherNotice).Width(innerW).FontSize(12.5f).Color(CyberTokens.TextMuted);
 
 			if (CyberPrimitives.ChamferSlashButton(
 				ui, "snc_to_cred", "查看开源许可证、参考项目与特别致谢",
-				MathF.Min(346f, w - 36f), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Heart))
+				MathF.Min(346f, innerW), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Heart))
 			{
 				s.SettingsActiveTab = 4;
 				s.SettingsRightScroll.ResetScroll();
@@ -791,7 +889,12 @@ public static class DuelSettingsModal
 				opts = DuelModeOptions;
 				break;
 			case "engine":
-				title = "OCG 规则核心";
+				if (!s.DeveloperMode)
+				{
+					s.SettingsActivePicker = "";
+					return;
+				}
+				title = "OCG 规则核心 [实验性]";
 				currentKey = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
 				opts = EngineOptions;
 				break;

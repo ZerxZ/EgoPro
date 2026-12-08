@@ -73,6 +73,29 @@ public static class CyberTokens
 	public static EgoColor TextMuted => Theme.TextMuted;
 	public static EgoColor TextDim => Theme.TextDim;
 
+	/// <summary>
+	/// Ensures semantic/category accent hex colors (designed for dark neon UIs like #67E8F9 / #FDE68A / #BEF264)
+	/// automatically darken into high-contrast ink-readable hues on white/light themes while keeping full vibrancy in dark mode.
+	/// </summary>
+	public static EgoColor ReadableAccent(EgoColor raw)
+	{
+		if (!IsLight)
+			return raw;
+		float lum = (0.299f * raw.R + 0.587f * raw.G + 0.114f * raw.B) / 255f;
+		if (lum <= 0.48f)
+			return raw;
+		float scale = 0.44f / MathF.Max(0.01f, lum);
+		byte r = (byte)Math.Clamp((int)MathF.Round(raw.R * scale), 0, 255);
+		byte g = (byte)Math.Clamp((int)MathF.Round(raw.G * scale), 0, 255);
+		byte b = (byte)Math.Clamp((int)MathF.Round(raw.B * scale), 0, 255);
+		return EgoColor.FromRgba(r, g, b, raw.A);
+	}
+
+	/// <summary>Theme-aware recessed track fill for progress bars, rating meters, and badges.</summary>
+	public static EgoColor RecessedTrackBg => IsLight
+		? EgoColor.FromRgba(226, 232, 240, 255)
+		: EgoColor.FromRgba(14, 22, 36, 232);
+
 	// =========================================================================
 	// Zero-Alloc Hardware Linear Gradient Fluent Helpers
 	// =========================================================================

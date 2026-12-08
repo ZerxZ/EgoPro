@@ -30,6 +30,7 @@ public static class CyberPrimitives
 			.Bg(CyberTokens.BgBlackBtn)
 			.Border(1.2f, CyberTokens.Accent)
 			.Chamfer(8f, 8f, 8f, 8f)
+			.HoverScale(1.02f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic)
 			.Interactive();
 
 		bool hov = pill.Result().Hovered;
@@ -174,6 +175,7 @@ public static class CyberPrimitives
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgBlackBtn).Border(2.2f, CyberTokens.Lime).Radius(size * 0.5f)
 			.Shadow(0f, 0f, 10f, CyberTokens.LimeGlow.WithAlpha(0.55f))
+			.HoverScale(1.06f).ActiveScale(0.93f).Transition(0.14f, EgoEase.OutCubic)
 			.Interactive();
 
 		bool hov = btn.Result().Hovered;
@@ -371,12 +373,21 @@ public static class CyberPrimitives
 			? (CyberTokens.IsLight ? CyberTokens.Danger : EgoColor.FromHex("#FFD4CC"))
 			: (primary ? CyberTokens.LimeBright : (CyberTokens.IsLight ? CyberTokens.TextPrimary : CyberTokens.Lime));
 
-		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
-			.Pad(0f, 16f).Gap((icon != CyberIcon.None || !string.IsNullOrEmpty(keyHint)) ? 6f : 0f)
+		float iconSz = icon != CyberIcon.None ? MathF.Max(13f, fontSize + 1f) : 0f;
+		float gap = (icon != CyberIcon.None || !string.IsNullOrEmpty(keyHint)) ? 5f : 0f;
+		float padH = width > 0f && width < 96f ? 9f : 12f;
+		float labelW = ui.MeasureText(label, fontSize, bold: true).X;
+		float keyW = !string.IsNullOrEmpty(keyHint) ? (ui.MeasureText(keyHint, 10f, bold: true).X + 14f) : 0f;
+		float minReqW = MathF.Ceiling(labelW + iconSz + keyW + (icon != CyberIcon.None ? gap : 0f) + (!string.IsNullOrEmpty(keyHint) ? gap : 0f) + padH * 2f + 4f);
+		float finalW = MathF.Max(width, minReqW);
+
+		using var btn = ui.Row(id).Size(finalW, height).Shrink(0f)
+			.Pad(0f, padH).Gap(gap)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(primary ? CyberTokens.LimeTileTop : CyberTokens.BgBlackBtn)
 			.Border(primary ? 1.8f : 1.3f, borderCol)
 			.Chamfer(13f, 4f, 13f, 4f)
+			.HoverScale(1.015f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic)
 			.Overflow(EgoOverflow.Hidden)
 			.Interactive();
 
@@ -395,15 +406,15 @@ public static class CyberPrimitives
 		}
 
 		using (ui.Div($"{id}_sl1")
-			.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(15f, 15f)
-			.Bg(slashCol).Chamfer(0f, 0f, 15f, 0f))
+			.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(13f, 13f)
+			.Bg(slashCol).Chamfer(0f, 0f, 13f, 0f))
 		{ }
 
 		EgoColor fg = hov ? (CyberTokens.IsLight ? CyberTokens.AccentBright : EgoColor.White) : textCol;
 		if (icon != CyberIcon.None)
-			CyberIcons.Render(ui, $"{id}_ic", icon, MathF.Max(14f, fontSize + 1.5f), fg);
+			CyberIcons.Render(ui, $"{id}_ic", icon, iconSz, fg);
 
-		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(fg);
+		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(fg).NoWrap();
 		if (!string.IsNullOrEmpty(keyHint))
 			KeyCap(ui, $"{id}_kbd", keyHint, EgoSize.Xs);
 		return btn.Clicked();
@@ -421,12 +432,20 @@ public static class CyberPrimitives
 		CyberIcon icon = CyberIcon.None)
 	{
 		float radius = height * 0.5f;
-		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
-			.Gap(icon != CyberIcon.None ? 5f : 0f)
+		float iconSz = icon != CyberIcon.None ? MathF.Max(12.5f, fontSize + 0.5f) : 0f;
+		float gap = icon != CyberIcon.None ? 5f : 0f;
+		float padH = height <= 26f ? 7f : 10f;
+		float labelW = ui.MeasureText(label, fontSize, bold: true).X;
+		float minReqW = MathF.Ceiling(labelW + iconSz + gap + padH * 2f + 2f);
+		float finalW = MathF.Max(width, minReqW);
+
+		using var btn = ui.Row(id).Size(finalW, height).Shrink(0f)
+			.Pad(0f, padH).Gap(gap)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(activeLime ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
 			.Border(activeLime ? 1.8f : 1.3f, activeLime ? CyberTokens.LimeBright : (borderOverride ?? CyberTokens.SilverBorder))
 			.Radius(radius)
+			.HoverScale(1.02f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic)
 			.Interactive();
 
 		if (activeLime)
@@ -444,9 +463,9 @@ public static class CyberPrimitives
 
 		EgoColor fg = activeLime ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary;
 		if (icon != CyberIcon.None)
-			CyberIcons.Render(ui, $"{id}_ic", icon, MathF.Max(13f, fontSize + 1f), activeLime ? CyberTokens.LimeTextDark : (borderOverride ?? fg));
+			CyberIcons.Render(ui, $"{id}_ic", icon, iconSz, activeLime ? CyberTokens.LimeTextDark : (borderOverride ?? fg));
 
-		ui.Label($"{id}_t", label).Bold().FontSize(fontSize).Color(fg);
+		ui.Label($"{id}_t", label).Bold().FontSize(fontSize).Color(fg).NoWrap();
 		return btn.Clicked();
 	}
 
@@ -463,6 +482,7 @@ public static class CyberPrimitives
 			.Pad(0f, 16f).Justify(EgoJustify.Start).Align(EgoAlign.Center)
 			.Bg(active ? CyberTokens.LimeBright : CyberTokens.BgSubmenuRow)
 			.Border(active ? 1.8f : 1f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
+			.ActiveScale(0.98f).Transition(0.14f, EgoEase.OutCubic)
 			.Interactive();
 
 		bool hov = row.Result().Hovered;
@@ -986,4 +1006,79 @@ public static class CyberPrimitives
 			}
 		}
 	}
+
+	/// <summary>
+	/// 卡牌罕贵度 / 箔膜着色器四联盾形切换栏（<c>R</c> 面闪 / <c>UR</c> 钻碎 / <c>GR</c> 黄金 / <c>MR</c> 千年虹彩）。
+	/// 再次点击当前已激活档位可还原为普通无箔膜（<c>Normal</c>）。
+	/// </summary>
+	public static void RaritySelectorBar(
+		EgoUi ui,
+		string id,
+		byte activeRarity,
+		float width,
+		Action<byte> onToggleRarity,
+		float orbSize = 42f)
+	{
+		ReadOnlySpan<byte> tiers = [1, 2, 3, 4];
+		using (ui.Row(id).Width(width).Height(orbSize + 4f).Shrink(0f)
+			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Pad(2f, 4f))
+		{
+			for (int i = 0; i < tiers.Length; i++)
+			{
+				byte tier = tiers[i];
+				bool active = activeRarity == tier;
+				(string label, EgoColor rimCol, EgoColor topCol, EgoColor botCol, EgoColor glowCol) = ResolveRarityStyle(tier);
+
+				using var orb = ui.Row($"{id}_r{tier}")
+					.Size(orbSize, orbSize).Shrink(0f)
+					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+					.Bg(EgoColor.FromRgba(7, 10, 16, 246))
+					.Border(active ? 2.2f : 1.3f, active ? rimCol : EgoColor.FromRgba(175, 192, 214, 155))
+					.Radius(orbSize * 0.5f)
+					.HoverScale(1.06f).ActiveScale(0.95f).Transition(0.12f, EgoEase.OutCubic)
+					.Interactive();
+
+				bool hov = orb.Result().Hovered;
+				if (active || hov)
+				{
+					ref EgoNodeStyle st = ref ui.Arena.Get(orb.NodeIndex).Style;
+					st.BorderColor = active ? EgoColor.White : rimCol;
+					st.Shadow = new EgoShadow(0f, 0f, active ? 14f : 9f, 0f, glowCol.WithAlpha(active ? 0.78f : 0.45f));
+				}
+
+				float badgeSz = orbSize - 9f;
+				float alphaScale = active ? 1f : (hov ? 0.92f : 0.78f);
+				using (ui.Column($"{id}_sh{tier}")
+					.Size(badgeSz, badgeSz).Shrink(0f)
+					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+					.Bg(topCol.WithAlpha(topCol.Af * alphaScale))
+					.Grad(ui, botCol.WithAlpha(botCol.Af * alphaScale), 135f)
+					.Border(active ? 1.8f : 1.3f, rimCol.WithAlpha(alphaScale))
+					.Chamfer(badgeSz * 0.34f, badgeSz * 0.34f, 4f, 4f))
+				{
+					ui.Label($"{id}_lb{tier}", label)
+						.Bold().FontSize(label.Length == 1 ? orbSize * 0.40f : orbSize * 0.34f)
+						.Color(active ? EgoColor.White : EgoColor.FromRgba(235, 242, 250, hov ? (byte)255 : (byte)222))
+						.NoWrap();
+
+					using (ui.Div($"{id}_pip{tier}")
+						.Position(EgoPosition.Absolute).Inset(badgeSz - 5.5f, (badgeSz - 8f) * 0.5f)
+						.Size(8f, 3f).Bg(rimCol.WithAlpha(active ? 1f : 0.7f)).Radius(1.5f))
+					{ }
+				}
+
+				if (orb.Clicked())
+					onToggleRarity(tier);
+			}
+		}
+	}
+
+	public static (string Label, EgoColor Rim, EgoColor Top, EgoColor Bot, EgoColor Glow) ResolveRarityStyle(byte rarity) => rarity switch
+	{
+		1 => ("R", EgoColor.FromHex("#48D8FF"), EgoColor.FromRgba(22, 76, 138, 242), EgoColor.FromRgba(10, 26, 62, 248), EgoColor.FromHex("#38C8FF")),
+		2 => ("UR", EgoColor.FromHex("#D69BFF"), EgoColor.FromRgba(92, 48, 152, 244), EgoColor.FromRgba(34, 18, 66, 248), EgoColor.FromHex("#C580FF")),
+		3 => ("GR", EgoColor.FromHex("#FFE066"), EgoColor.FromRgba(158, 124, 24, 244), EgoColor.FromRgba(62, 46, 10, 248), EgoColor.FromHex("#FFD248")),
+		4 => ("MR", EgoColor.FromHex("#FF8EC6"), EgoColor.FromRgba(158, 42, 98, 244), EgoColor.FromRgba(58, 14, 42, 248), EgoColor.FromHex("#FF6CB4")),
+		_ => ("N", EgoColor.FromHex("#94A3B8"), EgoColor.FromRgba(26, 36, 52, 220), EgoColor.FromRgba(14, 20, 32, 232), EgoColor.FromHex("#64748B")),
+	};
 }

@@ -35,7 +35,8 @@ public sealed class EgoLayoutSolver
         IEgoTextMeasurer textMeasurer,
         in EgoInputFrame input,
         EgoDrawBuffer drawBuffer,
-        ReadOnlySpan<IEgoCustomDrawer?> customDrawers = default)
+        ReadOnlySpan<IEgoCustomDrawer?> customDrawers = default,
+        EgoFiberStore? fibers = null)
     {
         if (arena.Count == 0)
         {
@@ -124,7 +125,7 @@ public sealed class EgoLayoutSolver
 
         // Pass 3B: Emit draw commands and 20-byte triangle batches
         drawBuffer.Reset(viewport);
-        EmitSubtree(arena, drawBuffer, 0, viewport, customDrawers);
+        EmitSubtree(arena, drawBuffer, 0, viewport, customDrawers, fibers, input.DeltaTime, 0f, 0f, 1f);
     }
 
     private EgoVec2 MeasureNode(
@@ -160,7 +161,9 @@ public sealed class EgoLayoutSolver
             var wrapWidth = style.TextOverflow == EgoTextOverflow.NoWrap
                 ? float.PositiveInfinity
                 : (innerAvailW > 0f ? innerAvailW : float.PositiveInfinity);
-            var textSize = measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth);
+            var textSize = style.Monospace
+                ? measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth, monospace: true)
+                : measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth);
             if (style.MaxLines > 0)
             {
                 var maxTextH = style.MaxLines * style.FontSize * 1.35f;
@@ -843,13 +846,17 @@ public sealed class EgoLayoutSolver
         EgoDrawBuffer drawBuffer,
         int nodeIdx,
         EgoRect viewport,
-        ReadOnlySpan<IEgoCustomDrawer?> customDrawers)
+        ReadOnlySpan<IEgoCustomDrawer?> customDrawers,
+        EgoFiberStore? fibers,
+        float deltaTime,
+        float parentOffsetX,
+        float parentOffsetY,
+        float parentOpacity)
     {
         ref var node = ref arena.Get(nodeIdx);
         if (node.Style.Display == EgoDisplay.None) return;
 
         ref readonly var style = ref node.Style;
-        var rect = node.LayoutRect;
         var isDisabled = (node.Flags & UiNodeFlags.Disabled) != 0;
         var isSelected = (node.Flags & UiNodeFlags.Selected) != 0;
         var isInvalid = (node.Flags & UiNodeFlags.Invalid) != 0;
@@ -862,9 +869,11 @@ public sealed class EgoLayoutSolver
         if (isFocused) node.Flags |= UiNodeFlags.Focused;
         if (!isDisabled && node.Id == ClickedId) node.Flags |= UiNodeFlags.Clicked;
 
-        var opacity = Math.Clamp(style.Opacity, 0f, 1f);
+        var opacity = Math.Clamp(style.Opacity, 0f, 1f) * parentOpacity;
         if (isDisabled && style.DisabledBackground.A == 0 && style.DisabledTextColor.A == 0)
             opacity *= 0.48f;
+        if (opacity <= 0.001f)
+            return;
 
         var bg = style.Background;
         if (isDisabled && style.DisabledBackground.A > 0) bg = style.DisabledBackground;
@@ -878,6 +887,47 @@ public sealed class EgoLayoutSolver
         else if (isFocused && style.FocusBorderColor.A > 0) borderCol = style.FocusBorderColor;
         else if (isSelected && style.SelectedBorderColor.A > 0) borderCol = style.SelectedBorderColor;
         else if (isHovered && style.HoverBorderColor.A > 0) borderCol = style.HoverBorderColor;
+
+        var scaleX = style.ScaleX > 0f ? style.ScaleX : 1f;
+        var scaleY = style.ScaleY > 0f ? style.ScaleY : 1f;
+        if (isActive && style.ActiveScale > 0f && MathF.Abs(style.ActiveScale - 1f) > 0.0005f)
+        {
+            scaleX *= style.ActiveScale;
+            scaleY *= style.ActiveScale;
+        }
+        else if (isHovered && style.HoverScale > 0f && MathF.Abs(style.HoverScale - 1f) > 0.0005f)
+        {
+            scaleX *= style.HoverScale;
+            scaleY *= style.HoverScale;
+        }
+
+        if (fibers is not null && style.TransitionDuration > 0.0001f)
+        {
+            fibers.StepNodeTransition(
+                node.Id,
+                ref bg,
+                ref borderCol,
+                ref scaleX,
+                ref scaleY,
+                style.TransitionDuration,
+                style.TransitionEase,
+                deltaTime);
+        }
+
+        var totalOffsetX = parentOffsetX + style.TranslateX;
+        var totalOffsetY = parentOffsetY + style.TranslateY;
+        var rect = node.LayoutRect;
+        if (totalOffsetX != 0f || totalOffsetY != 0f)
+            rect = new EgoRect(rect.X + totalOffsetX, rect.Y + totalOffsetY, rect.Width, rect.Height);
+
+        if ((MathF.Abs(scaleX - 1f) > 0.0005f || MathF.Abs(scaleY - 1f) > 0.0005f) && !rect.IsEmpty)
+        {
+            var cx = rect.X + rect.Width * 0.5f;
+            var cy = rect.Y + rect.Height * 0.5f;
+            var sw = MathF.Max(0.5f, rect.Width * scaleX);
+            var sh = MathF.Max(0.5f, rect.Height * scaleY);
+            rect = new EgoRect(cx - sw * 0.5f, cy - sh * 0.5f, sw, sh);
+        }
 
         var gradEnd = style.GradientEnd;
         var shadow = style.Shadow;
@@ -913,7 +963,18 @@ public sealed class EgoLayoutSolver
             var tint = style.ImageTint.A > 0 ? style.ImageTint : EgoColor.White;
             if (opacity < 0.999f)
                 tint = tint.WithAlpha(tint.Af * opacity);
-            drawBuffer.AddImage(rect, node.TextureId, tint, style.Radius, style.ZIndex, style.RotationDeg);
+            drawBuffer.AddImage(
+                rect,
+                node.TextureId,
+                tint,
+                style.Radius,
+                style.ZIndex,
+                style.RotationDeg,
+                node.FoilRarity,
+                node.FoilTint,
+                node.FoilIsSquare != 0,
+                node.FoilTiltX,
+                node.FoilTiltY);
         }
         else if (node.Kind == UiNodeKind.CustomDraw &&
                  node.CustomDrawHandle >= 0 &&
@@ -986,7 +1047,7 @@ public sealed class EgoLayoutSolver
             var textCol = isDisabled && style.DisabledTextColor.A > 0 ? style.DisabledTextColor : style.TextColor;
             if (opacity < 0.999f)
                 textCol = textCol.WithAlpha(textCol.Af * opacity);
-            drawBuffer.AddText(textRect, node.Text, style.FontSize, textCol, style.Bold, style.ZIndex, style.TextAlign, style.TextOverflow, style.MaxLines);
+            drawBuffer.AddText(textRect, node.Text, style.FontSize, textCol, style.Bold, style.ZIndex, style.TextAlign, style.TextOverflow, style.MaxLines, style.Monospace);
         }
 
         var pushedClip = style.Overflow != EgoOverflow.Visible;
@@ -998,7 +1059,7 @@ public sealed class EgoLayoutSolver
         while (c >= 0)
         {
             if (arena.Get(c).Style.ZIndex <= 0)
-                EmitSubtree(arena, drawBuffer, c, viewport, customDrawers);
+                EmitSubtree(arena, drawBuffer, c, viewport, customDrawers, fibers, deltaTime, totalOffsetX, totalOffsetY, opacity);
             else
                 highZCount++;
             c = arena.Get(c).NextSibling;
@@ -1028,7 +1089,7 @@ public sealed class EgoLayoutSolver
                 highZ[j + 1] = item;
             }
             for (var i = 0; i < k; i++)
-                EmitSubtree(arena, drawBuffer, highZ[i], viewport, customDrawers);
+                EmitSubtree(arena, drawBuffer, highZ[i], viewport, customDrawers, fibers, deltaTime, totalOffsetX, totalOffsetY, opacity);
         }
 
         if (pushedClip)

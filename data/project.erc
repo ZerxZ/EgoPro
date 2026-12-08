@@ -1,0 +1,16 @@
+// ============================================================================
+// EgoPro Default Original Project Definition (EraScript .erc · Xmake Scope DSL)
+// 100% Original Content · Zero Third-Party Copyright · Hot-Reloadable
+// ============================================================================
+
+game("egopro_starlight")
+    set_title("EgoPro · 星辉开放世界")
+    set_version("1.0.0")
+    set_author("EgoPro Community")
+    set_desc("基于 EraScript 驱动的原创开放世界 OCG × Era 融合工程，支持跨城旅行、九宫格肉鸽探索、卡店经营与自由 Mod 扩展。")
+    set_start_city("city_starlight")
+    set_start_district("dist_starlight_city")
+    set_start_room("city_hall")
+    set_default_player_deck("builtin:ego_resonance")
+    set_default_bot_deck("builtin:vanguard_leon")
+    set_default_locale("zh-CN")

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EgoPro</RootNamespace>
     <UseSharedCompilation Condition="'$(CI)' == 'true'">false</UseSharedCompilation>
-    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;egogui/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;egogui/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**;addons/dialogue_manager/example_balloon/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +16,7 @@
     <ProjectReference Include="egogui\src\EgoGui.Markup\EgoGui.Markup.csproj" />
     <ProjectReference Include="egogui\src\EgoGui.Widgets\EgoGui.Widgets.csproj" />
     <ProjectReference Include="egogui\src\EgoGui.Spine\EgoGui.Spine.csproj" />
+    <ProjectReference Include="egogui\src\EgoGui.Generator\EgoGui.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

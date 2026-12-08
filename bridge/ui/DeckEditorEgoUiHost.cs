@@ -413,6 +413,24 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
+		if (_state.CardExpandOpen)
+		{
+			if (ConsumeShortcut(Key.Left) && _state.CanHistoryBack)
+			{
+				_state.HistoryBack();
+				_state.CardExpandDescScroll.ResetScroll();
+				EmitSfx("button");
+				return;
+			}
+			if (ConsumeShortcut(Key.Right) && _state.CanHistoryForward)
+			{
+				_state.HistoryForward();
+				_state.CardExpandDescScroll.ResetScroll();
+				EmitSfx("button");
+				return;
+			}
+		}
+
 		if (ConsumeShortcut(Key.Space) && !_state.HasAnyModalOpen && _state.InspectedCardCode > 0)
 		{
 			_state.CardExpandDescScroll.ResetScroll();
@@ -1191,7 +1209,56 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			EmitSfx("shuffle");
 			_state.ShowToast("已还原至换备前初始构筑");
 		},
-		ConfirmSideChanges: ConfirmSideChangesImpl);
+		ConfirmSideChanges: ConfirmSideChangesImpl,
+		ResolveGenesysPoints: (code, alias) =>
+			_bridge?.Service?.Banlists.TryGetGenesysPoints(code, alias, out int pts) == true ? pts : 0,
+		SaveCardImage: (card, artTexId, artAspect, exportComposite) =>
+		{
+			var spec = new CyberProceduralCardRenderer.CardRenderSpec(
+				Code: card.Id,
+				Alias: card.Alias,
+				Name: card.Name,
+				Description: card.Description,
+				CardType: card.Type,
+				Attribute: card.Attribute,
+				Race: card.Race,
+				Level: card.Level,
+				Attack: card.Attack,
+				Defense: card.Defense,
+				LinkMarker: card.LinkMarker,
+				LScale: card.LScale,
+				RScale: card.RScale,
+				Ot: card.Ot,
+				ArtTextureId: artTexId,
+				ArtAspect: artAspect);
+			CyberProceduralCardRenderer.RequestSaveCardImage(
+				this,
+				_bridge?.Service?.Mount,
+				_bridge?.Workspace?.SavesRoot ?? "",
+				in spec,
+				exportComposite,
+				(ok, msg) =>
+				{
+					EmitSfx(ok ? "button" : "cancel");
+					_state.ShowToast(msg, isError: !ok, duration: 3.4f);
+				});
+		},
+		ResolveCardRarity: code => _bridge?.Service?.Rarities.GetRarity(code) ?? CardFoilRarity.Normal,
+		ToggleCardRarity: (code, targetRarity) =>
+		{
+			if (_bridge?.Service is null) return;
+			CardFoilRarity next = _bridge.Service.Rarities.ToggleRarity(code, targetRarity);
+			EmitSfx("button");
+			string label = next switch
+			{
+				CardFoilRarity.Shine => "R · 面闪箔膜",
+				CardFoilRarity.Royal => "UR · 钻碎折射箔膜",
+				CardFoilRarity.Gold => "GR · 黄金浮雕箔膜",
+				CardFoilRarity.Millennium => "MR · 千年虹彩箔膜",
+				_ => "普通卡面（已取消箔膜）",
+			};
+			_state.ShowToast($"已切换卡片罕贵度：{label}", duration: 2.0f);
+		});
 
 	private void QuickSwapSideCardImpl(DeckZoneKind fromZone, int fromIndex)
 	{

@@ -388,7 +388,7 @@ public sealed class StudioServicesTests
         };
 
         string ercSrc = ErcCharacterCodec.EmitSource(rec);
-        Assert.Contains("expr_portraits:", ercSrc, StringComparison.Ordinal);
+        Assert.Contains("set_expr_portraits(", ercSrc, StringComparison.Ordinal);
         Assert.Contains("assets/portraits/starlight_blush.png", ercSrc, StringComparison.Ordinal);
 
         var (parsed, diags) = ErcCharacterCodec.ParseCharactersFromSource(ercSrc, "data/characters/partner/starlight_guide.erc");

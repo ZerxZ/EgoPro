@@ -1,18 +1,20 @@
+using EgoPro.Backend.Content;
 using YGOProSharp.Core;
 using YGOProSharp.Core.Cards;
 
 namespace EgoPro.Backend;
 
 /// <summary>
-/// 100% 原创演示卡包与卡组（遵循 AGENTS.md 第 3 节零科乐美素材铁律，卡号段 90000101+）。
-/// 即使未挂载任何外部数据包（如 CI / 纯开源检出环境），也可直接驱动完整 OCG 1v1 决斗。
+/// 100% 原创演示卡包与卡组加载适配器（遵循 AGENTS.md 第 3 节零科乐美素材铁律，卡号段 90000101+）。
+/// 所有卡片与初始卡组定义优先由外部 EraScript（<c>data/cards/starlight_and_ego.erc</c> 及启用 Mod 的 <c>data/cards/*.erc</c>）编译加载，
+/// C# 层仅保留极简孤立单测兜底，不再把卡表与游戏工程写死在 C# 中。
 /// </summary>
 public static class OriginalStarlightPack
 {
     public const int AriaAceCode = 90000101;
     public const int LeonAceCode = 90000102;
 
-    private static readonly DiyCardEntry[] s_entries =
+    private static readonly DiyCardEntry[] s_fallbackEntries =
     [
         // 通常怪兽（Type = 0x11 = Monster | Normal，无需外部 constant.lua 即可在裸 ocgcore 运行）
         new()
@@ -55,14 +57,14 @@ public static class OriginalStarlightPack
             Id = 90000106, Ot = 0x4, Type = 0x11, Level = 4, Race = 0x20, Attribute = 0x8,
             Attack = 1800, Defense = 1600,
             Name = "疾风侦察机 隼影",
-            Desc = "穿梭于立体体素街区上空的自律高速侦察机。"
+            Desc = "穿梭于星辉街区上空的自律高速侦察机。"
         },
         new()
         {
             Id = 90000107, Ot = 0x4, Type = 0x11, Level = 4, Race = 0x4000, Attribute = 0x1,
             Attack = 1400, Defense = 2100,
             Name = "方晶重盾卫 塔罗斯",
-            Desc = "由高密度体素岩晶构筑的重装守卫，能稳稳挡下猛烈冲击。"
+            Desc = "由高密度星辉岩晶构筑的重装守卫，能稳稳挡下猛烈冲击。"
         },
         new()
         {
@@ -88,15 +90,25 @@ public static class OriginalStarlightPack
         },
     ];
 
-    public static InMemoryCardRepository CreateCardRepository() =>
-        new(s_entries.Select(static e => e.ToCard()));
+    private static IReadOnlyList<DiyCardEntry> ResolveAllCardEntries(EraGameContentSnapshot? content = null)
+    {
+        EraGameContentSnapshot snap = content ?? EraGameContentRegistry.GetOrLoadDefault();
+        if (snap.HasCardContent)
+            return snap.Cards.Select(static c => c.ToDiyCardEntry()).ToList();
 
-    public static InMemoryNamedCardRepository CreateNamedCardRepository() =>
-        new(s_entries.Select(static e => e.ToNamedCard()));
+        return s_fallbackEntries.Concat(OriginalEgoArchetypePack.Entries).ToList();
+    }
+
+    public static InMemoryCardRepository CreateCardRepository(EraGameContentSnapshot? content = null) =>
+        new(ResolveAllCardEntries(content).Select(static e => e.ToCard()));
+
+    public static InMemoryNamedCardRepository CreateNamedCardRepository(EraGameContentSnapshot? content = null) =>
+        new(ResolveAllCardEntries(content).Select(static e => e.ToNamedCard()));
 
     public static InMemoryScriptProvider CreateScriptProvider()
     {
         var provider = new InMemoryScriptProvider();
+        OriginalEgoArchetypePack.RegisterScripts(provider);
 
         // c90000109: 星光咖啡特调 — 回复 1000 LP + 抽 1 张（纯 ocgcore 数值常量，不依赖 constant.lua）
         provider.RegisterText("c90000109.lua", """
@@ -160,8 +172,13 @@ public static class OriginalStarlightPack
         return provider;
     }
 
-    public static YdkDeckData CreateAriaStarterDeck()
+    public static YdkDeckData CreateAriaStarterDeck(EraGameContentSnapshot? content = null)
     {
+        EraGameContentSnapshot snap = content ?? EraGameContentRegistry.GetOrLoadDefault();
+        EraStarterDeckDef? fromErc = snap.StarterDecks.FirstOrDefault(static d => string.Equals(d.Id, "builtin:starlight_aria", StringComparison.OrdinalIgnoreCase));
+        if (fromErc is { MainCardCodes.Count: > 0 })
+            return new YdkDeckData("Starlight_Aria", fromErc.MainCardCodes.ToList(), fromErc.ExtraCardCodes.ToList(), fromErc.SideCardCodes.ToList(), []);
+
         List<int> main = new(40);
         AddCopies(main, AriaAceCode, 3);
         AddCopies(main, 90000108, 3);
@@ -172,14 +189,18 @@ public static class OriginalStarlightPack
         AddCopies(main, 90000107, 3);
         AddCopies(main, 90000109, 3);
         AddCopies(main, 90000110, 3);
-        // 补齐至 40 张平衡下级怪兽池
         int[] fillers = [90000103, 90000105, 90000106, 90000104, 90000107, 90000109, 90000110, 90000103, 90000105, 90000106, 90000104, 90000107, 90000105];
         main.AddRange(fillers);
         return new YdkDeckData("Starlight_Aria", main, [], [], []);
     }
 
-    public static YdkDeckData CreateLeonVanguardDeck()
+    public static YdkDeckData CreateLeonVanguardDeck(EraGameContentSnapshot? content = null)
     {
+        EraGameContentSnapshot snap = content ?? EraGameContentRegistry.GetOrLoadDefault();
+        EraStarterDeckDef? fromErc = snap.StarterDecks.FirstOrDefault(static d => string.Equals(d.Id, "builtin:vanguard_leon", StringComparison.OrdinalIgnoreCase));
+        if (fromErc is { MainCardCodes.Count: > 0 })
+            return new YdkDeckData("Vanguard_Leon", fromErc.MainCardCodes.ToList(), fromErc.ExtraCardCodes.ToList(), fromErc.SideCardCodes.ToList(), []);
+
         List<int> main = new(40);
         AddCopies(main, LeonAceCode, 3);
         AddCopies(main, 90000108, 3);

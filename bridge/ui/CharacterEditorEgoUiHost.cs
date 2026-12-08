@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using EgoGui.Core;
+using EgoGui.Widgets;
 using EgoPro.Backend;
 using EgoPro.Backend.Spine;
 using EgoPro.Backend.Studio;
@@ -38,7 +40,11 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 	public override void _Ready()
 	{
 		StudioShellViews.Callbacks cb = BuildStudioCallbacks();
-		RenderCallback = ui => StudioShellViews.RenderAll(ui, this, _studio, in cb);
+		RenderCallback = ui =>
+		{
+			StudioShellViews.RenderAll(ui, this, _studio, in cb);
+			RenderStudioCommandPalette(ui);
+		};
 
 		if (Engine.IsEditorHint())
 		{
@@ -155,6 +161,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 		CloseAllStudioModals();
 		_state.IsProfilePreviewMode = false;
+		_state.CharacterHubOpen = string.IsNullOrWhiteSpace(preferredCharaKey);
 
 		switch ((initialModule ?? "").Trim().ToLowerInvariant())
 		{
@@ -181,6 +188,11 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			case "narrative":
 				_studio.ActiveModule = StudioTopModule.NarrativeMap;
 				break;
+			case "world":
+			case "world_map":
+			case "worldmap":
+				_studio.ActiveModule = StudioTopModule.WorldMapEditor;
+				break;
 			case "mod":
 			case "mods":
 				_studio.ActiveModule = StudioTopModule.ModWorkshop;
@@ -195,6 +207,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		}
 
 		ReloadStudioWorkspace(preferredCharaKey);
+		if (_bridge?.StudioGetOpenWorldCatalog() is { } worldCat)
+			_studio.WorldMap.SyncDraftsFromCatalog(worldCat);
 		ExecuteCardSearch();
 		Visible = true;
 		QueueRedraw();
@@ -233,6 +247,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			ReleaseAllNativeLineEditFocus();
 			return true;
 		}
+		if (_studio.ShowCommandPalette) { _studio.ShowCommandPalette = false; return true; }
 		if (_studio.ShowNewProjectModal) { _studio.ShowNewProjectModal = false; return true; }
 		if (_studio.ShowNewScriptModal) { _studio.ShowNewScriptModal = false; return true; }
 		if (_studio.ShowNewModModal) { _studio.ShowNewModModal = false; return true; }
@@ -241,11 +256,18 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (_state.ConfirmDeleteModalOpen) { _state.ConfirmDeleteModalOpen = false; return true; }
 
 		if (_studio.ActiveModule == StudioTopModule.AssetsAndCharacters &&
-			_studio.AssetsSubTab == 0 &&
-			_state.WorkspaceMode != 0)
+			_studio.AssetsSubTab == 0)
 		{
-			_state.WorkspaceMode = 0;
-			return true;
+			if (_state.WorkspaceMode != 0)
+			{
+				_state.WorkspaceMode = 0;
+				return true;
+			}
+			if (!_state.CharacterHubOpen)
+			{
+				_state.CharacterHubOpen = true;
+				return true;
+			}
 		}
 
 		CloseAndEmit();
@@ -305,7 +327,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		ResolveSpeakerPortrait: ResolveSpeakerPortraitTexture,
 		OnRebuildFlowcharts: RebuildFlowchartsOnly,
 		OnPlaytestStoryLive: HandlePlaytestStoryLive,
-		OnPlaytestInDuelLive: HandlePlaytestInDuelLive);
+		OnPlaytestInDuelLive: HandlePlaytestInDuelLive,
+		GetOpenWorldCatalog: () => _bridge?.StudioGetOpenWorldCatalog(),
+		OnSaveWorldMapErc: SaveWorldMapErc);
 
 	private CharacterEditorViews.Callbacks BuildCharacterCallbacks() => new(
 		OnClose: CloseAndEmit,
@@ -313,6 +337,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		{
 			EmitSfx("button");
 			SelectCharacterByKey(key);
+			_state.CharacterHubOpen = false;
 		},
 		OnCreateNew: category =>
 		{
@@ -321,6 +346,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			{
 				var draft = svc.CharacterWorkspace.CreateNewDraft(category);
 				_state.LoadRecord(draft, isNewUnsaved: true, svc.CharacterWorkspace.CustomTalents);
+				_state.CharacterHubOpen = false;
+				_state.WorkspaceMode = 0;
 				RefreshCustomImageTextures();
 				_studio.ShowToast($"已创建新角色草稿：{draft.Key}（点击顶部保存写入 .erc）");
 			}
@@ -334,6 +361,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 					? existingDup
 					: CreateInlineClone(_state.Draft, svc.CharacterWorkspace);
 				_state.LoadRecord(dup, isNewUnsaved: true, svc.CharacterWorkspace.CustomTalents);
+				_state.CharacterHubOpen = false;
+				_state.WorkspaceMode = 0;
 				RefreshCustomImageTextures();
 				_studio.ShowToast($"已复制为新草稿：{dup.Key}");
 			}
@@ -564,10 +593,25 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			case StudioTopModule.ModWorkshop:
 				SaveModDraftAndLoadOrder();
 				break;
+			case StudioTopModule.WorldMapEditor:
+				SaveWorldMapErc();
+				break;
 			case StudioTopModule.ProjectSettings:
 				SaveProjectSettings();
 				break;
 		}
+	}
+
+	private void SaveWorldMapErc()
+	{
+		EmitSfx("button");
+		if (_bridge is null)
+			return;
+		var (ok, _, msg) = _bridge.StudioSaveOpenWorldErc();
+		if (ok)
+			_studio.WorldMap.IsDirty = false;
+		_studio.ShowToast(msg, isError: !ok);
+		QueueRedraw();
 	}
 
 	private void HotReloadStudioWorkspace()
@@ -862,15 +906,22 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 	{
 		ReleaseAllNativeLineEditFocus();
 		if (_studio.CurrentScript is { IsDirty: true } doc)
+		{
+			if (_studio.ScriptViewMode == 1)
+				doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
 			StudioScriptAndAssetService.SaveDocument(doc, syncBlocksToSource: _studio.ScriptViewMode == 0);
+		}
 		if (_state.IsDirty && _bridge?.Service is { } svc)
 		{
-			var res = svc.CharacterWorkspace.SaveCharacter(
-				_state.Draft,
-				previousKey: _state.IsNewUnsaved ? null : _state.OriginalKey,
-				previousFilePath: _state.IsNewUnsaved ? null : _state.OriginalFilePath);
-			if (res.Success)
-				ReloadCharacterWorkspaceData(_state.Draft.Key);
+			if (!_state.ErcSourceDirty || TryApplyEditedErcSourceToDraft(svc.CharacterWorkspace.CustomTalents))
+			{
+				var res = svc.CharacterWorkspace.SaveCharacter(
+					_state.Draft,
+					previousKey: _state.IsNewUnsaved ? null : _state.OriginalKey,
+					previousFilePath: _state.IsNewUnsaved ? null : _state.OriginalFilePath);
+				if (res.Success)
+					ReloadCharacterWorkspaceData(_state.Draft.Key);
+			}
 		}
 		_bridge?.reload_external_project();
 	}
@@ -896,6 +947,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		ReleaseAllNativeLineEditFocus();
 
 		bool syncFromBlocks = _studio.ScriptViewMode == 0;
+		if (!syncFromBlocks)
+			doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
 		var (ok, msg) = StudioScriptAndAssetService.SaveDocument(doc, syncBlocksToSource: syncFromBlocks);
 		if (!ok)
 		{
@@ -1046,6 +1099,12 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 
 		ReleaseAllNativeLineEditFocus();
+		if (_state.ErcSourceDirty && !TryApplyEditedErcSourceToDraft(svc.CharacterWorkspace.CustomTalents))
+		{
+			EmitSfx("cancel");
+			QueueRedraw();
+			return;
+		}
 		var res = svc.CharacterWorkspace.SaveCharacter(
 			_state.Draft,
 			previousKey: _state.IsNewUnsaved ? null : _state.OriginalKey,
@@ -1090,9 +1149,137 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_state.CardSearchHits.AddRange(res.Items);
 	}
 
+	private bool TryApplyEditedErcSourceToDraft(IReadOnlyList<EraScript.Semantics.EraTalentDefinition>? customTalents)
+	{
+		var (parsedChars, parsedDiags) = ErcCharacterCodec.ParseCharactersFromSource(
+			_state.LiveErcSource, $"{_state.Draft.Key}.erc", customTalents);
+		_state.Diagnostics.Clear();
+		_state.Diagnostics.AddRange(parsedDiags);
+		if (parsedDiags.Any(static d => d.IsError) || parsedChars.Count == 0)
+		{
+			string errMsg = parsedDiags.FirstOrDefault(static d => d.IsError)?.Message ?? "源码中未找到有效的 chara 块";
+			_studio.ShowToast($"✖ .erc 源码存在错误，无法保存：{errMsg}", isError: true);
+			return false;
+		}
+		var updated = parsedChars[0];
+		updated.SourceFilePath = _state.Draft.SourceFilePath;
+		_state.Draft = updated;
+		_state.ErcSourceDirty = false;
+		return true;
+	}
+
+	private readonly List<EgoCommandItem> _commandPaletteBuffer = new(48);
+
+	private void RenderStudioCommandPalette(EgoUi ui)
+	{
+		if (!_studio.ShowCommandPalette)
+			return;
+
+		_commandPaletteBuffer.Clear();
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:manifest", "切换到 · 清单管理", "导航", "管理分类启动清单与工程快照"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:script", "切换到 · 剧本工作台", "导航", "LetsGal 四栏积木流 + CodeMirror 源码"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:characters", "切换到 · 角色数据库 (.erc)", "导航", "编辑角色属性、立绘、卡组与 .erc 代码"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:assets", "切换到 · 资产总览与审计", "导航", "检查图片/音频体积排行与游离资产"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:spine", "切换到 · Spine 动态图像浏览", "导航", "预览与测试外部 Spine 骨骼动画"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:map", "切换到 · 剧情流程图 / 叙事地图", "导航", "可视化分支跳转、变量表与分支索引"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:mods", "切换到 · Mod 工坊", "导航", "管理模组加载顺序与单 Mod 直编"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:project", "切换到 · 工程设置与绿包发布", "导航", "配置 egopro.project.json 与导出"));
+
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erk", "剧本 · 切换 CodeMirror .erk 代码编辑器", "代码编辑器", "支持语法高亮、折叠、查找替换、自动补全与迷你地图"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erc", "角色 · 打开 CodeMirror .erc 源码编辑器", "代码编辑器", "实时静态校验波浪线与双向同步图形界面"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:save", "保存当前模块", "操作", "立即写入磁盘并刷新分析", "Ctrl+S"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:reload", "热重载外部工程", "操作", "重新编译 EraScript 与刷新资产", "F5"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:theme", "切换界面主题配色", "外观", $"当前：{EgoProThemes.Current.Name}"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_story", "实机试玩当前剧情事件", "试玩", "隐藏工作台并在主舞台播放当前剧本"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_duel", "在真实决斗中测试当前剧本", "试玩", "进入 3D 决斗盘并挂载当前口上事件"));
+
+		for (int i = 0; i < _studio.Scripts.Count && i < 16; i++)
+		{
+			var sc = _studio.Scripts[i];
+			_commandPaletteBuffer.Add(new EgoCommandItem($"script:{i}", $"打开剧本 · {sc.Title}", "剧本文件", sc.RelativePath));
+		}
+		for (int i = 0; i < _state.Roster.Count && i < 16; i++)
+		{
+			var ch = _state.Roster[i];
+			_commandPaletteBuffer.Add(new EgoCommandItem($"chara:{ch.Key}", $"编辑角色 · {ch.Name}", "角色库", $"{ch.Key}.erc · {ch.Category}"));
+		}
+
+		string? activated = EgoCommandPalette.Render(
+			ui, "studio_cmd_pal",
+			ref _studio.ShowCommandPalette,
+			ref _studio.CommandPaletteQuery,
+			CollectionsMarshal.AsSpan(_commandPaletteBuffer),
+			placeholder: "输入命令、模块名、剧本或角色名 (↑↓选择 / Enter执行 / Esc关闭)...");
+
+		if (!string.IsNullOrEmpty(activated))
+			ExecuteStudioCommand(activated);
+	}
+
+	private void ExecuteStudioCommand(string cmdId)
+	{
+		EmitSfx("button");
+		switch (cmdId)
+		{
+			case "mod:manifest": _studio.ActiveModule = StudioTopModule.ManifestManager; break;
+			case "mod:script": _studio.ActiveModule = StudioTopModule.ScriptEditor; break;
+			case "mod:characters": _studio.ActiveModule = StudioTopModule.AssetsAndCharacters; _studio.AssetsSubTab = 0; break;
+			case "mod:assets": _studio.ActiveModule = StudioTopModule.AssetsAndCharacters; _studio.AssetsSubTab = 1; break;
+			case "mod:spine": _studio.ActiveModule = StudioTopModule.AssetsAndCharacters; _studio.AssetsSubTab = 2; break;
+			case "mod:map": _studio.ActiveModule = StudioTopModule.NarrativeMap; RebuildFlowchartsOnly(); break;
+			case "mod:mods": _studio.ActiveModule = StudioTopModule.ModWorkshop; break;
+			case "mod:project": _studio.ActiveModule = StudioTopModule.ProjectSettings; break;
+			case "act:code_erk":
+				_studio.ActiveModule = StudioTopModule.ScriptEditor;
+				if (_studio.CurrentScript is { } curDoc && _studio.ScriptViewMode == 0)
+					curDoc.RawSource = StudioScriptAndAssetService.SerializeBlocks(curDoc.Blocks);
+				_studio.ScriptViewMode = _studio.ScriptViewMode == 1 ? 0 : 1;
+				break;
+			case "act:code_erc":
+				_studio.ActiveModule = StudioTopModule.AssetsAndCharacters;
+				_studio.AssetsSubTab = 0;
+				_state.CharacterHubOpen = false;
+				_state.WorkspaceMode = 2;
+				break;
+			case "act:save": SaveActiveStudioModule(); break;
+			case "act:reload": HotReloadStudioWorkspace(); break;
+			case "act:theme": EgoProThemes.CycleNext(showToast: true, persist: true); break;
+			case "act:play_story": HandlePlaytestStoryLive("duel_talk"); break;
+			case "act:play_duel": HandlePlaytestInDuelLive("duel_talk"); break;
+			default:
+				if (cmdId.StartsWith("script:", StringComparison.Ordinal) &&
+					int.TryParse(cmdId[7..], out int scIdx) && scIdx >= 0 && scIdx < _studio.Scripts.Count)
+				{
+					_studio.ActiveModule = StudioTopModule.ScriptEditor;
+					_studio.SelectedScriptIdx = scIdx;
+					_studio.SelectedBlockIdx = 0;
+					RebuildFlowchartsOnly();
+				}
+				else if (cmdId.StartsWith("chara:", StringComparison.Ordinal))
+				{
+					_studio.ActiveModule = StudioTopModule.AssetsAndCharacters;
+					_studio.AssetsSubTab = 0;
+					SelectCharacterByKey(cmdId[6..]);
+					_state.CharacterHubOpen = false;
+				}
+				break;
+		}
+		QueueRedraw();
+	}
+
 	private void HandleKeyboardShortcuts()
 	{
-		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		if (ConsumeShortcut(Key.K, ctrl: true, allowWhenLineEditFocused: true))
+		{
+			_studio.ShowCommandPalette = !_studio.ShowCommandPalette;
+			if (_studio.ShowCommandPalette)
+			{
+				_studio.CommandPaletteQuery = "";
+				ReleaseAllNativeLineEditFocus();
+			}
+			QueueRedraw();
+			return;
+		}
+		if (!Ui.KeyConsumedThisFrame && ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
 		{
 			handle_back_action();
 			return;
@@ -1174,6 +1361,29 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 					SyncCharacterDatabaseLineEdits();
 				break;
 
+			case StudioTopModule.WorldMapEditor:
+			{
+				StudioWorldMapEditorState wm = _studio.WorldMap;
+				if (wm.InspectorTab == 0)
+				{
+					SyncSlotIfVisible("wm_ci_nm", wm.CityNameRect, wm.CityName, "城市名称", v => { wm.CityName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_sub", wm.CitySubtitleRect, wm.CitySubtitle, "城市副标题", v => { wm.CitySubtitle = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_reg", wm.CityRegionRect, wm.CityRegion, "所属星域/区域", v => { wm.CityRegion = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_dsc", wm.CityDescRect, wm.CityDesc, "城市风貌描述", v => { wm.CityDesc = v; wm.IsDirty = true; });
+				}
+				else if (wm.InspectorTab == 1)
+				{
+					SyncSlotIfVisible("wm_di_nm", wm.DistNameRect, wm.DistName, "片区名称", v => { wm.DistName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_di_sub", wm.DistSubtitleRect, wm.DistSubtitle, "片区副标题", v => { wm.DistSubtitle = v; wm.IsDirty = true; });
+				}
+				else
+				{
+					SyncSlotIfVisible("wm_ri_nm", wm.RoomNameRect, wm.RoomName, "房间名称", v => { wm.RoomName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ri_dsc", wm.RoomDescRect, wm.RoomDesc, "房间环境叙事描述", v => { wm.RoomDesc = v; wm.IsDirty = true; });
+				}
+				break;
+			}
+
 			case StudioTopModule.ModWorkshop:
 				if (_studio.CurrentMod is not null)
 				{
@@ -1239,7 +1449,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				fontSize: 12.5f);
 		}
 
-		if (!_state.IsProfilePreviewMode && _state.WorkspaceMode == 0)
+		if (!_state.CharacterHubOpen && !_state.IsProfilePreviewMode && _state.WorkspaceMode == 0)
 		{
 			if (_state.ActiveTabIdx == 0)
 			{
@@ -1642,6 +1852,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void CloseAllStudioModals()
 	{
+		_studio.ShowCommandPalette = false;
 		_studio.ShowNewProjectModal = false;
 		_studio.ShowNewScriptModal = false;
 		_studio.ShowNewModModal = false;

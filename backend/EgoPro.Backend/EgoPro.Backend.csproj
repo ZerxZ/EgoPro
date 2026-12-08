@@ -21,10 +21,12 @@
 
     <ProjectReference Include="..\..\..\EraScript\src\EraScript\EraScript.csproj" />
     <ProjectReference Include="..\..\..\EraScript\src\EraScript.Runtime\EraScript.Runtime.csproj" />
-    <ProjectReference Include="..\..\..\EraScript\src\EraScript.Generators\EraScript.Generators.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\EraScript\src\EraScript.Generators\EraScript.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\egogui\src\EgoGui.Core\EgoGui.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GoRogue" Version="2.6.4" />
   </ItemGroup>
 
 </Project>

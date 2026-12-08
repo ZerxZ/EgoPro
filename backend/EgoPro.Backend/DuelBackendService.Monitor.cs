@@ -713,7 +713,32 @@ public sealed partial class DuelBackendService
 				LookupLatestSideLp);
 
 			for (int i = 0; i < atomicEvents.Count; i++)
-				EnqueuePresentation("duel_step", atomicEvents[i].Payload);
+			{
+				IReadOnlyDictionary<string, object?> evPayload = atomicEvents[i].Payload;
+				EnqueuePresentation("duel_step", evPayload);
+
+				// Feed GY/Banished card moves into EraDuelBridgeService for Specific-Material Summon Combos
+				if (evPayload.TryGetValue("step_kind", out var sk) &&
+					string.Equals(sk?.ToString(), "move", StringComparison.Ordinal) &&
+					evPayload.TryGetValue("to_loc", out var toLocObj))
+				{
+					string toLoc = toLocObj?.ToString() ?? "";
+					if (toLoc is "grave" or "banished" or "GY" or "BAN")
+					{
+						int movedCode = 0;
+						if (evPayload.TryGetValue("card", out var cardObj) &&
+							cardObj is IReadOnlyDictionary<string, object?> cardDict &&
+							cardDict.TryGetValue("code", out var codeObj) && codeObj is int cc)
+						{
+							movedCode = cc;
+						}
+						string moveSide = evPayload.TryGetValue("side", out var sObj) ? sObj?.ToString() ?? "self" : "self";
+						int curTurn = Math.Max(1, _activeDuel?.LatestObservation?.TurnCount ?? 1);
+						if (movedCode > 0)
+							_duelBridge.RecordMaterialCandidate(moveSide, movedCode, curTurn);
+					}
+				}
+			}
 
 			if (gm == GameMessage.Chaining || gm == GameMessage.ChainSolving || gm == GameMessage.ChainNegated ||
 				gm == GameMessage.ChainDisabled || gm == GameMessage.ChainEnd || gm == GameMessage.Equip ||
@@ -905,6 +930,19 @@ public sealed partial class DuelBackendService
 					["card"] = LookupCardStepDict(e.CardCode),
 					["duration_ms"] = isAce ? 1050 : (sumType == "special" ? 780 : 620),
 				});
+
+				// Live Era ↔ Duel Spirit / Specific-Material Combo Callout (strictly non-blocking!)
+				DuelSpiritCallout? summonCallout = _duelBridge.EvaluateSummon(
+					side: side,
+					cardCode: e.CardCode,
+					cardName: sc?.Name ?? $"#{e.CardCode}",
+					atk: Math.Max(0, atk),
+					level: lvl,
+					isAce: isAce,
+					turn: Math.Max(1, e.TurnCount),
+					playerName: _playerProfile.Name);
+				if (summonCallout is not null)
+					EmitSpiritCallout(summonCallout);
 				break;
 			}
 
@@ -927,8 +965,31 @@ public sealed partial class DuelBackendService
 					["oppo_lp"] = e.Team1Lp,
 					["duration_ms"] = 480,
 				});
+				if (e.Kind == "duel.damage" && e.Value >= 1500)
+				{
+					int remLp = side == "self" ? e.Team0Lp : e.Team1Lp;
+					DuelSpiritCallout? dmgCallout = _duelBridge.EvaluateHeavyDamage(side, e.Value, remLp, _playerProfile.Name);
+					if (dmgCallout is not null)
+						EmitSpiritCallout(dmgCallout);
+				}
 				break;
 		}
+	}
+
+	private void EmitSpiritCallout(DuelSpiritCallout callout)
+	{
+		EnqueueEraView("era_spirit_callout", new Dictionary<string, object?>
+		{
+			["event_kind"] = callout.EventKind,
+			["spirit_id"] = callout.SpiritId,
+			["speaker_name"] = callout.SpeakerName,
+			["badge_text"] = callout.BadgeText,
+			["accent_hex"] = callout.AccentHex,
+			["card_code"] = callout.CardCode,
+			["text"] = callout.Text,
+			["is_material_combo"] = callout.IsMaterialCombo,
+			["duration"] = callout.DurationSeconds,
+		});
 	}
 
 	private static string ClassifySummonCategory(string sumType, int cardType, int level)

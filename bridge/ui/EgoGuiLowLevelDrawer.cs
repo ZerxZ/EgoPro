@@ -33,9 +33,17 @@ public sealed class EgoGuiLowLevelDrawer
 	private int _paraCacheCount;
 	private readonly HashSet<string> _stringPool = new(256, StringComparer.Ordinal);
 	private readonly GodotSpineCanvasLayerPool _layerPool = new();
+	private readonly EgoOrbitalShaderCache _orbitalShaders = new();
+	private readonly Vector2[] _quadPts = new Vector2[4];
+	private static readonly Vector2[] s_quadUvs = [new(0f, 0f), new(1f, 0f), new(1f, 1f), new(0f, 1f)];
+	private static readonly Color[] s_quadCols = [Colors.White, Colors.White, Colors.White, Colors.White];
+	private static readonly int[] s_quadIndices = [0, 1, 2, 0, 2, 3];
 
 	/// <summary>移动端轻量几何模式：圆角细分 3 段 + 单层软阴影，减少约 55% 顶点数与数组分配。</summary>
 	public bool MobileLiteGeometry { get; set; }
+
+	/// <summary>低配降级模式：跳过所有自定义 SDF Shader，退回原生多边形圆角/圆弧合批绘制，零报错零崩溃。</summary>
+	public bool LowEffectsMode { get; set; }
 
 	/// <summary>全局字体缩放倍率（与 <see cref="EgoGuiCanvasHost.UiFontScale"/> 严格同步）。</summary>
 	public float FontScale { get; set; } = 1.0f;
@@ -55,6 +63,7 @@ public sealed class EgoGuiLowLevelDrawer
 	{
 		ClearTextCaches();
 		_stringPool.Clear();
+		_orbitalShaders.Dispose();
 		_layerPool.Dispose();
 	}
 
@@ -81,7 +90,9 @@ public sealed class EgoGuiLowLevelDrawer
 		Font? regularFont,
 		Font? boldFont,
 		IReadOnlyDictionary<ulong, Texture2D> textures,
-		EgoVec2 viewportSize)
+		EgoVec2 viewportSize,
+		Font? monoFont = null,
+		Font? monoBoldFont = null)
 	{
 		Rid rootRid = target.GetCanvasItem();
 		_verts.Clear();
@@ -93,22 +104,32 @@ public sealed class EgoGuiLowLevelDrawer
 		_clipStack[0] = new EgoRect(0f, 0f, MathF.Max(1f, viewportSize.X), MathF.Max(1f, viewportSize.Y));
 
 		var commands = ui.DrawBuffer.Commands;
-		bool hasTexturedMesh = false;
+		bool useLayeredPool = false;
+		bool lowFx = LowEffectsMode;
 		for (int i = 0; i < commands.Length; i++)
 		{
-			if (commands[i].Kind == EgoDrawCmdKind.TexturedMesh)
+			EgoDrawCmdKind k = commands[i].Kind;
+			if (k == EgoDrawCmdKind.TexturedMesh ||
+			    (!lowFx && (k == EgoDrawCmdKind.OrbitalRing ||
+			                k == EgoDrawCmdKind.OrbitalPanel ||
+			                (k == EgoDrawCmdKind.Image && commands[i].FoilRarity > 0))))
 			{
-				hasTexturedMesh = true;
+				useLayeredPool = true;
 				break;
 			}
 		}
 
-		if (hasTexturedMesh)
+		if (useLayeredPool)
+		{
 			_layerPool.BeginFrame(rootRid);
+			_orbitalShaders.BeginFrame();
+		}
 		else if (_layerPool.HasAnyAllocated)
+		{
 			_layerPool.HideAll();
+		}
 
-		Rid activeUiRid = hasTexturedMesh ? _layerPool.AcquireLayer(default) : rootRid;
+		Rid activeUiRid = useLayeredPool ? _layerPool.AcquireLayer(default) : rootRid;
 
 		for (int i = 0; i < commands.Length; i++)
 		{
@@ -132,7 +153,7 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.SdfRect:
 				{
-					if (hasTexturedMesh)
+					if (useLayeredPool)
 					{
 						Rid nextUiRid = _layerPool.AcquireLayer(default);
 						if (nextUiRid != activeUiRid)
@@ -150,32 +171,116 @@ public sealed class EgoGuiLowLevelDrawer
 					EmitRoundedChamferRect(in cmd, clip);
 					break;
 				}
+				case EgoDrawCmdKind.OrbitalPanel:
+				{
+					if (cmd.FillColor.A > 0)
+					{
+						EgoRect hit = cmd.Rect.Intersect(clip);
+						if (!hit.IsEmpty && hit.Width >= 2f && hit.Height >= 2f)
+							_hudHitRects.Add(new Rect2(hit.X, hit.Y, hit.Width, hit.Height));
+					}
+					if (lowFx)
+					{
+						if (useLayeredPool)
+						{
+							Rid nextUiRid = _layerPool.AcquireLayer(default);
+							if (nextUiRid != activeUiRid)
+							{
+								FlushTriangles(activeUiRid);
+								activeUiRid = nextUiRid;
+							}
+						}
+						EmitRoundedChamferRect(in cmd, clip);
+					}
+					else if (!clip.IsEmpty && RectsOverlap(cmd.Rect, clip))
+					{
+						FlushTriangles(activeUiRid);
+						bool needClip = !IsRectFullyInside(cmd.Rect, clip);
+						ShaderMaterial mat = _orbitalShaders.AcquirePanelMaterial(in cmd);
+						Rid panelRid = _layerPool.AcquireLayer(mat.GetRid(), needClip, clip);
+						EmitShaderQuad(panelRid, cmd.Rect);
+					}
+					break;
+				}
+				case EgoDrawCmdKind.OrbitalRing:
+				{
+					if (cmd.FillColor.A > 0 && cmd.OrbitalRingMode == EgoOrbitalRingMode.SolidCircle)
+					{
+						EgoRect hit = cmd.Rect.Intersect(clip);
+						if (!hit.IsEmpty && hit.Width >= 6f && hit.Height >= 6f)
+							_hudHitRects.Add(new Rect2(hit.X, hit.Y, hit.Width, hit.Height));
+					}
+					if (lowFx)
+					{
+						if (useLayeredPool)
+						{
+							Rid nextUiRid = _layerPool.AcquireLayer(default);
+							if (nextUiRid != activeUiRid)
+							{
+								FlushTriangles(activeUiRid);
+								activeUiRid = nextUiRid;
+							}
+						}
+						EmitFallbackOrbitalRing(in cmd, clip);
+					}
+					else if (!clip.IsEmpty && RectsOverlap(cmd.Rect, clip))
+					{
+						FlushTriangles(activeUiRid);
+						bool needClip = !IsRectFullyInside(cmd.Rect, clip);
+						ShaderMaterial mat = _orbitalShaders.AcquireRingMaterial(in cmd);
+						Rid ringRid = _layerPool.AcquireLayer(mat.GetRid(), needClip, clip);
+						EmitShaderQuad(ringRid, cmd.Rect);
+					}
+					break;
+				}
 				case EgoDrawCmdKind.Image:
 				{
-					if (hasTexturedMesh)
-					{
-						Rid nextUiRid = _layerPool.AcquireLayer(default);
-						if (nextUiRid != activeUiRid)
-						{
-							FlushTriangles(activeUiRid);
-							activeUiRid = nextUiRid;
-						}
-					}
 					if (CyberIcons.TryDecodeTexture(cmd.TextureId, out Texture2D? iconTex, out Color iconTint) && iconTex is not null)
 					{
+						if (useLayeredPool)
+						{
+							Rid nextUiRid = _layerPool.AcquireLayer(default);
+							if (nextUiRid != activeUiRid)
+							{
+								FlushTriangles(activeUiRid);
+								activeUiRid = nextUiRid;
+							}
+						}
 						FlushTriangles(activeUiRid);
 						EmitClippedTexture(activeUiRid, iconTex, cmd.Rect, clip, iconTint);
 					}
 					else if (textures.TryGetValue(cmd.TextureId, out Texture2D? tex))
 					{
-						FlushTriangles(activeUiRid);
-						EmitClippedTexture(activeUiRid, tex, cmd.Rect, clip, ToColor(cmd.FillColor));
+						if (!lowFx && cmd.FoilRarity > 0)
+						{
+							FlushTriangles(activeUiRid);
+							Vector2 texSize = tex.GetSize();
+							bool isSqArt = cmd.FrostStrength >= 0.5f || (texSize.Y > 0.5f && (texSize.X / texSize.Y) >= 0.85f);
+							bool needClip = !IsRectFullyInside(cmd.Rect, clip);
+							ShaderMaterial foilMat = _orbitalShaders.AcquireCardFoilMaterial(in cmd, isSqArt);
+							Rid foilRid = _layerPool.AcquireLayer(foilMat.GetRid(), needClip, clip);
+							EmitClippedTexture(foilRid, tex, cmd.Rect, clip, ToColor(cmd.FillColor));
+						}
+						else
+						{
+							if (useLayeredPool)
+							{
+								Rid nextUiRid = _layerPool.AcquireLayer(default);
+								if (nextUiRid != activeUiRid)
+								{
+									FlushTriangles(activeUiRid);
+									activeUiRid = nextUiRid;
+								}
+							}
+							FlushTriangles(activeUiRid);
+							EmitClippedTexture(activeUiRid, tex, cmd.Rect, clip, ToColor(cmd.FillColor));
+						}
 					}
 					break;
 				}
 				case EgoDrawCmdKind.Text:
 				{
-					if (hasTexturedMesh)
+					if (useLayeredPool)
 					{
 						Rid nextUiRid = _layerPool.AcquireLayer(default);
 						if (nextUiRid != activeUiRid)
@@ -185,7 +290,9 @@ public sealed class EgoGuiLowLevelDrawer
 						}
 					}
 					ReadOnlySpan<char> txt = ui.GetText(cmd.Text);
-					Font? font = (cmd.Bold ? boldFont : regularFont) ?? regularFont ?? boldFont;
+					Font? font = cmd.Monospace
+						? ((cmd.Bold ? monoBoldFont : monoFont) ?? monoFont ?? regularFont ?? boldFont)
+						: ((cmd.Bold ? boldFont : regularFont) ?? regularFont ?? boldFont);
 					if (!txt.IsEmpty && font is not null)
 					{
 						FlushTriangles(activeUiRid);
@@ -195,7 +302,7 @@ public sealed class EgoGuiLowLevelDrawer
 				}
 				case EgoDrawCmdKind.Line:
 				{
-					if (hasTexturedMesh)
+					if (useLayeredPool)
 					{
 						Rid nextUiRid = _layerPool.AcquireLayer(default);
 						if (nextUiRid != activeUiRid)
@@ -242,8 +349,127 @@ public sealed class EgoGuiLowLevelDrawer
 		}
 
 		FlushTriangles(activeUiRid);
-		if (hasTexturedMesh)
+		if (useLayeredPool)
 			_layerPool.EndFrame();
+	}
+
+	private void EmitShaderQuad(Rid layerRid, EgoRect rect)
+	{
+		_quadPts[0] = new Vector2(rect.X, rect.Y);
+		_quadPts[1] = new Vector2(rect.Right, rect.Y);
+		_quadPts[2] = new Vector2(rect.Right, rect.Bottom);
+		_quadPts[3] = new Vector2(rect.X, rect.Bottom);
+		RenderingServer.CanvasItemAddTriangleArray(
+			layerRid,
+			s_quadIndices,
+			_quadPts,
+			s_quadCols,
+			s_quadUvs);
+	}
+
+	/// <summary>
+	/// Low-Spec Fallback Renderer (zero shaders): tessellates Orbital Rings, Progress Arcs,
+	/// Segmented Tick Rings, Dashed Orbits, and Starlight Press Ripples directly into batched triangle arrays.
+	/// </summary>
+	private void EmitFallbackOrbitalRing(in EgoDrawCmd cmd, EgoRect clip)
+	{
+		if (clip.IsEmpty || !RectsOverlap(cmd.Rect, clip))
+			return;
+
+		float minDim = MathF.Min(cmd.Rect.Width, cmd.Rect.Height);
+		if (minDim <= 1f)
+			return;
+
+		Vector2 center = new(cmd.Rect.X + cmd.Rect.Width * 0.5f, cmd.Rect.Y + cmd.Rect.Height * 0.5f);
+		float rOuter = Math.Clamp(cmd.RingOuterRadiusRatio > 0.01f ? cmd.RingOuterRadiusRatio : 0.46f, 0.05f, 0.495f) * minDim;
+		float thick = Math.Clamp(MathF.Max(1f, cmd.BorderWidth), 1f, rOuter * 0.95f);
+		float rInner = MathF.Max(0.5f, rOuter - thick);
+		Color fillCol = ToColor(cmd.FillColor);
+		Color trackCol = ToColor(cmd.GradientEndColor);
+		Color glowCol = ToColor(cmd.BorderColor);
+
+		int fullSegs = MobileLiteGeometry ? 20 : 32;
+		const float twoPi = MathF.PI * 2f;
+
+		switch (cmd.OrbitalRingMode)
+		{
+			case EgoOrbitalRingMode.SolidCircle:
+			{
+				_outerContour.Clear();
+				for (int i = 0; i < fullSegs; i++)
+				{
+					float a = twoPi * i / fullSegs;
+					_outerContour.Add(new Vector2(center.X + MathF.Cos(a) * rOuter, center.Y + MathF.Sin(a) * rOuter));
+				}
+				EmitFilledConvexPolygon(_outerContour, cmd.Rect, fillCol, null, 0f, clip);
+				break;
+			}
+			case EgoOrbitalRingMode.HollowRing:
+			{
+				EmitPolygonalArcBand(center, rInner, rOuter, 0f, twoPi, fullSegs, fillCol, clip);
+				break;
+			}
+			case EgoOrbitalRingMode.ProgressArc:
+			{
+				if (trackCol.A > 0.005f)
+					EmitPolygonalArcBand(center, rInner, rOuter, 0f, twoPi, fullSegs, trackCol, clip);
+				float span = Math.Clamp(cmd.RingFillRatio, 0f, 1f) * twoPi;
+				if (span > 0.01f && fillCol.A > 0.005f)
+				{
+					int arcSegs = Math.Max(4, (int)MathF.Ceiling(fullSegs * (span / twoPi)));
+					EmitPolygonalArcBand(center, rInner, rOuter, cmd.RingStartAngleRad + cmd.RotationDeg, span, arcSegs, fillCol, clip);
+				}
+				break;
+			}
+			case EgoOrbitalRingMode.SegmentedTicks:
+			case EgoOrbitalRingMode.OrbitalDashed:
+			{
+				int count = Math.Clamp((int)MathF.Round(cmd.RingSegmentCount), 4, 48);
+				float duty = Math.Clamp(cmd.RingDashRatio, 0.15f, 0.88f);
+				float step = twoPi / count;
+				float dashSpan = step * duty;
+				float ratio = cmd.OrbitalRingMode == EgoOrbitalRingMode.SegmentedTicks
+					? Math.Clamp(cmd.RingFillRatio, 0f, 1f)
+					: 1f;
+				float baseStart = cmd.RingStartAngleRad + cmd.RotationDeg;
+				for (int s = 0; s < count; s++)
+				{
+					float frac = s / (float)count;
+					Color segCol = frac <= ratio ? fillCol : trackCol;
+					if (segCol.A <= 0.005f) continue;
+					EmitPolygonalArcBand(center, rInner, rOuter, baseStart + s * step, dashSpan, 2, segCol, clip);
+				}
+				break;
+			}
+		}
+
+		// Press concentric ripple fallback ring
+		if (cmd.RippleProgress > 0.01f && cmd.RippleProgress < 0.99f && glowCol.A > 0.005f)
+		{
+			float ripR = cmd.RippleProgress * (minDim * 0.49f);
+			float ripFade = MathF.Pow(1f - cmd.RippleProgress, 1.5f) * 0.7f;
+			Color ripCol = new(glowCol.R, glowCol.G, glowCol.B, glowCol.A * ripFade);
+			EmitPolygonalArcBand(center, MathF.Max(0.5f, ripR - 2f), ripR, 0f, twoPi, 20, ripCol, clip);
+		}
+	}
+
+	private void EmitPolygonalArcBand(Vector2 center, float rInner, float rOuter, float startRad, float spanRad, int segs, Color col, EgoRect clip)
+	{
+		if (segs <= 0 || col.A <= 0.004f || rOuter <= rInner)
+			return;
+		float step = spanRad / segs;
+		for (int i = 0; i < segs; i++)
+		{
+			float a0 = startRad + step * i;
+			float a1 = startRad + step * (i + 1);
+			float c0 = MathF.Cos(a0), s0 = MathF.Sin(a0);
+			float c1 = MathF.Cos(a1), s1 = MathF.Sin(a1);
+			Vector2 o0 = new(center.X + c0 * rOuter, center.Y + s0 * rOuter);
+			Vector2 o1 = new(center.X + c1 * rOuter, center.Y + s1 * rOuter);
+			Vector2 i1 = new(center.X + c1 * rInner, center.Y + s1 * rInner);
+			Vector2 i0 = new(center.X + c0 * rInner, center.Y + s0 * rInner);
+			EmitClippedQuad(o0, o1, i1, i0, col, clip);
+		}
 	}
 
 	private void FlushTriangles(Rid canvasRid)
@@ -584,10 +810,10 @@ public sealed class EgoGuiLowLevelDrawer
 		return created;
 	}
 
-	private TextParagraph GetOrShapeParagraph(ReadOnlySpan<char> txt, Font font, int fsize, bool bold, float availW)
+	private TextParagraph GetOrShapeParagraph(ReadOnlySpan<char> txt, Font font, int fsize, bool bold, bool monospace, float availW)
 	{
 		int widthInt = Math.Max(8, (int)MathF.Round(availW));
-		long key = ((long)fsize << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthInt;
+		long key = ((long)fsize << 33) | ((monospace ? 1L : 0L) << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthInt;
 		if (_paraCache.TryGetValue(key, out Dictionary<string, TextParagraph>? bucket))
 		{
 			var lookup = bucket.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -659,7 +885,7 @@ public sealed class EgoGuiLowLevelDrawer
 
 		if (multiLine)
 		{
-			TextParagraph para = GetOrShapeParagraph(txt, font, fsize, cmd.Bold, availW);
+			TextParagraph para = GetOrShapeParagraph(txt, font, fsize, cmd.Bold, cmd.Monospace, availW);
 			int lines = para.GetLineCount();
 			if (cmd.MaxLines > 0 && lines > cmd.MaxLines)
 				lines = cmd.MaxLines;

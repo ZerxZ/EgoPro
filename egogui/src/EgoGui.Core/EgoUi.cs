@@ -89,8 +89,10 @@ public sealed class EgoUi
     public EgoId ClickedId => _solver.ClickedId;
 
     public void SetTextMeasurer(IEgoTextMeasurer measurer) => _textMeasurer = measurer;
-    public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold = false, float maxWidth = float.PositiveInfinity) =>
-        _textMeasurer.MeasureText(text, fontSize, bold, maxWidth);
+    public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold = false, float maxWidth = float.PositiveInfinity, bool monospace = false) =>
+        monospace
+            ? _textMeasurer.MeasureText(text, fontSize, bold, maxWidth, monospace: true)
+            : _textMeasurer.MeasureText(text, fontSize, bold, maxWidth);
 
     public void SetFocus(EgoId id) { _solver.SetFocused(id); _fibers.MarkDirty(); }
     public void ClearFocus() { _solver.SetFocused(default); _fibers.MarkDirty(); }
@@ -175,7 +177,7 @@ public sealed class EgoUi
         // Close any unclosed scopes safely back to root
         _scopeDepth = 0;
 
-        _solver.Solve(_arena, _textArena, _textMeasurer, _input, _drawBuffer, _customDrawers.AsSpan(0, _customDrawerCount));
+        _solver.Solve(_arena, _textArena, _textMeasurer, _input, _drawBuffer, _customDrawers.AsSpan(0, _customDrawerCount), _fibers);
 
         // Cache resolved layout rects & content sizes for next-frame zero-latency hit/scroll/MultiPass queries
         var nodes = _arena.Nodes;
@@ -239,6 +241,48 @@ public sealed class EgoUi
     {
         ref var scope = ref CurrentScope;
         return _fibers.UseSpring(scope.ScopeId, scope.HookCursor++, target, stiffness, damping, _input.DeltaTime);
+    }
+
+    public EgoVec2 UseSpring(EgoVec2 target, float stiffness = 320f, float damping = 26f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseSpring(scope.ScopeId, scope.HookCursor++, target, stiffness, damping, _input.DeltaTime);
+    }
+
+    public float UseTween(float target, float duration = 0.22f, EgoEase ease = EgoEase.OutCubic, float delay = 0f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseTween(scope.ScopeId, scope.HookCursor++, target, duration, ease, delay, _input.DeltaTime);
+    }
+
+    public EgoVec2 UseTween(EgoVec2 target, float duration = 0.22f, EgoEase ease = EgoEase.OutCubic, float delay = 0f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseTween(scope.ScopeId, scope.HookCursor++, target, duration, ease, delay, _input.DeltaTime);
+    }
+
+    public EgoColor UseTween(EgoColor target, float duration = 0.18f, EgoEase ease = EgoEase.OutCubic, float delay = 0f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseTween(scope.ScopeId, scope.HookCursor++, target, duration, ease, delay, _input.DeltaTime);
+    }
+
+    public EgoRect UseTween(EgoRect target, float duration = 0.22f, EgoEase ease = EgoEase.OutCubic, float delay = 0f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseTween(scope.ScopeId, scope.HookCursor++, target, duration, ease, delay, _input.DeltaTime);
+    }
+
+    public float UseMountTween(float from = 0f, float to = 1f, float duration = 0.24f, EgoEase ease = EgoEase.OutCubic, float delay = 0f)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseMountTween(scope.ScopeId, scope.HookCursor++, from, to, duration, ease, delay, _input.DeltaTime);
+    }
+
+    public float UseLoopTween(float from = 0f, float to = 1f, float duration = 1.0f, EgoEase ease = EgoEase.InOutSine, EgoTweenLoopMode mode = EgoTweenLoopMode.PingPong)
+    {
+        ref var scope = ref CurrentScope;
+        return _fibers.UseLoopTween(scope.ScopeId, scope.HookCursor++, from, to, duration, ease, mode, _input.DeltaTime);
     }
 
     public EgoContextScope<T> Provide<T>(T value)
@@ -611,8 +655,10 @@ public readonly ref struct EgoMemoScope
 
 /// <summary>
 /// Zero-alloc fluent container scope (PanGui + CSS style chaining).
+/// Shared style, transform, transition, flag, and query methods are compile-time generated via <see cref="EgoFluentStyleAttribute"/>.
 /// </summary>
-public readonly ref struct EgoNodeScope
+[EgoFluentStyle]
+public readonly ref partial struct EgoNodeScope
 {
     private readonly EgoUi _ui;
     public int NodeIndex { get; }
@@ -623,8 +669,6 @@ public readonly ref struct EgoNodeScope
         NodeIndex = nodeIndex;
     }
 
-    private ref EgoNodeStyle Style => ref _ui.Arena.Get(NodeIndex).Style;
-
     public EgoNodeScope Row() { Style.FlexDirection = EgoFlexDirection.Row; return this; }
     public EgoNodeScope Column() { Style.FlexDirection = EgoFlexDirection.Column; return this; }
     public EgoNodeScope Wrap() { Style.FlexWrap = EgoFlexWrap.Wrap; return this; }
@@ -634,59 +678,14 @@ public readonly ref struct EgoNodeScope
     public EgoNodeScope ColGap(float gap) { Style.ColumnGap = gap; return this; }
     public EgoNodeScope Justify(EgoJustify j) { Style.JustifyContent = j; return this; }
     public EgoNodeScope Align(EgoAlign a) { Style.AlignItems = a; return this; }
-    public EgoNodeScope AlignSelf(EgoAlign a) { Style.AlignSelf = a; return this; }
-    public EgoNodeScope Grow(float g = 1f) { Style.FlexGrow = g; return this; }
-    public EgoNodeScope Shrink(float s) { Style.FlexShrink = s; return this; }
-    public EgoNodeScope ColSpan(int span) { Style.GridColSpan = (byte)Math.Clamp(span, 1, 12); return this; }
-    public EgoNodeScope Width(float px) { Style.Width = EgoLength.Px(px); return this; }
-    public EgoNodeScope Height(float px) { Style.Height = EgoLength.Px(px); return this; }
-    public EgoNodeScope WidthPct(float pct) { Style.Width = EgoLength.Percent(pct); return this; }
-    public EgoNodeScope HeightPct(float pct) { Style.Height = EgoLength.Percent(pct); return this; }
-    public EgoNodeScope Size(float w, float h) { Style.Width = EgoLength.Px(w); Style.Height = EgoLength.Px(h); return this; }
-    public EgoNodeScope MinSize(float w, float h) { Style.MinWidth = EgoLength.Px(w); Style.MinHeight = EgoLength.Px(h); return this; }
-    public EgoNodeScope MaxSize(float w, float h) { Style.MaxWidth = EgoLength.Px(w); Style.MaxHeight = EgoLength.Px(h); return this; }
-    public EgoNodeScope MinWidth(float px) { Style.MinWidth = EgoLength.Px(px); return this; }
-    public EgoNodeScope MaxWidth(float px) { Style.MaxWidth = EgoLength.Px(px); return this; }
-    public EgoNodeScope MinHeight(float px) { Style.MinHeight = EgoLength.Px(px); return this; }
-    public EgoNodeScope MaxHeight(float px) { Style.MaxHeight = EgoLength.Px(px); return this; }
-    public EgoNodeScope AspectRatio(float ratio) { Style.AspectRatio = ratio; return this; }
-    public EgoNodeScope Pad(float all) { Style.Padding = EgoEdges.All(all); return this; }
-    public EgoNodeScope Pad(float vertical, float horizontal) { Style.Padding = EgoEdges.Symmetric(vertical, horizontal); return this; }
-    public EgoNodeScope Pad(float top, float right, float bottom, float left) { Style.Padding = new EgoEdges(top, right, bottom, left); return this; }
-    public EgoNodeScope Margin(float all) { Style.Margin = EgoEdges.All(all); return this; }
-    public EgoNodeScope Margin(float vertical, float horizontal) { Style.Margin = EgoEdges.Symmetric(vertical, horizontal); return this; }
     public EgoNodeScope Position(EgoPosition pos) { Style.Position = pos; return this; }
     public EgoNodeScope Inset(float top, float left) { Style.InsetTop = EgoLength.Px(top); Style.InsetLeft = EgoLength.Px(left); return this; }
     public EgoNodeScope InsetRightBottom(float right, float bottom) { Style.InsetRight = EgoLength.Px(right); Style.InsetBottom = EgoLength.Px(bottom); return this; }
     public EgoNodeScope InsetAll(float px) { Style.InsetTop = EgoLength.Px(px); Style.InsetRight = EgoLength.Px(px); Style.InsetBottom = EgoLength.Px(px); Style.InsetLeft = EgoLength.Px(px); return this; }
     public EgoNodeScope ZIndex(int z) { Style.ZIndex = z; return this; }
     public EgoNodeScope Overflow(EgoOverflow o) { Style.Overflow = o; return this; }
-    public EgoNodeScope Bg(EgoColor c) { Style.Background = c; return this; }
-    public EgoNodeScope BgGradient(EgoColor start, EgoColor end, float angleDeg = 90f) { Style.Background = start; Style.GradientEnd = end; Style.GradientAngleDeg = angleDeg; return this; }
-    public EgoNodeScope HoverBg(EgoColor c) { Style.HoverBackground = c; return this; }
-    public EgoNodeScope ActiveBg(EgoColor c) { Style.ActiveBackground = c; return this; }
-    public EgoNodeScope SelectedBg(EgoColor c) { Style.SelectedBackground = c; return this; }
-    public EgoNodeScope Border(float width, EgoColor c) { Style.BorderWidth = width; Style.BorderColor = c; return this; }
-    public EgoNodeScope HoverBorder(EgoColor c) { Style.HoverBorderColor = c; return this; }
-    public EgoNodeScope FocusBorder(EgoColor c) { Style.FocusBorderColor = c; return this; }
-    public EgoNodeScope SelectedBorder(EgoColor c) { Style.SelectedBorderColor = c; return this; }
-    public EgoNodeScope InvalidBorder(EgoColor c) { Style.InvalidBorderColor = c; return this; }
-    public EgoNodeScope Radius(float r) { Style.Radius = EgoCornerRadii.All(r); return this; }
-    public EgoNodeScope Radius(float tl, float tr, float br, float bl) { Style.Radius = new EgoCornerRadii(tl, tr, br, bl); return this; }
-    public EgoNodeScope Chamfer(float tl, float tr, float br, float bl) { Style.Chamfer = new EgoCornerRadii(tl, tr, br, bl); return this; }
-    public EgoNodeScope Shadow(float ox, float oy, float blur, EgoColor? color = null) { Style.Shadow = new EgoShadow(ox, oy, blur, 0f, color ?? EgoColor.FromRgba(0, 0, 0, 120)); return this; }
-    public EgoNodeScope Opacity(float alpha) { Style.Opacity = Math.Clamp(alpha, 0f, 1f); return this; }
-    public EgoNodeScope Disabled(bool disabled = true) { if (disabled) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Disabled; return this; }
-    public EgoNodeScope Selected(bool selected = true) { if (selected) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Selected; return this; }
-    public EgoNodeScope Invalid(bool invalid = true) { if (invalid) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Invalid; return this; }
-    public EgoNodeScope CapturePointer() { _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.CapturesPointer; return this; }
-    public EgoNodeScope Interactive() { _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Interactive | UiNodeFlags.CapturesPointer; return this; }
     public EgoNodeScope Configure(Action<EgoNodeStyle> _) => this; // placeholder avoided for 0-alloc
 
-    public EgoId Id => _ui.Arena.Get(NodeIndex).Id;
-    public EgoWidgetResult Result() => _ui.EvaluateResult(NodeIndex);
-    public bool Clicked() => Result().Clicked;
-    public bool Hovered() => Result().Hovered;
     public bool ContainsPointer()
     {
         var r = _ui.GetLastRect(_ui.Arena.Get(NodeIndex).Id);
@@ -698,8 +697,10 @@ public readonly ref struct EgoNodeScope
 
 /// <summary>
 /// Zero-alloc fluent handle for leaf widgets (Label, Button, Image, ProgressBar).
+/// Shared style, transform, transition, flag, and query methods are compile-time generated via <see cref="EgoFluentStyleAttribute"/>.
 /// </summary>
-public readonly ref struct EgoLeafHandle
+[EgoFluentStyle]
+public readonly ref partial struct EgoLeafHandle
 {
     private readonly EgoUi _ui;
     public int NodeIndex { get; }
@@ -710,51 +711,25 @@ public readonly ref struct EgoLeafHandle
         NodeIndex = nodeIndex;
     }
 
-    private ref EgoNodeStyle Style => ref _ui.Arena.Get(NodeIndex).Style;
-
-    public EgoLeafHandle Width(float px) { Style.Width = EgoLength.Px(px); return this; }
-    public EgoLeafHandle Height(float px) { Style.Height = EgoLength.Px(px); return this; }
-    public EgoLeafHandle WidthPct(float pct) { Style.Width = EgoLength.Percent(pct); return this; }
-    public EgoLeafHandle HeightPct(float pct) { Style.Height = EgoLength.Percent(pct); return this; }
-    public EgoLeafHandle Size(float w, float h) { Style.Width = EgoLength.Px(w); Style.Height = EgoLength.Px(h); return this; }
-    public EgoLeafHandle MinWidth(float px) { Style.MinWidth = EgoLength.Px(px); return this; }
-    public EgoLeafHandle MaxWidth(float px) { Style.MaxWidth = EgoLength.Px(px); return this; }
-    public EgoLeafHandle Grow(float g = 1f) { Style.FlexGrow = g; return this; }
-    public EgoLeafHandle Shrink(float s) { Style.FlexShrink = s; return this; }
-    public EgoLeafHandle ColSpan(int span) { Style.GridColSpan = (byte)Math.Clamp(span, 1, 12); return this; }
-    public EgoLeafHandle AlignSelf(EgoAlign a) { Style.AlignSelf = a; return this; }
     public EgoLeafHandle FontSize(float px) { Style.FontSize = px; return this; }
     public EgoLeafHandle Bold(bool bold = true) { Style.Bold = bold; return this; }
+    public EgoLeafHandle Monospace(bool mono = true) { Style.Monospace = mono; return this; }
     public EgoLeafHandle Color(EgoColor c) { Style.TextColor = c; return this; }
     public EgoLeafHandle Tint(EgoColor c) { Style.ImageTint = c; return this; }
+    public EgoLeafHandle Foil(byte rarity, EgoColor frameTint = default, bool isSquareArt = false, float tiltX = 0f, float tiltY = 0f)
+    {
+        ref var n = ref _ui.Arena.Get(NodeIndex);
+        n.FoilRarity = rarity;
+        n.FoilIsSquare = (byte)(isSquareArt ? 1 : 0);
+        n.FoilTint = frameTint;
+        n.FoilTiltX = tiltX;
+        n.FoilTiltY = tiltY;
+        return this;
+    }
     public EgoLeafHandle Rotation(float deg) { Style.RotationDeg = deg; return this; }
     public EgoLeafHandle TextAlign(EgoAlign a) { Style.TextAlign = a; return this; }
     public EgoLeafHandle NoWrap() { Style.TextOverflow = EgoTextOverflow.NoWrap; return this; }
     public EgoLeafHandle Ellipsis(int maxLines = 1) { Style.TextOverflow = EgoTextOverflow.Ellipsis; Style.MaxLines = (byte)Math.Clamp(maxLines, 1, 255); return this; }
     public EgoLeafHandle MaxLines(int maxLines) { Style.MaxLines = (byte)Math.Clamp(maxLines, 0, 255); return this; }
-    public EgoLeafHandle Bg(EgoColor c) { Style.Background = c; return this; }
-    public EgoLeafHandle HoverBg(EgoColor c) { Style.HoverBackground = c; return this; }
-    public EgoLeafHandle ActiveBg(EgoColor c) { Style.ActiveBackground = c; return this; }
-    public EgoLeafHandle SelectedBg(EgoColor c) { Style.SelectedBackground = c; return this; }
     public EgoLeafHandle Fill(EgoColor c) { _ui.Arena.Get(NodeIndex).AccentColor = c; return this; }
-    public EgoLeafHandle Radius(float r) { Style.Radius = EgoCornerRadii.All(r); return this; }
-    public EgoLeafHandle Radius(float tl, float tr, float br, float bl) { Style.Radius = new EgoCornerRadii(tl, tr, br, bl); return this; }
-    public EgoLeafHandle Chamfer(float tl, float tr, float br, float bl) { Style.Chamfer = new EgoCornerRadii(tl, tr, br, bl); return this; }
-    public EgoLeafHandle Pad(float all) { Style.Padding = EgoEdges.All(all); return this; }
-    public EgoLeafHandle Pad(float vertical, float horizontal) { Style.Padding = EgoEdges.Symmetric(vertical, horizontal); return this; }
-    public EgoLeafHandle Opacity(float alpha) { Style.Opacity = Math.Clamp(alpha, 0f, 1f); return this; }
-    public EgoLeafHandle Disabled(bool disabled = true) { if (disabled) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Disabled; return this; }
-    public EgoLeafHandle Selected(bool selected = true) { if (selected) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Selected; return this; }
-    public EgoLeafHandle Invalid(bool invalid = true) { if (invalid) _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Invalid; return this; }
-    public EgoLeafHandle Interactive() { _ui.Arena.Get(NodeIndex).Flags |= UiNodeFlags.Interactive | UiNodeFlags.CapturesPointer; return this; }
-    public EgoLeafHandle Border(float width, EgoColor c) { Style.BorderWidth = width; Style.BorderColor = c; return this; }
-    public EgoLeafHandle HoverBorder(EgoColor c) { Style.HoverBorderColor = c; return this; }
-    public EgoLeafHandle FocusBorder(EgoColor c) { Style.FocusBorderColor = c; return this; }
-    public EgoLeafHandle SelectedBorder(EgoColor c) { Style.SelectedBorderColor = c; return this; }
-    public EgoLeafHandle Shadow(float ox, float oy, float blur, EgoColor? color = null) { Style.Shadow = new EgoShadow(ox, oy, blur, 0f, color ?? EgoColor.FromRgba(0, 0, 0, 120)); return this; }
-
-    public EgoId Id => _ui.Arena.Get(NodeIndex).Id;
-    public EgoWidgetResult Result() => _ui.EvaluateResult(NodeIndex);
-    public bool Clicked() => Result().Clicked;
-    public bool Hovered() => Result().Hovered;
 }

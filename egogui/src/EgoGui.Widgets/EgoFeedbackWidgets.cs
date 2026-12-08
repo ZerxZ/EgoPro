@@ -93,6 +93,7 @@ public static class EgoMeter
 
         using (ui.Column(id).WidthPct(100f).Gap(4f))
         {
+            var smoothNorm = ui.UseTween(norm, 0.26f, EgoEase.OutCubic);
             if (!label.IsEmpty || showValue)
             {
                 using (ui.Row("__hdr").WidthPct(100f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
@@ -102,13 +103,13 @@ public static class EgoMeter
                     if (showValue)
                     {
                         Span<char> buf = stackalloc char[16];
-                        ((int)MathF.Round(norm * 100f)).TryFormat(buf, out var n);
+                        ((int)MathF.Round(smoothNorm * 100f)).TryFormat(buf, out var n);
                         buf[n++] = '%';
                         ui.Label("__val", buf[..n]).FontSize(12f).Bold().Color(fillCol);
                     }
                 }
             }
-            ui.ProgressBar("__bar", norm)
+            ui.ProgressBar("__bar", smoothNorm)
                 .Height(barHeight)
                 .WidthPct(100f)
                 .Fill(fillCol)
@@ -171,8 +172,9 @@ public static class EgoProgressCircle
 
         using (ui.Div(id).Size(sizePx, sizePx).Justify(EgoJustify.Center).Align(EgoAlign.Center))
         {
+            var smoothNorm = Math.Clamp(ui.UseTween(norm, 0.28f, EgoEase.OutCubic), 0f, 1f);
             const int segs = 16;
-            var litCount = (int)MathF.Round(norm * segs);
+            var litCount = (int)MathF.Round(smoothNorm * segs);
             var radius = sizePx * 0.40f;
             var dotSz = MathF.Max(3f, sizePx * 0.12f);
             var center = sizePx * 0.5f;
@@ -195,7 +197,7 @@ public static class EgoProgressCircle
             if (showPercent)
             {
                 Span<char> buf = stackalloc char[8];
-                ((int)MathF.Round(norm * 100f)).TryFormat(buf, out var len);
+                ((int)MathF.Round(smoothNorm * 100f)).TryFormat(buf, out var len);
                 buf[len++] = '%';
                 ui.Label("__pct", buf[..len])
                     .FontSize(MathF.Max(9f, sizePx * 0.24f))
@@ -348,33 +350,40 @@ public static class EgoToastHost
                 var fade = Math.Clamp(item.RemainingSeconds / 0.35f, 0f, 1f);
 
                 using (ui.Key(item.Id))
-                using (ui.Column("__toast")
-                    .WidthPct(100f)
-                    .Pad(10f, 12f)
-                    .Gap(4f)
-                    .Bg(t.GetColor("--overlay", EgoColor.FromHex("#1A2438")))
-                    .Border(1f, border)
-                    .Radius(t.GetNumber("--radius-md", 10f))
-                    .Shadow(0f, 8f, 22f, EgoColor.FromRgba(0, 0, 0, 140))
-                    .Opacity(fade)
-                    .CapturePointer())
                 {
-                    using (ui.Row("__row").WidthPct(100f).Gap(8f).Align(EgoAlign.Center))
-                    {
-                        using (ui.Div("__ind").Size(8f, 8f).Radius(4f).Bg(accent)) { }
-                        using (ui.Column("__txt").Grow(1f).Gap(2f))
-                        {
-                            ui.Label("__ttl", item.Title).FontSize(13.5f).Bold().Color(t.GetColor("--overlay-foreground", EgoColor.White));
-                            if (!string.IsNullOrEmpty(item.Description))
-                                ui.Label("__dsc", item.Description).FontSize(12f).Color(t.GetColor("--muted", EgoColor.FromHex("#92A4C4")));
-                        }
-                        if (EgoButton.Close(ui, "__cls", EgoSize.Xs))
-                            dismissId = item.Id;
-                    }
-                    ui.ProgressBar("__life", Math.Clamp(item.RemainingSeconds / MathF.Max(0.1f, item.TotalDuration), 0f, 1f))
-                        .Height(2.5f)
+                    var enterAnim = ui.UseMountTween(0f, 1f, 0.26f, EgoEase.OutBack);
+                    var slideSign = placement is EgoPlacement.TopStart or EgoPlacement.BottomStart ? -1f : 1f;
+                    var slideX = (1f - enterAnim) * 42f * slideSign;
+                    var alpha = Math.Clamp(enterAnim, 0.05f, 1f) * fade;
+                    using (ui.Column("__toast")
                         .WidthPct(100f)
-                        .Fill(accent);
+                        .Pad(10f, 12f)
+                        .Gap(4f)
+                        .Bg(t.GetColor("--overlay", EgoColor.FromHex("#1A2438")))
+                        .Border(1f, border)
+                        .Radius(t.GetNumber("--radius-md", 10f))
+                        .Shadow(0f, 8f, 22f, EgoColor.FromRgba(0, 0, 0, 140))
+                        .Translate(slideX, 0f)
+                        .Opacity(alpha)
+                        .CapturePointer())
+                    {
+                        using (ui.Row("__row").WidthPct(100f).Gap(8f).Align(EgoAlign.Center))
+                        {
+                            using (ui.Div("__ind").Size(8f, 8f).Radius(4f).Bg(accent)) { }
+                            using (ui.Column("__txt").Grow(1f).Gap(2f))
+                            {
+                                ui.Label("__ttl", item.Title).FontSize(13.5f).Bold().Color(t.GetColor("--overlay-foreground", EgoColor.White));
+                                if (!string.IsNullOrEmpty(item.Description))
+                                    ui.Label("__dsc", item.Description).FontSize(12f).Color(t.GetColor("--muted", EgoColor.FromHex("#92A4C4")));
+                            }
+                            if (EgoButton.Close(ui, "__cls", EgoSize.Xs))
+                                dismissId = item.Id;
+                        }
+                        ui.ProgressBar("__life", Math.Clamp(item.RemainingSeconds / MathF.Max(0.1f, item.TotalDuration), 0f, 1f))
+                            .Height(2.5f)
+                            .WidthPct(100f)
+                            .Fill(accent);
+                    }
                 }
             }
 

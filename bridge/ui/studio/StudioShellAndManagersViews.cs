@@ -44,7 +44,9 @@ public static class StudioShellViews
 		Func<string, string, ulong> ResolveSpeakerPortrait,
 		Action OnRebuildFlowcharts,
 		Action<string> OnPlaytestStoryLive,
-		Action<string> OnPlaytestInDuelLive);
+		Action<string> OnPlaytestInDuelLive,
+		Func<EgoPro.Backend.World.OpenWorldCatalog?> GetOpenWorldCatalog,
+		Action OnSaveWorldMapErc);
 
 	public static void RenderAll(
 		EgoUi ui,
@@ -97,6 +99,9 @@ public static class StudioShellViews
 					case StudioTopModule.NarrativeMap:
 						StudioScriptMapAssetViews.RenderNarrativeMapModule(ui, host, st, bodyW, bodyH, in cb);
 						break;
+					case StudioTopModule.WorldMapEditor:
+						StudioWorldMapEditorViews.RenderWorldMapEditorModule(ui, host, st, cb.GetOpenWorldCatalog(), bodyW, bodyH, in cb);
+						break;
 					case StudioTopModule.ModWorkshop:
 						RenderModWorkshopModule(ui, host, st, bodyW, bodyH, compact, in cb);
 						break;
@@ -129,7 +134,7 @@ public static class StudioShellViews
 		in Callbacks cb)
 	{
 		bool anyDirty = st.Characters.IsDirty || st.ManifestDraftDirty || st.ModDraftDirty || st.ModOrderDirty ||
-			st.ProjectDraftDirty || (st.CurrentScript?.IsDirty ?? false);
+			st.ProjectDraftDirty || st.WorldMap.IsDirty || (st.CurrentScript?.IsDirty ?? false);
 
 		using (ui.Column("st_hdr_wrap").Position(EgoPosition.Absolute).Inset(padT, 0f).Size(vpW, 56f))
 		{
@@ -896,6 +901,18 @@ public static class StudioShellViews
 				ui.Label("st_st_c", $"清单 {st.ManifestStore.Manifests.Count} · 剧本 {st.Scripts.Count} · 角色 {st.Characters.Roster.Count} · Mod {enabledMods}/{st.Mods.Count}")
 					.FontSize(10.8f).Color(CyberTokens.CyanBright).NoWrap();
 				ui.Label("st_st_d", errs > 0 ? $"✖ {errs} 错误" : "✓ EraCompiler 就绪").Bold().FontSize(10.8f).Color(diagCol).NoWrap();
+				using (var cmdBtn = ui.Row("st_st_cmd").Height(20f).Pad(0f, 6f).Align(EgoAlign.Center)
+					.Bg(CyberTokens.BgBlackBtn).HoverBg(CyberTokens.BgSettingCardHover)
+					.Border(1f, CyberTokens.CyanHairline).Radius(4f)
+					.Transition(0.12f).ActiveScale(0.96f).Interactive())
+				{
+					ui.Label("st_st_cmdt", "⌘ Ctrl+K 命令面板").FontSize(10.2f).Color(CyberTokens.CyanBright).NoWrap();
+					if (cmdBtn.Clicked())
+					{
+						st.ShowCommandPalette = true;
+						st.CommandPaletteQuery = "";
+					}
+				}
 				ui.Label("st_st_hk", "Ctrl+S 保存 · F5 热载 · Esc 返回").FontSize(10.5f).Color(CyberTokens.TextMuted).NoWrap();
 			}
 		}

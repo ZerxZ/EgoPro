@@ -436,70 +436,110 @@ public static class EgoProThemes
 			TopGlowStart: EgoColor.FromRgba(16, 185, 129, 105),
 			TopGlowEnd: EgoColor.FromRgba(45, 212, 191, 80)),
 
-		// 6. Ivory Daylight (High-Contrast Clean Light Theme)
+		// 6. Ivory Daylight (Pure Crisp White Background + High-Contrast Light Theme)
 		new EgoProThemePalette(
 			Id: "ivory_daylight",
 			Name: "象牙晨曦",
-			Subtitle: "明亮浅色 · 洁白分层与钴蓝强调",
+			Subtitle: "纯白明亮 · 洁白背景与高对比度钴蓝",
 			IsLight: true,
-			BgVoid: EgoColor.FromRgba(234, 240, 248, 255),
-			BgCyberTop: EgoColor.FromRgba(242, 246, 252, 255),
-			BgCyberBot: EgoColor.FromRgba(226, 234, 246, 255),
-			BgSteelTop: EgoColor.FromRgba(255, 255, 255, 250),
-			BgSteelBot: EgoColor.FromRgba(241, 245, 252, 252),
-			BgSteelDeep: EgoColor.FromRgba(235, 241, 250, 248),
-			BgModalTop: EgoColor.FromRgba(255, 255, 255, 254),
-			BgModalBot: EgoColor.FromRgba(244, 247, 252, 254),
-			BgHeaderBar: EgoColor.FromRgba(255, 255, 255, 248),
-			BgBlackBtn: EgoColor.FromRgba(244, 247, 252, 252),
-			BgBlackBtnHover: EgoColor.FromRgba(226, 236, 250, 254),
-			BgInputDark: EgoColor.FromRgba(255, 255, 255, 254),
-			BgTabInactive: EgoColor.FromRgba(230, 238, 248, 248),
-			BgSubmenuPanel: EgoColor.FromRgba(252, 253, 255, 254),
-			BgSubmenuRow: EgoColor.FromRgba(241, 246, 253, 250),
-			BgSubmenuRowHover: EgoColor.FromRgba(224, 235, 252, 254),
-			BgSettingCard: EgoColor.FromRgba(255, 255, 255, 248),
-			BgSettingCardHover: EgoColor.FromRgba(243, 248, 255, 254),
-			BackdropDim: EgoColor.FromRgba(15, 23, 42, 136),
-			PanelGlass: EgoColor.FromRgba(255, 255, 255, 236),
-			PanelGlassHover: EgoColor.FromRgba(238, 245, 255, 248),
-			RailTrackBg: EgoColor.FromRgba(203, 213, 225, 235),
+			BgVoid: EgoColor.FromRgba(255, 255, 255, 255),
+			BgCyberTop: EgoColor.FromRgba(255, 255, 255, 255),
+			BgCyberBot: EgoColor.FromRgba(248, 250, 252, 255),
+			BgSteelTop: EgoColor.FromRgba(255, 255, 255, 255),
+			BgSteelBot: EgoColor.FromRgba(250, 251, 253, 255),
+			BgSteelDeep: EgoColor.FromRgba(248, 250, 252, 255),
+			BgModalTop: EgoColor.FromRgba(255, 255, 255, 255),
+			BgModalBot: EgoColor.FromRgba(250, 251, 253, 255),
+			BgHeaderBar: EgoColor.FromRgba(255, 255, 255, 255),
+			BgBlackBtn: EgoColor.FromRgba(248, 250, 252, 255),
+			BgBlackBtnHover: EgoColor.FromRgba(238, 244, 255, 255),
+			BgInputDark: EgoColor.FromRgba(255, 255, 255, 255),
+			BgTabInactive: EgoColor.FromRgba(241, 245, 249, 255),
+			BgSubmenuPanel: EgoColor.FromRgba(255, 255, 255, 255),
+			BgSubmenuRow: EgoColor.FromRgba(248, 250, 252, 255),
+			BgSubmenuRowHover: EgoColor.FromRgba(238, 245, 255, 255),
+			BgSettingCard: EgoColor.FromRgba(255, 255, 255, 255),
+			BgSettingCardHover: EgoColor.FromRgba(248, 251, 255, 255),
+			BackdropDim: EgoColor.FromRgba(15, 23, 42, 120),
+			PanelGlass: EgoColor.FromRgba(255, 255, 255, 248),
+			PanelGlassHover: EgoColor.FromRgba(243, 247, 255, 255),
+			RailTrackBg: EgoColor.FromRgba(226, 232, 240, 255),
 			Accent: EgoColor.FromHex("#2563EB"),
 			AccentBright: EgoColor.FromHex("#1D4ED8"),
 			AccentDark: EgoColor.FromHex("#1E40AF"),
-			AccentGlow: EgoColor.FromRgba(37, 99, 235, 78),
-			AccentTileTop: EgoColor.FromRgba(232, 242, 255, 250),
-			AccentTileBot: EgoColor.FromRgba(212, 230, 255, 250),
-			AccentSelectedTint: EgoColor.FromRgba(219, 234, 254, 246),
+			AccentGlow: EgoColor.FromRgba(37, 99, 235, 64),
+			AccentTileTop: EgoColor.FromRgba(239, 246, 255, 255),
+			AccentTileBot: EgoColor.FromRgba(219, 234, 254, 255),
+			AccentSelectedTint: EgoColor.FromRgba(219, 234, 254, 255),
 			TextOnAccent: EgoColor.FromHex("#FFFFFF"),
 			CyanRule: EgoColor.FromHex("#0284C7"),
 			CyanBright: EgoColor.FromHex("#0369A1"),
-			CyanGlow: EgoColor.FromRgba(2, 132, 199, 72),
-			CyanHairline: EgoColor.FromRgba(148, 174, 206, 175),
+			CyanGlow: EgoColor.FromRgba(2, 132, 199, 58),
+			CyanHairline: EgoColor.FromRgba(203, 213, 225, 235),
 			SilverBorder: EgoColor.FromHex("#94A3B8"),
-			SilverBorderDim: EgoColor.FromRgba(180, 194, 214, 210),
+			SilverBorderDim: EgoColor.FromRgba(203, 213, 225, 235),
 			Gold: EgoColor.FromHex("#B45309"),
 			Mint: EgoColor.FromHex("#047857"),
 			Violet: EgoColor.FromHex("#6D28D9"),
 			Danger: EgoColor.FromHex("#DC2626"),
-			DangerBg: EgoColor.FromRgba(254, 226, 226, 248),
+			DangerBg: EgoColor.FromRgba(254, 226, 226, 255),
 			CrimsonStripe: EgoColor.FromHex("#DC2626"),
 			TextPrimary: EgoColor.FromHex("#0F172A"),
 			TextMuted: EgoColor.FromHex("#475569"),
 			TextDim: EgoColor.FromHex("#64748B"),
-			Ribbon1Start: EgoColor.FromRgba(191, 219, 254, 118),
-			Ribbon1End: EgoColor.FromRgba(224, 238, 255, 36),
-			Ribbon2Start: EgoColor.FromRgba(221, 214, 254, 86),
-			Ribbon2End: EgoColor.FromRgba(242, 246, 252, 0),
-			Ribbon3Start: EgoColor.FromRgba(186, 230, 253, 88),
-			Ribbon3End: EgoColor.FromRgba(224, 231, 255, 96),
-			TopGlowStart: EgoColor.FromRgba(37, 99, 235, 110),
-			TopGlowEnd: EgoColor.FromRgba(14, 165, 233, 85)),
+			Ribbon1Start: EgoColor.FromRgba(239, 246, 255, 72),
+			Ribbon1End: EgoColor.FromRgba(255, 255, 255, 0),
+			Ribbon2Start: EgoColor.FromRgba(243, 244, 246, 56),
+			Ribbon2End: EgoColor.FromRgba(255, 255, 255, 0),
+			Ribbon3Start: EgoColor.FromRgba(240, 249, 255, 60),
+			Ribbon3End: EgoColor.FromRgba(255, 255, 255, 0),
+			TopGlowStart: EgoColor.FromRgba(37, 99, 235, 95),
+			TopGlowEnd: EgoColor.FromRgba(14, 165, 233, 68)),
 	];
 
 	private static EgoProThemePalette s_current = s_presets[0];
 	private static EgoThemeVars s_activeVars = s_presets[0].BuildEgoThemeVars();
 	private static int s_revision = 1;
+
+	static EgoProThemes()
+	{
+		SyncOrbitalPalette(s_current);
+	}
+
+	private static void SyncOrbitalPalette(EgoProThemePalette t)
+	{
+		// Harmonize Exploration / Overworld / Dossier orbital primitives directly with active global theme!
+		EgoColor surfaceTop = t.BgModalTop.WithAlpha(t.IsLight ? 0.94f : 0.90f);
+		EgoColor surfaceBot = t.BgModalBot.WithAlpha(t.IsLight ? 0.96f : 0.94f);
+		EgoColor elevated = t.BgSubmenuRow.WithAlpha(t.IsLight ? 0.96f : 0.92f);
+		EgoColor pill = t.BgBlackBtn.WithAlpha(t.IsLight ? 0.94f : 0.88f);
+		EgoColor pillHover = t.BgBlackBtnHover.WithAlpha(t.IsLight ? 0.98f : 0.94f);
+		EgoColor selected = t.AccentSelectedTint.WithAlpha(t.IsLight ? 0.96f : 0.94f);
+		EgoColor scrim = t.BackdropDim;
+		EgoColor textBody = EgoColor.Lerp(t.TextPrimary, t.TextMuted, 0.22f);
+
+		EgoOrbitalPalette.ApplyPalette(
+			canvasVoid: t.BgVoid,
+			surfaceTop: surfaceTop,
+			surfaceBot: surfaceBot,
+			elevated: elevated,
+			pill: pill,
+			pillHover: pillHover,
+			selectedSurface: selected,
+			scrim: scrim,
+			primaryAccent: t.AccentBright,
+			softAccent: t.CyanBright,
+			gold: t.Gold,
+			emerald: t.Mint,
+			rose: t.Violet,
+			danger: t.Danger,
+			borderDim: t.SilverBorderDim,
+			trackRing: t.RailTrackBg,
+			textBright: t.TextPrimary,
+			textBody: textBody,
+			textMuted: t.TextMuted,
+			textDim: t.TextDim);
+	}
 
 	/// <summary>全局 Toast 反馈队列（任意宿主或回调均可直接推送，由活动顶层画布自动渲染与定时消失）。</summary>
 	public static EgoToastQueue GlobalToasts { get; } = new() { MaxVisible = 3 };
@@ -545,6 +585,7 @@ public static class EgoProThemes
 		bool changed = !string.Equals(s_current.Id, target.Id, StringComparison.OrdinalIgnoreCase);
 		s_current = target;
 		s_activeVars = target.BuildEgoThemeVars();
+		SyncOrbitalPalette(target);
 		if (changed)
 		{
 			s_revision++;

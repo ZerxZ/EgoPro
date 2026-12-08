@@ -242,6 +242,25 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 
 		_state.HasExternalData = hasExt;
 		_state.ExternalClientKind = clientKind;
+		_state.ByodGuidePath = ReadStr(cat, "byod_guide_path", "");
+		_state.ExternalSources.Clear();
+		if (cat.ContainsKey("external_sources") && cat["external_sources"].VariantType == Variant.Type.Array)
+		{
+			foreach (Variant v in cat["external_sources"].AsGodotArray())
+			{
+				if (v.VariantType != Variant.Type.Dictionary) continue;
+				var sd = v.AsGodotDictionary();
+				_state.ExternalSources.Add(new DuelHudState.ExternalSourceUiItem(
+					ReadStr(sd, "id", ""),
+					ReadStr(sd, "path", ""),
+					ReadStr(sd, "kind", "folder"),
+					ReadStr(sd, "label", ""),
+					ReadStr(sd, "detected_kind", ""),
+					ReadBool(sd, "enabled", true),
+					ReadBool(sd, "available", true),
+					ReadStr(sd, "status_note", "")));
+			}
+		}
 		string warn = ReadStr(cat, "external_load_warning", "");
 		if (!string.IsNullOrEmpty(warn)) _state.ExternalMountFeedback = warn;
 
@@ -250,7 +269,10 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		_state.TurnTimerSeconds = ReadInt(cat, "turn_timer_seconds", 0);
 		_state.SettingsTagMode = ReadBool(cat, "is_tag", false);
 		_state.SettingsMatchMode = !_state.SettingsTagMode && ReadBool(cat, "is_match", false);
-		_state.SettingsOcgEngine = ReadStr(cat, "ocg_engine", "native");
+		_state.DeveloperMode = ReadBool(cat, "developer_mode", false);
+		_state.SettingsOcgEngine = _state.DeveloperMode ? ReadStr(cat, "ocg_engine", "native") : "native";
+		if (!_state.DeveloperMode && _state.SettingsActivePicker == "engine")
+			_state.SettingsActivePicker = "";
 		_state.SummonCutinMode = ReadStr(cat, "summon_cutin_mode", "ace");
 		_state.SmartAutoSelect = ReadBool(cat, "smart_auto_select", true);
 		_state.AutoPlaceZone = ReadBool(cat, "auto_place_zone", false);

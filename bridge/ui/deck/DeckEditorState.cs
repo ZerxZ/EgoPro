@@ -63,6 +63,7 @@ public sealed class DeckEditorState
 
 	// P2: CardExpand HD Lightbox, Deck Cosmetics Modal & Keyboard/Gamepad Focus
 	public bool CardExpandOpen;
+	public bool CardExpandCompositeMode = true;
 	public bool CosmeticsModalOpen;
 	public int FocusZone = -1; // -1 = none, 0 = Main, 1 = Extra, 2 = Side, 3 = Catalog
 	public int FocusIndex = -1;

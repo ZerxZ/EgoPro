@@ -74,7 +74,11 @@ public static class DeckEditorViews
 		Action<int, int, int, int> ApplyCosmetics,
 		Action<DeckZoneKind, int> QuickSwapSideCard,
 		Action ResetSideChanges,
-		Action ConfirmSideChanges);
+		Action ConfirmSideChanges,
+		Func<int, int, int>? ResolveGenesysPoints = null,
+		Action<NamedCard, ulong, float, bool>? SaveCardImage = null,
+		Func<int, CardFoilRarity>? ResolveCardRarity = null,
+		Action<int, CardFoilRarity>? ToggleCardRarity = null);
 
 	public static void RenderAll(EgoUi ui, EgoGuiCanvasHost host, DeckEditorState s, Callbacks cb)
 	{
@@ -166,9 +170,9 @@ public static class DeckEditorViews
 
 				if (!isCompact)
 				{
-					// Recessed dark glass composition counter bar (replaces Konami CP counters with real EgoPro deck counts!)
+					// Recessed glass composition counter bar (replaces Konami CP counters with real EgoPro deck counts!)
 					using (ui.Row("hdr_comp_bar").Height(40f).Pad(4f, 14f).Gap(16f).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(12, 18, 30, 218))
+						.Bg(CyberTokens.BgSettingCard)
 						.Border(1f, DeckEditorTheme.SilverBorderDim).Radius(6f))
 					{
 						RenderCompStatBadge(ui, "cst_m", "怪", b.MainMonsters, EgoColor.FromHex("#E69C54"));
@@ -421,8 +425,11 @@ public static class DeckEditorViews
 			.Border(1.4f, DeckEditorTheme.SilverBorderDim).Chamfer(8f, 8f, 8f, 8f))
 		{
 			float innerW = width - 20f;
-			float footerReserve = s.InspectedCardCode > 0 ? (s.IsChangeSideMode ? 48f : 148f) : 0f;
-			float summaryH = MathF.Max(160f, height - 20f - footerReserve - (footerReserve > 0f ? 8f : 0f));
+			bool hasRarityBar = cb.ToggleCardRarity is not null;
+			float footerReserve = s.InspectedCardCode > 0
+				? (s.IsChangeSideMode ? 48f : (hasRarityBar ? 198f : 148f))
+				: 0f;
+			float summaryH = MathF.Max(150f, height - 20f - footerReserve - (footerReserve > 0f ? 8f : 0f));
 
 			RenderInspectorSummaryContent(ui, s, cb, innerW, summaryH, compactSheet: false, hostForScroll: host);
 
@@ -535,6 +542,16 @@ public static class DeckEditorViews
 								s.CardExpandOpen = true;
 							}
 						}
+
+						// Row 4: 4-Pentagon Card Foil Rarity Toggle Bar (R / UR / GR / MR)
+						if (cb.ToggleCardRarity is not null)
+						{
+							byte curRarity = (byte)(cb.ResolveCardRarity?.Invoke(code) ?? CardFoilRarity.Normal);
+							CyberPrimitives.RaritySelectorBar(
+								ui, "ia_rar_bar", curRarity, innerW,
+								tier => cb.ToggleCardRarity(code, (CardFoilRarity)tier),
+								orbSize: 42f);
+						}
 					}
 				}
 			}
@@ -600,6 +617,7 @@ public static class DeckEditorViews
 			Description = card.Description,
 			ArtTexId = artTex,
 			ArtAspect = 0.69f,
+			FoilRarity = (byte)(cb.ResolveCardRarity?.Invoke(card.Id) ?? CardFoilRarity.Normal),
 			ShowDeckCopyBadge = true,
 			CopiesInDeck = copiesInDeck,
 			LimitCopies = limit,
@@ -988,7 +1006,8 @@ public static class DeckEditorViews
 						borderW: hovered || isDropIndicator || isGamepadFocused || badgeTag is "+IN" or "OUT" ? 2.2f : 1f,
 						overlayCard: card,
 						cardInfoMode: s.CardInfoMode,
-						topRightTag: badgeTag);
+						topRightTag: badgeTag,
+						foilRarity: (byte)(cb.ResolveCardRarity?.Invoke(code) ?? CardFoilRarity.Normal));
 
 					if (hovered && host.LeftPressedThisFrame && !s.HasAnyModalOpen)
 						s.Drag.BeginCandidate(dragZoneKind, i, code, name, cardType, texId, host.PointerPosCanvas);
@@ -1074,7 +1093,8 @@ public static class DeckEditorViews
 						DuelHudPrompts.GetCardFrameBg(ct), DuelHudPrompts.GetCardFrameBorder(ct),
 						limit, -1, -1,
 						overlayCard: card,
-						cardInfoMode: s.CardInfoMode);
+						cardInfoMode: s.CardInfoMode,
+						foilRarity: (byte)(cb.ResolveCardRarity?.Invoke(code) ?? CardFoilRarity.Normal));
 					if (tile.Clicked())
 					{
 						if (s.IsChangeSideMode)
@@ -1581,7 +1601,8 @@ public static class DeckEditorViews
 						borderW: hovered ? 2.2f : 1.1f,
 						overlayCard: card,
 						cardInfoMode: s.CardInfoMode,
-						topRightTag: topRightTag);
+						topRightTag: topRightTag,
+						foilRarity: (byte)(cb.ResolveCardRarity?.Invoke(code) ?? CardFoilRarity.Normal));
 
 					// Bottom Master-Style Usage Dots OR Crisp Short Name (matches Screenshot 6's golden-yellow dots beneath cards!)
 					if (copies > 0)
@@ -1685,13 +1706,17 @@ public static class DeckEditorViews
 		float borderW = 1.1f,
 		NamedCard? overlayCard = null,
 		int cardInfoMode = 0,
-		string? topRightTag = null)
+		string? topRightTag = null,
+		byte foilRarity = 0)
 	{
-		using (ui.Div(id).Size(w, h).Shrink(0f).Bg(frameBg).Border(borderW, frameBorder).Radius(3f).Overflow(EgoOverflow.Hidden))
+		EgoColor effectiveBorder = foilRarity > 0 && borderW < 1.5f
+			? CyberPrimitives.ResolveRarityStyle(foilRarity).Rim
+			: frameBorder;
+		using (ui.Div(id).Size(w, h).Shrink(0f).Bg(frameBg).Border(foilRarity > 0 ? MathF.Max(borderW, 1.4f) : borderW, effectiveBorder).Radius(3f).Overflow(EgoOverflow.Hidden))
 		{
 			if (texId != 0UL)
 			{
-				ui.Image("img", texId).Size(w, h);
+				ui.Image("img", texId).Size(w, h).Foil(foilRarity, frameBorder);
 			}
 			else
 			{

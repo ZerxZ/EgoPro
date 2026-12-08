@@ -25,6 +25,7 @@ public sealed class BanlistCatalog
 
 	private readonly List<BanlistEntry> _entries = [];
 	private readonly Dictionary<string, BanlistEntry> _byId = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<int, int> _genesysPoints = [];
 
 	private sealed record BanlistEntry(BanlistSummary Summary, Banlist? Banlist);
 
@@ -85,7 +86,10 @@ public sealed class BanlistCatalog
 				try
 				{
 					string text = File.ReadAllText(path, Encoding.UTF8);
-					AppendParsed(BanlistManager.ParseText(text));
+					bool isGenesysFile = Path.GetFileName(path).Contains("genesys", StringComparison.OrdinalIgnoreCase);
+					catalog.ParseGenesysPoints(text, isGenesysFile);
+					if (!isGenesysFile)
+						AppendParsed(BanlistManager.ParseText(text));
 				}
 				catch
 				{
@@ -104,10 +108,16 @@ public sealed class BanlistCatalog
 					using ZipArchive zip = ZipFile.OpenRead(archivePath);
 					foreach (ZipArchiveEntry ze in zip.Entries)
 					{
-						if (!ze.Name.Equals("lflist.conf", StringComparison.OrdinalIgnoreCase))
+						bool isLf = ze.Name.Equals("lflist.conf", StringComparison.OrdinalIgnoreCase);
+						bool isGen = ze.Name.Contains("genesys", StringComparison.OrdinalIgnoreCase) &&
+							(ze.Name.EndsWith(".conf", StringComparison.OrdinalIgnoreCase) || ze.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
+						if (!isLf && !isGen)
 							continue;
 						using StreamReader sr = new(ze.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-						AppendParsed(BanlistManager.ParseText(sr.ReadToEnd()));
+						string content = sr.ReadToEnd();
+						catalog.ParseGenesysPoints(content, isGen);
+						if (isLf)
+							AppendParsed(BanlistManager.ParseText(content));
 					}
 				}
 				catch
@@ -127,6 +137,7 @@ public sealed class BanlistCatalog
 		catalog._byId.Clear();
 
 		int idx = 0;
+		catalog.ParseGenesysPoints(lflistText ?? "", assumeGenesysSection: false);
 		foreach (Banlist bl in BanlistManager.ParseText(lflistText ?? ""))
 		{
 			if (string.IsNullOrWhiteSpace(bl.Name) || bl.Name.Equals("N/A", StringComparison.OrdinalIgnoreCase))
@@ -204,5 +215,65 @@ public sealed class BanlistCatalog
 			return Math.Min(direct, aliasQty);
 		}
 		return direct;
+	}
+
+	/// <summary>
+	/// 查询卡片在可选 Genesys 分值表中的点数（例如 <c>G:12</c>）；无记录时返回 <c>false</c>。
+	/// 同步兼容主卡号与别名卡号。
+	/// </summary>
+	public bool TryGetGenesysPoints(int cardId, int alias, out int points)
+	{
+		if (cardId > 0 && _genesysPoints.TryGetValue(cardId, out points))
+			return true;
+		if (alias > 0 && alias != cardId && _genesysPoints.TryGetValue(alias, out points))
+			return true;
+		points = 0;
+		return false;
+	}
+
+	private void ParseGenesysPoints(string text, bool assumeGenesysSection)
+	{
+		if (string.IsNullOrWhiteSpace(text))
+			return;
+
+		bool inGenesys = assumeGenesysSection;
+		using var reader = new StringReader(text);
+		while (reader.ReadLine() is { } rawLine)
+		{
+			string line = rawLine.Trim();
+			if (line.Length == 0 || line.StartsWith('#'))
+				continue;
+
+			if (line.StartsWith('!'))
+			{
+				inGenesys = line.Contains("genesys", StringComparison.OrdinalIgnoreCase);
+				continue;
+			}
+
+			if (line.StartsWith('$'))
+			{
+				if (line.StartsWith("$credit", StringComparison.OrdinalIgnoreCase) ||
+					line.StartsWith("$genesys", StringComparison.OrdinalIgnoreCase))
+					inGenesys = true;
+				continue;
+			}
+
+			if (!inGenesys)
+				continue;
+
+			int commentIdx = line.IndexOf("--", StringComparison.Ordinal);
+			if (commentIdx >= 0)
+				line = line[..commentIdx].Trim();
+
+			string[] parts = line.Split([' ', '\t', '=', ':'], StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length < 2)
+				continue;
+
+			if (int.TryParse(parts[0], out int code) && code > 0 &&
+				int.TryParse(parts[1], out int pts) && pts > 0)
+			{
+				_genesysPoints.TryAdd(code, pts);
+			}
+		}
 	}
 }

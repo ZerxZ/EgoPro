@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\EgoGui.Core\EgoGui.Core.csproj" />
+    <ProjectReference Include="..\EgoGui.Generator\EgoGui.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

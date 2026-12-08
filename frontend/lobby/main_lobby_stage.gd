@@ -63,6 +63,9 @@ func _on_start_solitaire(deck_id: String) -> void:
 
 
 func _on_lobby_action(action: String) -> void:
+	if action == "open_rpg_world" or action == "open_voxel_world":
+		SceneRouter.goto_world()
+		return
 	if action.begins_with("select_player_deck:"):
 		BackendBridge.set_selected_player_deck_id(action.substr("select_player_deck:".length()))
 	elif action == "hot_reload_project":

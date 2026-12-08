@@ -30,15 +30,31 @@ public sealed record ExternalFolderInspection(
     int DeckCount,
     string Summary);
 
+public sealed record MountedExternalSourceInfo(
+    string Id,
+    string Path,
+    string Kind,
+    string Label,
+    string DetectedKind,
+    bool Enabled,
+    bool IsAvailable,
+    int DatabaseCount,
+    int ScriptSourceCount,
+    int ArtSourceCount,
+    int DeckCount,
+    string StatusNote);
+
 /// <summary>
-/// BYOD（Bring Your Own Data）外部数据挂载器。
-/// 支持只读挂载本机 <c>MDPro3</c>、标准 <c>YGOPro / YGOPro2 / KoishiPro / EDOPro</c> 目录或便携 <c>external_data/</c>，
-/// 同时支持懒解压读取 <c>.ypk/.zip</c> 扩展包内的 <c>.cdb</c>、Lua 脚本与 <c>pics/</c> 卡图、卡背与音效目录，
-/// 绝不向本仓库拷贝任何第三方受版权保护素材；未挂载外部目录时平滑回退到 <see cref="OriginalStarlightPack"/>。
+/// BYOD（Bring Your Own Data）多来源外部数据挂载器。
+/// 支持同时只读叠加多个本机目录（<c>MDPro3</c> / <c>YGOPro</c> / <c>YGOMobile</c> / 自定义 DIY 目录 / 便携 <c>external_data/</c>）
+/// 以及多个独立 <c>.ypk/.zip</c> 扩展包/卡图包和独立 <c>.cdb</c> 卡库；按顺序叠加（靠前优先覆盖卡图/皮肤/音效），
+/// 绝不向本仓库拷贝任何第三方受版权保护素材；未挂载外部来源时平滑回退到 <see cref="OriginalStarlightPack"/>。
 /// </summary>
 public sealed class ExternalDataMount : IDisposable
 {
     private readonly string _tempWorkDir;
+    private readonly List<string> _mountedRoots = new();
+    private readonly List<MountedExternalSourceInfo> _mountedSources = new();
     private readonly List<string> _databasePaths = new();
     private readonly List<string> _scriptArchives = new();
     private readonly List<string> _scriptDirectories = new();
@@ -49,6 +65,10 @@ public sealed class ExternalDataMount : IDisposable
     private readonly List<string> _soundDirs = new();
     private readonly List<DeckOptionInfo> _playerDecks = new();
     private readonly List<DeckOptionInfo> _botDecks = new();
+    private readonly HashSet<string> _seenPlayerDeckFiles = new(s_pathComparer);
+    private readonly HashSet<string> _seenBotDeckFiles = new(s_pathComparer);
+    private readonly HashSet<string> _usedPlayerDeckIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _usedBotDeckIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, (string ArchivePath, string EntryFullName)> _archiveArtIndex = new();
     private readonly ConcurrentDictionary<int, string> _extractedArchiveArtCache = new();
     private readonly ConcurrentDictionary<int, string?> _resolvedArtPathCache = new();
@@ -61,20 +81,44 @@ public sealed class ExternalDataMount : IDisposable
         string locale = "zh-CN",
         bool allowAutoDetect = true,
         string? extraExpansionsDir = null,
-        string? tempWorkRoot = null)
+        string? tempWorkRoot = null,
+        IReadOnlyList<ByodExternalSourceEntry>? explicitSources = null)
     {
         Locale = string.IsNullOrWhiteSpace(locale) ? "zh-CN" : locale.Trim();
         _tempWorkDir = ResolveTempWorkDir(tempWorkRoot);
 
-        MountedRoot = DetectExternalRoot(explicitRoot, allowAutoDetect);
         RegisterBuiltInOriginalDecks();
 
-        if (!string.IsNullOrWhiteSpace(MountedRoot) && Directory.Exists(MountedRoot))
+        var orderedEntries = BuildOrderedSourceEntries(explicitRoot, explicitSources);
+        int activeMountedCount = 0;
+
+        foreach (ByodExternalSourceEntry entry in orderedEntries)
         {
-            DetectedClientKind = DetectClientKind(MountedRoot);
-            try { ScanExternalDirectory(MountedRoot); }
-            catch (UnauthorizedAccessException) { }
-            catch (IOException) { }
+            MountedExternalSourceInfo info = MountSingleSourceEntry(entry);
+            _mountedSources.Add(info);
+            if (info.Enabled && info.IsAvailable)
+                activeMountedCount++;
+        }
+
+        // 仅当用户未配置任何显式来源且允许自动探测时，回退探测常见本机客户端目录
+        if (orderedEntries.Count == 0 && allowAutoDetect)
+        {
+            string? autoRoot = DetectExternalRoot(null, allowAutoDetect: true);
+            if (!string.IsNullOrWhiteSpace(autoRoot) && Directory.Exists(autoRoot))
+            {
+                var autoEntry = new ByodExternalSourceEntry
+                {
+                    Id = "auto_detected",
+                    Path = autoRoot,
+                    Kind = "folder",
+                    Label = Path.GetFileName(autoRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } leaf ? leaf : autoRoot,
+                    Enabled = true,
+                };
+                MountedExternalSourceInfo info = MountSingleSourceEntry(autoEntry, isAutoDetected: true);
+                _mountedSources.Add(info);
+                if (info.IsAvailable)
+                    activeMountedCount++;
+            }
         }
 
         // 支持叠加挂载便携 external_data/expansions/ 中用户单独导入的 .ypk/.zip 卡包（不修改原 MDPro3/YGOPro 目录）
@@ -83,14 +127,37 @@ public sealed class ExternalDataMount : IDisposable
             try
             {
                 string fullExtra = Path.GetFullPath(extraExpansionsDir);
-                if (string.IsNullOrWhiteSpace(MountedRoot) ||
-                    !fullExtra.StartsWith(Path.GetFullPath(MountedRoot), StringComparison.OrdinalIgnoreCase))
+                bool alreadyCovered = _mountedRoots.Any(r =>
+                    fullExtra.StartsWith(Path.GetFullPath(r), s_pathComparison));
+                if (!alreadyCovered)
                 {
+                    int db0 = _databasePaths.Count;
+                    int sc0 = _scriptArchives.Count + _scriptDirectories.Count;
+                    int art0 = _artDirs.Count + _archiveArtIndex.Count;
                     ScanExpansionsDirectory(fullExtra);
-                    if (string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0))
+                    int dbAdd = _databasePaths.Count - db0;
+                    int scAdd = (_scriptArchives.Count + _scriptDirectories.Count) - sc0;
+                    int artAdd = (_artDirs.Count + _archiveArtIndex.Count) - art0;
+
+                    if (dbAdd > 0 || scAdd > 0 || artAdd > 0)
                     {
-                        MountedRoot = Path.GetDirectoryName(fullExtra) ?? fullExtra;
-                        DetectedClientKind = "外部扩展包 (.ypk/.zip)";
+                        string portableRoot = Path.GetDirectoryName(fullExtra) ?? fullExtra;
+                        MountedRoot ??= portableRoot;
+                        AddUnique(_mountedRoots, portableRoot);
+                        _mountedSources.Add(new MountedExternalSourceInfo(
+                            Id: "portable_expansions",
+                            Path: fullExtra,
+                            Kind: "folder",
+                            Label: "便携 expansions 扩展包",
+                            DetectedKind: "便携扩展包 (.ypk/.zip)",
+                            Enabled: true,
+                            IsAvailable: true,
+                            DatabaseCount: dbAdd,
+                            ScriptSourceCount: scAdd,
+                            ArtSourceCount: artAdd,
+                            DeckCount: 0,
+                            StatusNote: $"卡库 {dbAdd} · 扩展/脚本 {scAdd}"));
+                        activeMountedCount++;
                     }
                 }
             }
@@ -98,13 +165,201 @@ public sealed class ExternalDataMount : IDisposable
             catch (IOException) { }
         }
 
-        try { Skin = DuelSkinProfile.Discover(MountedRoot, CardBackPath); }
+        DetectedClientKind = SummarizeDetectedClientKind(activeMountedCount);
+
+        try { Skin = DuelSkinProfile.Discover(_mountedRoots, CardBackPath); }
         catch { Skin = DuelSkinProfile.BuiltInDefault; }
         CardBackPath ??= Skin.CardBackPath;
         try { Audio = DuelAudioCatalog.Discover(_soundDirs); }
         catch { Audio = DuelAudioCatalog.Empty; }
-        try { SpineCatalog = Spine.SpineAssetCatalog.Discover(MountedRoot); }
+        try
+        {
+            if (_mountedRoots.Count == 0)
+            {
+                SpineCatalog = Spine.SpineAssetCatalog.Empty;
+            }
+            else
+            {
+                var sc = new Spine.SpineAssetCatalog();
+                foreach (string r in _mountedRoots)
+                    sc.ScanRoot(r, overwrite: false);
+                SpineCatalog = sc;
+            }
+        }
         catch { SpineCatalog = Spine.SpineAssetCatalog.Empty; }
+    }
+
+    private static List<ByodExternalSourceEntry> BuildOrderedSourceEntries(
+        string? explicitRoot,
+        IReadOnlyList<ByodExternalSourceEntry>? explicitSources)
+    {
+        var list = new List<ByodExternalSourceEntry>();
+        var seen = new HashSet<string>(s_pathComparer);
+
+        void TryAddEntry(ByodExternalSourceEntry e)
+        {
+            if (string.IsNullOrWhiteSpace(e.Path))
+                return;
+            string kind = ByodExternalSourceEntry.NormalizeKind(e.Kind, e.Path);
+            string normalized = kind == "folder"
+                ? NormalizeSelectedRoot(e.Path)
+                : TryConvertAndroidContentUriToPath(e.Path);
+            if (string.IsNullOrWhiteSpace(normalized))
+                return;
+            if (!normalized.StartsWith("content://", StringComparison.OrdinalIgnoreCase))
+            {
+                try { normalized = Path.GetFullPath(normalized); } catch { }
+            }
+            string dedup = $"{kind}|{normalized}";
+            if (!seen.Add(dedup))
+                return;
+            list.Add(new ByodExternalSourceEntry
+            {
+                Id = string.IsNullOrWhiteSpace(e.Id)
+                    ? $"src_{unchecked((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(dedup)):x8}"
+                    : e.Id.Trim(),
+                Path = normalized,
+                Kind = kind,
+                Label = string.IsNullOrWhiteSpace(e.Label)
+                    ? (Path.GetFileName(normalized.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } leaf ? leaf : normalized)
+                    : e.Label.Trim(),
+                Enabled = e.Enabled,
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(explicitRoot))
+        {
+            TryAddEntry(new ByodExternalSourceEntry
+            {
+                Path = explicitRoot,
+                Kind = "folder",
+                Enabled = true,
+            });
+        }
+
+        if (explicitSources is not null)
+        {
+            foreach (ByodExternalSourceEntry s in explicitSources)
+            {
+                if (s is not null)
+                    TryAddEntry(s);
+            }
+        }
+
+        return list;
+    }
+
+    private MountedExternalSourceInfo MountSingleSourceEntry(ByodExternalSourceEntry entry, bool isAutoDetected = false)
+    {
+        string kind = ByodExternalSourceEntry.NormalizeKind(entry.Kind, entry.Path);
+        string path = entry.Path;
+
+        if (!entry.Enabled)
+        {
+            bool exists = kind == "folder" ? Directory.Exists(path) : File.Exists(path);
+            return new MountedExternalSourceInfo(
+                entry.Id, path, kind, entry.Label,
+                DetectedKind: kind switch { "archive" => "独立扩展包", "database" => "独立卡库", _ => "外部目录" },
+                Enabled: false,
+                IsAvailable: exists,
+                DatabaseCount: 0, ScriptSourceCount: 0, ArtSourceCount: 0, DeckCount: 0,
+                StatusNote: "已停用（勾选即可重新启用）");
+        }
+
+        int dbBefore = _databasePaths.Count;
+        int scBefore = _scriptArchives.Count + _scriptDirectories.Count;
+        int artDirBefore = _artDirs.Count;
+        int artArcBefore = _archiveArtIndex.Count;
+        int deckBefore = _playerDecks.Count + _botDecks.Count;
+
+        if (kind == "archive")
+        {
+            if (!CanOpenFileForRead(path))
+            {
+                return new MountedExternalSourceInfo(
+                    entry.Id, path, kind, entry.Label, "独立扩展包 (.ypk/.zip)",
+                    Enabled: true, IsAvailable: false, 0, 0, 0, 0, "文件不存在或无读取权限");
+            }
+
+            string fullArchive = Path.GetFullPath(path);
+            string ypkCdbCacheDir = Path.Combine(_tempWorkDir, "ypk-cdb-cache");
+            try { Directory.CreateDirectory(ypkCdbCacheDir); } catch { }
+
+            AddUnique(_scriptArchives, fullArchive);
+            TryExtractArchiveCdbsAndIndexArt(fullArchive, ypkCdbCacheDir);
+            MountedRoot ??= Path.GetDirectoryName(fullArchive) ?? fullArchive;
+
+            int dbAdd = _databasePaths.Count - dbBefore;
+            int scAdd = (_scriptArchives.Count + _scriptDirectories.Count) - scBefore;
+            int artAdd = _archiveArtIndex.Count - artArcBefore;
+            return new MountedExternalSourceInfo(
+                entry.Id, fullArchive, kind, entry.Label, "独立扩展包 (.ypk/.zip)",
+                Enabled: true, IsAvailable: true,
+                DatabaseCount: dbAdd, ScriptSourceCount: scAdd, ArtSourceCount: artAdd, DeckCount: 0,
+                StatusNote: $"卡库 {dbAdd} · 扩展/脚本包 {scAdd} · 包内卡图 {artAdd}");
+        }
+
+        if (kind == "database")
+        {
+            if (!CanOpenFileForRead(path))
+            {
+                return new MountedExternalSourceInfo(
+                    entry.Id, path, kind, entry.Label, "独立卡库 (.cdb)",
+                    Enabled: true, IsAvailable: false, 0, 0, 0, 0, "卡库文件不存在或无读取权限");
+            }
+
+            string fullCdb = Path.GetFullPath(path);
+            AddUnique(_databasePaths, fullCdb);
+            MountedRoot ??= Path.GetDirectoryName(fullCdb) ?? fullCdb;
+
+            return new MountedExternalSourceInfo(
+                entry.Id, fullCdb, kind, entry.Label, "独立卡库 (.cdb)",
+                Enabled: true, IsAvailable: true,
+                DatabaseCount: 1, ScriptSourceCount: 0, ArtSourceCount: 0, DeckCount: 0,
+                StatusNote: "SQLite 卡片数据库已叠加");
+        }
+
+        // Folder source
+        if (!Directory.Exists(path))
+        {
+            return new MountedExternalSourceInfo(
+                entry.Id, path, kind, entry.Label, "外部目录",
+                Enabled: true, IsAvailable: false, 0, 0, 0, 0, "目录不存在或已移除");
+        }
+
+        string fullRoot = Path.GetFullPath(path);
+        string clientKind = DetectClientKind(fullRoot);
+        MountedRoot ??= fullRoot;
+        AddUnique(_mountedRoots, fullRoot);
+
+        try { ScanExternalDirectory(fullRoot); }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+
+        int dbs = _databasePaths.Count - dbBefore;
+        int scripts = (_scriptArchives.Count + _scriptDirectories.Count) - scBefore;
+        int arts = (_artDirs.Count - artDirBefore) + (_archiveArtIndex.Count - artArcBefore);
+        int decks = (_playerDecks.Count + _botDecks.Count) - deckBefore;
+
+        string autoTag = isAutoDetected ? "自动探测 · " : "";
+        string note = $"{autoTag}卡库 {dbs} · 脚本/包 {scripts} · 卡图源 {arts} · 卡组 {decks}";
+        return new MountedExternalSourceInfo(
+            entry.Id, fullRoot, kind, entry.Label, clientKind,
+            Enabled: true, IsAvailable: true,
+            DatabaseCount: dbs, ScriptSourceCount: scripts, ArtSourceCount: arts, DeckCount: decks,
+            StatusNote: note);
+    }
+
+    private string SummarizeDetectedClientKind(int activeMountedCount)
+    {
+        var active = _mountedSources.Where(static s => s.Enabled && s.IsAvailable).ToList();
+        if (active.Count == 0 || activeMountedCount == 0)
+            return "内置原创星光卡包";
+        if (active.Count == 1)
+            return active[0].DetectedKind;
+
+        string firstKind = active[0].DetectedKind;
+        return $"{firstKind} 等 {active.Count} 个叠加来源";
     }
 
     private static string ResolveTempWorkDir(string? explicitRoot)
@@ -201,7 +456,9 @@ public sealed class ExternalDataMount : IDisposable
     }
 
     public string Locale { get; }
-    public string? MountedRoot { get; }
+    public string? MountedRoot { get; private set; }
+    public IReadOnlyList<string> MountedRoots => _mountedRoots;
+    public IReadOnlyList<MountedExternalSourceInfo> MountedSources => _mountedSources;
     public string DetectedClientKind { get; private set; } = "内置原创星光卡包";
     public string? CardBackPath { get; private set; }
     public string? StringsConfPath { get; private set; }
@@ -225,7 +482,18 @@ public sealed class ExternalDataMount : IDisposable
         try { return SpineCatalog.ScanRoot(rootDir, overwrite); }
         catch { return 0; }
     }
-    public bool HasExternalData => !string.IsNullOrWhiteSpace(MountedRoot) && (_databasePaths.Count > 0 || _scriptArchives.Count > 0 || _scriptDirectories.Count > 0 || _artDirs.Count > 0 || _archiveArtIndex.Count > 0);
+    public bool HasExternalData =>
+        (_mountedSources.Any(static s => s.Enabled && s.IsAvailable) || !string.IsNullOrWhiteSpace(MountedRoot)) &&
+        (_databasePaths.Count > 0 ||
+         _scriptArchives.Count > 0 ||
+         _scriptDirectories.Count > 0 ||
+         _artDirs.Count > 0 ||
+         _fieldArtDirs.Count > 0 ||
+         _archiveArtIndex.Count > 0 ||
+         _soundDirs.Count > 0 ||
+         Skin.HasCustomAssets ||
+         SpineCatalog.Count > 0 ||
+         _playerDecks.Any(static d => d.SourceKind is "external_user" or "external_ai"));
     public string TempWorkingRoot => _tempWorkDir;
 
     public IReadOnlyList<string> DatabasePaths => _databasePaths;
@@ -536,9 +804,16 @@ public sealed class ExternalDataMount : IDisposable
 
     private void RegisterBuiltInOriginalDecks()
     {
+        string egoPath = MaterializeTempYdk(OriginalEgoArchetypePack.CreateEgoResonanceDeck(), "Ego_Resonance");
         string ariaPath = MaterializeTempYdk(OriginalStarlightPack.CreateAriaStarterDeck(), "Starlight_Aria");
         string leonPath = MaterializeTempYdk(OriginalStarlightPack.CreateLeonVanguardDeck(), "Vanguard_Leon");
 
+        _playerDecks.Add(new DeckOptionInfo(
+            "builtin:ego_resonance",
+            "✦ 自我共鸣 · Ego 核心卡组（原创怪/魔/陷）",
+            "builtin",
+            egoPath,
+            "Lucky"));
         _playerDecks.Add(new DeckOptionInfo(
             "builtin:starlight_aria",
             "★ 星光魔导·艾莉娅（原创演示）",
@@ -552,6 +827,12 @@ public sealed class ExternalDataMount : IDisposable
             leonPath,
             "Lucky"));
 
+        _botDecks.Add(new DeckOptionInfo(
+            "builtin:ego_resonance",
+            "✦ Ego 宇宙挑战者 · 自我共鸣（原创 AI）",
+            "builtin",
+            egoPath,
+            "Lucky"));
         _botDecks.Add(new DeckOptionInfo(
             "builtin:vanguard_leon",
             "★ 雷欧 · 苍雷战骑（原创 AI）",
@@ -570,7 +851,8 @@ public sealed class ExternalDataMount : IDisposable
     {
         string fullRoot = Path.GetFullPath(root);
 
-        // 1. 卡片数据库：优先 Data/locales/<locale>/cards.cdb 或 locales/<locale>/cards.cdb，回退根目录 cards.cdb
+        // 1. 卡片数据库：本目录优先 Data/locales/<locale>/cards.cdb 或 locales/<locale>/cards.cdb，回退本目录 cards.cdb 与散装 *.cdb
+        bool foundLocalizedCdbInRoot = false;
         string[] localeCandidates = [Locale, "zh-CN", "zh-TW", "ja-JP", "en-US"];
         foreach (string loc in localeCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -578,19 +860,47 @@ public sealed class ExternalDataMount : IDisposable
             if (CanOpenFileForRead(mdCdb))
             {
                 AddUnique(_databasePaths, mdCdb);
+                foundLocalizedCdbInRoot = true;
                 break;
             }
             string locCdb = Path.Combine(fullRoot, "locales", loc, "cards.cdb");
             if (CanOpenFileForRead(locCdb))
             {
                 AddUnique(_databasePaths, locCdb);
+                foundLocalizedCdbInRoot = true;
                 break;
             }
         }
 
         string rootCdb = Path.Combine(fullRoot, "cards.cdb");
-        if (_databasePaths.Count == 0 && CanOpenFileForRead(rootCdb))
+        if (!foundLocalizedCdbInRoot && CanOpenFileForRead(rootCdb))
             AddUnique(_databasePaths, rootCdb);
+
+        // 支持自定义 DIY 目录根下直放的额外 *.cdb 与 *.ypk（不要求必须套 expansions/）
+        try
+        {
+            foreach (string extraCdb in Directory.EnumerateFiles(fullRoot, "*.cdb", SearchOption.TopDirectoryOnly)
+                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                if (Path.GetFileName(extraCdb).Equals("cards.cdb", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (CanOpenFileForRead(extraCdb))
+                    AddUnique(_databasePaths, extraCdb);
+            }
+
+            string ypkCdbCacheDir = Path.Combine(_tempWorkDir, "ypk-cdb-cache");
+            foreach (string rootYpk in Directory.EnumerateFiles(fullRoot, "*.ypk", SearchOption.TopDirectoryOnly)
+                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!CanOpenFileForRead(rootYpk)) continue;
+                try { Directory.CreateDirectory(ypkCdbCacheDir); } catch { }
+                string fullYpk = Path.GetFullPath(rootYpk);
+                AddUnique(_scriptArchives, fullYpk);
+                TryExtractArchiveCdbsAndIndexArt(fullYpk, ypkCdbCacheDir);
+            }
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
 
         // 2. Expansions / expansions 目录（含散装 .cdb 与 .ypk/.zip 内的 .cdb + 脚本 + pics 卡图）
         string[] expDirs =
@@ -669,13 +979,19 @@ public sealed class ExternalDataMount : IDisposable
             catch (IOException) { }
         }
 
-        // 4. 禁限卡表（兼容 MDPro3 Data/、YGOPro 根目录、YGOMobile conf/）
+        // 4. 禁限卡表与可选 Genesys 分值表（兼容 MDPro3 Data/、YGOPro 根目录、YGOMobile conf/）
         string[] banCandidates =
         [
             Path.Combine(fullRoot, "Data", "lflist.conf"),
+            Path.Combine(fullRoot, "Data", "genesys.conf"),
+            Path.Combine(fullRoot, "Data", "genesys_lflist.conf"),
             Path.Combine(fullRoot, "conf", "lflist.conf"),
+            Path.Combine(fullRoot, "conf", "genesys.conf"),
             Path.Combine(fullRoot, "lflist.conf"),
+            Path.Combine(fullRoot, "genesys.conf"),
+            Path.Combine(fullRoot, "genesys_lflist.conf"),
             Path.Combine(fullRoot, "expansions", "lflist.conf"),
+            Path.Combine(fullRoot, "expansions", "genesys.conf"),
         ];
         foreach (string ban in banCandidates)
         {
@@ -683,7 +999,7 @@ public sealed class ExternalDataMount : IDisposable
                 AddUnique(_banlistPaths, ban);
         }
 
-        // 5. 外部卡图、透明立绘、卡背与音效目录（仅记录实际可读的目录供前端按需流式读取，不拷贝）
+        // 5. 外部卡图、透明立绘、卡背与音效目录（仅记录实际可读图片/音频的目录供前端按需流式读取，不拷贝）
         string[] artCandidates =
         [
             Path.Combine(fullRoot, "Picture", "DIY"),
@@ -694,7 +1010,7 @@ public sealed class ExternalDataMount : IDisposable
         ];
         foreach (string dir in artCandidates)
         {
-            if (HasAnyReadableFile(dir, "*.*"))
+            if (HasAnyReadableImageFile(dir))
                 AddUnique(_artDirs, dir);
         }
 
@@ -799,15 +1115,30 @@ public sealed class ExternalDataMount : IDisposable
 
             foreach (string ydk in ydks)
             {
+                string fullYdk = Path.GetFullPath(ydk);
+                if (!_seenPlayerDeckFiles.Add(fullYdk))
+                    continue;
                 string stem = Path.GetFileNameWithoutExtension(ydk).Trim();
                 if (string.IsNullOrWhiteSpace(stem))
                     continue;
 
+                string deckId = $"user:{stem}";
+                string displayName = $"[玩家卡组] {stem}";
+                if (!_usedPlayerDeckIds.Add(deckId))
+                {
+                    string rootTag = Path.GetFileName(fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    deckId = $"user:{rootTag}:{stem}";
+                    int suffix = 2;
+                    while (!_usedPlayerDeckIds.Add(deckId))
+                        deckId = $"user:{rootTag}:{stem}_{suffix++}";
+                    displayName = $"[玩家卡组 · {rootTag}] {stem}";
+                }
+
                 _playerDecks.Insert(0, new DeckOptionInfo(
-                    $"user:{stem}",
-                    $"[玩家卡组] {stem}",
+                    deckId,
+                    displayName,
                     "external_user",
-                    Path.GetFullPath(ydk),
+                    fullYdk,
                     stem));
             }
         }
@@ -844,6 +1175,9 @@ public sealed class ExternalDataMount : IDisposable
 
             foreach (string ydk in ydks)
             {
+                string fullYdk = Path.GetFullPath(ydk);
+                if (!_seenBotDeckFiles.Add(fullYdk))
+                    continue;
                 string stem = Path.GetFileNameWithoutExtension(ydk).Trim();
                 if (string.IsNullOrWhiteSpace(stem))
                     continue;
@@ -853,19 +1187,39 @@ public sealed class ExternalDataMount : IDisposable
                     ? $"{botCnName} ({cleanLabel})"
                     : cleanLabel;
 
+                string aiId = $"ai:{stem}";
+                if (!_usedBotDeckIds.Add(aiId))
+                {
+                    string rootTag = Path.GetFileName(fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    aiId = $"ai:{rootTag}:{stem}";
+                    int suffix = 2;
+                    while (!_usedBotDeckIds.Add(aiId))
+                        aiId = $"ai:{rootTag}:{stem}_{suffix++}";
+                    displayLabel = $"{displayLabel} [{rootTag}]";
+                }
+
                 var aiOption = new DeckOptionInfo(
-                    $"ai:{stem}",
+                    aiId,
                     $"[WindBot] {displayLabel}",
                     "external_ai",
-                    Path.GetFullPath(ydk),
+                    fullYdk,
                     cleanLabel);
 
                 _botDecks.Add(aiOption);
+
+                string presetId = $"ai_preset:{stem}";
+                if (!_usedPlayerDeckIds.Add(presetId))
+                {
+                    int suffix = 2;
+                    while (!_usedPlayerDeckIds.Add($"ai_preset:{stem}_{suffix}"))
+                        suffix++;
+                    presetId = $"ai_preset:{stem}_{suffix}";
+                }
                 _playerDecks.Add(new DeckOptionInfo(
-                    $"ai_preset:{stem}",
+                    presetId,
                     $"[预组] {displayLabel}",
                     "external_ai",
-                    Path.GetFullPath(ydk),
+                    fullYdk,
                     cleanLabel));
             }
         }
@@ -982,7 +1336,8 @@ public sealed class ExternalDataMount : IDisposable
                 }
                 else if (TryParseArtCardCode(entry.FullName, out int code))
                 {
-                    _archiveArtIndex[code] = (archivePath, entry.FullName);
+                    // 高优先级来源先写入；同卡号保留靠前来源的卡图
+                    _archiveArtIndex.TryAdd(code, (archivePath, entry.FullName));
                 }
             }
         }
@@ -1048,7 +1403,8 @@ public sealed class ExternalDataMount : IDisposable
             Directory.CreateDirectory(artCacheDir);
             string ext = Path.GetExtension(hit.EntryFullName);
             if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
-            string outPath = Path.Combine(artCacheDir, $"{code}{ext}");
+            string archiveHash = unchecked((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(hit.ArchivePath)).ToString("x8");
+            string outPath = Path.Combine(artCacheDir, $"{code}_{archiveHash}{ext}");
 
             lock (_zipLock)
             {
@@ -1186,10 +1542,36 @@ public sealed class ExternalDataMount : IDisposable
     }
 
     /// <summary>
-    /// 快速判断是否存在任意可读的外部卡库/扩展包目录（仅做轻量路径探测，不解析 ZIP 或 SQLite，供 Android 后台启动预检）。
+    /// 快速判断是否存在任意可读的外部卡库/扩展包目录或多来源条目（仅做轻量路径探测，不解析 ZIP 或 SQLite，供 Android 后台启动预检）。
     /// </summary>
-    public static bool HasReadableExternalCandidate(string? explicitRoot, bool allowAutoDetect, string? extraExpansionsDir = null)
+    public static bool HasReadableExternalCandidate(
+        string? explicitRoot,
+        bool allowAutoDetect,
+        string? extraExpansionsDir = null,
+        IReadOnlyList<ByodExternalSourceEntry>? explicitSources = null)
     {
+        if (explicitSources is not null)
+        {
+            foreach (ByodExternalSourceEntry src in explicitSources)
+            {
+                if (src is null || !src.Enabled || string.IsNullOrWhiteSpace(src.Path))
+                    continue;
+                string kind = ByodExternalSourceEntry.NormalizeKind(src.Kind, src.Path);
+                if (kind == "folder")
+                {
+                    string norm = NormalizeSelectedRoot(src.Path);
+                    if (Directory.Exists(norm) && HasReadablePayload(norm))
+                        return true;
+                }
+                else
+                {
+                    string resolved = TryConvertAndroidContentUriToPath(src.Path);
+                    if (CanOpenFileForRead(resolved))
+                        return true;
+                }
+            }
+        }
+
         if (DetectExternalRoot(explicitRoot, allowAutoDetect) is not null)
             return true;
 
@@ -1298,7 +1680,7 @@ public sealed class ExternalDataMount : IDisposable
         }
     }
 
-    private static bool HasAnyReadableFile(string dir, string searchPattern = "*")
+    private static bool HasAnyReadableFile(string dir, string searchPattern = "*", string[]? allowedExtensions = null)
     {
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
             return false;
@@ -1308,9 +1690,15 @@ public sealed class ExternalDataMount : IDisposable
             int checkedCount = 0;
             foreach (string file in Directory.EnumerateFiles(dir, searchPattern, SearchOption.TopDirectoryOnly))
             {
+                if (allowedExtensions is not null)
+                {
+                    string ext = Path.GetExtension(file);
+                    if (!allowedExtensions.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                }
                 if (CanOpenFileForRead(file))
                     return true;
-                if (++checkedCount >= 8)
+                if (++checkedCount >= 16)
                     break;
             }
         }
@@ -1320,9 +1708,12 @@ public sealed class ExternalDataMount : IDisposable
         return false;
     }
 
+    private static bool HasAnyReadableImageFile(string dir) =>
+        HasAnyReadableFile(dir, "*.*", [".png", ".jpg", ".jpeg", ".webp"]);
+
     /// <summary>
     /// 校验目录内至少存在一个真正可 <c>open()+read()</c> 的游戏数据文件（排除 Android 11+ 未授予「所有文件访问权限」时
-    /// 仅可见空子目录、媒体图片或 <c>stat()</c> 假阳性的情况）。
+    /// 仅可见空子目录、媒体图片或 <c>stat()</c> 假阳性的情况，同时严格排除自动生成的 README 文档）。
     /// </summary>
     public static bool HasReadablePayload(string dir, bool requireNonMediaPayload = false)
     {
@@ -1357,23 +1748,22 @@ public sealed class ExternalDataMount : IDisposable
                     return true;
             }
 
-            // 非媒体核心子目录：必须真正能打开其中的 .cdb / .ypk / .zip / .lua / .ydk 文件
-            string[] dataSubDirs =
-            [
-                Path.Combine(dir, "expansions"),
-                Path.Combine(dir, "Expansions"),
-                Path.Combine(dir, "scripts"),
-                Path.Combine(dir, "script"),
-                Path.Combine(dir, "deck"),
-                Path.Combine(dir, "Deck"),
-            ];
-            foreach (string sub in dataSubDirs)
+            // 根目录直放的任意 .cdb / .ypk
+            if (HasAnyReadableFile(dir, "*.*", [".cdb", ".ypk"]))
+                return true;
+
+            // 非媒体核心子目录：严格校验真实扩展名，绝不把 README.txt/.md 误判为有效数据
+            if (HasAnyReadableFile(Path.Combine(dir, "expansions"), "*.*", [".cdb", ".ypk", ".zip", ".lua", ".conf"]) ||
+                HasAnyReadableFile(Path.Combine(dir, "Expansions"), "*.*", [".cdb", ".ypk", ".zip", ".lua", ".conf"]) ||
+                HasAnyReadableFile(Path.Combine(dir, "scripts"), "*.*", [".lua", ".zip", ".ypk"]) ||
+                HasAnyReadableFile(Path.Combine(dir, "script"), "*.*", [".lua"]) ||
+                HasAnyReadableFile(Path.Combine(dir, "deck"), "*.*", [".ydk"]) ||
+                HasAnyReadableFile(Path.Combine(dir, "Deck"), "*.*", [".ydk"]))
             {
-                if (HasAnyReadableFile(sub, "*"))
-                    return true;
+                return true;
             }
 
-            // 仅在桌面端允许纯松散卡图目录；Android 11+ Scoped Storage 下 pics/ 中的媒体图片即使无所有文件权限也可能被列举，严禁将其作为权限假阳性
+            // 仅在桌面端允许纯卡图/皮肤/音效/Spine 素材补充文件夹
             if (!strictNonMedia)
             {
                 string[] mediaSubDirs =
@@ -1381,11 +1771,20 @@ public sealed class ExternalDataMount : IDisposable
                     Path.Combine(dir, "pics"),
                     Path.Combine(dir, "Picture", "Art"),
                     Path.Combine(dir, "Picture", "Card"),
+                    Path.Combine(dir, "Picture", "DIY"),
+                    Path.Combine(dir, "skins"),
+                    Path.Combine(dir, "textures"),
                 ];
                 foreach (string sub in mediaSubDirs)
                 {
-                    if (HasAnyReadableFile(sub, "*"))
+                    if (HasAnyReadableFile(sub, "*.*", [".png", ".jpg", ".jpeg", ".webp", ".json"]))
                         return true;
+                }
+                if (HasAnyReadableFile(Path.Combine(dir, "sound"), "*.*", [".wav", ".ogg", ".mp3"]) ||
+                    HasAnyReadableFile(Path.Combine(dir, "Sound"), "*.*", [".wav", ".ogg", ".mp3"]) ||
+                    HasAnyReadableFile(Path.Combine(dir, "spine"), "*.*", [".atlas", ".skel", ".json", ".toml"]))
+                {
+                    return true;
                 }
             }
         }
@@ -1401,17 +1800,41 @@ public sealed class ExternalDataMount : IDisposable
         return false;
     }
 
-    public static bool LooksLikeCardDataDir(string dir) =>
-        File.Exists(Path.Combine(dir, "cards.cdb")) ||
-        File.Exists(Path.Combine(dir, "pics.zip")) ||
-        File.Exists(Path.Combine(dir, "scripts.zip")) ||
-        Directory.Exists(Path.Combine(dir, "Data")) ||
-        Directory.Exists(Path.Combine(dir, "Picture")) ||
-        Directory.Exists(Path.Combine(dir, "pics")) ||
-        Directory.Exists(Path.Combine(dir, "scripts")) ||
-        Directory.Exists(Path.Combine(dir, "conf")) ||
-        Directory.Exists(Path.Combine(dir, "Expansions")) ||
-        Directory.Exists(Path.Combine(dir, "expansions")) ||
-        Directory.Exists(Path.Combine(dir, "Deck")) ||
-        Directory.Exists(Path.Combine(dir, "deck"));
+    public static bool LooksLikeCardDataDir(string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return false;
+
+        if (File.Exists(Path.Combine(dir, "cards.cdb")) ||
+            File.Exists(Path.Combine(dir, "pics.zip")) ||
+            File.Exists(Path.Combine(dir, "scripts.zip")) ||
+            Directory.Exists(Path.Combine(dir, "Data")) ||
+            Directory.Exists(Path.Combine(dir, "Picture")) ||
+            Directory.Exists(Path.Combine(dir, "pics")) ||
+            Directory.Exists(Path.Combine(dir, "script")) ||
+            Directory.Exists(Path.Combine(dir, "scripts")) ||
+            Directory.Exists(Path.Combine(dir, "conf")) ||
+            Directory.Exists(Path.Combine(dir, "Expansions")) ||
+            Directory.Exists(Path.Combine(dir, "expansions")) ||
+            Directory.Exists(Path.Combine(dir, "Deck")) ||
+            Directory.Exists(Path.Combine(dir, "deck")) ||
+            Directory.Exists(Path.Combine(dir, "skins")) ||
+            Directory.Exists(Path.Combine(dir, "textures")) ||
+            Directory.Exists(Path.Combine(dir, "Sound")) ||
+            Directory.Exists(Path.Combine(dir, "sound")) ||
+            Directory.Exists(Path.Combine(dir, "spine")))
+        {
+            return true;
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(dir, "*.cdb", SearchOption.TopDirectoryOnly).Any() ||
+                   Directory.EnumerateFiles(dir, "*.ypk", SearchOption.TopDirectoryOnly).Any();
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

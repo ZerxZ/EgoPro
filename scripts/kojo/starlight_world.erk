@@ -1,0 +1,18 @@
+// ============================================================================
+// EgoPro Original Character Kojo Sample (EraScript .erk)
+// 现代 EraBasic 文本优先口上：统一 @ 前缀大写指令 + dot-expression 说话人语法
+// 100% Original · Zero Third-Party Copyright
+// ============================================================================
+
+@TALK(PRIORITY: 200)
+@KOJO starlight_aria_greeting
+    柔和的星辉斜洒在旗舰卡店的展柜上，牌桌还带着刚整理完卡组时的微暖余温。
+
+    @IF aria.favor >= 70
+        aria.happy: 欢迎回来，{player}！今天也想和你并肩站在决斗台上，把星光回路连成最耀眼的轨迹呢。
+    @ELSEIF aria.favor >= 40
+        aria.smile: 早安，{player}！我刚把店里的新卡整理好，随时可以陪你试牌或者出门逛逛街区哦。
+    @ELSE
+        aria.normal: 你好呀，欢迎来到星辉街角卡店！先从一局轻松的星光切磋热身吧？
+
+    @RETURN true

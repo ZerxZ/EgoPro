@@ -62,7 +62,7 @@ public sealed class DeckCosmeticsCatalog
 		new(0, "跟随全局默认场地", "#56CFE1"),
 		new(3001, "星辉街角桌布", "#4EA8DE"),
 		new(3002, "古代神殿石台", "#E9C46A"),
-		new(3003, "体素霓虹赛博场", "#6FF2C6"),
+		new(3003, "星轨霓虹赛博场", "#6FF2C6"),
 		new(3004, "暮光绯红祭坛", "#F0785C"),
 		new(3005, "深空星渊棋盘", "#B278F2"),
 	];
@@ -146,40 +146,45 @@ public sealed class DeckCosmeticsCatalog
 	private static IReadOnlyList<CosmeticPresetOption> BuildProtectorsWithByod(ExternalDataMount? mount)
 	{
 		var list = new List<CosmeticPresetOption>(BuiltInProtectors);
-		if (mount is null || string.IsNullOrWhiteSpace(mount.MountedRoot) || !Directory.Exists(mount.MountedRoot))
+		if (mount is null || mount.MountedRoots.Count == 0)
 			return list;
 
 		int nextId = 29001;
-		string[] dirs =
-		[
-			Path.Combine(mount.MountedRoot, "skins"),
-			Path.Combine(mount.MountedRoot, "textures"),
-			Path.Combine(mount.MountedRoot, "Picture", "CardBack"),
-		];
 		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		foreach (string dir in dirs)
+		foreach (string root in mount.MountedRoots)
 		{
-			if (!Directory.Exists(dir)) continue;
-			try
+			if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+				continue;
+			string[] dirs =
+			[
+				Path.Combine(root, "skins"),
+				Path.Combine(root, "textures"),
+				Path.Combine(root, "Picture", "CardBack"),
+			];
+			foreach (string dir in dirs)
 			{
-				foreach (string f in Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
-					.OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+				if (!Directory.Exists(dir)) continue;
+				try
 				{
-					string ext = Path.GetExtension(f).ToLowerInvariant();
-					if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp")) continue;
-					string name = Path.GetFileNameWithoutExtension(f);
-					if (!name.Contains("cover", StringComparison.OrdinalIgnoreCase) &&
-						!name.Contains("back", StringComparison.OrdinalIgnoreCase) &&
-						!name.Contains("sleeve", StringComparison.OrdinalIgnoreCase) &&
-						!dir.EndsWith("CardBack", StringComparison.OrdinalIgnoreCase))
-						continue;
-					string full = Path.GetFullPath(f);
-					if (!seen.Add(full)) continue;
-					list.Add(new CosmeticPresetOption(nextId++, $"BYOD卡套: {name}", "#6FF2C6", full));
-					if (list.Count >= 24) return list;
+					foreach (string f in Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+						.OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+					{
+						string ext = Path.GetExtension(f).ToLowerInvariant();
+						if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp")) continue;
+						string name = Path.GetFileNameWithoutExtension(f);
+						if (!name.Contains("cover", StringComparison.OrdinalIgnoreCase) &&
+							!name.Contains("back", StringComparison.OrdinalIgnoreCase) &&
+							!name.Contains("sleeve", StringComparison.OrdinalIgnoreCase) &&
+							!dir.EndsWith("CardBack", StringComparison.OrdinalIgnoreCase))
+							continue;
+						string full = Path.GetFullPath(f);
+						if (!seen.Add(full)) continue;
+						list.Add(new CosmeticPresetOption(nextId++, $"BYOD卡套: {name}", "#6FF2C6", full));
+						if (list.Count >= 24) return list;
+					}
 				}
+				catch { }
 			}
-			catch { }
 		}
 		return list;
 	}
@@ -187,40 +192,45 @@ public sealed class DeckCosmeticsCatalog
 	private static IReadOnlyList<CosmeticPresetOption> BuildFieldsWithByod(ExternalDataMount? mount)
 	{
 		var list = new List<CosmeticPresetOption>(BuiltInFields);
-		if (mount is null || string.IsNullOrWhiteSpace(mount.MountedRoot) || !Directory.Exists(mount.MountedRoot))
+		if (mount is null || mount.MountedRoots.Count == 0)
 			return list;
 
 		int nextId = 39001;
-		string[] dirs =
-		[
-			Path.Combine(mount.MountedRoot, "skins"),
-			Path.Combine(mount.MountedRoot, "textures"),
-			Path.Combine(mount.MountedRoot, "Picture", "Mat"),
-		];
 		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		foreach (string dir in dirs)
+		foreach (string root in mount.MountedRoots)
 		{
-			if (!Directory.Exists(dir)) continue;
-			try
+			if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+				continue;
+			string[] dirs =
+			[
+				Path.Combine(root, "skins"),
+				Path.Combine(root, "textures"),
+				Path.Combine(root, "Picture", "Mat"),
+			];
+			foreach (string dir in dirs)
 			{
-				foreach (string f in Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
-					.OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+				if (!Directory.Exists(dir)) continue;
+				try
 				{
-					string ext = Path.GetExtension(f).ToLowerInvariant();
-					if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp")) continue;
-					string name = Path.GetFileNameWithoutExtension(f);
-					if (!name.Contains("bg", StringComparison.OrdinalIgnoreCase) &&
-						!name.Contains("mat", StringComparison.OrdinalIgnoreCase) &&
-						!name.Contains("field", StringComparison.OrdinalIgnoreCase) &&
-						!dir.EndsWith("Mat", StringComparison.OrdinalIgnoreCase))
-						continue;
-					string full = Path.GetFullPath(f);
-					if (!seen.Add(full)) continue;
-					list.Add(new CosmeticPresetOption(nextId++, $"BYOD场地: {name}", "#E9C46A", full));
-					if (list.Count >= 24) return list;
+					foreach (string f in Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+						.OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+					{
+						string ext = Path.GetExtension(f).ToLowerInvariant();
+						if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp")) continue;
+						string name = Path.GetFileNameWithoutExtension(f);
+						if (!name.Contains("bg", StringComparison.OrdinalIgnoreCase) &&
+							!name.Contains("mat", StringComparison.OrdinalIgnoreCase) &&
+							!name.Contains("field", StringComparison.OrdinalIgnoreCase) &&
+							!dir.EndsWith("Mat", StringComparison.OrdinalIgnoreCase))
+							continue;
+						string full = Path.GetFullPath(f);
+						if (!seen.Add(full)) continue;
+						list.Add(new CosmeticPresetOption(nextId++, $"BYOD场地: {name}", "#E9C46A", full));
+						if (list.Count >= 24) return list;
+					}
 				}
+				catch { }
 			}
-			catch { }
 		}
 		return list;
 	}

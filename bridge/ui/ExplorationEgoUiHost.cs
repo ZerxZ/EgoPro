@@ -1,0 +1,2227 @@
+using EgoGui.Core;
+using EgoGui.Widgets;
+using EgoPro.Backend;
+using Godot;
+
+namespace EgoPro.GodotBridge.UI;
+
+/// <summary>
+/// Godot 4.7.2 <c>[Tool]</c> <see cref="EgoGuiCanvasHost"/> host for EgoPro's
+/// Roguelike Exploration + SLG Daily Life + Multi-Character Orbital Ring stage.
+/// <para>
+/// • Pure outer-bridge architecture: subscribes to <see cref="BackendBridge.ExplorationSnapshotChanged"/>
+///   (zero per-frame backend polling) and emits all orbital SDF / low-spec geometry inside a single
+///   pre-allocated <see cref="IEgoCustomDrawer"/> (zero per-frame heap allocations at 120Hz+).
+/// • Zero native Godot <c>Theme</c>/<c>StyleBoxFlat</c>/<c>Button</c> control trees.
+/// </para>
+/// </summary>
+[Tool]
+[GlobalClass]
+public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
+{
+	[Signal] public delegate void PlaySfxRequestedEventHandler(string sfxKey);
+	[Signal] public delegate void OpenCardShopRequestedEventHandler();
+	[Signal] public delegate void OpenDeckEditorRequestedEventHandler();
+	[Signal] public delegate void ReturnToLobbyRequestedEventHandler();
+	[Signal] public delegate void LaunchExplorationDuelRequestedEventHandler(
+		string modeKey,
+		string opponentName,
+		string botDeckId,
+		string partnerDeckId,
+		string opp2DeckId,
+		string npcId,
+		string partnerNpcId,
+		string incidentId,
+		string wagerKind,
+		string dungeonNodeId);
+
+	private sealed class OrbitalStageDrawer : IEgoCustomDrawer
+	{
+		private readonly ExplorationEgoUiHost _host;
+		public OrbitalStageDrawer(ExplorationEgoUiHost host) => _host = host;
+
+		public void EmitDrawCommands(EgoDrawBuffer buffer, EgoRect rect, float opacity, int zIndex)
+		{
+			ExplorationEgoUiViews.RenderAll(_host.Ui, _host._state, in _host._callbacks);
+		}
+	}
+
+	private sealed record OutfitVariantEntry(string Tag, string DisplayLabel, string FilePath, bool IsSafeEveryday);
+	private sealed record StandingCharaFolder(int SortKey, string FolderName, List<OutfitVariantEntry> Variants);
+
+	private readonly ExplorationEgoUiState _state = new();
+	private readonly Dictionary<string, ulong> _avatarTextureIds = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, ulong> _npcPortraitCache = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<ulong, float> _textureAspectCache = new();
+	private readonly Dictionary<string, ulong> _roomBannerCache = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, ulong> _sceneBackgroundCache = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, List<OutfitVariantEntry>> _customNpcOutfits = new(StringComparer.OrdinalIgnoreCase);
+	private readonly List<StandingCharaFolder> _externalStandingFolders = new(64);
+	private readonly List<string> _externalPortraitFiles = new(64);
+	private readonly List<string> _externalRoomBannerFiles = new(64);
+	private string _detectedEraResourcesRoot = "";
+	private readonly OrbitalStageDrawer _stageDrawer;
+	private readonly Action<EgoUi> _cachedRenderCallback;
+	private ExplorationEgoUiViews.Callbacks _callbacks;
+	private BackendBridge? _bridge;
+	private AsyncCardArtLoader? _cardArtLoader;
+	private double _worldTickAccumulator;
+	private bool _subscribedToBridge;
+
+	public ExplorationEgoUiHost()
+	{
+		_stageDrawer = new OrbitalStageDrawer(this);
+		_cachedRenderCallback = RenderStageNode;
+		_callbacks = BuildCallbacks();
+		_state.VnDialogue.AdvanceRequested += OnVnDialogueAdvanceRequested;
+		_state.VnDialogue.InlineMutationTriggered += OnVnInlineMutationTriggered;
+	}
+
+	public override void _Ready()
+	{
+		RenderCallback = _cachedRenderCallback;
+
+		if (Engine.IsEditorHint())
+		{
+			_state.ApplySnapshot(BuildEditorPreviewSnapshot());
+		}
+		else
+		{
+			_bridge = GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+			if (_bridge is not null)
+			{
+				UiFontScale = _bridge.UserSettings.UiFontScale;
+				bool lowFx = _bridge.GetLowEffectsMode();
+				LowEffectsMode = lowFx;
+				_state.LowEffectsMode = lowFx;
+
+				_bridge.ExplorationSnapshotChanged += OnExplorationSnapshotChanged;
+				_subscribedToBridge = true;
+
+				LoadOptionalExternalAvatars();
+				if (_bridge.Service is { } svc)
+					_cardArtLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
+				ExplorationUiSnapshot initial = _bridge.GetExplorationSnapshot();
+				_state.ApplySnapshot(initial);
+				_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
+				_state.SafeStreamMode = _bridge.GetSafeStreamMode();
+			}
+			else
+			{
+				_state.ApplySnapshot(BuildEditorPreviewSnapshot());
+			}
+		}
+
+		base._Ready();
+	}
+
+	public override void _ExitTree()
+	{
+		_state.VnDialogue.AdvanceRequested -= OnVnDialogueAdvanceRequested;
+		_state.VnDialogue.InlineMutationTriggered -= OnVnInlineMutationTriggered;
+		if (_bridge is not null && _subscribedToBridge)
+		{
+			_bridge.ExplorationSnapshotChanged -= OnExplorationSnapshotChanged;
+			_subscribedToBridge = false;
+		}
+		_cardArtLoader?.Dispose();
+		_cardArtLoader = null;
+		base._ExitTree();
+	}
+
+	public override void _Process(double delta)
+	{
+		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
+		_state.Tick(dt);
+		bool ctrlHeld = !Engine.IsEditorHint() && Input.IsKeyPressed(Key.Ctrl);
+		_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
+		if (_state.VnDialogue.IsTyping || _state.VnDialogue.AutoMode || _state.VnDialogue.SkipMode ||
+		    _state.VnDialogue.StageShakeTimer > 0f || _state.VnDialogue.StageFlashAlpha > 0f)
+		{
+			QueueRedraw();
+		}
+
+		if (!Engine.IsEditorHint() && IsVisibleInTree() && _cardArtLoader?.PumpGpuUploads(this, 2) == true)
+			QueueRedraw();
+
+		// Drive low-frequency world simulation ticks (0.5s cadence) so storyteller & card-shop push updates organically
+		if (!Engine.IsEditorHint() && IsVisibleInTree() && _bridge is not null && !_state.ExternalOverlayActive)
+		{
+			_worldTickAccumulator += delta;
+			if (_worldTickAccumulator >= 0.5)
+			{
+				float step = (float)_worldTickAccumulator;
+				_worldTickAccumulator = 0.0;
+				string districtId = _state.Snapshot?.DistrictId ?? "zone_starlight_city";
+				_bridge.shop_tick(step);
+				_bridge.storyteller_tick(step, districtId);
+			}
+		}
+
+		base._Process(delta);
+
+		if (!Engine.IsEditorHint() && IsVisibleInTree() && !_state.ExternalOverlayActive)
+		{
+			HandleRightClickRadialToggle();
+			HandleKeyboardShortcuts();
+		}
+	}
+
+	// =========================================================================
+	// GDScript-Accessible Coordinator API
+	// =========================================================================
+
+	public void set_input_suspended(bool suspended)
+	{
+		_state.ExternalOverlayActive = suspended;
+		if (suspended)
+			_state.CloseAllOverlays();
+		QueueRedraw();
+	}
+
+	public void set_low_effects_mode(bool enabled)
+	{
+		LowEffectsMode = enabled;
+		_state.LowEffectsMode = enabled;
+		_bridge?.SetLowEffectsMode(enabled);
+		QueueRedraw();
+	}
+
+	public void set_preview_overlay_for_test(
+		bool showTransit,
+		bool showSaveModal,
+		int actionTabIdx = 0,
+		string travelDistrictId = "",
+		bool showCharDossier = false,
+		bool showPlayerSheet = false,
+		string previewCityId = "",
+		bool atlasMode = false,
+		int interactionMode = -1,
+		int vnPreviewMode = 0)
+	{
+		if (!string.IsNullOrWhiteSpace(travelDistrictId) && _bridge is not null)
+			_bridge.ExplorationTravelToDistrict(travelDistrictId);
+		if (interactionMode is >= 0 and <= 2)
+			_state.InteractionMode = (ExplorationInteractionMode)interactionMode;
+		_state.CloseAllOverlays();
+		_state.VnDialogue.UiHidden = false;
+		if (vnPreviewMode == 0 && _state.VnTheaterActive)
+			StopVnTheater();
+		_state.ActiveCommandCategoryIdx = Math.Clamp(actionTabIdx, 0, ExplorationEgoUiState.MaxCommandCategories - 1);
+		if (vnPreviewMode == 1)
+		{
+			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+			StartVnTheater("start", instantFirstLine: true);
+			// Advance cleanly to the branching choices line so GPU screenshot captures EgoDialogueBalloon + EgoDialogueResponsesMenu!
+			if (_state.VnDialogue.CurrentLine is { Responses.Count: 0 } && !string.IsNullOrEmpty(_state.VnDialogue.CurrentLine.NextId))
+			{
+				OnVnDialogueAdvanceRequested(_state.VnDialogue.CurrentLine.NextId);
+				_state.VnDialogue.SkipTyping();
+			}
+		}
+		else if (vnPreviewMode == 2)
+		{
+			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+			StartVnTheater("start", instantFirstLine: true);
+			if (_state.VnDialogue.CurrentLine is { Responses.Count: 0 } && !string.IsNullOrEmpty(_state.VnDialogue.CurrentLine.NextId))
+			{
+				OnVnDialogueAdvanceRequested(_state.VnDialogue.CurrentLine.NextId);
+				_state.VnDialogue.SkipTyping();
+			}
+			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.NvlFullscreen;
+		}
+		else if (vnPreviewMode == 3)
+		{
+			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+			StartVnTheater("start", instantFirstLine: true);
+			_state.VnDialogue.BacklogOpen = true;
+		}
+		else if (showTransit)
+		{
+			_state.ViewedOverworldCityId = previewCityId ?? "";
+			_state.OverworldWorldAtlasMode = atlasMode;
+			_state.TransitOverlayOpen = true;
+			_state.TransitOverlayProgress = 1f;
+		}
+		else if (showCharDossier)
+		{
+			_state.DossierActiveTab = 0;
+			_state.DossierRosterFilter = 0;
+			_state.CharInfoOverlayOpen = true;
+			_state.CharInfoOverlayProgress = 1f;
+		}
+		else if (showPlayerSheet)
+		{
+			_state.PlayerSheetOverlayOpen = true;
+			_state.PlayerSheetOverlayProgress = 1f;
+		}
+		else if (showSaveModal)
+		{
+			if (_bridge is not null)
+				_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			_state.SaveLoadModeTab = 0;
+			_state.SaveLoadAreaTab = 0;
+			_state.SaveLoadOverlayOpen = true;
+			_state.SaveLoadOverlayProgress = 1f;
+		}
+		QueueRedraw();
+	}
+
+	public void refresh_snapshot_from_bridge()
+	{
+		if (_bridge is null)
+			return;
+		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+		QueueRedraw();
+	}
+
+	public void apply_duel_return(
+		bool playerWon,
+		bool isDraw,
+		int turns,
+		string npcId,
+		string partnerNpcId,
+		bool isTagDuel,
+		string incidentId,
+		string shopCustomerId,
+		string wagerKind = "friendly",
+		string dungeonNodeId = "",
+		int remainingLp = 8000)
+	{
+		if (_bridge is null)
+			return;
+
+		if (!string.IsNullOrWhiteSpace(dungeonNodeId))
+		{
+			DungeonActionOutcome dOut = _bridge.DungeonRecordDuelResult(dungeonNodeId, playerWon, remainingLp, turns);
+			_state.DungeonSnapshot = dOut.Snapshot;
+			_state.CloseAllOverlays();
+			_state.DungeonOverlayOpen = true;
+			if (!string.IsNullOrWhiteSpace(dOut.Message))
+				_state.ShowToast(dOut.Message, 4.4f);
+			EmitSfx(playerWon ? "victory" : "cancel");
+			QueueRedraw();
+			return;
+		}
+
+		ExplorationActionOutcome outcome = _bridge.ExplorationRecordDuelOutcome(
+			playerWon,
+			isDraw,
+			turns,
+			npcId ?? "",
+			partnerNpcId ?? "",
+			isTagDuel,
+			incidentId ?? "",
+			shopCustomerId ?? "",
+			string.IsNullOrWhiteSpace(wagerKind) ? "friendly" : wagerKind);
+
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 4.0f);
+		EmitSfx(playerWon ? "victory" : "button");
+		QueueRedraw();
+	}
+
+	// =========================================================================
+	// Zero-GC Render Hook & Event Push
+	// =========================================================================
+
+	private void RenderStageNode(EgoUi ui)
+	{
+		EgoVec2 vp = ui.Input.ViewportSize;
+		ui.CustomDraw("exploration_orbital_stage", _stageDrawer).Size(vp.X, vp.Y);
+	}
+
+	private void OnExplorationSnapshotChanged(ExplorationUiSnapshot snapshot)
+	{
+		_state.ApplySnapshot(snapshot);
+		QueueRedraw();
+	}
+
+	private void HandleRightClickRadialToggle()
+	{
+		if (!RightPressedThisFrame)
+			return;
+
+		if (_state.TransitOverlayOpen || _state.CharInfoOverlayOpen || _state.DungeonOverlayOpen || _state.SaveLoadOverlayOpen || _state.PendingWagerLaunch is not null || _state.ActiveIncidentModal is not null)
+		{
+			_state.CloseAllOverlays();
+			EmitSfx("cancel");
+			return;
+		}
+
+		if (_state.RadialMenuOpen)
+		{
+			_state.RadialMenuOpen = false;
+			EmitSfx("cancel");
+		}
+		else
+		{
+			_state.RadialCenter = PointerPosCanvas;
+			_state.RadialMenuOpen = true;
+			EmitSfx("button");
+		}
+	}
+
+	private void HandleKeyboardShortcuts()
+	{
+		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		{
+			if (_state.VnDialogue.BacklogOpen)
+			{
+				_state.VnDialogue.BacklogOpen = false;
+				EmitSfx("cancel");
+			}
+			else if (_state.IsNvlOverlayOpen)
+			{
+				_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
+				EmitSfx("cancel");
+			}
+			else if (_state.VnDialogue.UiHidden)
+			{
+				_state.VnDialogue.UiHidden = false;
+				EmitSfx("button");
+			}
+			else if (_state.VnTheaterActive)
+			{
+				StopVnTheater();
+				EmitSfx("cancel");
+			}
+			else if (_state.RadialMenuOpen || _state.TransitOverlayOpen || _state.CharInfoOverlayOpen || _state.PlayerSheetOverlayOpen || _state.DungeonOverlayOpen || _state.SaveLoadOverlayOpen || _state.PendingWagerLaunch is not null || _state.ActiveIncidentModal is not null)
+			{
+				_state.CloseAllOverlays();
+				EmitSfx("cancel");
+			}
+			else
+			{
+				_bridge?.AutoSaveWorld("返回主大厅自动存档");
+				EmitSfx("cancel");
+				EmitSignal(SignalName.ReturnToLobbyRequested);
+			}
+			return;
+		}
+
+		if (ConsumeShortcut(Key.Tab))
+		{
+			if (!_state.RadialMenuOpen)
+			{
+				EgoVec2 vp = Ui.Input.ViewportSize;
+				_state.RadialCenter = new EgoVec2(vp.X * 0.42f, vp.Y * 0.54f);
+				_state.CloseAllOverlays();
+				_state.RadialMenuOpen = true;
+			}
+			else
+			{
+				_state.RadialMenuOpen = false;
+			}
+			EmitSfx("button");
+			return;
+		}
+
+		if (ConsumeShortcut(Key.M))
+		{
+			bool next = !_state.TransitOverlayOpen;
+			_state.CloseAllOverlays();
+			_state.TransitOverlayOpen = next;
+			EmitSfx("button");
+			return;
+		}
+
+		if (ConsumeShortcut(Key.I))
+		{
+			bool next = !_state.CharInfoOverlayOpen;
+			_state.CloseAllOverlays();
+			_state.DossierActiveTab = 0;
+			_state.CharInfoOverlayOpen = next;
+			EmitSfx("button");
+			return;
+		}
+
+		if (ConsumeShortcut(Key.C))
+		{
+			bool next = !(_state.CharInfoOverlayOpen && _state.DossierActiveTab == 1);
+			_state.CloseAllOverlays();
+			_state.DossierActiveTab = 1;
+			_state.CharInfoOverlayOpen = next;
+			EmitSfx("button");
+			return;
+		}
+
+		if (ConsumeShortcut(Key.T))
+		{
+			OnOpenDungeonTower();
+			return;
+		}
+
+		if (ConsumeShortcut(Key.K))
+		{
+			_state.CloseAllOverlays();
+			EmitSfx("button");
+			EmitSignal(SignalName.OpenCardShopRequested);
+			return;
+		}
+
+		if (ConsumeShortcut(Key.F2))
+		{
+			OnTogglePresentationMode();
+			return;
+		}
+
+		if (ConsumeShortcut(Key.G))
+		{
+			OnToggleGroupMode();
+			return;
+		}
+
+		// VN / Galgame Keyboard Controls (H hides UI, Space/Enter skips typing or advances active VN line)
+		if (_state.InteractionMode == ExplorationInteractionMode.GalSlg && !_state.VnDialogue.BacklogOpen && !_state.ExternalOverlayActive)
+		{
+			if (ConsumeShortcut(Key.H))
+			{
+				_state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if ((_state.VnDialogue.IsTyping || _state.VnTheaterActive || _state.IsNvlOverlayOpen) &&
+			    (ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter)))
+			{
+				_state.VnDialogue.HandlePrimaryAdvance();
+				QueueRedraw();
+				return;
+			}
+		}
+
+		if (_state.HasModalOpen)
+			return;
+
+		// Mode 2 (ThreeColumnChronicle): Q/E flips action category pages, and 1..5 / Shift+1..5 / Ctrl+1..5 trigger the 5×3 hotkey grid!
+		if (_state.InteractionMode == ExplorationInteractionMode.ThreeColumnChronicle)
+		{
+			int catCount = _state.Snapshot?.CommandCategories?.Count ?? 0;
+			if (catCount > 0)
+			{
+				if (ConsumeShortcut(Key.Q)) { _state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + catCount - 1) % catCount; EmitSfx("button"); QueueRedraw(); return; }
+				if (ConsumeShortcut(Key.E)) { _state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + 1) % catCount; EmitSfx("button"); QueueRedraw(); return; }
+			}
+
+			int digit = -1;
+			if (ConsumeShortcut(Key.Key1)) digit = 0;
+			else if (ConsumeShortcut(Key.Key2)) digit = 1;
+			else if (ConsumeShortcut(Key.Key3)) digit = 2;
+			else if (ConsumeShortcut(Key.Key4)) digit = 3;
+			else if (ConsumeShortcut(Key.Key5)) digit = 4;
+
+			if (digit >= 0)
+			{
+				int rowOff = Input.IsKeyPressed(Key.Ctrl) ? 10 : (Input.IsKeyPressed(Key.Shift) ? 5 : 0);
+				int slot = rowOff + digit;
+				var cats = _state.Snapshot?.CommandCategories;
+				var activeCmds = cats is { Count: > 0 }
+					? cats[Math.Clamp(_state.ActiveCommandCategoryIdx, 0, cats.Count - 1)].Commands
+					: _state.Snapshot?.Commands;
+				if (activeCmds is not null && slot < activeCmds.Count)
+				{
+					OnExecuteCommand(activeCmds[slot].Code);
+					return;
+				}
+				if (slot == 12) { _state.CloseAllOverlays(); _state.TransitOverlayOpen = true; EmitSfx("button"); return; }
+				if (slot == 13) { _state.CloseAllOverlays(); _state.DossierActiveTab = 0; _state.CharInfoOverlayOpen = true; EmitSfx("button"); return; }
+				if (slot == 14) { _state.CloseAllOverlays(); _state.PlayerSheetOverlayOpen = true; EmitSfx("button"); return; }
+			}
+		}
+
+		// Compass movement (WASD / Arrow keys)
+		if (ConsumeShortcut(Key.W) || ConsumeShortcut(Key.Up)) { OnStepCompass(0, -1); return; }
+		if (ConsumeShortcut(Key.S) || ConsumeShortcut(Key.Down)) { OnStepCompass(0, 1); return; }
+		if (ConsumeShortcut(Key.A) || ConsumeShortcut(Key.Left)) { OnStepCompass(-1, 0); return; }
+		if (ConsumeShortcut(Key.D) || ConsumeShortcut(Key.Right)) { OnStepCompass(1, 0); return; }
+
+		// Direct Era Command Matrix hotkeys 1..8 (SLG / Era modes)
+		if (ConsumeShortcut(Key.Key1)) { OnExecuteCommand(100); return; }
+		if (ConsumeShortcut(Key.Key2)) { OnExecuteCommand(101); return; }
+		if (ConsumeShortcut(Key.Key3)) { OnExecuteCommand(102); return; }
+		if (ConsumeShortcut(Key.Key4)) { OnExecuteCommand(103); return; }
+		if (ConsumeShortcut(Key.Key5)) { OnExecuteCommand(104); return; }
+		if (ConsumeShortcut(Key.Key6)) { OnExecuteCommand(200); return; }
+		if (ConsumeShortcut(Key.Key7)) { OnExecuteCommand(300); return; }
+		if (ConsumeShortcut(Key.Key8)) { OnExecuteCommand(400); return; }
+	}
+
+	// =========================================================================
+	// Action Forwarding Callbacks (Thin Bridge, Zero Business Logic)
+	// =========================================================================
+
+	private ExplorationEgoUiViews.Callbacks BuildCallbacks() => new()
+	{
+		SelectTarget = OnSelectTarget,
+		ToggleGroupMode = OnToggleGroupMode,
+		MoveToRoom = OnMoveToRoom,
+		StepCompass = OnStepCompass,
+		TravelToDistrict = OnTravelToDistrict,
+		TravelToCity = OnTravelToCity,
+		ChangePlayerGender = OnChangePlayerGender,
+		RerollOverworld = OnRerollOverworld,
+		ExecuteCommand = OnExecuteCommand,
+		ToggleCompanion = OnToggleCompanion,
+		SetLeadCompanion = OnSetLeadCompanion,
+		DismissAllCompanions = OnDismissAllCompanions,
+		CycleStoryteller = OnCycleStoryteller,
+		TriggerIncidentNow = OnTriggerIncidentNow,
+		ExecuteIncidentAction = OnExecuteIncidentAction,
+		DismissIncident = OnDismissIncident,
+		ToggleLowEffects = OnToggleLowEffects,
+		TogglePresentationMode = OnTogglePresentationMode,
+		SetInteractionMode = OnSetInteractionMode,
+		ToggleVnTheater = OnToggleVnTheater,
+		ToggleSafeStreamMode = OnToggleSafeStreamMode,
+		CycleNpcOutfit = OnCycleNpcOutfit,
+		OpenDungeonTower = OnOpenDungeonTower,
+		OpenSpiritChamber = OnOpenSpiritChamber,
+		ConfirmWagerLaunch = OnConfirmWagerLaunch,
+		SummonSpirit = OnSummonSpirit,
+		DismissSpirit = OnDismissSpirit,
+		BatchSummonFavorites = OnBatchSummonFavorites,
+		ToggleFavoriteNpc = OnToggleFavoriteNpc,
+		ToggleShopStaff = OnToggleShopStaff,
+		DungeonStartRun = OnDungeonStartRun,
+		DungeonEnterNode = OnDungeonEnterNode,
+		DungeonRestHeal = OnDungeonRestHeal,
+		DungeonRestPurgeCard = OnDungeonRestPurgeCard,
+		DungeonPickRelic = OnDungeonPickRelic,
+		DungeonMysteryChoice = OnDungeonMysteryChoice,
+		DungeonAbandonRun = OnDungeonAbandonRun,
+		OpenCardShop = OnOpenCardShop,
+		SaveProgress = OnSaveProgress,
+		SaveToWorldSlot = OnSaveToWorldSlot,
+		QuickAutoSaveWorld = OnQuickAutoSaveWorld,
+		LoadFromWorldSlot = OnLoadFromWorldSlot,
+		DeleteWorldSlot = OnDeleteWorldSlot,
+		ReturnToLobby = OnReturnToLobby,
+		ResolveAvatarTextureId = ResolveAvatarTextureId,
+		ResolveSpeakerAvatarTextureId = ResolveSpeakerAvatarTextureId,
+		ResolvePortraitTextureId = ResolvePortraitTextureId,
+		ResolvePortraitInfo = ResolvePortraitInfo,
+		ResolveRoomBannerTextureId = ResolveRoomBannerTextureId,
+		ResolveSceneBackgroundTextureId = ResolveSceneBackgroundTextureId,
+		ResolveSignatureCardTextureId = ResolveSignatureCardTextureId,
+	};
+
+	private void OnSelectTarget(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		_bridge.ExplorationSelectTarget(npcId);
+		EmitSfx("button");
+	}
+
+	private void OnToggleGroupMode()
+	{
+		if (_bridge is null)
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationToggleGroupMode();
+		_state.ShowToast(outcome.Message, 2.2f);
+		EmitSfx("button");
+	}
+
+	private void OnMoveToRoom(string roomId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(roomId))
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationMoveToRoom(roomId);
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.4f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnStepCompass(int dx, int dy)
+	{
+		ExplorationUiSnapshot? snap = _state.Snapshot;
+		if (snap is null || _bridge is null)
+			return;
+
+		int tx = snap.GridX + dx;
+		int ty = snap.GridY + dy;
+		if (tx < 0 || ty < 0)
+			return;
+
+		for (int i = 0; i < snap.MinimapCells.Count; i++)
+		{
+			MinimapCellSnapshot cell = snap.MinimapCells[i];
+			if (cell.GridX == tx && cell.GridY == ty && cell.Exists && !cell.IsCurrent)
+			{
+				OnMoveToRoom(cell.RoomId);
+				return;
+			}
+		}
+	}
+
+	private void OnTravelToDistrict(string districtId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(districtId))
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationTravelToDistrict(districtId);
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.8f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnTravelToCity(string cityId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(cityId))
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationTravelToCity(cityId);
+		_state.ViewedOverworldCityId = cityId;
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 3.0f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnChangePlayerGender(EraGender gender)
+	{
+		if (_bridge?.Service is null)
+			return;
+		string curName = _state.Snapshot?.PlayerName ?? EraGenderRules.DefaultPlayerName;
+		_bridge.Service.SetPlayerProfile(curName, gender);
+		_bridge.UserSettings.PlayerGender = gender.ToKey();
+		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+		_state.ShowToast($"主角性别已切换为【{gender.ToDisplayName()}】", 2.4f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnRerollOverworld()
+	{
+		if (_bridge is null)
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationRerollOverworld();
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.8f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnExecuteCommand(int code)
+	{
+		if (code == 200)
+		{
+			_state.CloseAllOverlays();
+			_state.TransitOverlayOpen = true;
+			EmitSfx("button");
+			return;
+		}
+		if (code == 203)
+		{
+			OnOpenCardShop();
+			return;
+		}
+		if (code == 300)
+		{
+			_state.CloseAllOverlays();
+			EmitSfx("button");
+			EmitSignal(SignalName.OpenDeckEditorRequested);
+			return;
+		}
+		if (code == 400)
+		{
+			_state.CloseAllOverlays();
+			_state.DossierActiveTab = 0;
+			_state.CharInfoOverlayOpen = true;
+			EmitSfx("button");
+			return;
+		}
+		if (code == 450)
+		{
+			OnOpenSpiritChamber();
+			return;
+		}
+		if (code == 459)
+		{
+			OnSaveProgress();
+			return;
+		}
+		if (code == 460)
+		{
+			OnTogglePresentationMode();
+			return;
+		}
+		if (code == 500)
+		{
+			OnOpenDungeonTower();
+			return;
+		}
+
+		if (_bridge is null)
+			return;
+
+		ExplorationActionOutcome outcome = _bridge.ExplorationExecuteCommand(code);
+		if (string.Equals(outcome.OpenPanelKey, "vn_theater", StringComparison.Ordinal))
+		{
+			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+			StartVnTheater("start");
+			EmitSfx("button");
+			QueueRedraw();
+			return;
+		}
+		if (string.Equals(outcome.OpenPanelKey, "cycle_outfit", StringComparison.Ordinal))
+		{
+			string? tgtId = _state.Snapshot?.FocusedTarget?.Id;
+			if (!string.IsNullOrEmpty(tgtId))
+				OnCycleNpcOutfit(tgtId);
+			return;
+		}
+		if (outcome.DuelLaunch is { } duel)
+		{
+			_state.CloseAllOverlays();
+			bool directLaunch = string.Equals(outcome.OpenPanelKey, "direct_wager_duel", StringComparison.Ordinal);
+			// Open crisp Pre-Duel Wager selector modal for standard [101]/[102] duels; launch directly for direct wager actions [120]..[123]/[127]
+			if (!directLaunch && string.IsNullOrEmpty(duel.IncidentId) && string.IsNullOrEmpty(duel.DungeonNodeId))
+			{
+				_state.PendingWagerLaunch = duel;
+				EmitSfx("button");
+				return;
+			}
+			EmitSfx("duel_start");
+			EmitSignal(
+				SignalName.LaunchExplorationDuelRequested,
+				duel.ModeKey,
+				duel.OpponentName,
+				duel.BotDeckId,
+				duel.PartnerDeckId,
+				duel.Opp2DeckId,
+				duel.NpcId,
+				duel.PartnerNpcId,
+				duel.IncidentId,
+				duel.WagerKind,
+				duel.DungeonNodeId);
+			return;
+		}
+
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.8f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnToggleVnTheater()
+	{
+		if (_state.VnTheaterActive)
+			StopVnTheater();
+		else
+			StartVnTheater("start");
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void StartVnTheater(string cue = "start", bool instantFirstLine = false)
+	{
+		EgoDialogueScript script = EgoDialogueManagerAdapter.LoadProjectDialogueScript(_bridge);
+		IEgoDialogueStateHost host = EgoDialogueManagerAdapter.CreateEraWorldStateHost(_bridge, _state);
+		_state.ActiveVnRunner = new EgoDialogueScriptRunner(script, host);
+		_state.VnTheaterActive = true;
+		_state.ShowBacklogHistory = false;
+		_state.VnDialogue.UiHidden = false;
+		_state.VnDialogue.NvlPageLines.Clear();
+		EgoDialogueLine? first = _state.ActiveVnRunner.GetNextDialogueLine(cue);
+		if (first is not null)
+		{
+			_state.VnDialogue.SetLine(first, instant: instantFirstLine);
+		}
+		else
+		{
+			StopVnTheater();
+		}
+	}
+
+	private void StopVnTheater()
+	{
+		_state.VnTheaterActive = false;
+		_state.ActiveVnRunner = null;
+		if (_state.VnDialogue.BalloonStyle == EgoDialogueBalloonStyle.NvlFullscreen)
+			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
+		if (_state.Snapshot is not null)
+			_state.SyncLatestNarrativeToVn(_state.Snapshot, forceInstant: true);
+	}
+
+	private void OnVnDialogueAdvanceRequested(string nextId)
+	{
+		if (!_state.VnTheaterActive || _state.ActiveVnRunner is null)
+			return;
+
+		EgoDialogueLine? next = _state.ActiveVnRunner.GetNextDialogueLine(nextId);
+		if (next is not null)
+		{
+			_state.VnDialogue.SetLine(next);
+			EmitSfx("button");
+		}
+		else
+		{
+			StopVnTheater();
+			_state.ShowToast("VN 互动剧场已告一段落。", 2.2f);
+		}
+		QueueRedraw();
+	}
+
+	private void OnVnInlineMutationTriggered(EgoDialogueInlineMutation mut)
+	{
+		_state.ActiveVnRunner?.ExecuteMutation(mut.Kind, mut.Expression);
+	}
+
+	private void OnToggleCompanion(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationToggleCompanion(npcId);
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.6f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnSetLeadCompanion(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationSetLeadCompanion(npcId);
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.4f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnDismissAllCompanions()
+	{
+		if (_bridge is null)
+			return;
+		_bridge.ExplorationDismissAllCompanions();
+		_state.ShowToast("已与全部同行伙伴暂别。", 2.2f);
+		EmitSfx("cancel");
+	}
+
+	private void OnCycleStoryteller()
+	{
+		if (_bridge is null)
+			return;
+		_bridge.ExplorationCycleStoryteller();
+		string name = _state.Snapshot?.StorytellerName ?? "";
+		if (!string.IsNullOrEmpty(name))
+			_state.ShowToast($"叙事调度已切换为：{name}", 2.4f);
+		EmitSfx("button");
+	}
+
+	private void OnTriggerIncidentNow()
+	{
+		if (_bridge is null)
+			return;
+		_bridge.ExplorationTriggerIncidentNow();
+		_state.ShowToast("已接收一条新的星辉城市通告。", 2.2f);
+		EmitSfx("button");
+	}
+
+	private void OnExecuteIncidentAction(ExplorationIncidentSnapshot inc, bool useTagDuel)
+	{
+		if (_bridge is null)
+			return;
+
+		if (inc.RequiresDuel)
+		{
+			TargetNpcSnapshot? lead = _state.Snapshot?.LeadCompanion;
+			bool runTag = useTagDuel && lead is not null;
+			string modeKey = runTag ? "tag_2v2" : "single_1v1";
+			string partnerDeck = runTag ? lead!.PreferredDeckId : "";
+			string partnerId = runTag ? lead!.Id : "";
+			string opp2Deck = runTag ? inc.BotDeckId : "";
+
+			EmitSfx("duel_start");
+			EmitSignal(
+				SignalName.LaunchExplorationDuelRequested,
+				modeKey,
+				string.IsNullOrWhiteSpace(inc.OpponentName) ? inc.Title : inc.OpponentName,
+				inc.BotDeckId,
+				partnerDeck,
+				opp2Deck,
+				"",
+				partnerId,
+				inc.IncidentId,
+				"friendly",
+				"");
+			return;
+		}
+
+		_bridge.ExplorationResolveIncident(inc.IncidentId, true);
+		_state.ShowToast($"已处理通告「{inc.Title}」。", 2.8f);
+		EmitSfx("button");
+	}
+
+	private void OnDismissIncident(string incidentId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(incidentId))
+			return;
+		_bridge.ExplorationDismissIncident(incidentId);
+		EmitSfx("cancel");
+	}
+
+	private void OnToggleLowEffects()
+	{
+		bool next = !LowEffectsMode;
+		set_low_effects_mode(next);
+		_state.ShowToast(next ? "已开启低特效模式（原生几何降级渲染）" : "已开启高画质光学 SDF 材质模式", 2.4f);
+		EmitSfx("button");
+	}
+
+	private void OnTogglePresentationMode()
+	{
+		ExplorationInteractionMode next = _state.InteractionMode switch
+		{
+			ExplorationInteractionMode.GalSlg => ExplorationInteractionMode.ThreeColumnChronicle,
+			ExplorationInteractionMode.ThreeColumnChronicle => ExplorationInteractionMode.EraClassic,
+			_ => ExplorationInteractionMode.GalSlg,
+		};
+		OnSetInteractionMode(next);
+	}
+
+	private void OnSetInteractionMode(ExplorationInteractionMode mode)
+	{
+		_state.InteractionMode = mode;
+		_state.ShowBacklogHistory = false;
+		_state.ShowToast(
+			mode switch
+			{
+				ExplorationInteractionMode.GalSlg => _state.HasExternalPortraits
+					? "已切换至【剧场模式】· SLG / Gal 立绘互动舞台（BYOD 外部立绘）"
+					: "已切换至【剧场模式】· SLG / Gal 立绘互动舞台",
+				ExplorationInteractionMode.ThreeColumnChronicle => "已切换至【书卷模式】· 沉浸小说阅读 + 1~5/Shift/Ctrl 快捷矩阵",
+				_ => "已切换至【经典模式】· 复古纯文终端 + 编号指令流",
+			},
+			2.6f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnToggleSafeStreamMode()
+	{
+		_state.SafeStreamMode = !_state.SafeStreamMode;
+		_bridge?.SetSafeStreamMode(_state.SafeStreamMode);
+		_state.ShowToast(
+			_state.SafeStreamMode
+				? "安心模式已开启：仅展示日常安全服装差分（主播/全年龄友好）。"
+				: "安心模式已关闭：已解锁泳装/礼服/自定义扩展服装差分。",
+			2.6f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnCycleNpcOutfit(string npcId)
+	{
+		if (string.IsNullOrWhiteSpace(npcId))
+			return;
+
+		List<OutfitVariantEntry> allowed = GetFilteredOutfitsForNpc(npcId);
+		if (allowed.Count == 0)
+		{
+			_state.ShowToast("当前角色暂无可切换的多套服装差分（可挂载外部立绘目录）。", 2.4f);
+			EmitSfx("cancel");
+			return;
+		}
+
+		string curTag = _state.SelectedNpcOutfitTags.TryGetValue(npcId, out string? saved) ? saved : allowed[0].Tag;
+		int curIdx = allowed.FindIndex(v => string.Equals(v.Tag, curTag, StringComparison.OrdinalIgnoreCase));
+		int nextIdx = (curIdx + 1) % allowed.Count;
+		OutfitVariantEntry next = allowed[nextIdx];
+		_state.SelectedNpcOutfitTags[npcId] = next.Tag;
+		_bridge?.ExplorationSetNpcOutfit(npcId, next.Tag);
+		_state.ShowToast($"服装已切换为：{next.DisplayLabel}（{nextIdx + 1}/{allowed.Count}）", 2.0f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnOpenDungeonTower()
+	{
+		bool next = !_state.DungeonOverlayOpen;
+		_state.CloseAllOverlays();
+		if (next && _bridge is not null)
+			_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
+		_state.DungeonOverlayOpen = next;
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnOpenSpiritChamber()
+	{
+		_state.CloseAllOverlays();
+		_state.DossierActiveTab = 1;
+		_state.CharInfoOverlayOpen = true;
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnConfirmWagerLaunch(string wagerKind)
+	{
+		PendingExplorationDuelLaunch? duel = _state.PendingWagerLaunch;
+		if (duel is null)
+			return;
+		string chosen = string.IsNullOrWhiteSpace(wagerKind) ? "friendly" : wagerKind;
+		_state.SelectedWagerKind = chosen;
+		_state.CloseAllOverlays();
+		EmitSfx("duel_start");
+		EmitSignal(
+			SignalName.LaunchExplorationDuelRequested,
+			duel.ModeKey,
+			duel.OpponentName,
+			duel.BotDeckId,
+			duel.PartnerDeckId,
+			duel.Opp2DeckId,
+			duel.NpcId,
+			duel.PartnerNpcId,
+			duel.IncidentId,
+			chosen,
+			"");
+	}
+
+	private void OnSummonSpirit(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationSummonSpirit(npcId);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+	}
+
+	private void OnDismissSpirit(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationDismissSpirit(npcId);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.4f);
+		EmitSfx("cancel");
+	}
+
+	private void OnBatchSummonFavorites()
+	{
+		if (_bridge is null)
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationBatchSummonFavorites();
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 3.0f);
+		EmitSfx(res.Success ? "button" : "cancel");
+	}
+
+	private void OnToggleFavoriteNpc(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationToggleFavoriteNpc(npcId);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.2f);
+		EmitSfx("button");
+	}
+
+	private void OnToggleShopStaff(string npcId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationToggleShopStaff(npcId);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+	}
+
+	private void OnDungeonStartRun()
+	{
+		if (_bridge is null)
+			return;
+		DungeonActionOutcome res = _bridge.DungeonStartRun();
+		_state.DungeonSnapshot = res.Snapshot;
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.8f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnDungeonEnterNode(string nodeId)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(nodeId))
+			return;
+		DungeonActionOutcome res = _bridge.DungeonEnterNode(nodeId);
+		_state.DungeonSnapshot = res.Snapshot;
+		if (res.DuelLaunch is { } launch)
+		{
+			_state.CloseAllOverlays();
+			EmitSfx("duel_start");
+			EmitSignal(
+				SignalName.LaunchExplorationDuelRequested,
+				"single_1v1",
+				launch.OpponentName,
+				launch.BotDeckId,
+				"",
+				"",
+				"",
+				"",
+				"",
+				"friendly",
+				launch.NodeId);
+			return;
+		}
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonRestHeal()
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonResolveRestHeal();
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.6f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnDungeonRestPurgeCard(int cardCode)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonResolveRestPurgeCard(cardCode);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonPickRelic(string relicId)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonPickRelic(relicId);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 3.0f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnDungeonMysteryChoice(string choiceKey)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonResolveMystery(choiceKey);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 3.0f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnDungeonAbandonRun()
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonAbandonRun();
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.6f);
+		EmitSfx("cancel");
+		QueueRedraw();
+	}
+
+	private void OnOpenCardShop()
+	{
+		_state.CloseAllOverlays();
+		EmitSfx("button");
+		EmitSignal(SignalName.OpenCardShopRequested);
+	}
+
+	private void OnSaveProgress()
+	{
+		if (_bridge is null)
+			return;
+		bool next = !_state.SaveLoadOverlayOpen;
+		_state.CloseAllOverlays();
+		if (next)
+		{
+			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			_state.SaveLoadModeTab = 0;
+			_state.SaveLoadAreaTab = 0;
+			int activeId = _state.WorldSaveCatalog?.ActiveSlotId ?? 1;
+			_state.SaveLoadPageIndex = activeId is >= 1 and <= WorldSaveSlotService.ManualSlotCount
+				? (activeId - 1) / WorldSaveSlotService.SlotsPerPage
+				: 0;
+			_state.SaveLoadOverlayOpen = true;
+		}
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnSaveToWorldSlot(int slotId)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.SaveWorldToSlot(slotId, "手动存档");
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnQuickAutoSaveWorld()
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.AutoSaveWorld("手动刷新自动存档");
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.ShowToast(res.Message, 2.6f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnLoadFromWorldSlot(int slotId)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.LoadWorldFromSlot(slotId);
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		if (res.Success)
+		{
+			_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
+			_state.SafeStreamMode = res.AppliedSafeStreamMode;
+			_state.CloseAllOverlays();
+		}
+		_state.ShowToast(res.Message, 3.0f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDeleteWorldSlot(int slotId)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.DeleteWorldSaveSlot(slotId);
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.ShowToast(res.Message, 2.4f);
+		EmitSfx("cancel");
+		QueueRedraw();
+	}
+
+	private void OnReturnToLobby()
+	{
+		_bridge?.AutoSaveWorld("返回主大厅自动存档");
+		_state.CloseAllOverlays();
+		EmitSfx("cancel");
+		EmitSignal(SignalName.ReturnToLobbyRequested);
+	}
+
+	private void EmitSfx(string key)
+	{
+		if (!Engine.IsEditorHint())
+			EmitSignal(SignalName.PlaySfxRequested, key);
+	}
+
+	// =========================================================================
+	// Runtime Read-Only BYOD External Portrait & Room Banner Loader (Zero Repo Assets)
+	// =========================================================================
+
+	private void LoadOptionalExternalAvatars()
+	{
+		_avatarTextureIds.Clear();
+		_npcPortraitCache.Clear();
+		_textureAspectCache.Clear();
+		_roomBannerCache.Clear();
+		_sceneBackgroundCache.Clear();
+		_customNpcOutfits.Clear();
+		_externalStandingFolders.Clear();
+		_externalPortraitFiles.Clear();
+		_externalRoomBannerFiles.Clear();
+		_detectedEraResourcesRoot = "";
+
+		if (_bridge?.Service is null)
+			return;
+
+		string? playerPath = _bridge.Service.GetAvatarPath("player");
+		TryRegisterAvatarFile("player", playerPath);
+
+		string? gameRoot = _bridge.Workspace?.GameRoot;
+		if (!string.IsNullOrWhiteSpace(gameRoot))
+		{
+			string avatarsDir = System.IO.Path.Combine(gameRoot, "avatars");
+			if (System.IO.Directory.Exists(avatarsDir))
+			{
+				try
+				{
+					foreach (string file in System.IO.Directory.EnumerateFiles(avatarsDir))
+					{
+						if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
+							continue;
+						string key = System.IO.Path.GetFileNameWithoutExtension(file);
+						if (!string.IsNullOrEmpty(key) && !_avatarTextureIds.ContainsKey(key))
+							TryRegisterAvatarFile(key, file);
+					}
+				}
+				catch
+				{
+				}
+			}
+
+			// Tier 0: Optional user-provided per-NPC standing portrait folders: <GameRoot>/portraits/<npcId>/<outfit>.*
+			IndexCustomPortraitFolders(System.IO.Path.Combine(gameRoot, "portraits"));
+		}
+
+		// Tier 1 & Tier 2: Runtime BYOD read-only discovery for external eraOCG2-format resources
+		// (UFUFU/<NO>/<NO>_<OUTFIT>.* standing portraits, CHARA/*_FACE.*, ROOMS/*_ROOM.*)
+		// NEVER copies any external images into the repository!
+		_detectedEraResourcesRoot = DiscoverExternalEraResourcesRoot(gameRoot);
+		if (!string.IsNullOrEmpty(_detectedEraResourcesRoot))
+		{
+			IndexExternalStandingFolders(System.IO.Path.Combine(_detectedEraResourcesRoot, "UFUFU"));
+			IndexExternalEraImages(
+				System.IO.Path.Combine(_detectedEraResourcesRoot, "CHARA"),
+				"_FACE",
+				_externalPortraitFiles);
+			IndexExternalEraImages(
+				System.IO.Path.Combine(_detectedEraResourcesRoot, "ROOMS"),
+				"_ROOM",
+				_externalRoomBannerFiles);
+
+			if (_externalStandingFolders.Count > 0 || _externalPortraitFiles.Count > 0 || _externalRoomBannerFiles.Count > 0)
+			{
+				GD.Print($"[EgoPro] BYOD Era resources mounted read-only: {_externalStandingFolders.Count} standing sets, {_externalPortraitFiles.Count} face cards, {_externalRoomBannerFiles.Count} room banners ({_detectedEraResourcesRoot})");
+			}
+		}
+
+		_state.HasExternalPortraits =
+			_customNpcOutfits.Count > 0 ||
+			_externalStandingFolders.Count > 0 ||
+			_externalPortraitFiles.Count > 0 ||
+			_avatarTextureIds.Count > 1;
+		// Always enable full-bleed SLG/Galgame Stage by default (uses BYOD backgrounds or 100% original Starlight City 16:9 anime scenery!)
+		_state.GalStagePortraitMode = true;
+	}
+
+	private void IndexCustomPortraitFolders(string portraitsRoot)
+	{
+		if (!System.IO.Directory.Exists(portraitsRoot))
+			return;
+		try
+		{
+			foreach (string dir in System.IO.Directory.EnumerateDirectories(portraitsRoot))
+			{
+				string npcKey = System.IO.Path.GetFileName(dir);
+				if (string.IsNullOrWhiteSpace(npcKey))
+					continue;
+				var list = new List<OutfitVariantEntry>();
+				foreach (string file in System.IO.Directory.EnumerateFiles(dir))
+				{
+					if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
+						continue;
+					string rawTag = System.IO.Path.GetFileNameWithoutExtension(file).Trim();
+					if (string.IsNullOrEmpty(rawTag))
+						continue;
+					string normTag = rawTag.ToUpperInvariant();
+					if (IsBlockedExplicitTag(normTag))
+						continue;
+					bool safeEveryday = !IsExtendedCostumeTag(normTag);
+					list.Add(new OutfitVariantEntry(normTag, FormatOutfitLabel(normTag), file, safeEveryday));
+				}
+				if (list.Count > 0)
+				{
+					list.Sort((a, b) => OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag)));
+					_customNpcOutfits[npcKey] = list;
+				}
+			}
+		}
+		catch
+		{
+		}
+	}
+
+	private void IndexExternalStandingFolders(string ufufuRoot)
+	{
+		if (!System.IO.Directory.Exists(ufufuRoot))
+			return;
+		try
+		{
+			foreach (string dir in System.IO.Directory.EnumerateDirectories(ufufuRoot))
+			{
+				string folderName = System.IO.Path.GetFileName(dir);
+				int sortKey = ParseLeadingNumber(folderName);
+				if (sortKey == int.MaxValue)
+					continue;
+
+				var byTag = new Dictionary<string, OutfitVariantEntry>(StringComparer.OrdinalIgnoreCase);
+				foreach (string file in System.IO.Directory.EnumerateFiles(dir))
+				{
+					if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
+						continue;
+					string stem = System.IO.Path.GetFileNameWithoutExtension(file);
+					int us = stem.IndexOf('_');
+					if (us <= 0 || us >= stem.Length - 1)
+						continue;
+
+					// Match exact base outfit files like 1000_BODY, 1000_MODN, 1000_MAID (skip multi-frame numbered suffixes)
+					string rest = stem[(us + 1)..];
+					if (rest.Contains('_'))
+						continue;
+
+					string tag = rest.ToUpperInvariant();
+					if (!TryClassifyStandingOutfitTag(tag, out string label, out bool isSafeEveryday))
+						continue;
+
+					if (!byTag.ContainsKey(tag))
+						byTag[tag] = new OutfitVariantEntry(tag, label, file, isSafeEveryday);
+				}
+
+				if (byTag.Count == 0)
+					continue;
+
+				// Only accept standing character folders that have at least 1 strict safe everyday outfit (BODY / MODN / MAID / UNIF / SANT / EVENT)
+				if (!byTag.Values.Any(static v => v.IsSafeEveryday))
+					continue;
+
+				var variants = byTag.Values.ToList();
+				variants.Sort((a, b) => OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag)));
+				_externalStandingFolders.Add(new StandingCharaFolder(sortKey, folderName, variants));
+			}
+
+			_externalStandingFolders.Sort((a, b) => a.SortKey.CompareTo(b.SortKey));
+		}
+		catch
+		{
+		}
+	}
+
+	private static bool TryClassifyStandingOutfitTag(string tag, out string label, out bool isSafeEveryday)
+	{
+		// Strict whitelist of standing costume tags (NEVER indexes explicit event CGs!)
+		switch (tag)
+		{
+			case "BODY": label = "默认"; isSafeEveryday = true; return true;
+			case "MODN": label = "私服"; isSafeEveryday = true; return true;
+			case "MAID": label = "女仆"; isSafeEveryday = true; return true;
+			case "UNIF": label = "制服"; isSafeEveryday = true; return true;
+			case "SANT": label = "冬装"; isSafeEveryday = true; return true;
+			case "EVENT": label = "礼装"; isSafeEveryday = true; return true;
+			case "SUIT": label = "西装"; isSafeEveryday = true; return true;
+			case "IDOL": label = "偶像"; isSafeEveryday = true; return true;
+			case "MAGI": label = "魔导"; isSafeEveryday = true; return true;
+			case "SWIM": label = "泳装"; isSafeEveryday = false; return true;
+			case "BUNY": label = "兔装"; isSafeEveryday = false; return true;
+			case "COWB": label = "牛仔"; isSafeEveryday = false; return true;
+			case "GOLD": label = "金礼"; isSafeEveryday = false; return true;
+			default:
+				label = "";
+				isSafeEveryday = false;
+				return false;
+		}
+	}
+
+	private static bool IsBlockedExplicitTag(string tag) =>
+		tag.StartsWith("H_", StringComparison.Ordinal) ||
+		tag is "H" or "NUDE" or "UNDR" or "HAME" or "FELA" or "PAIZ" or "INSA" or "INST" or "KIJO" or "AFTR" or "SHOK" or "BEAS" or "SELF" or "CHUH" or "SUMT" or "AMSK" or "HAND" or "FOOT" or "POLE" or "KISS" ||
+		tag.StartsWith("CUM", StringComparison.Ordinal);
+
+	private static bool IsExtendedCostumeTag(string tag) =>
+		tag is "SWIM" or "BUNY" or "COWB" or "GOLD" or "TRIK" or "BIKI";
+
+	private static string FormatOutfitLabel(string tag) => tag switch
+	{
+		"BODY" or "DEFAULT" => "默认",
+		"MODN" or "CASUAL" => "私服",
+		"MAID" => "女仆",
+		"UNIF" or "SCHOOL" => "制服",
+		"SANT" or "WINTER" => "冬装",
+		"EVENT" or "DRESS" => "礼装",
+		"SUIT" => "西装",
+		"IDOL" => "偶像",
+		"MAGI" => "魔导",
+		"SWIM" => "泳装",
+		"BUNY" => "兔装",
+		"COWB" => "牛仔",
+		"GOLD" => "金礼",
+		_ => tag.Length <= 4 ? tag : tag[..4],
+	};
+
+	private static int OutfitPriority(string tag) => tag switch
+	{
+		"BODY" or "DEFAULT" => 0,
+		"MODN" or "CASUAL" => 1,
+		"UNIF" => 2,
+		"MAID" => 3,
+		"EVENT" => 4,
+		"SANT" => 5,
+		"SUIT" => 6,
+		"IDOL" => 7,
+		"MAGI" => 8,
+		"SWIM" => 20,
+		"BUNY" => 21,
+		"COWB" => 22,
+		"GOLD" => 23,
+		_ => 30,
+	};
+
+	private static string DiscoverExternalEraResourcesRoot(string? gameRoot)
+	{
+		var candidates = new List<string>(6);
+
+		string? envDir = System.Environment.GetEnvironmentVariable("EGOPRO_ERA_RESOURCES_DIR");
+		if (!string.IsNullOrWhiteSpace(envDir))
+		{
+			string trimmed = envDir.Trim().Trim('"');
+			candidates.Add(trimmed);
+			candidates.Add(System.IO.Path.Combine(trimmed, "resources"));
+		}
+
+		if (!string.IsNullOrWhiteSpace(gameRoot))
+		{
+			candidates.Add(System.IO.Path.Combine(gameRoot, "external_data", "resources"));
+			candidates.Add(System.IO.Path.Combine(gameRoot, "external_data", "era_resources"));
+			candidates.Add(System.IO.Path.Combine(gameRoot, "resources"));
+
+			// Optional local dev sibling probe (never packaged, strictly runtime read-only)
+			string? parent = System.IO.Directory.GetParent(gameRoot)?.FullName;
+			if (!string.IsNullOrEmpty(parent))
+			{
+				candidates.Add(System.IO.Path.Combine(parent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
+			}
+		}
+
+		// Also probe relative to res:// project root in case GameRoot points to user:// saves
+		try
+		{
+			string resRoot = ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\');
+			string? resParent = System.IO.Directory.GetParent(resRoot)?.FullName;
+			if (!string.IsNullOrEmpty(resParent))
+			{
+				candidates.Add(System.IO.Path.Combine(resParent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
+			}
+		}
+		catch
+		{
+		}
+
+		for (int i = 0; i < candidates.Count; i++)
+		{
+			string dir = candidates[i];
+			if (!string.IsNullOrEmpty(dir) &&
+				System.IO.Directory.Exists(dir) &&
+				(System.IO.Directory.Exists(System.IO.Path.Combine(dir, "UFUFU")) ||
+				 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "CHARA")) ||
+				 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "ROOMS"))))
+			{
+				return dir;
+			}
+		}
+
+		return "";
+	}
+
+	private static void IndexExternalEraImages(string folder, string requiredToken, List<string> targetList)
+	{
+		if (!System.IO.Directory.Exists(folder))
+			return;
+
+		try
+		{
+			var numbered = new List<(int SortKey, string Path)>(128);
+			foreach (string file in System.IO.Directory.EnumerateFiles(folder))
+			{
+				if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
+					continue;
+				string stem = System.IO.Path.GetFileNameWithoutExtension(file);
+				if (!stem.Contains(requiredToken, StringComparison.OrdinalIgnoreCase))
+					continue;
+				// Prefer base _FACE / _ROOM files over variant suffixes (e.g. _FACE_1) so portraits look clean and uniform
+				if (!stem.EndsWith(requiredToken, StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				int sortKey = ParseLeadingNumber(stem);
+				numbered.Add((sortKey, file));
+			}
+
+			numbered.Sort((a, b) =>
+			{
+				int cmp = a.SortKey.CompareTo(b.SortKey);
+				return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
+			});
+
+			for (int i = 0; i < numbered.Count; i++)
+				targetList.Add(numbered[i].Path);
+		}
+		catch
+		{
+		}
+	}
+
+	private static int ParseLeadingNumber(string stem)
+	{
+		int val = 0;
+		bool any = false;
+		for (int i = 0; i < stem.Length; i++)
+		{
+			char ch = stem[i];
+			if (ch is >= '0' and <= '9')
+			{
+				any = true;
+				val = val * 10 + (ch - '0');
+			}
+			else
+			{
+				break;
+			}
+		}
+		return any ? val : int.MaxValue;
+	}
+
+	private static bool IsSupportedImageExtension(string ext) =>
+		ext.Equals(".webp", StringComparison.OrdinalIgnoreCase) ||
+		ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+		ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+		ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+
+	private ulong LoadAndRegisterExternalImage(string regKey, string filePath, int maxDim)
+	{
+		if (string.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+			return 0UL;
+
+		try
+		{
+			byte[] bytes = System.IO.File.ReadAllBytes(filePath);
+			if (bytes.Length == 0)
+				return 0UL;
+
+			using var img = new Image();
+			string ext = System.IO.Path.GetExtension(filePath);
+			Error err = ext.ToLowerInvariant() switch
+			{
+				".webp" => img.LoadWebpFromBuffer(bytes),
+				".png" => img.LoadPngFromBuffer(bytes),
+				".jpg" or ".jpeg" => img.LoadJpgFromBuffer(bytes),
+				_ => img.Load(filePath),
+			};
+			if (err != Error.Ok || img.IsEmpty())
+				return 0UL;
+
+			int w = img.GetWidth();
+			int h = img.GetHeight();
+			float aspect = h > 0 ? w / (float)h : 1f;
+			if (maxDim > 0 && (w > maxDim || h > maxDim))
+			{
+				float scale = maxDim / (float)Math.Max(w, h);
+				img.Resize(Math.Max(1, (int)MathF.Round(w * scale)), Math.Max(1, (int)MathF.Round(h * scale)), Image.Interpolation.Lanczos);
+			}
+
+			var tex = ImageTexture.CreateFromImage(img);
+			if (tex is null)
+				return 0UL;
+			ulong regId = RegisterTexture(regKey, tex);
+			if (regId != 0UL)
+				_textureAspectCache[regId] = aspect;
+			return regId;
+		}
+		catch
+		{
+			return 0UL;
+		}
+	}
+
+	private void TryRegisterAvatarFile(string key, string? filePath)
+	{
+		if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(filePath))
+			return;
+		ulong id = LoadAndRegisterExternalImage($"exp_avatar_{key}", filePath, maxDim: 384);
+		if (id != 0UL)
+			_avatarTextureIds[key] = id;
+	}
+
+	private ulong ResolveAvatarTextureId(string key)
+	{
+		if (string.IsNullOrEmpty(key))
+			return 0UL;
+		return _avatarTextureIds.TryGetValue(key, out ulong id) ? id : 0UL;
+	}
+
+	private ulong ResolveSpeakerAvatarTextureId(string speakerId, string speakerName)
+	{
+		if (!string.IsNullOrWhiteSpace(speakerId) && _avatarTextureIds.TryGetValue(speakerId, out ulong byId))
+			return byId;
+
+		if (string.Equals(speakerId, "player", StringComparison.OrdinalIgnoreCase))
+			return _avatarTextureIds.TryGetValue("master", out ulong masterTex) ? masterTex : 0UL;
+
+		ExplorationUiSnapshot? snap = _state.Snapshot;
+		TargetNpcSnapshot? matched = null;
+		IReadOnlyList<TargetNpcSnapshot>? roster = snap?.AllRosterNpcs ?? snap?.PresentNpcs;
+		if (roster is not null)
+		{
+			if (!string.IsNullOrWhiteSpace(speakerId))
+			{
+				for (int i = 0; i < roster.Count; i++)
+				{
+					if (string.Equals(roster[i].Id, speakerId, StringComparison.OrdinalIgnoreCase))
+					{
+						matched = roster[i];
+						break;
+					}
+				}
+			}
+
+			if (matched is null && !string.IsNullOrWhiteSpace(speakerName))
+			{
+				for (int i = 0; i < roster.Count; i++)
+				{
+					TargetNpcSnapshot n = roster[i];
+					if (speakerName.Contains(n.Name, StringComparison.OrdinalIgnoreCase)
+						|| (!string.IsNullOrWhiteSpace(n.ShortName) && speakerName.Contains(n.ShortName, StringComparison.OrdinalIgnoreCase)))
+					{
+						matched = n;
+						break;
+					}
+				}
+			}
+		}
+
+		if (matched is not null)
+		{
+			ulong face = ResolvePortraitTextureId(matched);
+			if (face != 0UL)
+				return face;
+			return ResolveSignatureCardTextureId(matched);
+		}
+
+		// Fallback for dynamic Mod / EraScript speakers without an NPC roster entry
+		string seedKey = !string.IsNullOrWhiteSpace(speakerId) ? speakerId : speakerName;
+		if (!string.IsNullOrWhiteSpace(seedKey) && _externalPortraitFiles.Count > 0)
+		{
+			string cacheKey = $"face_dyn|{seedKey}";
+			if (_npcPortraitCache.TryGetValue(cacheKey, out ulong dynCached))
+				return dynCached;
+			int slot = ResolveDeterministicPortraitSlot(seedKey);
+			string file = _externalPortraitFiles[slot % _externalPortraitFiles.Count];
+			ulong texId = LoadAndRegisterExternalImage($"era_dyn_avatar_{slot}", file, maxDim: 256);
+			_npcPortraitCache[cacheKey] = texId;
+			return texId;
+		}
+
+		return 0UL;
+	}
+
+	private List<OutfitVariantEntry> GetFilteredOutfitsForNpc(string npcId)
+	{
+		List<OutfitVariantEntry>? source = null;
+		if (_customNpcOutfits.TryGetValue(npcId, out List<OutfitVariantEntry>? custom) && custom.Count > 0)
+		{
+			source = custom;
+		}
+		else if (_externalStandingFolders.Count > 0)
+		{
+			int slot = ResolveDeterministicPortraitSlot(npcId);
+			source = _externalStandingFolders[slot % _externalStandingFolders.Count].Variants;
+		}
+
+		if (source is null || source.Count == 0)
+			return [];
+
+		if (!_state.SafeStreamMode)
+			return source;
+
+		var safeList = new List<OutfitVariantEntry>(source.Count);
+		for (int i = 0; i < source.Count; i++)
+		{
+			if (source[i].IsSafeEveryday)
+				safeList.Add(source[i]);
+		}
+		return safeList.Count > 0 ? safeList : [source[0]];
+	}
+
+	private ExplorationEgoUiViews.PortraitVisualInfo ResolvePortraitInfo(TargetNpcSnapshot npc)
+	{
+		if (npc is null)
+			return default;
+
+		// Tier 0 & Tier 1: Multi-outfit standing portraits (custom <GameRoot>/portraits/<id>/* or BYOD UFUFU/<NO>/<NO>_<OUTFIT>.*)
+		List<OutfitVariantEntry> outfits = GetFilteredOutfitsForNpc(npc.Id);
+		if (outfits.Count > 0)
+		{
+			string desiredTag = _state.SelectedNpcOutfitTags.TryGetValue(npc.Id, out string? pickedTag)
+				? pickedTag
+				: outfits[0].Tag;
+			OutfitVariantEntry chosen = outfits.FirstOrDefault(v => string.Equals(v.Tag, desiredTag, StringComparison.OrdinalIgnoreCase))
+				?? outfits[0];
+
+			string cacheKey = $"standing|{npc.Id}|{chosen.Tag}";
+			if (!_npcPortraitCache.TryGetValue(cacheKey, out ulong texId))
+			{
+				texId = LoadAndRegisterExternalImage($"era_stand_{npc.Id}_{chosen.Tag}", chosen.FilePath, maxDim: 560);
+				_npcPortraitCache[cacheKey] = texId;
+			}
+			if (texId != 0UL)
+			{
+				float aspect = _textureAspectCache.TryGetValue(texId, out float a) ? a : 0.684f;
+				return new ExplorationEgoUiViews.PortraitVisualInfo(
+					TextureId: texId,
+					Aspect: aspect,
+					OutfitTag: chosen.Tag,
+					OutfitLabel: chosen.DisplayLabel,
+					AvailableOutfitCount: outfits.Count,
+					IsTallStanding: aspect < 0.85f);
+			}
+		}
+
+		// Tier 2: Explicit avatars/ or CHARA/*_FACE (1:1 square)
+		ulong faceTex = ResolvePortraitTextureId(npc);
+		if (faceTex != 0UL)
+		{
+			float aspect = _textureAspectCache.TryGetValue(faceTex, out float a) ? a : 1.0f;
+			return new ExplorationEgoUiViews.PortraitVisualInfo(
+				TextureId: faceTex,
+				Aspect: aspect,
+				OutfitTag: "FACE",
+				OutfitLabel: "头像",
+				AvailableOutfitCount: 0,
+				IsTallStanding: aspect < 0.85f);
+		}
+
+		// Tier 3: Signature original ace card fallback
+		ulong sigTex = ResolveSignatureCardTextureId(npc);
+		return new ExplorationEgoUiViews.PortraitVisualInfo(
+			TextureId: sigTex,
+			Aspect: 1.0f,
+			OutfitTag: "CARD",
+			OutfitLabel: "卡面",
+			AvailableOutfitCount: 0,
+			IsTallStanding: false);
+	}
+
+	private ulong ResolvePortraitTextureId(TargetNpcSnapshot npc)
+	{
+		if (npc is null)
+			return 0UL;
+
+		if (!string.IsNullOrEmpty(npc.AvatarKey) && _avatarTextureIds.TryGetValue(npc.AvatarKey, out ulong explicitId))
+			return explicitId;
+		if (!string.IsNullOrEmpty(npc.Id) && _avatarTextureIds.TryGetValue(npc.Id, out ulong byId))
+			return byId;
+
+		string faceKey = $"face|{npc.Id}";
+		if (_npcPortraitCache.TryGetValue(faceKey, out ulong cached))
+			return cached;
+
+		if (_externalPortraitFiles.Count == 0)
+			return 0UL;
+
+		int slot = ResolveDeterministicPortraitSlot(npc.Id);
+		string file = _externalPortraitFiles[slot % _externalPortraitFiles.Count];
+		ulong texId = LoadAndRegisterExternalImage($"era_portrait_{npc.Id}", file, maxDim: 384);
+		_npcPortraitCache[faceKey] = texId;
+		return texId;
+	}
+
+	private ulong ResolveRoomBannerTextureId(string roomId)
+	{
+		if (string.IsNullOrEmpty(roomId) || _externalRoomBannerFiles.Count == 0)
+			return 0UL;
+
+		if (_roomBannerCache.TryGetValue(roomId, out ulong cached))
+			return cached;
+
+		int hash = ComputeStableHash(roomId);
+		string file = _externalRoomBannerFiles[hash % _externalRoomBannerFiles.Count];
+		ulong texId = LoadAndRegisterExternalImage($"era_room_{roomId}", file, maxDim: 512);
+		_roomBannerCache[roomId] = texId;
+		return texId;
+	}
+
+	private (ulong TextureId, float Aspect) ResolveSceneBackgroundTextureId(string districtId, string roomId)
+	{
+		string key = $"{districtId}|{roomId}";
+		if (_sceneBackgroundCache.TryGetValue(key, out ulong cached))
+		{
+			float asp = _textureAspectCache.TryGetValue(cached, out float a) ? a : (16f / 9f);
+			return (cached, asp);
+		}
+
+		// Tier 1: Optional BYOD user override in <GameRoot>/backgrounds/<roomId>.* or <districtId>.*
+		string? gameRoot = _bridge?.Workspace?.GameRoot;
+		if (!string.IsNullOrWhiteSpace(gameRoot))
+		{
+			string bgDir = System.IO.Path.Combine(gameRoot, "backgrounds");
+			if (System.IO.Directory.Exists(bgDir))
+			{
+				string[] stems = [roomId, districtId];
+				string[] exts = [".png", ".jpg", ".jpeg", ".webp"];
+				foreach (string st in stems)
+				{
+					if (string.IsNullOrWhiteSpace(st)) continue;
+					foreach (string ext in exts)
+					{
+						string cand = System.IO.Path.Combine(bgDir, st + ext);
+						if (System.IO.File.Exists(cand))
+						{
+							ulong extTex = LoadAndRegisterExternalImage($"bg_byod_{st}", cand, maxDim: 1600);
+							if (extTex != 0UL)
+							{
+								_sceneBackgroundCache[key] = extTex;
+								return (extTex, _textureAspectCache.TryGetValue(extTex, out float a1) ? a1 : (16f / 9f));
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// Tier 2: Built-in 100% original Starlight City 16:9 anime scenery (supports BackgroundKey mapping for multi-city districts!)
+		string safeDist = string.IsNullOrWhiteSpace(districtId) ? "dist_starlight_city" : districtId;
+		string mappedBg = _bridge?.Service?.RpgWorld.OpenWorld.FindDistrict(safeDist)?.BackgroundKey ?? safeDist;
+		string[] resCandidates =
+		[
+			$"res://assets/backgrounds/{safeDist}.jpg",
+			$"res://assets/backgrounds/{mappedBg}.jpg",
+			$"res://assets/backgrounds/{safeDist}.png",
+			$"res://assets/backgrounds/{mappedBg}.png",
+			"res://assets/backgrounds/dist_starlight_city.jpg",
+		];
+
+		foreach (string resPath in resCandidates)
+		{
+			// Try fast direct file load first (works even before Godot finishes re-importing brand-new .jpg files!)
+			try
+			{
+				string absPath = ProjectSettings.GlobalizePath(resPath);
+				if (System.IO.File.Exists(absPath))
+				{
+					ulong loaded = LoadAndRegisterExternalImage($"bg_orig_{safeDist}", absPath, maxDim: 1600);
+					if (loaded != 0UL)
+					{
+						_sceneBackgroundCache[key] = loaded;
+						return (loaded, _textureAspectCache.TryGetValue(loaded, out float a2) ? a2 : (16f / 9f));
+					}
+				}
+			}
+			catch
+			{
+			}
+
+			// Packaged .pck fallback via Godot ResourceLoader
+			if (ResourceLoader.Exists(resPath))
+			{
+				Texture2D? tex = ResourceLoader.Load<Texture2D>(resPath);
+				if (tex is not null)
+				{
+					ulong reg = RegisterTexture($"bg_res_{safeDist}", tex);
+					if (reg != 0UL)
+					{
+						Vector2 sz = tex.GetSize();
+						float asp = sz.Y > 1f ? (sz.X / sz.Y) : (16f / 9f);
+						_textureAspectCache[reg] = asp;
+						_sceneBackgroundCache[key] = reg;
+						return (reg, asp);
+					}
+				}
+			}
+		}
+
+		_sceneBackgroundCache[key] = 0UL;
+		return (0UL, 16f / 9f);
+	}
+
+	private static int ResolveDeterministicPortraitSlot(string npcId) => npcId switch
+	{
+		"aria" => 0,
+		"craft_ren" => 4,
+		"challenger_leo" => 8,
+		"architect_milo" => 12,
+		"shion" => 2,
+		"poet_lin" => 6,
+		"scout_kairo" => 10,
+		_ => ComputeStableHash(npcId),
+	};
+
+	private static int ComputeStableHash(string s)
+	{
+		unchecked
+		{
+			uint h = 2166136261u;
+			for (int i = 0; i < s.Length; i++)
+			{
+				h ^= s[i];
+				h *= 16777619u;
+			}
+			return (int)(h & 0x7FFFFFFFu);
+		}
+	}
+
+	private ulong ResolveSignatureCardTextureId(TargetNpcSnapshot npc)
+	{
+		if (Engine.IsEditorHint() || _cardArtLoader is null)
+			return 0UL;
+
+		// Map each NPC to an original EgoPro signature ace card (90000101+ / 90000201+, zero copyrighted assets)
+		int code = npc.Id switch
+		{
+			"aria" => OriginalStarlightPack.AriaAceCode,
+			"challenger_leo" => 90000102,
+			"craft_ren" => OriginalEgoArchetypePack.EgoAceDragonCode,
+			"architect_milo" => 90000103,
+			"shion" => 90000202,
+			"poet_lin" => 90000104,
+			"scout_kairo" => 90000203,
+			_ => npc.PreferredDeckId switch
+			{
+				"builtin:vanguard_leon" => 90000102,
+				"builtin:starlight_aria" => OriginalStarlightPack.AriaAceCode,
+				_ => OriginalEgoArchetypePack.EgoAceDragonCode,
+			},
+		};
+
+		int alias = 0;
+		int ctype = 0x21;
+		int attr = 0x10;
+		if (_bridge?.Service?.NamedCards is { } repo && repo.TryGetCard(code, out YGOProSharp.Core.Cards.NamedCard? card) && card is not null)
+		{
+			alias = card.Alias;
+			ctype = card.Type;
+			attr = card.Attribute;
+		}
+
+		return _cardArtLoader.RequestOrGetTextureId(this, code, alias, ctype, attr, highRes: false);
+	}
+
+	// =========================================================================
+	// Editor WYSIWYG Preview Snapshot (100% Original Placeholder Data)
+	// =========================================================================
+
+	private static ExplorationUiSnapshot BuildEditorPreviewSnapshot()
+	{
+		var npcs = new TargetNpcSnapshot[]
+		{
+			new(
+				Id: "aria", Name: "星辉导师 · 艾莉亚", ShortName: "艾莉亚", Monogram: "艾",
+				Title: "星辉城首席决斗导师", GenderLabel: "女性", AvatarKey: "aria", AccentHex: "#38BDF8",
+				PreferredDeckId: "builtin:starlight_aria", PreferredDeckName: "星光魔导均衡",
+				RoomId: "city_hall", RoomName: "星辉决斗大厅",
+				Favorability: 85, FavorabilityRatio: 0.85f, FavorabilityPercent: 85, FavorRank: "星辰挚友",
+				Mood: 88, MoodIconKey: "sparkles", StatusText: "在决斗台旁整理构筑笔记",
+				DuelsFought: 4, IsSelected: true, IsFollowing: true, CompanionOrder: 0, IsLeadPartner: true),
+			new(
+				Id: "craft_ren", Name: "炼卡工匠 · 莲", ShortName: "莲", Monogram: "莲",
+				Title: "定制箔膜与卡垫匠人", GenderLabel: "女性", AvatarKey: "craft_ren", AccentHex: "#F59E0B",
+				PreferredDeckId: "builtin:ego_resonance", PreferredDeckName: "自我共鸣原典",
+				RoomId: "city_hall", RoomName: "星辉决斗大厅",
+				Favorability: 52, FavorabilityRatio: 0.52f, FavorabilityPercent: 52, FavorRank: "熟悉伙伴",
+				Mood: 76, MoodIconKey: "sun", StatusText: "调校星轨箔膜样品",
+				DuelsFought: 2, IsSelected: false, IsFollowing: false, CompanionOrder: -1, IsLeadPartner: false),
+			new(
+				Id: "challenger_leo", Name: "见习决斗者 · 雷欧", ShortName: "雷欧", Monogram: "雷",
+				Title: "星辉城热血见习生", GenderLabel: "男性", AvatarKey: "challenger_leo", AccentHex: "#F97316",
+				PreferredDeckId: "builtin:vanguard_leon", PreferredDeckName: "星辉先锋快攻",
+				RoomId: "city_hall", RoomName: "星辉决斗大厅",
+				Favorability: 38, FavorabilityRatio: 0.38f, FavorabilityPercent: 38, FavorRank: "友好同伴",
+				Mood: 82, MoodIconKey: "flame", StatusText: "等待下一场决斗切磋",
+				DuelsFought: 1, IsSelected: false, IsFollowing: false, CompanionOrder: -1, IsLeadPartner: false),
+		};
+
+		var commands = new CommandButtonSnapshot[]
+		{
+			new(100, "100", "talk", "日常对话", "与艾莉亚交流", "message", true, false, "#38BDF8", true),
+			new(101, "101", "duel_1v1", "1v1 决斗", "单挑星光魔导", "swords", true, true, "#E8C57B", true),
+			new(102, "102", "duel_2v2", "2v2 双打", "携艾莉亚联手", "shield", true, true, "#E8C57B", true),
+			new(103, "103", "companion", "暂别同行", "管理同行队伍", "user", true, false, "#34D399", true),
+			new(104, "104", "gift", "赠送卡包", "60 DP · 提升好感", "gift", true, false, "#F472B6", true),
+			new(200, "200", "transit", "区域移动", "切换星辉城片区", "compass", true, false, "#818CF8", true),
+			new(300, "300", "deck_editor", "卡组构筑", "编辑参战卡组", "layers", true, false, "#38BDF8", true),
+			new(400, "400", "char_info", "角色情报", "同室与同行档案", "book", true, false, "#A78BFA", true),
+		};
+
+		var cells = new MinimapCellSnapshot[]
+		{
+			new(0, 0, true, "city_alley", "星辉后巷", "?", true, true, false, false, 0, false, false, "", "#A78BFA"),
+			new(1, 0, true, "city_academy", "星辉研习室", "D", true, true, false, true, 1, false, false, "", "#38BDF8"),
+			new(2, 0, true, "city_shop", "星辉卡店", "$", true, true, false, false, 1, false, false, "", "#E8C57B"),
+			new(0, 1, true, "city_cafe", "星轨咖啡厅", "?", true, true, false, true, 1, false, false, "", "#34D399"),
+			new(1, 1, true, "city_hall", "星辉决斗大厅", "@", true, true, true, false, 3, true, true, "邀战", "#38BDF8"),
+			new(2, 1, true, "city_plaza", "星辉中庭", "D", true, true, false, true, 1, false, false, "", "#F97316"),
+			new(0, 2, false, "", "", "", false, false, false, false, 0, false, false, "", "#334155"),
+			new(1, 2, true, "city_arena_gate", "星辉角斗场", "B", false, true, false, true, 1, false, false, "", "#F43F5E"),
+			new(2, 2, false, "", "", "", false, false, false, false, 0, false, false, "", "#334155"),
+		};
+
+		var logs = new ExplorationLogEntrySnapshot[]
+		{
+			new(1, "narration", "08:30", "", "星辉城晨报", "#94A3B8", 0,
+				"清晨的星轨光柱点亮了穹顶。同室的艾莉亚、莲与雷欧正围绕决斗台交流卡组构筑。", "", "日常"),
+			new(2, "npc", "08:32", "aria", "星辉导师 · 艾莉亚", "#38BDF8", 85,
+				"早安，搭档。今天无论选 1v1 切磋还是 2v2 双打，我都随时待命。", "星轨同步完成", "对话"),
+		};
+
+		return new ExplorationUiSnapshot(
+			Revision: 1,
+			Day: 1,
+			Weekday: "周一",
+			ClockText: "08:30",
+			TimeSlotLabel: "清晨",
+			DayCycleRatio: (8f * 60f + 30f) / 1440f,
+			WeatherLabel: "晴朗",
+			WeatherIconKey: "sun",
+			IsNight: false,
+			PlayerName: "玩家",
+			PlayerGenderLabel: "男性",
+			Stamina: 82,
+			MaxStamina: 100,
+			Spirit: 90,
+			MaxSpirit: 100,
+			Mood: 85,
+			DpCoins: 420,
+			Reputation: 14,
+			ShopIsOpen: true,
+			ShopCustomerCount: 2,
+			DuelsWon: 3,
+			DuelsPlayed: 4,
+			DistrictId: "zone_starlight_city",
+			DistrictName: "星辉城区",
+			DistrictSubtitle: "星辉城核心决斗商圈",
+			DistrictAccentHex: "#38BDF8",
+			RoomId: "city_hall",
+			RoomName: "星辉决斗大厅",
+			RoomDescription: "星辉城最热闹的中心决斗大厅，高悬的星环屏幕滚动播放着本日赛程与街区通告。",
+			GridX: 1,
+			GridY: 1,
+			CanSleepHere: false,
+			HasShopHere: false,
+			IsGroupInteractionMode: false,
+			SelectedTargetId: "aria",
+			PartyCount: 1,
+			MaxPartySize: 3,
+			StorytellerId: "order_cass",
+			StorytellerName: "星轨司书 · 维拉",
+			StorytellerShortLabel: "维拉",
+			ResonanceBuffSeconds: 0,
+			FocusedTarget: npcs[0],
+			LeadCompanion: npcs[0],
+			PresentNpcs: npcs,
+			PartyCompanions: new[] { npcs[0] },
+			Commands: commands,
+			RadialCommands: commands,
+			MinimapCells: cells,
+			TransitDistricts: new[]
+			{
+				new TransitDistrictSnapshot("zone_starlight_city", "星辉城区", "核心商圈与卡店", "#38BDF8", 0.30f, 0.50f, "city_hall", true, true, 5, 1, new[] { "zone_starlight_harbor", "zone_crystal_observatory" }),
+				new TransitDistrictSnapshot("zone_starlight_harbor", "星港码头", "海风卡市与擂台", "#22D3EE", 0.72f, 0.36f, "harbor_pier", false, true, 2, 0, new[] { "zone_starlight_city" }),
+				new TransitDistrictSnapshot("zone_crystal_observatory", "晶塔观测台", "高阶研习与星象殿", "#A78BFA", 0.70f, 0.72f, "obs_hall", false, true, 2, 0, new[] { "zone_starlight_city" }),
+			},
+			NarrativeLogs: logs,
+			Incidents: new[]
+			{
+				new ExplorationIncidentSnapshot(
+					IncidentId: "preview_inc_1",
+					Title: "星辉邀战函",
+					ShortLabel: "星辉邀战",
+					Body: "一名巡游决斗者在星辉决斗大厅发出了公开挑战。",
+					Urgency: "challenge",
+					AccentHex: "#E8C57B",
+					RoomId: "city_hall",
+					RoomName: "星辉决斗大厅",
+					DistrictId: "zone_starlight_city",
+					DistrictName: "星辉城区",
+					IsInCurrentRoom: true,
+					RequiresDuel: true,
+					OpponentName: "巡游决斗者",
+					BotDeckId: "builtin:vanguard_leon",
+					RewardDp: 120,
+					RewardReputation: 4,
+					RewardCardName: "星轨龙骑",
+					RewardCardRarity: "SR",
+					ActionLabel: "发起迎战"),
+			},
+			LastStatusMessage: "欢迎来到星辉城。");
+	}
+}

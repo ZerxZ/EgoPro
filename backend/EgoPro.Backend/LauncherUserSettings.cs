@@ -5,8 +5,61 @@ using System.Text.Json.Serialization;
 namespace EgoPro.Backend;
 
 /// <summary>
+/// 单条 BYOD 外部数据挂载来源（支持多目录叠加、独立 <c>.ypk/.zip</c> 扩展包/卡图包、独立 <c>.cdb</c> 卡库）。
+/// 按列表顺序叠加：靠前的来源在卡图/卡背/皮肤/音效冲突时优先命中，卡库/脚本/卡组全部融合生效。
+/// </summary>
+public sealed class ByodExternalSourceEntry
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = "";
+
+    /// <summary>来源类型："folder"（客户端/素材文件夹）| "archive"（.ypk/.zip 扩展包/卡图包/脚本包）| "database"（.cdb 数据库文件）。</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "folder";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    public static string NormalizeKind(string? rawKind, string? path = null)
+    {
+        string k = (rawKind ?? "").Trim().ToLowerInvariant();
+        if (k is "folder" or "dir" or "directory")
+            return "folder";
+        if (k is "archive" or "ypk" or "zip")
+            return "archive";
+        if (k is "database" or "cdb" or "db")
+            return "database";
+
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            string ext = System.IO.Path.GetExtension(path);
+            if (ext.Equals(".ypk", StringComparison.OrdinalIgnoreCase) || ext.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                return "archive";
+            if (ext.Equals(".cdb", StringComparison.OrdinalIgnoreCase))
+                return "database";
+        }
+        return "folder";
+    }
+
+    public ByodExternalSourceEntry Clone() => new()
+    {
+        Id = Id,
+        Path = Path,
+        Kind = Kind,
+        Label = Label,
+        Enabled = Enabled,
+    };
+}
+
+/// <summary>
 /// 便携式启动器本地用户配置（保存在 <c>saves/launcher_settings.json</c>，随绿包便携且绝不入库/不随发行包分发）：
-/// 记录用户通过「设置」界面自行选择的本机 MDPro3 / YGOPro 外部素材目录、玩家性别与界面语种。
+/// 记录用户通过「设置」界面自行选择的本机多个 BYOD 外部素材来源、开发者模式、玩家性别与界面语种。
 /// </summary>
 public sealed class LauncherUserSettings
 {
@@ -21,15 +74,23 @@ public sealed class LauncherUserSettings
     };
 
     [JsonPropertyName("schema_version")]
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 2;
 
-    /// <summary>用户通过设置面板选择的本机 MDPro3 / YGOPro / YGOPro2 根目录路径（BYOD 只读挂载）。</summary>
+    /// <summary>兼容字段：首选本机 MDPro3 / YGOPro / YGOPro2 根目录路径（自动与 <see cref="ExternalDataSources"/> 同步）。</summary>
     [JsonPropertyName("external_data_root")]
     public string ExternalDataRoot { get; set; } = "";
+
+    /// <summary>多来源 BYOD 外部数据挂载列表（支持多个文件夹 + 多个独立 .ypk/.zip/.cdb 来源按序叠加）。</summary>
+    [JsonPropertyName("external_data_sources")]
+    public List<ByodExternalSourceEntry> ExternalDataSources { get; set; } = new();
 
     /// <summary>当用户主动点击「恢复内置原创」时设为 true，阻止启动时自动回退探测本机默认目录。</summary>
     [JsonPropertyName("disable_auto_detect_external_data")]
     public bool DisableAutoDetectExternalData { get; set; }
+
+    /// <summary>开发者模式开关（默认 false）：仅开启后显示实验性功能（例如纯 C# EgoOCG 实验规则引擎）。</summary>
+    [JsonPropertyName("developer_mode")]
+    public bool DeveloperMode { get; set; } = false;
 
     /// <summary>Android 端是否已在首次启动时弹出过一次「所有文件访问权限」授权引导（避免用户拒绝后每次启动死循环弹窗；用户仍可随时在设置页一键授权）。</summary>
     [JsonPropertyName("android_storage_permission_prompted")]
@@ -52,7 +113,7 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("duel_mode")]
     public string DuelMode { get; set; } = "single_1v1";
 
-    /// <summary>OCG 规则引擎核心："native" (原生 C++ ocgcore) 或 "ego_ocg" (纯 C# 托管 EgoOcg 引擎)。</summary>
+    /// <summary>OCG 规则引擎核心："native" (原生 C++ ocgcore，默认推荐) 或 "ego_ocg" (纯 C# 实验性引擎，仅开发者模式可用)。</summary>
     [JsonPropertyName("ocg_engine")]
     public string OcgEngine { get; set; } = "native";
 
@@ -75,6 +136,10 @@ public sealed class LauncherUserSettings
     /// <summary>全局 UI 界面主题标识："cyber_lime" | "azure_starlight" | "crimson_obsidian" | "sakura_twilight" | "emerald_tactical" | "ivory_daylight"。</summary>
     [JsonPropertyName("ui_theme")]
     public string UiTheme { get; set; } = "cyber_lime";
+
+    /// <summary>低配降级模式：开启后跳过自定义 SDF 着色器，改用底层原生多边形圆角/圆弧合批绘制。</summary>
+    [JsonPropertyName("low_effects_mode")]
+    public bool LowEffectsMode { get; set; } = false;
 
     /// <summary>P2 翻牌/检索确认停留模式（参考 YGOPro2 pan_mode）：收到 ConfirmCards / ConfirmDecktop 时暂停等待玩家点击/右键确认后继续。</summary>
     [JsonPropertyName("confirm_hold_pause")]
@@ -108,6 +173,163 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("active_banlist_id")]
     public string ActiveBanlistId { get; set; } = "";
 
+    /// <summary>返回已归一化的多来源 BYOD 列表（兼容旧版仅配置了 <see cref="ExternalDataRoot"/> 的配置文件）。</summary>
+    public List<ByodExternalSourceEntry> GetNormalizedExternalSources()
+    {
+        ExternalDataSources ??= new List<ByodExternalSourceEntry>();
+        var result = new List<ByodExternalSourceEntry>(ExternalDataSources.Count + 1);
+        var seenPaths = new HashSet<string>(
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
+
+        void TryAppend(string? rawPath, string? rawKind, string? label, bool enabled, string? id)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                return;
+
+            string cleanPath = rawPath.Trim().Trim('"');
+            string kind = ByodExternalSourceEntry.NormalizeKind(rawKind, cleanPath);
+            string dedupKey = $"{kind}|{cleanPath}";
+            if (!seenPaths.Add(dedupKey))
+                return;
+
+            string cleanId = string.IsNullOrWhiteSpace(id)
+                ? $"src_{unchecked((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(dedupKey)):x8}"
+                : id.Trim();
+            string cleanLabel = string.IsNullOrWhiteSpace(label)
+                ? (Path.GetFileName(cleanPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } leaf ? leaf : cleanPath)
+                : label.Trim();
+
+            result.Add(new ByodExternalSourceEntry
+            {
+                Id = cleanId,
+                Path = cleanPath,
+                Kind = kind,
+                Label = cleanLabel,
+                Enabled = enabled,
+            });
+        }
+
+        // 若历史配置有 ExternalDataRoot 且尚未录入 ExternalDataSources，自动置首迁移
+        if (!string.IsNullOrWhiteSpace(ExternalDataRoot) && ExternalDataSources.Count == 0)
+            TryAppend(ExternalDataRoot, "folder", null, true, null);
+
+        foreach (ByodExternalSourceEntry entry in ExternalDataSources)
+        {
+            if (entry is null) continue;
+            TryAppend(entry.Path, entry.Kind, entry.Label, entry.Enabled, entry.Id);
+        }
+
+        return result;
+    }
+
+    /// <summary>向多来源 BYOD 列表追加或启用一条来源（目录 / .ypk / .zip / .cdb），不会覆盖其它已配置来源。</summary>
+    public ByodExternalSourceEntry AddOrUpdateExternalSource(string path, string? kind = null, string? label = null, bool enabled = true)
+    {
+        var list = GetNormalizedExternalSources();
+        string normKind = ByodExternalSourceEntry.NormalizeKind(kind, path);
+        string cleanPath = path.Trim().Trim('"');
+        StringComparison cmp = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        ByodExternalSourceEntry? existing = list.FirstOrDefault(s =>
+            string.Equals(s.Kind, normKind, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(s.Path, cleanPath, cmp));
+
+        if (existing is not null)
+        {
+            existing.Enabled = enabled;
+            if (!string.IsNullOrWhiteSpace(label))
+                existing.Label = label.Trim();
+        }
+        else
+        {
+            string dedupKey = $"{normKind}|{cleanPath}";
+            existing = new ByodExternalSourceEntry
+            {
+                Id = $"src_{unchecked((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(dedupKey)):x8}",
+                Path = cleanPath,
+                Kind = normKind,
+                Label = string.IsNullOrWhiteSpace(label)
+                    ? (Path.GetFileName(cleanPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } leaf ? leaf : cleanPath)
+                    : label.Trim(),
+                Enabled = enabled,
+            };
+            list.Add(existing);
+        }
+
+        ExternalDataSources = list;
+        SyncLegacyPrimaryExternalRoot();
+        return existing;
+    }
+
+    public bool RemoveExternalSource(string idOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(idOrPath))
+            return false;
+        var list = GetNormalizedExternalSources();
+        int removed = list.RemoveAll(s =>
+            string.Equals(s.Id, idOrPath, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Path, idOrPath, StringComparison.OrdinalIgnoreCase));
+        if (removed <= 0)
+            return false;
+        ExternalDataSources = list;
+        SyncLegacyPrimaryExternalRoot();
+        return true;
+    }
+
+    public bool ToggleExternalSource(string idOrPath, bool? forceEnabled = null)
+    {
+        if (string.IsNullOrWhiteSpace(idOrPath))
+            return false;
+        var list = GetNormalizedExternalSources();
+        ByodExternalSourceEntry? target = list.FirstOrDefault(s =>
+            string.Equals(s.Id, idOrPath, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Path, idOrPath, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+            return false;
+        target.Enabled = forceEnabled ?? !target.Enabled;
+        ExternalDataSources = list;
+        SyncLegacyPrimaryExternalRoot();
+        return true;
+    }
+
+    public bool MoveExternalSource(string idOrPath, int delta)
+    {
+        if (string.IsNullOrWhiteSpace(idOrPath) || delta == 0)
+            return false;
+        var list = GetNormalizedExternalSources();
+        int idx = list.FindIndex(s =>
+            string.Equals(s.Id, idOrPath, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Path, idOrPath, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0)
+            return false;
+        int targetIdx = Math.Clamp(idx + delta, 0, list.Count - 1);
+        if (targetIdx == idx)
+            return false;
+        ByodExternalSourceEntry item = list[idx];
+        list.RemoveAt(idx);
+        list.Insert(targetIdx, item);
+        ExternalDataSources = list;
+        SyncLegacyPrimaryExternalRoot();
+        return true;
+    }
+
+    public void ClearAllExternalSources()
+    {
+        ExternalDataSources.Clear();
+        ExternalDataRoot = "";
+    }
+
+    public void SyncLegacyPrimaryExternalRoot()
+    {
+        ByodExternalSourceEntry? firstEnabledFolder = ExternalDataSources.FirstOrDefault(s =>
+            s.Enabled && string.Equals(s.Kind, "folder", StringComparison.OrdinalIgnoreCase));
+        ExternalDataRoot = firstEnabledFolder?.Path ?? "";
+    }
+
     public static string GetSettingsPath(string savesRoot) =>
         Path.Combine(Path.GetFullPath(savesRoot), SettingsFileName);
 
@@ -124,7 +346,10 @@ public sealed class LauncherUserSettings
         {
             string json = File.ReadAllText(path, Encoding.UTF8);
             LauncherUserSettings? parsed = JsonSerializer.Deserialize<LauncherUserSettings>(json, s_jsonOptions);
-            return parsed ?? new LauncherUserSettings();
+            if (parsed is null)
+                return new LauncherUserSettings();
+            parsed.ExternalDataSources = parsed.GetNormalizedExternalSources();
+            return parsed;
         }
         catch
         {
@@ -137,6 +362,8 @@ public sealed class LauncherUserSettings
         if (string.IsNullOrWhiteSpace(savesRoot))
             return;
 
+        ExternalDataSources = GetNormalizedExternalSources();
+        SyncLegacyPrimaryExternalRoot();
         Directory.CreateDirectory(savesRoot);
         string path = GetSettingsPath(savesRoot);
         string json = JsonSerializer.Serialize(this, s_jsonOptions);

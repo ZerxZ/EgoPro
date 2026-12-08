@@ -19,7 +19,13 @@ public enum EgoKey : byte
     End,
     PageUp,
     PageDown,
-    A, C, V, X, Y, Z,
+    A, C, D, F, G, H, S, V, X, Y, Z,
+    Slash,
+    BracketLeft,
+    BracketRight,
+    Equal,
+    Minus,
+    F3,
 }
 
 [Flags]
@@ -119,6 +125,9 @@ public sealed class NullImeBridge : IEgoImeBridge
 public interface IEgoTextMeasurer
 {
     EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity);
+
+    EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace) =>
+        MeasureText(text, fontSize, bold, maxWidth);
 }
 
 /// <summary>

@@ -32,7 +32,13 @@ public static class DuelHudViews
 		Action<Godot.Collections.Dictionary> InspectCard,
 		Action<string> HoverPromptZone,
 		Func<int, CyberDeckBoxCard.CardVisual>? ResolveDeckCoverArt = null,
-		Func<EgoPro.Backend.DeckCosmeticsCatalog?>? GetDeckCosmetics = null);
+		Func<EgoPro.Backend.DeckCosmeticsCatalog?>? GetDeckCosmetics = null,
+		Func<int, YGOProSharp.Core.Cards.NamedCard?>? LookupCard = null,
+		Func<long, IReadOnlyList<string>>? ResolveSetcodes = null,
+		Func<int, int, int>? ResolveGenesysPoints = null,
+		Action<CyberProceduralCardRenderer.CardRenderSpec, bool>? SaveCardImage = null,
+		Func<int, EgoPro.Backend.CardFoilRarity>? ResolveCardRarity = null,
+		Action<int, EgoPro.Backend.CardFoilRarity>? ToggleCardRarity = null);
 
 	public static void RenderAll(EgoUi ui, EgoGuiCanvasHost host, DuelHudState s, in Callbacks cb)
 	{
@@ -46,6 +52,7 @@ public static class DuelHudViews
 		DuelHudFlowOverlays.RenderRpsResultOverlay(ui, s);
 		DuelHudPrompts.RenderSummonCutIn(ui, s);
 		DuelHudFlowOverlays.RenderBattleCallout(ui, s);
+		RenderSpiritCalloutBanner(ui, s);
 		DuelHudFlowOverlays.RenderRevealToast(ui, s, in cb);
 		RenderOpponentWaitingPill(ui, s);
 		RenderBoardPromptBar(ui, s, in cb);
@@ -64,7 +71,7 @@ public static class DuelHudViews
 		if (elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb, zIndexOverride: 94);
 		if (s.SettingsOpen) DuelSettingsModal.Render(ui, host, s, in cb);
 		if (s.AndroidPermissionModalOpen) RenderAndroidPermissionModal(ui, s, in cb);
-		if (s.CardDetailLightboxOpen) RenderCardDetailLightbox(ui, s);
+		if (s.CardDetailLightboxOpen) RenderCardDetailLightbox(ui, host, s, in cb);
 		if (s.DuelResultOpen) DuelHudFlowOverlays.RenderDuelResultOverlay(ui, s, in cb);
 		if (s.DuelResultOpen && s.LogSlide01 > 0.02f) RenderLogDrawer(ui, s, in cb, zIndexOverride: 99);
 		if (s.HoverTooltipVisible) RenderHoverTooltip(ui, s);
@@ -102,6 +109,82 @@ public static class DuelHudViews
 			.Border(thickness, col).ZIndex(10))
 		{
 		}
+	}
+
+	/// <summary>
+	/// Non-blocking Era ↔ Duel live Card Spirit &amp; Specific-Material Combo Callout Toast (ZIndex 42, zero pointer capture).
+	/// </summary>
+	private static void RenderSpiritCalloutBanner(EgoUi ui, DuelHudState s)
+	{
+		if (s.SpiritCalloutTimer <= 0f || string.IsNullOrEmpty(s.SpiritCalloutText) || s.DuelResultOpen)
+			return;
+
+		float dur = MathF.Max(0.5f, s.SpiritCalloutDuration);
+		float elapsed = dur - s.SpiritCalloutTimer;
+		float fadeIn = Math.Clamp(elapsed / 0.22f, 0f, 1f);
+		float fadeOut = Math.Clamp(s.SpiritCalloutTimer / 0.35f, 0f, 1f);
+		float alpha = MathF.Min(fadeIn, fadeOut);
+		if (alpha <= 0.02f)
+			return;
+
+		EgoColor accent = EgoColor.FromHex(s.SpiritCalloutAccentHex, BorderCyan);
+		if (s.SpiritCalloutIsCombo)
+			accent = BorderGold;
+
+		float vpW = ui.Input.ViewportSize.X;
+		float w = Math.Clamp(vpW * 0.34f, 320f, 468f);
+		float h = s.SpiritCalloutIsCombo ? 84f : 74f;
+		float slideOffset = (1f - fadeIn) * 26f;
+		float x = MathF.Max(14f, s.SafeLeft + 14f) - slideOffset;
+		float y = MathF.Max(108f, s.SafeTop + 108f);
+
+		EgoColor bgTop = s.SpiritCalloutIsCombo
+			? EgoColor.FromRgba(26, 22, 12, (byte)(232 * alpha))
+			: EgoColor.FromRgba(9, 17, 36, (byte)(226 * alpha));
+		EgoColor bgBot = s.SpiritCalloutIsCombo
+			? EgoColor.FromRgba(16, 18, 36, (byte)(238 * alpha))
+			: EgoColor.FromRgba(14, 24, 48, (byte)(234 * alpha));
+
+		var r = new EgoRect(x, y, w, h);
+		ui.DrawBuffer.AddRect(new EgoDrawCmd
+		{
+			Kind = EgoDrawCmdKind.SdfRect,
+			Rect = r,
+			FillColor = bgTop,
+			GradientEndColor = bgBot,
+			GradientAngleDeg = 135f,
+			BorderColor = accent.WithAlpha(0.88f * alpha),
+			BorderWidth = s.SpiritCalloutIsCombo ? 1.8f : 1.2f,
+			Radius = EgoCornerRadii.All(12f),
+			ZIndex = 42,
+		});
+
+		// Crisp vertical accent rule
+		ui.DrawBuffer.AddRect(new EgoDrawCmd
+		{
+			Kind = EgoDrawCmdKind.SdfRect,
+			Rect = new EgoRect(r.X + 8f, r.Y + 10f, 3.5f, r.Height - 20f),
+			FillColor = accent.WithAlpha(alpha),
+			Radius = EgoCornerRadii.All(2f),
+			ZIndex = 43,
+		});
+
+		// Badge + Speaker Row
+		var badgeSlice = ui.TextArena.Alloc(s.SpiritCalloutBadge);
+		ui.DrawBuffer.AddText(
+			new EgoRect(r.X + 18f, r.Y + 8f, r.Width * 0.54f, 16f),
+			badgeSlice, 10.6f, accent.WithAlpha(alpha), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 43);
+
+		var spkSlice = ui.TextArena.Alloc(s.SpiritCalloutSpeaker);
+		ui.DrawBuffer.AddText(
+			new EgoRect(r.X + r.Width * 0.52f, r.Y + 8f, r.Width * 0.44f, 16f),
+			spkSlice, 11.2f, CyberTokens.TextPrimary.WithAlpha(alpha), bold: true, textAlign: EgoAlign.End, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 43);
+
+		// Spoken Kojo Line (wraps cleanly to 2 lines)
+		var lineSlice = ui.TextArena.Alloc(s.SpiritCalloutText);
+		ui.DrawBuffer.AddText(
+			new EgoRect(r.X + 18f, r.Y + 28f, r.Width - 28f, r.Height - 34f),
+			lineSlice, 12.2f, CyberTokens.TextPrimary.WithAlpha(alpha), bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 43);
 	}
 
 	/// <summary>
@@ -1194,6 +1277,7 @@ public static class DuelHudViews
 				Description = s.CardDesc,
 				ArtTexId = s.CardArtTextureId,
 				ArtAspect = s.CardArtAspect,
+				FoilRarity = s.CardCode > 0 ? (byte)(cb.ResolveCardRarity?.Invoke(s.CardCode) ?? EgoPro.Backend.CardFoilRarity.Normal) : (byte)0,
 				OverlayChips = ovChips,
 			};
 
@@ -1341,72 +1425,125 @@ public static class DuelHudViews
 	}
 
 	/// <summary>
-	/// MDPro3 CardDescription.ShowDetail(): Full HD enlarged card preview Lightbox (aspect-accurate 1:1 / 59:86 art + top-aligned scrollable text).
+	/// 统一复用于决斗舞台的高清卡图灯箱（与卡组编辑器一致的三段科技角标框 + 卡种同色分隔线 + 合成卡面/原画切换 + 保存卡图 PNG）。
 	/// </summary>
-	private static void RenderCardDetailLightbox(EgoUi ui, DuelHudState s)
+	private static void RenderCardDetailLightbox(EgoUi ui, EgoGuiCanvasHost host, DuelHudState s, in Callbacks cb)
 	{
-		float vpW = ui.Input.ViewportSize.X;
-		float vpH = ui.Input.ViewportSize.Y;
-		float mw = MathF.Min(880f, vpW - 80f);
-		float mh = MathF.Min(500f, vpH - 110f);
-		bool isSq = s.CardArtAspect >= 0.85f;
-		float artW = isSq ? 380f : 292f;
-		float artH = isSq ? 380f : 424f;
-		float infoW = MathF.Max(260f, mw - 40f - (s.CardArtTextureId != 0 ? (artW + 28f) : 0f));
+		YGOProSharp.Core.Cards.NamedCard? named = s.CardCode > 0 ? cb.LookupCard?.Invoke(s.CardCode) : null;
+		int cardType = s.CardArtType != 0 ? s.CardArtType : (named?.Type ?? 0);
+		int attr = s.CardAttribute != 0 ? s.CardAttribute : (named?.Attribute ?? 0);
+		int race = s.CardRace != 0 ? s.CardRace : (named?.Race ?? 0);
+		int level = s.CardLevel != 0 ? s.CardLevel : (named?.Level ?? 0);
+		int baseLevel = s.CardBaseLevel != 0 ? s.CardBaseLevel : (named?.Level ?? level);
+		int ot = named?.Ot ?? 0x4;
+		int alias = named?.Alias ?? 0;
+		int genesysPts = s.CardCode > 0 ? (cb.ResolveGenesysPoints?.Invoke(s.CardCode, alias) ?? 0) : 0;
+		IReadOnlyList<string> sets = named is not null && named.Setcode != 0 && cb.ResolveSetcodes is not null
+			? cb.ResolveSetcodes(named.Setcode)
+			: Array.Empty<string>();
 
-		using (ui.Div("lb_scrim")
-			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(97)
-			.Bg(EgoColor.FromRgba(2, 5, 12, 178)).CapturePointer())
-		{ }
+		string atkText = StripStatPrefix(s.CardAtkText, "ATK");
+		string defText = StripStatPrefix(s.CardDefText, "DEF");
+		int baseAtk = named?.Attack ?? -1;
+		int baseDef = named?.Defense ?? -1;
 
-		using (ui.Row("detail_lightbox")
-			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.5f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(20f).Gap(20f).ZIndex(98)
-			.Align(EgoAlign.Stretch)
-			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
-			.Border(1.6f, CyberTokens.SilverBorder).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
+		// Build live duel status banner if card has active location / treated-as / counters / negate / overlays
+		string statusBanner = "";
+		if (!string.IsNullOrWhiteSpace(s.CardTreatedAsName))
+			statusBanner = $"卡名视为：{s.CardTreatedAsName}";
+		if (s.CardIsDisabled)
+			statusBanner = string.IsNullOrEmpty(statusBanner) ? "效果无效化中" : $"{statusBanner}  ·  效果无效化中";
+		if (!string.IsNullOrWhiteSpace(s.CardCountersSummary))
+			statusBanner = string.IsNullOrEmpty(statusBanner) ? s.CardCountersSummary : $"{statusBanner}  ·  {s.CardCountersSummary}";
+		if (s.CardOverlayCount > 0)
+			statusBanner = string.IsNullOrEmpty(statusBanner) ? $"超量素材 {s.CardOverlayCount} 枚" : $"{statusBanner}  ·  超量素材 {s.CardOverlayCount} 枚";
+
+		bool canPrev = s.InspectHistoryIndex > 0 && s.InspectHistory.Count > 1;
+		bool canNext = s.InspectHistoryIndex >= 0 && s.InspectHistoryIndex + 1 < s.InspectHistory.Count;
+
+		var model = new CyberCardLightbox.Model(
+			Code: s.CardCode,
+			Alias: alias,
+			Name: s.CardTitle,
+			Description: s.CardDesc,
+			CardType: cardType,
+			Attribute: attr,
+			Race: race,
+			Level: level,
+			BaseLevel: baseLevel,
+			Attack: baseAtk,
+			Defense: baseDef,
+			LinkMarker: s.CardLinkMarker != 0 ? s.CardLinkMarker : (named?.LinkMarker ?? 0),
+			LScale: s.CardLScale != 0 ? s.CardLScale : (named?.LScale ?? 0),
+			RScale: s.CardRScale != 0 ? s.CardRScale : (named?.RScale ?? 0),
+			Ot: ot,
+			ArtTextureId: s.CardArtTextureId,
+			ArtAspect: s.CardArtAspect,
+			BanlistLimit: 3,
+			GenesysPoints: genesysPts,
+			GenderLabel: s.CardGenderLabel,
+			ArchetypeNames: sets,
+			CanPrev: canPrev,
+			CanNext: canNext,
+			CompositeMode: s.LightboxCompositeMode,
+			OverrideAtkText: string.IsNullOrWhiteSpace(atkText) ? null : atkText,
+			AtkTrend: s.CardAtkTrend,
+			OverrideDefText: string.IsNullOrWhiteSpace(defText) ? null : defText,
+			DefTrend: s.CardDefTrend,
+			ContextRightHint: s.CardLocationBadge,
+			StatusBanner: statusBanner,
+			ShowDeckActions: false,
+			SafeLeft: s.SafeLeft,
+			SafeTop: s.SafeTop,
+			SafeRight: s.SafeRight,
+			SafeBottom: s.SafeBottom,
+			BaseZIndex: 97,
+			FoilRarity: s.CardCode > 0 ? (byte)(cb.ResolveCardRarity?.Invoke(s.CardCode) ?? EgoPro.Backend.CardFoilRarity.Normal) : (byte)0);
+
+		DuelHudViews.Callbacks capturedCb = cb;
+		var lightCb = new CyberCardLightbox.Callbacks
 		{
-			if (s.CardArtTextureId != 0)
+			Close = () => s.CardDetailLightboxOpen = false,
+			ToggleCardRarity = (s.CardCode > 0 && capturedCb.ToggleCardRarity is not null)
+				? tier => capturedCb.ToggleCardRarity(s.CardCode, (EgoPro.Backend.CardFoilRarity)tier)
+				: null,
+			NavigatePrev = canPrev ? () =>
 			{
-				using (ui.Column("lb_art_col").Width(artW + 12f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-				using (ui.Div("lb_art_frame").Size(artW + 12f, artH + 12f).Pad(6f)
-					.Bg(CyberTokens.ResolveCardFrameBg(s.CardArtType))
-					.Border(2f, CyberTokens.ResolveCardFrameBorder(s.CardArtType)).Radius(5f))
-				{
-					ui.Image("lb_art", s.CardArtTextureId).Size(artW, artH);
-				}
-			}
+				s.LightboxDescScroll.ResetScroll();
+				capturedCb.EmitHudAction("inspect_history_prev");
+			} : null,
+			NavigateNext = canNext ? () =>
+			{
+				s.LightboxDescScroll.ResetScroll();
+				capturedCb.EmitHudAction("inspect_history_next");
+			} : null,
+			ToggleCompositeMode = () => s.LightboxCompositeMode = !s.LightboxCompositeMode,
+			SaveCardImage = () =>
+			{
+				var spec = new CyberProceduralCardRenderer.CardRenderSpec(
+					Code: model.Code,
+					Alias: model.Alias,
+					Name: model.Name,
+					Description: model.Description,
+					CardType: model.CardType,
+					Attribute: model.Attribute,
+					Race: model.Race,
+					Level: model.Level,
+					Attack: model.Attack,
+					Defense: model.Defense,
+					LinkMarker: model.LinkMarker,
+					LScale: model.LScale,
+					RScale: model.RScale,
+					Ot: model.Ot,
+					ArtTextureId: model.ArtTextureId,
+					ArtAspect: model.ArtAspect,
+					OverrideAtkText: model.OverrideAtkText,
+					OverrideDefText: model.OverrideDefText);
+				capturedCb.SaveCardImage?.Invoke(spec, s.LightboxCompositeMode);
+			},
+		};
 
-			using (ui.Column("lb_info").Width(infoW).Grow(1f).Gap(10f))
-			{
-				(EgoColor hS, EgoColor hE, EgoColor hB) = CyberTokens.ResolveCardHeaderGradient(s.CardArtType);
-				using (ui.Row("lb_hdr").Width(infoW).Pad(8f, 12f).Gap(8f).Shrink(0f).Align(EgoAlign.Center)
-					.Bg(hS).Grad(ui, hE, 0f).Border(1.2f, hB).Radius(4f))
-				{
-					ui.Label("lb_title", s.CardTitle).Bold().FontSize(20f).Color(EgoColor.White).Grow(1f);
-					if (s.CardArtType != 0)
-						CyberPrimitives.AttributeBadge(ui, "lb_attr", s.CardArtType, s.CardAttribute, 28f);
-					if (CyberPrimitives.CircleCloseButton(ui, "lb_close", 34f))
-						s.CardDetailLightboxOpen = false;
-				}
-				string raceStr = CyberTokens.FormatRaceBracket(s.CardArtType, s.CardRace);
-				ui.Label("lb_meta", string.IsNullOrEmpty(raceStr) ? s.CardMeta : $"{raceStr}  ·  {s.CardMeta}")
-					.Width(infoW).Bold().FontSize(13.8f).Color(CyberTokens.CyanBright);
-				if (!string.IsNullOrWhiteSpace(s.CardStatBadge))
-				{
-					EgoColor statCol = s.CardStatTrend > 0
-						? CyberTokens.LimeBright
-						: (s.CardStatTrend < 0 ? EgoColor.FromHex("#FF5C5C") : EgoColor.White);
-					ui.Label("lb_stats", s.CardStatBadge).Bold().Width(infoW).FontSize(17.5f).Color(statCol);
-				}
-				CyberPrimitives.CyanGlowDivider(ui, "lb_div", infoW);
-				using (ui.Scroll("lb_desc_scroll").Grow(1f).Pad(10f)
-					.Bg(EgoColor.FromRgba(6, 11, 20, 224)).Border(1f, CyberTokens.SilverBorderDim).Radius(4f))
-				{
-					ui.Label("lb_desc", s.CardDesc).Width(infoW - 22f).FontSize(15.5f).Color(CyberTokens.TextPrimary);
-				}
-			}
-		}
+		CyberCardLightbox.Render(ui, host, s.LightboxDescScroll, in model, in lightCb);
 	}
 
 	/// <summary>

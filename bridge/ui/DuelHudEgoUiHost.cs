@@ -74,7 +74,42 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			InspectCard: data => { if (!Engine.IsEditorHint()) EmitSignal(SignalName.InspectCardRequested, data); },
 			HoverPromptZone: zk => { if (!Engine.IsEditorHint()) EmitSignal(SignalName.PromptHoverZoneChanged, zk); },
 			ResolveDeckCoverArt: ResolveDeckCoverArt,
-			GetDeckCosmetics: () => _bridge?.Service?.Cosmetics);
+			GetDeckCosmetics: () => _bridge?.Service?.Cosmetics,
+			LookupCard: code => _bridge?.Service?.NamedCards.TryGetCard(code, out YGOProSharp.Core.Cards.NamedCard? nc) == true ? nc : null,
+			ResolveSetcodes: sc => _bridge?.Service?.Setcodes.ResolveSetcodeNames(sc) ?? Array.Empty<string>(),
+			ResolveGenesysPoints: (code, alias) => _bridge?.Service?.Banlists.TryGetGenesysPoints(code, alias, out int pts) == true ? pts : 0,
+			SaveCardImage: (spec, exportComposite) =>
+			{
+				CyberProceduralCardRenderer.RequestSaveCardImage(
+					this,
+					_bridge?.Service?.Mount,
+					_bridge?.Workspace?.SavesRoot ?? "",
+					in spec,
+					exportComposite,
+					(ok, msg) =>
+					{
+						EgoProThemes.NotifyToast(
+							ok ? "保存卡图" : "保存失败",
+							msg,
+							ok ? EgoStatusIntent.Success : EgoStatusIntent.Danger,
+							3.2f);
+					});
+			},
+			ResolveCardRarity: code => _bridge?.Service?.Rarities.GetRarity(code) ?? EgoPro.Backend.CardFoilRarity.Normal,
+			ToggleCardRarity: (code, targetRarity) =>
+			{
+				if (_bridge?.Service is null) return;
+				EgoPro.Backend.CardFoilRarity next = _bridge.Service.Rarities.ToggleRarity(code, targetRarity);
+				string label = next switch
+				{
+					EgoPro.Backend.CardFoilRarity.Shine => "R · 面闪箔膜",
+					EgoPro.Backend.CardFoilRarity.Royal => "UR · 钻碎折射箔膜",
+					EgoPro.Backend.CardFoilRarity.Gold => "GR · 黄金浮雕箔膜",
+					EgoPro.Backend.CardFoilRarity.Millennium => "MR · 千年虹彩箔膜",
+					_ => "普通卡面",
+				};
+				EgoProThemes.NotifyToast("卡牌罕贵度", label, EgoStatusIntent.Info, 2.0f);
+			});
 
 		RenderCallback = ui => DuelHudViews.RenderAll(ui, this, _state, in callbacks);
 
@@ -488,9 +523,38 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	}
 	public bool get_duel_mode_is_match() => _state.SettingsMatchMode;
 	public void set_active_match_duel(bool isMatch) => _state.IsMatchDuel = isMatch;
+	public void set_developer_mode_ui(bool enabled)
+	{
+		_state.DeveloperMode = enabled;
+		if (!enabled)
+		{
+			_state.SettingsOcgEngine = "native";
+			if (_state.SettingsActivePicker == "engine")
+				_state.SettingsActivePicker = "";
+		}
+	}
+	public void set_external_sources_ui(Godot.Collections.Array sources, string byodGuidePath = "")
+	{
+		_state.ByodGuidePath = byodGuidePath ?? "";
+		_state.ExternalSources.Clear();
+		foreach (Variant v in sources)
+		{
+			if (v.VariantType != Variant.Type.Dictionary) continue;
+			var sd = v.AsGodotDictionary();
+			_state.ExternalSources.Add(new DuelHudState.ExternalSourceUiItem(
+				ReadStr(sd, "id", ""),
+				ReadStr(sd, "path", ""),
+				ReadStr(sd, "kind", "folder"),
+				ReadStr(sd, "label", ""),
+				ReadStr(sd, "detected_kind", ""),
+				ReadBool(sd, "enabled", true),
+				ReadBool(sd, "available", true),
+				ReadStr(sd, "status_note", "")));
+		}
+	}
 	public void set_ocg_engine_setting(string engine)
 	{
-		string norm = string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
+		string norm = _state.DeveloperMode && string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
 		_state.SettingsOcgEngine = norm;
 	}
 	public void set_active_ocg_engine(string engine)
@@ -520,6 +584,23 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		}
 		RefreshAvatarTexture(norm);
 	}
+	public void show_spirit_callout(Godot.Collections.Dictionary payload)
+	{
+		string text = ReadStr(payload, "text", "");
+		if (string.IsNullOrWhiteSpace(text))
+			return;
+		_state.SpiritCalloutSpeaker = ReadStr(payload, "speaker_name", "卡灵共鸣");
+		_state.SpiritCalloutBadge = ReadStr(payload, "badge_text", "✦ 卡灵共鸣");
+		_state.SpiritCalloutText = text;
+		_state.SpiritCalloutAccentHex = ReadStr(payload, "accent_hex", "#38E1FF");
+		_state.SpiritCalloutCardCode = ReadInt(payload, "card_code", 0);
+		_state.SpiritCalloutIsCombo = ReadBool(payload, "is_material_combo", false);
+		float dur = payload.ContainsKey("duration") ? (float)payload["duration"].AsDouble() : 3.2f;
+		_state.SpiritCalloutDuration = Math.Clamp(dur, 1.8f, 6.0f);
+		_state.SpiritCalloutTimer = _state.SpiritCalloutDuration;
+		QueueRedraw();
+	}
+
 	public void sync_tag_state(
 		bool isTag, int startLp, string partnerName, string opp1Name, string opp2Name,
 		bool activeDeckIsMine, string turnRelation, int activeSeat, string activeActorName, string nextTurnHint)
@@ -1760,4 +1841,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	private static int ReadInt(Godot.Collections.Dictionary d, string key, int fallback) =>
 		d.ContainsKey(key) && d[key].VariantType != Variant.Type.Nil ? d[key].AsInt32() : fallback;
+
+	private static bool ReadBool(Godot.Collections.Dictionary d, string key, bool fallback) =>
+		d.ContainsKey(key) && d[key].VariantType != Variant.Type.Nil ? d[key].AsBool() : fallback;
 }

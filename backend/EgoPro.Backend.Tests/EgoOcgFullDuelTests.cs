@@ -282,6 +282,7 @@ public sealed class EgoOcgFullDuelTests(ITestOutputHelper output)
     public async Task EgoOcg_Full1v1SinglePlayerDuel_CompletesCleanlyToWinOrLoss()
     {
         await using var service = new DuelBackendService(allowAutoDetectExternal: false);
+        service.SetDeveloperMode(true);
         service.SetOcgEngine("ego_ocg");
         Assert.Equal("ego_ocg", service.OcgEngine);
         Assert.Equal("ego_ocg", service.GetCatalogSnapshot()["ocg_engine"]);
@@ -318,6 +319,7 @@ public sealed class EgoOcgFullDuelTests(ITestOutputHelper output)
     public async Task EgoOcg_Full2v2TagAiVsAiDuel_CompletesCleanlyWithTagSwaps()
     {
         await using var service = new DuelBackendService(allowAutoDetectExternal: false);
+        service.SetDeveloperMode(true);
         service.SetOcgEngine("ego_ocg");
 
         DuelRunReport report = await RunFullDuelAsync(
@@ -357,6 +359,7 @@ public sealed class EgoOcgFullDuelTests(ITestOutputHelper output)
     public async Task EgoOcg_Full2v2TagHumanAndPartnerVsTwoBots_CompletesCleanly()
     {
         await using var service = new DuelBackendService(allowAutoDetectExternal: false);
+        service.SetDeveloperMode(true);
         service.SetOcgEngine("ego_ocg");
 
         DuelRunReport report = await RunFullDuelAsync(

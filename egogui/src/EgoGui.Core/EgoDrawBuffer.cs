@@ -74,6 +74,17 @@ public enum EgoDrawCmdKind : byte
     PushClip = 4,
     PopClip = 5,
     TexturedMesh = 6,
+    OrbitalRing = 7,
+    OrbitalPanel = 8,
+}
+
+public enum EgoOrbitalRingMode : byte
+{
+    SolidCircle = 0,
+    HollowRing = 1,
+    ProgressArc = 2,
+    SegmentedTicks = 3,
+    OrbitalDashed = 4,
 }
 
 /// <summary>
@@ -95,6 +106,7 @@ public struct EgoDrawCmd
     public EgoTextSlice Text;
     public float FontSize;
     public bool Bold;
+    public bool Monospace;
     public EgoAlign TextAlign;
     public EgoTextOverflow TextOverflow;
     public byte MaxLines;
@@ -108,6 +120,23 @@ public struct EgoDrawCmd
     public EgoBlendMode BlendMode;
     public EgoMeshFlags MeshFlags;
     public EgoColor DarkColor;
+    // Orbital Ring & Frosted Obsidian Panel SDF parameters (unmanaged, 0 GC)
+    public EgoOrbitalRingMode OrbitalRingMode;
+    public float RingOuterRadiusRatio;
+    public float RingStartAngleRad;
+    public float RingFillRatio;
+    public float RingSegmentCount;
+    public float RingDashRatio;
+    public float HoverProgress;
+    public float PressProgress;
+    public float RippleProgress;
+    public float RippleOriginX;
+    public float RippleOriginY;
+    public float FrostStrength;
+    public float GrainAmount;
+    public float SweepSpeed;
+    public float SweepIntensity;
+    public byte FoilRarity;
 }
 
 /// <summary>
@@ -217,7 +246,18 @@ public sealed class EgoDrawBuffer
         }
     }
 
-    public void AddImage(EgoRect rect, ulong textureId, EgoColor tint, EgoCornerRadii radius = default, int zIndex = 0, float rotationDeg = 0f)
+    public void AddImage(
+        EgoRect rect,
+        ulong textureId,
+        EgoColor tint,
+        EgoCornerRadii radius = default,
+        int zIndex = 0,
+        float rotationDeg = 0f,
+        byte foilRarity = 0,
+        EgoColor foilTint = default,
+        bool foilIsSquare = false,
+        float foilTiltX = 0f,
+        float foilTiltY = 0f)
     {
         AddCommand(new EgoDrawCmd
         {
@@ -228,6 +268,11 @@ public sealed class EgoDrawBuffer
             Radius = radius,
             RotationDeg = rotationDeg,
             ZIndex = zIndex,
+            FoilRarity = foilRarity,
+            DarkColor = foilTint,
+            FrostStrength = foilIsSquare ? 1f : 0f,
+            RippleOriginX = foilTiltX,
+            RippleOriginY = foilTiltY,
         });
 
         if (EmitTessellatedMesh && !rect.IsEmpty && tint.A > 0)
@@ -243,7 +288,8 @@ public sealed class EgoDrawBuffer
         int zIndex = 0,
         EgoAlign textAlign = EgoAlign.Auto,
         EgoTextOverflow textOverflow = EgoTextOverflow.Wrap,
-        byte maxLines = 0)
+        byte maxLines = 0,
+        bool monospace = false)
     {
         if (text.IsEmpty || color.A == 0)
             return;
@@ -256,6 +302,7 @@ public sealed class EgoDrawBuffer
             FontSize = fontSize,
             FillColor = color,
             Bold = bold,
+            Monospace = monospace,
             TextAlign = textAlign,
             TextOverflow = textOverflow,
             MaxLines = maxLines,
@@ -353,6 +400,102 @@ public sealed class EgoDrawBuffer
         EgoRect bounds,
         int zIndex = 0)
         => AddTexturedMesh(vertices, localIndices, 0UL, bounds, EgoBlendMode.Normal, EgoMeshFlags.None, default, zIndex);
+
+    /// <summary>
+    /// Appends a zero-GC analytical SDF Orbital Ring / Progress Arc / Segmented Tick Ring command.
+    /// Automatically degrades to polygonal low-level geometry when <c>LowEffectsMode</c> is enabled on the backend.
+    /// </summary>
+    public void AddOrbitalRing(
+        EgoRect bounds,
+        EgoOrbitalRingMode mode,
+        EgoColor fillColor,
+        EgoColor trackColor,
+        EgoColor glowColor,
+        float outerRadiusRatio = 0.46f,
+        float thicknessPx = 5f,
+        float startAngleRad = -1.5707963f,
+        float fillRatio = 1f,
+        float segmentCount = 24f,
+        float dashRatio = 0.56f,
+        float rotationAngleRad = 0f,
+        float sweepSpeed = 0.85f,
+        float sweepIntensity = 0.42f,
+        float hoverGlow = 0f,
+        float rippleProgress = 0f,
+        int zIndex = 0)
+    {
+        if (bounds.IsEmpty)
+            return;
+
+        AddCommand(new EgoDrawCmd
+        {
+            Kind = EgoDrawCmdKind.OrbitalRing,
+            Rect = bounds,
+            FillColor = fillColor,
+            GradientEndColor = trackColor,
+            BorderColor = glowColor,
+            BorderWidth = thicknessPx,
+            OrbitalRingMode = mode,
+            RingOuterRadiusRatio = outerRadiusRatio,
+            RingStartAngleRad = startAngleRad,
+            RingFillRatio = fillRatio,
+            RingSegmentCount = segmentCount,
+            RingDashRatio = dashRatio,
+            RotationDeg = rotationAngleRad,
+            SweepSpeed = sweepSpeed,
+            SweepIntensity = sweepIntensity,
+            HoverProgress = hoverGlow,
+            RippleProgress = rippleProgress,
+            ZIndex = zIndex,
+        });
+    }
+
+    /// <summary>
+    /// Appends a zero-GC analytical SDF Frosted Obsidian Rounded Panel / Pill command.
+    /// Automatically degrades to batched polygonal rounded geometry when <c>LowEffectsMode</c> is enabled.
+    /// </summary>
+    public void AddOrbitalPanel(
+        EgoRect bounds,
+        EgoCornerRadii radius,
+        EgoColor fillColor,
+        EgoColor gradEndColor,
+        EgoColor borderColor,
+        EgoColor glowColor,
+        float borderWidth = 1f,
+        float gradAngleDeg = 90f,
+        float frostStrength = 0.16f,
+        float grainAmount = 0.022f,
+        float hoverProgress = 0f,
+        float pressProgress = 0f,
+        float rippleProgress = 0f,
+        float rippleOriginX = 0.5f,
+        float rippleOriginY = 0.5f,
+        int zIndex = 0)
+    {
+        if (bounds.IsEmpty)
+            return;
+
+        AddCommand(new EgoDrawCmd
+        {
+            Kind = EgoDrawCmdKind.OrbitalPanel,
+            Rect = bounds,
+            Radius = radius,
+            FillColor = fillColor,
+            GradientEndColor = gradEndColor,
+            GradientAngleDeg = gradAngleDeg,
+            BorderColor = borderColor,
+            BorderWidth = borderWidth,
+            DarkColor = glowColor,
+            FrostStrength = frostStrength,
+            GrainAmount = grainAmount,
+            HoverProgress = hoverProgress,
+            PressProgress = pressProgress,
+            RippleProgress = rippleProgress,
+            RippleOriginX = rippleOriginX,
+            RippleOriginY = rippleOriginY,
+            ZIndex = zIndex,
+        });
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AddCommand(in EgoDrawCmd cmd)

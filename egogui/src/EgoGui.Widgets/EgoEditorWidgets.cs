@@ -25,9 +25,40 @@ public static class EgoSegmentedControl
         var fg = t.GetColor("--foreground", EgoColor.White);
         var muted = t.GetColor("--muted", EgoColor.FromHex("#94A3B8"));
 
-        using (ui.Row(id).Height(height).Pad(3f).Gap(3f).Align(EgoAlign.Center)
+        using (var track = ui.Row(id).Height(height).Pad(3f).Gap(3f).Align(EgoAlign.Center)
             .Bg(bg).Border(1.1f, border).Radius(7f))
         {
+            var trackRect = ui.GetLastRect(track.Id);
+            var targetX = 3f;
+            var targetW = 0f;
+            var hasActiveRect = false;
+
+            if (!trackRect.IsEmpty && selectedIndex >= 0 && selectedIndex < labels.Length)
+            {
+                var activeSegId = track.Id.Combine(selectedIndex).Combine("__seg");
+                var activeRect = ui.GetLastRect(activeSegId);
+                if (!activeRect.IsEmpty)
+                {
+                    targetX = activeRect.X - trackRect.X;
+                    targetW = activeRect.Width;
+                    hasActiveRect = true;
+                }
+            }
+
+            var pillX = ui.UseTween(targetX, 0.20f, EgoEase.OutCubic);
+            var pillW = ui.UseTween(targetW, 0.20f, EgoEase.OutCubic);
+            if (hasActiveRect && pillW > 4f)
+            {
+                using (ui.Div("__pill")
+                    .Position(EgoPosition.Absolute)
+                    .Inset(3f, pillX)
+                    .Size(pillW, height - 6f)
+                    .Bg(accent.WithAlpha(0.22f))
+                    .Border(1.1f, accent)
+                    .Radius(5f))
+                { }
+            }
+
             for (var i = 0; i < labels.Length; i++)
             {
                 var active = i == selectedIndex;
@@ -37,10 +68,11 @@ public static class EgoSegmentedControl
                     .Pad(0f, 11f)
                     .Justify(EgoJustify.Center)
                     .Align(EgoAlign.Center)
-                    .Bg(active ? accent.WithAlpha(0.22f) : EgoColor.Transparent)
-                    .HoverBg(active ? accent.WithAlpha(0.26f) : t.GetColor("--surface-tertiary", EgoColor.FromHex("#1E2C44")))
-                    .Border(active ? 1.1f : 0f, active ? accent : EgoColor.Transparent)
+                    .Bg(!hasActiveRect && active ? accent.WithAlpha(0.22f) : EgoColor.Transparent)
+                    .HoverBg(active ? EgoColor.Transparent : t.GetColor("--surface-tertiary", EgoColor.FromHex("#1E2C44")).WithAlpha(0.65f))
+                    .Border(!hasActiveRect && active ? 1.1f : 0f, !hasActiveRect && active ? accent : EgoColor.Transparent)
                     .Radius(5f)
+                    .Transition(0.14f, EgoEase.OutCubic)
                     .Interactive())
                 {
                     ui.Label("__l", labels[i]).FontSize(12.2f).Bold(active).Color(active ? accent : muted).NoWrap();

@@ -39,12 +39,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	private static SystemFont? _sharedRegularFont;
 	private static SystemFont? _sharedBoldFont;
+	private static SystemFont? _sharedMonoFont;
+	private static SystemFont? _sharedMonoBoldFont;
 	private static int _activeHostCount;
 	private static readonly List<EgoGuiCanvasHost> s_activeHosts = [];
 	private int _appliedThemeRevision = -1;
 
 	private Font? _defaultFont;
 	private Font? _boldFont;
+	private Font? _monoFont;
+	private Font? _monoBoldFont;
 	private readonly TextParagraph _measurePara = new();
 	private readonly Dictionary<long, Dictionary<string, EgoVec2>> _measureCacheBuckets = new(16);
 	private int _measureCacheTotalCount;
@@ -88,6 +92,19 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	/// <summary>供 GDScript 动态调整全局字体缩放倍率（0 = 恢复平台默认自适应）。</summary>
 	public virtual void set_ui_font_scale(float uiFontScale) => UiFontScale = uiFontScale;
+
+	/// <summary>全局低特效降级模式：开启后跳过自定义 SDF 着色器，改用原生多边形圆角/圆弧合批绘制。</summary>
+	public bool LowEffectsMode
+	{
+		get => _drawer.LowEffectsMode;
+		set
+		{
+			if (_drawer.LowEffectsMode == value)
+				return;
+			_drawer.LowEffectsMode = value;
+			QueueRedraw();
+		}
+	}
 
 	/// <summary>
 	/// 智能非线性字号缩放：对 10~16px 正文/按钮/标签按完整倍率放大（彻底告别小字看不清），
@@ -332,6 +349,23 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		return id;
 	}
 
+	public bool TryGetRegisteredTexture(ulong id, out Texture2D? tex)
+	{
+		if (id != 0UL && _textures.TryGetValue(id, out Texture2D? found) && found is not null)
+		{
+			tex = found;
+			return true;
+		}
+		tex = null;
+		return false;
+	}
+
+	public (Font? Regular, Font? Bold, Font? Mono) GetActiveFonts()
+	{
+		EnsureFonts();
+		return (_defaultFont, _boldFont ?? _defaultFont, _monoFont ?? _defaultFont);
+	}
+
 	/// <summary>
 	/// Register a dynamically streamed texture (e.g. card catalog thumbnails) under a bounded LRU eviction policy
 	/// so scrolling through 15,000+ cards never leaks GPU VRAM while keeping persistent textures untouched.
@@ -562,6 +596,37 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Hinting = TextServer.Hinting.Light,
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
 			};
+
+			string[] monoFamilies =
+			[
+				"Cascadia Mono",
+				"JetBrains Mono",
+				"Consolas",
+				"Sarasa Mono SC",
+				"Fira Code",
+				"SF Mono",
+				"DejaVu Sans Mono",
+				"Liberation Mono",
+				"Microsoft YaHei UI",
+				"Noto Sans CJK SC",
+				"Monospace",
+			];
+			_sharedMonoFont = new SystemFont
+			{
+				FontNames = monoFamilies,
+				FontWeight = 400,
+				Antialiasing = TextServer.FontAntialiasing.Gray,
+				Hinting = TextServer.Hinting.Light,
+				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+			};
+			_sharedMonoBoldFont = new SystemFont
+			{
+				FontNames = monoFamilies,
+				FontWeight = 700,
+				Antialiasing = TextServer.FontAntialiasing.Gray,
+				Hinting = TextServer.Hinting.Light,
+				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+			};
 		}
 
 		// Optional bundled open-source CJK font for stripped Android ROMs (drop any TTF/OTF at res://assets/fonts/egopro_cjk.ttf)
@@ -575,6 +640,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		{
 			_boldFont ??= _sharedBoldFont ?? _defaultFont;
 		}
+		_monoFont ??= _sharedMonoFont ?? _defaultFont;
+		_monoBoldFont ??= _sharedMonoBoldFont ?? _monoFont;
 	}
 
 	private static Font? TryLoadBundledCjkFont()
@@ -736,6 +803,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				{
 					_scrollDelta.Y -= 1f;
 				}
+				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelLeft)
+				{
+					_scrollDelta.X += 1f;
+				}
+				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelRight)
+				{
+					_scrollDelta.X -= 1f;
+				}
 				break;
 			case InputEventKey key when key.Pressed && !key.Echo:
 				_modifiers = MapModifiers(key);
@@ -744,13 +819,13 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				_rawKeyCtrl = key.CtrlPressed;
 				_rawKeyShift = key.ShiftPressed;
 				_rawKeyAlt = key.AltPressed;
-				if (key.Unicode >= 32 && key.Unicode <= char.MaxValue)
+				if (!key.CtrlPressed && !key.MetaPressed && !key.AltPressed && key.Unicode >= 32 && key.Unicode <= char.MaxValue)
 					_typedChar = (char)key.Unicode;
 				break;
 			case InputEventKey key when key.Pressed && key.Echo:
 				_modifiers = MapModifiers(key);
 				_pressedKey = MapKey(key.Keycode);
-				if (key.Unicode >= 32 && key.Unicode <= char.MaxValue)
+				if (!key.CtrlPressed && !key.MetaPressed && !key.AltPressed && key.Unicode >= 32 && key.Unicode <= char.MaxValue)
 					_typedChar = (char)key.Unicode;
 				break;
 		}
@@ -829,7 +904,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		Vector2 vp = ResolveHostViewportSize();
 		_drawer.FontScale = _uiFontScale;
-		_drawer.Execute(this, _ui, _defaultFont, _boldFont, _textures, new EgoVec2(vp.X, vp.Y));
+		_drawer.Execute(this, _ui, _defaultFont, _boldFont, _textures, new EgoVec2(vp.X, vp.Y), _monoFont, _monoBoldFont);
 	}
 
 	protected void RequestEditorPreviewRefresh()
@@ -847,19 +922,24 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_dynamicLruNodes.Clear();
 	}
 
-	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity)
+	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity) =>
+		MeasureText(text, fontSize, bold, maxWidth, monospace: false);
+
+	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace)
 	{
 		if (text.IsEmpty)
 			return new EgoVec2(0f, fontSize * 1.32f);
 		EnsureFonts();
-		Font? font = (bold ? _boldFont : _defaultFont) ?? ThemeDB.FallbackFont;
+		Font? font = monospace
+			? ((bold ? _monoBoldFont : _monoFont) ?? _defaultFont ?? ThemeDB.FallbackFont)
+			: ((bold ? _boldFont : _defaultFont) ?? ThemeDB.FallbackFont);
 		if (font is null)
 			return DefaultTextMeasurer.Instance.MeasureText(text, fontSize, bold, maxWidth);
 
 		int fsize = ResolveScaledFontPx(fontSize, _uiFontScale);
 		bool bounded = float.IsFinite(maxWidth) && maxWidth > 1f && maxWidth < 100_000f;
 		int widthKey = bounded ? Math.Max(8, (int)MathF.Round(maxWidth)) : 0;
-		long bucketKey = ((long)fsize << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthKey;
+		long bucketKey = ((long)fsize << 33) | ((monospace ? 1L : 0L) << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthKey;
 
 		// .NET 10 零分配 ReadOnlySpan<char> 缓存查找：彻底消除每帧 50~150 次 HarfBuzz CJK 排版与 string 堆分配！
 		if (_measureCacheBuckets.TryGetValue(bucketKey, out Dictionary<string, EgoVec2>? bucket))
@@ -1124,6 +1204,23 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		Key.End => EgoKey.End,
 		Key.Pageup => EgoKey.PageUp,
 		Key.Pagedown => EgoKey.PageDown,
+		Key.A => EgoKey.A,
+		Key.C => EgoKey.C,
+		Key.D => EgoKey.D,
+		Key.F => EgoKey.F,
+		Key.G => EgoKey.G,
+		Key.H => EgoKey.H,
+		Key.S => EgoKey.S,
+		Key.V => EgoKey.V,
+		Key.X => EgoKey.X,
+		Key.Y => EgoKey.Y,
+		Key.Z => EgoKey.Z,
+		Key.Slash or Key.KpDivide => EgoKey.Slash,
+		Key.Bracketleft => EgoKey.BracketLeft,
+		Key.Bracketright => EgoKey.BracketRight,
+		Key.Equal => EgoKey.Equal,
+		Key.Minus => EgoKey.Minus,
+		Key.F3 => EgoKey.F3,
 		_ => EgoKey.None,
 	};
 }

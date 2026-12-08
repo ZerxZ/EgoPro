@@ -184,7 +184,7 @@ public static class ErcCharacterSchemaCatalog
         {
             ["0"] = "初识相逢", ["1"] = "信赖好感", ["2"] = "深厚恋慕", ["3"] = "宿命缔约",
         }),
-        EnumTalent("coop_style", "relation", "双打协同风格", "在 2v2 Tag Force 双打与同行任务中的战术倾向", "balanced",
+        EnumTalent("coop_style", "relation", "双打协同风格", "在 2v2 搭档双打与同行探索中的战术倾向", "balanced",
             ["balanced", "vanguard", "support", "solo"],
             new Dictionary<string, string>
             {
@@ -432,38 +432,37 @@ public static class ErcCharacterSchemaCatalog
             sb.Append("// ==================== [").Append(cat.Key).Append("] ").Append(cat.Label).AppendLine(" ====================");
             foreach (var t in Talents.Where(x => x.CategoryKey == cat.Key))
             {
-                sb.Append("talent ").Append(t.Key).AppendLine(" {");
-                sb.Append("    name: ").Append(Quote(t.Name)).AppendLine(",");
-                sb.Append("    category: ").Append(Quote(t.CategoryKey)).AppendLine(",");
+                sb.Append("talent(").Append(Quote(t.Key)).AppendLine(")");
+                sb.Append("    set_name(").Append(Quote(t.Name)).AppendLine(")");
+                sb.Append("    set_category(").Append(Quote(t.CategoryKey)).AppendLine(")");
                 string kindStr = t.Kind switch
                 {
                     EraTalentKind.Graded => "graded",
                     EraTalentKind.Enum => "enum",
                     _ => "bool",
                 };
-                sb.Append("    kind: ").Append(Quote(kindStr)).AppendLine(",");
+                sb.Append("    set_kind(").Append(Quote(kindStr)).AppendLine(")");
                 if (t.Kind == EraTalentKind.Graded)
                 {
-                    sb.Append("    min: ").Append(t.Min).AppendLine(",");
-                    sb.Append("    max: ").Append(t.Max).AppendLine(",");
-                    sb.Append("    default: ").Append(t.DefaultInt).AppendLine(",");
+                    sb.Append("    set_range(").Append(t.Min).Append(", ").Append(t.Max).AppendLine(")");
+                    sb.Append("    set_default(").Append(t.DefaultInt).AppendLine(")");
                 }
                 else if (t.Kind == EraTalentKind.Enum && t.EnumValues is { Count: > 0 })
                 {
-                    sb.Append("    values: [").Append(string.Join(", ", t.EnumValues.Select(Quote))).AppendLine("],");
-                    sb.Append("    default: ").Append(Quote(t.DefaultEnum)).AppendLine(",");
+                    sb.Append("    set_values([").Append(string.Join(", ", t.EnumValues.Select(Quote))).AppendLine("])");
+                    sb.Append("    set_default(").Append(Quote(t.DefaultEnum)).AppendLine(")");
                 }
                 else
                 {
-                    sb.AppendLine("    default: false,");
+                    sb.AppendLine("    set_default(false)");
                 }
 
                 if (t.ValueLabels is { Count: > 0 })
                 {
                     var pairs = t.ValueLabels.Select(kv => $"{Quote(kv.Key)}: {Quote(kv.Value)}");
-                    sb.Append("    labels: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                    sb.Append("    set_labels({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
                 }
-                sb.AppendLine("}");
+                sb.AppendLine();
             }
         }
 

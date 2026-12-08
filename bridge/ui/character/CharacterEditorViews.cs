@@ -32,6 +32,22 @@ public static class CharacterEditorViews
 		Func<int, NamedCard?> LookupCard);
 
 	private static readonly string[] WorkspaceModeLabels = ["图形编辑器", "档案卡预览", ".erc 源码"];
+	private static readonly EgoCodeEditorOptions ErcEditorOptions = new()
+	{
+		Language = EgoSyntaxLanguage.EraConfig,
+		FontSize = 13f,
+		TabSize = 4,
+		InsertSpaces = true,
+		ShowLineNumbers = true,
+		ShowFoldGutter = true,
+		ShowIndentGuides = true,
+		ShowMinimap = true,
+		ShowStatusBar = true,
+		HighlightActiveLine = true,
+		MatchBrackets = true,
+		AutoCloseBrackets = true,
+		WordHighlight = true,
+	};
 
 	public static void RenderEmbeddedWorkspace(
 		EgoUi ui,
@@ -41,49 +57,464 @@ public static class CharacterEditorViews
 		float height,
 		in Callbacks cb)
 	{
-		bool compact = width < 960f;
-		bool showVerticalRail = !compact && s.WorkspaceMode == 0;
-		const float subBarH = 40f;
+		if (s.CharacterHubOpen)
+			RenderDeckStyleCharacterHub(ui, host, s, width, height, in cb);
+		else
+			RenderDeckStyleThreePaneEditor(ui, host, s, width, height, in cb);
+	}
+
+	// =========================================================================
+	// Deck-Hub-Style Character Card Wall ("我的角色库" 卡片陈列大厅)
+	// =========================================================================
+
+	private static void RenderDeckStyleCharacterHub(
+		EgoUi ui,
+		EgoGuiCanvasHost host,
+		CharacterEditorState s,
+		float width,
+		float height,
+		in Callbacks cb)
+	{
+		bool compact = width < 860f;
+		var cbLocal = cb;
+		string kw = (s.RosterSearch ?? "").Trim();
+		var filtered = s.Roster.Where(c =>
+			(s.RosterCategoryFilter == "all" || string.Equals(c.Category, s.RosterCategoryFilter, StringComparison.OrdinalIgnoreCase)) &&
+			(kw.Length == 0 ||
+			 c.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+			 c.Key.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+			 c.Id.ToString().Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+			 c.CallName.Contains(kw, StringComparison.OrdinalIgnoreCase))).ToList();
+
+		using (ui.Column("chub_root").Size(width, height).Gap(10f))
+		{
+			// 1. Deck-Hub Top Header Ribbon (Title + Category Composition Counters + Quick Actions)
+			using (ui.Row("chub_hdr").Size(width, 46f).Pad(4f, 12f).Gap(10f)
+				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgHeaderBar).Border(1.1f, CyberTokens.CyanHairline).Radius(7f))
+			{
+				using (ui.Row("chub_hl").Gap(10f).Align(EgoAlign.Center))
+				{
+					CyberIcons.Render(ui, "chub_ic", CyberIcon.Users, 18f, CyberTokens.CyanBright);
+					ui.Label("chub_ttl", "角色数据库大厅").Bold().FontSize(compact ? 14.5f : 16f).Color(CyberTokens.TextPrimary).NoWrap();
+
+					// Deck-Editor-style compact composition counter pill
+					if (!compact)
+					{
+						using (ui.Row("chub_comp").Height(30f).Pad(0f, 10f).Gap(10f).Align(EgoAlign.Center)
+							.Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(6f))
+						{
+							ui.Label("chub_tot", $"共 {s.Roster.Count} 名").Bold().FontSize(11.6f).Color(CyberTokens.AccentBright).NoWrap();
+							foreach (var cat in ErcCharacterSchemaCatalog.CharacterCategories.Take(4))
+							{
+								int cnt = s.Roster.Count(r => string.Equals(r.Category, cat.Key, StringComparison.OrdinalIgnoreCase));
+								ui.Label($"chub_c_{cat.Key}", $"{cat.ShortBadge} {cnt}").FontSize(11f).Color(CyberTokens.TextMuted).NoWrap();
+							}
+						}
+					}
+				}
+
+				using (ui.Row("chub_hr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
+				{
+					if (!compact && CyberPrimitives.OvalPillButton(ui, "chub_dir", "角色目录", 92f, 30f, fontSize: 11.4f, icon: CyberIcon.FolderOpen))
+						cb.OnPickExternalDirectory();
+					if (CyberPrimitives.OvalPillButton(ui, "chub_scan", "扫描", 70f, 30f, fontSize: 11.4f, icon: CyberIcon.RefreshCw))
+						cb.OnReloadWorkspace();
+
+					string editLbl = string.IsNullOrWhiteSpace(s.Draft.Name) ? "进入编辑" : $"继续编辑 · {(s.Draft.Name.Length > 7 ? s.Draft.Name[..7] + "…" : s.Draft.Name)}";
+					if (CyberPrimitives.ChamferSlashButton(ui, "chub_go", editLbl, 126f, 32f, primary: true, fontSize: 11.8f, icon: CyberIcon.Pencil))
+						s.CharacterHubOpen = false;
+				}
+			}
+
+			// 2. Search Input + Category Filter Pills Row (identical cadence to DeckHubViews!)
+			using (ui.Row("chub_flt").Width(width).MinHeight(36f).Shrink(0f).Gap(10f)
+				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			{
+				float searchW = compact ? MathF.Min(210f, width * 0.44f) : Math.Clamp(width * 0.28f, 220f, 320f);
+				using (ui.Row("chub_sw").Size(searchW, 32f).Shrink(0f).Gap(5f).Align(EgoAlign.Center))
+				{
+					using (var sSlot = ui.Div("chub_ss").Grow(1f).Height(32f)
+						.Bg(CyberTokens.BgInputDark).Border(1.2f, CyberTokens.SilverBorderDim).Radius(6f))
+					{
+						s.RosterSearchRect = ui.GetLastRect(ui.Arena.Get(sSlot.NodeIndex).Id);
+					}
+					if (!string.IsNullOrEmpty(s.RosterSearch) &&
+						CyberPrimitives.CompactIconButton(ui, "chub_sc", CyberIcon.X, 28f, 30f, borderColor: CyberTokens.SilverBorder, iconColor: CyberTokens.TextMuted, iconSize: 13f))
+					{
+						s.RosterSearch = "";
+						s.HubGridScroll.ResetScroll();
+					}
+				}
+
+				using (ui.Row("chub_cats").Grow(1f).Wrap().Gap(6f).Align(EgoAlign.Center))
+				{
+					if (CyberPrimitives.OvalPillButton(ui, "chub_cat_all", $"全部 ({s.Roster.Count})", 72f, 28f,
+						activeLime: s.RosterCategoryFilter == "all", fontSize: 11.4f))
+					{
+						s.RosterCategoryFilter = "all";
+						s.HubGridScroll.ResetScroll();
+					}
+					foreach (var cat in ErcCharacterSchemaCatalog.CharacterCategories)
+					{
+						int cnt = s.Roster.Count(r => string.Equals(r.Category, cat.Key, StringComparison.OrdinalIgnoreCase));
+						string lbl = cnt > 0 ? $"{cat.ShortBadge} ({cnt})" : cat.ShortBadge;
+						if (CyberPrimitives.OvalPillButton(ui, $"chub_cat_{cat.Key}", lbl, 56f, 28f,
+							activeLime: s.RosterCategoryFilter == cat.Key, fontSize: 11.2f))
+						{
+							s.RosterCategoryFilter = cat.Key;
+							s.HubGridScroll.ResetScroll();
+						}
+					}
+				}
+			}
+
+			// 3. Virtualized Chamfered Character Card Grid (Tile #0 = "+" New Character, Tiles 1..N = Character Cards!)
+			float gridH = MathF.Max(180f, height - 104f);
+			int cols = width >= 1120f ? 5 : (width >= 820f ? 4 : (width >= 560f ? 3 : 2));
+			float gap = compact ? 10f : 14f;
+			float cellW = MathF.Floor((width - 16f - gap * (cols - 1)) / cols);
+			float cellH = Math.Clamp(MathF.Floor(cellW * 1.06f), 178f, 236f);
+			int totalCells = filtered.Count + 1;
+
+			EgoVirtualGrid.Render(
+				ui, host, "chub_vg", s.HubGridScroll,
+				totalItemCount: totalCells,
+				columnCount: cols,
+				cellHeight: cellH,
+				rowGap: gap,
+				colGap: gap,
+				viewportWidth: width,
+				viewportHeight: gridH,
+				renderCell: (u, idx, cw, ch) =>
+				{
+					if (idx == 0)
+					{
+						RenderNewCharacterPlusTile(u, s, cw, ch, in cbLocal);
+						return;
+					}
+					int charIdx = idx - 1;
+					if ((uint)charIdx >= (uint)filtered.Count) return;
+					var rec = filtered[charIdx];
+					bool isCur = !s.IsNewUnsaved && string.Equals(s.OriginalKey, rec.Key, StringComparison.Ordinal);
+					RenderCharacterHubTile(u, s, rec, isCur, cw, ch, in cbLocal);
+				},
+				allowScroll: !s.HasModalOpen);
+		}
+	}
+
+	private static void RenderNewCharacterPlusTile(
+		EgoUi ui, CharacterEditorState s, float cw, float ch, in Callbacks cb)
+	{
+		using var tile = ui.Column("chub_plus")
+			.Size(cw, ch).Shrink(0f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(10f)
+			.Bg(CyberTokens.BgSettingCard)
+			.Border(1.4f, CyberTokens.SilverBorder)
+			.Chamfer(13f, 13f, 13f, 13f)
+			.HoverScale(1.02f).ActiveScale(0.98f).Transition(0.14f, EgoEase.OutCubic)
+			.Interactive();
+
+		bool hov = tile.Result().Hovered;
+		if (hov)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(tile.NodeIndex).Style;
+			st.Background = CyberTokens.LimeTileTop;
+			st.GradientEnd = CyberTokens.LimeTileBot;
+			st.GradientAngleDeg = 90f;
+			st.BorderWidth = 2.2f;
+			st.BorderColor = CyberTokens.LimeBright;
+			st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, CyberTokens.LimeGlow);
+		}
+
+		float circleSz = Math.Clamp(MathF.Min(cw, ch) * 0.34f, 48f, 68f);
+		using (ui.Row("chub_pc").Size(circleSz, circleSz).Shrink(0f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(CyberTokens.IsLight ? CyberTokens.BgBlackBtn : EgoColor.FromRgba(6, 12, 8, 220))
+			.Border(2.2f, hov ? CyberTokens.LimeBright : CyberTokens.Lime)
+			.Radius(circleSz * 0.5f))
+		{
+			ui.Label("chub_pg", "+").Bold().FontSize(circleSz * 0.58f).Color(hov ? CyberTokens.LimeBright : CyberTokens.Lime);
+		}
+
+		ui.Label("chub_pt", "新建角色档案").Bold().FontSize(13.2f).Color(hov ? CyberTokens.LimeBright : CyberTokens.TextPrimary).NoWrap();
+		ui.Label("chub_ps", "生成独立 .erc 文件").FontSize(10.8f).Color(CyberTokens.TextMuted).NoWrap();
+
+		if (tile.Clicked())
+		{
+			string defaultCat = s.RosterCategoryFilter == "all" ? s.Draft.Category : s.RosterCategoryFilter;
+			cb.OnCreateNew(defaultCat);
+		}
+	}
+
+	private static void RenderCharacterHubTile(
+		EgoUi ui, CharacterEditorState s, ErcCharacterRecord rec, bool isCur, float cw, float ch, in Callbacks cb)
+	{
+		EgoColor charCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(rec.ColorHex, CyberTokens.CyanBright));
+		var catMeta = ErcCharacterSchemaCatalog.GetCharacterCategory(rec.Category);
+
+		using var tile = ui.Column("chub_tile")
+			.Size(cw, ch).Shrink(0f).Pad(10f).Gap(6f)
+			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
+			.Bg(CyberTokens.BgSettingCard)
+			.Border(isCur ? 2.0f : 1.3f, isCur ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
+			.Chamfer(13f, 13f, 13f, 13f)
+			.HoverScale(1.02f).ActiveScale(0.98f).Transition(0.14f, EgoEase.OutCubic)
+			.Interactive();
+
+		bool hov = tile.Result().Hovered;
+		if (hov || isCur)
+		{
+			ref EgoNodeStyle st = ref ui.Arena.Get(tile.NodeIndex).Style;
+			st.Background = CyberTokens.LimeTileTop;
+			st.GradientEnd = CyberTokens.LimeTileBot;
+			st.GradientAngleDeg = 90f;
+			st.BorderWidth = hov ? 2.2f : 1.8f;
+			st.BorderColor = hov ? CyberTokens.LimeBright : charCol;
+			st.Shadow = new EgoShadow(0f, 2f, 14f, 0f, CyberTokens.LimeGlow);
+		}
+
+		float iw = cw - 20f;
+		// Top row: ID / Active indicator + Category badge
+		using (ui.Row("cht_top").Width(iw).Height(20f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+		{
+			ui.Label("cht_id", isCur ? $"◆ {rec.Id:0000}" : $"ID {rec.Id:0000}")
+				.Bold().FontSize(10.8f).Color(isCur ? CyberTokens.LimeBright : CyberTokens.TextMuted).NoWrap();
+
+			using (ui.Row("cht_cat").Height(19f).Pad(0f, 6f).Align(EgoAlign.Center)
+				.Bg(charCol.WithAlpha(CyberTokens.IsLight ? 0.11f : 0.18f))
+				.Border(1f, charCol).Radius(9f))
+			{
+				ui.Label("cht_catt", catMeta.ShortBadge).Bold().FontSize(10f).Color(charCol).NoWrap();
+			}
+		}
+
+		// Center Visual Showcase: Bound Card Art or Procedural Crest + Accent Strip
+		float artH = MathF.Max(66f, ch - 96f);
+		float artW = MathF.Min(iw, artH * 1.15f);
+		ulong cardTex = rec.PrimaryCardCode > 0 ? cb.ResolveCardArt(rec.PrimaryCardCode).TexId : 0UL;
+		using (ui.Column("cht_art").Size(artW, artH).Shrink(0f)
+			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+			.Bg(CyberTokens.BgBlackBtn).Border(1.2f, charCol.WithAlpha(0.75f)).Radius(8f).Overflow(EgoOverflow.Hidden))
+		{
+			if (cardTex != 0UL)
+			{
+				ui.Image("cht_img", cardTex).Size(artW - 4f, artH - 4f);
+			}
+			else
+			{
+				using (ui.Div("cht_stripe").Position(EgoPosition.Absolute).Inset(0f, 0f).Size(artW, 4f).Bg(charCol)) { }
+				CyberIcons.Render(ui, "cht_ico", CyberIcon.UserRound, MathF.Min(36f, artH * 0.48f), charCol);
+				ui.Label("cht_g", rec.Gender.ToDisplayName()).FontSize(10.2f).Color(CyberTokens.TextMuted).NoWrap();
+			}
+		}
+
+		// Bottom Name + Quick Stats
+		int abPts = rec.Abilities.Values.Sum();
+		using (ui.Column("cht_bot").Width(iw).Shrink(0f).Align(EgoAlign.Center).Gap(2f))
+		{
+			ui.Label("cht_nm", string.IsNullOrWhiteSpace(rec.Name) ? rec.Key : rec.Name)
+				.Bold().FontSize(13.2f).Color(CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
+			ui.Label("cht_st", $"♥ {rec.InitialFavor} · ★ {abPts}pt · {rec.CardCodes.Count}卡")
+				.FontSize(10.5f).Color(CyberTokens.TextMuted).NoWrap();
+		}
+
+		if (tile.Clicked())
+			cb.OnSelectCharacter(rec.Key);
+	}
+
+	// =========================================================================
+	// Deck-Editor-Style 3-Pane Character Workbench (左检视 + 中表单 + 右快速名录)
+	// =========================================================================
+
+	private static void RenderDeckStyleThreePaneEditor(
+		EgoUi ui,
+		EgoGuiCanvasHost host,
+		CharacterEditorState s,
+		float width,
+		float height,
+		in Callbacks cb)
+	{
+		bool compact = width < 920f;
+		bool showLeftInspector = !compact && s.WorkspaceMode == 0;
+		bool showRightCatalog = width >= 1120f && s.WorkspaceMode == 0;
+		const float subBarH = 44f;
 		float bodyH = MathF.Max(200f, height - subBarH - 8f);
-		float railW = showVerticalRail ? 106f : 0f;
-		float rosterW = compact ? 204f : 226f;
-		float gapSum = (showVerticalRail ? 8f : 0f) + 8f;
-		float mainW = MathF.Max(280f, width - railW - rosterW - gapSum);
+		float leftW = showLeftInspector ? Math.Clamp(width * 0.23f, 240f, 286f) : 0f;
+		float rightW = showRightCatalog ? Math.Clamp(width * 0.21f, 224f, 258f) : 0f;
+		float gapSum = (showLeftInspector ? 10f : 0f) + (showRightCatalog ? 10f : 0f);
+		float centerW = s.WorkspaceMode == 0 ? MathF.Max(340f, width - leftW - rightW - gapSum) : width;
 
 		using (ui.Column("ched_emb_root").Size(width, height).Gap(8f))
 		{
-			// Compact Character Sub-Toolbar: Mode Switcher + Check + Save
-			using (ui.Row("ched_emb_bar").Size(width, subBarH).Pad(3f, 10f).Gap(8f)
+			// 1. Deck-Editor-Style Top Sub-Toolbar (Circle Back to Hub + Stats Strip + Mode Switcher + Actions)
+			using (ui.Row("ched_emb_bar").Size(width, subBarH).Pad(4f, 10f).Gap(8f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-				.Bg(CyberTokens.BgSteelDeep).Border(1f, CyberTokens.CyanHairline).Radius(6f))
+				.Bg(CyberTokens.BgHeaderBar).Border(1.1f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				int mode = s.WorkspaceMode;
-				if (EgoSegmentedControl.Render(ui, "ched_emb_mode", WorkspaceModeLabels, ref mode, height: 30f, accentOverride: CyberTokens.CyanBright))
+				using (ui.Row("ched_eb_l").Gap(8f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 				{
-					s.WorkspaceMode = mode;
-					s.FormScroll.ResetScroll();
-					s.ProfilePreviewScroll.ResetScroll();
-					s.ErcSourceScroll.ResetScroll();
+					if (CyberPrimitives.CircleBackButton(ui, "ched_to_hub", 32f))
+					{
+						s.WorkspaceMode = 0;
+						s.CharacterHubOpen = true;
+					}
+
+					int mode = s.WorkspaceMode;
+					if (EgoSegmentedControl.Render(ui, "ched_emb_mode", WorkspaceModeLabels, ref mode, height: 30f, accentOverride: CyberTokens.CyanBright))
+					{
+						s.WorkspaceMode = mode;
+						s.FormScroll.ResetScroll();
+						s.ProfilePreviewScroll.ResetScroll();
+						s.ErcSourceScroll.ResetScroll();
+					}
+
+					if (!compact && width >= 1040f)
+					{
+						var c = s.Draft;
+						int sta = c.BaseStats.GetValueOrDefault("stamina", 1200);
+						int ene = c.BaseStats.GetValueOrDefault("energy", 1000);
+						int pts = c.Abilities.Values.Sum();
+						using (ui.Row("ched_eb_stat").Height(28f).Pad(0f, 9f).Gap(8f).Align(EgoAlign.Center)
+							.Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(6f))
+						{
+							ui.Label("ched_es_nm", string.IsNullOrWhiteSpace(c.Name) ? c.Key : c.Name)
+								.Bold().FontSize(11.6f).Color(CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
+							ui.Label("ched_es_v", $"体{sta} · 精{ene} · ★{pts}pt · {c.CardCodes.Count}卡")
+								.FontSize(10.8f).Color(CyberTokens.CyanBright).NoWrap();
+						}
+					}
 				}
 
-				using (ui.Row("ched_emb_acts").Gap(6f).Align(EgoAlign.Center))
+				using (ui.Row("ched_emb_acts").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "ched_e_dir", "角色目录", 82f, 28f, fontSize: 11.4f, icon: CyberIcon.FolderOpen))
-						cb.OnPickExternalDirectory();
-					if (CyberPrimitives.OvalPillButton(ui, "ched_e_chk", "校验 .erc", 82f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.4f, icon: CyberIcon.Check))
+					if (!compact && CyberPrimitives.OvalPillButton(ui, "ched_e_dup", "复制", 60f, 28f, fontSize: 11.4f))
+						cb.OnDuplicateCurrent();
+					if (!compact && CyberPrimitives.OvalPillButton(ui, "ched_e_del", "删除", 60f, 28f, borderOverride: CyberTokens.Danger, fontSize: 11.4f))
+						cb.OnRequestDeleteCurrent();
+					if (CyberPrimitives.OvalPillButton(ui, "ched_e_chk", "校验 .erc", 92f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.4f, icon: CyberIcon.Check))
 						cb.OnRunCheck();
-					if (CyberPrimitives.ChamferSlashButton(ui, "ched_e_sv", "保存角色", 98f, 30f, primary: true, fontSize: 11.8f, icon: CyberIcon.Save))
+					if (CyberPrimitives.ChamferSlashButton(ui, "ched_e_sv", "保存角色", 112f, 30f, primary: true, fontSize: 11.8f, icon: CyberIcon.Save))
 						cb.OnSaveCurrent();
 				}
 			}
 
-			using (ui.Row("ched_emb_body").Size(width, bodyH).Gap(8f).Align(EgoAlign.Stretch))
+			// 2. Deck-Editor-Style 3-Pane Body (Left Live Character Stage | Center Tabbed Editor | Right Quick Roster)
+			using (ui.Row("ched_emb_body").Size(width, bodyH).Gap(10f).Align(EgoAlign.Stretch))
 			{
-				if (showVerticalRail)
-					RenderVerticalCategoryRail(ui, s, railW, bodyH);
+				if (showLeftInspector)
+					RenderLeftCharacterInspectorPane(ui, s, leftW, bodyH, in cb);
 
-				RenderNumberedEntityRoster(ui, host, s, rosterW, bodyH, in cb);
-				RenderMainWorkspace(ui, host, s, mainW, bodyH, compact, showVerticalRail, in cb);
+				RenderMainWorkspace(ui, host, s, centerW, bodyH, compact, verticalRailShown: false, in cb);
+
+				if (showRightCatalog)
+					RenderNumberedEntityRoster(ui, host, s, rightW, bodyH, in cb);
+			}
+		}
+	}
+
+	private static void RenderLeftCharacterInspectorPane(
+		EgoUi ui, CharacterEditorState s, float width, float height, in Callbacks cb)
+	{
+		var c = s.Draft;
+		var catMeta = ErcCharacterSchemaCatalog.GetCharacterCategory(c.Category);
+		EgoColor charCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(c.ColorHex, CyberTokens.CyanBright));
+		var favGrade = ErcCharacterSchemaCatalog.EvaluateFavorGrade(c.InitialFavor);
+		EgoColor favCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(favGrade.ColorHex, CyberTokens.Gold));
+		float iw = width - 20f;
+
+		using (ui.Column("ch_insp").Size(width, height).Pad(10f).Gap(8f)
+			.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
+			.Border(1.2f, CyberTokens.CyanHairline).Chamfer(10f, 6f, 10f, 6f))
+		{
+			// Character Nameplate Banner (like Deck Editor's Card Header!)
+			using (ui.Column("ch_in_hdr").Width(iw).Pad(8f, 10f).Gap(4f)
+				.Bg(charCol.WithAlpha(CyberTokens.IsLight ? 0.10f : 0.18f))
+				.Border(1.2f, charCol).Radius(6f))
+			{
+				using (ui.Row("ch_in_hr1").Width(iw - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				{
+					ui.Label("ch_in_nm", string.IsNullOrWhiteSpace(c.Name) ? c.Key : c.Name)
+						.Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary).Grow(1f).MinWidth(0f).Ellipsis().MaxLines(1);
+					ui.Label("ch_in_id", $"#{c.Id:0000}").Bold().FontSize(11.2f).Color(charCol).NoWrap();
+				}
+				using (ui.Row("ch_in_hr2").Width(iw - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				{
+					ui.Label("ch_in_cat", catMeta.Label).FontSize(11f).Color(charCol).NoWrap();
+					CharacterProfilePreviewView.RenderGenderPill(ui, "ch_in_gd", c.Gender);
+				}
+			}
+
+			// Live Portrait / Expression / Spine / Primary Card Stage
+			float artH = Math.Clamp(height - 320f, 130f, 260f);
+			ulong portraitTex = s.ResolveActivePortraitTextureId();
+			ulong cardTex = c.PrimaryCardCode > 0 ? cb.ResolveCardArt(c.PrimaryCardCode).TexId : 0UL;
+			ulong showTex = portraitTex != 0UL ? portraitTex : cardTex;
+			bool showSpine = portraitTex == 0UL && s.SpinePreviewInstance is not null && s.SpinePreviewCardCode == c.PrimaryCardCode;
+
+			using (ui.Column("ch_in_stage").Size(iw, artH).Shrink(0f)
+				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgBlackBtn).Border(1.3f, showSpine ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
+				.Radius(8f).Overflow(EgoOverflow.Hidden))
+			{
+				if (showSpine)
+					ui.CustomDraw("ch_in_sp", s.SpinePreviewDrawer).Size(iw - 6f, artH - 6f);
+				else if (showTex != 0UL)
+					ui.Image("ch_in_img", showTex).Size(iw - 6f, artH - 6f);
+				else
+				{
+					CyberIcons.Render(ui, "ch_in_ph", CyberIcon.UserRound, 44f, charCol);
+					ui.Label("ch_in_pht", "暂无立绘 / 代表卡").FontSize(11.2f).Color(CyberTokens.TextMuted).NoWrap();
+				}
+			}
+
+			// Expression Quick Switcher
+			if (c.Expressions.Count > 0)
+			{
+				using (ui.Row("ch_in_ex").Width(iw).Wrap().Gap(4f))
+				{
+					foreach (string ex in c.Expressions.Take(6))
+					{
+						bool act = string.Equals(s.ActivePreviewExpression, ex, StringComparison.OrdinalIgnoreCase);
+						if (CyberPrimitives.OvalPillButton(ui, $"chi_ex_{ex}", ex, 48f, 22f, activeLime: act, fontSize: 10f))
+							s.ActivePreviewExpression = ex;
+					}
+				}
+			}
+
+			// Quick Live Stats Card
+			using (ui.Column("ch_in_meta").Width(iw).Pad(8f, 10f).Gap(5f)
+				.Bg(CyberTokens.BgSettingCard).Border(1f, CyberTokens.SilverBorderDim).Radius(6f))
+			{
+				using (ui.Row("ch_in_f").Width(iw - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				{
+					ui.Label("ch_in_fl", $"♥ 初始好感 {c.InitialFavor}").Bold().FontSize(11.8f).Color(CyberTokens.TextPrimary).NoWrap();
+					ui.Label("ch_in_fg", favGrade.Rank).Bold().FontSize(13f).Color(favCol).NoWrap();
+				}
+				ui.Label("ch_in_dk", string.IsNullOrWhiteSpace(c.PrimaryDeck) ? "主战卡组：未绑定" : $"主战卡组：{c.PrimaryDeck}")
+					.FontSize(11.2f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
+				ui.Label("ch_in_ky", $".erc 标识：{c.Key}")
+					.FontSize(10.8f).Color(CyberTokens.CyanBright).Ellipsis().MaxLines(1);
+			}
+
+			using (ui.Div("ch_in_sp2").Grow(1f)) { }
+
+			// Bottom Deck-Editor-Style Quick Action Stack
+			float halfW = MathF.Floor((iw - 6f) * 0.5f);
+			using (ui.Column("ch_in_acts").Width(iw).Shrink(0f).Gap(6f))
+			{
+				using (ui.Row("ch_in_a1").Width(iw).Gap(6f))
+				{
+					if (CyberPrimitives.OvalPillButton(ui, "chi_pimg", "绑定立绘", halfW, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 11.2f))
+						cb.OnPickImageFile("portrait");
+					if (CyberPrimitives.OvalPillButton(ui, "chi_aimg", "绑定头像", halfW, 30f, borderOverride: CyberTokens.SilverBorder, fontSize: 11.2f))
+						cb.OnPickImageFile("avatar");
+				}
+				if (CyberPrimitives.ChamferSlashButton(ui, "chi_prev", "查看档案卡预览", iw, 34f, primary: false, fontSize: 12f, icon: CyberIcon.Eye))
+				{
+					s.WorkspaceMode = 1;
+					s.ProfilePreviewScroll.ResetScroll();
+				}
 			}
 		}
 	}
@@ -121,8 +552,8 @@ public static class CharacterEditorViews
 			float bodyTop = padT + topBarH + 8f;
 			float bodyH = MathF.Max(240f, vpH - bodyTop - statusBarH - padB - 6f);
 			float usableW = MathF.Max(320f, vpW - padL - padR);
-			float railW = showVerticalRail ? 112f : 0f;
-			float rosterW = compact ? 216f : 238f;
+			float railW = showVerticalRail ? 136f : 0f;
+			float rosterW = compact ? 228f : 252f;
 			float gapSum = (showVerticalRail ? 10f : 0f) + 10f;
 			float mainW = MathF.Max(300f, usableW - railW - rosterW - gapSum);
 
@@ -438,16 +869,15 @@ public static class CharacterEditorViews
 				wheelStepPx: 44f,
 				allowScroll: !s.HasModalOpen);
 
-			// Bottom RPG Maker-style Entity Management Actions
-			float thirdW = (innerW - 8f) / 3f;
-			using (ui.Row("ched_r_acts").Width(innerW).Height(32f).Shrink(0f).Gap(4f).Align(EgoAlign.Center))
+			// Bottom Entity Management Actions (auto-measured widths so zero clipping!)
+			using (ui.Row("ched_r_acts").Width(innerW).Height(32f).Shrink(0f).Gap(5f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
 				string defaultCat = s.RosterCategoryFilter == "all" ? s.Draft.Category : s.RosterCategoryFilter;
-				if (CyberPrimitives.ChamferSlashButton(ui, "ched_new", "新建", thirdW + 4f, 30f, primary: true, fontSize: 11.8f, icon: CyberIcon.Plus))
+				if (CyberPrimitives.OvalPillButton(ui, "ched_new", "新建", 62f, 28f, activeLime: true, fontSize: 11.4f, icon: CyberIcon.Plus))
 					cb.OnCreateNew(defaultCat);
-				if (CyberPrimitives.OvalPillButton(ui, "ched_dup", "复制", thirdW - 2f, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 11.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "ched_dup", "复制", 50f, 28f, borderOverride: CyberTokens.CyanRule, fontSize: 11.4f))
 					cb.OnDuplicateCurrent();
-				if (CyberPrimitives.ChamferSlashButton(ui, "ched_del", "删除", thirdW - 2f, 30f, danger: true, fontSize: 11.5f))
+				if (CyberPrimitives.OvalPillButton(ui, "ched_del", "删除", 50f, 28f, borderOverride: CyberTokens.Danger, fontSize: 11.4f))
 					cb.OnRequestDeleteCurrent();
 			}
 		}
@@ -495,16 +925,18 @@ public static class CharacterEditorViews
 		{
 			float topChromeH = 0f;
 
-			// Compact horizontal tab strip ONLY when far-left vertical rail is hidden
+			// Deck-Editor-style Horizontal Category Tab Strip (clean auto-sized pills, zero truncation!)
 			if (!verticalRailShown)
 			{
-				topChromeH += 38f;
-				using (ui.Row("ched_ctabs").Width(width).Wrap().Gap(5f).Shrink(0f).Align(EgoAlign.Center))
+				bool twoRowTabs = width < 680f;
+				topChromeH += twoRowTabs ? 72f : 38f;
+				using (ui.Row("ched_ctabs").Width(width).Wrap().Gap(6f).Shrink(0f).Align(EgoAlign.Center)
+					.Pad(4f, 6f).Bg(CyberTokens.BgSteelDeep).Border(1f, CyberTokens.CyanHairline).Radius(6f))
 				{
 					for (int i = 0; i < CharacterEditorState.EditorTabs.Length; i++)
 					{
 						var tab = CharacterEditorState.EditorTabs[i];
-						if (CyberPrimitives.OvalPillButton(ui, $"ched_htab_{i}", tab.ShortLabel, 86f, 30f, activeLime: s.ActiveTabIdx == i, fontSize: 11.8f))
+						if (CyberPrimitives.OvalPillButton(ui, $"ched_htab_{i}", tab.ShortLabel, 0f, 28f, activeLime: s.ActiveTabIdx == i, fontSize: 11.6f, icon: tab.Icon))
 						{
 							s.ActiveTabIdx = i;
 							s.FormScroll.ResetScroll();
@@ -515,22 +947,22 @@ public static class CharacterEditorViews
 
 			// Section Title Banner + Toast
 			var curTab = CharacterEditorState.EditorTabs[Math.Clamp(s.ActiveTabIdx, 0, CharacterEditorState.EditorTabs.Length - 1)];
-			topChromeH += 36f;
+			topChromeH += 38f;
 			using (ui.Row("ched_sec_hdr").Width(width).Height(32f).Pad(0f, 12f).Shrink(0f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgSettingCard).Border(1f, CyberTokens.CyanHairline).Radius(6f))
 			{
-				using (ui.Row("ched_sh_l").Gap(8f).Align(EgoAlign.Center))
+				using (ui.Row("ched_sh_l").Grow(1f).MinWidth(0f).Gap(8f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 				{
 					CyberIcons.Render(ui, "ched_sh_ic", curTab.Icon, 15f, CyberTokens.CyanBright);
-					ui.Label("ched_sh_t", curTab.ShortLabel).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
-					ui.Label("ched_sh_s", curTab.FullTitle).FontSize(11.6f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
+					ui.Label("ched_sh_t", curTab.ShortLabel).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright).NoWrap();
+					ui.Label("ched_sh_s", curTab.FullTitle).FontSize(11.6f).Color(CyberTokens.TextMuted).Grow(1f).MinWidth(0f).Ellipsis().MaxLines(1);
 				}
 
 				if (!string.IsNullOrEmpty(s.StatusBanner))
 				{
 					EgoColor tc = s.StatusIsError ? CyberTokens.Danger : CyberTokens.LimeBright;
-					ui.Label("ched_toast_inline", s.StatusBanner).Bold().FontSize(11.8f).Color(tc).Ellipsis().MaxLines(1);
+					ui.Label("ched_toast_inline", s.StatusBanner).Bold().FontSize(11.6f).Color(tc).Shrink(0f).Ellipsis().MaxLines(1);
 				}
 			}
 
@@ -1052,7 +1484,7 @@ public static class CharacterEditorViews
 	{
 		var c = s.Draft;
 		float innerW = w - 28f;
-		EgoColor charCol = CharacterProfilePreviewView.ParseSafeHex(c.ColorHex, CyberTokens.CyanBright);
+		EgoColor charCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(c.ColorHex, CyberTokens.CyanBright));
 
 		// Top Radar Overview Card
 		var axes = new List<EgoRadarChart.AxisItem>();
@@ -1060,10 +1492,17 @@ public static class CharacterEditorViews
 		{
 			var grpAb = ErcCharacterSchemaCatalog.Abilities.Where(a => a.GroupKey == grp.Key).ToList();
 			float avg = grpAb.Count > 0 ? (float)grpAb.Average(a => Math.Clamp(c.Abilities.GetValueOrDefault(a.Key, 0), 0, 9)) / 9f : 0f;
-			axes.Add(new EgoRadarChart.AxisItem(grp.Label.Length > 4 ? grp.Label[..4] : grp.Label, Math.Clamp(avg, 0.08f, 1f)));
+			string shortAxis = grp.Key switch
+			{
+				"duel" => "决斗战术",
+				"life" => "日常生活",
+				"bond" => "羁绊默契",
+				_ => grp.Label.Length > 5 ? grp.Label[..5] : grp.Label,
+			};
+			axes.Add(new EgoRadarChart.AxisItem(shortAxis, Math.Clamp(avg, 0.08f, 1f)));
 		}
-		// Pad to at least 5 axes with individual top abilities if fewer than 3 groups
-		if (axes.Count < 5)
+		// Pad to at least 6 axes with individual top abilities
+		if (axes.Count < 6)
 		{
 			foreach (var ab in ErcCharacterSchemaCatalog.Abilities.Take(6 - axes.Count))
 				axes.Add(new EgoRadarChart.AxisItem(ab.Name, Math.Clamp(c.Abilities.GetValueOrDefault(ab.Key, 0) / 9f, 0.08f, 1f)));
@@ -1075,7 +1514,7 @@ public static class CharacterEditorViews
 			{
 				EgoRadarChart.Render(ui, "t3_radar", axes.ToArray(), charCol, size: 196f);
 
-				using (ui.Column("t3_rad_meta").Grow(1f).Gap(6f))
+				using (ui.Column("t3_rad_meta").Grow(1f).MinWidth(0f).Gap(6f))
 				{
 					int activeCnt = c.Abilities.Count(kv => kv.Value > 0);
 					int totalPts = c.Abilities.Values.Sum();
@@ -1088,26 +1527,26 @@ public static class CharacterEditorViews
 
 		foreach (var grp in ErcCharacterSchemaCatalog.AbilityGroups)
 		{
-			EgoColor gCol = CharacterProfilePreviewView.ParseSafeHex(grp.AccentHex, CyberTokens.CyanBright);
+			EgoColor gCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(grp.AccentHex, CyberTokens.CyanBright));
 			using (EgoPropertyCard.Begin(ui, $"t3_grp_{grp.Key}", $"【{grp.Label}】", w, gCol, grp.Description, gap: 7f))
 			{
 				foreach (var ab in ErcCharacterSchemaCatalog.Abilities.Where(a => a.GroupKey == grp.Key))
 				{
 					int lv = Math.Clamp(c.Abilities.GetValueOrDefault(ab.Key, 0), 0, 9);
 					var badge = ErcCharacterSchemaCatalog.EvaluateAbilityGrade(lv);
-					EgoColor bCol = CharacterProfilePreviewView.ParseSafeHex(badge.ColorHex, CyberTokens.TextMuted);
+					EgoColor bCol = CyberTokens.ReadableAccent(CharacterProfilePreviewView.ParseSafeHex(badge.ColorHex, CyberTokens.TextMuted));
 
-					using (ui.Row($"t3_ab_{ab.Key}").Width(innerW).Height(40f).Pad(4f, 10f).Gap(10f)
+					using (ui.Row($"t3_ab_{ab.Key}").Width(innerW).MinHeight(42f).Pad(4f, 10f).Gap(10f)
 						.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 						.Bg(CyberTokens.BgBlackBtn).Border(1f, lv > 0 ? bCol : CyberTokens.SilverBorderDim).Radius(5f))
 					{
-						using (ui.Column($"t3_abl_{ab.Key}").Grow(1f).Gap(1f))
+						using (ui.Column($"t3_abl_{ab.Key}").Grow(1f).MinWidth(0f).Gap(1f))
 						{
-							ui.Label($"t3_abn_{ab.Key}", $"{ab.Name} ({ab.Key})").Bold().FontSize(12.6f).Color(CyberTokens.TextPrimary);
-							ui.Label($"t3_abd_{ab.Key}", ab.Description).FontSize(10.8f).Color(CyberTokens.TextMuted);
+							ui.Label($"t3_abn_{ab.Key}", $"{ab.Name} ({ab.Key})").Bold().FontSize(12.6f).Color(CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
+							ui.Label($"t3_abd_{ab.Key}", ab.Description).FontSize(10.8f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
 						}
 
-						using (ui.Row($"t3_abr_{ab.Key}").Gap(4f).Align(EgoAlign.Center))
+						using (ui.Row($"t3_abr_{ab.Key}").Shrink(0f).Gap(4f).Align(EgoAlign.Center))
 						{
 							if (CyberPrimitives.CompactIconButton(ui, $"t3_m_{ab.Key}", CyberIcon.Minus, 24f, 24f, borderColor: CyberTokens.SilverBorder, iconSize: 13f, enabled: lv > 0))
 							{
@@ -1119,8 +1558,9 @@ public static class CharacterEditorViews
 							{
 								bool lit = seg <= lv;
 								using var segBtn = ui.Div($"t3_sg_{ab.Key}_{seg}").Size(14f, 19f)
-									.Bg(lit ? bCol : EgoColor.FromRgba(20, 28, 42, 220))
-									.Border(1f, lit ? EgoColor.White : CyberTokens.SilverBorderDim).Radius(2f)
+									.Bg(lit ? bCol : CyberTokens.RecessedTrackBg)
+									.Border(1f, lit ? (CyberTokens.IsLight ? bCol : EgoColor.White) : CyberTokens.SilverBorderDim).Radius(3f)
+									.HoverScale(1.08f).Transition(0.10f)
 									.Interactive();
 								if (segBtn.Clicked())
 								{
@@ -1135,10 +1575,10 @@ public static class CharacterEditorViews
 								s.MarkEdited();
 							}
 
-							using (ui.Row($"t3_bdg_{ab.Key}").Size(52f, 24f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-								.Bg(bCol.WithAlpha(0.16f)).Border(1.1f, bCol).Radius(4f))
+							using (ui.Row($"t3_bdg_{ab.Key}").Size(56f, 24f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+								.Bg(bCol.WithAlpha(CyberTokens.IsLight ? 0.12f : 0.16f)).Border(1.1f, bCol).Radius(4f))
 							{
-								ui.Label($"t3_bdt_{ab.Key}", $"{badge.Rank} ({lv})").Bold().FontSize(11.2f).Color(bCol);
+								ui.Label($"t3_bdt_{ab.Key}", $"{badge.Rank} ({lv})").Bold().FontSize(11.2f).Color(bCol).NoWrap();
 							}
 						}
 					}
@@ -1569,6 +2009,20 @@ public static class CharacterEditorViews
 	private static void RenderDedicatedErcSourceWorkspace(
 		EgoUi ui, EgoGuiCanvasHost host, CharacterEditorState s, float width, float height, in Callbacks cb)
 	{
+		// Sync EraCompiler diagnostics into CodeMirror inline squiggles & gutter markers
+		s.ErcCodeEditor.Diagnostics.Clear();
+		for (int i = 0; i < s.Diagnostics.Count; i++)
+		{
+			var d = s.Diagnostics[i];
+			s.ErcCodeEditor.Diagnostics.Add(new EgoCodeDiagnostic(
+				Line: Math.Max(1, d.Line),
+				Column: Math.Max(1, d.Column),
+				Length: 10,
+				Severity: d.IsError ? EgoCodeDiagnosticSeverity.Error : EgoCodeDiagnosticSeverity.Warning,
+				Message: d.Message,
+				Code: d.Code));
+		}
+
 		int errCnt = s.Diagnostics.Count(static d => d.IsError);
 		EgoColor diagCol = errCnt == 0 ? CyberTokens.LimeBright : CyberTokens.Danger;
 		bool split = width >= 780f;
@@ -1577,18 +2031,45 @@ public static class CharacterEditorViews
 
 		using (ui.Row("erc_ws_row").Size(width, height).Gap(10f))
 		{
-			// Left: Full-height Syntax-Highlighted .erc Code Viewer
-			using (ui.Column("erc_code_panel").Size(codeW, height).Pad(12f).Gap(8f)
-				.Bg(EgoColor.FromRgba(6, 10, 18, 248)).Border(1.2f, CyberTokens.CyanRule).Radius(7f))
+			// Left: Full-height CodeMirror-class Editable .erc Code Editor
+			using (ui.Column("erc_code_panel").Size(codeW, height).Pad(10f).Gap(8f)
+				.Bg(CyberTokens.BgSteelDeep).Border(1.2f, CyberTokens.CyanRule).Radius(7f))
 			{
-				using (ui.Row("erc_chdr").Width(codeW - 24f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				using (ui.Row("erc_chdr").Width(codeW - 20f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("erc_cttl", $"实时生成源码 · {s.Draft.Key}.erc").Bold().FontSize(14f).Color(CyberTokens.CyanBright);
-					using (ui.Row("erc_cbtns").Gap(6f))
+					string title = s.ErcSourceDirty
+						? $"实时源码编辑器 · {s.Draft.Key}.erc ●"
+						: $"实时源码编辑器 · {s.Draft.Key}.erc";
+					ui.Label("erc_cttl", title).Bold().FontSize(13.6f)
+						.Color(s.ErcSourceDirty ? CyberTokens.Gold : CyberTokens.CyanBright)
+						.Grow(1f).MinWidth(0f).Ellipsis().MaxLines(1);
+					using (ui.Row("erc_cbtns").Gap(6f).Shrink(0f))
 					{
-						if (CyberPrimitives.OvalPillButton(ui, "t5_exp_schema", "导出 chara_talents.erc", 156f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.2f))
+						if (CyberPrimitives.OvalPillButton(ui, "t5_apply_erc", "应用到图形", 92f, 28f,
+							activeLime: s.ErcSourceDirty, borderOverride: s.ErcSourceDirty ? CyberTokens.LimeBright : CyberTokens.CyanRule, fontSize: 11f))
+						{
+							var (parsedChars, parsedDiags) = ErcCharacterCodec.ParseCharactersFromSource(s.LiveErcSource, $"{s.Draft.Key}.erc");
+							s.Diagnostics.Clear();
+							s.Diagnostics.AddRange(parsedDiags);
+							int pErrs = parsedDiags.Count(static d => d.IsError);
+							if (pErrs == 0 && parsedChars.Count > 0)
+							{
+								var updated = parsedChars[0];
+								updated.SourceFilePath = s.Draft.SourceFilePath;
+								s.Draft = updated;
+								s.IsDirty = true;
+								s.ErcSourceDirty = false;
+								s.ShowToast($"✓ 已解析并同步源码到图形界面（{updated.Name} · {updated.Key}）");
+							}
+							else
+							{
+								string errMsg = parsedDiags.FirstOrDefault(static d => d.IsError)?.Message ?? "未检测到有效的 chara { ... } 声明块";
+								s.ShowToast($"✖ 源码解析失败：{errMsg}", isError: true);
+							}
+						}
+						if (CyberPrimitives.OvalPillButton(ui, "t5_exp_schema", "导出 chara_talents.erc", 148f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11f))
 							cb.OnExportTalentSchema();
-						if (CyberPrimitives.OvalPillButton(ui, "t5_cp_erc", "复制源码", 84f, 28f, borderOverride: CyberTokens.Lime, fontSize: 11.2f))
+						if (CyberPrimitives.OvalPillButton(ui, "t5_cp_erc", "复制源码", 78f, 28f, borderOverride: CyberTokens.Lime, fontSize: 11f))
 						{
 							if (!Engine.IsEditorHint())
 								DisplayServer.ClipboardSet(s.LiveErcSource);
@@ -1597,18 +2078,20 @@ public static class CharacterEditorViews
 					}
 				}
 
-				using (ui.Div("erc_csep").Width(codeW - 24f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
-
-				float scrH = MathF.Max(160f, height - 66f);
-				EgoClampedScroll.Render(
-					ui, host, "t5_erc_scr", s.ErcSourceScroll, codeW - 24f, scrH,
-					(u, cw) => EgoCodeViewer.RenderLines(u, "erc_hl_lines", s.LiveErcSource, MathF.Max(200f, cw - 8f)),
-					wheelStepPx: 52f,
-					acceptUnconsumedGlobalWheel: true,
-					allowScroll: !s.HasModalOpen);
+				float scrH = MathF.Max(180f, height - 56f);
+				string ercSrc = s.LiveErcSource ?? "";
+				if (EgoCodeEditor.Render(ui, "erc_code_ed", s.ErcCodeEditor, ref ercSrc, codeW - 20f, scrH, ErcEditorOptions))
+				{
+					s.LiveErcSource = ercSrc;
+					s.IsDirty = true;
+					s.ErcSourceDirty = true;
+					var (_, liveDiags) = ErcCharacterCodec.ParseCharactersFromSource(ercSrc, $"{s.Draft.Key}.erc");
+					s.Diagnostics.Clear();
+					s.Diagnostics.AddRange(liveDiags);
+				}
 			}
 
-			// Right: Live EraCompiler Diagnostics Rail
+			// Right: Live EraCompiler Diagnostics Rail (Click any card to jump to line!)
 			if (split)
 			{
 				using (ui.Column("erc_diag_panel").Size(diagW, height).Pad(12f).Gap(8f)
@@ -1625,19 +2108,23 @@ public static class CharacterEditorViews
 
 					if (s.Diagnostics.Count == 0)
 					{
-						ui.Label("erc_dok", "当前角色定义完全符合 .erc 规范与 ERA206/ERA222 约束，可直接保存。").Width(diagW - 24f).FontSize(12f).Color(CyberTokens.TextMuted);
+						ui.Label("erc_dok", "当前角色定义完全符合 .erc 规范与 ERA206/ERA222 约束，可直接保存。支持 Ctrl+F 查找、Ctrl+/ 注释、Ctrl+Space 自动补全。").Width(diagW - 24f).FontSize(12f).Color(CyberTokens.TextMuted);
 					}
 					else
 					{
+						int idx = 0;
 						foreach (var d in s.Diagnostics.Take(12))
 						{
 							EgoColor dc = d.IsError ? CyberTokens.Danger : CyberTokens.Gold;
-							using (ui.Column($"erc_d_{d.Code}_{d.Line}").Width(diagW - 24f).Pad(6f, 8f).Gap(2f)
-								.Bg(CyberTokens.BgBlackBtn).Border(1f, dc.WithAlpha(0.75f)).Radius(4f))
-							{
-								ui.Label($"erc_dh_{d.Code}_{d.Line}", $"[{d.Code}] 第 {d.Line} 行").Bold().FontSize(11.4f).Color(dc);
-								ui.Label($"erc_dm_{d.Code}_{d.Line}", d.Message).Width(diagW - 40f).FontSize(11.4f).Color(CyberTokens.TextPrimary);
-							}
+							using var dCard = ui.Column($"erc_d_{idx}_{d.Code}_{d.Line}").Width(diagW - 24f).Pad(6f, 8f).Gap(2f)
+								.Bg(CyberTokens.BgBlackBtn).HoverBg(CyberTokens.BgSettingCardHover)
+								.Border(1f, dc.WithAlpha(0.75f)).Radius(4f)
+								.Transition(0.12f).Interactive();
+							ui.Label($"erc_dh_{idx}", $"[{d.Code}] 第 {d.Line} 行 (点击跳转)").Bold().FontSize(11.2f).Color(dc);
+							ui.Label($"erc_dm_{idx}", d.Message).Width(diagW - 40f).FontSize(11.4f).Color(CyberTokens.TextPrimary);
+							if (dCard.Clicked())
+								s.ErcCodeEditor.GoToLine(d.Line);
+							idx++;
 						}
 					}
 				}

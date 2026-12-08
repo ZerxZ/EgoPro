@@ -616,16 +616,20 @@ public static class EgoSelectionControls
         var accent = t.GetColor("--accent", EgoColor.FromHex("#3B82F6"));
 
         using var row = ui.Row(id).Gap(8f).Align(EgoAlign.Center).Interactive().Disabled(disabled);
+        var checkAnim = ui.UseTween(isChecked ? 1f : 0f, 0.18f, isChecked ? EgoEase.OutBack : EgoEase.OutCubic);
+        var boxBg = EgoColor.Lerp(t.GetColor("--field", EgoColor.FromHex("#111724")), accent, Math.Clamp(checkAnim, 0f, 1f));
+        var boxBorder = EgoColor.Lerp(t.GetColor("--field-border", EgoColor.FromHex("#334566")), accent, Math.Clamp(checkAnim, 0f, 1f));
         using (ui.Div("__box")
             .Size(18f, 18f)
             .Justify(EgoJustify.Center)
             .Align(EgoAlign.Center)
             .Radius(4f)
-            .Bg(isChecked ? accent : t.GetColor("--field", EgoColor.FromHex("#111724")))
-            .Border(1.5f, isChecked ? accent : t.GetColor("--field-border", EgoColor.FromHex("#334566"))))
+            .Bg(boxBg)
+            .Border(1.5f, boxBorder)
+            .Scale(0.92f + 0.08f * checkAnim))
         {
-            if (isChecked)
-                ui.Label("__chk", "✓").FontSize(12f).Bold().Color(t.GetColor("--accent-foreground", EgoColor.White));
+            if (checkAnim > 0.15f)
+                ui.Label("__chk", "✓").FontSize(12f).Bold().Color(t.GetColor("--accent-foreground", EgoColor.White)).Opacity(Math.Clamp(checkAnim, 0f, 1f));
         }
 
         if (!label.IsEmpty)
@@ -720,17 +724,18 @@ public static class EgoSelectionControls
                 using (ui.Key(i))
                 using (var item = ui.Row("__rad").Gap(8f).Align(EgoAlign.Center).Interactive().Disabled(disabled))
                 {
+                    var selAnim = ui.UseTween(isSel ? 1f : 0f, 0.18f, isSel ? EgoEase.OutBack : EgoEase.OutCubic);
                     using (ui.Div("__outer")
                         .Size(18f, 18f)
                         .Justify(EgoJustify.Center)
                         .Align(EgoAlign.Center)
                         .Radius(9f)
                         .Bg(t.GetColor("--field", EgoColor.FromHex("#111724")))
-                        .Border(isSel ? 2f : 1.5f, isSel ? accent : t.GetColor("--field-border", EgoColor.FromHex("#334566"))))
+                        .Border(isSel ? 2f : 1.5f, EgoColor.Lerp(t.GetColor("--field-border", EgoColor.FromHex("#334566")), accent, Math.Clamp(selAnim, 0f, 1f))))
                     {
-                        if (isSel)
+                        if (selAnim > 0.05f)
                         {
-                            using (ui.Div("__inner").Size(8f, 8f).Radius(4f).Bg(accent)) { }
+                            using (ui.Div("__inner").Size(8f, 8f).Radius(4f).Bg(accent).Scale(MathF.Max(0.1f, selAnim)).Opacity(Math.Clamp(selAnim, 0f, 1f))) { }
                         }
                     }
                     ui.Label("__lbl", options[i]).FontSize(13.5f).Color(t.GetColor("--foreground", EgoColor.White));

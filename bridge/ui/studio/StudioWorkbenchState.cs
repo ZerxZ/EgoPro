@@ -1,5 +1,6 @@
 using EgoGui.Core;
 using EgoGui.Spine;
+using EgoGui.Widgets;
 using EgoPro.Backend;
 using EgoPro.Backend.Studio;
 
@@ -11,8 +12,9 @@ public enum StudioTopModule : byte
 	ScriptEditor = 1,        // 剧本（LetsGal 四栏积木流）
 	AssetsAndCharacters = 2, // 角色与资产总览（完整保留 .erc 数据库）
 	NarrativeMap = 3,        // 叙事地图 / 变量管理 / 分支索引
-	ModWorkshop = 4,         // Mod 编辑器与加载顺序管理
-	ProjectSettings = 5,     // 工程清单设置与绿包发布
+	WorldMapEditor = 4,      // 开放世界多城市九宫格地图编辑器 (.erc)
+	ModWorkshop = 5,         // Mod 编辑器与加载顺序管理
+	ProjectSettings = 6,     // 工程清单设置与绿包发布
 }
 
 /// <summary>
@@ -27,7 +29,8 @@ public sealed class StudioWorkbenchState
 		new(StudioTopModule.ManifestManager, "清单管理", CyberIcon.Layers),
 		new(StudioTopModule.ScriptEditor, "剧本", CyberIcon.ScrollText),
 		new(StudioTopModule.AssetsAndCharacters, "资产与角色", CyberIcon.Users),
-		new(StudioTopModule.NarrativeMap, "剧情流程图", CyberIcon.Sparkles),
+		new(StudioTopModule.NarrativeMap, "剧情图", CyberIcon.Sparkles),
+		new(StudioTopModule.WorldMapEditor, "世界地图", CyberIcon.Compass),
 		new(StudioTopModule.ModWorkshop, "Mod 工坊", CyberIcon.FolderOpen),
 		new(StudioTopModule.ProjectSettings, "工程发布", CyberIcon.Settings),
 	];
@@ -40,6 +43,8 @@ public sealed class StudioWorkbenchState
 
 	// Embedded full Character Database Editor state (100% preserved!)
 	public readonly CharacterEditorState Characters = new();
+	// Isolated Open-World Map Editor state
+	public readonly StudioWorldMapEditorState WorldMap = new();
 
 	// -------------------------------------------------------------------------
 	// Module 0: Categorized Launch Manifests Manager
@@ -101,6 +106,11 @@ public sealed class StudioWorkbenchState
 	public readonly EgoClampedScrollState BlockTimelineScroll = new();
 	public readonly EgoClampedScrollState InspectorScroll = new();
 	public readonly EgoClampedScrollState ScriptSourceScroll = new();
+	public readonly EgoCodeEditorState ScriptCodeEditor = new();
+
+	// Global Ctrl+K Command Palette
+	public bool ShowCommandPalette;
+	public string CommandPaletteQuery = "";
 
 	public EgoRect InspTitleRect;
 	public EgoRect InspSpeakerRect;
@@ -197,7 +207,7 @@ public sealed class StudioWorkbenchState
 	public EgoRect DeployExeNameRect;
 
 	public bool HasAnyStudioModalOpen =>
-		ShowNewProjectModal || ShowNewScriptModal || ShowNewModModal || ConfirmDeleteModModal || Characters.HasModalOpen;
+		ShowCommandPalette || ShowNewProjectModal || ShowNewScriptModal || ShowNewModModal || ConfirmDeleteModModal || Characters.HasModalOpen;
 
 	public StudioScriptDocument? CurrentScript =>
 		SelectedScriptIdx >= 0 && SelectedScriptIdx < Scripts.Count ? Scripts[SelectedScriptIdx] : null;
@@ -219,6 +229,7 @@ public sealed class StudioWorkbenchState
 	public void ClearStudioInputRects()
 	{
 		Characters.ClearFrameInputRects();
+		WorldMap.ClearInputRects();
 		MfNameRect = MfDescRect = MfRootRect = MfEntryRect = default;
 		NewProjTitleRect = NewProjAuthorRect = NewProjDirRect = default;
 		InspTitleRect = InspSpeakerRect = InspTextRect = InspParam1Rect = InspParam2Rect = InspParam3Rect = default;

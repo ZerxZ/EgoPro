@@ -44,7 +44,7 @@ EgoPro/
 ├── bridge/                 # Godot C# 极薄主线程信号桥接层 (BackendBridge)
 ├── backend/                # 纯 C# 14 / .NET 10 决斗与 Era 联动后端、热重载、本地化 (.zip) 与无头单元测试
 ├── localization/           # 中/英/日三语中立 UI 与四性别本地化示例（支持散文件与 .zip 语言包）
-├── docs/                   # 架构、美术规范、前后端契约、本地化指导、Mod 体系与路线图文档
+├── docs/                   # CI 自动发版与 Android 固定签名构建指南
 ├── AGENTS.md               # 仓库级架构边界与合规开发规范
 ├── EgoPro.sln              # .NET 10 解决方案
 └── project.godot           # Godot 4.7.2 (.NET / Forward+) 工程配置
@@ -77,13 +77,7 @@ dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj
 
 ## 文档索引
 
-- [总体愿景与系统架构](docs/VISION_AND_ARCHITECTURE.md)
-- [美术风格与渲染规范（HD-2D + Voxel）](docs/ART_STYLE_HD2D_VOXEL.md)
-- [GDScript 前端 ↔ C# 后端契约](docs/GDS_CSHARP_CONTRACT.md)
-- [Mod 与外部脚本架构规范](docs/MOD_AND_EXTERNAL_SCRIPTS.md)
-- [本地化指南与多语种示例（`localization/` + `.zip` 语言包）](docs/LOCALIZATION_GUIDE.md)
-- [EraScript 语言与编译器规范](docs/ERASCRIPT_SPEC.md)
-- [角色 DSL 与多格式本地化方案](docs/CHARACTER_DSL_AND_I18N.md)
-- [全量 Era 配置校验体系](docs/ERA_CONFIG_SYSTEM.md)
-- [上游仓库接入指南](docs/INTEGRATION_GUIDE.md)
-- [分阶段开发路线图（M0–M6）](docs/ROADMAP.md)
+- [仓库级架构与协作规范（AGENTS.md）](AGENTS.md)
+- [CI 自动发版与 Android 签名构建指南](docs/CI_AND_RELEASE_GUIDE.md)
+- [多语种本地化与 `.zip` 语言包说明](localization/README_LOCALIZATION.md)
+- [EgoGui UI 引擎说明](egogui/README.md)

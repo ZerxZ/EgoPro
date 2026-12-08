@@ -49,6 +49,20 @@ public sealed record DuelSkinProfile(
     /// </summary>
     public static DuelSkinProfile Discover(string? externalRoot, string? fallbackCardBackPath, string? projectRoot = null)
     {
+        IEnumerable<string> roots = string.IsNullOrWhiteSpace(externalRoot)
+            ? Array.Empty<string>()
+            : [externalRoot];
+        return Discover(roots, fallbackCardBackPath, projectRoot);
+    }
+
+    /// <summary>
+    /// 多来源 BYOD 皮肤探测：按顺序遍历全部已挂载来源目录（排在前面的来源优先命中）。
+    /// </summary>
+    public static DuelSkinProfile Discover(
+        IEnumerable<string>? externalRoots,
+        string? fallbackCardBackPath,
+        string? projectRoot = null)
+    {
         string skinName = BuiltInDefault.SkinName;
         string sourceKind = BuiltInDefault.SourceKind;
         string? matPath = null;
@@ -63,10 +77,25 @@ public sealed record DuelSkinProfile(
         string oppHex = BuiltInDefault.OppAccentHex!;
 
         var searchRoots = new List<string>();
-        if (!string.IsNullOrWhiteSpace(projectRoot) && Directory.Exists(projectRoot))
-            searchRoots.Add(projectRoot);
-        if (!string.IsNullOrWhiteSpace(externalRoot) && Directory.Exists(externalRoot))
-            searchRoots.Add(externalRoot);
+        var seenRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void TryAddRoot(string? r)
+        {
+            if (string.IsNullOrWhiteSpace(r) || !Directory.Exists(r))
+                return;
+            string full = Path.GetFullPath(r);
+            if (seenRoots.Add(full))
+                searchRoots.Add(full);
+        }
+
+        TryAddRoot(projectRoot);
+        if (externalRoots is not null)
+        {
+            foreach (string r in externalRoots)
+                TryAddRoot(r);
+        }
+
+        string? firstExternalRoot = searchRoots.FirstOrDefault(r =>
+            string.IsNullOrWhiteSpace(projectRoot) || !r.Equals(Path.GetFullPath(projectRoot), StringComparison.OrdinalIgnoreCase));
 
         // 1. 优先读取通用皮肤清单 duel_skin.json（支持 <root>/skins/duel_skin.json 或 <root>/skins/<name>/duel_skin.json）
         foreach (string root in searchRoots)
@@ -128,7 +157,7 @@ public sealed record DuelSkinProfile(
         if (sourceKind == BuiltInDefault.SourceKind &&
             (!string.IsNullOrWhiteSpace(matPath) || !string.IsNullOrWhiteSpace(cardBack) || !string.IsNullOrWhiteSpace(fieldOverlay)))
         {
-            skinName = !string.IsNullOrWhiteSpace(externalRoot) && Directory.Exists(Path.Combine(externalRoot, "textures"))
+            skinName = !string.IsNullOrWhiteSpace(firstExternalRoot) && Directory.Exists(Path.Combine(firstExternalRoot, "textures"))
                 ? "YGOPro Textures Skin"
                 : "External BYOD Skin";
             sourceKind = "external_byod";

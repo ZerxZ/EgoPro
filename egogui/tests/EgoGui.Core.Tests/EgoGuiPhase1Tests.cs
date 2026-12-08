@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using EgoGui.Codegen;
 using EgoGui.Core;
 using EgoGui.Markup;
 using Xunit;
@@ -344,7 +343,7 @@ public sealed class EgoGuiPhase1Tests
     }
 
     [Fact]
-    public void Markup_EgoxHtmlCss_RunsLive_And_Generates_CSharp_EraScript_Lua_Egox()
+    public void Markup_EgoxHtmlCss_ParsesAndRunsLive()
     {
         const string egox = """
             <component name="DuelStatusHud" props="string playerName, float lpRatio">
@@ -377,7 +376,7 @@ public sealed class EgoGuiPhase1Tests
         Assert.Equal("status_hud", bp.Root.Id);
         Assert.Equal(3, bp.Root.Children.Count);
 
-        // 1. Live execution directly on L1 EgoUi (zero VDOM)
+        // Live execution directly on L1 EgoUi (zero VDOM)
         var ui = new EgoUi();
         var bindings = new Dictionary<string, object?> { ["playerName"] = "星夜", ["lpRatio"] = 0.75f };
         ui.BeginFrame(EgoInputFrame.Create(1280f, 720f));
@@ -386,36 +385,5 @@ public sealed class EgoGuiPhase1Tests
 
         var hudRect = ui.GetLastRect(EgoId.Root.Combine("status_hud"));
         Assert.True(hudRect.Width > 50f && hudRect.Height > 20f);
-
-        // 2. Multi-target codegen: C# Partial, C# ImGui, EraScript (.ers), Lua, Luau, Round-trip .egox
-        var csCode = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.CSharpPartial, OverrideNamespace: "EgoPro.Hud"));
-        Assert.Contains("public partial class DuelStatusHud", csCode);
-        Assert.Contains("partial void OnTriggerEffect();", csCode);
-        Assert.Contains("ui.Div(\"status_hud\")", csCode);
-        Assert.Contains(".Row()", csCode);
-
-        var imguiCode = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.CSharpImGui));
-        Assert.Contains("ui.BeginWindow(\"duel_status_hud\"", imguiCode);
-
-        var ersCode = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.EraScript));
-        Assert.Contains("export function render_duel_status_hud(ui, props, handlers)", ersCode);
-        Assert.Contains("ui.div(\"status_hud\"", ersCode);
-        Assert.Contains("handlers.trigger_effect()", ersCode);
-        Assert.Contains("\"发动效果\"", ersCode);
-        Assert.DoesNotContain("ui:", ersCode); // EraScript strictly uses dot calls!
-
-        var luaCode = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.Lua));
-        Assert.Contains("function M.render(ui, props, handlers)", luaCode);
-        Assert.Contains("ui.div(\"status_hud\"", luaCode);
-        Assert.Contains("handlers.trigger_effect()", luaCode);
-        Assert.Contains("return M", luaCode);
-
-        var luauCode = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.Luau));
-        Assert.Contains("--!strict", luauCode);
-
-        var roundTripEgox = EgoCodeGenerator.Generate(bp, new(EgoCodegenTarget.Egox));
-        var reparsed = EgoMarkupParser.ParseEgox(roundTripEgox);
-        Assert.Equal("DuelStatusHud", reparsed.Name);
-        Assert.Equal(3, reparsed.Root.Children.Count);
     }
 }

@@ -19,6 +19,22 @@ public static class StudioScriptMapAssetViews
 	private static readonly string[] PreviewTabLabels = ["概览", "实时变量", "演出状态"];
 	private static readonly string[] FlowchartModeLabels = ["当前剧本细流", "全局章节地图"];
 	private static readonly string[] QuickExpressions = ["normal", "smile", "happy", "excited", "blush", "surprised", "angry", "sad", "smug", "serious"];
+	private static readonly EgoCodeEditorOptions EraScriptEditorOptions = new()
+	{
+		Language = EgoSyntaxLanguage.EraScript,
+		FontSize = 13f,
+		TabSize = 4,
+		InsertSpaces = true,
+		ShowLineNumbers = true,
+		ShowFoldGutter = true,
+		ShowIndentGuides = true,
+		ShowMinimap = true,
+		ShowStatusBar = true,
+		HighlightActiveLine = true,
+		MatchBrackets = true,
+		AutoCloseBrackets = true,
+		WordHighlight = true,
+	};
 
 	// =========================================================================
 	// 1. LetsGal 4-Pane Visual Script & Kojo Editor
@@ -100,6 +116,9 @@ public static class StudioScriptMapAssetViews
 									st.PreviewLastBlockIdx = -1;
 									st.PreviewTypewriterChars = 999f;
 									st.BlockTimelineScroll.ResetScroll();
+									st.ScriptCodeEditor.ScrollY = st.ScriptCodeEditor.TargetScrollY = 0f;
+									st.ScriptCodeEditor.ScrollX = st.ScriptCodeEditor.TargetScrollX = 0f;
+									st.ScriptCodeEditor.CaretOffset = st.ScriptCodeEditor.SelectionAnchor = 0;
 									cbLocal.OnRebuildFlowcharts();
 								}
 							}
@@ -122,8 +141,20 @@ public static class StudioScriptMapAssetViews
 					int vm = st.ScriptViewMode;
 					if (EgoSegmentedControl.Render(ui, "sc_vm", ScriptModeLabels, ref vm, height: 28f, accentOverride: CyberTokens.CyanBright))
 					{
-						if (vm == 1 && doc is not null)
-							doc.RawSource = StudioScriptAndAssetService.SerializeBlocks(doc.Blocks);
+						if (doc is not null)
+						{
+							if (vm == 1 && st.ScriptViewMode == 0)
+							{
+								doc.RawSource = StudioScriptAndAssetService.SerializeBlocks(doc.Blocks);
+								st.ScriptCodeEditor.ScrollY = st.ScriptCodeEditor.TargetScrollY = 0f;
+							}
+							else if (vm == 0 && st.ScriptViewMode == 1)
+							{
+								doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
+								st.SelectedBlockIdx = doc.Blocks.Count > 0 ? Math.Clamp(st.SelectedBlockIdx, 0, doc.Blocks.Count - 1) : 0;
+								cb.OnRebuildFlowcharts();
+							}
+						}
 						st.ScriptViewMode = vm;
 					}
 
@@ -132,8 +163,18 @@ public static class StudioScriptMapAssetViews
 						using (ui.Row("sc_tl_sv").Grow(1f).MinWidth(0f).Gap(6f).Justify(EgoJustify.End).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 						{
 							ui.Label("sc_fn", doc.RelativePath).Grow(1f).MinWidth(0f).FontSize(10.8f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
+							if (st.ScriptViewMode == 1 &&
+								CyberPrimitives.OvalPillButton(ui, "sc_sync_blk", "同步积木", 76f, 28f, borderOverride: CyberTokens.LimeBright, fontSize: 10.8f))
+							{
+								doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
+								st.SelectedBlockIdx = doc.Blocks.Count > 0 ? Math.Clamp(st.SelectedBlockIdx, 0, doc.Blocks.Count - 1) : 0;
+								cb.OnRebuildFlowcharts();
+								st.Characters.ShowToast($"✓ 已从代码同步 {doc.Blocks.Count} 个剧本积木并刷新流程图");
+							}
 							if (CyberPrimitives.OvalPillButton(ui, "sc_to_flow", "流程图", 72f, 28f, borderOverride: CyberTokens.Violet, fontSize: 11f, icon: CyberIcon.Sparkles))
 							{
+								if (st.ScriptViewMode == 1)
+									doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
 								st.FlowchartViewMode = 0;
 								st.NarrativeSubTab = 0;
 								cb.OnRebuildFlowcharts();
@@ -171,10 +212,12 @@ public static class StudioScriptMapAssetViews
 				}
 				else if (st.ScriptViewMode == 1)
 				{
-					EgoClampedScroll.Render(ui, host, "sc_src_scr", st.ScriptSourceScroll, iw, listH, (u, cw) =>
+					string src = doc.RawSource ?? "";
+					if (EgoCodeEditor.Render(ui, "sc_code_ed", st.ScriptCodeEditor, ref src, iw, listH, EraScriptEditorOptions))
 					{
-						EgoCodeViewer.RenderLines(u, "sc_code_v", doc.RawSource, cw - 6f, maxLines: 500);
-					}, allowScroll: !st.HasAnyStudioModalOpen);
+						doc.RawSource = src;
+						doc.IsDirty = true;
+					}
 				}
 				else
 				{

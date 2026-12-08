@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoPro.Backend;
 
 namespace EgoPro.GodotBridge.UI;
 
@@ -14,6 +15,9 @@ public enum LobbyScreen
 	FeaturedCards = 7,
 	Credits = 8,
 	SpineGallery = 9,
+	WorldEntry = 10,
+	WorldNewGame = 11,
+	WorldLoadGame = 12,
 }
 
 /// <summary>
@@ -88,6 +92,7 @@ public sealed class MainLobbyState
 	public bool HasExternalEraScript;
 	public int LoadedScriptsCount;
 	public int ModsCount;
+	public bool DeveloperMode;
 	public string OcgEngine = "native";
 	public int TurnTimerSeconds;
 	public string LauncherNotice = "仅供个人学习、技术研究与免费游玩，严禁用于任何商业用途 · 零第三方版权素材";
@@ -144,6 +149,22 @@ public sealed class MainLobbyState
 
 	// Interactive BYOD Spine Cut-In & Portrait Preview Gallery
 	public readonly MainLobbySpineGalleryViews.GalleryState SpineGallery = new();
+
+	// eraOCG2-style World Entry / New Game Wizard / Multi-Slot Load State
+	public WorldSaveSlotCatalog? WorldSaveCatalog;
+	public int NewGameStep; // 0=模式, 1=主角档案, 2=初始卡组, 3=存档位与启程
+	public EraWorldGameMode NewGameMode = EraWorldGameMode.Story;
+	public string NewGamePlayerName = EraGenderRules.DefaultPlayerName;
+	public EraGender NewGamePlayerGender = EraGenderRules.DefaultPlayerGender;
+	public string NewGameStarterDeckId = "builtin:ego_resonance";
+	public bool NewGameAutoGenericKojo = true;
+	public bool NewGameSafeStreamMode = true;
+	public int NewGameTargetSlot = 1;
+	public int NewGameSlotPageIndex; // 0..9 (10 pages × 10 slots = 01..100)
+	public EgoRect NewGameNameInputRect;
+	public int LoadSaveAreaTab; // 0 = 手动保存区域 (10页 01..100), 1 = 自动保存区域 (#AUTO + A01..A09)
+	public int LoadSavePageIndex; // 0..9 (Page 1..Page 10)
+	public readonly EgoClampedScrollState WorldSaveListScroll = new();
 
 	// Session telemetry (updates Missions organically)
 	public int SessionDuelsPlayed;

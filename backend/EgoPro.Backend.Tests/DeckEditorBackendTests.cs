@@ -576,4 +576,63 @@ public sealed class DeckEditorBackendTests
 
 		await svc.StopDuelAsync();
 	}
+
+	[Fact]
+	public void BanlistCatalog_ParsesGenesysPointsFromLflistAndSupportsAliasLookup()
+	{
+		const string lfText = """
+			!2026.1 OCG
+			90000101 1 -- Limited
+			!2026.1 Genesys
+			$credit
+			90000101 12 -- Original Starlight Ace
+			90000201 25 -- Original Ego Core
+			""";
+
+		BanlistCatalog catalog = BanlistCatalog.FromText(lfText);
+		Assert.True(catalog.TryGetGenesysPoints(90000101, 0, out int pts1));
+		Assert.Equal(12, pts1);
+
+		// Alt-art alias fallback inherits primary card's Genesys point value
+		Assert.True(catalog.TryGetGenesysPoints(90009999, 90000201, out int pts2));
+		Assert.Equal(25, pts2);
+
+		Assert.False(catalog.TryGetGenesysPoints(90000999, 0, out int ptsNone));
+		Assert.Equal(0, ptsNone);
+	}
+
+	[Fact]
+	public void CardRarityStore_PersistsAndTogglesAllFourFoilTiersCleanly()
+	{
+		string tempDir = Path.Combine(Path.GetTempPath(), "EgoPro_RarityTest_" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			string savePath = Path.Combine(tempDir, "card_rarities.json");
+			var store = new CardRarityStore(savePath);
+
+			Assert.Equal(CardFoilRarity.Normal, store.GetRarity(90000101));
+
+			// Toggle through R / UR / GR / MR and verify mutual exclusivity & toggle-off to Normal
+			Assert.Equal(CardFoilRarity.Shine, store.ToggleRarity(90000101, CardFoilRarity.Shine));
+			Assert.Equal(CardFoilRarity.Royal, store.ToggleRarity(90000101, CardFoilRarity.Royal));
+			Assert.Equal(CardFoilRarity.Normal, store.ToggleRarity(90000101, CardFoilRarity.Royal));
+
+			Assert.Equal(CardFoilRarity.Gold, store.ToggleRarity(90000102, CardFoilRarity.Gold));
+			Assert.Equal(CardFoilRarity.Millennium, store.ToggleRarity(90000103, CardFoilRarity.Millennium));
+			Assert.Equal(CardFoilRarity.Shine, store.ToggleRarity(90000104, CardFoilRarity.Shine));
+			Assert.Equal(CardFoilRarity.Royal, store.ToggleRarity(90000105, CardFoilRarity.Royal));
+
+			// Reload from disk and verify lossless round-trip
+			var reloaded = new CardRarityStore(savePath);
+			Assert.Equal(CardFoilRarity.Normal, reloaded.GetRarity(90000101));
+			Assert.Equal(CardFoilRarity.Gold, reloaded.GetRarity(90000102));
+			Assert.Equal(CardFoilRarity.Millennium, reloaded.GetRarity(90000103));
+			Assert.Equal(CardFoilRarity.Shine, reloaded.GetRarity(90000104));
+			Assert.Equal(CardFoilRarity.Royal, reloaded.GetRarity(90000105));
+		}
+		finally
+		{
+			try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+		}
+	}
 }

@@ -206,11 +206,19 @@ public struct EgoNodeStyle
     public EgoColor DisabledTextColor;
     public float FontSize;
     public bool Bold;
+    public bool Monospace;
     public EgoAlign TextAlign;
     public EgoTextOverflow TextOverflow;
     public byte MaxLines;
 
+    public float TranslateX;
+    public float TranslateY;
+    public float ScaleX;
+    public float ScaleY;
     public float HoverScale;
+    public float ActiveScale;
+    public float TransitionDuration;
+    public EgoEase TransitionEase;
     public float SpringStiffness;
     public float SpringDamping;
 
@@ -230,7 +238,12 @@ public struct EgoNodeStyle
         Opacity = 1f,
         TextColor = EgoColor.FromRgba(235, 240, 250, 255),
         FontSize = 15f,
+        ScaleX = 1f,
+        ScaleY = 1f,
         HoverScale = 1f,
+        ActiveScale = 1f,
+        TransitionDuration = 0f,
+        TransitionEase = EgoEase.OutCubic,
         SpringStiffness = 320f,
         SpringDamping = 26f,
     };

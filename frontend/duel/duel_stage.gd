@@ -94,6 +94,7 @@ var _last_move_dedup_ms: int = 0
 var _suppress_inspect_history: bool = false
 var _pending_test_era_event: String = ""
 var _return_to_studio_on_exit: bool = false
+var _return_to_world_on_exit: bool = false
 
 
 func _ready() -> void:
@@ -135,6 +136,19 @@ func _start_initial_duel_from_router() -> void:
 		_launch_solitaire_duel(_solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first, _solitaire_deck_id)
 		return
 
+	var dungeon_node_id: String = String(launch.get("dungeon_node_id", "")).strip_edges()
+	if dungeon_node_id != "":
+		_is_tag_mode = false
+		_is_match_mode = false
+		_hud.call("set_duel_mode_setting", false)
+		_hud.call("set_match_mode_setting", false)
+		_return_to_world_on_exit = true
+		var opp_n: String = String(launch.get("opponent_name", "星轨迷宫守卫"))
+		if opp_n != "":
+			_opp_name = opp_n
+		BackendBridge.start_dungeon_duel(dungeon_node_id)
+		return
+
 	var mode_key: String = String(launch.get("mode_key", ""))
 	if mode_key in ["single_1v1", "match_bo3", "tag_2v2"]:
 		_is_tag_mode = (mode_key == "tag_2v2")
@@ -162,6 +176,7 @@ func _start_initial_duel_from_router() -> void:
 	var start_vn: bool = bool(launch.get("start_vn", false))
 	_pending_test_era_event = String(launch.get("test_era_event", "")).strip_edges()
 	_return_to_studio_on_exit = bool(launch.get("return_to_studio", false))
+	_return_to_world_on_exit = bool(launch.get("return_to_world", false))
 	if _vn != null and _vn.has_method("invalidate_portrait_cache"):
 		_vn.call("invalidate_portrait_cache")
 	_start_duel(p_final, b_final, spectate, start_vn)
@@ -295,7 +310,9 @@ func _return_to_main_menu() -> void:
 	BackendBridge.stop_duel()
 	_clear_prompt_ui()
 	_event_queue.clear()
-	if _return_to_studio_on_exit:
+	if _return_to_world_on_exit:
+		SceneRouter.goto_world()
+	elif _return_to_studio_on_exit:
 		SceneRouter.goto_studio_in_main()
 	else:
 		SceneRouter.goto_main_menu(true)
@@ -924,7 +941,9 @@ func _load_catalog_and_decks() -> void:
 	_player_gender = String(cat.get("player_gender", "male"))
 	_turn_timer_seconds = int(cat.get("turn_timer_seconds", 0))
 	_is_tag_mode = bool(cat.get("is_tag", false))
-	_ocg_engine = String(cat.get("ocg_engine", "native"))
+	var dev_mode: bool = bool(cat.get("developer_mode", false))
+	_hud.call("set_developer_mode_ui", dev_mode)
+	_ocg_engine = String(cat.get("ocg_engine", "native")) if dev_mode else "native"
 	_summon_cutin_mode = String(cat.get("summon_cutin_mode", "ace"))
 	_smart_auto_select = bool(cat.get("smart_auto_select", true))
 	_auto_place_zone = bool(cat.get("auto_place_zone", false))
@@ -937,6 +956,7 @@ func _load_catalog_and_decks() -> void:
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
 	_hud.call("set_match_mode_setting", _is_match_mode)
 	_hud.call("set_ocg_engine_setting", _ocg_engine)
+	_hud.call("set_external_sources_ui", cat.get("external_sources", []), String(cat.get("byod_guide_path", "")))
 	_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
 	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
 	if _vn != null and _vn.has_method("set_ui_font_scale"):
@@ -1127,12 +1147,33 @@ func _on_hud_action(action: String) -> void:
 		_hud.call("set_match_mode_setting", _is_match_mode)
 		BackendBridge.set_duel_mode(mstr)
 		return
+	if action.begins_with("set_developer_mode:"):
+		var dev_on: bool = (action.substr(19).strip_edges() == "1")
+		BackendBridge.set_developer_mode(dev_on)
+		_hud.call("set_developer_mode_ui", dev_on)
+		if not dev_on:
+			_ocg_engine = "native"
+			_hud.call("set_ocg_engine_setting", _ocg_engine)
+		_hud.call("flash_step_banner", "✦ 开发者模式：%s" % ("已开启（解锁实验性 EgoOCG 选项）" if dev_on else "已关闭（实验性功能已隐藏）"), 1.8)
+		return
 	if action.begins_with("set_ocg_engine:"):
 		var estr := action.substr(15)
-		_ocg_engine = "ego_ocg" if estr == "ego_ocg" else "native"
+		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
+		_ocg_engine = String(BackendBridge.get_ocg_engine())
 		_hud.call("set_ocg_engine_setting", _ocg_engine)
-		BackendBridge.set_ocg_engine(_ocg_engine)
-		_hud.call("flash_step_banner", "✦ 规则核心已切换为：%s（下局生效）" % ("EgoOcg 纯 C# 引擎" if _ocg_engine == "ego_ocg" else "OCGCore 原生 C++"), 1.8)
+		_hud.call("flash_step_banner", "✦ 规则核心已切换为：%s（下局生效）" % ("EgoOCG [实验性] 纯 C# 引擎" if _ocg_engine == "ego_ocg" else "OCGCore 原生 C++"), 1.8)
+		return
+	if action.begins_with("toggle_external_source:"):
+		BackendBridge.toggle_external_data_source(action.substr(23))
+		return
+	if action.begins_with("remove_external_source:"):
+		BackendBridge.remove_external_data_source(action.substr(23))
+		return
+	if action.begins_with("move_external_source_up:"):
+		BackendBridge.move_external_data_source(action.substr(24), -1)
+		return
+	if action.begins_with("move_external_source_down:"):
+		BackendBridge.move_external_data_source(action.substr(26), 1)
 		return
 	if action.begins_with("pick_avatar:"):
 		var slot := action.substr(12)
@@ -1180,8 +1221,13 @@ func _on_hud_action(action: String) -> void:
 			BackendBridge.scan_or_authorize_mobile_external_data()
 		"pick_external_data_folder":
 			BackendBridge.pick_external_data_folder_async()
+		"pick_external_source_file":
+			BackendBridge.pick_external_source_file_async()
 		"pick_external_archive":
 			BackendBridge.pick_external_archive_file_async()
+		"open_external_data_dir":
+			var open_res: Dictionary = BackendBridge.open_external_data_directory()
+			_hud.call("set_external_mount_feedback", String(open_res.get("message", "")))
 		"reload_external_data":
 			BackendBridge.reload_external_data()
 		"clear_external_data":
@@ -1276,6 +1322,10 @@ func _on_duel_prompt_requested(prompt_id: int, prompt_type: String, payload: Dic
 
 
 func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
+	if event_type == "era_spirit_callout":
+		if _hud != null and _hud.has_method("show_spirit_callout"):
+			_hud.call("show_spirit_callout", payload)
+		return
 	_vn.call("handle_era_view_event", event_type, payload)
 
 
@@ -1287,7 +1337,7 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_hud.call("set_active_ocg_engine", eng_key)
 			var is_match_sess: bool = bool(payload.get("is_match", false))
 			_hud.call("set_active_match_duel", is_match_sess)
-			var eng_tag: String = " [EgoOcg]" if eng_key == "ego_ocg" else ""
+			var eng_tag: String = " [EgoOCG · 实验性]" if eng_key == "ego_ocg" else ""
 			if bool(payload.get("is_tag", false)):
 				_hud.call("flash_step_banner", "✦ 2v2 双打%s (16000 LP) · %s & %s VS %s & %s" % [
 					eng_tag, _self_name, _partner_name, _opp_name, _opp2_name
@@ -1301,6 +1351,11 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			_open_change_side_editor(side_timeout)
 		"side_decking_submitted":
 			_hud.call("flash_step_banner", "✦ 已提交第 %d 局换备卡组，准备开局..." % int(payload.get("duel_number", 2)), 1.8)
+		"developer_mode_changed":
+			var dev_on: bool = bool(payload.get("developer_mode", false))
+			_hud.call("set_developer_mode_ui", dev_on)
+			_ocg_engine = String(payload.get("ocg_engine", "native")) if dev_on else "native"
+			_hud.call("set_ocg_engine_setting", _ocg_engine)
 		"ocg_engine_changed":
 			_ocg_engine = String(payload.get("ocg_engine", _ocg_engine))
 			_hud.call("set_ocg_engine_setting", _ocg_engine)
@@ -1406,6 +1461,7 @@ func _execute_queued_item(item: Dictionary) -> float:
 			var atks: int = int(payload.get("total_attacks", 0))
 			var fav: int = int(payload.get("aria_favor", _aria_favor))
 			_hud.call("show_duel_result", won, is_draw, res, turns, slp, olp, sums, chs, atks, fav)
+			SceneRouter.record_last_duel_outcome(won, is_draw, turns, slp)
 			SceneRouter.record_duel_completed()
 			if _audio != null:
 				_audio.play_bgm("win" if won else "lose")

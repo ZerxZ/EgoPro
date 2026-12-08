@@ -17,6 +17,15 @@ public sealed class DuelHudState
 		int ExtraCount = 0,
 		int SideCount = 0,
 		int[]? PickupCodes = null);
+	public sealed record ExternalSourceUiItem(
+		string Id,
+		string Path,
+		string Kind,
+		string Label,
+		string DetectedKind,
+		bool Enabled,
+		bool Available,
+		string StatusNote);
 	public sealed record ContextAction(int ActionIndex, string Kind, string Verb);
 	public sealed record ModalChoiceItem(
 		int ActionIndex,
@@ -61,6 +70,7 @@ public sealed class DuelHudState
 	public bool IsSolitaireHandTest;
 	public bool SettingsTagMode;
 	public bool SettingsMatchMode;
+	public bool DeveloperMode;
 	public string SettingsOcgEngine = "native";
 	public string ActiveOcgEngine = "native";
 	public int StartLp = 8000;
@@ -297,6 +307,8 @@ public sealed class DuelHudState
 	public string ExternalClientKind = "内置原创星光卡包";
 	public string ExternalMountStats = "";
 	public string ExternalMountFeedback = "";
+	public string ByodGuidePath = "";
+	public readonly List<ExternalSourceUiItem> ExternalSources = [];
 	public string ActiveLocale = "zh-CN";
 	public readonly List<string> AvailableLocales = ["zh-CN", "en-US", "ja-JP"];
 	public string MountStatus = "正在扫描卡库...";
@@ -329,6 +341,8 @@ public sealed class DuelHudState
 	public bool InspectorOpen;
 	public bool InspectorOverviewMode;
 	public bool CardDetailLightboxOpen;
+	public bool LightboxCompositeMode = true;
+	public readonly EgoClampedScrollState LightboxDescScroll = new();
 	public readonly List<Godot.Collections.Dictionary> InspectHistory = [];
 	public int InspectHistoryIndex = -1;
 	public readonly List<PileItem> OverviewSelfGy = [];
@@ -381,6 +395,16 @@ public sealed class DuelHudState
 	public bool LogOpen;
 	public readonly List<LogItem> LogItems = [];
 
+	// Non-blocking Era ↔ Duel Card Spirit & Specific-Material Combo Callout Banner
+	public float SpiritCalloutTimer;
+	public float SpiritCalloutDuration = 3.2f;
+	public string SpiritCalloutSpeaker = "";
+	public string SpiritCalloutBadge = "";
+	public string SpiritCalloutText = "";
+	public string SpiritCalloutAccentHex = "#38E1FF";
+	public int SpiritCalloutCardCode;
+	public bool SpiritCalloutIsCombo;
+
 	// MDPro3 CardList sits on the right side without blocking the 3D field or hand cards!
 	public bool IsAnyModalOpen => (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || AndroidPermissionModalOpen || CardDetailLightboxOpen || DuelResultOpen;
 
@@ -407,6 +431,7 @@ public sealed class DuelHudState
 			if (ChainSolveTimer <= 0f) { SolvingChainIndex = 0; ChainSolveNegated = false; }
 		}
 		if (BattleCalloutTimer > 0f) BattleCalloutTimer = MathF.Max(0f, BattleCalloutTimer - dt);
+		if (SpiritCalloutTimer > 0f) SpiritCalloutTimer = MathF.Max(0f, SpiritCalloutTimer - dt);
 		if (!RevealToastHold && RevealToastTimer > 0f) RevealToastTimer = MathF.Max(0f, RevealToastTimer - dt);
 		if (DamageFlashTimer > 0f) DamageFlashTimer = MathF.Max(0f, DamageFlashTimer - dt);
 		if (CinematicHideOrbsTimer > 0f) CinematicHideOrbsTimer = MathF.Max(0f, CinematicHideOrbsTimer - dt);

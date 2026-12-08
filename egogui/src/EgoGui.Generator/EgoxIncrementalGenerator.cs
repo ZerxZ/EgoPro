@@ -312,6 +312,28 @@ public sealed class EgoxIncrementalGenerator : IIncrementalGenerator
                 case "font-weight" when tag is "span" or "button" && v.Equals("bold", StringComparison.OrdinalIgnoreCase):
                     sb.Append(".Bold()");
                     break;
+                case "font-family" when tag is "span" or "button" && v.IndexOf("mono", StringComparison.OrdinalIgnoreCase) >= 0:
+                    sb.Append(".Monospace()");
+                    break;
+                case "opacity":
+                    if (TryPx(v, out var op)) sb.Append($".Opacity({op}f)");
+                    break;
+                case "hover-scale":
+                    if (TryPx(v, out var hs)) sb.Append($".HoverScale({hs}f)");
+                    break;
+                case "active-scale":
+                    if (TryPx(v, out var acts)) sb.Append($".ActiveScale({acts}f)");
+                    break;
+                case "transition":
+                {
+                    var parts = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 1 && TrySeconds(parts[0], out var sec))
+                    {
+                        var ease = parts.Length >= 2 ? MapCssEase(parts[1]) : "EgoEase.OutCubic";
+                        sb.Append($".Transition({sec}f, {ease})");
+                    }
+                    break;
+                }
             }
         }
         return sb.ToString();
@@ -443,6 +465,35 @@ public sealed class EgoxIncrementalGenerator : IIncrementalGenerator
         formatted = "0";
         return false;
     }
+
+    private static bool TrySeconds(string raw, out string formatted)
+    {
+        var s = raw.Trim();
+        var isMs = s.EndsWith("ms", StringComparison.OrdinalIgnoreCase);
+        if (isMs) s = s.Substring(0, s.Length - 2).Trim();
+        else if (s.EndsWith("s", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 1).Trim();
+        if (float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var val))
+        {
+            if (isMs) val *= 0.001f;
+            formatted = val.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+        formatted = "0.16";
+        return false;
+    }
+
+    private static string MapCssEase(string raw) => raw.Trim().ToLowerInvariant() switch
+    {
+        "linear" => "EgoEase.Linear",
+        "ease-in" => "EgoEase.InCubic",
+        "ease-out" => "EgoEase.OutCubic",
+        "ease-in-out" => "EgoEase.InOutCubic",
+        "back" or "out-back" => "EgoEase.OutBack",
+        "bounce" or "out-bounce" => "EgoEase.OutBounce",
+        "elastic" or "out-elastic" => "EgoEase.OutElastic",
+        "expo" or "out-expo" => "EgoEase.OutExpo",
+        _ => "EgoEase.OutCubic",
+    };
 
     private static string ToPascal(string raw)
     {

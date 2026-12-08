@@ -105,7 +105,7 @@ public static class DeckHubViews
 						{
 							ref EgoNodeStyle st = ref ui.Arena.Get(impBtn.NodeIndex).Style;
 							st.BorderColor = DeckEditorTheme.CyanBright;
-							st.Background = EgoColor.FromRgba(12, 30, 48, 248);
+							st.Background = CyberTokens.BgBlackBtnHover;
 						}
 						ui.Label("hub_imp_arr", ">>>").Bold().FontSize(15f).Color(DeckEditorTheme.CyanBright);
 						ui.Label("hub_imp_txt", isCompact ? "YDKE" : "YDKE 导入").Bold().FontSize(13.5f).Color(DeckEditorTheme.TextPrimary);
@@ -293,7 +293,7 @@ public static class DeckHubViews
 				.Position(EgoPosition.Absolute).Inset(vpH - footerH, vpW - barW)
 				.Size(barW, footerH).Pad(10f, 22f).Gap(14f)
 				.Justify(EgoJustify.End).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(10, 20, 38, 246)).Grad(ui, EgoColor.FromRgba(6, 12, 24, 250), 90f)
+				.Bg(CyberTokens.BgHeaderBar).Grad(ui, CyberTokens.BgSteelBot, 90f)
 				.Border(1.4f, DeckEditorTheme.CyanHairline)
 				.Chamfer(24f, 0f, 0f, 0f))
 			{
@@ -351,7 +351,7 @@ public static class DeckHubViews
 		float circleSz = Math.Clamp(MathF.Min(cw, ch) * 0.36f, 54f, 76f);
 		using (ui.Row("hub_plus_c").Size(circleSz, circleSz).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(6, 12, 8, 220))
+			.Bg(CyberTokens.IsLight ? CyberTokens.BgSettingCard : EgoColor.FromRgba(6, 12, 8, 220))
 			.Border(2.5f, hov ? DeckEditorTheme.LimeBright : DeckEditorTheme.Lime)
 			.Radius(circleSz * 0.5f))
 		{
@@ -431,10 +431,12 @@ public static class DeckHubViews
 			}
 
 			(string badgeLbl, EgoColor badgeCol) = ResolveSourceBadge(d);
+			EgoColor badgeReadable = CyberTokens.ReadableAccent(badgeCol);
 			using (ui.Row("hdt_bdg").Height(20f).Pad(0f, 7f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(12, 26, 46, 210)).Border(1f, badgeCol).Radius(10f))
+				.Bg(CyberTokens.IsLight ? badgeReadable.WithAlpha(0.10f) : EgoColor.FromRgba(12, 26, 46, 210))
+				.Border(1f, badgeReadable).Radius(10f))
 			{
-				ui.Label("hdt_bdgt", badgeLbl).Bold().FontSize(10.5f).Color(badgeCol);
+				ui.Label("hdt_bdgt", badgeLbl).Bold().FontSize(10.5f).Color(badgeReadable).NoWrap();
 			}
 		}
 
@@ -448,7 +450,7 @@ public static class DeckHubViews
 		using (ui.Column("hdt_bot").Width(cw - 16f).Shrink(0f).Align(EgoAlign.Center).Gap(1f))
 		{
 			ui.Label("hdt_nm", Truncate(d.Name, 12)).Bold().FontSize(14f)
-				.Color(activeGlow ? EgoColor.White : DeckEditorTheme.TextPrimary);
+				.Color(activeGlow ? (CyberTokens.IsLight ? DeckEditorTheme.LimeBright : EgoColor.White) : DeckEditorTheme.TextPrimary);
 			ui.Label("hdt_cnt", $"主{d.MainCount} · 额{d.ExtraCount} · 副{d.SideCount}")
 				.FontSize(11f).Color(activeGlow ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
 		}

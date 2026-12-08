@@ -24,7 +24,12 @@ public static class MainLobbyViews
 		Func<int, EraGender> ResolveMonsterGender,
 		Func<DeckCosmeticsCatalog?> GetCosmetics,
 		Func<SpineAssetCatalog> GetSpineCatalog,
-		Action<SpineAssetDescriptor> SelectSpineDescriptor);
+		Action<SpineAssetDescriptor> SelectSpineDescriptor,
+		Action RefreshWorldSaves,
+		Action QuickContinueWorld,
+		Action<WorldNewGameOptions> StartNewWorldGame,
+		Action<int> LoadWorldSaveSlot,
+		Action<int> DeleteWorldSaveSlot);
 
 	private readonly record struct DuelModeDescriptor(string Key, string Title, string EnTitle, string Desc, EgoColor AccentTop, EgoColor AccentBot, EgoColor RingCol);
 	private readonly record struct CarouselSlideDescriptor(CyberIcon Icon, string Title, string Body, EgoColor Accent);
@@ -42,7 +47,7 @@ public static class MainLobbyViews
 			CyberTokens.IsLight ? EgoColor.FromRgba(254, 243, 199, 248) : EgoColor.FromRgba(52, 38, 12, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(255, 251, 235, 252) : EgoColor.FromRgba(20, 14, 8, 248),
 			CyberTokens.Gold),
-		2 => new("tag_2v2", "2v2 Tag Force 双打", "TAG FORCE 2v2", "共享 16000 LP 与场面 · 与 AI 搭档轮流执子对抗敌方双人组",
+		2 => new("tag_2v2", "2v2 搭档双打", "TAG DUEL 2v2", "共享 16000 LP 与场面 · 与 AI 搭档轮流执子对抗敌方双人组",
 			CyberTokens.IsLight ? EgoColor.FromRgba(209, 250, 229, 248) : EgoColor.FromRgba(12, 46, 44, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(236, 253, 245, 252) : EgoColor.FromRgba(6, 20, 26, 248),
 			CyberTokens.Mint),
@@ -56,7 +61,7 @@ public static class MainLobbyViews
 		(((index % CarouselSlideCount) + CarouselSlideCount) % CarouselSlideCount) switch
 	{
 		0 => new(CyberIcon.Sparkles, "开放 BYOD 外部素材生态", "支持只读挂载 YGOMobile / MDPro3 / YGOPro 卡库、高清卡图、音效与 .ypk 扩展包，零版权耦合。", CyberTokens.CyanBright),
-		1 => new(CyberIcon.Swords, "2v2 Tag Force & Match Bo3", "现已内置 1v1 单局、三局两胜换副卡组（Bo3）与 16000 LP 四人双打模式，随时在决斗台一键切换。", CyberTokens.LimeBright),
+		1 => new(CyberIcon.Swords, "2v2 搭档双打 & Match Bo3", "现已内置 1v1 单局、三局两胜换副卡组（Bo3）与 16000 LP 四人双打模式，随时在决斗台一键切换。", CyberTokens.LimeBright),
 		2 => new(CyberIcon.BookOpen, "外部 EraScript 剧本热重载", "通过外置 5 目录（scripts/ data/ localization/ package/ mods/）驱动 Gal 剧情与口上，按 F5 实时热载。", CyberTokens.Violet),
 		3 => new(CyberIcon.Layers, "3D 卡盒构筑与单人展开试手", "全卡库高速筛选、超几何起手概率计算与零对手干扰的单人展开试手，随时打磨牌组。", CyberTokens.Gold),
 		_ => new(CyberIcon.Heart, "致敬开源生态与许可证名录", "谨向 YGOPro、MDPro3、WindBot、Emuera、eraOCG2、Godot 与 .NET 等全体开源贡献者致谢，点击查阅完整许可证。", CyberTokens.Mint),
@@ -105,6 +110,15 @@ public static class MainLobbyViews
 					cb.LookupCard,
 					goBack: () => s.NavigateBack(),
 					toggleSubmenu: () => s.SubmenuOpen = !s.SubmenuOpen);
+				break;
+			case LobbyScreen.WorldEntry:
+				MainLobbyWorldEntryViews.RenderWorldEntry(ui, s, in cb);
+				break;
+			case LobbyScreen.WorldNewGame:
+				MainLobbyWorldEntryViews.RenderWorldNewGame(ui, s, in cb);
+				break;
+			case LobbyScreen.WorldLoadGame:
+				MainLobbyWorldEntryViews.RenderWorldLoadGame(ui, host, s, in cb);
 				break;
 		}
 
@@ -320,7 +334,16 @@ public static class MainLobbyViews
 				// Hero Vertical Navigation Stack
 				using (ui.Column("hm_nav_stack").Width(leftColW).Gap(8f).Shrink(0f))
 				{
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_duel", "DUEL", "自由决斗 · 1v1 / Bo3 / 2v2", leftColW, emphasized: true))
+					string worldSub = s.WorldSaveCatalog is { HasAnySave: true, LatestSlot: { } ls }
+						? $"开始新游戏 / 继续第 {ls.Day} 日 · {ls.LocationLabel}"
+						: "星辉物语 · 开始新游戏 / 读取存档";
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_world", "WORLD", worldSub, leftColW, emphasized: true))
+					{
+						cb.RefreshWorldSaves();
+						s.NavigateTo(LobbyScreen.WorldEntry);
+					}
+
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_duel", "DUEL", "自由决斗 · 1v1 / Bo3 / 2v2", leftColW))
 						s.NavigateTo(LobbyScreen.DuelModeHub);
 
 					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_deck", "DECK", "我的牌组 · 卡组编辑器", leftColW))
@@ -411,7 +434,8 @@ public static class MainLobbyViews
 				using (ui.Row("hq_top").Width(ctaW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
 					ui.Label("hq_t", mode.Title).Bold().FontSize(18f).Color(CyberTokens.LimeBright);
-					ui.Label("hq_en", s.OcgEngine == "ego_ocg" ? "EgoOcg" : "OCGCore").Bold().FontSize(12f).Color(CyberTokens.CyanBright);
+					bool showEgo = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+					ui.Label("hq_en", showEgo ? "EgoOCG [实验性]" : "OCGCore").Bold().FontSize(12f).Color(showEgo ? CyberTokens.Gold : CyberTokens.CyanBright);
 				}
 
 				using (ui.Row("hq_mid").Width(ctaW - 32f).Gap(12f).Align(EgoAlign.Center))
@@ -462,8 +486,9 @@ public static class MainLobbyViews
 				using (ui.Column("hp_txt").Gap(2f))
 				{
 					ui.Label("hp_nm", $"{s.PlayerName}  [{s.PlayerGenderLabel}]").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
-					string engStr = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "EgoOcg 纯C#" : "OCGCore 原生";
-					ui.Label("hp_sub", $"已载入 {s.TotalCardCount} 卡 · {engStr}").FontSize(11.5f).Color(CyberTokens.CyanBright);
+					bool showEgoTop = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+					string engStr = showEgoTop ? "EgoOCG [实验性]" : "OCGCore 原生";
+					ui.Label("hp_sub", $"已载入 {s.TotalCardCount} 卡 · {engStr}").FontSize(11.5f).Color(showEgoTop ? CyberTokens.Gold : CyberTokens.CyanBright);
 				}
 				if (prof.Clicked())
 					cb.OpenSettings();
@@ -681,8 +706,9 @@ public static class MainLobbyViews
 						.Bg(CyberTokens.BgSubmenuRow))
 					{
 						ui.Label("dh_lc1", $"EgoPro {mode.EnTitle}").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
-						string engLbl = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "EgoOcg 纯C#" : "OCGCore 原生";
-						ui.Label("dh_lc2", $"规则核心：{engLbl}").Bold().FontSize(13f).Color(CyberTokens.TextMuted);
+						bool showEgoCap = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+						string engLbl = showEgoCap ? "EgoOCG [实验性]" : "OCGCore 原生";
+						ui.Label("dh_lc2", $"规则核心：{engLbl}").Bold().FontSize(13f).Color(showEgoCap ? CyberTokens.Gold : CyberTokens.TextMuted);
 					}
 
 					// Center Big Mode Emblem Stage
@@ -744,12 +770,15 @@ public static class MainLobbyViews
 				{
 					using (ui.Column("dh_r_top").Width(rightW).Gap(8f))
 					{
-						bool isEgo = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-						if (CyberPrimitives.SubmenuRow(ui, "dh_eng", "规则核心切换", rightW, 46f,
-							rightHint: isEgo ? "EgoOcg (纯C#)" : "OCGCore (原生)"))
+						if (s.DeveloperMode)
 						{
-							s.OcgEngine = isEgo ? "native" : "ego_ocg";
-							cb.EmitLobbyAction("set_ocg_engine:" + s.OcgEngine);
+							bool isEgo = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
+							if (CyberPrimitives.SubmenuRow(ui, "dh_eng", "规则核心切换 [实验性]", rightW, 46f,
+								rightHint: isEgo ? "EgoOCG [实验性]" : "OCGCore (原生)"))
+							{
+								s.OcgEngine = isEgo ? "native" : "ego_ocg";
+								cb.EmitLobbyAction("set_ocg_engine:" + s.OcgEngine);
+							}
 						}
 
 						DuelHudState.DeckItem? bot1 = GetSelectedBotDeck(s);

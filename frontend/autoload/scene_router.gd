@@ -6,10 +6,26 @@ extends Node
 const MAIN_SCENE_PATH := "res://frontend/main/main.tscn"
 const DUEL_SCENE_PATH := "res://frontend/duel/duel_stage.tscn"
 const DECK_EDITOR_SCENE_PATH := "res://frontend/deck_editor/deck_editor_stage.tscn"
+const WORLD_SCENE_PATH := "res://frontend/rpg/era_rpg_stage.tscn"
 
 var _skip_title_next: bool = false
 var _reopen_studio_next: bool = false
 var _pending_duel_launch: Dictionary = {}
+var _saved_world_zone_id: String = "zone_starlight_city"
+var _saved_world_return_pos: Vector3 = Vector3.ZERO
+var _saved_world_duel_npc_id: String = ""
+var _saved_world_duel_partner_id: String = ""
+var _saved_world_duel_is_tag: bool = false
+var _saved_world_shop_customer_id: String = ""
+var _saved_world_incident_id: String = ""
+var _saved_world_wager_kind: String = "friendly"
+var _saved_world_dungeon_node_id: String = ""
+var _pending_world_duel_active: bool = false
+var _last_duel_won: bool = true
+var _last_duel_draw: bool = false
+var _last_duel_turns: int = 1
+var _last_duel_remaining_lp: int = 8000
+var world_progress: Dictionary = {}
 
 var session_duels_completed: int = 0
 var session_practice_runs: int = 0
@@ -57,6 +73,110 @@ func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: 
 func goto_deck_editor() -> void:
 	session_deck_edits += 1
 	get_tree().change_scene_to_file(DECK_EDITOR_SCENE_PATH)
+
+
+func goto_world() -> void:
+	_pending_duel_launch.clear()
+	get_tree().change_scene_to_file(WORLD_SCENE_PATH)
+
+
+func save_world_return_position(pos: Vector3, duel_npc_id: String = "", shop_customer_id: String = "", zone_id: String = "") -> void:
+	_saved_world_return_pos = pos
+	if zone_id != "":
+		_saved_world_zone_id = zone_id
+	if duel_npc_id != "":
+		_saved_world_duel_npc_id = duel_npc_id
+	if shop_customer_id != "":
+		_saved_world_shop_customer_id = shop_customer_id
+
+
+func get_saved_world_zone_id() -> String:
+	return _saved_world_zone_id if _saved_world_zone_id != "" else "zone_starlight_city"
+
+
+func consume_world_return_position() -> Vector3:
+	var p := _saved_world_return_pos
+	_saved_world_return_pos = Vector3.ZERO
+	return p
+
+
+func consume_world_duel_npc() -> String:
+	var nid := _saved_world_duel_npc_id
+	_saved_world_duel_npc_id = ""
+	return nid
+
+
+func consume_world_shop_customer() -> String:
+	var cid := _saved_world_shop_customer_id
+	_saved_world_shop_customer_id = ""
+	return cid
+
+
+func save_world_incident(incident_id: String) -> void:
+	_saved_world_incident_id = incident_id
+
+
+func consume_world_incident() -> String:
+	var iid := _saved_world_incident_id
+	_saved_world_incident_id = ""
+	return iid
+
+
+func save_world_duel_context(
+	npc_id: String = "",
+	incident_id: String = "",
+	shop_customer_id: String = "",
+	partner_npc_id: String = "",
+	is_tag_duel: bool = false,
+	wager_kind: String = "friendly",
+	dungeon_node_id: String = ""
+) -> void:
+	_saved_world_duel_npc_id = npc_id
+	_saved_world_duel_partner_id = partner_npc_id
+	_saved_world_duel_is_tag = is_tag_duel
+	_saved_world_incident_id = incident_id
+	_saved_world_shop_customer_id = shop_customer_id
+	_saved_world_wager_kind = wager_kind if wager_kind != "" else "friendly"
+	_saved_world_dungeon_node_id = dungeon_node_id
+	_pending_world_duel_active = true
+	_last_duel_won = false
+	_last_duel_draw = false
+	_last_duel_turns = 1
+	_last_duel_remaining_lp = 8000
+
+
+func record_last_duel_outcome(won: bool, is_draw: bool, turns: int, remaining_lp: int = 8000) -> void:
+	_last_duel_won = won
+	_last_duel_draw = is_draw
+	_last_duel_turns = maxi(1, turns)
+	_last_duel_remaining_lp = maxi(0, remaining_lp)
+
+
+func consume_world_duel_return() -> Dictionary:
+	if not _pending_world_duel_active:
+		return {}
+	_pending_world_duel_active = false
+	var out := {
+		"won": _last_duel_won,
+		"is_draw": _last_duel_draw,
+		"turns": _last_duel_turns,
+		"remaining_lp": _last_duel_remaining_lp,
+		"npc_id": _saved_world_duel_npc_id,
+		"partner_npc_id": _saved_world_duel_partner_id,
+		"is_tag_duel": _saved_world_duel_is_tag,
+		"incident_id": _saved_world_incident_id,
+		"shop_customer_id": _saved_world_shop_customer_id,
+		"wager_kind": _saved_world_wager_kind,
+		"dungeon_node_id": _saved_world_dungeon_node_id,
+	}
+	_saved_world_duel_npc_id = ""
+	_saved_world_duel_partner_id = ""
+	_saved_world_duel_is_tag = false
+	_saved_world_incident_id = ""
+	_saved_world_shop_customer_id = ""
+	_saved_world_wager_kind = "friendly"
+	_saved_world_dungeon_node_id = ""
+	return out
 
 
 func consume_skip_title() -> bool:

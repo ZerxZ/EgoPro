@@ -111,9 +111,15 @@ public static class EgoModal
             .ZIndex(zIndex)
             .Interactive();
 
+        var fadeIn = ui.UseMountTween(0f, 1f, 0.18f, EgoEase.OutCubic);
+        var popIn = ui.UseMountTween(0f, 1f, 0.24f, EgoEase.OutBack);
+        backdrop.Opacity(Math.Clamp(fadeIn, 0.05f, 1f));
+
         // Block scroll bleed-through to underlying views
         ui.ConsumeScrollWheel();
 
+        var dialogScale = 0.94f + 0.06f * popIn;
+        var dialogSlideY = (1f - Math.Clamp(fadeIn, 0f, 1f)) * 14f;
         using var dialog = ui.Column("__dialog")
             .Width(MathF.Min(width, MathF.Max(260f, ui.Input.ViewportSize.X - 32f)))
             .MaxHeight(MathF.Max(220f, ui.Input.ViewportSize.Y - 48f))
@@ -123,6 +129,8 @@ public static class EgoModal
             .Border(1f, t.GetColor("--border", EgoColor.FromHex("#314263")))
             .Radius(t.GetNumber("--radius-lg", 14f))
             .Shadow(0f, 18f, 44f, EgoColor.FromRgba(0, 0, 0, 180))
+            .Translate(0f, dialogSlideY)
+            .Scale(dialogScale)
             .CapturePointer();
 
         if (!title.IsEmpty || showCloseButton)
@@ -258,8 +266,8 @@ public static class EgoDrawer
         bool dismissOnBackdrop = true,
         int zIndex = 1020)
     {
-        var openProgress = ui.UseSpring(isOpen ? 1f : 0f, stiffness: 360f, damping: 32f);
-        if (!isOpen && openProgress < 0.02f)
+        var openProgress = ui.UseTween(isOpen ? 1f : 0f, isOpen ? 0.26f : 0.20f, isOpen ? EgoEase.OutExpo : EgoEase.InCubic);
+        if (!isOpen && openProgress < 0.01f)
             return false;
 
         var t = ui.Theme;
@@ -388,6 +396,9 @@ public static class EgoPopover
             .ZIndex(zIndex)
             .CapturePointer();
 
+        var popAnim = ui.UseMountTween(0f, 1f, 0.16f, EgoEase.OutCubic);
+        pop.Opacity(Math.Clamp(popAnim, 0.05f, 1f)).Translate(0f, (1f - popAnim) * -6f);
+
         renderContent(ui);
 
         var actualRect = ui.GetLastRect(pop.Id);
@@ -433,6 +444,9 @@ public static class EgoPopover
             .Width(width)
             .ZIndex(zIndex)
             .CapturePointer();
+
+        var menuAnim = ui.UseMountTween(0f, 1f, 0.15f, EgoEase.OutCubic);
+        menu.Opacity(Math.Clamp(menuAnim, 0.05f, 1f)).Translate(0f, (1f - menuAnim) * -5f);
 
         EgoListBox.RenderSingle(ui, "__ctx_list", items, ref selected, out activated);
 
@@ -489,7 +503,7 @@ public static class EgoTooltip
         var tipSize = new EgoVec2(measured.X + 18f, measured.Y + 12f);
         var pos = EgoOverlayStack.PlaceRelativeToAnchor(target.PrevRect, tipSize, ui.Input.ViewportSize, placement, offset: 6f);
 
-        using (ui.Div(id)
+        using (var tip = ui.Div(id)
             .Position(EgoPosition.Fixed)
             .Inset(pos.Y, pos.X)
             .MaxWidth(280f)
@@ -500,6 +514,8 @@ public static class EgoTooltip
             .Shadow(0f, 6f, 16f, EgoColor.FromRgba(0, 0, 0, 150))
             .ZIndex(zIndex))
         {
+            var tipAnim = ui.UseMountTween(0f, 1f, 0.14f, EgoEase.OutCubic);
+            tip.Opacity(Math.Clamp(tipAnim, 0.05f, 1f)).Translate(0f, (1f - tipAnim) * 4f);
             ui.Label("__tip", text).FontSize(12f).Color(t.GetColor("--overlay-foreground", EgoColor.White));
         }
     }

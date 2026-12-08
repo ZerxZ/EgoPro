@@ -25,13 +25,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private int _editorPreviewScreen = (int)LobbyScreen.Home;
 
-	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery")]
+	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery,WorldEntry,WorldNewGame,WorldLoadGame")]
 	public int EditorPreviewScreen
 	{
 		get => _editorPreviewScreen;
 		set
 		{
-			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.SpineGallery);
+			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.WorldLoadGame);
 			if (Engine.IsEditorHint())
 			{
 				_state.CurrentScreen = (LobbyScreen)_editorPreviewScreen;
@@ -64,6 +64,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				UiFontScale = _bridge.UserSettings.UiFontScale;
 				_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
 				sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+				_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
 			}
 			else
 			{
@@ -161,6 +162,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			else
 				_artLoader.UpdateMount(svc.Mount);
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
 		}
 
 		_state.SubmenuOpen = false;
@@ -299,7 +301,8 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		_state.HasExternalEraScript = ReadBool(cat, "has_external_era_script", false);
 		_state.LoadedScriptsCount = ReadInt(cat, "loaded_scripts_count", 0);
 		_state.ModsCount = ReadInt(cat, "mods_count", 0);
-		_state.OcgEngine = ReadStr(cat, "ocg_engine", "native");
+		_state.DeveloperMode = ReadBool(cat, "developer_mode", false);
+		_state.OcgEngine = _state.DeveloperMode ? ReadStr(cat, "ocg_engine", "native") : "native";
 		_state.TurnTimerSeconds = ReadInt(cat, "turn_timer_seconds", 0);
 
 		string notice = ReadStr(cat, "launcher_notice", "");
@@ -410,7 +413,67 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_bridge?.Service?.MonsterGenders.GetMonsterGender(code) ?? EraGenderRules.DefaultMonsterGender,
 		GetCosmetics: () => _bridge?.Service?.Cosmetics,
 		GetSpineCatalog: () => _bridge?.SpineService?.Catalog ?? SpineAssetCatalog.Empty,
-		SelectSpineDescriptor: SelectSpineGalleryDescriptor);
+		SelectSpineDescriptor: SelectSpineGalleryDescriptor,
+		RefreshWorldSaves: () =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			QueueRedraw();
+		},
+		QuickContinueWorld: () =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.QuickContinueLatestWorld();
+			_state.WorldSaveCatalog = res.Catalog;
+			if (!res.Success)
+			{
+				EgoProThemes.NotifyToast("继续游戏", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EmitSfx("cancel");
+				return;
+			}
+			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			EmitSfx("button");
+			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
+		},
+		StartNewWorldGame: opts =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.StartNewWorldGame(opts);
+			_state.WorldSaveCatalog = res.Catalog;
+			if (!res.Success)
+			{
+				EgoProThemes.NotifyToast("开始新游戏", res.Message, EgoStatusIntent.Danger, 3.0f);
+				EmitSfx("cancel");
+				return;
+			}
+			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			EmitSfx("duel_start");
+			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
+		},
+		LoadWorldSaveSlot: slotId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.LoadWorldFromSlot(slotId);
+			_state.WorldSaveCatalog = res.Catalog;
+			if (!res.Success)
+			{
+				EgoProThemes.NotifyToast("读取存档", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EmitSfx("cancel");
+				return;
+			}
+			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			EmitSfx("button");
+			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
+		},
+		DeleteWorldSaveSlot: slotId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.DeleteWorldSaveSlot(slotId);
+			_state.WorldSaveCatalog = res.Catalog;
+			EgoProThemes.NotifyToast("删除存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
+			EmitSfx(res.Success ? "cancel" : "button");
+			QueueRedraw();
+		});
 
 	private void SelectSpineGalleryDescriptor(SpineAssetDescriptor desc)
 	{
@@ -485,6 +548,21 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	private void SyncLobbyNativeLineEdits()
 	{
 		BeginNativeLineEditSync();
+		bool showNewGameName = IsVisibleInTree()
+			&& _state.CurrentScreen == LobbyScreen.WorldNewGame
+			&& _state.NewGameStep == 1
+			&& _state.NewGameNameInputRect.Width > 20f;
+		if (showNewGameName)
+		{
+			SyncNativeLineEdit(
+				"newgame_player_name",
+				_state.NewGameNameInputRect,
+				_state.NewGamePlayerName,
+				"输入主角姓名（默认：玩家）...",
+				onChanged: txt => _state.NewGamePlayerName = txt,
+				visible: true,
+				fontSize: 14f);
+		}
 		bool showDeckSearch = IsVisibleInTree()
 			&& !string.IsNullOrEmpty(_state.ActiveDeckPickerSeat)
 			&& _state.DeckPickerSearchRect.Width > 20f;
@@ -626,7 +704,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			Title: "双打协奏 · 2v2 联合作战",
 			CategoryTag: "协同模拟 · 构筑拓展",
 			ShortSubtitle: "共享 16000 LP 与场面联动 · 构筑互补卡组与 AI 搭档并肩作战",
-			Overview: "探索 EgoPro 原生支持的 2v2 Tag Force 机制。了解与搭档共享场地与生命值时的资源留存策略，并可通过决斗模式台自由指定四位席位的出战卡组。",
+			Overview: "探索 EgoPro 原生支持的 2v2 搭档双打机制。了解与搭档共享场地与生命值时的资源留存策略，并可通过决斗模式台自由指定四位席位的出战卡组。",
 			AccentTop: EgoColor.FromRgba(14, 62, 54, 244),
 			AccentBot: EgoColor.FromRgba(8, 22, 28, 248),
 			CoverCardCode: secondDeckCards.Length > 0 ? secondDeckCards[0] : (firstDeckCards.Length > 0 ? firstDeckCards[0] : 0),
@@ -717,6 +795,16 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	// =========================================================================
 	// Godot Editor WYSIWYG Preview Data (100% Original Mock Samples)
 	// =========================================================================
+
+	public void set_preview_screen_for_test(int screenEnum, int newGameStep = 0)
+	{
+		if (_bridge is not null)
+			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.CurrentScreen = (LobbyScreen)screenEnum;
+		_state.NewGameStep = Math.Clamp(newGameStep, 0, 3);
+		_state.NewGamePlayerName = string.IsNullOrWhiteSpace(_state.PlayerName) ? EraGenderRules.DefaultPlayerName : _state.PlayerName;
+		QueueRedraw();
+	}
 
 	private void ApplyEditorPreviewState()
 	{

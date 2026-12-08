@@ -58,6 +58,11 @@ public struct UiNodeData
 
     public EgoTextSlice Text;
     public ulong TextureId;
+    public byte FoilRarity;
+    public byte FoilIsSquare;
+    public EgoColor FoilTint;
+    public float FoilTiltX;
+    public float FoilTiltY;
     public int CustomDrawHandle;
     public float ScalarValue; // progress [0..1] or slider normalized value
     public EgoColor AccentColor;

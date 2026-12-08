@@ -66,6 +66,8 @@ public static class EgoTabs
                         .Radius(t.GetNumber("--radius-sm", 6f))
                         .Bg(itemBg)
                         .HoverBg(isActive ? itemBg : t.GetColor("--surface-secondary", EgoColor.FromRgba(255, 255, 255, 16)))
+                        .ActiveScale(0.97f)
+                        .Transition(0.16f, EgoEase.OutCubic)
                         .Selected(isActive)
                         .Interactive()
                         .Disabled(tab.Disabled);
@@ -81,11 +83,14 @@ public static class EgoTabs
 
                     if (variant == EgoTabsVariant.Underlined)
                     {
+                        var barScale = ui.UseTween(isActive ? 1f : 0f, 0.20f, EgoEase.OutCubic);
                         using (ui.Div("__ind")
                             .Height(2.5f)
                             .WidthPct(100f)
                             .Radius(2f)
-                            .Bg(isActive ? accent : EgoColor.Transparent))
+                            .Scale(MathF.Max(0.01f, barScale), 1f)
+                            .Opacity(barScale)
+                            .Bg(accent))
                         { }
                     }
 
@@ -147,6 +152,7 @@ public static class EgoDisclosure
             .Align(EgoAlign.Center)
             .HoverBg(t.GetColor("--surface-secondary", EgoColor.FromHex("#1E293D")))
             .Radius(t.GetNumber("--radius-md", 10f))
+            .Transition(0.14f, EgoEase.OutCubic)
             .Interactive())
         {
             using (ui.Column("__tl").Grow(1f).Gap(2f))
@@ -168,11 +174,19 @@ public static class EgoDisclosure
             }
         }
 
-        if (isOpen)
+        var openAnim = ui.UseTween(isOpen ? 1f : 0f, isOpen ? 0.22f : 0.16f, isOpen ? EgoEase.OutCubic : EgoEase.InCubic);
+        if (isOpen || openAnim > 0.02f)
         {
             EgoSeparator.Horizontal(ui, marginVertical: 0f);
-            using (ui.Column("__body").WidthPct(100f).Pad(10f, 12f).Gap(6f))
+            using (ui.Column("__body")
+                .WidthPct(100f)
+                .Pad(10f, 12f)
+                .Gap(6f)
+                .Opacity(Math.Clamp(openAnim, 0.02f, 1f))
+                .Translate(0f, (1f - openAnim) * -6f))
+            {
                 renderBody(ui);
+            }
         }
 
         return changed;
@@ -422,6 +436,9 @@ public static class EgoPickers
                 .ZIndex(zIndex)
                 .CapturePointer();
 
+            var popAnim = ui.UseMountTween(0f, 1f, 0.16f, EgoEase.OutCubic);
+            pop.Opacity(Math.Clamp(popAnim, 0.05f, 1f)).Translate(0f, (1f - popAnim) * -6f);
+
             changed = EgoListBox.RenderSingle(ui, "__sel_lb", options, ref selectedIndex, out var activated);
             if (activated >= 0)
                 isOpen = false;
@@ -472,6 +489,9 @@ public static class EgoPickers
             .Shadow(0f, 10f, 28f, EgoColor.FromRgba(0, 0, 0, 150))
             .ZIndex(zIndex)
             .CapturePointer();
+
+        var ddAnim = ui.UseMountTween(0f, 1f, 0.16f, EgoEase.OutCubic);
+        pop.Opacity(Math.Clamp(ddAnim, 0.05f, 1f)).Translate(0f, (1f - ddAnim) * -6f);
 
         EgoListBox.RenderSingle(ui, "__dd_lb", items, ref selected, out activated);
         if (activated >= 0)

@@ -149,39 +149,41 @@ public static partial class ErcCharacterCodec
         var sb = new StringBuilder();
         var catMeta = ErcCharacterSchemaCatalog.GetCharacterCategory(c.Category);
 
-        sb.Append("// EgoPro 角色档案 (.erc) — 归类：").Append(catMeta.Label).Append(" (").Append(catMeta.Key).AppendLine(")");
+        sb.Append("// EgoPro 角色档案 (.erc · Xmake 风格作用域 DSL) — 归类：").Append(catMeta.Label).Append(" (").Append(catMeta.Key).AppendLine(")");
         sb.AppendLine("// 遵循 EraScript 静态配置规范：半角标点、稳定英文 Key、统一四性别体系");
         sb.AppendLine();
 
-        foreach (string inc in c.Includes.Where(static s => !string.IsNullOrWhiteSpace(s)))
-            sb.Append("include ").Append(Quote(inc.Trim())).AppendLine();
-        if (c.Includes.Count > 0)
+        var cleanIncludes = c.Includes.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => Quote(s.Trim())).ToList();
+        if (cleanIncludes.Count > 0)
+        {
+            sb.Append("includes(").Append(string.Join(", ", cleanIncludes)).AppendLine(")");
             sb.AppendLine();
+        }
 
-        string safeKey = FormatIdentifierOrQuoted(string.IsNullOrWhiteSpace(c.Key) ? "new_chara" : c.Key.Trim());
-        sb.Append("chara ").Append(safeKey).AppendLine(" {");
+        string safeKey = string.IsNullOrWhiteSpace(c.Key) ? "new_chara" : c.Key.Trim();
+        sb.Append("chara(").Append(Quote(safeKey)).AppendLine(")");
 
         // --- 1. 基础档案与归类 ---
         sb.AppendLine("    // [1. 基础档案与归类]");
         if (c.Id > 0)
-            sb.Append("    id: ").Append(c.Id.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
-        sb.Append("    category: ").Append(Quote(catMeta.Key)).AppendLine(",");
-        sb.Append("    name: ").Append(Quote(string.IsNullOrWhiteSpace(c.Name) ? c.Key : c.Name.Trim())).AppendLine(",");
+            sb.Append("    set_id(").Append(c.Id.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
+        sb.Append("    set_category(").Append(Quote(catMeta.Key)).AppendLine(")");
+        sb.Append("    set_name(").Append(Quote(string.IsNullOrWhiteSpace(c.Name) ? c.Key : c.Name.Trim())).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.CallName))
-            sb.Append("    call_name: ").Append(Quote(c.CallName.Trim())).AppendLine(",");
+            sb.Append("    set_call_name(").Append(Quote(c.CallName.Trim())).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.Nickname))
-            sb.Append("    nickname: ").Append(Quote(c.Nickname.Trim())).AppendLine(",");
+            sb.Append("    set_nickname(").Append(Quote(c.Nickname.Trim())).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.Title))
-            sb.Append("    title: ").Append(Quote(c.Title.Trim())).AppendLine(",");
-        sb.Append("    gender: ").Append(Quote(c.Gender.ToKey())).AppendLine(",");
+            sb.Append("    set_title(").Append(Quote(c.Title.Trim())).AppendLine(")");
+        sb.Append("    set_gender(").Append(Quote(c.Gender.ToKey())).AppendLine(")");
         if (c.HeightCm > 0)
-            sb.Append("    height_cm: ").Append(FormatDouble(c.HeightCm)).AppendLine(",");
+            sb.Append("    set_height_cm(").Append(FormatDouble(c.HeightCm)).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.Origin))
-            sb.Append("    origin: ").Append(Quote(c.Origin.Trim())).AppendLine(",");
+            sb.Append("    set_origin(").Append(Quote(c.Origin.Trim())).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.ColorHex))
-            sb.Append("    color: ").Append(Quote(NormalizeHexColor(c.ColorHex))).AppendLine(",");
+            sb.Append("    set_color(").Append(Quote(NormalizeHexColor(c.ColorHex))).AppendLine(")");
         if (!string.IsNullOrWhiteSpace(c.Bio))
-            sb.Append("    bio: ").Append(Quote(c.Bio.Trim())).AppendLine(",");
+            sb.Append("    set_bio(").Append(Quote(c.Bio.Trim())).AppendLine(")");
 
         // --- 2. 卡牌与决斗联动 ---
         var validCards = c.CardCodes.Where(static x => x > 0).Distinct().ToList();
@@ -193,16 +195,16 @@ public static partial class ErcCharacterCodec
             sb.AppendLine("    // [2. 卡牌与决斗联动]");
             if (validCards.Count > 0)
             {
-                sb.Append("    card: [").Append(string.Join(", ", validCards.Select(static x => x.ToString(CultureInfo.InvariantCulture)))).AppendLine("],");
-                sb.Append("    sync_monster_gender: ").Append(c.SyncMonsterGender ? "true" : "false").AppendLine(",");
+                sb.Append("    set_card([").Append(string.Join(", ", validCards.Select(static x => x.ToString(CultureInfo.InvariantCulture)))).AppendLine("])");
+                sb.Append("    set_sync_monster_gender(").Append(c.SyncMonsterGender ? "true" : "false").AppendLine(")");
             }
             if (!string.IsNullOrWhiteSpace(c.PrimaryDeck))
-                sb.Append("    deck: ").Append(Quote(c.PrimaryDeck.Trim())).AppendLine(",");
+                sb.Append("    set_deck(").Append(Quote(c.PrimaryDeck.Trim())).AppendLine(")");
             var extraDecks = c.ExtraDecks.Where(static d => !string.IsNullOrWhiteSpace(d)).Select(static d => d.Trim()).Distinct().ToList();
             if (extraDecks.Count > 0)
-                sb.Append("    decks: [").Append(string.Join(", ", extraDecks.Select(Quote))).AppendLine("],");
+                sb.Append("    set_decks([").Append(string.Join(", ", extraDecks.Select(Quote))).AppendLine("])");
             if (!string.IsNullOrWhiteSpace(c.WindBotDialog))
-                sb.Append("    windbot_dialog: ").Append(Quote(c.WindBotDialog.Trim())).AppendLine(",");
+                sb.Append("    set_windbot_dialog(").Append(Quote(c.WindBotDialog.Trim())).AppendLine(")");
         }
 
         // --- 3. 基础数值池与分类特质 ---
@@ -212,18 +214,16 @@ public static partial class ErcCharacterCodec
         {
             var basePairs = OrderBaseStats(c.BaseStats)
                 .Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {kv.Value.ToString(CultureInfo.InvariantCulture)}");
-            sb.Append("    base: { ").Append(string.Join(", ", basePairs)).AppendLine(" },");
+            sb.Append("    set_base({ ").Append(string.Join(", ", basePairs)).AppendLine(" })");
         }
         if (c.InitialFavor != 0)
-            sb.Append("    favor: ").Append(c.InitialFavor.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
+            sb.Append("    set_favor(").Append(c.InitialFavor.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
 
         var talentLines = BuildFormattedTalentEntries(c);
         if (talentLines.Count > 0)
         {
-            sb.AppendLine("    talents: {");
             foreach (string line in talentLines)
-                sb.Append("        ").AppendLine(line);
-            sb.AppendLine("    },");
+                sb.Append("    ").AppendLine(line);
         }
 
         // --- 4. 能力等级 (0–9 : F~Ex) ---
@@ -233,7 +233,7 @@ public static partial class ErcCharacterCodec
             sb.AppendLine();
             sb.AppendLine("    // [4. 能力等级 (0-9 : F~Ex)]");
             var ablPairs = nonZeroAbls.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {Math.Clamp(kv.Value, 0, 9)}");
-            sb.Append("    abl: { ").Append(string.Join(", ", ablPairs)).AppendLine(" },");
+            sb.Append("    set_abl({ ").Append(string.Join(", ", ablPairs)).AppendLine(" })");
         }
 
         // --- 5. 经验、刻印、角色相性与标记 ---
@@ -251,24 +251,24 @@ public static partial class ErcCharacterCodec
             if (nonZeroExp.Count > 0)
             {
                 var pairs = nonZeroExp.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {kv.Value.ToString(CultureInfo.InvariantCulture)}");
-                sb.Append("    exp: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_exp({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
             if (nonZeroMarks.Count > 0)
             {
                 var pairs = nonZeroMarks.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {Math.Clamp(kv.Value, 0, 3)}");
-                sb.Append("    mark: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_mark({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
             if (nonDefaultRels.Count > 0)
             {
                 var pairs = nonDefaultRels.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {kv.Value.ToString(CultureInfo.InvariantCulture)}");
-                sb.Append("    relations: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_relations({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
             if (cleanTags.Count > 0)
-                sb.Append("    tags: [").Append(string.Join(", ", cleanTags.Select(Quote))).AppendLine("],");
+                sb.Append("    set_tags([").Append(string.Join(", ", cleanTags.Select(Quote))).AppendLine("])");
             if (cleanFlags.Count > 0)
             {
                 var pairs = cleanFlags.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {FormatFlagLiteralOrRaw(kv.Value)}");
-                sb.Append("    cflag: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_cflag({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
         }
 
@@ -288,24 +288,24 @@ public static partial class ErcCharacterCodec
             sb.AppendLine();
             sb.AppendLine("    // [6. 立绘差分与行动日程]");
             if (!string.IsNullOrWhiteSpace(c.PortraitPack))
-                sb.Append("    portrait_pack: ").Append(Quote(c.PortraitPack.Trim().Replace('\\', '/'))).AppendLine(",");
+                sb.Append("    set_portrait_pack(").Append(Quote(c.PortraitPack.Trim().Replace('\\', '/'))).AppendLine(")");
             if (!string.IsNullOrWhiteSpace(c.AvatarPath))
-                sb.Append("    avatar: ").Append(Quote(c.AvatarPath.Trim().Replace('\\', '/'))).AppendLine(",");
+                sb.Append("    set_avatar(").Append(Quote(c.AvatarPath.Trim().Replace('\\', '/'))).AppendLine(")");
             if (!string.IsNullOrWhiteSpace(c.PortraitPath))
-                sb.Append("    portrait: ").Append(Quote(c.PortraitPath.Trim().Replace('\\', '/'))).AppendLine(",");
+                sb.Append("    set_portrait(").Append(Quote(c.PortraitPath.Trim().Replace('\\', '/'))).AppendLine(")");
             if (cleanExprPortraits.Count > 0)
             {
                 var pairs = cleanExprPortraits.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key.Trim())}: {Quote(kv.Value.Trim().Replace('\\', '/'))}");
-                sb.Append("    expr_portraits: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_expr_portraits({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
             if (cleanExprs.Count > 0)
-                sb.Append("    expressions: [").Append(string.Join(", ", cleanExprs.Select(Quote))).AppendLine("],");
+                sb.Append("    set_expressions([").Append(string.Join(", ", cleanExprs.Select(Quote))).AppendLine("])");
             if (cleanOutfits.Count > 0)
-                sb.Append("    outfits: [").Append(string.Join(", ", cleanOutfits.Select(Quote))).AppendLine("],");
+                sb.Append("    set_outfits([").Append(string.Join(", ", cleanOutfits.Select(Quote))).AppendLine("])");
             if (cleanSched.Count > 0)
             {
                 var pairs = cleanSched.Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key.Trim())}: {Quote(kv.Value.Trim())}");
-                sb.Append("    schedule: { ").Append(string.Join(", ", pairs)).AppendLine(" },");
+                sb.Append("    set_schedule({ ").Append(string.Join(", ", pairs)).AppendLine(" })");
             }
         }
 
@@ -316,12 +316,11 @@ public static partial class ErcCharacterCodec
             sb.AppendLine("    // [扩展自定义字段]");
             foreach (var (k, rawVal) in c.PreservedRawFields)
             {
-                if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(rawVal))
-                    sb.Append("    ").Append(FormatIdentifierOrQuoted(k)).Append(": ").Append(rawVal).AppendLine(",");
+                if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(rawVal) && s_validIdentRegex.IsMatch(k))
+                    sb.Append("    set_").Append(k).Append('(').Append(rawVal).AppendLine(")");
             }
         }
 
-        sb.AppendLine("}");
         return sb.ToString();
     }
 
@@ -637,7 +636,7 @@ public static partial class ErcCharacterCodec
 
         foreach (var cat in ErcCharacterSchemaCatalog.TalentCategories)
         {
-            var catItems = new List<string>();
+            var catCalls = new List<string>();
             foreach (var meta in ErcCharacterSchemaCatalog.Talents.Where(t => t.CategoryKey == cat.Key))
             {
                 switch (meta.Kind)
@@ -645,7 +644,7 @@ public static partial class ErcCharacterCodec
                     case EraTalentKind.Bool:
                         if (c.BoolTalents.Contains(meta.Key))
                         {
-                            catItems.Add($"{meta.Key}: true");
+                            catCalls.Add($"set_talent({Quote(meta.Key)}, true)");
                             emittedKeys.Add(meta.Key);
                         }
                         break;
@@ -654,7 +653,7 @@ public static partial class ErcCharacterCodec
                         if (c.GradedTalents.TryGetValue(meta.Key, out int gv) && gv != meta.DefaultInt)
                         {
                             int clamped = Math.Clamp(gv, meta.Min, meta.Max);
-                            catItems.Add($"{meta.Key}: {clamped.ToString(CultureInfo.InvariantCulture)}");
+                            catCalls.Add($"set_talent({Quote(meta.Key)}, {clamped.ToString(CultureInfo.InvariantCulture)})");
                             emittedKeys.Add(meta.Key);
                         }
                         break;
@@ -664,17 +663,17 @@ public static partial class ErcCharacterCodec
                             !string.IsNullOrWhiteSpace(ev) &&
                             !string.Equals(ev, meta.DefaultEnum, StringComparison.Ordinal))
                         {
-                            catItems.Add($"{meta.Key}: {Quote(ev)}");
+                            catCalls.Add($"set_talent({Quote(meta.Key)}, {Quote(ev)})");
                             emittedKeys.Add(meta.Key);
                         }
                         break;
                 }
             }
 
-            if (catItems.Count > 0)
+            if (catCalls.Count > 0)
             {
                 lines.Add($"// [{cat.Label}]");
-                lines.Add(string.Join(", ", catItems) + ",");
+                lines.AddRange(catCalls);
             }
         }
 
@@ -683,28 +682,28 @@ public static partial class ErcCharacterCodec
         foreach (string bk in c.BoolTalents.OrderBy(static s => s, StringComparer.Ordinal))
         {
             if (emittedKeys.Add(bk))
-                extras.Add($"{FormatIdentifierOrQuoted(bk)}: true");
+                extras.Add($"set_talent({Quote(bk)}, true)");
         }
         foreach (var (gk, gv) in c.GradedTalents.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
             if (emittedKeys.Add(gk))
-                extras.Add($"{FormatIdentifierOrQuoted(gk)}: {gv.ToString(CultureInfo.InvariantCulture)}");
+                extras.Add($"set_talent({Quote(gk)}, {gv.ToString(CultureInfo.InvariantCulture)})");
         }
         foreach (var (ek, ev) in c.EnumTalents.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
             if (emittedKeys.Add(ek) && !string.IsNullOrWhiteSpace(ev))
-                extras.Add($"{FormatIdentifierOrQuoted(ek)}: {Quote(ev)}");
+                extras.Add($"set_talent({Quote(ek)}, {Quote(ev)})");
         }
         foreach (var (rk, rv) in c.CustomTalentRaw.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
             if (emittedKeys.Add(rk) && !string.IsNullOrWhiteSpace(rv))
-                extras.Add($"{FormatIdentifierOrQuoted(rk)}: {rv}");
+                extras.Add($"set_talent({Quote(rk)}, {rv})");
         }
 
         if (extras.Count > 0)
         {
             lines.Add("// [扩展自定义特质]");
-            lines.Add(string.Join(", ", extras) + ",");
+            lines.AddRange(extras);
         }
 
         return lines;

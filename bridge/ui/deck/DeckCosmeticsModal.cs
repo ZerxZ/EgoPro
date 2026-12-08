@@ -20,270 +20,151 @@ public static class DeckCosmeticsModal
 			return;
 		}
 
-		float vpW = ui.Input.ViewportSize.X;
-		float vpH = ui.Input.ViewportSize.Y;
-		bool wide = vpW >= 820f;
+		ulong artTex = cb.RequestArtTexture(card.Id, card.Alias, card.Type, card.Attribute, true);
+		float artAspect = 1f;
+		if (host.TryGetRegisteredTexture(artTex, out Godot.Texture2D? regTex) && regTex is not null && regTex.GetHeight() > 0)
+			artAspect = (float)regTex.GetWidth() / regTex.GetHeight();
 
-		// Fullscreen deep cyber-violet backdrop (Screenshot 8!)
-		using (ui.Div("ce_backdrop")
-			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
-			.Bg(EgoColor.FromRgba(6, 9, 22, 240)).Grad(ui, EgoColor.FromRgba(12, 16, 38, 244), 135f)
-			.ZIndex(86).CapturePointer())
+		int limit = s.Session?.GetCardLimit(card.Id) ?? 3;
+		int copies = s.Session?.CountEquivalentCopies(card.Id) ?? 0;
+		int genesysPts = cb.ResolveGenesysPoints?.Invoke(card.Id, card.Alias) ?? 0;
+		IReadOnlyList<string> sets = cb.ResolveSetcodes(card.Setcode);
+		EraGender gender = cb.ResolveMonsterGender(card.Id);
+		bool isMonster = card.HasType(CardType.Monster);
+
+		bool canPrev = s.CanHistoryBack || TryFindAdjacentCatalogCode(s, card.Id, -1) > 0;
+		bool canNext = s.CanHistoryForward || TryFindAdjacentCatalogCode(s, card.Id, +1) > 0;
+
+		var model = new CyberCardLightbox.Model(
+			Code: card.Id,
+			Alias: card.Alias,
+			Name: card.Name,
+			Description: card.Description,
+			CardType: card.Type,
+			Attribute: card.Attribute,
+			Race: card.Race,
+			Level: card.Level,
+			BaseLevel: card.Level,
+			Attack: card.Attack,
+			Defense: card.Defense,
+			LinkMarker: card.LinkMarker,
+			LScale: card.LScale,
+			RScale: card.RScale,
+			Ot: card.Ot,
+			ArtTextureId: artTex,
+			ArtAspect: artAspect,
+			BanlistLimit: limit,
+			GenesysPoints: genesysPts,
+			GenderLabel: isMonster ? gender.ToDisplayName() : "",
+			ArchetypeNames: sets,
+			CanPrev: canPrev,
+			CanNext: canNext,
+			CompositeMode: s.CardExpandCompositeMode,
+			ContextRightHint: $"已投入 {copies}/{limit}",
+			CopiesInDeck: copies,
+			ShowDeckActions: !s.IsChangeSideMode,
+			IsBookmarked: cb.IsCardBookmarked(card.Id),
+			IsPickupCover: s.Session?.IsPickupCard(card.Id) ?? false,
+			IsReadOnlyDeck: s.Session?.IsEditable != true,
+			SafeLeft: s.SafeLeft,
+			SafeTop: s.SafeTop,
+			SafeRight: s.SafeRight,
+			SafeBottom: s.SafeBottom,
+			BaseZIndex: 88,
+			FoilRarity: (byte)(cb.ResolveCardRarity?.Invoke(card.Id) ?? CardFoilRarity.Normal));
+
+		var lightCb = new CyberCardLightbox.Callbacks
 		{
-			DeckEditorTheme.RenderCyberBackdrop(ui, vpW, vpH, "ce_bg");
-
-			// Top-Right Signature Acid-Lime Circular "✕" Close Button (Screenshot 8!)
-			using (ui.Row("ce_top_close")
-				.Position(EgoPosition.Absolute).Inset(18f + s.SafeTop, vpW - 64f - s.SafeRight)
-				.Size(44f, 44f).ZIndex(92))
+			Close = () => s.CardExpandOpen = false,
+			ToggleCardRarity = cb.ToggleCardRarity is not null
+				? tier => cb.ToggleCardRarity(card.Id, (CardFoilRarity)tier)
+				: null,
+			NavigatePrev = () =>
 			{
-				if (DeckEditorTheme.RenderCircleCloseButton(ui, "ce_close_x", 42f))
-					s.CardExpandOpen = false;
-			}
-
-			// Far-Left & Far-Right Large Navigation Chevrons (Inspect History Back / Forward!)
-			if (wide)
+				if (s.CanHistoryBack)
+				{
+					s.HistoryBack();
+					s.CardExpandDescScroll.ResetScroll();
+				}
+				else
+				{
+					int adj = TryFindAdjacentCatalogCode(s, card.Id, -1);
+					if (adj > 0)
+					{
+						s.InspectCard(adj);
+						s.CardExpandDescScroll.ResetScroll();
+					}
+				}
+			},
+			NavigateNext = () =>
 			{
-				using (var prevBtn = ui.Row("ce_prev_chev")
-					.Position(EgoPosition.Absolute).Inset((vpH - 80f) * 0.5f, 18f + s.SafeLeft)
-					.Size(46f, 80f).Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(90).Interactive())
+				if (s.CanHistoryForward)
 				{
-					ui.Label("ce_pl", "‹").Bold().FontSize(52f)
-						.Color(s.CanHistoryBack ? (prevBtn.Result().Hovered ? DeckEditorTheme.LimeBright : EgoColor.White) : DeckEditorTheme.TextDim);
-					if (prevBtn.Clicked() && s.CanHistoryBack)
-						s.HistoryBack();
+					s.HistoryForward();
+					s.CardExpandDescScroll.ResetScroll();
 				}
-
-				using (var nextBtn = ui.Row("ce_next_chev")
-					.Position(EgoPosition.Absolute).Inset((vpH - 80f) * 0.5f, vpW - 64f - s.SafeRight)
-					.Size(46f, 80f).Justify(EgoJustify.Center).Align(EgoAlign.Center).ZIndex(90).Interactive())
+				else
 				{
-					ui.Label("ce_nl", "›").Bold().FontSize(52f)
-						.Color(s.CanHistoryForward ? (nextBtn.Result().Hovered ? DeckEditorTheme.LimeBright : EgoColor.White) : DeckEditorTheme.TextDim);
-					if (nextBtn.Clicked() && s.CanHistoryForward)
-						s.HistoryForward();
+					int adj = TryFindAdjacentCatalogCode(s, card.Id, +1);
+					if (adj > 0)
+					{
+						s.InspectCard(adj);
+						s.CardExpandDescScroll.ResetScroll();
+					}
 				}
-			}
+			},
+			ToggleCompositeMode = () => s.CardExpandCompositeMode = !s.CardExpandCompositeMode,
+			SaveCardImage = () => cb.SaveCardImage?.Invoke(card, artTex, artAspect, s.CardExpandCompositeMode),
+			QuickSearchArchetype = !s.IsChangeSideMode ? cb.QuickSearchArchetype : null,
+			ShowRelatedCards = !s.IsChangeSideMode ? () => cb.ShowRelatedCards(card.Id) : null,
+			ToggleBookmark = !s.IsChangeSideMode ? () => cb.ToggleBookmark(card.Id, null) : null,
+			TogglePickupCover = (!s.IsChangeSideMode && s.Session?.IsEditable == true) ? () => cb.TogglePickupCard(card.Id) : null,
+			AddCopy = !s.IsChangeSideMode ? () => cb.AddCard(card.Id, DeckZoneKind.Main, -1) : null,
+			RemoveCopy = !s.IsChangeSideMode ? () => RemoveOneMatchingCopy(s, cb, card.Id) : null,
+		};
 
-			// Centered Master-Style Stage
-			float stageW = Math.Clamp(vpW - (wide ? 160f : 32f), 340f, 1080f);
-			float stageH = Math.Clamp(vpH - 96f, 420f, 640f);
-			float sx = (vpW - stageW) * 0.5f;
-			float sy = (vpH - stageH) * 0.5f + 8f;
+		CyberCardLightbox.Render(ui, host, s.CardExpandDescScroll, in model, in lightCb);
+	}
 
-			(EgoColor hdrStart, EgoColor hdrEnd, EgoColor hdrBorder) = DeckEditorTheme.ResolveCardHeaderGradient(card.Type);
-			EgoColor frameBg = DuelHudPrompts.GetCardFrameBg(card.Type);
-			EgoColor frameBorder = DuelHudPrompts.GetCardFrameBorder(card.Type);
-			ulong artTex = cb.RequestArtTexture(card.Id, card.Alias, card.Type, card.Attribute, true);
-			int limit = s.Session?.GetCardLimit(card.Id) ?? 3;
-			int copies = s.Session?.CountEquivalentCopies(card.Id) ?? 0;
-
-			float artW = wide ? Math.Clamp(stageW * 0.29f, 240f, 300f) : 160f;
-			float artH = MathF.Floor(artW * 1.44f);
-			float normX = Math.Clamp((host.PointerPosCanvas.X - (sx + artW * 0.5f)) / MathF.Max(120f, artW), -1f, 1f);
-			float normY = Math.Clamp((host.PointerPosCanvas.Y - (sy + stageH * 0.5f)) / MathF.Max(140f, artH), -1f, 1f);
-			float tiltOffX = normX * 5f;
-			float tiltOffY = normY * 5f;
-			float glintY = (normY * 0.5f + 0.5f) * (artH - 34f);
-
-			using (ui.Row("ce_stage_row")
-				.Position(EgoPosition.Absolute).Inset(sy, sx).Size(stageW, stageH)
-				.Gap(wide ? 28f : 14f).Align(EgoAlign.Center).ZIndex(88))
+	private static int TryFindAdjacentCatalogCode(DeckEditorState s, int currentCode, int delta)
+	{
+		IReadOnlyList<CardCatalogEntry> list = s.SearchResult.Items;
+		if (list.Count < 2)
+			return 0;
+		for (int i = 0; i < list.Count; i++)
+		{
+			if (list[i].Card.Id == currentCode)
 			{
-				// LEFT COLUMN: Interactive HD Card Art + Signature Chamfered Slash "相关卡片" Button Below!
-				using (ui.Column("ce_art_col").Width(artW + 16f).Shrink(0f).Align(EgoAlign.Center).Gap(14f))
-				{
-					using (ui.Div("ce_stage").Size(artW + 16f, artH + 16f).Overflow(EgoOverflow.Hidden))
-					{
-						using (ui.Div("ce_card_float")
-							.Position(EgoPosition.Absolute).Inset(8f + tiltOffY, 8f + tiltOffX).Size(artW, artH)
-							.Shadow(tiltOffX * -0.8f, 12f - tiltOffY * 0.5f, 28f, EgoColor.FromRgba(0, 0, 0, 210)))
-						{
-							DeckEditorViews.RenderArtCardBox(
-								ui, "ce_art", artW, artH, artTex, frameBg, frameBorder, limit, -1, -1,
-								borderW: 2.2f, overlayCard: card, cardInfoMode: s.CardInfoMode);
-
-							using (ui.Div("ce_glint")
-								.Position(EgoPosition.Absolute).Inset(glintY, 2f).Size(artW - 4f, 28f)
-								.Bg(EgoColor.FromRgba(255, 250, 224, 24)).Radius(4f))
-							{ }
-						}
-					}
-
-					if (!s.IsChangeSideMode)
-					{
-						if (DeckEditorTheme.RenderChamferSlashButton(ui, "ce_rel_btn", "相关卡片", artW, 42f, primary: false, fontSize: 15f))
-						{
-							s.CardExpandOpen = false;
-							cb.ShowRelatedCards(card.Id);
-						}
-					}
-				}
-
-				// RIGHT COLUMN: Signature Tech-Corner-Bracketed Cards (EXACTLY like Screenshot 8!)
-				float infoW = MathF.Max(220f, stageW - artW - (wide ? 44f : 30f));
-				using (ui.Column("ce_info").Width(infoW).Height(MathF.Min(stageH, artH + 62f)).Gap(12f))
-				{
-					// Block 1: Card-Type Gradient Nameplate inside Tech Corner Brackets
-					const float nameH = 54f;
-					using (ui.Div("ce_b1_wrap").Size(infoW, nameH).Shrink(0f))
-					{
-						using (ui.Row("ce_name_bar").Position(EgoPosition.Absolute).Inset(5f, 6f).Size(infoW - 12f, nameH - 10f)
-							.Pad(0f, 14f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-							.Bg(hdrStart).Grad(ui, hdrEnd, 0f).Border(1.2f, hdrBorder).Radius(3f))
-						{
-							ui.Label("ce_name", card.Name).Grow(1f).Bold().FontSize(21f).Color(EgoColor.White);
-							DeckEditorTheme.RenderAttributeBadge(ui, "ce_attr", card, 30f);
-						}
-						DeckEditorTheme.RenderTechCornerBrackets(ui, "ce_br1", infoW, nameH);
-					}
-
-					// Block 2: Stats Tech-Bracket Box (Star/Rank/Link + Gender / ATK + DEF)
-					float statsH = card.HasType(CardType.Monster) ? 94f : 56f;
-					using (ui.Div("ce_b2_wrap").Size(infoW, statsH).Shrink(0f)
-						.Bg(EgoColor.FromRgba(6, 12, 22, 206)))
-					{
-						using (ui.Column("ce_st_in").Position(EgoPosition.Absolute).Inset(8f, 16f)
-							.Size(infoW - 32f, statsH - 16f).Justify(EgoJustify.Center).Gap(8f))
-						{
-							if (card.HasType(CardType.Monster))
-							{
-								int lv = card.Level & 0xFF;
-								bool isXyz = card.HasType(CardType.Xyz);
-								bool isLink = card.HasType(CardType.Link);
-								CyberIcon lvIcon = isLink ? CyberIcon.Link2 : (isXyz ? CyberIcon.Sparkles : CyberIcon.Star);
-								EgoColor lvBg = isLink ? EgoColor.FromHex("#1458A8") : (isXyz ? EgoColor.FromHex("#181C26") : EgoColor.FromHex("#C68A12"));
-
-								using (ui.Row("ce_st_r1").Width(infoW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-								{
-									using (ui.Row("ce_lv_g").Gap(10f).Align(EgoAlign.Center))
-									{
-										using (ui.Row("ce_lv_c").Size(26f, 26f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-											.Bg(lvBg).Border(1.3f, DeckEditorTheme.Gold).Radius(13f))
-											CyberIcons.Render(ui, "ce_lv_s", lvIcon, 15f, EgoColor.White);
-										ui.Label("ce_lv_n", lv.ToString()).Bold().FontSize(22f).Color(EgoColor.White);
-
-										EraGender g = cb.ResolveMonsterGender(card.Id);
-										using (ui.Row("ce_gen_p").Height(24f).Pad(0f, 8f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-											.Bg(DeckEditorTheme.BgBlackBtn).Border(1f, DeckEditorTheme.SilverBorder).Radius(12f))
-											ui.Label("ce_gen_t", $"性别: {g.ToDisplayName()}").FontSize(12f).Color(DeckEditorTheme.TextMuted);
-									}
-
-									ui.Label("ce_meta_id", $"已投入 {copies}/{limit}  ·  #{card.Id}").FontSize(13f).Color(DeckEditorTheme.TextMuted);
-								}
-
-								using (ui.Div("ce_st_ln").Size(infoW - 32f, 1f).Bg(DeckEditorTheme.SilverBorderDim)) { }
-
-								string atk = card.Attack < 0 ? "?" : card.Attack.ToString();
-								using (ui.Row("ce_st_r2").Gap(28f).Align(EgoAlign.Center))
-								{
-									using (ui.Row("ce_atk_r").Gap(8f).Align(EgoAlign.Center))
-									{
-										CyberIcons.Render(ui, "ce_atk_i", CyberIcon.Swords, 20f, CyberTokens.SilverBorder);
-										ui.Label("ce_atk", atk).Bold().FontSize(21f).Color(EgoColor.White);
-									}
-									if (isLink)
-									{
-										string arr = DeckEditorViews.FormatLinkArrowsCompact(card.LinkMarker);
-										using (ui.Row("ce_def_r").Gap(8f).Align(EgoAlign.Center))
-										{
-											CyberIcons.Render(ui, "ce_def_i", CyberIcon.Link2, 18f, DeckEditorTheme.CyanBright);
-											ui.Label("ce_def", $"LINK-{lv}  {arr}").Bold().FontSize(18f).Color(DeckEditorTheme.CyanBright);
-										}
-									}
-									else
-									{
-										string def = card.Defense < 0 ? "?" : card.Defense.ToString();
-										using (ui.Row("ce_def_r").Gap(8f).Align(EgoAlign.Center))
-										{
-											CyberIcons.Render(ui, "ce_def_i", CyberIcon.Shield, 20f, CyberTokens.SilverBorder);
-											ui.Label("ce_def", def).Bold().FontSize(21f).Color(EgoColor.White);
-										}
-									}
-									if (card.HasType(CardType.Pendulum))
-										ui.Label("ce_psc", $"刻度 {card.LScale}/{card.RScale}").Bold().FontSize(16f).Color(DeckEditorTheme.CyanBright);
-								}
-							}
-							else
-							{
-								using (ui.Row("ce_st_st").Width(infoW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-								{
-									ui.Label("ce_st_t", DeckEditorViews.FormatCardTypeLine(card)).Bold().FontSize(16.5f).Color(hdrBorder);
-									ui.Label("ce_st_id", $"已投入 {copies}/{limit}  ·  #{card.Id}").FontSize(13f).Color(DeckEditorTheme.TextMuted);
-								}
-							}
-						}
-						DeckEditorTheme.RenderTechCornerBrackets(ui, "ce_br2", infoW, statsH);
-					}
-
-					// Block 3: Effect Text Tech-Bracket Box (Screenshot 8!)
-					float footerH = s.IsChangeSideMode ? 0f : 48f;
-					float descBoxH = MathF.Max(140f, MathF.Min(stageH, artH + 62f) - nameH - statsH - footerH - 32f);
-					string desc = string.IsNullOrWhiteSpace(card.Description) ? "（暂无卡片效果文本）" : card.Description;
-					IReadOnlyList<string> sets = cb.ResolveSetcodes(card.Setcode);
-
-					using (ui.Div("ce_b3_wrap").Size(infoW, descBoxH).Shrink(0f)
-						.Bg(EgoColor.FromRgba(6, 12, 22, 214)))
-					{
-						using (ui.Column("ce_d_in").Position(EgoPosition.Absolute).Inset(12f, 16f)
-							.Size(infoW - 32f, descBoxH - 24f).Gap(8f))
-						{
-							using (ui.Row("ce_race_row").Width(infoW - 32f).Wrap().Gap(8f).Align(EgoAlign.Center))
-							{
-								ui.Label("ce_race_t", DeckEditorViews.FormatMasterRaceBracket(card)).Bold().FontSize(15.5f).Color(EgoColor.White);
-								if (!s.IsChangeSideMode)
-								{
-									for (int i = 0; i < sets.Count; i++)
-									{
-										string sn = sets[i];
-										if (ui.Button($"ces_{i}", $"@{sn}").Height(24f).Pad(5f).Bold().FontSize(12f)
-											.Bg(DeckEditorTheme.BgBlackBtn).Border(1f, DeckEditorTheme.CyanRule)
-											.Color(DeckEditorTheme.CyanBright).Radius(4f).Clicked())
-										{
-											s.CardExpandOpen = false;
-											cb.QuickSearchArchetype(sn);
-										}
-									}
-								}
-							}
-
-							using (ui.Div("ce_d_ln").Size(infoW - 32f, 1f).Shrink(0f).Bg(DeckEditorTheme.SilverBorderDim)) { }
-
-							float scH = MathF.Max(68f, descBoxH - 72f);
-							EgoClampedScroll.Render(ui, host, "ce_desc_sc", s.CardExpandDescScroll, infoW - 32f, scH, (u, cw) =>
-							{
-								u.Label("ce_desc_t", desc).Width(cw).FontSize(15.5f).Color(DeckEditorTheme.TextPrimary);
-							});
-						}
-						DeckEditorTheme.RenderTechCornerBrackets(ui, "ce_br3", infoW, descBoxH);
-					}
-
-					// Quick Action Strip (Normal Mode only)
-					if (!s.IsChangeSideMode)
-					{
-						bool isBk = cb.IsCardBookmarked(card.Id);
-						bool isPk = s.Session?.IsPickupCard(card.Id) ?? false;
-						using (ui.Row("ce_acts").Width(infoW).Height(40f).Shrink(0f).Gap(10f).Align(EgoAlign.Center))
-						{
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_add_m", "+1 加入卡组", 122f, 38f, activeLime: true, fontSize: 13.5f))
-								cb.AddCard(card.Id, DeckZoneKind.Main, -1);
-
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_add_s", "+1 副卡组", 110f, 38f, fontSize: 13.5f))
-								cb.AddCard(card.Id, DeckZoneKind.Side, -1);
-
-							if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_bk", isBk ? "已收藏" : "收藏", 104f, 38f, activeLime: isBk, fontSize: 13.5f, icon: CyberIcon.Star))
-								cb.ToggleBookmark(card.Id, null);
-
-							if (s.Session?.IsEditable == true)
-							{
-								if (DeckEditorTheme.RenderOvalPillButton(ui, "ce_pk", isPk ? "封面" : "设为封面", 104f, 38f, activeLime: isPk, fontSize: 13.5f, icon: isPk ? CyberIcon.Star : CyberIcon.Layers))
-									cb.TogglePickupCard(card.Id);
-							}
-						}
-					}
-				}
+				int nextIdx = i + delta;
+				if (nextIdx >= 0 && nextIdx < list.Count)
+					return list[nextIdx].Card.Id;
+				return 0;
 			}
 		}
+		return 0;
+	}
+
+	private static void RemoveOneMatchingCopy(DeckEditorState s, DeckEditorViews.Callbacks cb, int code)
+	{
+		DeckEditSession? sess = s.Session;
+		if (sess is null)
+			return;
+		int idx = FindIndexInZone(sess.Main, code);
+		if (idx >= 0) { cb.RemoveCard(DeckZoneKind.Main, idx); return; }
+		idx = FindIndexInZone(sess.Extra, code);
+		if (idx >= 0) { cb.RemoveCard(DeckZoneKind.Extra, idx); return; }
+		idx = FindIndexInZone(sess.Side, code);
+		if (idx >= 0) cb.RemoveCard(DeckZoneKind.Side, idx);
+	}
+
+	private static int FindIndexInZone(IReadOnlyList<int> zone, int code)
+	{
+		for (int i = zone.Count - 1; i >= 0; i--)
+		{
+			if (zone[i] == code)
+				return i;
+		}
+		return -1;
 	}
 
 	// =========================================================================

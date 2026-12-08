@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using EgoPro.Backend.Content;
 using WindBot;
 using YGOProSharp.Abstractions.Ocg;
 using YGOProSharp.AgentBridge;
@@ -70,12 +71,20 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly IReadOnlyDictionary<int, uint> _cardCategories;
 	private readonly CardBookmarkStore _bookmarks;
 	private readonly DeckCosmeticsCatalog _cosmetics;
+	private readonly CardRarityStore _rarities;
 	private readonly RelatedCardsEngine _relatedCards;
 	private readonly CardCatalogSearchService _cardSearch;
 	private readonly DeckWorkspaceService _deckWorkspace;
 	private readonly ErcCharacterWorkspaceService _characterWorkspace;
+	private readonly PlayerCardShopService _cardShop;
+	private readonly EgoDuelStorytellerService _storyteller;
+	private readonly EraRpgWorldService _rpgWorld;
+	private readonly RoguelikeDungeonService _dungeon;
+	private readonly WorldSaveSlotService _worldSaves;
 	private readonly ExternalLocalizationManager _localization;
+	private EraGameContentSnapshot _eraContent;
 	private readonly EraDuelCutinEngine _cutinEngine;
+	private readonly EraDuelBridgeService _duelBridge;
 	private readonly EgoProWorkspaceLocator? _workspace;
 	private readonly ExternalProjectHotReloader? _hotReloader;
 	private readonly ConcurrentQueue<BackendOutboundEvent> _outbound = new();
@@ -92,7 +101,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private int _turnTimerSeconds;
 	private bool _isTagMode;
 	private bool _isMatchMode;
+	private bool _developerMode;
 	private string _ocgEngine = "native";
+	private string _selectedPlayerDeckId = "builtin:ego_resonance";
 	private readonly Dictionary<string, string> _avatarPaths = new(StringComparer.OrdinalIgnoreCase);
 	private ActiveDuelInstance? _activeDuel;
 	private volatile bool _disposed;
@@ -103,7 +114,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		string locale = "zh-CN",
 		EgoProWorkspaceLocator? workspace = null,
 		bool allowAutoDetectExternal = true,
-		string? extraExpansionsDir = null)
+		string? extraExpansionsDir = null,
+		IReadOnlyList<ByodExternalSourceEntry>? explicitExternalSources = null)
 	{
 		OcgNativeResolver.EnsureInitialized();
 
@@ -111,7 +123,13 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_localization = new ExternalLocalizationManager(
 			!string.IsNullOrWhiteSpace(workspace?.Manifest.DefaultLocale) ? workspace!.Manifest.DefaultLocale : locale);
 		string? tempWorkRoot = workspace is not null ? Path.Combine(workspace.SavesRoot, ".runtime_cache") : null;
-		_mount = new ExternalDataMount(explicitExternalRoot, _localization.ActiveLocale, allowAutoDetectExternal, extraExpansionsDir, tempWorkRoot);
+		_mount = new ExternalDataMount(
+			explicitExternalRoot,
+			_localization.ActiveLocale,
+			allowAutoDetectExternal,
+			extraExpansionsDir,
+			tempWorkRoot,
+			explicitExternalSources);
 
 		INamedCardRepository diskNamed = EmptyNamedCardRepository.Instance;
 		ICardRepository diskCards = EmptyCardRepository.Instance;
@@ -140,11 +158,12 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			}
 		}
 
+		_eraContent = EraGameContentRegistry.LoadFromWorkspace(workspace);
 		_namedCards = new CompositeNamedCardRepository(
-			OriginalStarlightPack.CreateNamedCardRepository(),
+			OriginalStarlightPack.CreateNamedCardRepository(_eraContent),
 			diskNamed);
 		_baseAndOriginalCards = new CompositeCardRepository(
-			OriginalStarlightPack.CreateCardRepository(),
+			OriginalStarlightPack.CreateCardRepository(_eraContent),
 			diskCards);
 
 		IReadOnlyList<string>? initialScripts = null;
@@ -165,6 +184,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 		_cutinEngine = new EraDuelCutinEngine(kojoFilePath, _monsterGenders, _playerProfile, initialScripts, _localization);
 		_cutinEngine.VnEventEmitted += EnqueueEraView;
+		_duelBridge = new EraDuelBridgeService(_monsterGenders);
 
 		// 初始化卡组编辑器纯 C# 后端核心服务（禁限表 / 系列字段 / 32位效果分类 / 收藏夹 / 相关卡引擎 / 全卡库检索 / 本地可写卡组工作区）
 		List<string> banlistFiles = [.. _mount.BanlistPaths];
@@ -180,6 +200,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		string savesDir = workspace?.SavesRoot ?? Path.Combine(_mount.TempWorkingRoot, "saves");
 		_bookmarks = new CardBookmarkStore(savesDir);
 		_cosmetics = new DeckCosmeticsCatalog(_mount, savesDir);
+		_rarities = new CardRarityStore(savesDir);
 		_relatedCards = new RelatedCardsEngine(_namedCards, _mount, _setcodes);
 		_cardSearch = new CardCatalogSearchService(_namedCards, _setcodes, _banlists, _monsterGenders, _cardCategories);
 		string localDecksRoot = workspace?.DecksRoot ?? Path.Combine(_mount.TempWorkingRoot, "user_decks");
@@ -188,6 +209,36 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			? workspace.DataRoot
 			: Path.Combine(savesDir, "authoring_data");
 		_characterWorkspace = new ErcCharacterWorkspaceService(writableCharaDataRoot, _monsterGenders, workspace);
+		_cardShop = new PlayerCardShopService(
+			Path.Combine(savesDir, "player_card_shop.json"),
+			_namedCards,
+			(id, alias) => _mount.ResolveCardArtPath(id, alias));
+		_storyteller = new EgoDuelStorytellerService(_cardShop);
+		_rpgWorld = new EraRpgWorldService(
+			Path.Combine(savesDir, "era_rpg_world.json"),
+			_cardShop,
+			_storyteller,
+			() => _playerProfile,
+			initialContent: _eraContent);
+		_rpgWorld.BindExternalResolvers(
+			activeDeckNameProvider: () => WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(d => string.Equals(d.Id, _selectedPlayerDeckId, StringComparison.OrdinalIgnoreCase))?.Title ?? _selectedPlayerDeckId,
+			cardNameResolver: code => _namedCards.TryGetCard(code, out NamedCard nc) ? nc.Name : $"Card #{code}",
+			monsterGenderRegistry: _monsterGenders);
+		if (initialScripts is { Count: > 0 })
+			_rpgWorld.AttachWorldScripts(initialScripts);
+		_dungeon = new RoguelikeDungeonService(
+			Path.Combine(savesDir, "roguelike_dungeon.json"),
+			_namedCards,
+			_cardShop);
+		_worldSaves = new WorldSaveSlotService(
+			savesDir,
+			_rpgWorld,
+			_cardShop,
+			_dungeon,
+			getPlayerProfile: () => _playerProfile,
+			setPlayerProfile: (name, gender) => SetPlayerProfile(name, gender),
+			getSelectedDeckId: () => _selectedPlayerDeckId,
+			setSelectedDeckId: deckId => _selectedPlayerDeckId = string.IsNullOrWhiteSpace(deckId) ? "builtin:ego_resonance" : deckId.Trim());
 
 		if (workspace is not null)
 		{
@@ -207,10 +258,23 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public IReadOnlyDictionary<int, uint> CardCategories => _cardCategories;
 	public CardBookmarkStore Bookmarks => _bookmarks;
 	public DeckCosmeticsCatalog Cosmetics => _cosmetics;
+	public CardRarityStore Rarities => _rarities;
 	public RelatedCardsEngine RelatedCards => _relatedCards;
 	public CardCatalogSearchService CardSearch => _cardSearch;
 	public DeckWorkspaceService DeckWorkspace => _deckWorkspace;
 	public ErcCharacterWorkspaceService CharacterWorkspace => _characterWorkspace;
+	public PlayerCardShopService CardShop => _cardShop;
+	public EgoDuelStorytellerService Storyteller => _storyteller;
+	public EraRpgWorldService RpgWorld => _rpgWorld;
+	public EraGameContentSnapshot EraContent => _eraContent;
+	public string ResolveWritableWorldErcPath()
+	{
+		string dataDir = _workspace is not null ? _workspace.DataRoot : Path.Combine(Directory.GetCurrentDirectory(), "data");
+		return Path.Combine(dataDir, "world", "open_world.erc");
+	}
+	public RoguelikeDungeonService Dungeon => _dungeon;
+	public WorldSaveSlotService WorldSaves => _worldSaves;
+	public EraDuelBridgeService DuelBridge => _duelBridge;
 	public bool IsSolitaireHandTest => _activeDuel?.IsSolitaire ?? false;
 	public bool IsMatchMode => _isMatchMode;
 	public bool IsActiveDuelMatch => _activeDuel?.IsMatch ?? false;
@@ -218,10 +282,17 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public EraMonsterGenderRegistry MonsterGenders => _monsterGenders;
 	public ExternalLocalizationManager Localization => _localization;
 	public EraPlayerProfile PlayerProfile => _playerProfile;
+	public string SelectedPlayerDeckId => _selectedPlayerDeckId;
+
+	public void SetSelectedPlayerDeckId(string? deckId)
+	{
+		_selectedPlayerDeckId = string.IsNullOrWhiteSpace(deckId) ? "builtin:ego_resonance" : deckId.Trim();
+	}
 	public int TurnTimerSeconds => _turnTimerSeconds;
 	public bool IsTagMode => _isTagMode;
-	public string OcgEngine => _ocgEngine;
-	public string OcgEngineLabel => FormatOcgEngineLabel(_ocgEngine);
+	public bool DeveloperMode => _developerMode;
+	public string OcgEngine => _developerMode ? _ocgEngine : "native";
+	public string OcgEngineLabel => FormatOcgEngineLabel(OcgEngine);
 	public string ActiveLocale => _localization.ActiveLocale;
 	public bool HasExternalEraScript => _cutinEngine.HasExternalScriptLoaded;
 	public bool IsHotReloadEnabled => _hotReloader?.IsEnabled ?? false;
@@ -268,8 +339,11 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		IReadOnlyList<string> pckFiles = ws.EnumeratePackagePckFiles();
 		IReadOnlyList<string> modDirs = ws.EnumerateModDirectories();
 
+		EraGameContentRegistry.InvalidateCache();
+		_eraContent = EraGameContentRegistry.LoadFromWorkspace(ws);
 		_monsterGenders.ReloadFromDataFiles(dataFiles);
 		_characterWorkspace.ReloadAll();
+		_rpgWorld.ReloadOpenWorldFromContent(_eraContent);
 		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
 
 		bool shouldLoadScripts = ws.IsExternalProjectSource ||
@@ -278,6 +352,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		(bool ok, int loadedScripts, string err) = shouldLoadScripts
 			? _cutinEngine.ReloadExternalScripts(scriptFiles)
 			: (true, 0, "");
+		if (shouldLoadScripts && scriptFiles.Count > 0)
+			_rpgWorld.AttachWorldScripts(scriptFiles);
 
 		return new ExternalProjectReloadResult(
 			Success: ok,
@@ -361,16 +437,39 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 	public static string FormatOcgEngineLabel(string? engine) =>
 		NormalizeOcgEngine(engine) == "ego_ocg"
-			? "EgoOcg (纯 C# 规则引擎)"
+			? "EgoOCG [实验性] (纯 C# 规则引擎)"
 			: "OCGCore (原生 C++)";
 
-	public void SetOcgEngine(string? engine)
+	public void SetDeveloperMode(bool enabled)
 	{
-		_ocgEngine = NormalizeOcgEngine(engine);
+		_developerMode = enabled;
+		if (!_developerMode && _ocgEngine != "native")
+		{
+			_ocgEngine = "native";
+			EnqueueSystem("ocg_engine_changed", new Dictionary<string, object?>
+			{
+				["ocg_engine"] = _ocgEngine,
+				["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
+			});
+		}
+		EnqueueSystem("developer_mode_changed", new Dictionary<string, object?>
+		{
+			["developer_mode"] = _developerMode,
+			["ocg_engine"] = OcgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(OcgEngine),
+		});
+	}
+
+	public void SetOcgEngine(string? engine, bool requireDeveloperMode = false)
+	{
+		string normalized = NormalizeOcgEngine(engine);
+		if (requireDeveloperMode && !_developerMode && normalized == "ego_ocg")
+			normalized = "native";
+		_ocgEngine = normalized;
 		EnqueueSystem("ocg_engine_changed", new Dictionary<string, object?>
 		{
-			["ocg_engine"] = _ocgEngine,
-			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
+			["ocg_engine"] = OcgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(OcgEngine),
 		});
 	}
 
@@ -416,12 +515,15 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			return explicitPath;
 		}
 
-		// Optional BYOD auto-discovery: workspace avatars/ or external_data/avatars/
-		string[] searchRoots = [
-			_workspace?.GameRoot ?? "",
-			_workspace?.ExternalDataRoot ?? "",
-			_mount.MountedRoot ?? "",
-		];
+		// Optional BYOD auto-discovery: workspace avatars/, external_data/avatars/, or any mounted BYOD source avatars/
+		var searchRoots = new List<string>();
+		if (!string.IsNullOrWhiteSpace(_workspace?.GameRoot)) searchRoots.Add(_workspace!.GameRoot);
+		if (!string.IsNullOrWhiteSpace(_workspace?.ExternalDataRoot)) searchRoots.Add(_workspace!.ExternalDataRoot);
+		foreach (string r in _mount.MountedRoots)
+		{
+			if (!string.IsNullOrWhiteSpace(r))
+				searchRoots.Add(r);
+		}
 		string[] exts = [".png", ".jpg", ".jpeg", ".webp"];
 		foreach (string root in searchRoots)
 		{
@@ -468,6 +570,23 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		{
 			["has_external_data"] = _mount.HasExternalData,
 			["mounted_root"] = _mount.MountedRoot ?? "",
+			["mounted_roots"] = _mount.MountedRoots.Cast<object?>().ToList(),
+			["external_sources"] = _mount.MountedSources.Select(static s => (object?)new Dictionary<string, object?>
+			{
+				["id"] = s.Id,
+				["path"] = s.Path,
+				["kind"] = s.Kind,
+				["label"] = s.Label,
+				["detected_kind"] = s.DetectedKind,
+				["enabled"] = s.Enabled,
+				["available"] = s.IsAvailable,
+				["db_count"] = s.DatabaseCount,
+				["script_count"] = s.ScriptSourceCount,
+				["art_count"] = s.ArtSourceCount,
+				["deck_count"] = s.DeckCount,
+				["status_note"] = s.StatusNote,
+			}).ToList(),
+			["external_source_count"] = _mount.MountedSources.Count(static s => s.Enabled && s.IsAvailable),
 			["external_client_kind"] = _mount.DetectedClientKind,
 			["external_load_warning"] = _externalLoadWarning,
 			["external_db_count"] = _mount.DatabasePaths.Count,
@@ -498,8 +617,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			["turn_timer_seconds"] = _turnTimerSeconds,
 			["is_tag"] = _isTagMode,
 			["duel_mode"] = _isTagMode ? "tag_2v2" : "single_1v1",
-			["ocg_engine"] = _ocgEngine,
-			["ocg_engine_label"] = FormatOcgEngineLabel(_ocgEngine),
+			["developer_mode"] = _developerMode,
+			["ocg_engine"] = OcgEngine,
+			["ocg_engine_label"] = FormatOcgEngineLabel(OcgEngine),
 			["avatars"] = GetResolvedAvatarMap(),
 			["default_monster_gender"] = EraGenderRules.DefaultMonsterGender.ToKey(),
 			["default_monster_gender_label"] = EraGenderRules.DefaultMonsterGender.ToDisplayName(),
@@ -570,6 +690,43 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		return BuildCardMetadataDict(card);
 	}
 
+	public DungeonActionOutcome StartDungeonRunWithDeck(string? playerDeckId = null, int? explicitSeed = null)
+	{
+		string reqDeckId = string.IsNullOrWhiteSpace(playerDeckId) ? "builtin:ego_resonance" : playerDeckId.Trim();
+		YdkDeckData sourceDeck = _deckWorkspace.TryLoadDeckDataById(reqDeckId, out YdkDeckData? localDeck) && localDeck is not null
+			? localDeck
+			: _mount.LoadDeckData(reqDeckId, forBot: false);
+		return _dungeon.StartNewRun(reqDeckId, sourceDeck, explicitSeed);
+	}
+
+	public Task StartDungeonNodeDuelAsync(string nodeId, string? chainMode = null, CancellationToken ct = default)
+	{
+		DungeonLaunchDuelDescriptor? launch = _dungeon.GetPendingLaunchForNode(nodeId);
+		if (launch is null)
+		{
+			EnqueueSystem("duel_runtime_error", new Dictionary<string, object?> { ["message"] = $"未找到可开启决斗的迷宫节点：{nodeId}" });
+			return Task.CompletedTask;
+		}
+
+		var req = new StartDuelRequest(
+			PlayerName: _playerProfile.Name,
+			PlayerDeckId: null,
+			BotDeckId: launch.BotDeckId,
+			OpponentName: launch.OpponentName,
+			ChainMode: string.IsNullOrWhiteSpace(chainMode) ? "auto" : chainMode,
+			AiVsAiSpectate: false,
+			EnableInteractiveVn: false,
+			PlayerGender: _playerProfile.Gender,
+			TurnTimerSeconds: _turnTimerSeconds,
+			IsTag: false,
+			OcgEngine: OcgEngine,
+			StartHand: launch.StartHand,
+			StartLp: launch.StartLp,
+			InlinePlayerDeck: launch.InlineDeck,
+			IsMatch: false);
+		return StartDuelAsync(req, ct);
+	}
+
 	public async Task StartDuelAsync(StartDuelRequest request, CancellationToken ct = default)
 	{
 		if (_disposed)
@@ -605,7 +762,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			bool isSolitaire = request.SolitaireHandTest;
 			bool isTag = !isSolitaire && request.IsTag;
 			bool isMatch = !isSolitaire && !isTag && request.IsMatch;
-			int startLp = request.StartLp > 0 ? Math.Clamp(request.StartLp, 1000, 99999) : (isTag ? 16000 : 8000);
+			int startLp = request.StartLp > 0 ? Math.Clamp(request.StartLp, 500, 99999) : (isTag ? 16000 : 8000);
 			int startHand = Math.Clamp(request.StartHand, 1, 15);
 			_isTagMode = isTag;
 			_isMatchMode = isMatch;
@@ -689,7 +846,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				},
 			};
 
-			string resolvedEngine = NormalizeOcgEngine(string.IsNullOrWhiteSpace(request.OcgEngine) ? _ocgEngine : request.OcgEngine);
+			string resolvedEngine = NormalizeOcgEngine(string.IsNullOrWhiteSpace(request.OcgEngine) ? OcgEngine : request.OcgEngine);
 			_ocgEngine = resolvedEngine;
 
 			IOcgRuntime? ocgRuntime = null;
@@ -914,6 +1071,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 				_interactiveVnEnabled = request.EnableInteractiveVn;
 				_talkCount = 0;
+				_duelBridge.ResetDuelContext();
 				var instance = new ActiveDuelInstance(
 					ocgRuntime,
 					host,

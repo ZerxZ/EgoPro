@@ -1,5 +1,6 @@
 using EgoGui.Core;
 using EgoGui.Spine;
+using EgoGui.Widgets;
 using EgoPro.Backend;
 
 namespace EgoPro.GodotBridge.UI;
@@ -39,6 +40,9 @@ public sealed class CharacterEditorState
 	public string OriginalFilePath = "";
 	public bool IsNewUnsaved = true;
 	public bool IsDirty;
+
+	// Deck-Editor-style 2-stage flow: true = Character Card Wall Hub ("角色大厅"), false = 3-Pane Character Workbench
+	public bool CharacterHubOpen = true;
 
 	// Workspace View Mode (WebGAL Terre style: 0=图形编辑器, 1=档案卡预览, 2=.erc 源码视图)
 	public int WorkspaceMode;
@@ -110,6 +114,8 @@ public sealed class CharacterEditorState
 
 	// Live .erc source & EraCompiler diagnostics
 	public string LiveErcSource = "";
+	public bool ErcSourceDirty;
+	public readonly EgoCodeEditorState ErcCodeEditor = new();
 	public readonly List<ErcDiagnosticItem> Diagnostics = [];
 	public string StatusBanner = "";
 	public bool StatusIsError;
@@ -117,6 +123,7 @@ public sealed class CharacterEditorState
 	public bool ConfirmDeleteModalOpen;
 
 	// Clamped Scroll States (zero bleed-through!)
+	public readonly EgoVirtualGridState HubGridScroll = new();
 	public readonly EgoClampedScrollState RosterScroll = new();
 	public readonly EgoClampedScrollState FormScroll = new();
 	public readonly EgoClampedScrollState CardHitsScroll = new();
@@ -164,12 +171,17 @@ public sealed class CharacterEditorState
 		FormScroll.ResetScroll();
 		ProfilePreviewScroll.ResetScroll();
 		ErcSourceScroll.ResetScroll();
+		ErcCodeEditor.ScrollY = ErcCodeEditor.TargetScrollY = 0f;
+		ErcCodeEditor.ScrollX = ErcCodeEditor.TargetScrollX = 0f;
+		ErcCodeEditor.CaretOffset = ErcCodeEditor.SelectionAnchor = 0;
+		ErcSourceDirty = false;
 		RefreshLiveSourceAndDiagnostics(customTalents);
 	}
 
 	public void RefreshLiveSourceAndDiagnostics(IReadOnlyList<EraScript.Semantics.EraTalentDefinition>? customTalents = null)
 	{
 		LiveErcSource = ErcCharacterCodec.EmitSource(Draft);
+		ErcSourceDirty = false;
 		Diagnostics.Clear();
 		Diagnostics.AddRange(ErcCharacterCodec.ValidateRecord(Draft, customTalents));
 	}

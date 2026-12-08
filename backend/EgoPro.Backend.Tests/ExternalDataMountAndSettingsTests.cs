@@ -431,4 +431,197 @@ public sealed class ExternalDataMountAndSettingsTests
             TryDeleteDir(tempRoot);
         }
     }
+
+    [Fact]
+    public void DeveloperMode_GatesExperimentalEgoOcgEngineAndRevertsWhenDisabled()
+    {
+        string savesDir = CreateTempDir("dev_mode_settings");
+        try
+        {
+            // 1. 默认关闭开发者模式并支持持久化
+            var settings = LauncherUserSettings.Load(savesDir);
+            Assert.False(settings.DeveloperMode);
+            settings.DeveloperMode = true;
+            settings.Save(savesDir);
+            Assert.True(LauncherUserSettings.Load(savesDir).DeveloperMode);
+
+            // 2. 后端服务在未开启开发者模式时拦截 EgoOCG，开启后允许并标注实验性，关闭后自动回退 OCGCore
+            using var svc = new DuelBackendService(explicitExternalRoot: null, allowAutoDetectExternal: false);
+            Assert.False(svc.DeveloperMode);
+            Assert.Equal("native", svc.OcgEngine);
+
+            svc.SetOcgEngine("ego_ocg", requireDeveloperMode: true);
+            Assert.Equal("native", svc.OcgEngine);
+            Assert.Equal(false, svc.GetCatalogSnapshot()["developer_mode"]);
+            Assert.Equal("native", svc.GetCatalogSnapshot()["ocg_engine"]);
+
+            svc.SetDeveloperMode(true);
+            svc.SetOcgEngine("ego_ocg", requireDeveloperMode: true);
+            Assert.True(svc.DeveloperMode);
+            Assert.Equal("ego_ocg", svc.OcgEngine);
+            Assert.Contains("实验性", svc.OcgEngineLabel);
+            Assert.Equal("ego_ocg", svc.GetCatalogSnapshot()["ocg_engine"]);
+
+            svc.SetDeveloperMode(false);
+            Assert.False(svc.DeveloperMode);
+            Assert.Equal("native", svc.OcgEngine);
+            Assert.Equal("native", svc.GetCatalogSnapshot()["ocg_engine"]);
+        }
+        finally
+        {
+            TryDeleteDir(savesDir);
+        }
+    }
+
+    [Fact]
+    public void MultiSourceByod_StacksMultipleFoldersArchiveAndDatabase_WithPriorityAndToggleSupport()
+    {
+        string srcDir1 = CreateTempDir("byod_src1");
+        string srcDir2 = CreateTempDir("byod_src2");
+        string looseDir = CreateTempDir("byod_loose");
+        string savesDir = CreateTempDir("byod_multi_saves");
+        try
+        {
+            // 来源 1（高优先级目录）：含主卡库、90000501 卡图、玩家卡组 A、皮肤卡背 cover.png
+            File.WriteAllBytes(Path.Combine(srcDir1, "cards.cdb"), [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+            Directory.CreateDirectory(Path.Combine(srcDir1, "pics"));
+            Directory.CreateDirectory(Path.Combine(srcDir1, "deck"));
+            Directory.CreateDirectory(Path.Combine(srcDir1, "textures"));
+            File.WriteAllBytes(Path.Combine(srcDir1, "pics", "90000501.png"), [0x89, 0x50, 0x4E, 0x47, 0x01]);
+            File.WriteAllBytes(Path.Combine(srcDir1, "textures", "cover.png"), [0x89, 0x50, 0x4E, 0x47]);
+            File.WriteAllText(Path.Combine(srcDir1, "deck", "DeckAlpha.ydk"), "#main\n90000501\n#extra\n!side\n");
+
+            // 来源 2（补充目录）：含第二份卡库、同名冲突卡图 90000501 + 独有卡图 90000502、脚本、卡组 B、音效
+            File.WriteAllBytes(Path.Combine(srcDir2, "cards.cdb"), [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+            Directory.CreateDirectory(Path.Combine(srcDir2, "pics"));
+            Directory.CreateDirectory(Path.Combine(srcDir2, "script"));
+            Directory.CreateDirectory(Path.Combine(srcDir2, "deck"));
+            Directory.CreateDirectory(Path.Combine(srcDir2, "sound"));
+            File.WriteAllBytes(Path.Combine(srcDir2, "pics", "90000501.png"), [0x89, 0x50, 0x4E, 0x47, 0x02]);
+            File.WriteAllBytes(Path.Combine(srcDir2, "pics", "90000502.png"), [0x89, 0x50, 0x4E, 0x47, 0x02]);
+            File.WriteAllText(Path.Combine(srcDir2, "script", "c90000502.lua"), "-- multi source script");
+            File.WriteAllText(Path.Combine(srcDir2, "deck", "DeckBeta.ydk"), "#main\n90000502\n#extra\n!side\n");
+            File.WriteAllBytes(Path.Combine(srcDir2, "sound", "summon.wav"), [0x52, 0x49, 0x46, 0x46]);
+
+            // 来源 3（独立外链 .ypk 扩展包）：含卡图 90000503 与脚本
+            string standaloneYpk = Path.Combine(looseDir, "extra_diy.ypk");
+            using (ZipArchive z = ZipFile.Open(standaloneYpk, ZipArchiveMode.Create))
+            {
+                ZipArchiveEntry art = z.CreateEntry("pics/90000503.jpg");
+                using (Stream s = art.Open())
+                    s.Write([0xFF, 0xD8, 0xFF, 0xE0]);
+                ZipArchiveEntry lua = z.CreateEntry("script/c90000503.lua");
+                using var sw = new StreamWriter(lua.Open(), new UTF8Encoding(false));
+                sw.Write("-- standalone ypk");
+            }
+
+            // 来源 4（独立外链 .cdb 数据库）
+            string standaloneCdb = Path.Combine(looseDir, "bonus_diy.cdb");
+            File.WriteAllBytes(standaloneCdb, [0x53, 0x51, 0x4C, 0x69, 0x74, 0x65]);
+
+            // 验证 LauncherUserSettings 多来源持久化、排序与启停
+            var settings = new LauncherUserSettings();
+            var e1 = settings.AddOrUpdateExternalSource(srcDir1, "folder", "主客户端目录");
+            var e2 = settings.AddOrUpdateExternalSource(srcDir2, "folder", "DIY 补充目录");
+            var e3 = settings.AddOrUpdateExternalSource(standaloneYpk, "archive", "独立扩展包");
+            var e4 = settings.AddOrUpdateExternalSource(standaloneCdb, "database", "独立卡库");
+            settings.Save(savesDir);
+
+            var loadedSettings = LauncherUserSettings.Load(savesDir);
+            Assert.Equal(4, loadedSettings.ExternalDataSources.Count);
+
+            // 挂载 4 个来源：验证融合生效 + 来源 1 优先覆盖卡图 90000501
+            using (var mount = new ExternalDataMount(
+                explicitRoot: null,
+                locale: "zh-CN",
+                allowAutoDetect: false,
+                explicitSources: loadedSettings.ExternalDataSources))
+            {
+                Assert.True(mount.HasExternalData);
+                Assert.Equal(2, mount.MountedRoots.Count);
+                Assert.Equal(4, mount.MountedSources.Count);
+                Assert.Equal(3, mount.DatabasePaths.Count); // srcDir1 cards.cdb + srcDir2 cards.cdb + standaloneCdb
+                Assert.Single(mount.ScriptDirectories);
+                Assert.Single(mount.ScriptArchives);
+                Assert.Single(mount.SoundDirectories);
+                Assert.Contains(mount.PlayerDecks, d => d.DisplayName.Contains("DeckAlpha"));
+                Assert.Contains(mount.PlayerDecks, d => d.DisplayName.Contains("DeckBeta"));
+
+                Assert.Equal(Path.GetFullPath(Path.Combine(srcDir1, "pics", "90000501.png")), mount.ResolveCardArtPath(90000501));
+                Assert.Equal(Path.GetFullPath(Path.Combine(srcDir2, "pics", "90000502.png")), mount.ResolveCardArtPath(90000502));
+                Assert.NotNull(mount.ResolveCardArtPath(90000503));
+            }
+
+            // 将来源 2 上移到第 1 位，并停用来源 4（独立卡库）：验证优先级反转与停用生效
+            Assert.True(loadedSettings.MoveExternalSource(e2.Id, -1));
+            Assert.True(loadedSettings.ToggleExternalSource(e4.Id, forceEnabled: false));
+            using (var reordered = new ExternalDataMount(
+                explicitRoot: null,
+                locale: "zh-CN",
+                allowAutoDetect: false,
+                explicitSources: loadedSettings.ExternalDataSources))
+            {
+                Assert.Equal(Path.GetFullPath(Path.Combine(srcDir2, "pics", "90000501.png")), reordered.ResolveCardArtPath(90000501));
+                Assert.Equal(2, reordered.DatabasePaths.Count); // standaloneCdb 已停用
+                Assert.Contains(reordered.MountedSources, s => s.Id == e4.Id && !s.Enabled);
+            }
+        }
+        finally
+        {
+            TryDeleteDir(srcDir1);
+            TryDeleteDir(srcDir2);
+            TryDeleteDir(looseDir);
+            TryDeleteDir(savesDir);
+        }
+    }
+
+    [Fact]
+    public void WorkspaceBootstrapService_AutoCreatesFoldersAndGuides_IdempotentlyWithoutFalsePositiveByod()
+    {
+        string gameRoot = CreateTempDir("fresh_launch");
+        try
+        {
+            var ws = new EgoProWorkspaceLocator(gameRoot, new EgoProProjectManifest(), "exe_sibling");
+
+            WorkspaceBootstrapReport first = WorkspaceBootstrapService.EnsureInitialLayoutAndGuides(ws);
+            Assert.True(first.CreatedDirectoriesCount >= 10);
+            Assert.True(first.CreatedGuidesCount >= 7);
+
+            // 验证所有核心目录与中文说明文档均已自动创建
+            Assert.True(Directory.Exists(ws.ExternalDataRoot));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "expansions")));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "pics")));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "script")));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "skins")));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "sound")));
+            Assert.True(Directory.Exists(Path.Combine(ws.ExternalDataRoot, "spine")));
+            Assert.True(Directory.Exists(ws.DecksRoot));
+            Assert.True(Directory.Exists(Path.Combine(gameRoot, "avatars")));
+            Assert.True(Directory.Exists(ws.ScriptsRoot));
+            Assert.True(Directory.Exists(Path.Combine(ws.DataRoot, "voxels")));
+            Assert.True(Directory.Exists(ws.ModsRoot));
+            Assert.True(Directory.Exists(ws.PackageRoot));
+            Assert.True(Directory.Exists(ws.SavesRoot));
+
+            string byodGuide = Path.Combine(ws.ExternalDataRoot, "README_BYOD外挂使用指南.md");
+            string rootGuide = Path.Combine(gameRoot, "README_使用说明.md");
+            Assert.True(File.Exists(byodGuide));
+            Assert.True(File.Exists(rootGuide));
+            Assert.Contains("多来源", File.ReadAllText(byodGuide, Encoding.UTF8));
+
+            // 仅自动创建的空 external_data/ 与 README 文档绝不可被误判为有效 BYOD 卡库载荷
+            Assert.False(ExternalDataMount.HasReadablePayload(ws.ExternalDataRoot));
+
+            // 幂等性验证：用户自定义修改文档后，再次启动初始化绝不覆盖
+            File.WriteAllText(byodGuide, "USER_CUSTOM_NOTES", Encoding.UTF8);
+            WorkspaceBootstrapReport second = WorkspaceBootstrapService.EnsureInitialLayoutAndGuides(ws);
+            Assert.Equal(0, second.CreatedDirectoriesCount);
+            Assert.Equal(0, second.CreatedGuidesCount);
+            Assert.Equal("USER_CUSTOM_NOTES", File.ReadAllText(byodGuide, Encoding.UTF8));
+        }
+        finally
+        {
+            TryDeleteDir(gameRoot);
+        }
+    }
 }

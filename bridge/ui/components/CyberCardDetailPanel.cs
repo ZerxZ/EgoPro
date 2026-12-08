@@ -43,6 +43,7 @@ public static class CyberCardDetailPanel
 		public string Description = "";
 		public ulong ArtTexId;
 		public float ArtAspect = 0.69f;
+		public byte FoilRarity;
 
 		// Optional Deck-Editor specific metadata
 		public bool ShowDeckCopyBadge;
@@ -139,7 +140,18 @@ public static class CyberCardDetailPanel
 						st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, CyberTokens.LimeGlow);
 					}
 
-					ui.Image($"{id}_art", m.ArtTexId).Size(artW, artH);
+					ui.Image($"{id}_art", m.ArtTexId).Size(artW, artH).Foil(m.FoilRarity, frameBorder, isSq);
+
+					if (m.FoilRarity > 0)
+					{
+						(string rLbl, EgoColor rRim, EgoColor rTop, _, _) = CyberPrimitives.ResolveRarityStyle(m.FoilRarity);
+						using (ui.Row($"{id}_rar").Position(EgoPosition.Absolute).Inset(4f, artW - 26f).Size(24f, 17f)
+							.Justify(EgoJustify.Center).Align(EgoAlign.Center)
+							.Bg(rTop.WithAlpha(0.92f)).Border(1.1f, rRim).Radius(3f))
+						{
+							ui.Label($"{id}_rart", rLbl).Bold().FontSize(9.8f).Color(EgoColor.White).NoWrap();
+						}
+					}
 
 					// Optional Banlist Limit Badge (top-left on art when LimitCopies < 3 in Deck Editor)
 					if (m.ShowDeckCopyBadge && m.LimitCopies is >= 0 and < 3)

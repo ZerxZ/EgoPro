@@ -1,3 +1,4 @@
+using EgoPro.Backend.Scripting;
 using EraScript;
 using EraScript.CodeGen;
 using EraScript.Runtime;
@@ -166,8 +167,12 @@ public sealed class EraDuelCutinEngine : IDisposable
             .UseCoreStd(rngSeed: 2026)
             .UseSandboxLimits(new EraSandboxLimits(MaxSteps: 50_000, ExecutionTimeout: TimeSpan.FromMilliseconds(300)));
 
-        // 在 EgoPro 宿主侧扩展 Chara 类型与四性别素質白名单（不修改上游 EraScript 仓库）
+        // 在 EgoPro 宿主侧扩展 Chara 类型与四性别素質白名单，并注册 World/Chara/Story/Cards 开放世界模块类型（不修改上游 EraScript 仓库）
         rt.Compiler.Catalog.AddTalents("male", "female", "futanari", "genderless");
+        EraWorldApiModule.RegisterToCatalog(rt.Compiler.Catalog);
+        EraCharaApiModule.RegisterToCatalog(rt.Compiler.Catalog);
+        EraStoryApiModule.RegisterToCatalog(rt.Compiler.Catalog);
+        EraCardsApiModule.RegisterToCatalog(rt.Compiler.Catalog);
         if (rt.Compiler.Catalog.NamedTypes.TryGetValue("Chara", out EraType? existingChara) &&
             existingChara is HostObjectType hostChara)
         {

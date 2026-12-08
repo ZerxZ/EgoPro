@@ -27,7 +27,7 @@ public static class CharacterProfilePreviewView
 	{
 		var c = s.Draft;
 		var catMeta = ErcCharacterSchemaCatalog.GetCharacterCategory(c.Category);
-		EgoColor accent = ParseSafeHex(c.ColorHex, CyberTokens.CyanBright);
+		EgoColor accent = CyberTokens.ReadableAccent(ParseSafeHex(c.ColorHex, CyberTokens.CyanBright));
 		bool compact = width < 820f;
 		float stageW = compact ? MathF.Min(230f, width * 0.34f) : Math.Clamp(width * 0.30f, 240f, 320f);
 		float rightW = MathF.Max(260f, width - stageW - 18f);
@@ -52,12 +52,12 @@ public static class CharacterProfilePreviewView
 					using (ui.Row("cprev_sh_hdr").Width(innerW).Height(42f).Shrink(0f)
 						.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 					{
-						using (ui.Row("cprev_sh_l").Gap(10f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
+						using (ui.Row("cprev_sh_l").Grow(1f).MinWidth(0f).Gap(10f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 						{
 							ui.Label("cprev_nm", string.IsNullOrWhiteSpace(c.Name) ? c.Key : c.Name)
-								.Bold().FontSize(21f).Color(EgoColor.White);
+								.Bold().FontSize(21f).Color(CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
 							if (!string.IsNullOrWhiteSpace(c.CallName) && c.CallName != c.Name)
-								ui.Label("cprev_cn", $"「{c.CallName}」").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
+								ui.Label("cprev_cn", $"「{c.CallName}」").Bold().FontSize(14f).Color(CyberTokens.LimeBright).NoWrap();
 							RenderGenderPill(ui, "cprev_gd", c.Gender);
 						}
 
@@ -140,20 +140,20 @@ public static class CharacterProfilePreviewView
 	{
 		using (ui.Column("cprev_stage").Size(stageW, stageH).Pad(14f).Gap(10f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(8, 16, 30, 236))
+			.Bg(CyberTokens.BgSettingCard).Grad(ui, CyberTokens.BgSteelBot, 145f)
 			.Border(1.6f, accent).Chamfer(18f, 6f, 18f, 6f)
-			.Shadow(0f, 0f, 26f, EgoColor.FromRgba(accent.R, accent.G, accent.B, 72)))
+			.Shadow(0f, 4f, CyberTokens.IsLight ? 18f : 26f, EgoColor.FromRgba(accent.R, accent.G, accent.B, (byte)(CyberTokens.IsLight ? 36 : 72))))
 		{
 			// Top Category & ID Strip
 			using (ui.Row("cprev_st_top").Width(stageW - 28f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
 				using (ui.Row("cprev_cat_b").Height(24f).Pad(0f, 10f).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(accent.R, accent.G, accent.B, 38))
+					.Bg(accent.WithAlpha(CyberTokens.IsLight ? 0.12f : 0.16f))
 					.Border(1.1f, accent).Radius(12f))
 				{
-					ui.Label("cprev_cat_t", catMeta.Label).Bold().FontSize(11.5f).Color(accent);
+					ui.Label("cprev_cat_t", catMeta.Label).Bold().FontSize(11.5f).Color(accent).NoWrap();
 				}
-				ui.Label("cprev_id_t", $"No.{c.Id}").Bold().FontSize(12.5f).Color(CyberTokens.TextMuted);
+				ui.Label("cprev_id_t", $"No.{c.Id}").Bold().FontSize(12.5f).Color(CyberTokens.TextMuted).NoWrap();
 			}
 
 			// Visual Portrait / Per-Expression Image / Bound Card Art Frame
@@ -204,7 +204,7 @@ public static class CharacterProfilePreviewView
 
 			// Title, Height, Origin & Favor Grade Footer
 			var favGrade = ErcCharacterSchemaCatalog.EvaluateFavorGrade(c.InitialFavor);
-			EgoColor favCol = ParseSafeHex(favGrade.ColorHex, CyberTokens.Gold);
+			EgoColor favCol = CyberTokens.ReadableAccent(ParseSafeHex(favGrade.ColorHex, CyberTokens.Gold));
 			using (ui.Column("cprev_st_meta").Width(stageW - 28f).Gap(4f))
 			{
 				if (!string.IsNullOrWhiteSpace(c.Title))
@@ -222,9 +222,9 @@ public static class CharacterProfilePreviewView
 					using (ui.Row("cprev_fl_r").Gap(6f).Align(EgoAlign.Center))
 					{
 						CyberIcons.Render(ui, "cprev_fic", CyberIcon.Heart, 14f, favCol);
-						ui.Label("cprev_flbl", $"好感度  {c.InitialFavor}").Bold().FontSize(12.5f).Color(EgoColor.White);
+						ui.Label("cprev_flbl", $"好感度  {c.InitialFavor}").Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).NoWrap();
 					}
-					ui.Label("cprev_fgrd", favGrade.Rank).Bold().FontSize(14f).Color(favCol);
+					ui.Label("cprev_fgrd", favGrade.Rank).Bold().FontSize(14f).Color(favCol).NoWrap();
 				}
 			}
 		}
@@ -238,10 +238,10 @@ public static class CharacterProfilePreviewView
 			.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 		{
 			ui.Label("cp1_bh", "基础数值池 (BASE)").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
-			RenderStatBarRow(ui, "cp1_sta", "体力", c.BaseStats.GetValueOrDefault("stamina", 1200), 3000, EgoColor.FromHex("#4ADE80"), width - 28f);
-			RenderStatBarRow(ui, "cp1_ene", "精力", c.BaseStats.GetValueOrDefault("energy", 1000), 3000, EgoColor.FromHex("#60A5FA"), width - 28f);
+			RenderStatBarRow(ui, "cp1_sta", "体力", c.BaseStats.GetValueOrDefault("stamina", 1200), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#22C55E")), width - 28f);
+			RenderStatBarRow(ui, "cp1_ene", "精力", c.BaseStats.GetValueOrDefault("energy", 1000), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#3B82F6")), width - 28f);
 			if (c.BaseStats.TryGetValue("sanity", out int san) && san > 0)
-				RenderStatBarRow(ui, "cp1_san", "理智", san, 200, EgoColor.FromHex("#C084FC"), width - 28f);
+				RenderStatBarRow(ui, "cp1_san", "理智", san, 200, CyberTokens.ReadableAccent(EgoColor.FromHex("#A855F7")), width - 28f);
 		}
 
 		// 2. Bound OCG Cards & Deck Strip
@@ -252,7 +252,7 @@ public static class CharacterProfilePreviewView
 			{
 				ui.Label("cp1_dh", "卡牌与决斗卡组联动").Bold().FontSize(13.5f).Color(CyberTokens.LimeBright);
 				if (!string.IsNullOrWhiteSpace(c.PrimaryDeck))
-					ui.Label("cp1_dk", $"主战卡组：{c.PrimaryDeck}").FontSize(12.5f).Color(EgoColor.White);
+					ui.Label("cp1_dk", $"主战卡组：{c.PrimaryDeck}").FontSize(12.5f).Color(CyberTokens.TextPrimary);
 
 				if (c.CardCodes.Count > 0)
 				{
@@ -264,7 +264,7 @@ public static class CharacterProfilePreviewView
 							using (ui.Row($"cp1_c_{code}").Height(26f).Pad(0f, 10f).Align(EgoAlign.Center)
 								.Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.Gold).Radius(5f))
 							{
-								ui.Label($"cp1_ct_{code}", $"◈ {cardNm} ({code})").Bold().FontSize(11.8f).Color(CyberTokens.Gold);
+								ui.Label($"cp1_ct_{code}", $"◈ {cardNm} ({code})").Bold().FontSize(11.8f).Color(CyberTokens.Gold).NoWrap();
 							}
 						}
 					}
@@ -276,7 +276,7 @@ public static class CharacterProfilePreviewView
 		using (ui.Column("cp1_tals").Width(width).Shrink(0f).Pad(12f, 14f).Gap(10f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 		{
-			ui.Label("cp1_th", "特质总览 (TALENTS · 五维归类)").Bold().FontSize(14f).Color(EgoColor.White);
+			ui.Label("cp1_th", "特质总览 (TALENTS · 五维归类)").Bold().FontSize(14f).Color(CyberTokens.TextPrimary);
 
 			int totalShown = 0;
 			foreach (var cat in ErcCharacterSchemaCatalog.TalentCategories)
@@ -286,7 +286,7 @@ public static class CharacterProfilePreviewView
 					continue;
 				totalShown += chips.Count;
 
-				EgoColor catCol = ParseSafeHex(cat.AccentHex, CyberTokens.CyanBright);
+				EgoColor catCol = CyberTokens.ReadableAccent(ParseSafeHex(cat.AccentHex, CyberTokens.CyanBright));
 				using (ui.Column($"cp1_tc_{cat.Key}").Width(width - 28f).Gap(5f))
 				{
 					ui.Label($"cp1_tcl_{cat.Key}", $"【{cat.Label}】").Bold().FontSize(12.5f).Color(catCol);
@@ -296,10 +296,11 @@ public static class CharacterProfilePreviewView
 						{
 							string chipTxt = chips[i];
 							using (ui.Row($"cp1_ch_{cat.Key}_{i}").Height(25f).Pad(0f, 10f).Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(catCol.R, catCol.G, catCol.B, 30))
+								.Bg(catCol.WithAlpha(CyberTokens.IsLight ? 0.11f : 0.14f))
 								.Border(1.1f, catCol).Radius(12f))
 							{
-								ui.Label($"cp1_cht_{cat.Key}_{i}", chipTxt).Bold().FontSize(11.6f).Color(EgoColor.White);
+								ui.Label($"cp1_cht_{cat.Key}_{i}", chipTxt).Bold().FontSize(11.6f)
+									.Color(CyberTokens.IsLight ? catCol : CyberTokens.TextPrimary).NoWrap();
 							}
 						}
 					}
@@ -363,7 +364,7 @@ public static class CharacterProfilePreviewView
 		// 1. Categorized 0–9 Abilities with F~Ex Rank Badges
 		foreach (var grp in ErcCharacterSchemaCatalog.AbilityGroups)
 		{
-			EgoColor gCol = ParseSafeHex(grp.AccentHex, CyberTokens.CyanBright);
+			EgoColor gCol = CyberTokens.ReadableAccent(ParseSafeHex(grp.AccentHex, CyberTokens.CyanBright));
 			using (ui.Column($"cp2_ag_{grp.Key}").Width(width).Shrink(0f).Pad(12f, 14f).Gap(8f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.1f, EgoColor.FromRgba(gCol.R, gCol.G, gCol.B, 140)).Radius(5f))
 			{
@@ -376,17 +377,17 @@ public static class CharacterProfilePreviewView
 					{
 						int lv = c.Abilities.GetValueOrDefault(meta.Key, 0);
 						var badge = ErcCharacterSchemaCatalog.EvaluateAbilityGrade(lv);
-						EgoColor bCol = ParseSafeHex(badge.ColorHex, CyberTokens.TextMuted);
+						EgoColor bCol = CyberTokens.ReadableAccent(ParseSafeHex(badge.ColorHex, CyberTokens.TextMuted));
 
 						using (ui.Row($"cp2_ab_{meta.Key}").Height(32f).Pad(0f, 10f)
 							.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 							.Bg(CyberTokens.BgBlackBtn).Border(1f, lv > 0 ? bCol : CyberTokens.SilverBorderDim).Radius(5f))
 						{
-							ui.Label($"cp2_abn_{meta.Key}", meta.Name).Bold().FontSize(12.5f).Color(EgoColor.White);
+							ui.Label($"cp2_abn_{meta.Key}", meta.Name).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).NoWrap();
 							using (ui.Row($"cp2_abr_{meta.Key}").Gap(8f).Align(EgoAlign.Center))
 							{
-								ui.Label($"cp2_abv_{meta.Key}", $"Lv.{lv}").FontSize(12f).Color(CyberTokens.TextMuted);
-								ui.Label($"cp2_abb_{meta.Key}", badge.Rank).Bold().FontSize(14f).Color(bCol);
+								ui.Label($"cp2_abv_{meta.Key}", $"Lv.{lv}").FontSize(12f).Color(CyberTokens.TextMuted).NoWrap();
+								ui.Label($"cp2_abb_{meta.Key}", badge.Rank).Bold().FontSize(14f).Color(bCol).NoWrap();
 							}
 						}
 					}
@@ -484,35 +485,37 @@ public static class CharacterProfilePreviewView
 	private static void RenderStatBarRow(EgoUi ui, string id, string label, int value, int scaleMax, EgoColor barCol, float width)
 	{
 		float ratio = scaleMax > 0 ? Math.Clamp((float)value / scaleMax, 0.04f, 1f) : 0.5f;
-		float trackW = MathF.Max(80f, width - 156f);
+		const float labelW = 48f;
+		const float valueW = 104f;
+		float trackW = MathF.Max(80f, width - labelW - valueW - 20f);
 
 		using (ui.Row(id).Width(width).Height(22f).Gap(10f).Align(EgoAlign.Center))
 		{
-			ui.Label($"{id}_l", label).Bold().Width(52f).FontSize(12.5f).Color(CyberTokens.TextPrimary);
+			ui.Label($"{id}_l", label).Bold().Width(labelW).FontSize(12.5f).Color(CyberTokens.TextPrimary).NoWrap();
 			using (ui.Div($"{id}_trk").Size(trackW, 12f).Shrink(0f)
-				.Bg(EgoColor.FromRgba(8, 14, 24, 235)).Border(1f, CyberTokens.SilverBorderDim).Radius(6f)
+				.Bg(CyberTokens.RecessedTrackBg).Border(1f, CyberTokens.SilverBorderDim).Radius(6f)
 				.Overflow(EgoOverflow.Hidden))
 			{
-				using (ui.Div($"{id}_fill").Size(trackW * ratio, 10f).Bg(barCol)) { }
+				using (ui.Div($"{id}_fill").Size(trackW * ratio, 10f).Bg(barCol).Radius(5f)) { }
 			}
-			ui.Label($"{id}_v", $"{value} / {value}").Bold().Width(84f).FontSize(12f).Color(barCol);
+			ui.Label($"{id}_v", $"{value} / {value}").Bold().Width(valueW).FontSize(12f).Color(barCol).NoWrap();
 		}
 	}
 
 	internal static void RenderGenderPill(EgoUi ui, string id, EraGender g)
 	{
-		EgoColor col = g switch
+		EgoColor col = CyberTokens.ReadableAccent(g switch
 		{
-			EraGender.Female => EgoColor.FromHex("#FF85B3"),
+			EraGender.Female => EgoColor.FromHex("#EC4899"),
 			EraGender.Male => CyberTokens.CyanBright,
 			EraGender.Futanari => CyberTokens.Violet,
-			_ => CyberTokens.SilverBorder,
-		};
+			_ => CyberTokens.TextMuted,
+		});
 		using (ui.Row(id).Height(22f).Pad(0f, 9f).Shrink(0f).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(col.R, col.G, col.B, 34))
+			.Bg(col.WithAlpha(CyberTokens.IsLight ? 0.10f : 0.15f))
 			.Border(1.1f, col).Radius(11f))
 		{
-			ui.Label($"{id}_t", g.ToDisplayName()).Bold().FontSize(11.4f).Color(col);
+			ui.Label($"{id}_t", g.ToDisplayName()).Bold().FontSize(11.4f).Color(col).NoWrap();
 		}
 	}
 

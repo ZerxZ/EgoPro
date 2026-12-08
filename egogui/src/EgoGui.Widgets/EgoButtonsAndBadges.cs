@@ -57,6 +57,8 @@ public static class EgoButton
             .HoverBg(hoverBg)
             .ActiveBg(activeBg)
             .FocusBorder(t.GetColor("--focus-ring", EgoColor.FromHex("#60A5FA")))
+            .ActiveScale(0.97f)
+            .Transition(0.14f, EgoEase.OutCubic)
             .Interactive()
             .Disabled(effDisabled);
 
@@ -116,6 +118,9 @@ public static class EgoButton
             .HoverBg(hoverBg)
             .ActiveBg(activeBg)
             .FocusBorder(t.GetColor("--focus-ring", EgoColor.FromHex("#60A5FA")))
+            .HoverScale(1.05f)
+            .ActiveScale(0.94f)
+            .Transition(0.14f, EgoEase.OutCubic)
             .Interactive()
             .Disabled(disabled);
 
@@ -149,6 +154,9 @@ public static class EgoButton
             .HoverBg(t.GetColor("--surface-tertiary", EgoColor.FromRgba(255, 255, 255, 28)))
             .ActiveBg(t.GetColor("--default", EgoColor.FromRgba(255, 255, 255, 42)))
             .FocusBorder(t.GetColor("--focus-ring", EgoColor.FromHex("#60A5FA")))
+            .HoverScale(1.06f)
+            .ActiveScale(0.92f)
+            .Transition(0.14f, EgoEase.OutCubic)
             .Interactive()
             .Disabled(disabled);
         ui.Label("__x", "×").FontSize(fontSize + 3f).Bold().Color(t.GetColor("--muted", EgoColor.FromHex("#92A4C4")));
@@ -424,6 +432,9 @@ public static class EgoChip
             .HoverBg(EgoColor.Lerp(bg, EgoColor.White, 0.12f))
             .Border(1f, selected ? accent : border)
             .Radius(999f)
+            .HoverScale(1.03f)
+            .ActiveScale(0.96f)
+            .Transition(0.14f, EgoEase.OutCubic)
             .Selected(selected);
 
         if (interactive)

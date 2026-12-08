@@ -360,6 +360,9 @@ func _on_settings_start_duel(player_deck_id: String, bot_deck_id: String, specta
 
 
 func _on_lobby_action(action: String) -> void:
+	if action == "open_rpg_world" or action == "open_voxel_world":
+		SceneRouter.goto_world()
+		return
 	if action.begins_with("select_player_deck:"):
 		var did := action.substr("select_player_deck:".length()).strip_edges()
 		if did != "":
@@ -430,10 +433,27 @@ func _on_settings_action(action: String) -> void:
 		BackendBridge.set_duel_mode(action.substr(14))
 		_refresh_catalog_all()
 		return
+	if action.begins_with("set_developer_mode:"):
+		var dev_on: bool = (action.substr(19).strip_edges() == "1")
+		BackendBridge.set_developer_mode(dev_on)
+		_refresh_catalog_all()
+		return
 	if action.begins_with("set_ocg_engine:"):
 		var estr := action.substr(15)
 		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
 		_refresh_catalog_all()
+		return
+	if action.begins_with("toggle_external_source:"):
+		BackendBridge.toggle_external_data_source(action.substr(23))
+		return
+	if action.begins_with("remove_external_source:"):
+		BackendBridge.remove_external_data_source(action.substr(23))
+		return
+	if action.begins_with("move_external_source_up:"):
+		BackendBridge.move_external_data_source(action.substr(24), -1)
+		return
+	if action.begins_with("move_external_source_down:"):
+		BackendBridge.move_external_data_source(action.substr(26), 1)
 		return
 	if action.begins_with("pick_avatar:"):
 		BackendBridge.pick_avatar_file_async(action.substr(12))
@@ -454,8 +474,13 @@ func _on_settings_action(action: String) -> void:
 			BackendBridge.scan_or_authorize_mobile_external_data()
 		"pick_external_data_folder":
 			BackendBridge.pick_external_data_folder_async()
+		"pick_external_source_file":
+			BackendBridge.pick_external_source_file_async()
 		"pick_external_archive":
 			BackendBridge.pick_external_archive_file_async()
+		"open_external_data_dir":
+			var open_res: Dictionary = BackendBridge.open_external_data_directory()
+			_settings.call("set_external_mount_feedback", String(open_res.get("message", "")))
 		"reload_external_data":
 			BackendBridge.reload_external_data()
 		"clear_external_data":
@@ -486,5 +511,5 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 		"story_playtest_empty":
 			if _story_playtest_active:
 				_end_story_playtest(String(payload.get("message", "未找到可播放的事件")), true)
-		"project_hot_reloaded", "deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "locale_changed":
+		"project_hot_reloaded", "deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "developer_mode_changed", "locale_changed":
 			_refresh_catalog_all()

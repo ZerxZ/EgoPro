@@ -1,0 +1,37 @@
+# EgoPro 星辉城原创 Visual Novel / Galgame 互动剧场脚本
+# 100% 兼容 Godot Dialogue Manager (.dialogue) 与 EgoGui VN 引擎语法
+
+~ start
+星辉导师·艾莉亚: 欢迎来到[color=#F5C451][ruby=Starlight]星辉城[/ruby][/color]的互动剧场，[b]{{player_name}}[/b]！[wait=0.25]今天街区里的卡片共鸣格外明亮呢。 [#mood=smile]
+星辉导师·艾莉亚: [speed=0.75]趁着下一场街区赛还没开始……[/speed][wait=0.2]你想怎么度过这段自由时光？ [#mood=happy]
+- 与艾莉亚探讨星辉卡组展开路线 [#accent=#38E1FF]
+	=> route_deck_talk
+- 请客喝一杯星轨咖啡（需持有 100 DP）[if dp >= 100] [#accent=#F5C451]
+	=> route_coffee
+- 开启传说级星辉王冠挑战（需口碑 ≥ 500）[if rep >= 500] [#show_if=true] [#accent=#F472B6]
+	=> route_legend
+- 稍后再来（结束本次剧场）
+	=> route_bye
+
+~ route_deck_talk
+do add_favor("aria", 12)
+星辉导师·艾莉亚: 太好了！[wait=0.2][wave]先手稳住资源曲线，再用星辉同调反击[/wave]——这就是我们卡店的招牌节奏！ [#mood=confident]
+玩家: 记下来了。回头我就在构筑工坊里调整一下手坑与展开点。 [#mood=serious]
+星辉导师·艾莉亚: 嗯！随时都可以按右下角的 [color=#38E1FF]NVL[/color] 切换全屏小说阅读，或者点 [color=#F5C451]回顾[/color] 重温刚才的对话哦。 [#mood=smile]
+=> END
+
+~ route_coffee
+do add_dp(-50)
+do add_favor("aria", 25)
+星辉导师·艾莉亚: 哇——[wait=0.18]居然是星轨拉花咖啡！[color=#F472B6]谢谢你，{{player_name}}！[/color] [#mood=blush] [#flash]
+星辉导师·艾莉亚: 作为回礼，我把今天打听到的限量闪卡进货情报也分享给你吧！ [#mood=happy]
+do add_dp(120)
+=> END
+
+~ route_legend
+星辉导师·艾莉亚: 没想到你的口碑已经传遍整座星辉城了！[wait=0.25]星辉王冠杯的大门已经为你敞开！ [#mood=surprised] [#shake]
+=> END
+
+~ route_bye
+星辉导师·艾莉亚: 好的，那我们继续在星辉主城里自由探索吧！随时点击 [color=#F5C451]VN剧场[/color] 都能再聊哦。 [#mood=smile]
+=> END

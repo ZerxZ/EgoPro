@@ -1,30 +1,18 @@
-// EgoPro 原创角色数据定义 (.erc)
+// EgoPro 原创角色数据定义 (.erc · Xmake 风格作用域 DSL)
 // 可在 Godot 4.7 顶部【EgoProMaker】工作台与文件系统面板直接查看与编辑
 
-chara aria {
-	id = 1
-	name = "艾莉娅"
-	title = "星光咖啡馆看板娘"
-	deck = "builtin:starlight_aria"
-	kojo = "content/kojo/aria/duel_cutin.erk"
-	portrait_prefix = "aria"
+chara("aria")
+	set_id(1)
+	set_name("艾莉娅")
+	set_title("星光咖啡馆看板娘")
+	set_deck("builtin:starlight_aria")
+	set_kojo("content/kojo/aria/duel_cutin.erk")
+	set_portrait_prefix("aria")
+	set_base({ stamina: 1200, spirit: 1500, favor: 50 })
+	add_talents("StarlightAffinity", "WarmHostess", "TacticalObserver")
 
-	base {
-		stamina = 1200
-		spirit = 1500
-		favor = 50
-	}
-
-	talent = [
-		"StarlightAffinity",
-		"WarmHostess",
-        "TacticalObserver"
-	]
-}
-
-location cafe_amber {
-	name = "琥珀星光咖啡馆"
-	voxel_theme = "warm_sunset_cafe"
-	allow_duel = true
-	bgm = "cafe_evening_lofi"
-}
+location("cafe_amber")
+	set_name("琥珀星光咖啡馆")
+	set_voxel_theme("warm_sunset_cafe")
+	set_allow_duel(true)
+	set_bgm("cafe_evening_lofi")
