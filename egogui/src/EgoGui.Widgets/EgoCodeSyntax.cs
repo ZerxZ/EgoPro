@@ -373,8 +373,33 @@ public static class EgoSyntaxHighlighters
 
         private static bool TryMatchDialogueLine(ReadOnlySpan<char> line, int lead, List<EgoSyntaxToken> output)
         {
-            // Match `speaker:` or `speaker.expr:` (not `http://` or `key: value` inside braces)
+            // 1. EraScript `.erk` narration prefix `> narration text` (exclude `>=` and `>>` operators)
+            if (line[lead] == '>' && (lead + 1 >= line.Length || (line[lead + 1] != '=' && line[lead + 1] != '>')))
+            {
+                if (lead > 0)
+                    output.Add(new EgoSyntaxToken(0, lead, EgoTokenKind.Plain));
+                output.Add(new EgoSyntaxToken(lead, 1, EgoTokenKind.Operator));
+                EmitRichDialogueBodyTokens(line, lead + 1, output);
+                return true;
+            }
+
+            // 2. EraScript `.erk` shorthand `.expr: text` or `speaker:` / `speaker.expr:`
             var p = lead;
+            if (line[p] == '.')
+            {
+                p++;
+                if (p >= line.Length || !IsIdentStart(line[p])) return false;
+                while (p < line.Length && IsIdentPart(line[p])) p++;
+                if (p >= line.Length || line[p] != ':') return false;
+                if (lead > 0)
+                    output.Add(new EgoSyntaxToken(0, lead, EgoTokenKind.Plain));
+                output.Add(new EgoSyntaxToken(lead, 1, EgoTokenKind.Punctuation));
+                output.Add(new EgoSyntaxToken(lead + 1, p - lead - 1, EgoTokenKind.Property));
+                output.Add(new EgoSyntaxToken(p, 1, EgoTokenKind.Operator));
+                EmitRichDialogueBodyTokens(line, p + 1, output);
+                return true;
+            }
+
             if (!IsIdentStart(line[p])) return false;
             while (p < line.Length && (IsIdentPart(line[p]) || line[p] == '.')) p++;
             if (p >= line.Length || line[p] != ':') return false;
@@ -400,26 +425,131 @@ public static class EgoSyntaxHighlighters
             }
             output.Add(new EgoSyntaxToken(p, 1, EgoTokenKind.Operator));
 
-            // Rest of dialogue line: plain text + highlighted ${expr} interpolations!
-            var cur = p + 1;
-            while (cur < line.Length)
-            {
-                var interp = line.Slice(cur).IndexOf("${");
-                if (interp < 0)
-                {
-                    output.Add(new EgoSyntaxToken(cur, line.Length - cur, EgoTokenKind.String));
-                    break;
-                }
-                if (interp > 0)
-                    output.Add(new EgoSyntaxToken(cur, interp, EgoTokenKind.String));
-                var iStart = cur + interp;
-                var iEnd = iStart + 2;
-                while (iEnd < line.Length && line[iEnd] != '}') iEnd++;
-                if (iEnd < line.Length) iEnd++;
-                output.Add(new EgoSyntaxToken(iStart, iEnd - iStart, EgoTokenKind.Interpolation));
-                cur = iEnd;
-            }
+            // 3. Rich inline dialogue body highlighting (absorbs DMSyntaxHighlighter inline tags for EraScript .erk!)
+            EmitRichDialogueBodyTokens(line, p + 1, output);
             return true;
+        }
+
+        private static void EmitRichDialogueBodyTokens(ReadOnlySpan<char> line, int startOffset, List<EgoSyntaxToken> output)
+        {
+            int cur = startOffset;
+            int segStart = cur;
+            int len = line.Length;
+
+            void FlushPlainString(int upTo)
+            {
+                if (upTo > segStart)
+                    output.Add(new EgoSyntaxToken(segStart, upTo - segStart, EgoTokenKind.String));
+            }
+
+            while (cur < len)
+            {
+                char ch = line[cur];
+
+                // Escaped \[ \] \: \{
+                if (ch == '\\' && cur + 1 < len)
+                {
+                    cur += 2;
+                    continue;
+                }
+
+                // EraScript ${expr} interpolation or {{expr}}
+                if ((ch == '$' && cur + 1 < len && line[cur + 1] == '{') ||
+                    (ch == '{' && cur + 1 < len && line[cur + 1] == '{'))
+                {
+                    FlushPlainString(cur);
+                    bool doubleBrace = ch == '{';
+                    int iEnd = cur + 2;
+                    while (iEnd < len && line[iEnd] != '}') iEnd++;
+                    if (iEnd < len) iEnd++;
+                    if (doubleBrace && iEnd < len && line[iEnd] == '}') iEnd++;
+                    output.Add(new EgoSyntaxToken(cur, iEnd - cur, EgoTokenKind.Interpolation));
+                    cur = iEnd;
+                    segStart = cur;
+                    continue;
+                }
+
+                // ParaTranz {placeholder}
+                if (ch == '{' && cur + 1 < len && IsIdentStart(line[cur + 1]))
+                {
+                    int pEnd = cur + 2;
+                    while (pEnd < len && IsIdentPart(line[pEnd])) pEnd++;
+                    if (pEnd < len && line[pEnd] == '}')
+                    {
+                        FlushPlainString(cur);
+                        output.Add(new EgoSyntaxToken(cur, pEnd + 1 - cur, EgoTokenKind.Interpolation));
+                        cur = pEnd + 1;
+                        segStart = cur;
+                        continue;
+                    }
+                }
+
+                // Inline [[randomA|randomB]]
+                if (ch == '[' && cur + 1 < len && line[cur + 1] == '[')
+                {
+                    int close = line.Slice(cur + 2).IndexOf("]]");
+                    if (close >= 0)
+                    {
+                        FlushPlainString(cur);
+                        int totalLen = close + 4;
+                        output.Add(new EgoSyntaxToken(cur, totalLen, EgoTokenKind.Operator));
+                        cur += totalLen;
+                        segStart = cur;
+                        continue;
+                    }
+                }
+
+                // Inline EraScript / VN tags: [-], [>], [ID:...], [#tags], [wait=...], [speed=...], [do ...], [if ...], [color=...], [ruby=...]
+                if (ch == '[')
+                {
+                    int relClose = line.Slice(cur + 1).IndexOf(']');
+                    if (relClose >= 0)
+                    {
+                        FlushPlainString(cur);
+                        int tagLen = relClose + 2;
+                        ReadOnlySpan<char> inner = line.Slice(cur + 1, relClose).Trim();
+                        EgoTokenKind tagKind = ClassifyInlineDialogueTag(inner);
+                        output.Add(new EgoSyntaxToken(cur, tagLen, tagKind));
+                        cur += tagLen;
+                        segStart = cur;
+                        continue;
+                    }
+                }
+
+                cur++;
+            }
+
+            FlushPlainString(len);
+        }
+
+        private static EgoTokenKind ClassifyInlineDialogueTag(ReadOnlySpan<char> inner)
+        {
+            if (inner.IsEmpty)
+                return EgoTokenKind.Punctuation;
+            if (inner.StartsWith("ID:", StringComparison.OrdinalIgnoreCase))
+                return EgoTokenKind.Comment;
+            if (inner[0] == '#')
+                return EgoTokenKind.Property;
+            if (inner.SequenceEqual("-") || inner.SequenceEqual(">") ||
+                inner.StartsWith("wait", StringComparison.OrdinalIgnoreCase) ||
+                inner.StartsWith("speed", StringComparison.OrdinalIgnoreCase) ||
+                inner.SequenceEqual("/speed") ||
+                inner.StartsWith("next", StringComparison.OrdinalIgnoreCase) ||
+                inner.SequenceEqual("br") || inner.SequenceEqual("clear") ||
+                inner.SequenceEqual("flash") ||
+                inner.StartsWith("do ", StringComparison.OrdinalIgnoreCase) ||
+                inner.StartsWith("do! ", StringComparison.OrdinalIgnoreCase) ||
+                inner.StartsWith("set ", StringComparison.OrdinalIgnoreCase))
+            {
+                return EgoTokenKind.Directive;
+            }
+            if (inner.StartsWith("if ", StringComparison.OrdinalIgnoreCase) ||
+                inner.SequenceEqual("else") ||
+                inner.SequenceEqual("/if"))
+            {
+                return EgoTokenKind.Keyword;
+            }
+            return EgoTokenKind.Type;
         }
     }
 
@@ -784,7 +914,12 @@ public sealed class EgoDefaultCompletionProvider : IEgoCodeCompletionProvider
         new("@DO", "@DO ", "VAR", "执行变量赋值或表达式", EgoColor.FromHex("#38BDF8")),
         new("@GOTO", "@GOTO \"event_name\"", "FLOW", "跳转到指定事件标签", EgoColor.FromHex("#14B8A6")),
         new("@CALL", "@CALL \"sub_event\"", "FLOW", "调用子事件并返回", EgoColor.FromHex("#14B8A6")),
+        new("@JUMP", "@JUMP target_kojo", "FLOW", "跳转到指定 @KOJO 段落", EgoColor.FromHex("#14B8A6")),
+        new("@RANDOM", "@RANDOM\n    [WEIGHT: 2] ", "CTRL", "按权重随机抽取口上分支", EgoColor.FromHex("#F59E0B")),
         new("@RETURN", "@RETURN true", "FLOW", "结束当前事件并返回结果", EgoColor.FromHex("#14B8A6")),
+        new("also_say()", "also_say(leon, \"smile\", \"算我一个！\")", "FN", "同屏并发角色台词与双气泡合唱", EgoColor.FromHex("#F59E0B")),
+        new("wait()", "wait(0.4)", "FN", "阻塞过场等待（超时自动收起对话框防闪烁）", EgoColor.FromHex("#61AFEF")),
+        new("cue()", "cue(\"milestone_name\")", "FN", "广播剧情段落节点信标", EgoColor.FromHex("#14B8A6")),
         new("duel.turn", "duel.turn", "VAR", "当前决斗回合数", EgoColor.FromHex("#38BDF8")),
         new("duel.phase", "duel.phase", "VAR", "当前决斗阶段名称", EgoColor.FromHex("#38BDF8")),
         new("duel.self_lp", "duel.self_lp", "VAR", "玩家当前生命值 LP", EgoColor.FromHex("#38BDF8")),

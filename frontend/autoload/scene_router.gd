@@ -10,6 +10,8 @@ const WORLD_SCENE_PATH := "res://frontend/rpg/era_rpg_stage.tscn"
 
 var _skip_title_next: bool = false
 var _reopen_studio_next: bool = false
+var _deck_editor_return_to_world: bool = false
+var _saved_world_interaction_mode: int = -1
 var _pending_duel_launch: Dictionary = {}
 var _saved_world_zone_id: String = "zone_starlight_city"
 var _saved_world_return_pos: Vector3 = Vector3.ZERO
@@ -57,7 +59,7 @@ func goto_duel(params: Dictionary = {}) -> void:
 	get_tree().change_scene_to_file(DUEL_SCENE_PATH)
 
 
-func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: int = 5, go_first: bool = true, return_to_main: bool = true) -> void:
+func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: int = 5, go_first: bool = true, return_to_main: bool = true, return_to_world: bool = false) -> void:
 	session_practice_runs += 1
 	_pending_duel_launch = {
 		"solitaire": true,
@@ -66,16 +68,35 @@ func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: 
 		"start_hand": clampi(start_hand, 1, 15),
 		"go_first": go_first,
 		"return_to_main": return_to_main,
+		"return_to_world": return_to_world,
 	}
 	get_tree().change_scene_to_file(DUEL_SCENE_PATH)
 
 
-func goto_deck_editor() -> void:
+func goto_deck_editor(return_to_world: bool = false) -> void:
 	session_deck_edits += 1
+	_deck_editor_return_to_world = return_to_world
 	get_tree().change_scene_to_file(DECK_EDITOR_SCENE_PATH)
 
 
+func consume_deck_editor_return_to_world() -> bool:
+	var v := _deck_editor_return_to_world
+	_deck_editor_return_to_world = false
+	return v
+
+
+func save_world_interaction_mode(mode: int) -> void:
+	_saved_world_interaction_mode = clampi(mode, 0, 2)
+
+
+func consume_world_interaction_mode() -> int:
+	var m := _saved_world_interaction_mode
+	_saved_world_interaction_mode = -1
+	return m
+
+
 func goto_world() -> void:
+	_deck_editor_return_to_world = false
 	_pending_duel_launch.clear()
 	get_tree().change_scene_to_file(WORLD_SCENE_PATH)
 
@@ -150,6 +171,19 @@ func record_last_duel_outcome(won: bool, is_draw: bool, turns: int, remaining_lp
 	_last_duel_draw = is_draw
 	_last_duel_turns = maxi(1, turns)
 	_last_duel_remaining_lp = maxi(0, remaining_lp)
+
+
+func cancel_pending_friendly_world_duel() -> void:
+	## 若当前世界决斗是纯无赌注友好切磋（无事件、无卡店顾客、无天穹塔节点且 wager_kind == "friendly"），
+	## 玩家中途确认「取消切磋并返回」时直接清空挂起结算，避免误判为 1 回合战败或扣除体力/赌注。
+	if not _pending_world_duel_active:
+		return
+	if _saved_world_incident_id == "" and _saved_world_shop_customer_id == "" and _saved_world_dungeon_node_id == "" and (_saved_world_wager_kind == "" or _saved_world_wager_kind == "friendly"):
+		_pending_world_duel_active = false
+		_saved_world_duel_npc_id = ""
+		_saved_world_duel_partner_id = ""
+		_saved_world_duel_is_tag = false
+		_saved_world_wager_kind = "friendly"
 
 
 func consume_world_duel_return() -> Dictionary:

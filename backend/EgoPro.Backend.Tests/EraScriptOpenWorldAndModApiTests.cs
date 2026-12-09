@@ -195,6 +195,92 @@ public sealed class EraScriptOpenWorldAndModApiTests
 	}
 
 	[Fact]
+	public async Task ShippedVnTheaterErk_RunsEndToEnd_InNativeEraVnTheaterEngine_WithChoicesAndLiveMutations()
+	{
+		string repoRoot = ResolveRepoRoot();
+		string erkPath = Path.Combine(repoRoot, "scripts", "kojo", "starlight_vn_theater.erk");
+		Assert.True(File.Exists(erkPath), $"VN theater .erk missing: {erkPath}");
+
+		string tempDir = Path.Combine(Path.GetTempPath(), $"egopro_erk_vn_{Guid.NewGuid():N}");
+		Directory.CreateDirectory(tempDir);
+		try
+		{
+			EraGameContentSnapshot content = EraGameContentRegistry.LoadFromDirectories([Path.Combine(repoRoot, "data")]);
+			var namedCards = OriginalStarlightPack.CreateNamedCardRepository(content);
+			var shop = new PlayerCardShopService(Path.Combine(tempDir, "shop.json"), namedCards, (_, _) => "");
+			var storyteller = new EgoDuelStorytellerService(shop);
+			var world = new EraRpgWorldService(
+				Path.Combine(tempDir, "world.json"),
+				shop,
+				storyteller,
+				() => new EraPlayerProfile("玩家", EraGender.Male),
+				seed: 202607,
+				initialContent: content);
+
+			using var vnEngine = new EraVnTheaterEngine(world, () => world.GetExplorationSnapshot());
+			var stageCues = new List<EraVnStageCue>();
+			bool endedFired = false;
+			vnEngine.StageCueEmitted += cue => stageCues.Add(cue);
+			vnEngine.SessionEnded += () => endedFired = true;
+
+			int dpBefore = ((IEraWorldScriptHost)world).PlayerDp;
+			int favorBefore = ((IEraWorldScriptHost)world).GetCharaFavor("aria");
+
+			// 1. Start @EVENT("vn_theater") -> Line 1 (aria.smile with ${player_name} interpolated!)
+			EraVnLineState? line1 = await vnEngine.StartEventAsync(erkPath, "vn_theater", isFilePath: true);
+			Assert.True(string.IsNullOrEmpty(vnEngine.LastError), vnEngine.LastError);
+			Assert.NotNull(line1);
+			Assert.True(vnEngine.IsActive);
+			Assert.Equal("aria", line1!.SpeakerKey);
+			Assert.Equal("smile", line1.Expression);
+			Assert.Contains("玩家", line1.RawText);
+			Assert.Empty(line1.Choices);
+
+			// 2. Advance -> Line 2 (aria.happy)
+			EraVnLineState? line2 = await vnEngine.AdvanceAsync();
+			Assert.NotNull(line2);
+			Assert.Equal("happy", line2!.Expression);
+			Assert.Empty(line2.Choices);
+
+			// 3. Advance -> @CHOICE suspension (prompt line stays visible + 4 choices, legend locked!)
+			EraVnLineState? choicePrompt = await vnEngine.AdvanceAsync();
+			Assert.NotNull(choicePrompt);
+			Assert.True(choicePrompt!.IsChoicePromptUpdate);
+			Assert.Equal(4, choicePrompt.Choices.Count);
+			Assert.Contains(choicePrompt.Choices, c => c.Id == "deck" && c.IsAllowed);
+			Assert.Contains(choicePrompt.Choices, c => c.Id == "coffee" && c.IsAllowed);
+			Assert.Contains(choicePrompt.Choices, c => c.Id == "legend" && !c.IsAllowed && c.LockReason.Contains("500"));
+			Assert.Contains(choicePrompt.Choices, c => c.Id == "bye" && c.IsAllowed);
+
+			// 4. Select "coffee" -> @JUMP route_coffee -> @DO { Chara.add_favor("aria", 25); World.add_dp(120, ...) }
+			EraVnLineState? coffeeLine1 = await vnEngine.SelectChoiceAsync("coffee");
+			Assert.True(string.IsNullOrEmpty(vnEngine.LastError), vnEngine.LastError);
+			Assert.NotNull(coffeeLine1);
+			Assert.Equal("blush", coffeeLine1!.Expression);
+			Assert.Contains("[flash]", coffeeLine1.RawText);
+			Assert.Equal(dpBefore + 120, ((IEraWorldScriptHost)world).PlayerDp);
+			Assert.Equal(favorBefore + 25, ((IEraWorldScriptHost)world).GetCharaFavor("aria"));
+
+			// 5. Advance to second coffee line -> Advance past @TOAST & @RETURN true -> session ends cleanly
+			EraVnLineState? coffeeLine2 = await vnEngine.AdvanceAsync();
+			Assert.NotNull(coffeeLine2);
+			Assert.Equal("happy", coffeeLine2!.Expression);
+
+			EraVnLineState? afterEnd = await vnEngine.AdvanceAsync();
+			Assert.Null(afterEnd);
+			Assert.False(vnEngine.IsActive);
+			Assert.Contains(stageCues, c => c.Kind == "toast" && c.Value.Contains("+120 DP"));
+			// Wait a moment if SessionEnded fires right after StepReady completes
+			await Task.Delay(30);
+			Assert.True(endedFired);
+		}
+		finally
+		{
+			if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+		}
+	}
+
+	[Fact]
 	public void ShippedActionsAndStorytellersErc_And_RuntimeEraScriptRegistration_WorkEndToEnd()
 	{
 		string repoRoot = ResolveRepoRoot();
@@ -268,6 +354,74 @@ public sealed class EraScriptOpenWorldAndModApiTests
 			ExplorationActionOutcome wishOut = world.ExecuteCommandByCode(777);
 			Assert.True(wishOut.Success, wishOut.Message);
 			Assert.Equal(dpBeforeWish + 88, shop.GetEconomySummary().Coins);
+		}
+		finally
+		{
+			if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+		}
+	}
+
+	[Fact]
+	public async Task EraVnTheaterEngine_SupportsAlsoSayConcurrentChorus_CueMarkers_And_BlockingWait()
+	{
+		string repoRoot = ResolveRepoRoot();
+		string tempDir = Path.Combine(Path.GetTempPath(), $"egopro_erk_chorus_{Guid.NewGuid():N}");
+		Directory.CreateDirectory(tempDir);
+		try
+		{
+			EraGameContentSnapshot content = EraGameContentRegistry.LoadFromDirectories([Path.Combine(repoRoot, "data")]);
+			var namedCards = OriginalStarlightPack.CreateNamedCardRepository(content);
+			var shop = new PlayerCardShopService(Path.Combine(tempDir, "shop.json"), namedCards, (_, _) => "");
+			var storyteller = new EgoDuelStorytellerService(shop);
+			var world = new EraRpgWorldService(
+				Path.Combine(tempDir, "world.json"),
+				shop,
+				storyteller,
+				() => new EraPlayerProfile("玩家", EraGender.Male),
+				seed: 202607,
+				initialContent: content);
+
+			using var vnEngine = new EraVnTheaterEngine(world, () => world.GetExplorationSnapshot());
+			var passedCues = new List<string>();
+			int waitStarts = 0;
+			int waitEnds = 0;
+			vnEngine.CuePassed += c => passedCues.Add(c);
+			vnEngine.BlockingWaitStarted += _ => waitStarts++;
+			vnEngine.BlockingWaitCompleted += () => waitEnds++;
+
+			const string erkScript = """
+				@EVENT("chorus_demo", PRIORITY: 100)
+				@KOJO chorus_demo_entry
+				    @DO {
+				        cue("opening_chorus")
+				        also_say(leon, "smile", "前锋卡组已经就位！")
+				    }
+				    aria.happy: 星辉双人组，准备迎战吧，${player_name}！
+				    @DO wait(0.02)
+				    aria.confident: 过场等待完成，出发！
+				    @RETURN true
+				""";
+
+			EraVnLineState? beat1 = await vnEngine.StartEventAsync(erkScript, "chorus_demo", isFilePath: false);
+			Assert.True(string.IsNullOrEmpty(vnEngine.LastError), vnEngine.LastError);
+			Assert.NotNull(beat1);
+			Assert.Equal("aria", beat1!.SpeakerKey);
+			Assert.NotNull(beat1.ConcurrentLines);
+			Assert.Single(beat1.ConcurrentLines!);
+			Assert.Equal("leon", beat1.ConcurrentLines![0].SpeakerKey);
+			Assert.Contains("前锋卡组已经就位", beat1.ConcurrentLines[0].RawText);
+			Assert.Contains("chorus_demo", passedCues);
+			Assert.Contains("opening_chorus", passedCues);
+
+			EraVnLineState? beat2 = await vnEngine.AdvanceAsync();
+			Assert.NotNull(beat2);
+			Assert.Equal("confident", beat2!.Expression);
+			Assert.Null(beat2.ConcurrentLines);
+			Assert.Equal(1, waitStarts);
+			Assert.Equal(1, waitEnds);
+
+			EraVnLineState? done = await vnEngine.AdvanceAsync();
+			Assert.Null(done);
 		}
 		finally
 		{

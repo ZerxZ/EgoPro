@@ -52,6 +52,7 @@ public sealed class EgoUi
     private int _typedTextLen;
     private bool _wheelConsumed;
     private bool _keyConsumed;
+    private bool _pointerReleaseConsumed;
     private float _elapsedTime;
 
     public EgoUi(IEgoTextMeasurer? textMeasurer = null, int initialNodeCapacity = 2048)
@@ -78,7 +79,11 @@ public sealed class EgoUi
     public float ElapsedTime => _elapsedTime;
     public bool WheelConsumedThisFrame => _wheelConsumed;
     public bool KeyConsumedThisFrame => _keyConsumed;
+    public bool PointerReleaseConsumedThisFrame => _pointerReleaseConsumed;
     public ReadOnlySpan<char> TypedText => _typedTextBuf.AsSpan(0, _typedTextLen);
+
+    private EgoId _pendingKeyboardActivateId;
+    private EgoId _activeKeyboardActivateId;
 
     public EgoFrameStatus LastFrameStatus { get; private set; }
     public bool WantCaptureMouse => _solver.WantCaptureMouse;
@@ -87,6 +92,11 @@ public sealed class EgoUi
     public EgoId ActiveId => _solver.ActiveId;
     public EgoId FocusedId => _solver.FocusedId;
     public EgoId ClickedId => _solver.ClickedId;
+    public bool FocusRingVisible
+    {
+        get => _solver.FocusRingVisible;
+        set => _solver.FocusRingVisible = value;
+    }
 
     public void SetTextMeasurer(IEgoTextMeasurer measurer) => _textMeasurer = measurer;
     public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold = false, float maxWidth = float.PositiveInfinity, bool monospace = false) =>
@@ -95,7 +105,8 @@ public sealed class EgoUi
             : _textMeasurer.MeasureText(text, fontSize, bold, maxWidth);
 
     public void SetFocus(EgoId id) { _solver.SetFocused(id); _fibers.MarkDirty(); }
-    public void ClearFocus() { _solver.SetFocused(default); _fibers.MarkDirty(); }
+    public void ClearFocus() { _solver.SetFocused(default); _solver.FocusRingVisible = false; _fibers.MarkDirty(); }
+    public void QueueKeyboardActivation(EgoId id) { _pendingKeyboardActivateId = id; _fibers.MarkDirty(); }
     public bool IsFocused(EgoId id) => id.IsValid && _solver.FocusedId == id;
     public void RequestDirty() => _fibers.MarkDirty();
     public void RequestActiveAnimation() => _fibers.MarkActiveAnimation();
@@ -116,6 +127,25 @@ public sealed class EgoUi
     }
 
     public void ConsumeScrollWheel() => _wheelConsumed = true;
+
+    /// <summary>
+    /// Consumes the current frame's <see cref="EgoInputFrame.PointerReleased"/> edge so opening,
+    /// closing, or switching modals/overlays within the same frame never double-fires or self-closes.
+    /// </summary>
+    public void ConsumePointerRelease()
+    {
+        _pointerReleaseConsumed = true;
+        _input.PointerReleased = false;
+    }
+
+    public bool TryConsumePointerRelease(bool condition = true)
+    {
+        if (!condition || _pointerReleaseConsumed || !_input.PointerReleased)
+            return false;
+        _pointerReleaseConsumed = true;
+        _input.PointerReleased = false;
+        return true;
+    }
 
     public bool TryConsumeScrollWheel(EgoRect bounds, out EgoVec2 delta)
     {
@@ -146,12 +176,16 @@ public sealed class EgoUi
         _elapsedTime += input.DeltaTime > 0f ? input.DeltaTime : (1f / 60f);
         _wheelConsumed = false;
         _keyConsumed = false;
+        _pointerReleaseConsumed = false;
         if (input.TypedChar != '\0')
         {
             if (_typedTextLen >= _typedTextBuf.Length)
                 Array.Resize(ref _typedTextBuf, _typedTextBuf.Length * 2);
             _typedTextBuf[_typedTextLen++] = input.TypedChar;
         }
+
+        _activeKeyboardActivateId = _pendingKeyboardActivateId;
+        _pendingKeyboardActivateId = default;
 
         _arena.Reset();
         _textArena.Reset();
@@ -177,6 +211,7 @@ public sealed class EgoUi
         // Close any unclosed scopes safely back to root
         _scopeDepth = 0;
 
+        _solver.FocusRingColor = Theme.GetColor("--focus-ring", EgoColor.FromHex("#38BDF8"));
         _solver.Solve(_arena, _textArena, _textMeasurer, _input, _drawBuffer, _customDrawers.AsSpan(0, _customDrawerCount), _fibers);
 
         // Cache resolved layout rects & content sizes for next-frame zero-latency hit/scroll/MultiPass queries
@@ -606,8 +641,8 @@ public sealed class EgoUi
         var hovered = id == _solver.HoveredId;
         var active = id == _solver.ActiveId;
         var focused = id == _solver.FocusedId;
-        // Click fires cleanly on pointer release over the previously active & hovered node
-        var clicked = _input.PointerReleased && active && hovered;
+        // Click fires cleanly on pointer release over the previously active & hovered node OR keyboard/gamepad NavAccept on focused node
+        var clicked = (_input.PointerReleased && active && hovered) || (id.IsValid && id == _activeKeyboardActivateId);
         return new EgoWidgetResult(id, nodeIndex, prev, hovered, active, clicked, focused);
     }
 }

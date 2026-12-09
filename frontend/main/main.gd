@@ -429,6 +429,10 @@ func _on_settings_action(action: String) -> void:
 		BackendBridge.set_confirm_hold_pause(action.substr(23).strip_edges() == "1")
 		_refresh_catalog_all()
 		return
+	if action.begins_with("set_reduced_motion:"):
+		BackendBridge.set_reduced_motion(action.substr(19).strip_edges() == "1")
+		_refresh_catalog_all()
+		return
 	if action.begins_with("set_duel_mode:"):
 		BackendBridge.set_duel_mode(action.substr(14))
 		_refresh_catalog_all()

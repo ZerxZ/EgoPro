@@ -270,7 +270,13 @@ public static class CyberPrimitives
 		}
 
 		float fs = glyphSize > 0f ? glyphSize : (glyph.Length <= 1 ? size * 0.46f : size * 0.26f);
-		ui.Label($"{id}_g", glyph).Bold().FontSize(fs).Color(hov ? CyberTokens.TextPrimary : ring);
+		// Auto-shrink short text inside fixed circular orb so 1.58x font scale never wraps "AUTO" into "AUT\nO"!
+		float maxTextW = MathF.Max(16f, size - 8f);
+		float measuredW = ui.MeasureText(glyph, fs, bold: true).X;
+		if (measuredW > maxTextW && measuredW > 1f)
+			fs = MathF.Max(7.5f, fs * (maxTextW / measuredW));
+		EgoColor fg = (hov ? CyberTokens.TextPrimary : ring).EnsureReadableOn(bg, 4.5f);
+		ui.Label($"{id}_g", glyph).Bold().FontSize(fs).Color(fg).NoWrap();
 		return orb.Clicked();
 	}
 
@@ -365,33 +371,47 @@ public static class CyberPrimitives
 		bool danger = false,
 		float fontSize = 14.5f,
 		CyberIcon icon = CyberIcon.None,
-		string? keyHint = null)
+		string? keyHint = null,
+		bool enabled = true)
 	{
-		EgoColor slashCol = danger ? CyberTokens.Danger : CyberTokens.LimeBright;
-		EgoColor borderCol = danger ? CyberTokens.Danger : (primary ? CyberTokens.Lime : CyberTokens.SilverBorder);
-		EgoColor textCol = danger
-			? (CyberTokens.IsLight ? CyberTokens.Danger : EgoColor.FromHex("#FFD4CC"))
-			: (primary ? CyberTokens.LimeBright : (CyberTokens.IsLight ? CyberTokens.TextPrimary : CyberTokens.Lime));
+		EgoColor bgCol = !enabled
+			? CyberTokens.BgBlackBtn.WithAlpha(0.60f)
+			: (danger ? CyberTokens.DangerBg : (primary ? CyberTokens.LimeTileTop : CyberTokens.BgBlackBtn));
+		EgoColor slashCol = !enabled
+			? CyberTokens.SilverBorderDim
+			: (danger ? CyberTokens.Danger : CyberTokens.LimeBright);
+		EgoColor borderCol = !enabled
+			? CyberTokens.SilverBorderDim
+			: (danger ? CyberTokens.Danger : (primary ? CyberTokens.Lime : CyberTokens.SilverBorder));
+		EgoColor textCol = !enabled
+			? CyberTokens.TextDim
+			: (danger
+				? (CyberTokens.IsLight ? CyberTokens.Danger : EgoColor.FromHex("#FFD4CC")).EnsureReadableOn(bgCol, 4.5f)
+				: (primary ? CyberTokens.LimeBright : (CyberTokens.IsLight ? CyberTokens.TextPrimary : CyberTokens.Lime)).EnsureReadableOn(bgCol, 4.5f));
 
 		float iconSz = icon != CyberIcon.None ? MathF.Max(13f, fontSize + 1f) : 0f;
 		float gap = (icon != CyberIcon.None || !string.IsNullOrEmpty(keyHint)) ? 5f : 0f;
 		float padH = width > 0f && width < 96f ? 9f : 12f;
-		float labelW = ui.MeasureText(label, fontSize, bold: true).X;
+		EgoVec2 labelM = ui.MeasureText(label, fontSize, bold: true);
 		float keyW = !string.IsNullOrEmpty(keyHint) ? (ui.MeasureText(keyHint, 10f, bold: true).X + 14f) : 0f;
-		float minReqW = MathF.Ceiling(labelW + iconSz + keyW + (icon != CyberIcon.None ? gap : 0f) + (!string.IsNullOrEmpty(keyHint) ? gap : 0f) + padH * 2f + 4f);
+		float minReqW = MathF.Ceiling(labelM.X + iconSz + keyW + (icon != CyberIcon.None ? gap : 0f) + (!string.IsNullOrEmpty(keyHint) ? gap : 0f) + padH * 2f + 4f);
 		float finalW = MathF.Max(width, minReqW);
+		float finalH = MathF.Max(height, MathF.Ceiling(labelM.Y + 10f));
 
-		using var btn = ui.Row(id).Size(finalW, height).Shrink(0f)
+		var btnScope = ui.Row(id).Size(finalW, finalH).Shrink(0f)
 			.Pad(0f, padH).Gap(gap)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(primary ? CyberTokens.LimeTileTop : CyberTokens.BgBlackBtn)
-			.Border(primary ? 1.8f : 1.3f, borderCol)
+			.Bg(bgCol)
+			.Border(enabled && primary ? 1.8f : 1.3f, borderCol)
 			.Chamfer(13f, 4f, 13f, 4f)
-			.HoverScale(1.015f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic)
-			.Overflow(EgoOverflow.Hidden)
-			.Interactive();
+			.Overflow(EgoOverflow.Hidden);
+		if (enabled)
+			btnScope.HoverScale(1.015f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic).Interactive();
+		else
+			btnScope.Disabled();
 
-		bool hov = btn.Result().Hovered;
+		using var btn = btnScope;
+		bool hov = enabled && btn.Result().Hovered;
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
@@ -399,7 +419,7 @@ public static class CyberPrimitives
 			st.BorderColor = danger ? CyberTokens.Danger : CyberTokens.LimeBright;
 			st.Shadow = new EgoShadow(0f, 0f, 12f, 0f, danger ? CyberTokens.Danger.WithAlpha(0.45f) : CyberTokens.LimeGlow);
 		}
-		else if (primary)
+		else if (enabled && primary)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
 			st.Shadow = new EgoShadow(0f, 0f, 10f, 0f, CyberTokens.LimeGlow.WithAlpha(0.55f));
@@ -417,7 +437,7 @@ public static class CyberPrimitives
 		ui.Label($"{id}_lbl", label).Bold().FontSize(fontSize).Color(fg).NoWrap();
 		if (!string.IsNullOrEmpty(keyHint))
 			KeyCap(ui, $"{id}_kbd", keyHint, EgoSize.Xs);
-		return btn.Clicked();
+		return enabled && btn.Clicked();
 	}
 
 	public static bool OvalPillButton(
@@ -431,15 +451,16 @@ public static class CyberPrimitives
 		float fontSize = 14.5f,
 		CyberIcon icon = CyberIcon.None)
 	{
-		float radius = height * 0.5f;
 		float iconSz = icon != CyberIcon.None ? MathF.Max(12.5f, fontSize + 0.5f) : 0f;
 		float gap = icon != CyberIcon.None ? 5f : 0f;
 		float padH = height <= 26f ? 7f : 10f;
-		float labelW = ui.MeasureText(label, fontSize, bold: true).X;
-		float minReqW = MathF.Ceiling(labelW + iconSz + gap + padH * 2f + 2f);
+		EgoVec2 labelM = ui.MeasureText(label, fontSize, bold: true);
+		float minReqW = MathF.Ceiling(labelM.X + iconSz + gap + padH * 2f + 2f);
 		float finalW = MathF.Max(width, minReqW);
+		float finalH = MathF.Max(height, MathF.Ceiling(labelM.Y + 8f));
+		float radius = finalH * 0.5f;
 
-		using var btn = ui.Row(id).Size(finalW, height).Shrink(0f)
+		using var btn = ui.Row(id).Size(finalW, finalH).Shrink(0f)
 			.Pad(0f, padH).Gap(gap)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(activeLime ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
@@ -943,24 +964,25 @@ public static class CyberPrimitives
 		secondaryClicked = false;
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
+		EgoEdges sa = ui.Input.SafeArea;
 
 		using (ui.Div($"{id}_scrim")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
 			.Bg(CyberTokens.BackdropDim).ZIndex(zIndex - 1).CapturePointer())
 		{ }
 
-		float mw = MathF.Min(600f, vpW - 60f);
-		float mh = 264f;
-		float leftX = (vpW - mw) * 0.5f;
-		float topY = (vpH - mh) * 0.48f;
+		float mw = MathF.Min(600f, MathF.Max(320f, vpW - 40f - sa.Left - sa.Right));
+		float mh = MathF.Min(268f, MathF.Max(216f, vpH - 28f - sa.Top - sa.Bottom));
+		float leftX = sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f;
+		float topY = sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f;
 
 		using (ui.Column(id)
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(mw, mh).ZIndex(zIndex)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
-			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
+			.Border(1.5f, isErrorAlert ? CyberTokens.Danger : CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
 			.Shadow(0f, 16f, 42f, EgoColor.FromRgba(0, 0, 0, 230)).CapturePointer())
 		{
-			using (ui.Row($"{id}_hdr").Size(mw, 54f).Shrink(0f).Gap(10f)
+			using (ui.Row($"{id}_hdr").Size(mw, 50f).Shrink(0f).Gap(10f)
 				.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgHeaderBar))
 			{
@@ -977,10 +999,10 @@ public static class CyberPrimitives
 
 			CyanGlowDivider(ui, $"{id}_div", mw);
 
-			using (ui.Column($"{id}_body").Grow(1f).Pad(16f, 24f).Gap(18f).Align(EgoAlign.Center).Justify(EgoJustify.Center))
+			using (ui.Column($"{id}_body").Grow(1f).Pad(14f, 22f).Gap(14f).Align(EgoAlign.Center).Justify(EgoJustify.Center))
 			{
-				float boxW = mw - 48f;
-				float boxH = 84f;
+				float boxW = mw - 44f;
+				float boxH = MathF.Max(64f, mh - 144f);
 				using (ui.Div($"{id}_msg_wrap").Size(boxW, boxH).Shrink(0f)
 					.Bg(CyberTokens.PanelGlass))
 				{
@@ -993,14 +1015,14 @@ public static class CyberPrimitives
 
 				float btnW = string.IsNullOrEmpty(secondaryLabel)
 					? MathF.Min(260f, boxW * 0.6f)
-					: MathF.Min(230f, (boxW - 20f) * 0.5f);
-				using (ui.Row($"{id}_btns").Gap(20f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+					: MathF.Min(220f, (boxW - 18f) * 0.5f);
+				using (ui.Row($"{id}_btns").Gap(18f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
 					if (!string.IsNullOrEmpty(secondaryLabel) &&
-						ChamferSlashButton(ui, $"{id}_sec", secondaryLabel, btnW, 44f, primary: false, fontSize: 15f))
+						ChamferSlashButton(ui, $"{id}_sec", secondaryLabel, btnW, 42f, primary: false, fontSize: 14.8f, keyHint: "ESC"))
 						secondaryClicked = true;
 
-					if (ChamferSlashButton(ui, $"{id}_pri", primaryLabel, btnW, 44f, primary: true, fontSize: 15f))
+					if (ChamferSlashButton(ui, $"{id}_pri", primaryLabel, btnW, 42f, primary: !isErrorAlert, danger: isErrorAlert, fontSize: 14.8f))
 						primaryClicked = true;
 				}
 			}

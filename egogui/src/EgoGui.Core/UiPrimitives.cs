@@ -54,6 +54,23 @@ public readonly record struct EgoRect(float X, float Y, float Width, float Heigh
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public EgoRect Inflate(float amount) =>
         new(X - amount, Y - amount, MathF.Max(0f, Width + amount * 2f), MathF.Max(0f, Height + amount * 2f));
+
+    /// <summary>
+    /// Expands the hit-test rectangle symmetrically around its center to at least <paramref name="minSize"/>×<paramref name="minSize"/>
+    /// logical pixels when <paramref name="isTouch"/> is active (48dp touch target slop), without altering visual layout geometry.
+    /// Returns the rectangle unchanged on desktop pointer input.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public EgoRect ExpandForTouch(bool isTouch, float minSize = 48f)
+    {
+        if (!isTouch || IsEmpty)
+            return this;
+        float padX = Width < minSize ? (minSize - Width) * 0.5f : 0f;
+        float padY = Height < minSize ? (minSize - Height) * 0.5f : 0f;
+        if (padX <= 0f && padY <= 0f)
+            return this;
+        return new EgoRect(X - padX, Y - padY, Width + padX * 2f, Height + padY * 2f);
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -152,6 +169,63 @@ public readonly record struct EgoColor(uint PackedRgba)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public EgoColor WithAlpha(float alpha) =>
         FromRgba(R, G, B, (byte)Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255));
+
+    /// <summary>Multiplies the existing alpha channel by <paramref name="factor"/> (clamped 0..1) without discarding prior translucency.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public EgoColor ScaleAlpha(float factor)
+    {
+        if (A == 0 || factor <= 0f) return FromRgba(R, G, B, 0);
+        if (factor >= 0.999f) return this;
+        return FromRgba(R, G, B, (byte)Math.Clamp((int)MathF.Round(A * factor), 0, 255));
+    }
+
+    /// <summary>WCAG 2.1 relative luminance in [0, 1] computed from sRGB channels.</summary>
+    public float RelativeLuminance()
+    {
+        static float Linearize(float c) => c <= 0.03928f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+        return 0.2126f * Linearize(Rf) + 0.7152f * Linearize(Gf) + 0.0722f * Linearize(Bf);
+    }
+
+    /// <summary>WCAG 2.1 contrast ratio in [1, 21] between two opaque colors.</summary>
+    public static float ContrastRatio(EgoColor a, EgoColor b)
+    {
+        float la = a.RelativeLuminance();
+        float lb = b.RelativeLuminance();
+        float hi = MathF.Max(la, lb);
+        float lo = MathF.Min(la, lb);
+        return (hi + 0.05f) / (lo + 0.05f);
+    }
+
+    /// <summary>
+    /// Ensures this foreground color meets <paramref name="minRatio"/> against <paramref name="background"/>
+    /// by nudging toward dark/light ink only when contrast is insufficient (preserving hue &amp; alpha).
+    /// </summary>
+    public EgoColor EnsureReadableOn(EgoColor background, float minRatio = 4.5f)
+    {
+        if (ContrastRatio(this, background) >= minRatio)
+            return this;
+
+        bool lightBg = background.RelativeLuminance() >= 0.35f;
+        EgoColor anchor = lightBg ? FromRgba(12, 20, 36, A) : FromRgba(248, 251, 255, A);
+        float lo = 0f;
+        float hi = 1f;
+        EgoColor best = anchor;
+        for (int i = 0; i < 8; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            EgoColor cand = Lerp(this, anchor, mid);
+            if (ContrastRatio(cand, background) >= minRatio)
+            {
+                best = cand;
+                hi = mid;
+            }
+            else
+            {
+                lo = mid;
+            }
+        }
+        return FromRgba(best.R, best.G, best.B, A);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static EgoColor Lerp(EgoColor a, EgoColor b, float t)

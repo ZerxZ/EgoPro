@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EgoPro</RootNamespace>
     <UseSharedCompilation Condition="'$(CI)' == 'true'">false</UseSharedCompilation>
-    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;egogui/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**;addons/dialogue_manager/example_balloon/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);backend/**;egogui/**;.external/**;android/**;build/**;dist/**;external_data/**;byod_pack/**;saves/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

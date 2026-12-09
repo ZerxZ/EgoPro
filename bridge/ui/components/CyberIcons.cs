@@ -75,6 +75,17 @@ public enum CyberIcon : ushort
 	Bookmark = 64,
 	Gem = 65,
 	SquareStack = 66,
+	Store = 67,
+	Coins = 68,
+	Package = 69,
+	Eraser = 70,
+	Feather = 71,
+	Map = 72,
+	CircleHelp = 73,
+	Gift = 74,
+	TrendingUp = 75,
+	Tag = 76,
+	Award = 77,
 }
 
 /// <summary>
@@ -89,7 +100,7 @@ public static class CyberIcons
 {
 	private const ulong MagicMask = 0xFFFF_0000_0000_0000UL;
 	private const ulong MagicTag = 0xEC01_0000_0000_0000UL;
-	private const int IconSlotCount = 67;
+	private const int IconSlotCount = 78;
 
 	private static readonly string?[] s_slugs =
 	[
@@ -160,7 +171,50 @@ public static class CyberIcons
 		"bookmark",
 		"gem",
 		"square-stack",
+		"store",
+		"coins",
+		"package",
+		"eraser",
+		"feather",
+		"map",
+		"circle-help",
+		"gift",
+		"trending-up",
+		"tag",
+		"award",
 	];
+
+	public static CyberIcon ResolveByKey(string? key, CyberIcon fallback = CyberIcon.Sparkles) =>
+		(key ?? "").Trim().ToLowerInvariant() switch
+		{
+			"store" or "shop" => CyberIcon.Store,
+			"coins" or "coin" or "dp" => CyberIcon.Coins,
+			"package" or "box" => CyberIcon.Package,
+			"eraser" => CyberIcon.Eraser,
+			"feather" or "pen" => CyberIcon.Feather,
+			"map" => CyberIcon.Map,
+			"help" or "circle-help" or "mystery" => CyberIcon.CircleHelp,
+			"gift" or "chest" or "treasure" => CyberIcon.Gift,
+			"trending" or "trending-up" => CyberIcon.TrendingUp,
+			"tag" => CyberIcon.Tag,
+			"award" => CyberIcon.Award,
+			"heart" or "lp" => CyberIcon.Heart,
+			"layers" or "deck" => CyberIcon.Layers,
+			"swords" or "duel" => CyberIcon.Swords,
+			"shield" => CyberIcon.Shield,
+			"star" => CyberIcon.Star,
+			"sparkles" => CyberIcon.Sparkles,
+			"flame" or "fire" or "rest" => CyberIcon.Flame,
+			"zap" => CyberIcon.Zap,
+			"crown" or "boss" => CyberIcon.Crown,
+			"hourglass" => CyberIcon.Hourglass,
+			"clock" => CyberIcon.Clock,
+			"gem" or "relic" => CyberIcon.Gem,
+			"compass" => CyberIcon.Compass,
+			"users" => CyberIcon.Users,
+			"user" or "user-round" => CyberIcon.UserRound,
+			_ => fallback,
+		};
 
 	private static readonly Texture2D?[] s_cache = new Texture2D?[IconSlotCount];
 	private static readonly bool[] s_loaded = new bool[IconSlotCount];

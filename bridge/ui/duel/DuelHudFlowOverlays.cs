@@ -17,10 +17,7 @@ public static class DuelHudFlowOverlays
 	private static EgoColor ColorSelf => CyberTokens.CyanBright;
 	private static EgoColor ColorOpp => CyberTokens.Danger;
 	private static EgoColor ColorLime => CyberTokens.LimeBright;
-	private static EgoColor PrimaryBtnBg => CyberTokens.LimeSelectedTint;
 	private static EgoColor PrimaryBtnBorder => CyberTokens.LimeBright;
-	private static EgoColor SecondaryBtnBg => CyberTokens.BgSubmenuRow;
-	private static EgoColor SecondaryBtnBorder => CyberTokens.SilverBorder;
 
 	/// <summary>
 	/// Master Duel full-width dramatic Turn Change slash band (<c>YOUR TURN</c> blue vs <c>OPPONENT'S TURN</c> crimson).
@@ -38,7 +35,9 @@ public static class DuelHudFlowOverlays
 		float inEase = 1f - (1f - inF) * (1f - inF);
 		float outEase = 1f - (1f - outF) * (1f - outF);
 		float alpha = MathF.Min(inEase, outEase);
-		float slideX = (1f - inEase) * (s.TurnBannerIsSelf ? -160f : 160f) + (1f - outEase) * (s.TurnBannerIsSelf ? 140f : -140f);
+		float slideX = ui.Input.ReducedMotion
+			? 0f
+			: ((1f - inEase) * (s.TurnBannerIsSelf ? -160f : 160f) + (1f - outEase) * (s.TurnBannerIsSelf ? 140f : -140f));
 
 		bool isTeammate = s.TurnBannerIsSelf && s.TurnBannerIsTeammate;
 		EgoColor accent = isTeammate
@@ -122,11 +121,14 @@ public static class DuelHudFlowOverlays
 		EgoColor verdictCol = isWin ? ColorLime : (isLose ? EgoColor.FromHex("#FF5E6C") : BorderGold);
 		EgoColor panelBorder = isWin ? PrimaryBtnBorder : (isLose ? EgoColor.FromHex("#FF5E6C") : BorderGold);
 
-		float mw = MathF.Min(650f, vpW - 60f);
-		float mh = 296f;
+		EgoEdges sa = ui.Input.SafeArea;
+		float usableW = MathF.Max(320f, vpW - sa.Left - sa.Right - 28f);
+		float usableH = MathF.Max(220f, vpH - sa.Top - sa.Bottom - 24f);
+		float mw = MathF.Min(650f, usableW);
+		float mh = MathF.Min(296f, usableH);
 
 		using (ui.Column("rps_result_card")
-			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.45f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(16f, 20f).Gap(12f).ZIndex(92)
+			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.45f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(14f, 18f).Gap(10f).ZIndex(92)
 			.Align(EgoAlign.Center)
 			.Bg(EgoColor.FromFloats(0.04f, 0.06f, 0.12f, 0.96f * alpha))
 			.Border(2.5f, EgoColor.FromFloats(panelBorder.Rf, panelBorder.Gf, panelBorder.Bf, alpha))
@@ -250,21 +252,41 @@ public static class DuelHudFlowOverlays
 		if ((!s.RevealToastHold && s.RevealToastTimer <= 0f) || s.RevealCards.Count == 0) return;
 
 		float vpW = ui.Input.ViewportSize.X;
+		float vpH = ui.Input.ViewportSize.Y;
+		EgoEdges sa = ui.Input.SafeArea;
 		int count = Math.Min(8, s.RevealCards.Count);
 		int perRow = Math.Min(5, count);
-		float mw = Math.Clamp(perRow * 144f + 84f, 440f, MathF.Min(860f, vpW - 100f));
-		float topY = s.ActiveChains.Count > 0 ? 112f : 68f;
+		float maxW = MathF.Max(320f, vpW - sa.Left - sa.Right - 48f);
+		float mw = Math.Clamp(perRow * 144f + 84f, MathF.Min(440f, maxW), MathF.Min(860f, maxW));
+		float topY = sa.Top + (s.ActiveChains.Count > 0 ? 112f : 68f);
+
+		if (s.RevealToastHold)
+		{
+			using (var scrim = ui.Div("rv_hold_scrim")
+				.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(81)
+				.Bg(CyberTokens.BackdropDim.WithAlpha(0.26f)).CapturePointer().Interactive())
+			{
+				if (scrim.Clicked())
+				{
+					s.RevealToastHold = false;
+					s.RevealToastTimer = 0f;
+					cb.EmitHudAction("dismiss_reveal_hold");
+				}
+			}
+		}
 
 		using (ui.Column("reveal_toast")
-			.Position(EgoPosition.Fixed).Inset(topY, (vpW - mw) * 0.5f).Width(mw).Pad(0f).Gap(0f).ZIndex(82)
+			.Position(EgoPosition.Fixed).Inset(topY, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Width(mw).Pad(0f).Gap(0f).ZIndex(82)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(s.RevealToastHold ? 2f : 1.5f, s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
 			.Chamfer(10f, 10f, 10f, 10f).Shadow(0f, 12f, 28f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
 		{
+			EgoColor hdrBg = CyberTokens.BgHeaderBar;
+			EgoColor titleCol = (s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.Gold).EnsureReadableOn(hdrBg, 4.5f);
 			using (ui.Row("rv_hdr").Width(mw).Pad(9f, 16f).Gap(8f).Shrink(0f).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(5, 10, 18, 240)))
+				.Bg(hdrBg))
 			{
-				ui.Label("rv_title", s.RevealToastTitle).Bold().FontSize(15.5f).Color(s.RevealToastHold ? CyberTokens.LimeBright : CyberTokens.Gold).Grow(1f);
+				ui.Label("rv_title", s.RevealToastTitle).Bold().FontSize(15.5f).Color(titleCol).Grow(1f);
 				if (s.RevealToastHold)
 				{
 					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "确认继续", 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check, keyHint: "Enter"))
@@ -286,7 +308,7 @@ public static class DuelHudFlowOverlays
 				if (s.RevealToastHold)
 				{
 					ui.Label("rv_hint", "翻牌停留确认中 · 悬停或点击卡片查详情 · 点击确认 / 右键 / Enter / 空地继续演进")
-						.FontSize(12f).Color(CyberTokens.CyanBright).Shrink(0f);
+						.FontSize(12f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgModalTop, 4.5f)).Shrink(0f);
 				}
 
 				using (ui.Row("rv_row").Wrap().Gap(10f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
@@ -305,13 +327,14 @@ public static class DuelHudFlowOverlays
 								float w = sq ? 102f : 80f;
 								float h = sq ? 102f : 114f;
 								using (ui.Div("rv_img_w").Size(w + 4f, h + 4f).Pad(2f).Bg(EgoColor.FromRgba(6, 10, 18, 235)).Radius(4f))
-									ui.Image("rv_img", item.TextureId).Size(w, h).Interactive();
+									ui.Image("rv_img", item.TextureId).Size(w, h);
 							}
 							ui.Label("rv_name", item.Name).Bold().Width(118f).FontSize(12.5f).Color(EgoColor.White);
 							if ((tile.ContainsPointer() || tile.Clicked()) && item.CardData.Count > 0)
 							{
 								s.InspectorOverviewMode = false;
-								s.InspectorOpen = true;
+								if (vpW >= 960f || tile.Clicked())
+									s.InspectorOpen = true;
 								cb.InspectCard(item.CardData);
 							}
 						}
@@ -363,85 +386,108 @@ public static class DuelHudFlowOverlays
 				? "势均力敌的决斗，双方握手言和"
 				: (won ? "精彩的操作与连锁决断，赢得本场决斗！" : "胜负乃决斗常事，调整策略再来一战！"));
 
-		float mw = MathF.Min(760f, vpW - 48f - s.SafeLeft - s.SafeRight);
-		float mh = MathF.Min(480f, vpH - 56f - s.SafeTop - s.SafeBottom);
+		EgoEdges sa = ui.Input.SafeArea;
+		bool compactH = vpH < 520f;
+		float mw = MathF.Min(760f, MathF.Max(340f, vpW - 36f - sa.Left - sa.Right));
+		float mh = MathF.Min(compactH ? vpH - 24f - sa.Top - sa.Bottom : 496f, vpH - 28f - sa.Top - sa.Bottom);
+		EgoColor heroTextCol = heroCol.EnsureReadableOn(CyberTokens.BgModalTop, 4.5f);
 
 		using (ui.Column("duel_result_modal")
-			.Position(EgoPosition.Fixed).Inset((vpH - mh) * 0.48f, (vpW - mw) * 0.5f).Size(mw, mh).Pad(24f, 28f).Gap(16f).ZIndex(97)
+			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(compactH ? 12f : 22f, compactH ? 16f : 26f).Gap(compactH ? 8f : 14f).ZIndex(97)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.6f, heroCol).Chamfer(16f, 16f, 16f, 16f)
 			.Shadow(0f, 18f, 44f, heroGlow).CapturePointer())
 		{
-			// Hero Typography Header
-			using (ui.Column("res_hero").Width(mw - 56f).Gap(4f).Shrink(0f).Align(EgoAlign.Center))
+			using (ui.Scroll("res_scroll").Grow(1f).Width(mw - (compactH ? 32f : 52f)).Gap(compactH ? 8f : 14f).Align(EgoAlign.Center))
 			{
-				ui.Label("res_en", heroWord).Bold().FontSize(52f).Color(EgoColor.White);
-				ui.Label("res_cn", $"✦ {heroCn} ✦").Bold().FontSize(16f).Color(heroCol);
-				ui.Label("res_sub", subline).FontSize(13.8f).Color(CyberTokens.TextMuted);
-			}
-
-			CyberPrimitives.CyanGlowDivider(ui, "res_div", mw - 56f);
-
-			// Chamfered Duelist Plates (Player Left Cyan vs Opponent Right Crimson + Winner Crown!)
-			float plateW = MathF.Max(200f, (mw - 116f) * 0.5f);
-			using (ui.Row("res_lp_row").Width(mw - 56f).Gap(16f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-			{
-				RenderResultDuelistPlate(
-					ui, "res_self", s.SelfName, s.PlayerAvatarTexId, s.DuelResultSelfLp,
-					CyberTokens.CyanBright, isWinner: won, isLeft: true, plateW);
-
-				ui.Label("res_vs", "VS").Bold().FontSize(18f).Color(CyberTokens.Gold);
-
-				RenderResultDuelistPlate(
-					ui, "res_opp", s.OppName, s.Opp1AvatarTexId, s.DuelResultOppLp,
-					CyberTokens.CrimsonStripe, isWinner: !isDraw && !won, isLeft: false, plateW);
-			}
-
-			// Compact Match Stat Pills
-			using (ui.Row("res_stats").Width(mw - 56f).Gap(8f).Shrink(0f).Justify(EgoJustify.Center))
-			{
-				RenderStatPill(ui, "st_t", "总回合", $"{s.DuelResultTurns}");
-				RenderStatPill(ui, "st_s", "召唤", $"{s.DuelResultSummons}");
-				RenderStatPill(ui, "st_c", "连锁", $"{s.DuelResultChains}");
-				RenderStatPill(ui, "st_a", "攻击", $"{s.DuelResultAttacks}");
-				if (s.HasExternalEraScript)
-					RenderStatPill(ui, "st_f", "羁绊", $"♥{s.DuelResultAriaFavor}");
-			}
-
-			// Bottom Chamfered Slash CTA Row
-			using (ui.Row("res_btns").Wrap().Gap(12f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", "再来一局", 168f, 44f, primary: true, fontSize: 15f, icon: CyberIcon.RefreshCw))
+				float innerW = mw - (compactH ? 40f : 60f);
+				// Hero Typography Header
+				using (ui.Column("res_hero").Width(innerW).Gap(compactH ? 2f : 4f).Shrink(0f).Align(EgoAlign.Center))
 				{
-					s.DuelResultOpen = false;
-					cb.EmitHudAction("rematch");
+					ui.Label("res_en", heroWord).Bold().FontSize(compactH ? 32f : 50f).Color(CyberTokens.TextPrimary);
+					ui.Label("res_cn", $"✦ {heroCn} ✦").Bold().FontSize(compactH ? 14f : 16f).Color(heroTextCol);
+					ui.Label("res_sub", subline).FontSize(compactH ? 12.2f : 13.8f).Color(CyberTokens.TextMuted);
 				}
-				if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", "游戏设置 / 换卡组", 184f, 42f, primary: false, fontSize: 14f, icon: CyberIcon.Settings))
+
+				CyberPrimitives.CyanGlowDivider(ui, "res_div", innerW);
+
+				// Chamfered Duelist Plates (Player Left Cyan vs Opponent Right Crimson + Winner Crown!)
+				float plateW = MathF.Max(150f, (innerW - 56f) * 0.5f);
+				using (ui.Row("res_lp_row").Width(innerW).Gap(compactH ? 10f : 16f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					s.DuelResultOpen = false;
-					s.SettingsOpen = true;
+					RenderResultDuelistPlate(
+						ui, "res_self", s.SelfName, s.PlayerAvatarTexId, s.DuelResultSelfLp,
+						CyberTokens.CyanBright, isWinner: won, isLeft: true, plateW, compactH);
+
+					ui.Label("res_vs", "VS").Bold().FontSize(compactH ? 15f : 18f).Color(CyberTokens.Gold.EnsureReadableOn(CyberTokens.BgModalTop, 4.5f));
+
+					RenderResultDuelistPlate(
+						ui, "res_opp", s.OppName, s.Opp1AvatarTexId, s.DuelResultOppLp,
+						CyberTokens.CrimsonStripe, isWinner: !isDraw && !won, isLeft: false, plateW, compactH);
 				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_spec", "AI 观战", 104f, 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13.5f, icon: CyberIcon.Eye))
+
+				// Compact Match Stat Pills
+				using (ui.Row("res_stats").Width(innerW).Gap(8f).Shrink(0f).Justify(EgoJustify.Center))
 				{
-					s.DuelResultOpen = false;
-					cb.EmitHudAction("rematch_spectate");
+					RenderStatPill(ui, "st_t", "总回合", $"{s.DuelResultTurns}");
+					RenderStatPill(ui, "st_s", "召唤", $"{s.DuelResultSummons}");
+					RenderStatPill(ui, "st_c", "连锁", $"{s.DuelResultChains}");
+					RenderStatPill(ui, "st_a", "攻击", $"{s.DuelResultAttacks}");
+					if (s.HasExternalEraScript)
+						RenderStatPill(ui, "st_f", "羁绊", $"♥{s.DuelResultAriaFavor}");
 				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_lobby", "主界面", 104f, 40f, borderOverride: CyberTokens.Gold, fontSize: 13.5f, icon: CyberIcon.Home))
+
+				// Bottom Chamfered Slash CTA Row
+				using (ui.Row("res_btns").Width(innerW).Wrap().Gap(10f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					s.DuelResultOpen = false;
-					cb.EmitHudAction("open_main_lobby");
-				}
-				if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 106f, 40f, fontSize: 13.5f, icon: CyberIcon.Eye))
-				{
-					s.DuelResultOpen = false;
+					if (s.IsWorldDuel)
+					{
+						string backTxt = s.IsDungeonTowerDuel ? "返回天穹星图结算" : "返回星辉城结算";
+						if (CyberPrimitives.ChamferSlashButton(ui, "res_world_back", backTxt, 186f, compactH ? 38f : 44f, primary: true, fontSize: compactH ? 13.5f : 15f, icon: CyberIcon.ArrowLeft))
+						{
+							s.DuelResultOpen = false;
+							cb.EmitHudAction("open_main_lobby");
+						}
+						if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 108f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
+						{
+							s.DuelResultOpen = false;
+						}
+					}
+					else
+					{
+						if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", "再来一局", 156f, compactH ? 38f : 44f, primary: true, fontSize: compactH ? 13.5f : 15f, icon: CyberIcon.RefreshCw))
+						{
+							s.DuelResultOpen = false;
+							cb.EmitHudAction("rematch");
+						}
+						if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", "游戏设置 / 换卡组", 174f, compactH ? 36f : 42f, primary: false, fontSize: compactH ? 13f : 14f, icon: CyberIcon.Settings))
+						{
+							s.DuelResultOpen = false;
+							s.SettingsOpen = true;
+						}
+						if (CyberPrimitives.OvalPillButton(ui, "res_spec", "AI 观战", 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13f, icon: CyberIcon.Eye))
+						{
+							s.DuelResultOpen = false;
+							cb.EmitHudAction("rematch_spectate");
+						}
+						if (CyberPrimitives.OvalPillButton(ui, "res_lobby", "主界面", 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.Gold, fontSize: 13f, icon: CyberIcon.Home))
+						{
+							s.DuelResultOpen = false;
+							cb.EmitHudAction("open_main_lobby");
+						}
+						if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 98f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
+						{
+							s.DuelResultOpen = false;
+						}
+					}
 				}
 			}
 		}
 
 		// Bottom-Right Floating Circular Duel Log Button right over the Result Screen!
 		using (ui.Row("res_log_fab")
-			.Position(EgoPosition.Fixed).Inset(vpH - 68f - s.SafeBottom, vpW - 68f - s.SafeRight).Size(52f, 52f).ZIndex(98))
+			.Position(EgoPosition.Fixed).Inset(vpH - 68f - sa.Bottom, vpW - 68f - sa.Right).Size(52f, 52f).ZIndex(98))
 		{
 			if (CyberPrimitives.CircleIconOrb(ui, "res_log_btn", CyberIcon.ScrollText, 50f, activeLime: s.LogOpen, iconSize: 22f))
 				s.LogOpen = !s.LogOpen;
@@ -450,9 +496,15 @@ public static class DuelHudFlowOverlays
 
 	private static void RenderResultDuelistPlate(
 		EgoUi ui, string id, string name, ulong avatarTexId, int finalLp,
-		EgoColor stripeCol, bool isWinner, bool isLeft, float width)
+		EgoColor stripeCol, bool isWinner, bool isLeft, float width, bool compact = false)
 	{
-		using (ui.Row(id).Width(width).Height(90f).Pad(10f, 12f).Gap(10f).Align(EgoAlign.Center)
+		float avSz = compact ? 40f : 54f;
+		EgoColor winCol = CyberTokens.Gold.EnsureReadableOn(CyberTokens.BgSettingCard, 4.5f);
+		EgoColor lpCol = isWinner
+			? CyberTokens.LimeBright.EnsureReadableOn(CyberTokens.BgSettingCard, 4.5f)
+			: CyberTokens.TextPrimary;
+
+		using (ui.Row(id).Width(width).Pad(compact ? 7f : 10f, compact ? 10f : 12f).Gap(compact ? 8f : 10f).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgSettingCard)
 			.Border(isWinner ? 2f : 1.3f, isWinner ? CyberTokens.Gold : stripeCol)
 			.Chamfer(isLeft ? 0f : 14f, isLeft ? 14f : 0f, isLeft ? 12f : 0f, isLeft ? 0f : 12f)
@@ -465,35 +517,35 @@ public static class DuelHudFlowOverlays
 
 			if (isLeft && avatarTexId != 0UL)
 			{
-				using (ui.Div($"{id}_av").Size(58f, 58f).Pad(2f).Shrink(0f)
+				using (ui.Div($"{id}_av").Size(avSz + 4f, avSz + 4f).Pad(2f).Shrink(0f)
 					.Bg(CyberTokens.BgBlackBtn).Border(1.6f, isWinner ? CyberTokens.Gold : stripeCol)
 					.Chamfer(10f, 10f, 10f, 10f).Overflow(EgoOverflow.Hidden))
 				{
-					ui.Image($"{id}_avi", avatarTexId).Size(54f, 54f);
+					ui.Image($"{id}_avi", avatarTexId).Size(avSz, avSz);
 				}
 			}
 
-			using (ui.Column($"{id}_info").Grow(1f).Gap(3f).Align(isLeft ? EgoAlign.Start : EgoAlign.End))
+			using (ui.Column($"{id}_info").Grow(1f).Gap(2f).Align(isLeft ? EgoAlign.Start : EgoAlign.End))
 			{
 				if (isWinner)
 				{
 					using (ui.Row($"{id}_win_r").Gap(5f).Align(EgoAlign.Center))
 					{
-						CyberIcons.Render(ui, $"{id}_win_ic", CyberIcon.Crown, 15f, CyberTokens.Gold);
-						ui.Label($"{id}_win", "WINNER").Bold().FontSize(12f).Color(CyberTokens.Gold);
+						CyberIcons.Render(ui, $"{id}_win_ic", CyberIcon.Crown, 14f, winCol);
+						ui.Label($"{id}_win", "WINNER").Bold().FontSize(11.5f).Color(winCol).NoWrap();
 					}
 				}
-				ui.Label($"{id}_n", name).Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
-				ui.Label($"{id}_lp", $"LP {finalLp}").Bold().FontSize(22f).Color(isWinner ? CyberTokens.LimeBright : EgoColor.White);
+				ui.Label($"{id}_n", name).Bold().FontSize(compact ? 13f : 14.5f).Color(CyberTokens.TextPrimary);
+				ui.Label($"{id}_lp", $"LP {finalLp}").Bold().FontSize(compact ? 18f : 22f).Color(lpCol).NoWrap();
 			}
 
 			if (!isLeft && avatarTexId != 0UL)
 			{
-				using (ui.Div($"{id}_av").Size(58f, 58f).Pad(2f).Shrink(0f)
+				using (ui.Div($"{id}_av").Size(avSz + 4f, avSz + 4f).Pad(2f).Shrink(0f)
 					.Bg(CyberTokens.BgBlackBtn).Border(1.6f, isWinner ? CyberTokens.Gold : stripeCol)
 					.Chamfer(10f, 10f, 10f, 10f).Overflow(EgoOverflow.Hidden))
 				{
-					ui.Image($"{id}_avi", avatarTexId).Size(54f, 54f);
+					ui.Image($"{id}_avi", avatarTexId).Size(avSz, avSz);
 				}
 			}
 		}

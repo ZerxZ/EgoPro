@@ -1,6 +1,7 @@
 using EgoPro.Backend.Scripting;
 using EraScript;
 using EraScript.CodeGen;
+using EraScript.Kojo;
 using EraScript.Runtime;
 using EraScript.Runtime.Abstractions;
 using EraScript.Semantics;
@@ -169,10 +170,12 @@ public sealed class EraDuelCutinEngine : IDisposable
 
         // 在 EgoPro 宿主侧扩展 Chara 类型与四性别素質白名单，并注册 World/Chara/Story/Cards 开放世界模块类型（不修改上游 EraScript 仓库）
         rt.Compiler.Catalog.AddTalents("male", "female", "futanari", "genderless");
+        EraBuiltInKojo.RegisterCommonStageGlobalsIfMissing(rt.Compiler.Catalog);
         EraWorldApiModule.RegisterToCatalog(rt.Compiler.Catalog);
         EraCharaApiModule.RegisterToCatalog(rt.Compiler.Catalog);
         EraStoryApiModule.RegisterToCatalog(rt.Compiler.Catalog);
         EraCardsApiModule.RegisterToCatalog(rt.Compiler.Catalog);
+        EraVnTheaterEngine.RegisterWorldGlobalsCatalog(rt.Compiler.Catalog);
         if (rt.Compiler.Catalog.NamedTypes.TryGetValue("Chara", out EraType? existingChara) &&
             existingChara is HostObjectType hostChara)
         {
@@ -180,12 +183,19 @@ public sealed class EraDuelCutinEngine : IDisposable
             {
                 ["gender"] = EraType.String,
                 ["gender_label"] = EraType.String,
+                ["accent"] = EraType.String,
             };
+            var expressions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (hostChara.AllowedExpressions is not null)
+                expressions.UnionWith(hostChara.AllowedExpressions);
+            foreach (string expr in EraVnTheaterEngine.ExtendedVnExpressions)
+                expressions.Add(expr);
+
             var extendedChara = new HostObjectType(
                 "Chara",
                 extendedMembers,
                 IsCharacter: true,
-                AllowedExpressions: hostChara.AllowedExpressions);
+                AllowedExpressions: expressions);
             rt.Compiler.Catalog.RegisterType("Chara", extendedChara);
             rt.Compiler.Catalog.RegisterGlobal("player", extendedChara);
             rt.Compiler.Catalog.RegisterGlobal("self", extendedChara);
@@ -233,6 +243,19 @@ public sealed class EraDuelCutinEngine : IDisposable
         rt.SetCharacter("self", playerTable);
         rt.SetCharacter("aria", ariaTable);
         rt.SetCharacter("leon", leonTable);
+        rt.SetGlobal("player_name", cleanName);
+        rt.SetGlobal("player_gender", profile.Gender.ToKey());
+        rt.SetGlobal("dp", 0);
+        rt.SetGlobal("rep", 0);
+        rt.SetGlobal("reputation", 0);
+        rt.SetGlobal("stamina", 100);
+        rt.SetGlobal("spirit", 100);
+        rt.SetGlobal("day", 1);
+        rt.SetGlobal("room", "");
+        rt.SetGlobal("district", "");
+        rt.SetGlobal("city", "");
+        rt.SetGlobal("time_slot", "morning");
+        rt.SetGlobal("favor", ariaFavor);
         rt.SetGlobal("duel", duelTable);
         rt.Compiler.Catalog.RegisterGlobal("duel", EraType.Any);
         rt.Compiler.Catalog.RegisterGlobal("monster_gender", EraType.Any);

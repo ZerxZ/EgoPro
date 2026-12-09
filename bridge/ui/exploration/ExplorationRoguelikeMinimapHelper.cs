@@ -174,7 +174,7 @@ internal static class ExplorationRoguelikeMinimapHelper
 		// Pass 2: Clickable Roguelike Room Grid Tiles
 		var input = ui.Input;
 		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		bool showShortName = !compactSquareStyle && cellH >= 31f && cellW >= 64f;
+		bool showShortName = !compactSquareStyle && cellH >= 42f && cellW >= 88f;
 
 		for (int i = 0; i < valid.Count; i++)
 		{
@@ -272,7 +272,7 @@ internal static class ExplorationRoguelikeMinimapHelper
 				});
 			}
 
-			if (hov && clickable && input.PointerReleased)
+			if (hov && clickable && ui.TryConsumePointerRelease())
 				cb.MoveToRoom(cell.RoomId);
 		}
 	}

@@ -68,9 +68,22 @@ internal static class ExplorationOverworldMapView
 
 		// Header Row
 		string hdrTxt = state.OverworldWorldAtlasMode
-			? $"✦ 开放世界都市正交星图 · {cities.Count} 座都市（支持 Studio / Mod 无限扩格）"
-			: $"✦ 肉鸽风格星区大地图 · {cityDisplay}（{regionDisplay} · {cityDistricts.Count} 格子区块 · 种子 #{snap.OverworldSeed}）";
-		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 14f, modal.Width - 375f, 24f), ui.TextArena.Alloc(hdrTxt), 14.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 304);
+			? $"开放世界都市正交星图 · {cities.Count} 座都市（支持 Studio / Mod 无限扩格）"
+			: $"肉鸽风格星区大地图 · {cityDisplay}（{regionDisplay} · {cityDistricts.Count} 格子区块 · 种子 #{snap.OverworldSeed}）";
+		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 14f, modal.Width - 504f, 24f), ui.TextArena.Alloc(hdrTxt), 14.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 304);
+
+		// Jump straight into the Full-Screen 15-Sector Astral Star-Chart Stage!
+		if (ExplorationEgoUiViews.DrawCompactPill(
+			ui, state, EgoId.Hash("tr_open_dungeon"),
+			new EgoRect(modal.Right - 486f, modal.Y + 10f, 126f, 30f),
+			"15层天穹星图",
+			CyberIcons.PackTextureId(CyberIcon.Map, EgoOrbitalPalette.ChampagneGold),
+			EgoOrbitalPalette.ChampagneGold, false, zIndex: 308))
+		{
+			state.CloseAllOverlays();
+			state.DungeonOverlayOpen = true;
+			return;
+		}
 
 		// Toggle World City Atlas vs City Roguelike Sector Grid
 		if (ExplorationEgoUiViews.DrawCompactPill(
@@ -151,7 +164,7 @@ internal static class ExplorationOverworldMapView
 		ui.DrawBuffer.AddText(new EgoRect(footer.X + 14f, footer.Y + 6f, footer.Width - 28f, 17f), ui.TextArena.Alloc(footerTitle), 11.4f, footerAccent.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 305);
 		ui.DrawBuffer.AddText(new EgoRect(footer.X + 14f, footer.Y + 24f, footer.Width - 28f, 15f), ui.TextArena.Alloc(footerDesc), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 305);
 
-		if (ui.Input.PointerReleased && !modal.Contains(ui.Input.PointerPos))
+		if (ui.TryConsumePointerRelease(!modal.Contains(ui.Input.PointerPos)))
 			state.TransitOverlayOpen = false;
 	}
 
@@ -622,7 +635,7 @@ internal static class ExplorationOverworldMapView
 		{
 			OpenWorldCitySnapshot a = cities[i];
 			EgoRect rA = rects[a.CityId];
-			foreach (string targetId in a.ConnectedCityIds)
+			foreach (string targetId in a.ConnectedCityIds ?? [])
 			{
 				if (string.Compare(a.CityId, targetId, StringComparison.OrdinalIgnoreCase) >= 0) continue;
 				if (!byId.TryGetValue(targetId, out OpenWorldCitySnapshot? b)) continue;

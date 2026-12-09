@@ -317,7 +317,8 @@ public static class EgoToastHost
         EgoToastQueue queue,
         EgoPlacement placement = EgoPlacement.TopEnd,
         float width = 340f,
-        int zIndex = 1200)
+        int zIndex = 1200,
+        float edgeOffset = 16f)
     {
         queue.Step(ui.Input.DeltaTime);
         if (queue.Count == 0)
@@ -325,18 +326,34 @@ public static class EgoToastHost
 
         ui.RequestActiveAnimation();
         var t = ui.Theme;
+        var vp = ui.Input.ViewportSize;
+        var safe = ui.Input.SafeArea;
+        float effectiveW = MathF.Min(width, MathF.Max(220f, vp.X - safe.Horizontal - 24f));
 
         var host = ui.Column("__toast_host")
             .Position(EgoPosition.Fixed)
-            .Width(width)
+            .Width(effectiveW)
             .Gap(8f)
             .ZIndex(zIndex);
 
         ref var style = ref ui.Arena.Get(host.NodeIndex).Style;
-        style.InsetTop = placement is EgoPlacement.TopStart or EgoPlacement.Top or EgoPlacement.TopEnd ? EgoLength.Px(16f) : EgoLength.Auto;
-        style.InsetBottom = placement is EgoPlacement.BottomStart or EgoPlacement.Bottom or EgoPlacement.BottomEnd ? EgoLength.Px(16f) : EgoLength.Auto;
-        style.InsetLeft = placement is EgoPlacement.TopStart or EgoPlacement.BottomStart ? EgoLength.Px(16f) : EgoLength.Auto;
-        style.InsetRight = placement is EgoPlacement.TopEnd or EgoPlacement.BottomEnd or EgoPlacement.Top or EgoPlacement.Bottom ? EgoLength.Px(16f) : EgoLength.Auto;
+        bool isTop = placement is EgoPlacement.TopStart or EgoPlacement.Top or EgoPlacement.TopEnd;
+        bool isBottom = placement is EgoPlacement.BottomStart or EgoPlacement.Bottom or EgoPlacement.BottomEnd;
+        bool isCenteredX = placement is EgoPlacement.Top or EgoPlacement.Bottom;
+
+        style.InsetTop = isTop ? EgoLength.Px(safe.Top + edgeOffset) : EgoLength.Auto;
+        style.InsetBottom = isBottom ? EgoLength.Px(safe.Bottom + edgeOffset) : EgoLength.Auto;
+        if (isCenteredX)
+        {
+            float centeredLeft = MathF.Max(safe.Left + 12f, safe.Left + (MathF.Max(effectiveW, vp.X - safe.Horizontal) - effectiveW) * 0.5f);
+            style.InsetLeft = EgoLength.Px(centeredLeft);
+            style.InsetRight = EgoLength.Auto;
+        }
+        else
+        {
+            style.InsetLeft = placement is EgoPlacement.TopStart or EgoPlacement.BottomStart ? EgoLength.Px(safe.Left + 16f) : EgoLength.Auto;
+            style.InsetRight = placement is EgoPlacement.TopEnd or EgoPlacement.BottomEnd ? EgoLength.Px(safe.Right + 16f) : EgoLength.Auto;
+        }
 
         using (host)
         {
@@ -351,30 +368,40 @@ public static class EgoToastHost
 
                 using (ui.Key(item.Id))
                 {
-                    var enterAnim = ui.UseMountTween(0f, 1f, 0.26f, EgoEase.OutBack);
-                    var slideSign = placement is EgoPlacement.TopStart or EgoPlacement.BottomStart ? -1f : 1f;
-                    var slideX = (1f - enterAnim) * 42f * slideSign;
+                    var enterAnim = ui.Input.ReducedMotion ? 1f : ui.UseMountTween(0f, 1f, 0.24f, EgoEase.OutCubic);
+                    var slideX = 0f;
+                    var slideY = 0f;
+                    if (!ui.Input.ReducedMotion)
+                    {
+                        if (isCenteredX)
+                            slideY = (1f - enterAnim) * (isTop ? -18f : 18f);
+                        else
+                        {
+                            var slideSign = placement is EgoPlacement.TopStart or EgoPlacement.BottomStart ? -1f : 1f;
+                            slideX = (1f - enterAnim) * 36f * slideSign;
+                        }
+                    }
                     var alpha = Math.Clamp(enterAnim, 0.05f, 1f) * fade;
                     using (ui.Column("__toast")
                         .WidthPct(100f)
                         .Pad(10f, 12f)
-                        .Gap(4f)
+                        .Gap(8f)
                         .Bg(t.GetColor("--overlay", EgoColor.FromHex("#1A2438")))
                         .Border(1f, border)
                         .Radius(t.GetNumber("--radius-md", 10f))
-                        .Shadow(0f, 8f, 22f, EgoColor.FromRgba(0, 0, 0, 140))
-                        .Translate(slideX, 0f)
+                        .Shadow(0f, 8f, 22f, EgoColor.FromRgba(0, 0, 0, 120))
+                        .Translate(slideX, slideY)
                         .Opacity(alpha)
                         .CapturePointer())
                     {
                         using (ui.Row("__row").WidthPct(100f).Gap(8f).Align(EgoAlign.Center))
                         {
-                            using (ui.Div("__ind").Size(8f, 8f).Radius(4f).Bg(accent)) { }
-                            using (ui.Column("__txt").Grow(1f).Gap(2f))
+                            using (ui.Div("__ind").Size(8f, 8f).Shrink(0f).Radius(4f).Bg(accent)) { }
+                            using (ui.Column("__txt").Grow(1f).MinWidth(0f).Gap(3f))
                             {
-                                ui.Label("__ttl", item.Title).FontSize(13.5f).Bold().Color(t.GetColor("--overlay-foreground", EgoColor.White));
+                                ui.Label("__ttl", item.Title).FontSize(13.2f).Bold().Ellipsis(1).Color(t.GetColor("--overlay-foreground", EgoColor.White));
                                 if (!string.IsNullOrEmpty(item.Description))
-                                    ui.Label("__dsc", item.Description).FontSize(12f).Color(t.GetColor("--muted", EgoColor.FromHex("#92A4C4")));
+                                    ui.Label("__dsc", item.Description).FontSize(11.6f).Ellipsis(2).Color(t.GetColor("--muted", EgoColor.FromHex("#92A4C4")));
                             }
                             if (EgoButton.Close(ui, "__cls", EgoSize.Xs))
                                 dismissId = item.Id;

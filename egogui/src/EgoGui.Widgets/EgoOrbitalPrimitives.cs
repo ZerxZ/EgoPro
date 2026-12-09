@@ -461,7 +461,7 @@ public static class EgoOrbitalPrimitives
         bool hovered = !inputBlocked && (slotRect.Contains(input.PointerPos) || PointInCircle(input.PointerPos, circleCenter, badgeDiam * 0.55f));
         bool down = hovered && input.PointerDown;
         bool justPressed = hovered && input.PointerPressed;
-        bool clicked = hovered && input.PointerReleased;
+        bool clicked = ui.TryConsumePointerRelease(hovered);
 
         float relX = slotRect.Width > 1f ? (input.PointerPos.X - slotRect.X) / slotRect.Width : 0.5f;
         float relY = slotRect.Height > 1f ? (input.PointerPos.Y - slotRect.Y) / slotRect.Height : 0.5f;
@@ -636,10 +636,10 @@ public static class EgoOrbitalPrimitives
         var input = ui.Input;
         float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
 
-        bool hovered = enabled && !inputBlocked && rect.Contains(input.PointerPos);
+        bool hovered = enabled && !inputBlocked && rect.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
         bool down = hovered && input.PointerDown;
         bool justPressed = hovered && input.PointerPressed;
-        bool clicked = hovered && input.PointerReleased;
+        bool clicked = ui.TryConsumePointerRelease(hovered);
 
         float relX = rect.Width > 1f ? (input.PointerPos.X - rect.X) / rect.Width : 0.5f;
         float relY = rect.Height > 1f ? (input.PointerPos.Y - rect.Y) / rect.Height : 0.5f;
@@ -701,8 +701,8 @@ public static class EgoOrbitalPrimitives
             zIndex: zIndex);
 
         // Left circular code/icon orbital medallion nested cleanly inside the pill
-        float badgeD = Math.Clamp(drawRect.Height - 10f, 26f, 34f);
-        var badgeRect = new EgoRect(drawRect.X + 5f, drawRect.Center.Y - badgeD * 0.5f, badgeD, badgeD);
+        float badgeD = Math.Clamp(drawRect.Height - 10f, 28f, 38f);
+        var badgeRect = new EgoRect(drawRect.X + 6f, drawRect.Center.Y - badgeD * 0.5f, badgeD, badgeD);
 
         ui.DrawBuffer.AddOrbitalRing(
             bounds: badgeRect,
@@ -737,11 +737,12 @@ public static class EgoOrbitalPrimitives
             var cSlice = ui.TextArena.Alloc(codeText);
             float codeFz = codeText.Length <= 2 ? 10.8f : 10.0f;
             var cr = new EgoRect(badgeRect.X, badgeRect.Center.Y - 7.5f, badgeRect.Width, 15f);
+            EgoColor duelInk = EgoOrbitalPalette.WarmGold.EnsureReadableOn(topBg, 4.5f);
             ui.DrawBuffer.AddText(
                 cr,
                 cSlice,
                 codeFz,
-                ScaleAlpha(isDuelPrimary ? EgoOrbitalPalette.WarmGold : (enabled ? EgoOrbitalPalette.SoftCyan : EgoOrbitalPalette.TextBody), alpha),
+                ScaleAlpha(isDuelPrimary ? duelInk : (enabled ? EgoOrbitalPalette.SoftCyan.EnsureReadableOn(topBg, 4.5f) : EgoOrbitalPalette.TextBody), alpha),
                 bold: true,
                 zIndex: zIndex,
                 textAlign: EgoAlign.Center,
@@ -760,35 +761,65 @@ public static class EgoOrbitalPrimitives
             rightPad += iconHalo + 7f;
         }
 
-        // Chinese label + crisp sublabel
+        // Chinese label + crisp sublabel (font-scale safe vertical budgeting so 1.58x never overlaps!)
         float textX = badgeRect.Right + 8f;
         float textW = MathF.Max(20f, drawRect.Right - rightPad - textX);
+        float labelFz = drawRect.Height >= 48f
+            ? (drawRect.Width < 185f ? 13.0f : 14.0f)
+            : (drawRect.Width < 185f ? 12.2f : 13.0f);
+        float subFz = drawRect.Height >= 48f ? 10.6f : 9.8f;
+
+        bool labelBold = isDuelPrimary || st.HoverProgress > 0.25f || enabled;
+        float measuredLabelH = !labelText.IsEmpty
+            ? MathF.Max(labelFz + 2f, ui.MeasureText(labelText, labelFz, bold: labelBold).Y)
+            : 0f;
+        float measuredSubH = !subLabelText.IsEmpty
+            ? MathF.Max(subFz + 1f, ui.MeasureText(subLabelText, subFz, bold: false).Y)
+            : 0f;
+        bool showSub = !subLabelText.IsEmpty && (measuredLabelH + measuredSubH + 4f <= drawRect.Height - 4f);
+
         if (!labelText.IsEmpty)
         {
             var lSlice = ui.TextArena.Alloc(labelText);
-            float labelFz = drawRect.Width < 185f ? 12.2f : 13.0f;
-            float labelY = subLabelText.IsEmpty ? (drawRect.Center.Y - 8.5f) : (drawRect.Y + 5f);
-            var lr = new EgoRect(textX, labelY, textW, 18f);
+            float totalH = showSub ? (measuredLabelH + 1f + measuredSubH) : measuredLabelH;
+            float labelY = drawRect.Center.Y - totalH * 0.5f;
+            var lr = new EgoRect(textX, labelY, textW, measuredLabelH + 2f);
+            EgoColor duelLabelInk = EgoOrbitalPalette.WarmGold.EnsureReadableOn(topBg, 4.5f);
             ui.DrawBuffer.AddText(
                 lr,
                 lSlice,
                 labelFz,
-                ScaleAlpha(isDuelPrimary ? EgoOrbitalPalette.WarmGold : (enabled ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody), alpha),
-                bold: isDuelPrimary || st.HoverProgress > 0.25f || enabled,
+                ScaleAlpha(isDuelPrimary ? duelLabelInk : (enabled ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody), alpha),
+                bold: labelBold,
                 zIndex: zIndex,
                 textAlign: EgoAlign.Start,
                 textOverflow: EgoTextOverflow.Ellipsis,
                 maxLines: 1);
-        }
 
-        if (!subLabelText.IsEmpty)
+            if (showSub)
+            {
+                var sSlice = ui.TextArena.Alloc(subLabelText);
+                var sr = new EgoRect(textX, labelY + measuredLabelH + 1f, textW, measuredSubH + 2f);
+                ui.DrawBuffer.AddText(
+                    sr,
+                    sSlice,
+                    subFz,
+                    ScaleAlpha(enabled ? EgoOrbitalPalette.TextMuted : EgoOrbitalPalette.TextMuted.WithAlpha(0.85f), alpha),
+                    bold: false,
+                    zIndex: zIndex,
+                    textAlign: EgoAlign.Start,
+                    textOverflow: EgoTextOverflow.Ellipsis,
+                    maxLines: 1);
+            }
+        }
+        else if (!subLabelText.IsEmpty)
         {
             var sSlice = ui.TextArena.Alloc(subLabelText);
-            var sr = new EgoRect(textX, drawRect.Bottom - 17f, textW, 14f);
+            var sr = new EgoRect(textX, drawRect.Center.Y - measuredSubH * 0.5f, textW, measuredSubH + 2f);
             ui.DrawBuffer.AddText(
                 sr,
                 sSlice,
-                9.6f,
+                subFz,
                 ScaleAlpha(enabled ? EgoOrbitalPalette.TextMuted : EgoOrbitalPalette.TextMuted.WithAlpha(0.85f), alpha),
                 bold: false,
                 zIndex: zIndex,
@@ -1000,9 +1031,12 @@ public static class EgoOrbitalPrimitives
         }
 
         if (clickedCmd >= 0)
+        {
+            ui.ConsumePointerRelease();
             return clickedCmd;
+        }
 
-        if (input.PointerReleased && (inCenterHub || !inRingBand))
+        if (ui.TryConsumePointerRelease(inCenterHub || !inRingBand))
             return -2;
 
         return -1;
@@ -1155,7 +1189,7 @@ public static class EgoOrbitalPrimitives
                 i,
                 dt);
 
-            if (hov && clickable && input.PointerReleased)
+            if (hov && clickable && ui.TryConsumePointerRelease())
                 clickedIndex = i;
 
             var drawR = ScaleAboutCenter(cRect, clickable ? st.ComputeScale() : 1f);

@@ -177,4 +177,50 @@ public sealed class PlayerCardShopTests
 				Directory.Delete(Path.GetDirectoryName(savePath)!, recursive: true);
 		}
 	}
+
+	[Fact]
+	public void FacilityBlueprintsBatchPacksRepriceAndRecycle_WorkEndToEndAndPersist()
+	{
+		string savePath = MakeTempSavePath();
+		try
+		{
+			var pool = CreateOriginalCardPool();
+			var shop = new PlayerCardShopService(savePath, pool, deterministicSeed: 314);
+			shop.GrantStorytellerReward(2200, 80, 0, CardShopRarity.SR, "旗舰装修启动资金");
+			Assert.True((bool)shop.UpgradeShopTier()["success"]!); // Lv.1 -> Lv.2 unlocks auto_logistics
+
+			// Upgrade auto_logistics -> reduces pack cost by 7%
+			var facRes = shop.UpgradeFacility("auto_logistics");
+			Assert.True((bool)facRes["success"]!);
+
+			// Batch open 5 starter packs (25 cards) -> generates surplus N/R duplicates
+			var batchRes = shop.BuyAndOpenPackBatch("starter_pack", 5);
+			Assert.True((bool)batchRes["success"]!);
+			var pulled = (List<object?>)batchRes["pulled_cards"]!;
+			Assert.Equal(25, pulled.Count);
+
+			// Reprice shelf 0 directly
+			var repRes = shop.RepriceShelfItem(0, 145);
+			Assert.True((bool)repRes["success"]!);
+			var shelf0 = (Dictionary<string, object?>)((List<object?>)shop.GetSnapshot()["shelves"]!)[0]!;
+			Assert.Equal(145, (int)shelf0["ask_price"]!);
+
+			// Recycle surplus N/R duplicates (>1 per stack) into DP coins
+			int beforeRecycleCoins = (int)shop.GetSnapshot()["coins"]!;
+			var recRes = shop.RecycleSurplusCommonCards(keepPerStack: 1);
+			Assert.True((bool)recRes["success"]!);
+			Assert.True((int)shop.GetSnapshot()["coins"]! > beforeRecycleCoins);
+
+			// Reload and verify facility level persisted
+			var reloaded = new PlayerCardShopService(savePath, pool, deterministicSeed: 314);
+			var facilities = (List<object?>)reloaded.GetSnapshot()["facilities"]!;
+			var logistics = facilities.Cast<Dictionary<string, object?>>().First(f => (string)f["id"]! == "auto_logistics");
+			Assert.Equal(1, (int)logistics["level"]!);
+		}
+		finally
+		{
+			if (Directory.Exists(Path.GetDirectoryName(savePath)!))
+				Directory.Delete(Path.GetDirectoryName(savePath)!, recursive: true);
+		}
+	}
 }

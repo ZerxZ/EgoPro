@@ -118,6 +118,7 @@ public partial class BackendBridge : Node
 	{
 		_exitingTree = true;
 		EgoPro.GodotBridge.UI.EgoProThemes.PersistThemeCallback = null;
+		EgoPro.GodotBridge.UI.EgoProThemes.PersistReducedMotionCallback = null;
 		_spineService?.Dispose();
 		_spineService = null;
 		DuelBackendService? svc = _service;
@@ -142,6 +143,8 @@ public partial class BackendBridge : Node
 		dict["auto_place_zone"] = _userSettings.AutoPlaceZone;
 		dict["ui_font_scale"] = _userSettings.UiFontScale;
 		dict["ui_theme"] = EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(_userSettings.UiTheme);
+		dict["reduced_motion"] = _userSettings.ReducedMotion;
+		dict["onboarding_completed"] = _userSettings.OnboardingCompleted;
 		dict["confirm_hold_pause"] = _userSettings.ConfirmHoldPause;
 		dict["selected_player_deck_id"] = _userSettings.SelectedPlayerDeckId ?? "";
 		dict["selected_bot_deck_id"] = _userSettings.SelectedBotDeckId ?? "";
@@ -314,6 +317,36 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		_userSettings.ConfirmHoldPause = enabled;
+		SaveUserSettingsSafe();
+	}
+
+	public bool get_reduced_motion()
+	{
+		EnsureBackendInitialized();
+		return _userSettings.ReducedMotion;
+	}
+
+	public void set_reduced_motion(bool enabled)
+	{
+		EnsureBackendInitialized();
+		bool wasDifferent = _userSettings.ReducedMotion != enabled;
+		_userSettings.ReducedMotion = enabled;
+		EgoPro.GodotBridge.UI.EgoProThemes.SetReducedMotion(enabled, showToast: wasDifferent, persist: false);
+		SaveUserSettingsSafe();
+	}
+
+	public bool get_onboarding_completed()
+	{
+		EnsureBackendInitialized();
+		return _userSettings.OnboardingCompleted;
+	}
+
+	public void set_onboarding_completed(bool completed)
+	{
+		EnsureBackendInitialized();
+		if (_userSettings.OnboardingCompleted == completed)
+			return;
+		_userSettings.OnboardingCompleted = completed;
 		SaveUserSettingsSafe();
 	}
 
@@ -667,6 +700,12 @@ public partial class BackendBridge : Node
 		return EmitCardShopResult(_service!.CardShop.BuyAndOpenPack(packId));
 	}
 
+	public Godot.Collections.Dictionary shop_buy_and_open_pack_batch(string packId, int count)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.BuyAndOpenPackBatch(packId, count));
+	}
+
 	public Godot.Collections.Dictionary shop_restock_boxes()
 	{
 		EnsureBackendInitialized();
@@ -686,6 +725,18 @@ public partial class BackendBridge : Node
 			? r
 			: CardShopRarity.N;
 		return EmitCardShopResult(_service!.CardShop.ListCardOnShelf(slotIndex, cardCode, parsedRarity, askPrice));
+	}
+
+	public Godot.Collections.Dictionary shop_reprice_shelf(int slotIndex, int newAskPrice)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.RepriceShelfItem(slotIndex, newAskPrice));
+	}
+
+	public Godot.Collections.Dictionary shop_recycle_surplus(int keepPerStack = 2)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.RecycleSurplusCommonCards(keepPerStack));
 	}
 
 	public Godot.Collections.Dictionary shop_auto_stock_shelves()
@@ -710,6 +761,12 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return EmitCardShopResult(_service!.CardShop.UpgradeShopTier());
+	}
+
+	public Godot.Collections.Dictionary shop_upgrade_facility(string facilityId)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.UpgradeFacility(facilityId));
 	}
 
 	public Godot.Collections.Dictionary shop_claim_duel_reward(string customerId = "")
@@ -829,6 +886,23 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return _service!.RpgWorld.GetExplorationSnapshot();
+	}
+
+	public string get_rpg_npc_display_name(string npcId)
+	{
+		if (string.IsNullOrWhiteSpace(npcId))
+			return "";
+		EnsureBackendInitialized();
+		ExplorationUiSnapshot snap = _service!.RpgWorld.GetExplorationSnapshot();
+		if (snap.AllRosterNpcs is { } roster)
+		{
+			foreach (TargetNpcSnapshot n in roster)
+			{
+				if (string.Equals(n.Id, npcId, StringComparison.OrdinalIgnoreCase))
+					return n.Name;
+			}
+		}
+		return "";
 	}
 
 	public ExplorationActionOutcome ExplorationMoveToRoom(string roomId)
@@ -954,6 +1028,18 @@ public partial class BackendBridge : Node
 		return DispatchExplorationOutcome(_service!.RpgWorld.ToggleFavoriteNpcTyped(npcId));
 	}
 
+	public ExplorationActionOutcome ExplorationSetNpcFavoriteSlot(string npcId, int slot)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SetNpcFavoriteSlotTyped(npcId, slot));
+	}
+
+	public ExplorationActionOutcome ExplorationSetNpcSpeechProfile(string npcId, string speechStyleKey, string customColorHex)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SetNpcSpeechProfileTyped(npcId, speechStyleKey, customColorHex));
+	}
+
 	public ExplorationActionOutcome ExplorationToggleShopStaff(string npcId)
 	{
 		EnsureBackendInitialized();
@@ -1017,6 +1103,39 @@ public partial class BackendBridge : Node
 		var res = _service!.Dungeon.ResolveMysteryChoice(choiceKey);
 		PushExplorationSnapshotIfReady();
 		return res;
+	}
+
+	public DungeonActionOutcome DungeonMerchantBuyCard(int offerIndex)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.Dungeon.ResolveMerchantBuyCard(offerIndex);
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public DungeonActionOutcome DungeonMerchantBuyRelic(string relicId)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.Dungeon.ResolveMerchantBuyRelic(relicId);
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public DungeonActionOutcome DungeonMerchantPurgeCard(int cardCode)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.Dungeon.ResolveMerchantPurgeCard(cardCode);
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public DungeonActionOutcome DungeonMerchantLeave()
+	{
+		EnsureBackendInitialized();
+		return _service!.Dungeon.ResolveMerchantLeave();
 	}
 
 	public DungeonActionOutcome DungeonAbandonRun()
@@ -2591,6 +2710,8 @@ public partial class BackendBridge : Node
 		UiFontScale = src.UiFontScale,
 		UiTheme = src.UiTheme,
 		LowEffectsMode = src.LowEffectsMode,
+		ReducedMotion = src.ReducedMotion,
+		OnboardingCompleted = src.OnboardingCompleted,
 		ConfirmHoldPause = src.ConfirmHoldPause,
 		SelectedPlayerDeckId = src.SelectedPlayerDeckId,
 		SelectedBotDeckId = src.SelectedBotDeckId,
@@ -2777,6 +2898,13 @@ public partial class BackendBridge : Node
 			SaveUserSettingsSafe();
 		};
 		EgoPro.GodotBridge.UI.EgoProThemes.SetActive(_userSettings.UiTheme, showToast: false, persist: false);
+		EgoPro.GodotBridge.UI.EgoProThemes.PersistReducedMotionCallback = enabled =>
+		{
+			if (_exitingTree) return;
+			_userSettings.ReducedMotion = enabled;
+			SaveUserSettingsSafe();
+		};
+		EgoPro.GodotBridge.UI.EgoProThemes.SetReducedMotion(_userSettings.ReducedMotion, showToast: false, persist: false);
 
 		// Android 首次启动优先以内置原创卡包秒开（<50ms，零 FUSE / 209MB pics.zip / SQLite 主线程卡顿与 ANR），
 		// 随后在后台线程静默探测 /storage/emulated/0/YGOMobile 与外部扩展包，就绪后无缝热切换并重启对局。

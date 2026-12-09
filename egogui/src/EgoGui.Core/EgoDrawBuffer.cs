@@ -160,6 +160,9 @@ public sealed class EgoDrawBuffer
     private EgoRect[] _clipStack;
     private int _clipDepth;
 
+    private float[] _opacityStack;
+    private int _opacityDepth;
+
     public bool EmitTessellatedMesh { get; set; } = true;
 
     public EgoDrawBuffer(int initialCommands = 512, int initialVertices = 4096, int initialIndices = 8192)
@@ -169,6 +172,9 @@ public sealed class EgoDrawBuffer
         _indices = new uint[initialIndices];
         _batches = new EgoDrawBatch[64];
         _clipStack = new EgoRect[32];
+        _opacityStack = new float[32];
+        _opacityStack[0] = 1f;
+        _opacityDepth = 1;
     }
 
     public ReadOnlySpan<EgoDrawCmd> Commands => _commands.AsSpan(0, _commandCount);
@@ -190,9 +196,48 @@ public sealed class EgoDrawBuffer
         _batchCount = 0;
         _clipDepth = 1;
         _clipStack[0] = viewportClip;
+        _opacityDepth = 1;
+        _opacityStack[0] = 1f;
     }
 
     public EgoRect CurrentClip => _clipDepth > 0 ? _clipStack[_clipDepth - 1] : EgoRect.Empty;
+    public float CurrentOpacity => _opacityDepth > 0 ? _opacityStack[_opacityDepth - 1] : 1f;
+
+    /// <summary>Zero-allocation disposable scope returned by <see cref="PushOpacityScope"/>.</summary>
+    public readonly ref struct EgoOpacityScope
+    {
+        private readonly EgoDrawBuffer _buffer;
+        internal EgoOpacityScope(EgoDrawBuffer buffer) => _buffer = buffer;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Dispose() => _buffer.PopOpacity();
+    }
+
+    /// <summary>
+    /// Multiplies the active hierarchical draw opacity by <paramref name="opacity"/> (clamped 0..1)
+    /// for all subsequent draw commands until <see cref="PopOpacity"/> or scope disposal.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void PushOpacity(float opacity)
+    {
+        float next = CurrentOpacity * Math.Clamp(opacity, 0f, 1f);
+        if (_opacityDepth >= _opacityStack.Length)
+            Array.Resize(ref _opacityStack, _opacityStack.Length * 2);
+        _opacityStack[_opacityDepth++] = next;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void PopOpacity()
+    {
+        if (_opacityDepth > 1)
+            _opacityDepth--;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public EgoOpacityScope PushOpacityScope(float opacity)
+    {
+        PushOpacity(opacity);
+        return new EgoOpacityScope(this);
+    }
 
     public void PushClip(EgoRect rect)
     {
@@ -500,6 +545,32 @@ public sealed class EgoDrawBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AddCommand(in EgoDrawCmd cmd)
     {
+        float op = CurrentOpacity;
+        if (op < 0.999f && cmd.Kind is not (EgoDrawCmdKind.PushClip or EgoDrawCmdKind.PopClip))
+        {
+            if (op <= 0.001f)
+                return;
+
+            var scaled = cmd;
+            scaled.FillColor = cmd.FillColor.ScaleAlpha(op);
+            scaled.GradientEndColor = cmd.GradientEndColor.ScaleAlpha(op);
+            scaled.BorderColor = cmd.BorderColor.ScaleAlpha(op);
+            scaled.DarkColor = cmd.DarkColor.ScaleAlpha(op);
+            if (cmd.Shadow.IsVisible)
+            {
+                scaled.Shadow = new EgoShadow(
+                    cmd.Shadow.OffsetX,
+                    cmd.Shadow.OffsetY,
+                    cmd.Shadow.Blur,
+                    cmd.Shadow.Spread,
+                    cmd.Shadow.Color.ScaleAlpha(op));
+            }
+            if (_commandCount >= _commands.Length)
+                Array.Resize(ref _commands, _commands.Length * 2);
+            _commands[_commandCount++] = scaled;
+            return;
+        }
+
         if (_commandCount >= _commands.Length)
             Array.Resize(ref _commands, _commands.Length * 2);
         _commands[_commandCount++] = cmd;
@@ -507,6 +578,10 @@ public sealed class EgoDrawBuffer
 
     private void EmitQuad(EgoRect r, EgoColor color, ulong textureId, EgoShaderFlags flags)
     {
+        color = color.ScaleAlpha(CurrentOpacity);
+        if (color.A == 0)
+            return;
+
         var baseVertex = ReserveVertices(4);
         var baseIndex = ReserveIndices(6);
 
@@ -521,6 +596,9 @@ public sealed class EgoDrawBuffer
 
     private void EmitChamferedQuad(EgoRect r, EgoCornerRadii ch, EgoColor color, ulong textureId)
     {
+        color = color.ScaleAlpha(CurrentOpacity);
+        if (color.A == 0)
+            return;
         var maxCh = MathF.Min(r.Width, r.Height) * 0.5f;
         var tl = Math.Clamp(ch.TopLeft, 0f, maxCh);
         var tr = Math.Clamp(ch.TopRight, 0f, maxCh);

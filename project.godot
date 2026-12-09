@@ -22,10 +22,6 @@ BackendBridge="*res://bridge/BackendBridge.cs"
 SceneRouter="*res://frontend/autoload/scene_router.gd"
 PhantomCameraManager="*uid://duq6jhf6unyis"
 
-[dialogue_manager]
-
-runtime/advanced/uses_dotnet=true
-
 [display]
 
 window/size/viewport_width=1600

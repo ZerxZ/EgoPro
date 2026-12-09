@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using EgoGui.Core;
 using EgoGui.Widgets;
 using EgoPro.Backend;
+using EgoPro.Backend.Scripting;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -22,6 +24,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	[Signal] public delegate void PlaySfxRequestedEventHandler(string sfxKey);
 	[Signal] public delegate void OpenCardShopRequestedEventHandler();
 	[Signal] public delegate void OpenDeckEditorRequestedEventHandler();
+	[Signal] public delegate void OpenSettingsRequestedEventHandler();
 	[Signal] public delegate void ReturnToLobbyRequestedEventHandler();
 	[Signal] public delegate void LaunchExplorationDuelRequestedEventHandler(
 		string modeKey,
@@ -50,6 +53,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private sealed record StandingCharaFolder(int SortKey, string FolderName, List<OutfitVariantEntry> Variants);
 
 	private readonly ExplorationEgoUiState _state = new();
+	private readonly ConcurrentQueue<Action> _vnMainThreadQueue = new();
 	private readonly Dictionary<string, ulong> _avatarTextureIds = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, ulong> _npcPortraitCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<ulong, float> _textureAspectCache = new();
@@ -64,9 +68,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private readonly Action<EgoUi> _cachedRenderCallback;
 	private ExplorationEgoUiViews.Callbacks _callbacks;
 	private BackendBridge? _bridge;
+	private EraVnTheaterEngine? _vnEngine;
 	private AsyncCardArtLoader? _cardArtLoader;
 	private double _worldTickAccumulator;
+	private bool _worldSimPaused;
 	private bool _subscribedToBridge;
+	private bool _subscribedToVnEngine;
+	private bool _vnInstantNextLine;
+
+	protected override bool NeedsContinuousRedraw => (!ReducedMotion && !LowEffectsMode) || _state.HasActiveTransitions;
 
 	public ExplorationEgoUiHost()
 	{
@@ -74,7 +84,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_cachedRenderCallback = RenderStageNode;
 		_callbacks = BuildCallbacks();
 		_state.VnDialogue.AdvanceRequested += OnVnDialogueAdvanceRequested;
-		_state.VnDialogue.InlineMutationTriggered += OnVnInlineMutationTriggered;
+		_state.VnDialogue.ResponseSelected += OnVnResponseSelected;
 	}
 
 	public override void _Ready()
@@ -100,11 +110,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 				LoadOptionalExternalAvatars();
 				if (_bridge.Service is { } svc)
+				{
 					_cardArtLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
+					BindVnTheaterEngine(svc.VnTheater);
+				}
 				ExplorationUiSnapshot initial = _bridge.GetExplorationSnapshot();
 				_state.ApplySnapshot(initial);
 				_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
 				_state.SafeStreamMode = _bridge.GetSafeStreamMode();
+				_state.OnboardingDismissed = _bridge.get_onboarding_completed();
 			}
 			else
 			{
@@ -118,7 +132,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	public override void _ExitTree()
 	{
 		_state.VnDialogue.AdvanceRequested -= OnVnDialogueAdvanceRequested;
-		_state.VnDialogue.InlineMutationTriggered -= OnVnInlineMutationTriggered;
+		_state.VnDialogue.ResponseSelected -= OnVnResponseSelected;
+		if (_vnEngine is not null && _subscribedToVnEngine)
+		{
+			_vnEngine.StateChanged -= OnEraVnStateChanged;
+			_vnEngine.StageCueEmitted -= OnEraVnStageCueEmitted;
+			_vnEngine.SessionEnded -= OnEraVnSessionEnded;
+			_vnEngine.Stop();
+			_subscribedToVnEngine = false;
+		}
 		if (_bridge is not null && _subscribedToBridge)
 		{
 			_bridge.ExplorationSnapshotChanged -= OnExplorationSnapshotChanged;
@@ -131,8 +153,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	public override void _Process(double delta)
 	{
+		DrainVnMainThreadQueue();
 		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
-		_state.Tick(dt);
+		_state.Tick(dt, ReducedMotion);
 		bool ctrlHeld = !Engine.IsEditorHint() && Input.IsKeyPressed(Key.Ctrl);
 		_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
 		if (_state.VnDialogue.IsTyping || _state.VnDialogue.AutoMode || _state.VnDialogue.SkipMode ||
@@ -144,8 +167,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (!Engine.IsEditorHint() && IsVisibleInTree() && _cardArtLoader?.PumpGpuUploads(this, 2) == true)
 			QueueRedraw();
 
-		// Drive low-frequency world simulation ticks (0.5s cadence) so storyteller & card-shop push updates organically
-		if (!Engine.IsEditorHint() && IsVisibleInTree() && _bridge is not null && !_state.ExternalOverlayActive)
+		// Drive low-frequency world simulation ticks (0.5s cadence) so storyteller & card-shop push updates organically.
+		// Decoupled from _state.ExternalOverlayActive so non-pausing overlays never freeze background simulation unless _worldSimPaused is explicitly set!
+		if (!Engine.IsEditorHint() && IsVisibleInTree() && _bridge is not null && !_worldSimPaused)
 		{
 			_worldTickAccumulator += delta;
 			if (_worldTickAccumulator >= 0.5)
@@ -154,7 +178,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				_worldTickAccumulator = 0.0;
 				string districtId = _state.Snapshot?.DistrictId ?? "zone_starlight_city";
 				_bridge.shop_tick(step);
-				_bridge.storyteller_tick(step, districtId);
+				if (!_state.DungeonOverlayOpen)
+					_bridge.storyteller_tick(step, districtId);
+				if (_state.DungeonOverlayOpen && _state.DungeonSnapshot is { HasActiveRun: true })
+				{
+					_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
+					QueueRedraw();
+				}
 			}
 		}
 
@@ -162,20 +192,89 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree() && !_state.ExternalOverlayActive)
 		{
+			SyncDossierSearchLineEdit();
 			HandleRightClickRadialToggle();
 			HandleKeyboardShortcuts();
 		}
+		else if (!Engine.IsEditorHint())
+		{
+			BeginNativeLineEditSync();
+			EndNativeLineEditSync();
+		}
+	}
+
+	private void SyncDossierSearchLineEdit()
+	{
+		BeginNativeLineEditSync();
+		bool showSearch = _state.CharInfoOverlayOpen && _state.DossierActiveTab != 1 && !_state.DossierPortraitZoomOpen && _state.DossierSearchInputRect.Width > 32f;
+		if (showSearch)
+		{
+			SyncNativeLineEdit(
+				"dossier_roster_search",
+				_state.DossierSearchInputRect,
+				_state.DossierSearchQuery,
+				"搜索角色名 / ID / 特性...",
+				onChanged: txt => { _state.DossierSearchQuery = txt; _state.DossierRosterScroll = 0f; MarkDirty(2); },
+				onSubmitted: _ => MarkDirty(2),
+				visible: true,
+				fontSize: 12.2f);
+		}
+		EndNativeLineEditSync();
 	}
 
 	// =========================================================================
 	// GDScript-Accessible Coordinator API
 	// =========================================================================
 
-	public void set_input_suspended(bool suspended)
+	public void set_input_suspended(bool suspended) => set_input_suspended(suspended, false);
+
+	public void set_input_suspended(bool suspended, bool pauseWorldSim)
 	{
 		_state.ExternalOverlayActive = suspended;
+		_worldSimPaused = suspended && pauseWorldSim;
 		if (suspended)
+		{
+			ReleaseAllNativeLineEditFocus();
+			BeginNativeLineEditSync();
+			EndNativeLineEditSync();
 			_state.CloseAllOverlays();
+		}
+		else
+		{
+			ClearPendingPointerInput();
+		}
+		QueueRedraw();
+	}
+
+	public void refresh_settings_from_bridge(bool rescanExternalAssets = false)
+	{
+		if (Engine.IsEditorHint())
+			return;
+		_bridge ??= GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+		if (_bridge is null)
+			return;
+		UiFontScale = _bridge.UserSettings.UiFontScale;
+		bool lowFx = _bridge.GetLowEffectsMode();
+		LowEffectsMode = lowFx;
+		_state.LowEffectsMode = lowFx;
+		ReducedMotion = EgoProThemes.GlobalReducedMotion;
+		if (_bridge.Service is { } svc)
+			_cardArtLoader?.UpdateMount(svc.Mount);
+		if (rescanExternalAssets)
+		{
+			LoadOptionalExternalAvatars();
+		}
+		else if (_bridge.Service is not null)
+		{
+			string? playerPath = _bridge.Service.GetAvatarPath("player");
+			if (!string.IsNullOrWhiteSpace(playerPath))
+				TryRegisterAvatarFile("player", playerPath);
+			else
+				_avatarTextureIds.Remove("player");
+		}
+		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+		_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
+		MarkDirty(3);
 		QueueRedraw();
 	}
 
@@ -211,29 +310,21 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (vnPreviewMode == 1)
 		{
 			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
-			StartVnTheater("start", instantFirstLine: true);
-			// Advance cleanly to the branching choices line so GPU screenshot captures EgoDialogueBalloon + EgoDialogueResponsesMenu!
-			if (_state.VnDialogue.CurrentLine is { Responses.Count: 0 } && !string.IsNullOrEmpty(_state.VnDialogue.CurrentLine.NextId))
-			{
-				OnVnDialogueAdvanceRequested(_state.VnDialogue.CurrentLine.NextId);
-				_state.VnDialogue.SkipTyping();
-			}
+			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
+			AdvanceVnTheaterToChoicesForPreview();
 		}
 		else if (vnPreviewMode == 2)
 		{
 			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
-			StartVnTheater("start", instantFirstLine: true);
-			if (_state.VnDialogue.CurrentLine is { Responses.Count: 0 } && !string.IsNullOrEmpty(_state.VnDialogue.CurrentLine.NextId))
-			{
-				OnVnDialogueAdvanceRequested(_state.VnDialogue.CurrentLine.NextId);
-				_state.VnDialogue.SkipTyping();
-			}
+			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
+			AdvanceVnTheaterToChoicesForPreview();
 			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.NvlFullscreen;
 		}
 		else if (vnPreviewMode == 3)
 		{
 			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
-			StartVnTheater("start", instantFirstLine: true);
+			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
+			AdvanceVnTheaterOnceForPreview();
 			_state.VnDialogue.BacklogOpen = true;
 		}
 		else if (showTransit)
@@ -267,11 +358,77 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		QueueRedraw();
 	}
 
+	public void set_help_or_onboarding_preview_for_test(bool showShortcutHelp, bool showOnboarding, int onboardingStep = 0)
+	{
+		_state.CloseAllOverlays(snapProgress: true);
+		_state.OnboardingStep = Math.Clamp(onboardingStep, 0, 2);
+		_state.OnboardingDismissed = !showOnboarding;
+		if (showShortcutHelp)
+		{
+			_state.ShortcutHelpOverlayOpen = true;
+			_state.ShortcutHelpOverlayProgress = 1f;
+		}
+		QueueRedraw();
+	}
+
+	public void set_dungeon_preview_for_test(bool open, float scrollY = -1f, bool showDeckViewer = false, bool forceNewRun = false)
+	{
+		_state.CloseAllOverlays(snapProgress: true);
+		if (open)
+		{
+			if (_bridge is not null)
+			{
+				DungeonRunSnapshot cur = _bridge.GetDungeonSnapshot();
+				if (forceNewRun || !cur.HasActiveRun)
+					cur = _bridge.DungeonStartRun("builtin:ego_resonance").Snapshot;
+				_state.DungeonSnapshot = cur;
+			}
+			_state.DungeonOverlayOpen = true;
+			_state.DungeonOverlayProgress = 1f;
+			_state.DungeonDeckViewerOpen = showDeckViewer;
+			if (scrollY >= 0f)
+			{
+				_state.DungeonAutoFocusPending = false;
+				_state.DungeonLastFocusedFloor = _state.DungeonSnapshot is { HasActiveRun: true } ? Math.Max(0, _state.DungeonSnapshot.CurrentFloor) : 0;
+				_state.DungeonMapScrollY = scrollY;
+			}
+		}
+		MarkDirty(3);
+		QueueRedraw();
+	}
+
+	public Godot.Collections.Dictionary get_debug_overlay_flags_for_test()
+	{
+		return new Godot.Collections.Dictionary
+		{
+			["player_sheet"] = _state.PlayerSheetOverlayOpen,
+			["char_dossier"] = _state.CharInfoOverlayOpen,
+			["dossier_tab"] = _state.DossierActiveTab,
+			["dossier_zoom"] = _state.DossierPortraitZoomOpen,
+			["dossier_npc"] = _state.DossierSelectedNpcId,
+			["backlog"] = _state.VnDialogue.BacklogOpen,
+			["backlog_filter"] = _state.BacklogFilterKind,
+			["transit"] = _state.TransitOverlayOpen,
+			["save_load"] = _state.SaveLoadOverlayOpen,
+			["system_menu"] = _state.SystemMenuOpen,
+			["interaction_mode"] = (int)_state.InteractionMode,
+			["input_suspended"] = _state.ExternalOverlayActive,
+		};
+	}
+
 	public void refresh_snapshot_from_bridge()
 	{
 		if (_bridge is null)
 			return;
 		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+		QueueRedraw();
+	}
+
+	public int get_interaction_mode() => (int)_state.InteractionMode;
+
+	public void set_interaction_mode(int mode)
+	{
+		_state.InteractionMode = (ExplorationInteractionMode)Math.Clamp(mode, 0, 2);
 		QueueRedraw();
 	}
 
@@ -342,9 +499,10 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (!RightPressedThisFrame)
 			return;
 
-		if (_state.TransitOverlayOpen || _state.CharInfoOverlayOpen || _state.DungeonOverlayOpen || _state.SaveLoadOverlayOpen || _state.PendingWagerLaunch is not null || _state.ActiveIncidentModal is not null)
+		if (_state.PopTopOverlay(out EgoId restoreFocus))
 		{
-			_state.CloseAllOverlays();
+			if (restoreFocus.IsValid)
+				Ui.SetFocus(restoreFocus);
 			EmitSfx("cancel");
 			return;
 		}
@@ -362,41 +520,108 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 	}
 
+	/// <summary>
+	/// Unified back/cancel handler shared by desktop Escape, gamepad B, and Android system Back (<c>NOTIFICATION_WM_GO_BACK_REQUEST</c>).
+	/// Closes the top-most active overlay or VN theater layer before returning to the main lobby.
+	/// </summary>
+	public bool handle_back_action()
+	{
+		if (_state.DossierPortraitZoomOpen)
+		{
+			_state.DossierPortraitZoomOpen = false;
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
+		if (_state.VnDialogue.BacklogOpen)
+		{
+			_state.VnDialogue.BacklogOpen = false;
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
+		if (_state.IsNvlOverlayOpen)
+		{
+			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
+		if (_state.VnDialogue.UiHidden)
+		{
+			_state.VnDialogue.UiHidden = false;
+			EmitSfx("button");
+			QueueRedraw();
+			return true;
+		}
+		if (_state.VnTheaterActive)
+		{
+			StopVnTheater();
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
+		if (_state.PopTopOverlay(out EgoId restoreFocus))
+		{
+			if (restoreFocus.IsValid)
+				Ui.SetFocus(restoreFocus);
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
+
+		_bridge?.AutoSaveWorld("返回主大厅自动存档");
+		EmitSfx("cancel");
+		EmitSignal(SignalName.ReturnToLobbyRequested);
+		return true;
+	}
+
 	private void HandleKeyboardShortcuts()
 	{
-		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true) || Ui.Input.NavCancel)
 		{
-			if (_state.VnDialogue.BacklogOpen)
+			if (HasAnyNativeLineEditFocus())
 			{
-				_state.VnDialogue.BacklogOpen = false;
-				EmitSfx("cancel");
+				ReleaseAllNativeLineEditFocus();
+				QueueRedraw();
+				return;
 			}
-			else if (_state.IsNvlOverlayOpen)
+			handle_back_action();
+			return;
+		}
+
+		// Gamepad LB/RB or PageUp/PageDown tab cycling inside active overlays
+		if (Ui.Input.NavPageDelta != 0 && !HasAnyNativeLineEditFocus())
+		{
+			if (_state.CharInfoOverlayOpen)
 			{
-				_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
-				EmitSfx("cancel");
-			}
-			else if (_state.VnDialogue.UiHidden)
-			{
-				_state.VnDialogue.UiHidden = false;
+				int[] tabOrder = [0, 2, 3, 1];
+				int idx = Array.IndexOf(tabOrder, _state.DossierActiveTab);
+				if (idx < 0) idx = 0;
+				_state.DossierActiveTab = tabOrder[(idx + Ui.Input.NavPageDelta + tabOrder.Length) % tabOrder.Length];
+				_state.DossierDetailScroll = 0f;
 				EmitSfx("button");
+				QueueRedraw();
+				return;
 			}
-			else if (_state.VnTheaterActive)
+			if (!_state.HasModalOpen && (_state.Snapshot?.CommandCategories?.Count ?? 0) > 0)
 			{
-				StopVnTheater();
-				EmitSfx("cancel");
+				int cnt = _state.Snapshot!.CommandCategories!.Count;
+				_state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + Ui.Input.NavPageDelta + cnt) % cnt;
+				_state.CompactCommandPage = 0;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
 			}
-			else if (_state.RadialMenuOpen || _state.TransitOverlayOpen || _state.CharInfoOverlayOpen || _state.PlayerSheetOverlayOpen || _state.DungeonOverlayOpen || _state.SaveLoadOverlayOpen || _state.PendingWagerLaunch is not null || _state.ActiveIncidentModal is not null)
-			{
-				_state.CloseAllOverlays();
-				EmitSfx("cancel");
-			}
-			else
-			{
-				_bridge?.AutoSaveWorld("返回主大厅自动存档");
-				EmitSfx("cancel");
-				EmitSignal(SignalName.ReturnToLobbyRequested);
-			}
+		}
+
+		if (ConsumeShortcut(Key.L))
+		{
+			bool next = !_state.VnDialogue.BacklogOpen;
+			if (next) _state.CloseAllOverlays();
+			_state.VnDialogue.BacklogOpen = next;
+			EmitSfx("button");
+			QueueRedraw();
 			return;
 		}
 
@@ -457,6 +682,22 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			_state.CloseAllOverlays();
 			EmitSfx("button");
 			EmitSignal(SignalName.OpenCardShopRequested);
+			return;
+		}
+
+		if (ConsumeShortcut(Key.F1) || ConsumeShortcut(Key.Question) || ConsumeShortcut(Key.Slash, shift: true))
+		{
+			bool next = !_state.ShortcutHelpOverlayOpen;
+			_state.CloseAllOverlays();
+			_state.ShortcutHelpOverlayOpen = next;
+			EmitSfx("button");
+			QueueRedraw();
+			return;
+		}
+
+		if (ConsumeShortcut(Key.F10))
+		{
+			OnOpenGameSettings();
 			return;
 		}
 
@@ -582,6 +823,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		DismissSpirit = OnDismissSpirit,
 		BatchSummonFavorites = OnBatchSummonFavorites,
 		ToggleFavoriteNpc = OnToggleFavoriteNpc,
+		SetNpcFavoriteSlot = OnSetNpcFavoriteSlot,
+		SetNpcSpeechProfile = OnSetNpcSpeechProfile,
 		ToggleShopStaff = OnToggleShopStaff,
 		DungeonStartRun = OnDungeonStartRun,
 		DungeonEnterNode = OnDungeonEnterNode,
@@ -590,6 +833,11 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		DungeonPickRelic = OnDungeonPickRelic,
 		DungeonMysteryChoice = OnDungeonMysteryChoice,
 		DungeonAbandonRun = OnDungeonAbandonRun,
+		DungeonMerchantBuyCard = OnDungeonMerchantBuyCard,
+		DungeonMerchantBuyRelic = OnDungeonMerchantBuyRelic,
+		DungeonMerchantPurgeCard = OnDungeonMerchantPurgeCard,
+		DungeonMerchantLeave = OnDungeonMerchantLeave,
+		OpenGameSettings = OnOpenGameSettings,
 		OpenCardShop = OnOpenCardShop,
 		SaveProgress = OnSaveProgress,
 		SaveToWorldSlot = OnSaveToWorldSlot,
@@ -597,6 +845,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		LoadFromWorldSlot = OnLoadFromWorldSlot,
 		DeleteWorldSlot = OnDeleteWorldSlot,
 		ReturnToLobby = OnReturnToLobby,
+		SetOnboardingDismissed = dismissed =>
+		{
+			_state.OnboardingDismissed = dismissed;
+			_bridge?.set_onboarding_completed(dismissed);
+			QueueRedraw();
+		},
+		ResolveCardArtTextureId = (code, cardType, attribute) => _cardArtLoader?.RequestOrGetTextureId(this, code, 0, cardType, attribute, false) ?? 0UL,
 		ResolveAvatarTextureId = ResolveAvatarTextureId,
 		ResolveSpeakerAvatarTextureId = ResolveSpeakerAvatarTextureId,
 		ResolvePortraitTextureId = ResolvePortraitTextureId,
@@ -605,6 +860,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ResolveSceneBackgroundTextureId = ResolveSceneBackgroundTextureId,
 		ResolveSignatureCardTextureId = ResolveSignatureCardTextureId,
 	};
+
+	private void OnOpenGameSettings()
+	{
+		_state.CloseAllOverlays();
+		EmitSfx("button");
+		EmitSignal(SignalName.OpenSettingsRequested);
+	}
 
 	private void OnSelectTarget(string npcId)
 	{
@@ -757,7 +1019,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (string.Equals(outcome.OpenPanelKey, "vn_theater", StringComparison.Ordinal))
 		{
 			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
-			StartVnTheater("start");
+			StartVnTheater("vn_theater");
 			EmitSfx("button");
 			QueueRedraw();
 			return;
@@ -801,40 +1063,197 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		EmitSfx(outcome.Success ? "button" : "cancel");
 	}
 
+	private void BindVnTheaterEngine(EraVnTheaterEngine engine)
+	{
+		if (ReferenceEquals(_vnEngine, engine) && _subscribedToVnEngine)
+			return;
+		if (_vnEngine is not null && _subscribedToVnEngine)
+		{
+			_vnEngine.StateChanged -= OnEraVnStateChanged;
+			_vnEngine.StageCueEmitted -= OnEraVnStageCueEmitted;
+			_vnEngine.SessionEnded -= OnEraVnSessionEnded;
+		}
+		_vnEngine = engine;
+		_vnEngine.StateChanged += OnEraVnStateChanged;
+		_vnEngine.StageCueEmitted += OnEraVnStageCueEmitted;
+		_vnEngine.SessionEnded += OnEraVnSessionEnded;
+		_subscribedToVnEngine = true;
+	}
+
+	private void DrainVnMainThreadQueue()
+	{
+		bool changed = false;
+		while (_vnMainThreadQueue.TryDequeue(out Action? action))
+		{
+			action();
+			changed = true;
+		}
+		if (changed)
+			QueueRedraw();
+	}
+
+	private void OnEraVnStateChanged(EraVnLineState vnLine)
+	{
+		_vnMainThreadQueue.Enqueue(() => ApplyEraVnLineOnMainThread(vnLine));
+	}
+
+	private void OnEraVnStageCueEmitted(EraVnStageCue cue)
+	{
+		_vnMainThreadQueue.Enqueue(() => ApplyEraVnStageCueOnMainThread(cue));
+	}
+
+	private void OnEraVnSessionEnded()
+	{
+		_vnMainThreadQueue.Enqueue(HandleEraVnSessionEndedOnMainThread);
+	}
+
+	private void ApplyEraVnLineOnMainThread(EraVnLineState vnLine)
+	{
+		if (!_state.VnTheaterActive)
+			return;
+
+		EgoDialogueLine line = EgoVnDialogueHostBridge.ToEgoDialogueLine(vnLine, _state.VnLastLineId);
+		_state.VnLastLineId = line.Id;
+		bool instant = vnLine.IsChoicePromptUpdate || _vnInstantNextLine;
+		_vnInstantNextLine = false;
+		_state.VnDialogue.SetLine(line, instant: instant);
+
+		if (_bridge is not null)
+			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+	}
+
+	private void ApplyEraVnStageCueOnMainThread(EraVnStageCue cue)
+	{
+		switch (cue.Kind.ToLowerInvariant())
+		{
+			case "toast" when !string.IsNullOrWhiteSpace(cue.Value):
+				_state.ShowToast(cue.Value, 3.0f);
+				break;
+			case "sfx" or "se":
+				EmitSfx(string.IsNullOrWhiteSpace(cue.Value) ? "button" : cue.Value);
+				break;
+		}
+	}
+
+	private void HandleEraVnSessionEndedOnMainThread()
+	{
+		if (!_state.VnTheaterActive)
+			return;
+
+		StopVnTheater(stopEngine: false);
+		if (_bridge is not null)
+			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+		_state.ShowToast("VN 互动剧场已告一段落。", 2.2f);
+	}
+
 	private void OnToggleVnTheater()
 	{
 		if (_state.VnTheaterActive)
 			StopVnTheater();
 		else
-			StartVnTheater("start");
+			StartVnTheater("vn_theater");
 		EmitSfx("button");
 		QueueRedraw();
 	}
 
-	private void StartVnTheater(string cue = "start", bool instantFirstLine = false)
+	private void StartVnTheater(string eventName = "vn_theater", bool instantFirstLine = false, bool waitSynchronously = false)
 	{
-		EgoDialogueScript script = EgoDialogueManagerAdapter.LoadProjectDialogueScript(_bridge);
-		IEgoDialogueStateHost host = EgoDialogueManagerAdapter.CreateEraWorldStateHost(_bridge, _state);
-		_state.ActiveVnRunner = new EgoDialogueScriptRunner(script, host);
+		if (_vnEngine is null && _bridge?.Service is { } svc)
+			BindVnTheaterEngine(svc.VnTheater);
+
+		if (_vnEngine is null)
+		{
+			_state.ShowToast("EraScript 剧场引擎尚未就绪。", 2.4f);
+			return;
+		}
+
+		(string srcOrPath, bool isFilePath) = EgoVnDialogueHostBridge.ResolveVnErkSource(_bridge);
 		_state.VnTheaterActive = true;
+		_state.VnLastLineId = "";
 		_state.ShowBacklogHistory = false;
 		_state.VnDialogue.UiHidden = false;
 		_state.VnDialogue.NvlPageLines.Clear();
-		EgoDialogueLine? first = _state.ActiveVnRunner.GetNextDialogueLine(cue);
-		if (first is not null)
+		_vnInstantNextLine = instantFirstLine;
+
+		Task<EraVnLineState?> startTask = _vnEngine.StartEventAsync(srcOrPath, eventName, isFilePath);
+		if (waitSynchronously)
 		{
-			_state.VnDialogue.SetLine(first, instant: instantFirstLine);
+			try
+			{
+				startTask.Wait(TimeSpan.FromSeconds(5));
+			}
+			catch
+			{
+				// Handled below via LastError / DrainVnMainThreadQueue
+			}
+			DrainVnMainThreadQueue();
+			if (!_vnEngine.IsActive && _state.VnDialogue.CurrentLine is null)
+			{
+				string err = _vnEngine.LastError;
+				StopVnTheater(stopEngine: false);
+				if (!string.IsNullOrWhiteSpace(err))
+					_state.ShowToast($"剧场脚本加载失败：{err}", 3.5f);
+			}
+			return;
 		}
-		else
+
+		_ = startTask.ContinueWith(t =>
 		{
-			StopVnTheater();
+			if (t.IsFaulted || (t.IsCompletedSuccessfully && t.Result is null))
+			{
+				string err = t.Exception?.GetBaseException().Message ?? _vnEngine.LastError;
+				_vnMainThreadQueue.Enqueue(() =>
+				{
+					if (_state.VnTheaterActive && !_vnEngine.IsActive)
+					{
+						StopVnTheater(stopEngine: false);
+						if (!string.IsNullOrWhiteSpace(err))
+							_state.ShowToast($"剧场脚本加载失败：{err}", 3.5f);
+					}
+				});
+			}
+		}, TaskScheduler.Default);
+	}
+
+	private void AdvanceVnTheaterOnceForPreview()
+	{
+		if (_vnEngine is null || !_vnEngine.IsActive)
+			return;
+		try
+		{
+			_vnInstantNextLine = true;
+			_vnEngine.AdvanceAsync().Wait(TimeSpan.FromSeconds(3));
+			DrainVnMainThreadQueue();
+			_state.VnDialogue.SkipTyping();
+		}
+		catch
+		{
+			// Preview helper best-effort
 		}
 	}
 
-	private void StopVnTheater()
+	private void AdvanceVnTheaterToChoicesForPreview()
 	{
+		if (_vnEngine is null || !_vnEngine.IsActive)
+			return;
+		for (int guard = 0; guard < 6 && _vnEngine.IsActive; guard++)
+		{
+			if (_vnEngine.CurrentLine is { Choices.Count: > 0 })
+				break;
+			AdvanceVnTheaterOnceForPreview();
+		}
+		DrainVnMainThreadQueue();
+		_state.VnDialogue.SkipTyping();
+	}
+
+	private void StopVnTheater(bool stopEngine = true)
+	{
+		if (stopEngine)
+			_vnEngine?.Stop();
+
 		_state.VnTheaterActive = false;
-		_state.ActiveVnRunner = null;
+		_state.VnLastLineId = "";
+		_vnInstantNextLine = false;
 		if (_state.VnDialogue.BalloonStyle == EgoDialogueBalloonStyle.NvlFullscreen)
 			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
 		if (_state.Snapshot is not null)
@@ -843,26 +1262,20 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void OnVnDialogueAdvanceRequested(string nextId)
 	{
-		if (!_state.VnTheaterActive || _state.ActiveVnRunner is null)
+		if (!_state.VnTheaterActive || _vnEngine is null || !_vnEngine.IsActive)
 			return;
 
-		EgoDialogueLine? next = _state.ActiveVnRunner.GetNextDialogueLine(nextId);
-		if (next is not null)
-		{
-			_state.VnDialogue.SetLine(next);
-			EmitSfx("button");
-		}
-		else
-		{
-			StopVnTheater();
-			_state.ShowToast("VN 互动剧场已告一段落。", 2.2f);
-		}
-		QueueRedraw();
+		EmitSfx("button");
+		_ = _vnEngine.AdvanceAsync();
 	}
 
-	private void OnVnInlineMutationTriggered(EgoDialogueInlineMutation mut)
+	private void OnVnResponseSelected(EgoDialogueResponse response)
 	{
-		_state.ActiveVnRunner?.ExecuteMutation(mut.Kind, mut.Expression);
+		if (!_state.VnTheaterActive || _vnEngine is null || !_vnEngine.IsActive)
+			return;
+
+		EmitSfx("button");
+		_ = _vnEngine.SelectChoiceAsync(response.Id);
 	}
 
 	private void OnToggleCompanion(string npcId)
@@ -1114,6 +1527,26 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		EmitSfx("button");
 	}
 
+	private void OnSetNpcFavoriteSlot(string npcId, int slot)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationSetNpcFavoriteSlot(npcId, slot);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.2f);
+		EmitSfx("button");
+	}
+
+	private void OnSetNpcSpeechProfile(string npcId, string speechStyleKey, string customColorHex)
+	{
+		if (_bridge is null || string.IsNullOrEmpty(npcId))
+			return;
+		ExplorationActionOutcome res = _bridge.ExplorationSetNpcSpeechProfile(npcId, speechStyleKey, customColorHex);
+		if (!string.IsNullOrWhiteSpace(res.Message))
+			_state.ShowToast(res.Message, 2.4f);
+		EmitSfx("button");
+	}
+
 	private void OnToggleShopStaff(string npcId)
 	{
 		if (_bridge is null || string.IsNullOrEmpty(npcId))
@@ -1213,6 +1646,46 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_state.DungeonSnapshot = res.Snapshot;
 		_state.ShowToast(res.Message, 2.6f);
 		EmitSfx("cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonMerchantBuyCard(int offerIndex)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonMerchantBuyCard(offerIndex);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.6f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonMerchantBuyRelic(string relicId)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonMerchantBuyRelic(relicId);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonMerchantPurgeCard(int cardCode)
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonMerchantPurgeCard(cardCode);
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnDungeonMerchantLeave()
+	{
+		if (_bridge is null) return;
+		DungeonActionOutcome res = _bridge.DungeonMerchantLeave();
+		_state.DungeonSnapshot = res.Snapshot;
+		_state.ShowToast(res.Message, 2.2f);
+		EmitSfx("button");
 		QueueRedraw();
 	}
 
@@ -1776,6 +2249,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			if (face != 0UL)
 				return face;
 			return ResolveSignatureCardTextureId(matched);
+		}
+
+		// Do not assign a random character face portrait to pure location / narrator / system headers
+		if (string.IsNullOrWhiteSpace(speakerId) &&
+			(string.IsNullOrWhiteSpace(speakerName)
+				|| speakerName.Contains(" · ", StringComparison.Ordinal)
+				|| speakerName is "旁白" or "系统"))
+		{
+			return 0UL;
 		}
 
 		// Fallback for dynamic Mod / EraScript speakers without an NPC roster entry

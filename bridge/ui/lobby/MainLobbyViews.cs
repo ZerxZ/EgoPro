@@ -139,6 +139,34 @@ public static class MainLobbyViews
 			if (ok) s.NoticeDialogOpen = false;
 		}
 
+		// Destructive Save-Delete Confirmation Dialog (H5 Error Prevention)
+		if (s.PendingDeleteWorldSaveSlotId > 0)
+		{
+			CyberPrimitives.RenderConfirmDialog(
+				ui,
+				"lobby_del_save_dlg",
+				"确认永久删除世界存档？",
+				$"{s.PendingDeleteWorldSaveSummary}\n\n删除后无法恢复，确定永久清除该槽位吗？",
+				primaryLabel: "永久删除",
+				secondaryLabel: "取消",
+				out bool confirmed,
+				out bool cancelled,
+				isErrorAlert: true,
+				zIndex: 116);
+			if (confirmed)
+			{
+				int slotToDelete = s.PendingDeleteWorldSaveSlotId;
+				s.PendingDeleteWorldSaveSlotId = 0;
+				s.PendingDeleteWorldSaveSummary = "";
+				cb.DeleteWorldSaveSlot(slotToDelete);
+			}
+			else if (cancelled)
+			{
+				s.PendingDeleteWorldSaveSlotId = 0;
+				s.PendingDeleteWorldSaveSummary = "";
+			}
+		}
+
 		// Full Open-Source License Text Inspector Modal
 		if (s.CreditsPanel.HasModalOpen)
 			CyberCreditsPanel.RenderLicenseDetailModal(ui, host, s.CreditsPanel, "lob_lic_dlg", zIndex: 115);
@@ -331,36 +359,76 @@ public static class MainLobbyViews
 				.Position(EgoPosition.Absolute).Inset(bodyTop, padL)
 				.Size(leftColW, bodyH).Gap(10f).Justify(EgoJustify.SpaceBetween))
 			{
-				// Hero Vertical Navigation Stack
-				using (ui.Column("hm_nav_stack").Width(leftColW).Gap(8f).Shrink(0f))
+				// Hero Vertical Navigation Stack (WORLD 拆分为独立【继续游戏】与【开始游戏】双流程!)
+				using (ui.Column("hm_nav_stack").Width(leftColW).Gap(6f).Shrink(0f))
 				{
-					string worldSub = s.WorldSaveCatalog is { HasAnySave: true, LatestSlot: { } ls }
-						? $"开始新游戏 / 继续第 {ls.Day} 日 · {ls.LocationLabel}"
-						: "星辉物语 · 开始新游戏 / 读取存档";
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_world", "WORLD", worldSub, leftColW, emphasized: true))
+					bool hasSave = s.WorldSaveCatalog is { HasAnySave: true, LatestSlot: not null };
+					WorldSaveSlotMeta? latestSave = s.WorldSaveCatalog?.LatestSlot;
+
+					// 1. 继续游戏流程：主按钮一键续玩最新进度（无档则进读档页）+ 右侧直达 [读档] 100槽位浏览器
+					const float loadBtnW = 78f;
+					float contBtnW = MathF.Max(200f, leftColW - loadBtnW - 6f);
+					string continueSub = hasSave && latestSave is not null
+						? $"第 {latestSave.Day} 日 · {latestSave.LocationLabel}"
+						: "尚无存档 · 浏览存槽";
+					using (ui.Row("hm_world_cont_row").Width(leftColW).Gap(6f).Align(EgoAlign.Center).Shrink(0f))
 					{
-						cb.RefreshWorldSaves();
-						s.NavigateTo(LobbyScreen.WorldEntry);
+						if (CyberLobbyWidgets.HeroNavButton(
+							ui, "nav_continue_world", "继续游戏", continueSub, contBtnW,
+							emphasized: hasSave, customHeight: 52f,
+							accentOverride: hasSave ? CyberTokens.Gold : CyberTokens.SilverBorder))
+						{
+							cb.RefreshWorldSaves();
+							if (hasSave)
+							{
+								cb.QuickContinueWorld();
+							}
+							else
+							{
+								s.LoadSaveAreaTab = 0;
+								s.WorldSaveListScroll.ResetScroll();
+								s.NavigateTo(LobbyScreen.WorldLoadGame);
+							}
+						}
+
+						if (CyberPrimitives.ChamferSlashButton(
+							ui, "nav_load_saves", "读档", loadBtnW, 52f,
+							primary: false, fontSize: 13.0f, icon: CyberIcon.FolderOpen))
+						{
+							cb.RefreshWorldSaves();
+							s.LoadSaveAreaTab = 0;
+							s.WorldSaveListScroll.ResetScroll();
+							s.NavigateTo(LobbyScreen.WorldLoadGame);
+						}
 					}
 
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_duel", "DUEL", "自由决斗 · 1v1 / Bo3 / 2v2", leftColW))
+					// 2. 开始游戏流程：直达 4 步星辉物语全新周目启程向导 (WorldNewGame)
+					if (CyberLobbyWidgets.HeroNavButton(
+						ui, "nav_new_world", "开始游戏", "创建星辉物语新周目 · 4步启程向导", leftColW,
+						emphasized: !hasSave, customHeight: 52f,
+						accentOverride: !hasSave ? CyberTokens.LimeBright : CyberTokens.CyanBright))
+					{
+						MainLobbyWorldEntryViews.EnterNewGameWizard(s, in cb);
+					}
+
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_duel", "DUEL", "自由决斗 · 1v1 / Bo3 / 2v2", leftColW, customHeight: 42f))
 						s.NavigateTo(LobbyScreen.DuelModeHub);
 
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_deck", "DECK", "我的牌组 · 卡组编辑器", leftColW))
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_deck", "DECK", "我的牌组 · 卡组编辑器", leftColW, customHeight: 42f))
 					{
 						s.MarkMissionProgress("open_deck_editor", 1);
 						cb.OpenDeckEditor();
 					}
 
 					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_solo", "SOLO", "单人剧本 · 练习与挑战", leftColW,
-						alertBadge: s.SoloGates.Any(static g => g.HasNewAlert) ? "!" : null))
+						alertBadge: s.SoloGates.Any(static g => g.HasNewAlert) ? "!" : null, customHeight: 42f))
 						s.NavigateTo(LobbyScreen.SoloHub);
 
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_chara", "STUDIO", "游戏与 Mod 工作台 · 清单管理", leftColW))
+					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_chara", "STUDIO", "游戏与 Mod 工作台 · 清单管理", leftColW, customHeight: 42f))
 						cb.OpenCharacterEditor();
 
 					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_byod", "BYOD", "外部素材 · 模组与设置", leftColW,
-						alertBadge: !s.HasExternalData ? "!" : null))
+						alertBadge: !s.HasExternalData ? "!" : null, customHeight: 42f))
 						cb.OpenSettings();
 				}
 

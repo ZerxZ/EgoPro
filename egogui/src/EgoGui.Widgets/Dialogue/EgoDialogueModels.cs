@@ -3,8 +3,32 @@ using EgoGui.Core;
 namespace EgoGui.Widgets;
 
 /// <summary>
-/// Presentation layout modes for <see cref="EgoDialogueBalloon"/>, inspired by commercial Visual Novels,
-/// Galgames (Kirikiri / Ren'Py), and Godot Dialogue Manager balloons.
+/// Controls how host mutations (<c>@DO</c> / inline <c>[do ...]</c> / stage transitions) interact with dialogue playback
+/// (design reference absorbed from Dialogue Manager, driven natively by EraScript <c>.erk</c>/<c>.ers</c>).
+/// </summary>
+public enum EgoDialogueMutationBehaviour : byte
+{
+    /// <summary>Await blocking host actions before advancing to the next beat.</summary>
+    Wait = 0,
+    /// <summary>Dispatch host actions without pausing typewriter or beat progression.</summary>
+    DoNotWait = 1,
+    /// <summary>Skip executing inline mutations (e.g. dry-run preview).</summary>
+    Skip = 2,
+}
+
+/// <summary>
+/// Payload emitted whenever an EraScript <c>@DO</c> action, stage cue, or inline <c>[do ...]</c> directive executes.
+/// </summary>
+public sealed record EgoDialogueMutationInfo(
+    string LineId,
+    string Kind,
+    string Expression,
+    bool IsInline = false,
+    bool IsBlocking = true);
+
+/// <summary>
+/// Presentation layout modes for <see cref="EgoDialogueBalloon"/>, designed natively for EgoPro's
+/// EraScript-driven Visual Novel / Galgame / Era adventure stage.
 /// </summary>
 public enum EgoDialogueBalloonStyle : byte
 {
@@ -31,8 +55,8 @@ public enum EgoDialogueTextEffect : byte
 }
 
 /// <summary>
-/// Inline mutation / stage cue scheduled at an exact visible-character index while typing
-/// (mirrors Godot Dialogue Manager's <c>[wait=0.5]</c>, <c>[do expr]</c>, <c>[do! expr]</c>, <c>[set k=v]</c>, <c>[$&gt; expr]</c>).
+/// Inline pacing pause or stage cue scheduled at an exact visible-character index while typing
+/// (supports EraScript <c>[-]</c>, <c>[&gt;]</c>, <c>[wait=0.5]</c>, and inline <c>[do expr]</c> / <c>[do! expr]</c>).
 /// </summary>
 public sealed record EgoDialogueInlineMutation(
     int CharIndex,
@@ -42,7 +66,7 @@ public sealed record EgoDialogueInlineMutation(
     bool IsBlocking = true);
 
 /// <summary>
-/// A styled visible span extracted from Dialogue Manager BBCode / VN markup with exact visible-character boundaries
+/// A styled visible span extracted from EraScript / VN rich-text markup with exact visible-character boundaries
 /// <c>[VisibleStart, VisibleStart + Text.Length)</c> so typewriter stepping never breaks markup tags mid-word.
 /// </summary>
 public sealed record EgoDialogueRichSpan(
@@ -57,8 +81,7 @@ public sealed record EgoDialogueRichSpan(
 
 /// <summary>
 /// Branching player response choice attached to an <see cref="EgoDialogueLine"/>
-/// (mirrors Godot Dialogue Manager's <c>DialogueResponse</c>, including <c>IsAllowed</c>, <c>ConditionAsText</c>,
-/// <c>StaticId</c>, and <c>#show_if</c> / <c>#hide_if</c> tags).
+/// (fed directly by EraScript <c>@CHOICE "id" label [WHEN: ..., LOCK: ..., REASON: "..."]</c>).
 /// </summary>
 public sealed class EgoDialogueResponse
 {
@@ -102,19 +125,20 @@ public sealed class EgoDialogueResponse
 }
 
 /// <summary>
-/// Canonical Dialogue Line model inside EgoGui — 1:1 feature parity with Godot Dialogue Manager's <c>DialogueLine</c>
-/// plus native VN/Galgame rich spans, accent color, thought strip, portrait/stage tags, and voice metadata.
+/// Canonical Visual Novel / Galgame dialogue line model inside EgoGui — zero third-party dependencies,
+/// fed natively by EraScript (<c>.erk</c>/<c>.ers</c>) and <see cref="EgoDialogueParser"/>.
 /// </summary>
 public sealed class EgoDialogueLine
 {
     public string Id { get; init; } = "";
     public EgoDialogueLineType Type { get; init; } = EgoDialogueLineType.Dialogue;
     public string NextId { get; init; } = "";
+    public string SpeakerKey { get; init; } = "";
     public string Character { get; init; } = "";
     public string CharacterTitle { get; init; } = "";
     public string RawText { get; init; } = "";
 
-    /// <summary>Plain visible text after stripping inline Dialogue Manager directives, #tags, and BBCode wrappers.</summary>
+    /// <summary>Plain visible text after stripping EraScript pacing tags, #tags, and BBCode wrappers.</summary>
     public string PlainText { get; init; } = "";
 
     /// <summary>Styled visible spans aligned 1:1 to <see cref="PlainText"/> character indices.</summary>
@@ -136,7 +160,7 @@ public sealed class EgoDialogueLine
     /// <summary>Branching responses presented once typing finishes.</summary>
     public IReadOnlyList<EgoDialogueResponse> Responses { get; init; } = [];
 
-    /// <summary>Simultaneous concurrent lines (mirrors Dialogue Manager <c>concurrent_lines</c>).</summary>
+    /// <summary>Simultaneous concurrent lines rendered alongside this beat (e.g. EraScript <c>also_say</c> multi-character chorus).</summary>
     public IReadOnlyList<EgoDialogueLine> ConcurrentLines { get; init; } = [];
 
     /// <summary>Auto-advance duration (<c>"auto"</c>, float seconds string, or empty for wait-for-input).</summary>
@@ -193,11 +217,11 @@ public sealed record EgoDialogueBacklogEntry(
     string Timestamp,
     string VoicePath,
     string ExpressionTag,
-    string ThoughtText = "");
+    string ThoughtText = "",
+    string SpeakerKey = "");
 
 /// <summary>
-/// Typewriter, auto-pause, auto-advance, and Galgame playback settings
-/// (combines Godot Dialogue Manager's <c>DialogueLabel</c> exports with VN player preferences).
+/// Typewriter, auto-pause, auto-advance, and Galgame playback settings for <see cref="EgoDialogueState"/>.
 /// </summary>
 public sealed class EgoDialogueConfig
 {
@@ -210,7 +234,7 @@ public sealed class EgoDialogueConfig
     /// <summary>Do not auto-pause if followed immediately by one of these closing characters.</summary>
     public string SkipPauseIfFollowedBy { get; set; } = ")\"'”」』》】";
 
-    /// <summary>Abbreviations excluded from period auto-pause (exact Dialogue Manager parity).</summary>
+    /// <summary>Abbreviations excluded from period auto-pause.</summary>
     public string[] SkipPauseAtAbbreviations { get; set; } = ["Mr", "Mrs", "Ms", "Dr", "etc", "eg", "ex"];
 
     /// <summary>Duration of automatic punctuation pauses in seconds.</summary>
@@ -231,6 +255,6 @@ public sealed class EgoDialogueConfig
     /// <summary>Hide choices whose <c>IsAllowed == false</c> unless explicitly tagged with <c>#show_if=true</c>.</summary>
     public bool HideFailedResponses { get; set; }
 
-    /// <summary>Cooldown before hiding the balloon during a blocking non-inline mutation (Dialogue Manager parity: 0.1s).</summary>
+    /// <summary>Cooldown before hiding the balloon during a blocking non-inline <c>@DO</c> / stage cutscene mutation.</summary>
     public float MutationHideCooldownSeconds { get; set; } = 0.10f;
 }

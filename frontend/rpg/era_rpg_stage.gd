@@ -1,27 +1,42 @@
 extends Control
-## EraRpgStage — 星辉城探索与日常交互舞台轻量协调脚本（纯 View 编排 + 输入/音频/切场路由）：
+## EraRpgStage — 星辉城探索与日常交互舞台轻量协调脚本（纯 View 编排 + 输入/音频/设置/切场路由）：
 ## - 主视觉与交互全部由底层零 GC `ExplorationEgoUiHost`（深黑曜石 + 现代二游星环 SDF 着色器 + 低配降级）承载；
-## - 本脚本严禁堆砌原生 Godot `Theme`/`StyleBoxFlat`/`Button` 控件树，仅负责音频、玩家卡店弹窗与 1v1/2v2 决斗往返路由。
+## - 挂载统一 `GameSettingsOverlay` 与全屏 `CardShopEgoUiHost`，实现故事模式内一键调音、字号缩放、主题工坊与 BYOD 卡库挂载；
+## - 本脚本严禁堆砌原生 Godot `Theme`/`StyleBoxFlat`/`Button` 控件树，仅负责音频、玩家卡店/设置叠层与 1v1/2v2/天穹塔决斗往返路由。
 
 const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_player.gd")
-const CARD_SHOP_UI_SCRIPT := preload("res://frontend/world/world_card_shop_ui.gd")
+const CARD_SHOP_HOST_SCRIPT := preload("res://bridge/ui/CardShopEgoUiHost.cs")
+const GAME_SETTINGS_SCENE := preload("res://frontend/main/game_settings_overlay.tscn")
 
 @onready var _ui_host: Control = $ExplorationEgoUiHost
 
 var _audio: DuelAudioPlayer = null
-var _shop_ui: WorldCardShopUi = null
+var _shop_ui: Control = null
+var _settings_ui: Control = null
+var _ui_font_scale: float = 0.0
+var _awaiting_android_storage_permission: bool = false
 
 
 func _ready() -> void:
+	_apply_mobile_content_scale()
+
 	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	_ui_font_scale = float(cat.get("ui_font_scale", 0.0))
 	_setup_audio(cat)
 	_setup_card_shop_overlay()
+	_setup_game_settings_overlay(cat)
 	_connect_ui_host_signals()
+	_sync_all_hosts_with_catalog(cat)
 
 	if not BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
 		BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
 
-	# 处理从 1v1 / 2v2 / 迷宫塔决斗舞台返回时的胜负、赌约与搭档好感结算
+	# 恢复切入卡组编辑器或决斗前玩家所选的三套交互模式（剧场 / 书卷 / 经典）
+	var saved_mode: int = SceneRouter.consume_world_interaction_mode()
+	if saved_mode >= 0 and _ui_host != null and _ui_host.has_method("set_interaction_mode"):
+		_ui_host.call("set_interaction_mode", saved_mode)
+
+	# 处理从 1v1 / 2v2 / 天穹塔决斗舞台返回时的胜负、赌约与搭档好感结算
 	var duel_ctx: Dictionary = SceneRouter.consume_world_duel_return()
 	if not duel_ctx.is_empty() and _ui_host != null and _ui_host.has_method("apply_duel_return"):
 		_ui_host.call(
@@ -45,10 +60,60 @@ func _exit_tree() -> void:
 		BackendBridge.SystemEventEmitted.disconnect(_on_system_event_emitted)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_request()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if bool(BackendBridge.is_android_platform()):
+			var has_perm: bool = bool(BackendBridge.has_android_all_files_access())
+			if has_perm and _awaiting_android_storage_permission:
+				_awaiting_android_storage_permission = false
+				if not bool(BackendBridge.has_external_data_mounted()) and not bool(BackendBridge.is_external_data_loading()):
+					BackendBridge.call_deferred("reload_external_data")
+
+
+func _apply_mobile_content_scale() -> void:
+	var is_mobile: bool = OS.has_feature("android") or OS.has_feature("ios") \
+		or OS.get_name() == "Android" or OS.get_name() == "iOS"
+	if not is_mobile:
+		return
+	Engine.max_fps = 60
+	var win := get_window()
+	if win == null:
+		return
+	var screen_px: Vector2i = DisplayServer.screen_get_size()
+	var dpi: int = DisplayServer.screen_get_dpi()
+	var target_scale: float = 1.50
+	if dpi > 0 and screen_px.x > 0 and screen_px.y > 0:
+		var short_inches: float = float(mini(screen_px.x, screen_px.y)) / float(dpi)
+		if short_inches >= 6.2:
+			target_scale = 1.05
+		elif short_inches >= 4.5:
+			target_scale = 1.25
+		else:
+			target_scale = 1.50
+	win.content_scale_factor = target_scale
+
+
+func _handle_back_request() -> void:
+	if _settings_ui != null and _settings_ui.visible:
+		_settings_ui.call("handle_back_action")
+		return
+	if _shop_ui != null and _shop_ui.visible:
+		_shop_ui.call("handle_back_action")
+		return
+	if _ui_host != null and _ui_host.has_method("handle_back_action"):
+		_ui_host.call("handle_back_action")
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _shop_ui != null and _shop_ui.visible and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.keycode == KEY_K:
-			_shop_ui.close_panel()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _settings_ui != null and _settings_ui.visible:
+			_settings_ui.call("handle_back_action")
+			get_viewport().set_input_as_handled()
+			return
+		if _shop_ui != null and _shop_ui.visible:
+			_shop_ui.call("handle_back_action")
 			get_viewport().set_input_as_handled()
 
 
@@ -63,16 +128,55 @@ func _setup_audio(cat: Dictionary) -> void:
 
 
 func _setup_card_shop_overlay() -> void:
-	_shop_ui = CARD_SHOP_UI_SCRIPT.new() as WorldCardShopUi
-	_shop_ui.name = "EraRpgCardShopUi"
-	_shop_ui.setup(Callable())
-	_shop_ui.closed.connect(_on_card_shop_closed)
-	_shop_ui.launch_customer_duel.connect(_on_shop_customer_duel_requested)
-	_shop_ui.equip_shop_blueprint.connect(func(dist_id: String) -> void:
+	_shop_ui = CARD_SHOP_HOST_SCRIPT.new() as Control
+	_shop_ui.name = "EraRpgCardShopEgoUiHost"
+	_shop_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shop_ui.connect("Closed", _on_card_shop_closed)
+	_shop_ui.connect("LaunchCustomerDuel", _on_shop_customer_duel_requested)
+	_shop_ui.connect("EquipShopBlueprint", func(dist_id: String) -> void:
 		if dist_id != "":
 			BackendBridge.rpg_travel_to_district(dist_id)
 	)
 	add_child(_shop_ui)
+
+
+func _setup_game_settings_overlay(cat: Dictionary) -> void:
+	_settings_ui = GAME_SETTINGS_SCENE.instantiate() as Control
+	_settings_ui.name = "EraRpgGameSettingsOverlay"
+	_settings_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_ui.z_index = 60
+	_settings_ui.visible = false
+	add_child(_settings_ui)
+	if _settings_ui.has_method("set_world_overlay_mode"):
+		_settings_ui.call("set_world_overlay_mode", true)
+	if _settings_ui.has_method("set_fps_cap_ui"):
+		_settings_ui.call("set_fps_cap_ui", Engine.max_fps)
+	_settings_ui.call("set_ui_font_scale", _ui_font_scale)
+	_settings_ui.call("sync_catalog_snapshot", cat)
+	_settings_ui.connect("ClosedRequested", _on_game_settings_closed)
+	_settings_ui.connect("OpenDeckEditorRequested", _on_open_deck_editor_requested)
+	_settings_ui.connect("SettingsActionRequested", _on_settings_action)
+
+
+func _sync_all_hosts_with_catalog(cat: Dictionary, rescan_assets: bool = false) -> void:
+	_ui_font_scale = float(cat.get("ui_font_scale", 0.0))
+	if _audio != null:
+		var sfx_dict: Dictionary = cat.get("audio_sfx", {}) if cat.get("audio_sfx", {}) is Dictionary else {}
+		var bgm_dict: Dictionary = cat.get("audio_bgm", {}) if cat.get("audio_bgm", {}) is Dictionary else {}
+		_audio.configure_catalog(sfx_dict, bgm_dict)
+	if _ui_host != null:
+		if _ui_host.has_method("set_ui_font_scale"):
+			_ui_host.call("set_ui_font_scale", _ui_font_scale)
+		if _ui_host.has_method("refresh_settings_from_bridge"):
+			_ui_host.call("refresh_settings_from_bridge", rescan_assets)
+	if _shop_ui != null:
+		if _shop_ui.has_method("set_ui_font_scale"):
+			_shop_ui.call("set_ui_font_scale", _ui_font_scale)
+		if _shop_ui.has_method("refresh_settings_from_bridge"):
+			_shop_ui.call("refresh_settings_from_bridge")
+	if _settings_ui != null:
+		_settings_ui.call("set_ui_font_scale", _ui_font_scale)
+		_settings_ui.call("sync_catalog_snapshot", cat)
 
 
 func _connect_ui_host_signals() -> void:
@@ -84,6 +188,8 @@ func _connect_ui_host_signals() -> void:
 		_ui_host.connect("OpenCardShopRequested", _on_open_card_shop_requested)
 	if _ui_host.has_signal("OpenDeckEditorRequested"):
 		_ui_host.connect("OpenDeckEditorRequested", _on_open_deck_editor_requested)
+	if _ui_host.has_signal("OpenSettingsRequested"):
+		_ui_host.connect("OpenSettingsRequested", _on_open_game_settings_requested)
 	if _ui_host.has_signal("ReturnToLobbyRequested"):
 		_ui_host.connect("ReturnToLobbyRequested", _on_return_to_lobby_requested)
 	if _ui_host.has_signal("LaunchExplorationDuelRequested"):
@@ -98,29 +204,70 @@ func _on_play_sfx_requested(sfx_key: String) -> void:
 func _on_open_card_shop_requested() -> void:
 	if _shop_ui == null:
 		return
-	if _ui_host != null and _ui_host.has_method("set_input_suspended"):
-		_ui_host.call("set_input_suspended", true)
-	_shop_ui.open_with_snapshot(BackendBridge.get_card_shop_snapshot())
+	if _settings_ui != null and _settings_ui.visible:
+		_settings_ui.call("close_settings")
+	_shop_ui.call("open_shop", -1)
+	if _shop_ui.visible and _ui_host != null:
+		# CardShopEgoUiHost drives real-time shop_tick(0.25s) while visible, so suspend exploration input and pause duplicate world tick
+		if _ui_host.has_method("set_input_suspended"):
+			_ui_host.call("set_input_suspended", true, true)
+		_ui_host.visible = false
 
 
 func _on_card_shop_closed() -> void:
-	if _ui_host != null and _ui_host.has_method("set_input_suspended"):
-		_ui_host.call("set_input_suspended", false)
+	if _ui_host != null:
+		_ui_host.visible = true
+		if _ui_host.has_method("set_input_suspended"):
+			_ui_host.call("set_input_suspended", false, false)
 		_ui_host.call("refresh_snapshot_from_bridge")
 
 
+func _on_open_game_settings_requested() -> void:
+	if _settings_ui == null:
+		return
+	if _shop_ui != null and _shop_ui.visible:
+		_shop_ui.call("close_panel")
+	if _ui_host != null:
+		if _ui_host.has_method("set_input_suspended"):
+			_ui_host.call("set_input_suspended", true, true)
+		_ui_host.visible = false
+	_settings_ui.call("open_settings", -1)
+
+
+func _on_game_settings_closed() -> void:
+	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	_sync_all_hosts_with_catalog(cat)
+	if _ui_host != null:
+		_ui_host.visible = true
+		if _ui_host.has_method("set_input_suspended"):
+			_ui_host.call("set_input_suspended", false, false)
+		_ui_host.call("refresh_snapshot_from_bridge")
+
+
+func _save_active_interaction_mode() -> void:
+	if _ui_host != null and _ui_host.has_method("get_interaction_mode"):
+		SceneRouter.save_world_interaction_mode(int(_ui_host.call("get_interaction_mode")))
+
+
 func _on_shop_customer_duel_requested(customer_id: String, customer_name: String) -> void:
+	var customer_bot_deck: String = "builtin:vanguard_leon"
 	if _shop_ui != null:
-		_shop_ui.close_panel()
+		if _shop_ui.has_method("get_last_customer_bot_deck_id"):
+			var resolved_deck: String = String(_shop_ui.call("get_last_customer_bot_deck_id")).strip_edges()
+			if resolved_deck != "":
+				customer_bot_deck = resolved_deck
+		_shop_ui.call("close_panel")
 	if _audio != null:
 		_audio.play_sfx("button")
+	_save_active_interaction_mode()
 	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
 	SceneRouter.save_world_duel_context("", "", customer_id, "", false)
 	SceneRouter.goto_duel({
 		"mode_key": "single_1v1",
 		"player_deck_id": String(cat.get("selected_player_deck_id", "")),
-		"bot_deck_id": "builtin:vanguard_leon",
+		"bot_deck_id": customer_bot_deck,
 		"opponent_name": customer_name if customer_name != "" else "星辉卡店访客",
+		"has_stakes_incident_or_customer": true,
 		"start_vn": false,
 		"return_to_world": true,
 	})
@@ -138,6 +285,7 @@ func _on_launch_exploration_duel_requested(
 	wager_kind: String = "friendly",
 	dungeon_node_id: String = ""
 ) -> void:
+	_save_active_interaction_mode()
 	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
 	var is_tag: bool = mode_key == "tag_2v2"
 	SceneRouter.save_world_duel_context(npc_id, incident_id, "", partner_npc_id, is_tag, wager_kind, dungeon_node_id)
@@ -147,6 +295,7 @@ func _on_launch_exploration_duel_requested(
 		"bot_deck_id": bot_deck_id if bot_deck_id != "" else "builtin:starlight_aria",
 		"opponent_name": opponent_name if opponent_name != "" else "星辉城决斗者",
 		"wager_kind": wager_kind if wager_kind != "" else "friendly",
+		"has_stakes_incident_or_customer": incident_id != "",
 		"dungeon_node_id": dungeon_node_id,
 		"start_vn": false,
 		"return_to_world": true,
@@ -154,12 +303,19 @@ func _on_launch_exploration_duel_requested(
 	if is_tag:
 		launch_args["partner_deck_id"] = partner_deck_id if partner_deck_id != "" else "builtin:starlight_aria"
 		launch_args["opp2_deck_id"] = opp2_deck_id if opp2_deck_id != "" else launch_args["bot_deck_id"]
+		if partner_npc_id != "" and BackendBridge.has_method("get_rpg_npc_display_name"):
+			var p_disp: String = String(BackendBridge.call("get_rpg_npc_display_name", partner_npc_id)).strip_edges()
+			if p_disp != "":
+				launch_args["partner_name"] = p_disp
 	SceneRouter.goto_duel(launch_args)
 
 
 func _on_open_deck_editor_requested() -> void:
+	if _settings_ui != null and _settings_ui.visible:
+		_settings_ui.call("close_settings")
+	_save_active_interaction_mode()
 	BackendBridge.rpg_save_now()
-	SceneRouter.goto_deck_editor()
+	SceneRouter.goto_deck_editor(true)
 
 
 func _on_return_to_lobby_requested() -> void:
@@ -167,6 +323,151 @@ func _on_return_to_lobby_requested() -> void:
 	SceneRouter.goto_main_menu(true)
 
 
+func _on_settings_action(action: String) -> void:
+	if action.begins_with("select_player_deck:"):
+		var did := action.substr("select_player_deck:".length()).strip_edges()
+		if did != "":
+			BackendBridge.set_selected_player_deck_id(did)
+			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_bgm_volume:"):
+		var bv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_bgm_volume"):
+			_audio.call("set_bgm_volume", bv)
+		return
+	if action.begins_with("set_sfx_volume:"):
+		var sv := clampf(float(action.substr(15).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_sfx_volume"):
+			_audio.call("set_sfx_volume", sv)
+		return
+	if action.begins_with("set_voice_volume:"):
+		var vv := clampf(float(action.substr(17).strip_edges()), 0.0, 1.0)
+		if _audio != null and _audio.has_method("set_voice_volume"):
+			_audio.call("set_voice_volume", vv)
+		return
+	if action.begins_with("set_player_gender:"):
+		BackendBridge.set_player_gender(action.substr(18))
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_turn_timer:"):
+		BackendBridge.set_turn_timer_seconds(clampi(int(action.substr(15)), 0, 3600))
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_max_fps:"):
+		var fps := clampi(int(action.substr(12)), 0, 120)
+		Engine.max_fps = fps
+		if _settings_ui != null:
+			_settings_ui.call("set_fps_cap_ui", fps)
+		return
+	if action.begins_with("set_summon_cutin_mode:"):
+		BackendBridge.set_summon_cutin_mode(action.substr(22).strip_edges().to_lower())
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_smart_auto_select:"):
+		BackendBridge.set_smart_auto_select(action.substr(22).strip_edges() == "1")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_auto_place_zone:"):
+		BackendBridge.set_auto_place_zone(action.substr(20).strip_edges() == "1")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_ui_font_scale:"):
+		var fsc := float(action.substr(18).strip_edges())
+		_ui_font_scale = 0.0 if fsc <= 0.05 else clampf(fsc, 0.85, 1.80)
+		BackendBridge.set_ui_font_scale(_ui_font_scale)
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_ui_theme:"):
+		BackendBridge.set_ui_theme(action.substr(13).strip_edges())
+		return
+	if action.begins_with("set_confirm_hold_pause:"):
+		BackendBridge.set_confirm_hold_pause(action.substr(23).strip_edges() == "1")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_reduced_motion:"):
+		BackendBridge.set_reduced_motion(action.substr(19).strip_edges() == "1")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_duel_mode:"):
+		BackendBridge.set_duel_mode(action.substr(14))
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_developer_mode:"):
+		BackendBridge.set_developer_mode(action.substr(19).strip_edges() == "1")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_ocg_engine:"):
+		var estr := action.substr(15)
+		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("toggle_external_source:"):
+		BackendBridge.toggle_external_data_source(action.substr(23))
+		return
+	if action.begins_with("remove_external_source:"):
+		BackendBridge.remove_external_data_source(action.substr(23))
+		return
+	if action.begins_with("move_external_source_up:"):
+		BackendBridge.move_external_data_source(action.substr(24), -1)
+		return
+	if action.begins_with("move_external_source_down:"):
+		BackendBridge.move_external_data_source(action.substr(26), 1)
+		return
+	if action.begins_with("pick_avatar:"):
+		BackendBridge.pick_avatar_file_async(action.substr(12))
+		return
+	if action.begins_with("clear_avatar:"):
+		BackendBridge.clear_avatar_path(action.substr(13))
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+	if action.begins_with("set_locale:"):
+		BackendBridge.set_locale(action.substr(11))
+		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+		return
+
+	match action:
+		"scan_mobile_ygomobile":
+			if bool(BackendBridge.needs_android_storage_permission()):
+				_awaiting_android_storage_permission = true
+			BackendBridge.scan_or_authorize_mobile_external_data()
+		"pick_external_data_folder":
+			BackendBridge.pick_external_data_folder_async()
+		"pick_external_source_file":
+			BackendBridge.pick_external_source_file_async()
+		"pick_external_archive":
+			BackendBridge.pick_external_archive_file_async()
+		"open_external_data_dir":
+			var open_res: Dictionary = BackendBridge.open_external_data_directory()
+			if _settings_ui != null:
+				_settings_ui.call("set_external_mount_feedback", String(open_res.get("message", "")))
+		"reload_external_data":
+			BackendBridge.reload_external_data()
+		"clear_external_data":
+			BackendBridge.clear_external_data_root()
+		"hot_reload_project":
+			BackendBridge.reload_external_project()
+			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
+
+
 func _on_system_event_emitted(ev_type: String, payload: Dictionary) -> void:
-	if ev_type == "card_shop_updated" and _shop_ui != null:
-		_shop_ui.update_snapshot(payload)
+	match ev_type:
+		"card_shop_updated":
+			if _shop_ui != null:
+				_shop_ui.call("refresh_from_bridge")
+		"external_data_loading":
+			if _settings_ui != null:
+				_settings_ui.call("set_external_mount_feedback", "⏳ " + String(payload.get("message", "正在后台加载外部素材...")))
+		"external_data_changed":
+			_awaiting_android_storage_permission = false
+			CardTextureCache.clear_art_cache()
+			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot(), true)
+			if _settings_ui != null:
+				_settings_ui.call("refresh_after_external_data_change")
+				_settings_ui.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
+		"external_data_error":
+			if _settings_ui != null:
+				_settings_ui.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))
+		"project_hot_reloaded":
+			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot(), true)
+		"deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "developer_mode_changed", "locale_changed":
+			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot(), false)

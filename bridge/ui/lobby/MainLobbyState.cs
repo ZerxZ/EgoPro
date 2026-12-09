@@ -164,6 +164,8 @@ public sealed class MainLobbyState
 	public EgoRect NewGameNameInputRect;
 	public int LoadSaveAreaTab; // 0 = 手动保存区域 (10页 01..100), 1 = 自动保存区域 (#AUTO + A01..A09)
 	public int LoadSavePageIndex; // 0..9 (Page 1..Page 10)
+	public int PendingDeleteWorldSaveSlotId;
+	public string PendingDeleteWorldSaveSummary = "";
 	public readonly EgoClampedScrollState WorldSaveListScroll = new();
 
 	// Session telemetry (updates Missions organically)
@@ -172,7 +174,7 @@ public sealed class MainLobbyState
 	public int SessionDeckEdits;
 
 	public bool HasAnyModalOverlay =>
-		SubmenuOpen || NoticeDialogOpen || !string.IsNullOrEmpty(ActiveDeckPickerSeat)
+		SubmenuOpen || NoticeDialogOpen || PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(ActiveDeckPickerSeat)
 		|| InspectedFeaturedCardCode > 0 || CreditsPanel.HasModalOpen;
 
 	public void NavigateTo(LobbyScreen next)
@@ -192,6 +194,12 @@ public sealed class MainLobbyState
 
 	public bool NavigateBack()
 	{
+		if (PendingDeleteWorldSaveSlotId > 0)
+		{
+			PendingDeleteWorldSaveSlotId = 0;
+			PendingDeleteWorldSaveSummary = "";
+			return true;
+		}
 		if (CreditsPanel.CloseOverlayIfOpen())
 			return true;
 		if (InspectedFeaturedCardCode > 0)

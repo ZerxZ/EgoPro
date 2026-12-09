@@ -167,13 +167,15 @@ public sealed class EraOcgSystemsIntegrationTests
 	// =========================================================================
 
 	[Fact]
-	public void RoguelikeDungeon_GeneratesConnected10x3Dag_SupportsPurgeRelicsCarryOverLpAndPersistence()
+	public void RoguelikeDungeon_GeneratesConnected15FloorPlanarDag_SupportsMerchantPurgeRelicsCarryOverLpAndPersistence()
 	{
 		string dir = MakeTempDir();
 		try
 		{
 			INamedCardRepository repo = OriginalStarlightPack.CreateNamedCardRepository();
 			var shop = new PlayerCardShopService(Path.Combine(dir, "shop.json"), repo, deterministicSeed: 9);
+			// Ensure player has enough DP coins to also test Dungeon Merchant purchases & card removal!
+			shop.GrantStorytellerReward(600, 10, 0, CardShopRarity.R, "迷宫行商测试启动金");
 			string dungeonPath = Path.Combine(dir, "dungeon.json");
 			var dungeon = new RoguelikeDungeonService(dungeonPath, repo, shop);
 
@@ -182,11 +184,15 @@ public sealed class EraOcgSystemsIntegrationTests
 			Assert.True(startOut.Success);
 			DungeonRunSnapshot snap = startOut.Snapshot;
 			Assert.True(snap.HasActiveRun);
-			Assert.Equal(28, snap.Nodes.Count); // 9 floors * 3 cols + 1 apex boss
+			Assert.Equal(15, snap.TotalFloors);
+			Assert.InRange(snap.Nodes.Count, 35, 86);
 			Assert.Equal(8000, snap.CurrentLp);
 			Assert.Equal(24, snap.MainDeckCount);
+			Assert.Contains(snap.Nodes, static n => n.Kind == DungeonNodeKind.Merchant);
+			Assert.All(snap.Nodes.Where(static n => n.Floor == RoguelikeDungeonService.TreasureFloorIndex), static n => Assert.Equal(DungeonNodeKind.Treasure, n.Kind));
+			Assert.All(snap.Nodes.Where(static n => n.Floor == RoguelikeDungeonService.PreBossRestFloorIndex), static n => Assert.Equal(DungeonNodeKind.RestSite, n.Kind));
 
-			// Verify DAG invariants: every floor 0..8 node has >= 1 outgoing edge; every floor 1..9 node has >= 1 incoming edge
+			// Verify DAG invariants: every floor 0..13 node has >= 1 outgoing edge; every floor 1..14 node has >= 1 incoming edge
 			var incomingCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 			foreach (DungeonNodeSnapshot node in snap.Nodes)
 			{
@@ -219,12 +225,13 @@ public sealed class EraOcgSystemsIntegrationTests
 			Assert.Equal(6100, winRes.Snapshot.CurrentLp);
 			Assert.Equal(1, winRes.Snapshot.BattlesWon);
 
-			// Traverse forward until hitting a RestSite, Treasure, Mystery, and finally the Boss!
+			// Traverse forward until hitting RestSite, Treasure, Mystery, Merchant, and finally the Floor 15 Boss!
 			bool testedRest = false;
 			bool testedTreasure = false;
 			bool testedMystery = false;
+			bool testedMerchant = false;
 			DungeonRunSnapshot curSnap = winRes.Snapshot;
-			for (int step = 0; step < 30 && curSnap.HasActiveRun; step++)
+			for (int step = 0; step < 45 && curSnap.HasActiveRun; step++)
 			{
 				if (curSnap.PendingEventKind == "rest")
 				{
@@ -251,6 +258,18 @@ public sealed class EraOcgSystemsIntegrationTests
 					curSnap = relOut.Snapshot;
 					continue;
 				}
+				if (curSnap.PendingEventKind == "merchant")
+				{
+					Assert.NotNull(curSnap.PendingMerchantCards);
+					Assert.NotEmpty(curSnap.PendingMerchantCards!);
+					DungeonActionOutcome buyOut = dungeon.ResolveMerchantBuyCard(curSnap.PendingMerchantCards![0].OfferIndex);
+					Assert.True(buyOut.Success);
+					DungeonActionOutcome leaveOut = dungeon.ResolveMerchantLeave();
+					Assert.True(leaveOut.Success);
+					testedMerchant = true;
+					curSnap = leaveOut.Snapshot;
+					continue;
+				}
 				if (curSnap.PendingEventKind == "mystery")
 				{
 					DungeonActionOutcome mysOut = dungeon.ResolveMysteryChoice("option_b");
@@ -262,8 +281,8 @@ public sealed class EraOcgSystemsIntegrationTests
 
 				List<DungeonNodeSnapshot> reachable = curSnap.Nodes.Where(static n => n.IsReachable).ToList();
 				Assert.NotEmpty(reachable);
-				// Prefer non-battle nodes we haven't tested yet when branching!
 				DungeonNodeSnapshot pick =
+					(!testedMerchant ? reachable.FirstOrDefault(static n => n.Kind == DungeonNodeKind.Merchant) : null) ??
 					(!testedRest ? reachable.FirstOrDefault(static n => n.Kind == DungeonNodeKind.RestSite) : null) ??
 					(!testedTreasure ? reachable.FirstOrDefault(static n => n.Kind == DungeonNodeKind.Treasure) : null) ??
 					(!testedMystery ? reachable.FirstOrDefault(static n => n.Kind == DungeonNodeKind.MysteryEvent) : null) ??
@@ -273,7 +292,7 @@ public sealed class EraOcgSystemsIntegrationTests
 				Assert.True(nxt.Success);
 				if (nxt.DuelLaunch is { } dl)
 				{
-					DungeonActionOutcome dr = dungeon.RecordDuelResult(dl.NodeId, playerWon: true, remainingPlayerLp: Math.Max(3500, curSnap.CurrentLp - 400), turns: 4);
+					DungeonActionOutcome dr = dungeon.RecordDuelResult(dl.NodeId, playerWon: true, remainingPlayerLp: Math.Max(3500, curSnap.CurrentLp - 300), turns: 4);
 					Assert.True(dr.Success);
 					curSnap = dr.Snapshot;
 				}
@@ -285,13 +304,13 @@ public sealed class EraOcgSystemsIntegrationTests
 
 			Assert.True(curSnap.IsCompleted);
 			Assert.Equal(1, curSnap.TotalClears);
-			Assert.Equal(10, curSnap.BestFloorReached);
+			Assert.Equal(15, curSnap.BestFloorReached);
 
 			// Reload from disk verifies full JSON persistence
 			var reloaded = new RoguelikeDungeonService(dungeonPath, repo, shop);
 			DungeonRunSnapshot reSnap = reloaded.GetSnapshot();
 			Assert.Equal(1, reSnap.TotalClears);
-			Assert.Equal(10, reSnap.BestFloorReached);
+			Assert.Equal(15, reSnap.BestFloorReached);
 			Assert.True(reSnap.IsCompleted);
 		}
 		finally
@@ -637,6 +656,156 @@ public sealed class EraOcgSystemsIntegrationTests
 			Assert.True(world.ExecuteCommandByCode(217).Success); // 街头打听情报
 			Assert.True(world.ExecuteCommandByCode(454).Success); // 货架巡检
 			Assert.True(world.ExecuteCommandByCode(455).Success); // 街头宣传
+		}
+		finally
+		{
+			CleanupDir(dir);
+		}
+	}
+
+	[Fact]
+	public void CharacterDossier_IntelligenceFields_FavoriteSlots_And_SpeechCustomization_PersistAcrossReload()
+	{
+		string dir = MakeTempDir();
+		try
+		{
+			INamedCardRepository repo = OriginalStarlightPack.CreateNamedCardRepository();
+			var shop = new PlayerCardShopService(Path.Combine(dir, "shop.json"), repo, deterministicSeed: 53);
+			var storyteller = new EgoDuelStorytellerService(shop);
+			var world = new EraRpgWorldService(
+				Path.Combine(dir, "world.json"), shop, storyteller, () => new EraPlayerProfile("玩家", EraGender.Male), seed: 53);
+
+			ExplorationUiSnapshot snap = world.GetExplorationSnapshot();
+			Assert.NotNull(snap.PlayerKeyItems);
+			Assert.NotEmpty(snap.PlayerKeyItems!);
+			Assert.NotNull(snap.PlayerOutfitTags);
+			Assert.NotEmpty(snap.PlayerOutfitTags!);
+
+			TargetNpcSnapshot aria = Assert.Single(snap.AllRosterNpcs!, static n => n.Id == "aria");
+			Assert.True(aria.NumericId > 0);
+			Assert.True(aria.DuelRating >= 1000);
+			Assert.True(aria.MaxStamina > 0 && aria.MaxEnergy > 0);
+			Assert.NotNull(aria.TraitGroups);
+			Assert.True(aria.TraitGroups!.Count >= 3);
+			Assert.NotNull(aria.Abilities);
+			Assert.True(aria.Abilities!.Count >= 6);
+			Assert.NotNull(aria.Specialties);
+			Assert.True(aria.Specialties!.Count >= 4);
+			Assert.NotNull(aria.SecretNotes);
+			Assert.True(aria.SecretNotes!.Count >= 2);
+			Assert.Equal(4, aria.StoryStageTotal);
+
+			// Assign Favorite Slot 2 to aria, then reassign Slot 2 to spirit_amber -> aria clears slot 2 cleanly!
+			ExplorationActionOutcome favAria = world.SetNpcFavoriteSlotTyped("aria", 2);
+			Assert.True(favAria.Success);
+			Assert.Equal(2, favAria.Snapshot.AllRosterNpcs!.Single(static n => n.Id == "aria").FavoriteSlot);
+
+			ExplorationActionOutcome favAmber = world.SetNpcFavoriteSlotTyped("spirit_amber", 2);
+			Assert.True(favAmber.Success);
+			Assert.Equal(0, favAmber.Snapshot.AllRosterNpcs!.Single(static n => n.Id == "aria").FavoriteSlot);
+			Assert.Equal(2, favAmber.Snapshot.AllRosterNpcs!.Single(static n => n.Id == "spirit_amber").FavoriteSlot);
+
+			// Customize speech archetype + custom dialogue hex color on aria and verify disk reload persistence
+			ExplorationActionOutcome speechOut = world.SetNpcSpeechProfileTyped("aria", "冷静军师", "#F5C451");
+			Assert.True(speechOut.Success);
+
+			var reloaded = new EraRpgWorldService(
+				Path.Combine(dir, "world.json"), shop, storyteller, () => new EraPlayerProfile("玩家", EraGender.Male), seed: 53);
+			ExplorationUiSnapshot reSnap = reloaded.GetExplorationSnapshot();
+			TargetNpcSnapshot reAria = reSnap.AllRosterNpcs!.Single(static n => n.Id == "aria");
+			TargetNpcSnapshot reAmber = reSnap.AllRosterNpcs!.Single(static n => n.Id == "spirit_amber");
+			Assert.Equal("冷静军师", reAria.SpeechStyleKey);
+			Assert.Equal("#F5C451", reAria.CustomDialogColorHex);
+			Assert.Equal(2, reAmber.FavoriteSlot);
+			Assert.True(reAmber.IsFavorite);
+		}
+		finally
+		{
+			CleanupDir(dir);
+		}
+	}
+
+	[Fact]
+	public void Phase1_ExplorationWagerCommands_121_122_123_MapToRealStakes_AndSettleProperly()
+	{
+		string dir = MakeTempDir();
+		try
+		{
+			Assert.Equal(DuelWagerKind.DpHighStakes, EraDuelBridgeService.ParseWager("dp_double"));
+			Assert.Equal(DuelWagerKind.ShadowTrial, EraDuelBridgeService.ParseWager("card_ante"));
+			Assert.Equal(DuelWagerKind.ReputationClash, EraDuelBridgeService.ParseWager("reputation_clash"));
+
+			DuelWagerDefinition cardAnteDef = EraDuelBridgeService.GetWagerDefinition("card_ante");
+			Assert.True(cardAnteDef.GrantsBonusCardOnWin);
+			Assert.Equal(CardShopRarity.UR, cardAnteDef.WinCardRarity);
+
+			DuelWagerDefinition repDef = EraDuelBridgeService.GetWagerDefinition("reputation_clash");
+			Assert.Equal(32, repDef.WinRepBonus);
+
+			INamedCardRepository repo = OriginalStarlightPack.CreateNamedCardRepository();
+			var shop = new PlayerCardShopService(Path.Combine(dir, "shop.json"), repo, deterministicSeed: 61);
+			var storyteller = new EgoDuelStorytellerService(shop);
+			var world = new EraRpgWorldService(
+				Path.Combine(dir, "world.json"), shop, storyteller, () => new EraPlayerProfile("玩家", EraGender.Male), seed: 61);
+
+			// Summon starter spirit into current room so a target opponent is guaranteed present
+			Assert.True(world.SummonSpiritToCurrentRoomTyped("spirit_amber").Success);
+			world.SelectTargetNpcTyped("spirit_amber");
+
+			ExplorationActionOutcome c121 = world.ExecuteCommandByCode(121);
+			Assert.True(c121.Success);
+			Assert.NotNull(c121.DuelLaunch);
+			Assert.Equal("dp_double", c121.DuelLaunch!.WagerKind);
+
+			ExplorationActionOutcome c122 = world.ExecuteCommandByCode(122);
+			Assert.True(c122.Success);
+			Assert.Equal("card_ante", c122.DuelLaunch!.WagerKind);
+
+			ExplorationActionOutcome c123 = world.ExecuteCommandByCode(123);
+			Assert.True(c123.Success);
+			Assert.Equal("reputation_clash", c123.DuelLaunch!.WagerKind);
+
+			// Verify winning [123] reputation_clash awards way more reputation than a friendly spar!
+			(_, int repBefore, _) = shop.GetEconomySummary();
+			world.RecordDuelOutcome(playerWon: true, isDraw: false, turns: 5, npcId: "spirit_amber", wagerKind: "reputation_clash");
+			(_, int repAfter, _) = shop.GetEconomySummary();
+			Assert.True(repAfter - repBefore >= 32, $"Expected reputation gain >= 32, got {repAfter - repBefore}");
+		}
+		finally
+		{
+			CleanupDir(dir);
+		}
+	}
+
+	[Fact]
+	public void Phase1_OpenWorldErcRooms_GenerateRaidEntryAndDropPodSpotPois()
+	{
+		string dir = MakeTempDir();
+		try
+		{
+			string? repoRoot = AppContext.BaseDirectory;
+			for (int i = 0; i < 8 && !string.IsNullOrEmpty(repoRoot); i++)
+			{
+				if (File.Exists(Path.Combine(repoRoot, "EgoPro.csproj")))
+					break;
+				repoRoot = Directory.GetParent(repoRoot)?.FullName;
+			}
+			Assert.False(string.IsNullOrEmpty(repoRoot));
+
+			var content = EgoPro.Backend.Content.EraGameContentRegistry.LoadFromDirectories([Path.Combine(repoRoot!, "data")]);
+			INamedCardRepository repo = OriginalStarlightPack.CreateNamedCardRepository();
+			var shop = new PlayerCardShopService(Path.Combine(dir, "shop.json"), repo, deterministicSeed: 71);
+			var storyteller = new EgoDuelStorytellerService(shop);
+			var world = new EraRpgWorldService(
+				Path.Combine(dir, "world.json"), shop, storyteller, () => new EraPlayerProfile("玩家", EraGender.Male), seed: 71);
+
+			world.ReloadOpenWorldFromContent(content);
+			IReadOnlyList<RpgRoomDef> rooms = world.GetLoadedRooms();
+			Assert.NotEmpty(rooms);
+			Assert.Contains(rooms, static r => r.Id == "city_south_gate" && r.PoiKind == RpgRoomPoiKind.RaidEntry);
+			Assert.Contains(rooms, static r => r.Id == "city_east_plaza" && r.PoiKind == RpgRoomPoiKind.DropPodSpot);
+			Assert.Contains(rooms, static r => r.PoiKind == RpgRoomPoiKind.ShopCounter);
+			Assert.Contains(rooms, static r => r.PoiKind == RpgRoomPoiKind.HomeBedroom);
 		}
 		finally
 		{

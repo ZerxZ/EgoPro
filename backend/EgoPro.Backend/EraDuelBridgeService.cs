@@ -13,6 +13,7 @@ public enum DuelWagerKind
 	DpHighStakes = 2,
 	SpiritResonance = 3,
 	ShadowTrial = 4,
+	ReputationClash = 5,
 }
 
 public sealed record DuelWagerDefinition(
@@ -93,6 +94,12 @@ public sealed class EraDuelBridgeService
 			LoseDpPenalty: 140, LoseStaminaPenalty: 0, LoseSpiritPenalty: 0,
 			GrantsBonusCardOnWin: false, CardShopRarity.R, BoostsSpiritUnlock: false),
 		new(
+			DuelWagerKind.ReputationClash, "reputation_clash", "荣耀口碑赌斗", "争口碑", "#FB7185",
+			"+180 DP · 口碑 +32 · 好感 +24", "落败消耗 15 精气 · 10 体力",
+			WinDpBonus: 180, WinRepBonus: 32, WinFavorBonus: 24,
+			LoseDpPenalty: 0, LoseStaminaPenalty: 10, LoseSpiritPenalty: 15,
+			GrantsBonusCardOnWin: false, CardShopRarity.SR, BoostsSpiritUnlock: false),
+		new(
 			DuelWagerKind.SpiritResonance, "spirit_resonance", "卡灵共鸣赌约", "唤卡灵", "#E68BB8",
 			"好感 +48 · 高概率唤醒对应卡灵", "落败消耗 15 精气",
 			WinDpBonus: 60, WinRepBonus: 6, WinFavorBonus: 48,
@@ -126,9 +133,10 @@ public sealed class EraDuelBridgeService
 	public static DuelWagerKind ParseWager(string? key) => (key ?? "friendly").Trim().ToLowerInvariant() switch
 	{
 		"booster_pack" or "pack" => DuelWagerKind.BoosterPack,
-		"dp_high_stakes" or "dp" or "high_stakes" => DuelWagerKind.DpHighStakes,
+		"dp_high_stakes" or "dp_double" or "dp" or "high_stakes" => DuelWagerKind.DpHighStakes,
+		"reputation_clash" or "honor" or "reputation" => DuelWagerKind.ReputationClash,
 		"spirit_resonance" or "spirit" => DuelWagerKind.SpiritResonance,
-		"shadow_trial" or "trial" or "ur" => DuelWagerKind.ShadowTrial,
+		"shadow_trial" or "card_ante" or "trial" or "ur" => DuelWagerKind.ShadowTrial,
 		_ => DuelWagerKind.Friendly,
 	};
 

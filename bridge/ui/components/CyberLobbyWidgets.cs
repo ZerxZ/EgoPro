@@ -104,7 +104,7 @@ public static class CyberLobbyWidgets
 		return box.Clicked();
 	}
 
-	/// <summary>主界面左侧大字号导航项（左侧 3.5px 酸柠绿竖条 + 大号英文主标题 + 中文副标 + 可选红点）。</summary>
+	/// <summary>主界面左侧大字号导航项（左侧 3.5px 竖条 + 大号主标题 + 中文副标 + 可选红点 / 自定义高度与强调色）。</summary>
 	public static bool HeroNavButton(
 		EgoUi ui,
 		string id,
@@ -112,13 +112,17 @@ public static class CyberLobbyWidgets
 		string subtitleCn,
 		float width,
 		bool emphasized = false,
-		string? alertBadge = null)
+		string? alertBadge = null,
+		float? customHeight = null,
+		EgoColor? accentOverride = null)
 	{
-		float height = emphasized ? 62f : 48f;
-		using var row = ui.Row(id).Size(width, height).Shrink(0f).Pad(4f, 10f).Gap(12f)
+		float height = customHeight ?? (emphasized ? 60f : 44f);
+		EgoColor accentBar = accentOverride ?? CyberTokens.LimeBright;
+		EgoColor accentIdle = accentOverride ?? CyberTokens.Lime;
+		using var row = ui.Row(id).Size(width, height).Shrink(0f).Pad(4f, 10f).Gap(11f)
 			.Align(EgoAlign.Center)
 			.Bg(emphasized ? CyberTokens.PanelGlass : CyberTokens.PanelGlass.WithAlpha(CyberTokens.IsLight ? 0.78f : 0.45f))
-			.Border(1f, emphasized ? CyberTokens.CyanHairline : CyberTokens.SilverBorderDim.WithAlpha(0.55f))
+			.Border(1f, emphasized ? accentBar.WithAlpha(0.70f) : CyberTokens.SilverBorderDim.WithAlpha(0.55f))
 			.Chamfer(0f, 10f, 0f, 0f)
 			.Interactive();
 
@@ -127,9 +131,9 @@ public static class CyberLobbyWidgets
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(row.NodeIndex).Style;
 			st.Background = CyberTokens.LimeSelectedTint;
-			st.BorderColor = CyberTokens.LimeBright;
+			st.BorderColor = accentBar;
 			st.BorderWidth = 1.6f;
-			st.Shadow = new EgoShadow(0f, 0f, 18f, 0f, CyberTokens.LimeGlow);
+			st.Shadow = new EgoShadow(0f, 0f, 16f, 0f, accentBar.WithAlpha(0.45f));
 		}
 
 		// Optional alert dot on the far left
@@ -137,21 +141,22 @@ public static class CyberLobbyWidgets
 			AlertBadge(ui, $"{id}_al", alertBadge, 20f);
 
 		// Signature vertical accent bar
-		using (ui.Div($"{id}_vbar").Size(hov || emphasized ? 4f : 3f, emphasized ? 40f : 28f).Shrink(0f)
-			.Bg(hov || emphasized ? CyberTokens.LimeBright : CyberTokens.Lime)
-			.Shadow(0f, 0f, hov ? 10f : 4f, CyberTokens.LimeGlow))
+		using (ui.Div($"{id}_vbar").Size(hov || emphasized ? 4f : 3f, MathF.Max(22f, height - 18f)).Shrink(0f)
+			.Bg(hov || emphasized ? accentBar : accentIdle)
+			.Shadow(0f, 0f, hov ? 10f : 4f, accentBar.WithAlpha(0.55f)))
 		{ }
 
-		using (ui.Row($"{id}_txts").Grow(1f).Gap(10f).Align(EgoAlign.Center))
+		float titleFz = emphasized ? (height >= 54f ? 22f : 19f) : 19.5f;
+		using (ui.Row($"{id}_txts").Grow(1f).MinWidth(0f).Gap(9f).Align(EgoAlign.Center))
 		{
-			ui.Label($"{id}_en", titleEn).Bold().FontSize(emphasized ? 34f : 22f)
-				.Color(hov ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
-			ui.Label($"{id}_cn", subtitleCn).Bold().FontSize(emphasized ? 14f : 12.5f)
+			ui.Label($"{id}_en", titleEn).Bold().FontSize(titleFz).Shrink(0f).NoWrap()
+				.Color(hov ? accentBar : CyberTokens.TextPrimary);
+			ui.Label($"{id}_cn", subtitleCn).Bold().FontSize(emphasized ? 12.6f : 12.0f).Grow(1f).MinWidth(0f).Ellipsis(1)
 				.Color(hov ? CyberTokens.TextPrimary : CyberTokens.TextMuted);
 		}
 
 		if (hov)
-			CyberIcons.Render(ui, $"{id}_arr", CyberIcon.ChevronRight, 18f, CyberTokens.LimeBright);
+			CyberIcons.Render(ui, $"{id}_arr", CyberIcon.ChevronRight, 17f, accentBar);
 
 		return row.Clicked();
 	}

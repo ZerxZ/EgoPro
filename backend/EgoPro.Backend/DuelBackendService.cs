@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using EgoPro.Backend.Content;
+using EgoPro.Backend.Scripting;
 using WindBot;
 using YGOProSharp.Abstractions.Ocg;
 using YGOProSharp.AgentBridge;
@@ -79,6 +80,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly PlayerCardShopService _cardShop;
 	private readonly EgoDuelStorytellerService _storyteller;
 	private readonly EraRpgWorldService _rpgWorld;
+	private readonly EraVnTheaterEngine _vnTheater;
 	private readonly RoguelikeDungeonService _dungeon;
 	private readonly WorldSaveSlotService _worldSaves;
 	private readonly ExternalLocalizationManager _localization;
@@ -212,7 +214,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cardShop = new PlayerCardShopService(
 			Path.Combine(savesDir, "player_card_shop.json"),
 			_namedCards,
-			(id, alias) => _mount.ResolveCardArtPath(id, alias));
+			(id, alias) => _mount.ResolveCardArtPath(id, alias),
+			initialContent: _eraContent);
 		_storyteller = new EgoDuelStorytellerService(_cardShop);
 		_rpgWorld = new EraRpgWorldService(
 			Path.Combine(savesDir, "era_rpg_world.json"),
@@ -226,10 +229,15 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			monsterGenderRegistry: _monsterGenders);
 		if (initialScripts is { Count: > 0 })
 			_rpgWorld.AttachWorldScripts(initialScripts);
+		_vnTheater = new EraVnTheaterEngine(
+			_rpgWorld,
+			snapshotProvider: () => _rpgWorld.GetExplorationSnapshot(),
+			localization: _localization);
 		_dungeon = new RoguelikeDungeonService(
 			Path.Combine(savesDir, "roguelike_dungeon.json"),
 			_namedCards,
-			_cardShop);
+			_cardShop,
+			initialContent: _eraContent);
 		_worldSaves = new WorldSaveSlotService(
 			savesDir,
 			_rpgWorld,
@@ -266,7 +274,27 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public PlayerCardShopService CardShop => _cardShop;
 	public EgoDuelStorytellerService Storyteller => _storyteller;
 	public EraRpgWorldService RpgWorld => _rpgWorld;
+	public EraVnTheaterEngine VnTheater => _vnTheater;
 	public EraGameContentSnapshot EraContent => _eraContent;
+
+	public string? ResolveVnTheaterScriptPath(string relativePath = "scripts/kojo/starlight_vn_theater.erk")
+	{
+		string normalized = (relativePath ?? "scripts/kojo/starlight_vn_theater.erk").Trim().TrimStart('/', '\\')
+			.Replace('/', Path.DirectorySeparatorChar);
+		if (_workspace is not null && !string.IsNullOrWhiteSpace(_workspace.GameRoot))
+		{
+			string wsPath = Path.Combine(_workspace.GameRoot, normalized);
+			if (File.Exists(wsPath))
+				return wsPath;
+		}
+		string cwdPath = Path.Combine(Directory.GetCurrentDirectory(), normalized);
+		if (File.Exists(cwdPath))
+			return cwdPath;
+		string baseDirPath = Path.Combine(AppContext.BaseDirectory, normalized);
+		if (File.Exists(baseDirPath))
+			return baseDirPath;
+		return null;
+	}
 	public string ResolveWritableWorldErcPath()
 	{
 		string dataDir = _workspace is not null ? _workspace.DataRoot : Path.Combine(Directory.GetCurrentDirectory(), "data");
@@ -343,6 +371,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_eraContent = EraGameContentRegistry.LoadFromWorkspace(ws);
 		_monsterGenders.ReloadFromDataFiles(dataFiles);
 		_characterWorkspace.ReloadAll();
+		_cardShop.ReloadFromContent(_eraContent);
+		_dungeon.ReloadFromContent(_eraContent);
 		_rpgWorld.ReloadOpenWorldFromContent(_eraContent);
 		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
 
@@ -1496,6 +1526,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			_hotReloader.Dispose();
 		}
 		_cutinEngine.VnEventEmitted -= EnqueueEraView;
+		_vnTheater.Dispose();
 
 		bool acquired = false;
 		try { acquired = _sessionGate.Wait(TimeSpan.FromSeconds(1.5)); } catch { }
@@ -1530,6 +1561,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			_hotReloader.Dispose();
 		}
 		_cutinEngine.VnEventEmitted -= EnqueueEraView;
+		_vnTheater.Dispose();
 
 		bool acquired = false;
 		try { acquired = await _sessionGate.WaitAsync(TimeSpan.FromSeconds(1.5)).ConfigureAwait(false); } catch { }

@@ -170,6 +170,12 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 			ReleaseAllNativeLineEditFocus();
 			return true;
 		}
+		if (_state.HasPendingConfirm)
+		{
+			_state.ClearConfirm();
+			MarkDirty(2);
+			return true;
+		}
 		if (_state.CreditsPanel.CloseOverlayIfOpen())
 			return true;
 		if (!string.IsNullOrEmpty(_state.SettingsActivePicker))
@@ -193,6 +199,13 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 	}
 
 	public void set_fps_cap_ui(int maxFps) => _state.TargetMaxFps = Math.Max(0, maxFps);
+
+	public void set_world_overlay_mode(bool enabled)
+	{
+		_state.SettingsIsLobbyMode = true;
+		_state.SettingsIsWorldOverlayMode = enabled;
+		QueueRedraw();
+	}
 
 	public void set_external_mount_feedback(string feedback)
 	{
@@ -277,6 +290,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		_state.SmartAutoSelect = ReadBool(cat, "smart_auto_select", true);
 		_state.AutoPlaceZone = ReadBool(cat, "auto_place_zone", false);
 		_state.ConfirmHoldPause = ReadBool(cat, "confirm_hold_pause", true);
+		_state.ReducedMotion = ReadBool(cat, "reduced_motion", EgoProThemes.GlobalReducedMotion);
 		_state.UiFontScale = ReadFloat(cat, "ui_font_scale", 0f);
 		UiFontScale = _state.UiFontScale;
 		_state.HasExternalEraScript = ReadBool(cat, "has_external_era_script", false);

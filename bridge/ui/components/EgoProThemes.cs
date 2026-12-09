@@ -121,7 +121,19 @@ public sealed record EgoProThemePalette(
 			.SetColor("--border", SilverBorderDim)
 			.SetColor("--border-hover", AccentBright)
 			.SetColor("--focus-ring", AccentBright)
-			.SetColor("--separator", CyanHairline);
+			.SetColor("--separator", CyanHairline)
+			// Unified cross-screen visual surface & geometry tokens (Lobby / Exploration / CardShop / Deck / Duel)
+			.SetColor("--orbital-surface-top", BgModalTop.WithAlpha(IsLight ? 0.86f : 0.90f))
+			.SetColor("--orbital-surface-bot", BgModalBot.WithAlpha(IsLight ? 0.90f : 0.94f))
+			.SetColor("--orbital-elevated", BgSubmenuRow.WithAlpha(IsLight ? 0.88f : 0.92f))
+			.SetColor("--orbital-pill", BgBlackBtn.WithAlpha(IsLight ? 0.86f : 0.88f))
+			.SetColor("--orbital-pill-hover", BgBlackBtnHover.WithAlpha(0.94f))
+			.SetColor("--orbital-selected", AccentSelectedTint.WithAlpha(IsLight ? 0.92f : 0.94f))
+			.SetNumber("--radius-sm", 8f)
+			.SetNumber("--radius-md", 12f)
+			.SetNumber("--radius-lg", 16f)
+			.SetNumber("--radius-pill", 999f)
+			.SetNumber("--panel-frost", IsLight ? 0.14f : 0.12f);
 		return vars;
 	}
 }
@@ -436,65 +448,65 @@ public static class EgoProThemes
 			TopGlowStart: EgoColor.FromRgba(16, 185, 129, 105),
 			TopGlowEnd: EgoColor.FromRgba(45, 212, 191, 80)),
 
-		// 6. Ivory Daylight (Pure Crisp White Background + High-Contrast Light Theme)
+		// 6. Ivory Daylight (Soft Warm Alabaster & Frosted Parchment — Zero Glare, Refined Light Theme)
 		new EgoProThemePalette(
 			Id: "ivory_daylight",
 			Name: "象牙晨曦",
-			Subtitle: "纯白明亮 · 洁白背景与高对比度钴蓝",
+			Subtitle: "柔光象牙 · 暖羊皮纸质感与沉静黛蓝",
 			IsLight: true,
-			BgVoid: EgoColor.FromRgba(255, 255, 255, 255),
-			BgCyberTop: EgoColor.FromRgba(255, 255, 255, 255),
-			BgCyberBot: EgoColor.FromRgba(248, 250, 252, 255),
-			BgSteelTop: EgoColor.FromRgba(255, 255, 255, 255),
-			BgSteelBot: EgoColor.FromRgba(250, 251, 253, 255),
-			BgSteelDeep: EgoColor.FromRgba(248, 250, 252, 255),
-			BgModalTop: EgoColor.FromRgba(255, 255, 255, 255),
-			BgModalBot: EgoColor.FromRgba(250, 251, 253, 255),
-			BgHeaderBar: EgoColor.FromRgba(255, 255, 255, 255),
-			BgBlackBtn: EgoColor.FromRgba(248, 250, 252, 255),
-			BgBlackBtnHover: EgoColor.FromRgba(238, 244, 255, 255),
-			BgInputDark: EgoColor.FromRgba(255, 255, 255, 255),
-			BgTabInactive: EgoColor.FromRgba(241, 245, 249, 255),
-			BgSubmenuPanel: EgoColor.FromRgba(255, 255, 255, 255),
-			BgSubmenuRow: EgoColor.FromRgba(248, 250, 252, 255),
-			BgSubmenuRowHover: EgoColor.FromRgba(238, 245, 255, 255),
-			BgSettingCard: EgoColor.FromRgba(255, 255, 255, 255),
-			BgSettingCardHover: EgoColor.FromRgba(248, 251, 255, 255),
-			BackdropDim: EgoColor.FromRgba(15, 23, 42, 120),
-			PanelGlass: EgoColor.FromRgba(255, 255, 255, 248),
-			PanelGlassHover: EgoColor.FromRgba(243, 247, 255, 255),
-			RailTrackBg: EgoColor.FromRgba(226, 232, 240, 255),
-			Accent: EgoColor.FromHex("#2563EB"),
-			AccentBright: EgoColor.FromHex("#1D4ED8"),
-			AccentDark: EgoColor.FromHex("#1E40AF"),
-			AccentGlow: EgoColor.FromRgba(37, 99, 235, 64),
-			AccentTileTop: EgoColor.FromRgba(239, 246, 255, 255),
-			AccentTileBot: EgoColor.FromRgba(219, 234, 254, 255),
-			AccentSelectedTint: EgoColor.FromRgba(219, 234, 254, 255),
-			TextOnAccent: EgoColor.FromHex("#FFFFFF"),
-			CyanRule: EgoColor.FromHex("#0284C7"),
-			CyanBright: EgoColor.FromHex("#0369A1"),
-			CyanGlow: EgoColor.FromRgba(2, 132, 199, 58),
-			CyanHairline: EgoColor.FromRgba(203, 213, 225, 235),
-			SilverBorder: EgoColor.FromHex("#94A3B8"),
-			SilverBorderDim: EgoColor.FromRgba(203, 213, 225, 235),
-			Gold: EgoColor.FromHex("#B45309"),
-			Mint: EgoColor.FromHex("#047857"),
-			Violet: EgoColor.FromHex("#6D28D9"),
-			Danger: EgoColor.FromHex("#DC2626"),
-			DangerBg: EgoColor.FromRgba(254, 226, 226, 255),
-			CrimsonStripe: EgoColor.FromHex("#DC2626"),
-			TextPrimary: EgoColor.FromHex("#0F172A"),
-			TextMuted: EgoColor.FromHex("#475569"),
-			TextDim: EgoColor.FromHex("#64748B"),
-			Ribbon1Start: EgoColor.FromRgba(239, 246, 255, 72),
-			Ribbon1End: EgoColor.FromRgba(255, 255, 255, 0),
-			Ribbon2Start: EgoColor.FromRgba(243, 244, 246, 56),
-			Ribbon2End: EgoColor.FromRgba(255, 255, 255, 0),
-			Ribbon3Start: EgoColor.FromRgba(240, 249, 255, 60),
-			Ribbon3End: EgoColor.FromRgba(255, 255, 255, 0),
-			TopGlowStart: EgoColor.FromRgba(37, 99, 235, 95),
-			TopGlowEnd: EgoColor.FromRgba(14, 165, 233, 68)),
+			BgVoid: EgoColor.FromRgba(232, 226, 215, 255),          // #E8E2D7 warm alabaster canvas
+			BgCyberTop: EgoColor.FromRgba(236, 231, 222, 255),      // #ECE7DE calm warm stone top
+			BgCyberBot: EgoColor.FromRgba(225, 219, 207, 255),      // #E1DBCF soft parchment bottom
+			BgSteelTop: EgoColor.FromRgba(242, 237, 228, 255),      // #F2EDE4 elevated warm linen
+			BgSteelBot: EgoColor.FromRgba(234, 228, 217, 255),      // #EAE4D9
+			BgSteelDeep: EgoColor.FromRgba(226, 220, 208, 255),     // #E2DCD0
+			BgModalTop: EgoColor.FromRgba(244, 239, 230, 255),      // #F4EFE6 warm ivory paper (no pure #FFF glare!)
+			BgModalBot: EgoColor.FromRgba(236, 230, 219, 255),      // #ECE6DB
+			BgHeaderBar: EgoColor.FromRgba(241, 236, 226, 255),     // #F1ECE2
+			BgBlackBtn: EgoColor.FromRgba(232, 225, 213, 255),      // #E8E1D5 soft warm sand button
+			BgBlackBtnHover: EgoColor.FromRgba(223, 215, 201, 255), // #DFD7C9
+			BgInputDark: EgoColor.FromRgba(246, 242, 234, 255),     // #F6F2EA subtle cream field
+			BgTabInactive: EgoColor.FromRgba(227, 220, 208, 255),   // #E3DCD0
+			BgSubmenuPanel: EgoColor.FromRgba(242, 237, 228, 255),  // #F2EDE4
+			BgSubmenuRow: EgoColor.FromRgba(235, 229, 218, 255),    // #EBE5DA
+			BgSubmenuRowHover: EgoColor.FromRgba(224, 219, 210, 255),
+			BgSettingCard: EgoColor.FromRgba(243, 238, 229, 255),   // #F3EEE5
+			BgSettingCardHover: EgoColor.FromRgba(236, 231, 221, 255),
+			BackdropDim: EgoColor.FromRgba(26, 22, 18, 128),        // warm umber scrim
+			PanelGlass: EgoColor.FromRgba(243, 238, 228, 224),      // ~88% frosted warm ivory
+			PanelGlassHover: EgoColor.FromRgba(236, 230, 218, 240),
+			RailTrackBg: EgoColor.FromRgba(209, 201, 187, 255),     // #D1C9BB
+			Accent: EgoColor.FromHex("#2E5594"),                    // calm editorial slate-indigo
+			AccentBright: EgoColor.FromHex("#24467E"),
+			AccentDark: EgoColor.FromHex("#1D3866"),
+			AccentGlow: EgoColor.FromRgba(46, 85, 148, 52),
+			AccentTileTop: EgoColor.FromRgba(226, 233, 244, 255),
+			AccentTileBot: EgoColor.FromRgba(212, 223, 239, 255),
+			AccentSelectedTint: EgoColor.FromRgba(216, 226, 240, 255),
+			TextOnAccent: EgoColor.FromHex("#F6F3ED"),
+			CyanRule: EgoColor.FromHex("#1E6F7D"),                  // muted deep teal
+			CyanBright: EgoColor.FromHex("#175C68"),
+			CyanGlow: EgoColor.FromRgba(30, 111, 125, 48),
+			CyanHairline: EgoColor.FromRgba(196, 186, 170, 220),    // warm bronze-taupe hairline
+			SilverBorder: EgoColor.FromHex("#A69B89"),
+			SilverBorderDim: EgoColor.FromRgba(194, 184, 168, 210),
+			Gold: EgoColor.FromHex("#9A6316"),                      // antique warm bronze-gold
+			Mint: EgoColor.FromHex("#236B52"),                      // muted sage-emerald
+			Violet: EgoColor.FromHex("#6B468A"),                    // muted wisteria-plum
+			Danger: EgoColor.FromHex("#B83333"),
+			DangerBg: EgoColor.FromRgba(244, 222, 220, 255),
+			CrimsonStripe: EgoColor.FromHex("#B83333"),
+			TextPrimary: EgoColor.FromHex("#22252C"),               // soft charcoal ink (~11.8:1)
+			TextMuted: EgoColor.FromHex("#52555E"),                 // warm slate (~6.1:1)
+			TextDim: EgoColor.FromHex("#6D6F78"),                   // subtle taupe-slate (~4.5:1)
+			Ribbon1Start: EgoColor.FromRgba(198, 184, 158, 66),
+			Ribbon1End: EgoColor.FromRgba(236, 231, 222, 0),
+			Ribbon2Start: EgoColor.FromRgba(184, 198, 218, 52),
+			Ribbon2End: EgoColor.FromRgba(236, 231, 222, 0),
+			Ribbon3Start: EgoColor.FromRgba(214, 198, 172, 58),
+			Ribbon3End: EgoColor.FromRgba(236, 231, 222, 0),
+			TopGlowStart: EgoColor.FromRgba(46, 85, 148, 72),
+			TopGlowEnd: EgoColor.FromRgba(154, 99, 22, 54)),
 	];
 
 	private static EgoProThemePalette s_current = s_presets[0];
@@ -509,12 +521,13 @@ public static class EgoProThemes
 	private static void SyncOrbitalPalette(EgoProThemePalette t)
 	{
 		// Harmonize Exploration / Overworld / Dossier orbital primitives directly with active global theme!
-		EgoColor surfaceTop = t.BgModalTop.WithAlpha(t.IsLight ? 0.94f : 0.90f);
-		EgoColor surfaceBot = t.BgModalBot.WithAlpha(t.IsLight ? 0.96f : 0.94f);
-		EgoColor elevated = t.BgSubmenuRow.WithAlpha(t.IsLight ? 0.96f : 0.92f);
-		EgoColor pill = t.BgBlackBtn.WithAlpha(t.IsLight ? 0.94f : 0.88f);
-		EgoColor pillHover = t.BgBlackBtnHover.WithAlpha(t.IsLight ? 0.98f : 0.94f);
-		EgoColor selected = t.AccentSelectedTint.WithAlpha(t.IsLight ? 0.96f : 0.94f);
+		// Light theme uses airy warm frosted glass (0.85..0.90) instead of harsh opaque white stickers.
+		EgoColor surfaceTop = t.BgModalTop.WithAlpha(t.IsLight ? 0.86f : 0.90f);
+		EgoColor surfaceBot = t.BgModalBot.WithAlpha(t.IsLight ? 0.90f : 0.94f);
+		EgoColor elevated = t.BgSubmenuRow.WithAlpha(t.IsLight ? 0.88f : 0.92f);
+		EgoColor pill = t.BgBlackBtn.WithAlpha(t.IsLight ? 0.86f : 0.88f);
+		EgoColor pillHover = t.BgBlackBtnHover.WithAlpha(t.IsLight ? 0.94f : 0.94f);
+		EgoColor selected = t.AccentSelectedTint.WithAlpha(t.IsLight ? 0.92f : 0.94f);
 		EgoColor scrim = t.BackdropDim;
 		EgoColor textBody = EgoColor.Lerp(t.TextPrimary, t.TextMuted, 0.22f);
 
@@ -552,8 +565,26 @@ public static class EgoProThemes
 
 	public static event Action<EgoProThemePalette>? ThemeChanged;
 
+	/// <summary>全局减弱动态效果状态（无障碍与省电，自动同步至所有存活的 <see cref="EgoGuiCanvasHost"/>）。</summary>
+	public static bool GlobalReducedMotion { get; private set; }
+	public static event Action<bool>? ReducedMotionChanged;
+
 	/// <summary>可选持久化钩子（由 <see cref="BackendBridge"/> 注入），任意界面切主题均可自动写入本地配置。</summary>
 	public static Action<string>? PersistThemeCallback { get; set; }
+	/// <summary>可选持久化钩子（由 <see cref="BackendBridge"/> 注入），切换减弱动态效果时自动写入本地配置。</summary>
+	public static Action<bool>? PersistReducedMotionCallback { get; set; }
+
+	public static void SetReducedMotion(bool enabled, bool showToast = false, bool persist = false)
+	{
+		bool changed = GlobalReducedMotion != enabled;
+		GlobalReducedMotion = enabled;
+		if (changed)
+			ReducedMotionChanged?.Invoke(enabled);
+		if (persist)
+			PersistReducedMotionCallback?.Invoke(enabled);
+		if (showToast)
+			NotifyToast(enabled ? "已开启减弱动态效果" : "已恢复完整动态效果", enabled ? "关闭震屏/闪白并开启空闲省电" : "已恢复星轨流光与平滑过渡动效", EgoStatusIntent.Info, 2.2f);
+	}
 
 	public static string NormalizeId(string? id)
 	{

@@ -75,15 +75,19 @@ public static class DuelSettingsModal
 
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
+		EgoEdges sa = ui.Input.SafeArea;
 		bool compact = vpW < 980f;
 		float sideW = compact ? 210f : 264f;
-		float padL = s.SafeLeft;
-		float padR = s.SafeRight;
-		float padT = s.SafeTop;
-		float padB = s.SafeBottom;
+		float padL = sa.Left;
+		float padR = sa.Right;
+		float padT = sa.Top;
+		float padB = sa.Bottom;
 		float usableW = MathF.Max(320f, vpW - padL - padR);
 		float usableH = MathF.Max(280f, vpH - padT - padB);
-		float contentW = MathF.Max(260f, usableW - sideW);
+		// Center workspace shell on Ultrawide (2560x1080) so there is no 1390px empty void on the right!
+		float shellW = MathF.Min(1480f, usableW);
+		float shellLeft = padL + (usableW - shellW) * 0.5f;
+		float contentW = MathF.Max(260f, shellW - sideW);
 		bool hasPickerOpen = !string.IsNullOrEmpty(s.SettingsActivePicker);
 		bool isDeckPicker = IsDeckPickerKey(s.SettingsActivePicker);
 
@@ -95,6 +99,7 @@ public static class DuelSettingsModal
 		}
 
 		var cbLocal = cb;
+		bool shortSidebar = usableH < 590f;
 
 		using (ui.Row("settings_fullscreen")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(96)
@@ -104,95 +109,117 @@ public static class DuelSettingsModal
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "set_bg");
 
 			// =================================================================
-			// Left Steel Sidebar
+			// Left Steel Sidebar (scrollable body on 900x412 mobile landscape so bottom CTAs never clip off-screen!)
 			// =================================================================
 			using (ui.Column("set_sidebar")
-				.Position(EgoPosition.Absolute).Inset(padT, padL).Size(sideW, usableH)
-				.Pad(16f, 16f).Gap(10f)
+				.Position(EgoPosition.Absolute).Inset(padT, shellLeft).Size(sideW, usableH)
+				.Pad(shortSidebar ? 10f : 16f, shortSidebar ? 12f : 16f).Gap(shortSidebar ? 6f : 10f)
 				.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 				.Border(1f, CyberTokens.CyanHairline))
 			{
-				using (ui.Row("set_sb_hdr").Height(46f).Shrink(0f).Gap(12f).Align(EgoAlign.Center))
+				using (ui.Row("set_sb_hdr").Height(shortSidebar ? 38f : 46f).Shrink(0f).Gap(10f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.CircleBackButton(ui, "set_back", 38f))
+					if (CyberPrimitives.CircleBackButton(ui, "set_back", shortSidebar ? 34f : 38f))
 					{
 						s.SettingsActivePicker = "";
 						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsOpen = false;
 					}
-					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(19f).Color(CyberTokens.TextPrimary);
+					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(shortSidebar ? 16.5f : 19f).Color(CyberTokens.TextPrimary);
 				}
 
-				ui.Div("set_sb_sp0").Height(4f).Shrink(0f).Dispose();
+				float tabW = sideW - (shortSidebar ? 28f : 32f);
+				float tabH = shortSidebar ? 36f : 46f;
 
-				float tabW = sideW - 32f;
-				for (int i = 0; i < CategoryTabs.Length; i++)
+				using (ui.Scroll("set_sb_scroll").Grow(1f).Gap(shortSidebar ? 6f : 10f))
 				{
-					if (CyberPrimitives.SidebarCategoryButton(ui, $"set_tab_{i}", CategoryTabs[i], tabW, 46f, active: s.SettingsActiveTab == i))
+					for (int i = 0; i < CategoryTabs.Length; i++)
 					{
-						s.SettingsActiveTab = i;
+						if (CyberPrimitives.SidebarCategoryButton(ui, $"set_tab_{i}", CategoryTabs[i], tabW, tabH, active: s.SettingsActiveTab == i))
+						{
+							s.SettingsActiveTab = i;
+							s.SettingsActivePicker = "";
+							s.CreditsPanel.CloseOverlayIfOpen();
+							s.SettingsRightScroll.ResetScroll();
+						}
+					}
+
+					if (!shortSidebar)
+						ui.Div("set_sb_grow").Grow(1f).Dispose();
+
+					CyberPrimitives.CyanGlowDivider(ui, "set_sb_div", tabW);
+
+					if (!s.SettingsIsWorldOverlayMode && !s.IsWorldDuel)
+					{
+						string startLbl = s.SettingsTagMode ? "应用并开 2v2" : (s.SettingsMatchMode ? "应用并开 Bo3" : "应用并开局");
+						if (CyberPrimitives.ChamferSlashButton(ui, "set_apply_start", startLbl, tabW, shortSidebar ? 36f : 40f, primary: true, fontSize: 13.2f, icon: CyberIcon.Play))
+						{
+							if (s.SettingsIsLobbyMode)
+							{
+								s.SettingsActivePicker = "";
+								s.SettingsOpen = false;
+								string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
+								string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
+								cb.StartDuel(pid, bid, false);
+							}
+							else
+							{
+								s.RequestConfirm("restart_duel", "应用配置并重新开局？", "将使用新配置重新开始一局决斗，当前对局进度将被重置。", "重新开局", danger: false);
+							}
+						}
+					}
+
+					if (!s.IsWorldDuel && CyberPrimitives.OvalPillButton(ui, "set_open_deck", "卡组编辑器", tabW, shortSidebar ? 32f : 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
+					{
 						s.SettingsActivePicker = "";
 						s.CreditsPanel.CloseOverlayIfOpen();
-						s.SettingsRightScroll.ResetScroll();
+						s.SettingsOpen = false;
+						cb.EmitHudAction("open_deck_editor");
 					}
-				}
 
-				ui.Div("set_sb_grow").Grow(1f).Dispose();
-
-				CyberPrimitives.CyanGlowDivider(ui, "set_sb_div", tabW);
-				ui.Div("set_sb_sp1").Height(2f).Shrink(0f).Dispose();
-
-				string startLbl = s.SettingsTagMode ? "应用并开 2v2" : (s.SettingsMatchMode ? "应用并开 Bo3" : "应用并开局");
-				if (CyberPrimitives.ChamferSlashButton(ui, "set_apply_start", startLbl, tabW, 40f, primary: true, fontSize: 13.5f, icon: CyberIcon.Play))
-				{
-					s.SettingsActivePicker = "";
-					s.SettingsOpen = false;
-					string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
-					string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
-					cb.StartDuel(pid, bid, false);
-				}
-
-				if (CyberPrimitives.OvalPillButton(ui, "set_open_deck", "卡组编辑器", tabW, 36f, borderOverride: CyberTokens.Gold, fontSize: 13f, icon: CyberIcon.Layers))
-				{
-					s.SettingsActivePicker = "";
-					s.CreditsPanel.CloseOverlayIfOpen();
-					s.SettingsOpen = false;
-					cb.EmitHudAction("open_deck_editor");
-				}
-
-				if (s.SettingsIsLobbyMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "游戏与 Mod 工作台", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.4f, icon: CyberIcon.Pencil))
-				{
-					s.SettingsActivePicker = "";
-					s.CreditsPanel.CloseOverlayIfOpen();
-					s.SettingsOpen = false;
-					cb.EmitHudAction("open_character_editor");
-				}
-
-				if (CyberPrimitives.OvalPillButton(ui, "set_open_lobby", s.SettingsIsLobbyMode ? "返回主大厅" : "返回主界面", tabW, 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f, icon: s.SettingsIsLobbyMode ? CyberIcon.ArrowLeft : CyberIcon.Home))
-				{
-					s.SettingsActivePicker = "";
-					s.SettingsOpen = false;
-					if (!s.SettingsIsLobbyMode)
-						cb.EmitHudAction("open_main_lobby");
-				}
-
-				if (s.SettingsIsLobbyMode)
-				{
-					if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战演示", tabW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
+					if (s.SettingsIsLobbyMode && !s.SettingsIsWorldOverlayMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "游戏与 Mod 工作台", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.2f, icon: CyberIcon.Pencil))
 					{
 						s.SettingsActivePicker = "";
+						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsOpen = false;
-						string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
-						string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
-						cb.StartDuel(pid, bid, true);
+						cb.EmitHudAction("open_character_editor");
 					}
-				}
-				else
-				{
-					using (ui.Row("set_sb_bot2").Width(tabW).Gap(6f).Shrink(0f))
+
+					string returnLabel = (s.SettingsIsWorldOverlayMode || s.IsWorldDuel)
+						? "返回星辉城"
+						: (s.SettingsIsLobbyMode ? "返回主大厅" : "返回主界面");
+					if (CyberPrimitives.OvalPillButton(ui, "set_open_lobby", returnLabel, tabW, shortSidebar ? 32f : 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.5f, icon: (s.SettingsIsLobbyMode || s.IsWorldDuel) ? CyberIcon.ArrowLeft : CyberIcon.Home))
 					{
-						float halfW = (tabW - 6f) * 0.5f;
-						if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战", halfW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
+						if (s.SettingsIsLobbyMode)
+						{
+							s.SettingsActivePicker = "";
+							s.SettingsOpen = false;
+						}
+						else if (s.DuelResultRecorded)
+						{
+							s.SettingsActivePicker = "";
+							s.SettingsOpen = false;
+							cb.EmitHudAction("open_main_lobby");
+						}
+						else if (s.IsWorldDuel && s.IsWorldStakesDuel)
+						{
+							string wTitle = string.IsNullOrWhiteSpace(s.WorldWagerLabel) ? "故事对局" : s.WorldWagerLabel;
+							string wRisk = string.IsNullOrWhiteSpace(s.WorldForfeitRiskNote) ? "将按战败结算" : s.WorldForfeitRiskNote;
+							s.RequestConfirm("open_main_lobby", "确认认输并撤回星辉城？", $"当前【{wTitle}】尚未结束，中途离开将直接按【认输战败】结算（{wRisk}）。", "认输并返回", danger: true);
+						}
+						else if (s.IsWorldDuel)
+						{
+							s.RequestConfirm("open_main_lobby", "确认中止本次友好切磋？", "本局为无赌注友好切磋，中途返回将直接取消对局，不扣除任何赌注 DP 或体力。", "取消切磋并返回", danger: false);
+						}
+						else
+						{
+							s.RequestConfirm("open_main_lobby", "确认离开当前决斗？", "当前对局尚未结束，返回主界面将中止本次决斗进度。", "返回主界面", danger: true);
+						}
+					}
+
+					if (s.SettingsIsLobbyMode && !s.SettingsIsWorldOverlayMode)
+					{
+						if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战演示", tabW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
@@ -200,11 +227,33 @@ public static class DuelSettingsModal
 							string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
 							cb.StartDuel(pid, bid, true);
 						}
-						if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "投降", halfW, 34f, danger: true, fontSize: 12.5f, icon: CyberIcon.Flag))
+					}
+					else if (!s.SettingsIsLobbyMode)
+					{
+						using (ui.Row("set_sb_bot2").Width(tabW).Gap(6f).Shrink(0f))
 						{
-							s.SettingsActivePicker = "";
-							s.SettingsOpen = false;
-							cb.EmitHudAction("surrender");
+							if (!s.IsWorldDuel)
+							{
+								float halfW = (tabW - 6f) * 0.5f;
+								if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战", halfW, 34f, fontSize: 12.2f, icon: CyberIcon.Eye))
+								{
+									s.RequestConfirm("spectate_duel", "切换为 AI 观战？", "将结束当前对局并开启一局 AI 观战演示。", "开启观战", danger: false);
+								}
+								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "投降", halfW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
+								{
+									s.RequestConfirm("surrender", "确认投降？", "投降将立即结束当前决斗并判负。确定要认输吗？", "确认投降", danger: true);
+								}
+							}
+							else if (!s.DuelResultRecorded)
+							{
+								string surrMsg = s.IsWorldStakesDuel && !string.IsNullOrWhiteSpace(s.WorldForfeitRiskNote)
+									? $"投降将立即结束当前对局并判负（{s.WorldForfeitRiskNote}）。确定要认输吗？"
+									: "投降将立即结束当前切磋对局并判负。确定要认输吗？";
+								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "认输投降", tabW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
+								{
+									s.RequestConfirm("surrender", "确认投降？", surrMsg, "确认投降", danger: true);
+								}
+							}
 						}
 					}
 				}
@@ -218,7 +267,7 @@ public static class DuelSettingsModal
 			float innerVpH = MathF.Max(200f, usableH - 12f);
 
 			using (ui.Column("set_right_host")
-				.Position(EgoPosition.Absolute).Inset(padT + 6f, padL + sideW + 6f).Size(innerVpW, innerVpH))
+				.Position(EgoPosition.Absolute).Inset(padT + 6f, shellLeft + sideW + 6f).Size(innerVpW, innerVpH))
 			{
 				EgoClampedScroll.Render(
 					ui,
@@ -265,6 +314,9 @@ public static class DuelSettingsModal
 			RenderActiveRadioPicker(ui, host, s, in cb);
 		else if (s.CreditsPanel.HasModalOpen)
 			CyberCreditsPanel.RenderLicenseDetailModal(ui, host, s.CreditsPanel, "set_lic_dlg", zIndex: 100);
+
+		if (s.HasPendingConfirm)
+			DuelHudViews.RenderPendingConfirmDialog(ui, s, in cb);
 	}
 
 	private static void OpenRadioPicker(DuelHudState s, string pickerKey)
@@ -315,6 +367,12 @@ public static class DuelSettingsModal
 			: $"{(int)MathF.Round(s.UiFontScale * 100f)}%";
 		if (CyberPrimitives.SettingValueCard(ui, "opt_font", "界面字体大小", fontLabel, "实时缩放全局卡片详情、弹窗与按钮文字尺寸", w))
 			OpenRadioPicker(s, "font");
+
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_rm", "减弱动态效果", s.ReducedMotion, "开启", "关闭", "关闭震屏、闪白与剧烈弹跳，并在空闲画面启用零重绘省电", w))
+		{
+			s.ReducedMotion = !s.ReducedMotion;
+			EgoProThemes.SetReducedMotion(s.ReducedMotion, showToast: true, persist: true);
+		}
 
 		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", "决斗盘视角模式", s.Is2DView, "2D 俯视", "3D 决斗盘", "一键切换 3D 立体决斗场与经典 2D 平面决斗盘", w))
 			cb.EmitHudAction("toggle_view_2d");
@@ -554,7 +612,7 @@ public static class DuelSettingsModal
 					cb.EmitHudAction("reload_external_data");
 				if ((s.HasExternalData || s.ExternalSources.Count > 0) &&
 					CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "清空来源 · 恢复内置", 168f, 36f, danger: true, fontSize: 12.8f, icon: CyberIcon.Trash2))
-					cb.EmitHudAction("clear_external_data");
+					s.RequestConfirm("clear_external_data", "确认清空所有外部来源？", "将移除全部已挂载的外部数据目录并恢复默认内置原创卡库（不删除本地磁盘文件）。", "确认清空", danger: true);
 			}
 		}
 
@@ -602,7 +660,7 @@ public static class DuelSettingsModal
 	private static void RenderAvatarCard(
 		EgoUi ui, string slot, string label, ulong texId, bool hasCustom, EgoColor accent, in DuelHudViews.Callbacks cb)
 	{
-		using (ui.Column($"sav_c_{slot}").Height(124f).Pad(8f).Gap(6f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+		using (ui.Column($"sav_c_{slot}").Pad(8f).Gap(6f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgBlackBtn).Border(1.3f, accent).Chamfer(8f, 8f, 8f, 8f))
 		{
 			using (ui.Div($"sav_p_{slot}").Size(52f, 52f).Pad(2f).Shrink(0f)
@@ -945,6 +1003,7 @@ public static class DuelSettingsModal
 				if (float.TryParse(picked, System.Globalization.CultureInfo.InvariantCulture, out float fv))
 				{
 					s.UiFontScale = fv;
+					host.set_ui_font_scale(fv);
 					cb.EmitHudAction($"set_ui_font_scale:{fv:0.00}");
 				}
 				break;

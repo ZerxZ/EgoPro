@@ -128,6 +128,60 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private bool _rightDown;
 	private bool _rightPressed;
 	private bool _rightReleased;
+	private EgoInputModality _activeModality = s_isMobilePlatform ? EgoInputModality.Touch : EgoInputModality.MouseKeyboard;
+	private EgoNavDir _navDir;
+	private bool _navAccept;
+	private bool _navCancel;
+	private sbyte _navPageDelta;
+	private readonly EgoFocusNavigator _focusNavigator = new();
+	private readonly EgoDirtyFrameGate _dirtyGate = new();
+	private bool _reducedMotion;
+
+	/// <summary>启用全局 2D 空间焦点环导航（键盘 Tab/方向键/Enter 与手柄 D-Pad/A/B + 弹窗焦点锁定）。</summary>
+	public bool EnableAutoFocusNavigation { get; set; } = true;
+
+	/// <summary>当前活动的 2D 空间焦点导航器（只读访问焦点 ID 与弹窗锁定层级）。</summary>
+	public EgoFocusNavigator FocusNavigator => _focusNavigator;
+
+	/// <summary>脏帧省电闸门：空闲且无动画/无输入时跳过重复布局与 GPU 重绘（显著降低笔记本/手机待机功耗）。</summary>
+	public bool EnableDirtyFrameGating
+	{
+		get => _dirtyGate.Enabled;
+		set => _dirtyGate.Enabled = value;
+	}
+
+	/// <summary>累计跳过的空闲重绘帧数（用于性能观测与自动化测试）。</summary>
+	public long SkippedIdleFrames => _dirtyGate.SkippedIdleFrames;
+
+	/// <summary>子类可覆写以声明是否包含持续环境动画（如大厅流光/探索星环）；开启 ReducedMotion 或低配模式时自动静默省电。</summary>
+	protected virtual bool NeedsContinuousRedraw => false;
+
+	/// <summary>标记画布需要重绘，唤醒脏帧省电闸门。</summary>
+	public void MarkDirty(int settleFrames = 2)
+	{
+		_dirtyGate.MarkDirty(settleFrames);
+		base.QueueRedraw();
+	}
+
+	/// <summary>覆盖 Godot <see cref="CanvasItem.QueueRedraw"/>，确保所有子类重绘请求均同步唤醒脏帧省电闸门。</summary>
+	public new void QueueRedraw()
+	{
+		_dirtyGate.MarkDirty(2);
+		base.QueueRedraw();
+	}
+
+	/// <summary>无障碍与省电设置：减弱动态效果（关闭震屏、全屏闪白与弹跳位移动画，并在空闲帧启用零重绘省电）。</summary>
+	public bool ReducedMotion
+	{
+		get => _reducedMotion;
+		set
+		{
+			if (_reducedMotion == value)
+				return;
+			_reducedMotion = value;
+			MarkDirty(2);
+		}
+	}
 	private bool _middleDown;
 	private bool _middlePressed;
 	private bool _middleReleased;
@@ -187,6 +241,30 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		return false;
 	}
 
+	/// <summary>
+	/// Clears any pending pointer edge flags (e.g. when opening a separate overlay host)
+	/// so a click that opened the overlay can never carry over and self-close it on frame 1.
+	/// </summary>
+	protected void ClearPendingPointerInput()
+	{
+		_leftDown = false;
+		_leftPressed = false;
+		_leftReleased = false;
+		_leftDoubleClicked = false;
+		_rightDown = false;
+		_rightPressed = false;
+		_rightReleased = false;
+		_middleDown = false;
+		_middlePressed = false;
+		_middleReleased = false;
+		_touchPressedThisFrame = false;
+		_pendingTouchRelease = false;
+		_scrollDelta = Vector2.Zero;
+		_rawKeyPressed = Key.None;
+		_navAccept = false;
+		_navCancel = false;
+	}
+
 	// Native touch tracking (guaranteed 2-frame tap state machine + smooth drag-to-scroll + stale-hover cleanup)
 	private int _activeTouchIndex = -1;
 	private Vector2 _touchStartPos;
@@ -201,7 +279,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public Vector4 SafeAreaInsets { get; private set; } = Vector4.Zero;
 
 	/// <summary>同步判断画布坐标是否命中当前已渲染的 HUD 面板/按钮/遮罩。</summary>
-	public bool IsPointOverHud(Vector2 canvasPos) => _hasFrameData && _drawer.HitTestHud(canvasPos);
+	public bool IsPointOverHud(Vector2 canvasPos) => _hasFrameData && _drawer.HitTestHud(canvasPos, _activeModality == EgoInputModality.Touch);
 
 	private sealed class GodotClipboardBridge : IEgoClipboard
 	{
@@ -231,7 +309,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private void OnGlobalThemeChanged(EgoProThemePalette _)
 	{
 		SyncThemeToUi();
-		QueueRedraw();
+		MarkDirty(3);
+	}
+
+	private void OnGlobalReducedMotionChanged(bool enabled)
+	{
+		ReducedMotion = enabled;
 	}
 
 	private void RefreshNativeLineEditThemes()
@@ -308,12 +391,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (!s_activeHosts.Contains(this))
 			s_activeHosts.Add(this);
 		EgoProThemes.ThemeChanged += OnGlobalThemeChanged;
+		EgoProThemes.ReducedMotionChanged += OnGlobalReducedMotionChanged;
+		_reducedMotion = EgoProThemes.GlobalReducedMotion;
 		SyncThemeToUi();
+		_dirtyGate.MarkDirty(3);
 	}
 
 	public override void _ExitTree()
 	{
 		EgoProThemes.ThemeChanged -= OnGlobalThemeChanged;
+		EgoProThemes.ReducedMotionChanged -= OnGlobalReducedMotionChanged;
 		s_activeHosts.Remove(this);
 		_drawer.DisposeCachedResources();
 		_measureCacheBuckets.Clear();
@@ -670,8 +757,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		switch (@event)
 		{
+			case InputEventScreenTouch or InputEventScreenDrag or InputEventMouseMotion or InputEventMouseButton or InputEventKey or InputEventJoypadButton:
+				_dirtyGate.MarkDirty(4);
+				break;
+		}
+
+		switch (@event)
+		{
 			case InputEventScreenTouch st:
 			{
+				_activeModality = EgoInputModality.Touch;
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * st.Position;
 				if (st.Pressed)
 				{
@@ -746,6 +841,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			case InputEventMouseMotion mm:
 				// Ignore synthetic mouse events emulated from touch (Device == -1) since we handle ScreenTouch/ScreenDrag natively
 				if (mm.Device == -1) break;
+				_activeModality = EgoInputModality.MouseKeyboard;
 				_clearTouchHoverNextFrame = false;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
 				break;
@@ -813,21 +909,54 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				}
 				break;
 			case InputEventKey key when key.Pressed && !key.Echo:
+				_activeModality = EgoInputModality.MouseKeyboard;
 				_modifiers = MapModifiers(key);
 				_pressedKey = MapKey(key.Keycode);
 				_rawKeyPressed = key.Keycode;
 				_rawKeyCtrl = key.CtrlPressed;
 				_rawKeyShift = key.ShiftPressed;
 				_rawKeyAlt = key.AltPressed;
+				MapKeyboardNavIntent(_pressedKey);
 				if (!key.CtrlPressed && !key.MetaPressed && !key.AltPressed && key.Unicode >= 32 && key.Unicode <= char.MaxValue)
 					_typedChar = (char)key.Unicode;
 				break;
 			case InputEventKey key when key.Pressed && key.Echo:
+				_activeModality = EgoInputModality.MouseKeyboard;
 				_modifiers = MapModifiers(key);
 				_pressedKey = MapKey(key.Keycode);
+				MapKeyboardNavIntent(_pressedKey);
 				if (!key.CtrlPressed && !key.MetaPressed && !key.AltPressed && key.Unicode >= 32 && key.Unicode <= char.MaxValue)
 					_typedChar = (char)key.Unicode;
 				break;
+			case InputEventJoypadButton jb when jb.Pressed:
+				_activeModality = EgoInputModality.Gamepad;
+				switch (jb.ButtonIndex)
+				{
+					case JoyButton.DpadUp: _navDir = EgoNavDir.Up; break;
+					case JoyButton.DpadDown: _navDir = EgoNavDir.Down; break;
+					case JoyButton.DpadLeft: _navDir = EgoNavDir.Left; break;
+					case JoyButton.DpadRight: _navDir = EgoNavDir.Right; break;
+					case JoyButton.A: _navAccept = true; break;
+					case JoyButton.B: _navCancel = true; break;
+					case JoyButton.LeftShoulder: _navPageDelta = -1; break;
+					case JoyButton.RightShoulder: _navPageDelta = 1; break;
+				}
+				break;
+		}
+	}
+
+	private void MapKeyboardNavIntent(EgoKey key)
+	{
+		switch (key)
+		{
+			case EgoKey.Up: _navDir = EgoNavDir.Up; break;
+			case EgoKey.Down: _navDir = EgoNavDir.Down; break;
+			case EgoKey.Left: _navDir = EgoNavDir.Left; break;
+			case EgoKey.Right: _navDir = EgoNavDir.Right; break;
+			case EgoKey.Enter or EgoKey.Space: _navAccept = true; break;
+			case EgoKey.Escape: _navCancel = true; break;
+			case EgoKey.PageUp: _navPageDelta = -1; break;
+			case EgoKey.PageDown: _navPageDelta = 1; break;
 		}
 	}
 
@@ -886,8 +1015,30 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (RenderCallback is null && _loadedBlueprint is null)
 			return;
 
+		Vector2 curVp = ResolveHostViewportSize();
+		bool hasExternalEvent =
+			curVp != _lastViewportSize ||
+			_appliedThemeRevision != EgoProThemes.Revision ||
+			_leftDown || _rightDown || _middleDown ||
+			_leftPressed || _leftReleased || _rightPressed || _rightReleased ||
+			_middlePressed || _middleReleased || _leftDoubleClicked ||
+			_pendingTouchRelease || _clearTouchHoverNextFrame ||
+			_scrollDelta != Vector2.Zero ||
+			_pressedKey != EgoKey.None || _rawKeyPressed != Key.None || _typedChar != '\0' ||
+			_navDir != EgoNavDir.None || _navAccept || _navCancel || _navPageDelta != 0 ||
+			(EgoProThemes.GlobalToasts.Count > 0 && IsTopMostVisibleToastHost());
+
+		if (!_dirtyGate.ShouldRenderFrame(
+			hasExternalEvent: hasExternalEvent,
+			hasHostAnimation: false,
+			continuousMode: NeedsContinuousRedraw,
+			lastUiStatus: _ui.LastFrameStatus))
+		{
+			return;
+		}
+
 		BuildUiFrame((float)Math.Clamp(delta, 0.0001, 0.05));
-		QueueRedraw();
+		base.QueueRedraw();
 	}
 
 	public override void _Draw()
@@ -1048,6 +1199,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			ViewportSize = new EgoVec2(MathF.Max(1f, hostSize.X), MathF.Max(1f, hostSize.Y)),
 			DeltaTime = dt,
 			DpiScale = _cachedDpiScale,
+			SafeArea = new EgoEdges(SafeAreaInsets.Y, SafeAreaInsets.Z, SafeAreaInsets.W, SafeAreaInsets.X),
+			Modality = _activeModality,
 			PointerPos = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y),
 			PointerDelta = new EgoVec2(mouseDelta.X, mouseDelta.Y),
 			ScrollDelta = isEditor ? EgoVec2.Zero : new EgoVec2(_scrollDelta.X, _scrollDelta.Y),
@@ -1062,6 +1215,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			MiddlePointerReleased = !isEditor && _middleReleased,
 			PressedKey = isEditor ? EgoKey.None : _pressedKey,
 			Modifiers = isEditor ? EgoKeyModifiers.None : _modifiers,
+			NavDir = isEditor ? EgoNavDir.None : _navDir,
+			NavAccept = !isEditor && _navAccept,
+			NavCancel = !isEditor && _navCancel,
+			NavPageDelta = isEditor ? (sbyte)0 : _navPageDelta,
+			ReducedMotion = ReducedMotion,
 			TypedChar = isEditor ? '\0' : _typedChar,
 		};
 
@@ -1091,6 +1249,10 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_middleReleased = false;
 		_scrollDelta = Vector2.Zero;
 		_pressedKey = EgoKey.None;
+		_navDir = EgoNavDir.None;
+		_navAccept = false;
+		_navCancel = false;
+		_navPageDelta = 0;
 		_typedChar = '\0';
 		_rawKeyPressed = Key.None;
 		_rawKeyCtrl = false;
@@ -1107,9 +1269,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			EgoBlueprintRunner.Render(_ui, _loadedBlueprint, BlueprintBindings, OnBlueprintEvent);
 
 		if (!isEditor && IsTopMostVisibleToastHost())
-			EgoToastHost.Render(_ui, EgoProThemes.GlobalToasts, EgoPlacement.TopEnd, width: 340f, zIndex: 1200);
+			EgoToastHost.Render(_ui, EgoProThemes.GlobalToasts, EgoPlacement.Top, width: 380f, zIndex: 1200, edgeOffset: 68f);
 
 		_ui.EndFrame();
+		if (!isEditor && EnableAutoFocusNavigation && !HasAnyNativeLineEditFocus())
+			_focusNavigator.Update(_ui);
 		_hasFrameData = true;
 	}
 

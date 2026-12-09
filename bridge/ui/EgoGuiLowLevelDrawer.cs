@@ -74,11 +74,20 @@ public sealed class EgoGuiLowLevelDrawer
 	/// 同步判断逻辑画布坐标是否落在当前帧任何已绘制的 HUD 面板/按钮/弹窗之上，
 	/// 避免移动端触摸首帧因一帧滞后的 <c>WantCaptureMouse</c> 被穿透到 3D 棋盘或误关闭右键菜单。
 	/// </summary>
-	public bool HitTestHud(Vector2 canvasPos)
+	public bool HitTestHud(Vector2 canvasPos, bool isTouchMode = false)
 	{
 		for (int i = _hudHitRects.Count - 1; i >= 0; i--)
 		{
-			if (_hudHitRects[i].HasPoint(canvasPos))
+			Rect2 r = _hudHitRects[i];
+			if (isTouchMode)
+			{
+				const float minTarget = 48f;
+				float dx = MathF.Max(0f, (minTarget - r.Size.X) * 0.5f);
+				float dy = MathF.Max(0f, (minTarget - r.Size.Y) * 0.5f);
+				if (dx > 0f || dy > 0f)
+					r = new Rect2(r.Position.X - dx, r.Position.Y - dy, r.Size.X + dx * 2f, r.Size.Y + dy * 2f);
+			}
+			if (r.HasPoint(canvasPos))
 				return true;
 		}
 		return false;
@@ -237,17 +246,21 @@ public sealed class EgoGuiLowLevelDrawer
 				{
 					if (CyberIcons.TryDecodeTexture(cmd.TextureId, out Texture2D? iconTex, out Color iconTint) && iconTex is not null)
 					{
-						if (useLayeredPool)
+						float effectiveAlpha = iconTint.A * cmd.FillColor.Af;
+						if (effectiveAlpha > 0.002f)
 						{
-							Rid nextUiRid = _layerPool.AcquireLayer(default);
-							if (nextUiRid != activeUiRid)
+							if (useLayeredPool)
 							{
-								FlushTriangles(activeUiRid);
-								activeUiRid = nextUiRid;
+								Rid nextUiRid = _layerPool.AcquireLayer(default);
+								if (nextUiRid != activeUiRid)
+								{
+									FlushTriangles(activeUiRid);
+									activeUiRid = nextUiRid;
+								}
 							}
+							FlushTriangles(activeUiRid);
+							EmitClippedTexture(activeUiRid, iconTex, cmd.Rect, clip, new Color(iconTint.R, iconTint.G, iconTint.B, effectiveAlpha));
 						}
-						FlushTriangles(activeUiRid);
-						EmitClippedTexture(activeUiRid, iconTex, cmd.Rect, clip, iconTint);
 					}
 					else if (textures.TryGetValue(cmd.TextureId, out Texture2D? tex))
 					{

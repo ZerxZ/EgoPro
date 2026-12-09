@@ -141,6 +141,14 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("low_effects_mode")]
     public bool LowEffectsMode { get; set; } = false;
 
+    /// <summary>无障碍与省电设置：减弱动态效果（关闭震屏、全屏闪白、弹跳位移动画，并在空闲帧启用零重绘省电）。</summary>
+    [JsonPropertyName("reduced_motion")]
+    public bool ReducedMotion { get; set; } = false;
+
+    /// <summary>探索主舞台 3 步轻引导是否已完成或手动收起。</summary>
+    [JsonPropertyName("onboarding_completed")]
+    public bool OnboardingCompleted { get; set; } = false;
+
     /// <summary>P2 翻牌/检索确认停留模式（参考 YGOPro2 pan_mode）：收到 ConfirmCards / ConfirmDecktop 时暂停等待玩家点击/右键确认后继续。</summary>
     [JsonPropertyName("confirm_hold_pause")]
     public bool ConfirmHoldPause { get; set; } = true;

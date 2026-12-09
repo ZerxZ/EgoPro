@@ -215,8 +215,14 @@ public sealed class DuelHudState
 
 	// MDPro3 Victory / Defeat / Draw Full Settlement Screen
 	public bool DuelResultOpen;
+	public bool DuelResultRecorded;
 	public bool DuelResultWon;
 	public bool DuelResultDraw;
+	public bool IsWorldDuel;
+	public bool IsDungeonTowerDuel;
+	public bool IsWorldStakesDuel;
+	public string WorldWagerLabel = "";
+	public string WorldForfeitRiskNote = "";
 	public string DuelResultTitle = "";
 	public string DuelResultReason = "";
 	public int DuelResultTurns;
@@ -266,6 +272,11 @@ public sealed class DuelHudState
 	public bool ModalSumExact = true;
 	public int ModalSumTarget;
 	public readonly List<SumMustItem> ModalSumMustCards = [];
+	public int ModalSumCacheVersion;
+	public int ModalSumComputedVersion = -1;
+	public readonly List<int> ModalSumCachedValues = [];
+	public bool ModalSumCachedValid;
+	public readonly HashSet<int> ModalSumCachedJoinable = [];
 
 	public bool ModalSortActive;
 	public bool ModalSortIsChain;
@@ -279,8 +290,35 @@ public sealed class DuelHudState
 	public string ModalSearchQuery = "";
 	public EgoRect ModalSearchBoxRect;
 
+	// Guarded Destructive Action Confirmation Dialog State (Surrender / Quit Duel / Clear BYOD / Mid-Duel Restart)
+	public string PendingConfirmAction = "";
+	public string PendingConfirmTitle = "";
+	public string PendingConfirmMessage = "";
+	public string PendingConfirmPrimaryLabel = "确认";
+	public bool PendingConfirmDanger = true;
+	public bool HasPendingConfirm => !string.IsNullOrEmpty(PendingConfirmAction);
+
+	public void RequestConfirm(string action, string title, string message, string primaryLabel = "确认执行", bool danger = true)
+	{
+		PendingConfirmAction = action;
+		PendingConfirmTitle = title;
+		PendingConfirmMessage = message;
+		PendingConfirmPrimaryLabel = primaryLabel;
+		PendingConfirmDanger = danger;
+	}
+
+	public void ClearConfirm()
+	{
+		PendingConfirmAction = "";
+		PendingConfirmTitle = "";
+		PendingConfirmMessage = "";
+	}
+
+	public void InvalidateSelectSumCache() => ModalSumCacheVersion++;
+
 	public bool SettingsOpen;
 	public bool SettingsIsLobbyMode; // True when hosted inside standalone Main scene (hides in-duel surrender button)
+	public bool SettingsIsWorldOverlayMode; // True when hosted inside EraRpgStage story/world overlay (hides free-duel start/studio buttons)
 	public int SettingsActiveTab; // 0=常规与画面, 1=决斗规则, 2=卡组与头像, 3=素材与系统, 4=许可与致谢
 	public string SettingsActivePicker = ""; // Active RadioSheet or Visual Deck Grid picker key ("" = closed)
 	public readonly EgoClampedScrollState SettingsRightScroll = new();
@@ -298,6 +336,7 @@ public sealed class DuelHudState
 	public bool SmartAutoSelect = true;
 	public bool AutoPlaceZone;
 	public float UiFontScale; // 0 = platform auto (1.26 desktop / 1.08 mobile), or 1.00 / 1.26 / 1.42 / 1.58
+	public bool ReducedMotion;
 	public bool ConfirmHoldPause = true;
 	public bool IsAndroidPlatform;
 	public bool AndroidHasStoragePermission = true;
@@ -406,13 +445,55 @@ public sealed class DuelHudState
 	public bool SpiritCalloutIsCombo;
 
 	// MDPro3 CardList sits on the right side without blocking the 3D field or hand cards!
-	public bool IsAnyModalOpen => (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || AndroidPermissionModalOpen || CardDetailLightboxOpen || DuelResultOpen;
+	public bool IsAnyModalOpen => HasPendingConfirm || (ModalOpen && !ModalPeeking) || PhaseModalOpen || SettingsOpen || AndroidPermissionModalOpen || CardDetailLightboxOpen || DuelResultOpen;
+
+	/// <summary>
+	/// Returns true while any LP roll, drawer slide, tag depth-swap, or transient HUD banner/timer is still animating.
+	/// Used by <see cref="DuelHudEgoUiHost"/> so <c>EgoDirtyFrameGate</c> never freezes under <c>ReducedMotion</c> / <c>LowEffectsMode</c>
+	/// and cleanly sleeps at 0 idle redraws once animations settle!
+	/// </summary>
+	public bool HasActiveTransitions(bool reducedMotion)
+	{
+		if (MathF.Abs(SelfLpTarget - SelfLpDisplay) > 0.5f || MathF.Abs(OppLpTarget - OppLpDisplay) > 0.5f)
+			return true;
+		if (SelfLpDeltaTimer > 0f || OppLpDeltaTimer > 0f || BannerTimer > 0f || SummonCutInTimer > 0f
+			|| TurnBannerTimer > 0f || RpsResultTimer > 0f || ChainSolveTimer > 0f || BattleCalloutTimer > 0f
+			|| SpiritCalloutTimer > 0f || (!RevealToastHold && RevealToastTimer > 0f) || DamageFlashTimer > 0f
+			|| CinematicHideOrbsTimer > 0f || SelfTagSwapFlashTimer > 0f || OppTagSwapFlashTimer > 0f)
+			return true;
+
+		float targetSelfTag = (IsTagDuel && !ActiveTagDeckIsMine) ? 1f : 0f;
+		float targetOppTag = (IsTagDuel && LastActiveEnemySlot == 1) ? 1f : 0f;
+		if (MathF.Abs(SelfTagActiveAnim01 - targetSelfTag) > 0.002f || MathF.Abs(OppTagActiveAnim01 - targetOppTag) > 0.002f)
+			return true;
+
+		float targetInsp = InspectorOpen ? 1f : 0f;
+		float targetPile = PileModalOpen ? 1f : 0f;
+		float targetLog = (LogOpen && !PileModalOpen) ? 1f : 0f;
+		if (MathF.Abs(InspectorSlide01 - targetInsp) > 0.01f
+			|| MathF.Abs(PileSlide01 - targetPile) > 0.01f
+			|| MathF.Abs(LogSlide01 - targetLog) > 0.01f)
+			return true;
+
+		if (!reducedMotion)
+		{
+			int lowLpThreshold = Math.Max(2000, StartLp / 4);
+			if (SelfLpTarget > 0 && SelfLpTarget <= lowLpThreshold)
+				return true;
+			bool isPartnerTurn = IsTagDuel && IsSelfTurn && string.Equals(CurrentTurnRelation, "teammate", StringComparison.OrdinalIgnoreCase);
+			if ((!IsSelfTurn || isPartnerTurn) && !HasPendingAction && !BoardPromptVisible && !ModalOpen && !DuelResultOpen)
+				return true;
+		}
+		return false;
+	}
 
 	public void TickTimers(float dt)
 	{
 		float k = MathF.Min(1f, dt * 16f);
-		SelfLpDisplay += (SelfLpTarget - SelfLpDisplay) * MathF.Min(1f, dt * 10f);
-		OppLpDisplay += (OppLpTarget - OppLpDisplay) * MathF.Min(1f, dt * 10f);
+		if (MathF.Abs(SelfLpTarget - SelfLpDisplay) <= 0.5f) SelfLpDisplay = SelfLpTarget;
+		else SelfLpDisplay += (SelfLpTarget - SelfLpDisplay) * MathF.Min(1f, dt * 10f);
+		if (MathF.Abs(OppLpTarget - OppLpDisplay) <= 0.5f) OppLpDisplay = OppLpTarget;
+		else OppLpDisplay += (OppLpTarget - OppLpDisplay) * MathF.Min(1f, dt * 10f);
 		if (SelfLpDeltaTimer > 0f) SelfLpDeltaTimer = MathF.Max(0f, SelfLpDeltaTimer - dt);
 		if (OppLpDeltaTimer > 0f) OppLpDeltaTimer = MathF.Max(0f, OppLpDeltaTimer - dt);
 		if (BannerTimer > 0f) BannerTimer = MathF.Max(0f, BannerTimer - dt);
@@ -462,12 +543,15 @@ public sealed class DuelHudState
 		if (SelfTagSwapFlashTimer > 0f) SelfTagSwapFlashTimer = MathF.Max(0f, SelfTagSwapFlashTimer - dt);
 		if (OppTagSwapFlashTimer > 0f) OppTagSwapFlashTimer = MathF.Max(0f, OppTagSwapFlashTimer - dt);
 
-		// Smooth MDPro3-style slide-in / slide-out drawer interpolation
+		// Smooth MDPro3-style slide-in / slide-out drawer interpolation (snaps cleanly to 0 or 1 so dirty-frame gate sleeps!)
 		InspectorSlide01 += ((InspectorOpen ? 1f : 0f) - InspectorSlide01) * k;
 		PileSlide01 += ((PileModalOpen ? 1f : 0f) - PileSlide01) * k;
 		LogSlide01 += (((LogOpen && !PileModalOpen) ? 1f : 0f) - LogSlide01) * k;
 		if (!InspectorOpen && InspectorSlide01 < 0.01f) InspectorSlide01 = 0f;
+		else if (InspectorOpen && InspectorSlide01 > 0.99f) InspectorSlide01 = 1f;
 		if (!PileModalOpen && PileSlide01 < 0.01f) PileSlide01 = 0f;
+		else if (PileModalOpen && PileSlide01 > 0.99f) PileSlide01 = 1f;
 		if ((!LogOpen || PileModalOpen) && LogSlide01 < 0.01f) LogSlide01 = 0f;
+		else if (LogOpen && !PileModalOpen && LogSlide01 > 0.99f) LogSlide01 = 1f;
 	}
 }

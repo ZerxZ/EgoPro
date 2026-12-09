@@ -19,6 +19,28 @@ public enum ExplorationInteractionMode
     EraClassic = 2,
 }
 
+/// <summary>Managed modal / overlay layer keys driven by <see cref="EgoScreenStack{TScreen}"/>.</summary>
+public enum ExplorationOverlayKind : byte
+{
+    None = 0,
+    RadialMenu = 1,
+    TransitOverworld = 2,
+    CharacterDossier = 3,
+    PlayerSheet = 4,
+    DungeonTower = 5,
+    SaveLoad = 6,
+    WagerLaunch = 7,
+    IncidentDetail = 8,
+    ShortcutHelp = 9,
+}
+
+/// <summary>Pending destructive-action confirmation for Save Overwrite or Save Deletion (H5 Error Prevention).</summary>
+public sealed record PendingSaveSlotConfirm(
+    int SlotId,
+    bool IsDelete,
+    string SlotLabel,
+    string DetailSummary);
+
 /// <summary>
 /// Pre-allocated, zero-GC view state for <see cref="ExplorationEgoUiHost"/>.
 /// All dynamic display strings, icon IDs, radar cells, and radial menu descriptors are cached
@@ -38,7 +60,7 @@ public sealed class ExplorationEgoUiState
     public readonly EgoOrbitalMotionPool Motion = new(384);
     public readonly EgoDialogueState VnDialogue = new();
     public bool VnTheaterActive;
-    public EgoDialogueScriptRunner? ActiveVnRunner;
+    public string VnLastLineId = "";
     private int _lastVnSyncedLogSeq;
 
     public ExplorationUiSnapshot? Snapshot { get; private set; }
@@ -84,6 +106,10 @@ public sealed class ExplorationEgoUiState
     public readonly ulong[] CategoryTabIconIds = new ulong[MaxCommandCategories];
     public readonly EgoColor[] CategoryTabAccents = new EgoColor[MaxCommandCategories];
     public int ActiveCommandCategoryIdx;
+    public int CompactCommandPage;
+
+    public bool SystemMenuOpen;
+    public EgoRect SystemMenuTriggerRect;
 
     public readonly EgoColor[] PresentNpcColors = new EgoColor[MaxCachedNpcs];
     public readonly ulong[] PresentNpcMoodIconIds = new ulong[MaxCachedNpcs];
@@ -104,45 +130,212 @@ public sealed class ExplorationEgoUiState
     public readonly string[] TransitMetaTexts = new string[MaxCachedDistricts];
     public readonly EgoColor[] TransitColors = new EgoColor[MaxCachedDistricts];
 
-    // Pure-float 120Hz animation channels (frame-rate independent exponential smoothing)
-    public bool RadialMenuOpen;
-    public float RadialMenuProgress;
+    // Unified Zero-GC Screen Stack replacing ad-hoc independent boolean overlay soup (supports nested push/pop & Back restoration)
+    public readonly EgoScreenStack<ExplorationOverlayKind> OverlayStack = new(initialCapacity: 12, baseZIndex: 310, zStep: 12);
+
+    public bool RadialMenuOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.RadialMenu);
+        set => SetOverlayOpen(ExplorationOverlayKind.RadialMenu, value);
+    }
+    public float RadialMenuProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.RadialMenu);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.RadialMenu, value);
+    }
     public EgoVec2 RadialCenter;
 
-    public bool TransitOverlayOpen;
-    public float TransitOverlayProgress;
+    public bool TransitOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.TransitOverworld);
+        set => SetOverlayOpen(ExplorationOverlayKind.TransitOverworld, value);
+    }
+    public float TransitOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.TransitOverworld);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.TransitOverworld, value);
+    }
     public string ViewedOverworldCityId = "";
     public bool OverworldWorldAtlasMode;
 
-    public bool CharInfoOverlayOpen;
-    public float CharInfoOverlayProgress;
-    public int DossierActiveTab; // 0 = ① 基础情报与素質, 1 = ③ 卡灵召唤与店员 (450), 2 = ② 卡组与羁绊阶梯
+    public bool CharInfoOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.CharacterDossier);
+        set => SetOverlayOpen(ExplorationOverlayKind.CharacterDossier, value);
+    }
+    public float CharInfoOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.CharacterDossier);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.CharacterDossier, value);
+    }
+    public int DossierActiveTab; // 0 = ① 综合情报 (PRINT_STATE), 1 = ④ 卡灵召唤与店员 (450), 2 = ② 卡组·羁绊与剧情, 3 = ③ 台词与配色
     public string DossierSelectedNpcId = "";
-    public int DossierRosterFilter; // 0 = 全部, 1 = 同室, 2 = 同行, 3 = 卡灵
+    public int DossierRosterFilter; // 0 = 全部, 1 = 同室, 2 = 同行, 3 = 喜爱, 4 = 卡灵
+    public bool DossierShowLocked;
+    public int DossierPortraitMode; // 0 = 全身立绘, 1 = 头像特写, 2 = 王牌卡面
+    public bool DossierPortraitZoomOpen;
+    public string DossierSearchQuery = "";
+    public EgoRect DossierSearchInputRect;
     public float DossierRosterScroll;
+    public float DossierDetailScroll;
+    public int BacklogFilterKind; // 0 = 全部, 1 = 对话, 2 = 旁白/行动, 3 = 电报/事件
 
-    public bool PlayerSheetOverlayOpen;
-    public float PlayerSheetOverlayProgress;
+    public bool PlayerSheetOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.PlayerSheet);
+        set => SetOverlayOpen(ExplorationOverlayKind.PlayerSheet, value);
+    }
+    public float PlayerSheetOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.PlayerSheet);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.PlayerSheet, value);
+    }
 
-    public bool DungeonOverlayOpen;
-    public float DungeonOverlayProgress;
+    public bool DungeonOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.DungeonTower);
+        set
+        {
+            SetOverlayOpen(ExplorationOverlayKind.DungeonTower, value);
+            if (value)
+            {
+                DungeonAutoFocusPending = true;
+                DungeonDeckViewerOpen = false;
+                DungeonCampfirePurgeOpen = false;
+                DungeonMerchantPurgeOpen = false;
+            }
+        }
+    }
+    public float DungeonOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.DungeonTower);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.DungeonTower, value);
+    }
     public DungeonRunSnapshot? DungeonSnapshot;
+    public float DungeonMapScrollY;
+    public bool DungeonAutoFocusPending = true;
+    public int DungeonLastFocusedFloor = -99;
+    public bool DungeonMapViewOverride; // Allows peeking at the map scroll even while at a Merchant / Campfire / Treasure
+    public bool DungeonDeckViewerOpen;
+    public float DungeonDeckViewerScrollY;
+    public bool DungeonCampfirePurgeOpen;
+    public bool DungeonMerchantPurgeOpen;
+    public float DungeonPurgeGridScrollY;
+    public int DungeonHighlightKind = -1; // -1 = none, else (int)DungeonNodeKind from Legend hover/toggle
+    public string DungeonHoveredNodeId = "";
+    public string DungeonHoveredRelicId = "";
+    public int DungeonAnnotationTool; // 0 = Navigate/Pan, 1 = Feather Pen, 2 = Eraser
+    public bool DungeonIsPanningMap;
+    public float DungeonPanStartPointerY;
+    public float DungeonPanStartScrollY;
+    public bool DungeonIsDrawingStroke;
+    public readonly List<List<EgoVec2>> DungeonMapStrokes = new(16); // Scroll-local (normX 0..1, localY px)
 
-    public bool SaveLoadOverlayOpen;
-    public float SaveLoadOverlayProgress;
+    public bool SaveLoadOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.SaveLoad);
+        set
+        {
+            if (!value) PendingSaveConfirm = null;
+            SetOverlayOpen(ExplorationOverlayKind.SaveLoad, value);
+        }
+    }
+    public float SaveLoadOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.SaveLoad);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.SaveLoad, value);
+    }
+
+    public bool ShortcutHelpOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.ShortcutHelp);
+        set => SetOverlayOpen(ExplorationOverlayKind.ShortcutHelp, value);
+    }
+    public float ShortcutHelpOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.ShortcutHelp);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.ShortcutHelp, value);
+    }
+
+    public bool OnboardingDismissed = true;
+    public int OnboardingStep; // 0..2 (3-step light onboarding tour)
     public int SaveLoadModeTab; // 0 = 保存存档, 1 = 读取存档
     public int SaveLoadAreaTab; // 0 = [101] 一般保存区域 (10 页 × 10 槽 = 01..100), 1 = [102] 自动保存区域 (#AUTO + A01..A09)
     public int SaveLoadPageIndex; // 0..9 (Page 1..Page 10)
     public WorldSaveSlotCatalog? WorldSaveCatalog;
+    public PendingSaveSlotConfirm? PendingSaveConfirm;
 
-    public PendingExplorationDuelLaunch? PendingWagerLaunch;
-    public float WagerModalProgress;
+    private PendingExplorationDuelLaunch? _pendingWagerLaunch;
+    public PendingExplorationDuelLaunch? PendingWagerLaunch
+    {
+        get => _pendingWagerLaunch;
+        set
+        {
+            _pendingWagerLaunch = value;
+            SetOverlayOpen(ExplorationOverlayKind.WagerLaunch, value is not null);
+        }
+    }
+    public float WagerModalProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.WagerLaunch);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.WagerLaunch, value);
+    }
     public string SelectedWagerKind = "friendly";
 
-    public ExplorationIncidentSnapshot? ActiveIncidentModal;
-    public float IncidentModalProgress;
+    private ExplorationIncidentSnapshot? _activeIncidentModal;
+    public ExplorationIncidentSnapshot? ActiveIncidentModal
+    {
+        get => _activeIncidentModal;
+        set
+        {
+            _activeIncidentModal = value;
+            SetOverlayOpen(ExplorationOverlayKind.IncidentDetail, value is not null);
+        }
+    }
+    public float IncidentModalProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.IncidentDetail);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.IncidentDetail, value);
+    }
     public string ActiveIncidentLocationText { get; private set; } = "";
     public string ActiveIncidentRewardText { get; private set; } = "";
+
+    private void SetOverlayOpen(ExplorationOverlayKind kind, bool open)
+    {
+        if (open)
+            OverlayStack.Push(kind);
+        else
+            OverlayStack.Close(kind);
+    }
+
+    public bool PopTopOverlay(out EgoId restoreFocusId)
+    {
+        if (SystemMenuOpen)
+        {
+            SystemMenuOpen = false;
+            restoreFocusId = default;
+            return true;
+        }
+        if (PendingSaveConfirm is not null)
+        {
+            PendingSaveConfirm = null;
+            restoreFocusId = default;
+            return true;
+        }
+        if (!OverlayStack.TryGetTop(out ExplorationOverlayKind top))
+        {
+            restoreFocusId = default;
+            return false;
+        }
+        OverlayStack.Pop(out restoreFocusId);
+        if (top == ExplorationOverlayKind.WagerLaunch)
+            _pendingWagerLaunch = null;
+        else if (top == ExplorationOverlayKind.IncidentDetail)
+            _activeIncidentModal = null;
+        else if (top == ExplorationOverlayKind.SaveLoad)
+            PendingSaveConfirm = null;
+        return true;
+    }
 
     public float LogScrollOffset;
     public float LogTargetScrollOffset;
@@ -178,44 +371,32 @@ public sealed class ExplorationEgoUiState
         VnDialogue.BalloonStyle == EgoDialogueBalloonStyle.NvlFullscreen && !VnDialogue.UiHidden;
 
     public bool HasModalOpen =>
-        ExternalOverlayActive || RadialMenuOpen || TransitOverlayOpen || CharInfoOverlayOpen || PlayerSheetOverlayOpen || DungeonOverlayOpen || SaveLoadOverlayOpen || PendingWagerLaunch is not null || ActiveIncidentModal is not null || VnDialogue.BacklogOpen || IsNvlOverlayOpen;
+        ExternalOverlayActive || OverlayStack.HasAnyOpen || PendingSaveConfirm is not null || VnDialogue.BacklogOpen || IsNvlOverlayOpen;
 
-    public void Tick(float dt)
+    public bool HasActiveTransitions =>
+        OverlayStack.HasAnimating ||
+        VnDialogue.IsTyping || VnDialogue.AutoMode || VnDialogue.SkipMode ||
+        VnDialogue.StageShakeTimer > 0f || VnDialogue.StageFlashAlpha > 0f ||
+        FocusTransitionAlpha < 0.995f ||
+        MathF.Abs(LogScrollOffset - LogTargetScrollOffset) > 0.5f;
+
+    public void Tick(float dt, bool reducedMotion = false)
     {
         float safeDt = Math.Clamp(dt, 0.0001f, 0.05f);
         Motion.BeginFrame(safeDt);
 
-        AmbientOrbitAngle += safeDt * 0.14f;
-        if (AmbientOrbitAngle >= MathF.PI * 2f)
-            AmbientOrbitAngle -= MathF.PI * 2f;
+        if (!reducedMotion)
+        {
+            AmbientOrbitAngle += safeDt * 0.14f;
+            if (AmbientOrbitAngle >= MathF.PI * 2f)
+                AmbientOrbitAngle -= MathF.PI * 2f;
+        }
 
-        RadialMenuProgress = EgoOrbitalMotionPool.ExpSmooth(RadialMenuProgress, RadialMenuOpen ? 1f : 0f, 16f, safeDt);
-        if (RadialMenuProgress < 0.002f && !RadialMenuOpen) RadialMenuProgress = 0f;
+        OverlayStack.Tick(safeDt, reducedMotion);
 
-        TransitOverlayProgress = EgoOrbitalMotionPool.ExpSmooth(TransitOverlayProgress, TransitOverlayOpen ? 1f : 0f, 15f, safeDt);
-        if (TransitOverlayProgress < 0.002f && !TransitOverlayOpen) TransitOverlayProgress = 0f;
+        FocusTransitionAlpha = reducedMotion ? 1f : EgoOrbitalMotionPool.ExpSmooth(FocusTransitionAlpha, 1f, 12f, safeDt);
 
-        CharInfoOverlayProgress = EgoOrbitalMotionPool.ExpSmooth(CharInfoOverlayProgress, CharInfoOverlayOpen ? 1f : 0f, 15f, safeDt);
-        if (CharInfoOverlayProgress < 0.002f && !CharInfoOverlayOpen) CharInfoOverlayProgress = 0f;
-
-        PlayerSheetOverlayProgress = EgoOrbitalMotionPool.ExpSmooth(PlayerSheetOverlayProgress, PlayerSheetOverlayOpen ? 1f : 0f, 15f, safeDt);
-        if (PlayerSheetOverlayProgress < 0.002f && !PlayerSheetOverlayOpen) PlayerSheetOverlayProgress = 0f;
-
-        DungeonOverlayProgress = EgoOrbitalMotionPool.ExpSmooth(DungeonOverlayProgress, DungeonOverlayOpen ? 1f : 0f, 15f, safeDt);
-        if (DungeonOverlayProgress < 0.002f && !DungeonOverlayOpen) DungeonOverlayProgress = 0f;
-
-        SaveLoadOverlayProgress = EgoOrbitalMotionPool.ExpSmooth(SaveLoadOverlayProgress, SaveLoadOverlayOpen ? 1f : 0f, 15f, safeDt);
-        if (SaveLoadOverlayProgress < 0.002f && !SaveLoadOverlayOpen) SaveLoadOverlayProgress = 0f;
-
-        WagerModalProgress = EgoOrbitalMotionPool.ExpSmooth(WagerModalProgress, PendingWagerLaunch is not null ? 1f : 0f, 16f, safeDt);
-        if (WagerModalProgress < 0.002f && PendingWagerLaunch is null) WagerModalProgress = 0f;
-
-        IncidentModalProgress = EgoOrbitalMotionPool.ExpSmooth(IncidentModalProgress, ActiveIncidentModal is not null ? 1f : 0f, 16f, safeDt);
-        if (IncidentModalProgress < 0.002f && ActiveIncidentModal is null) IncidentModalProgress = 0f;
-
-        FocusTransitionAlpha = EgoOrbitalMotionPool.ExpSmooth(FocusTransitionAlpha, 1f, 12f, safeDt);
-
-        LogScrollOffset = EgoOrbitalMotionPool.ExpSmooth(LogScrollOffset, LogTargetScrollOffset, 18f, safeDt);
+        LogScrollOffset = reducedMotion ? LogTargetScrollOffset : EgoOrbitalMotionPool.ExpSmooth(LogScrollOffset, LogTargetScrollOffset, 18f, safeDt);
 
         if (ToastTimer > 0f)
         {
@@ -234,7 +415,9 @@ public sealed class ExplorationEgoUiState
         if (string.IsNullOrWhiteSpace(message))
             return;
         ToastText = message;
-        ToastTimer = duration;
+        ToastTimer = 0f;
+        ToastAlpha = 0f;
+        EgoProThemes.NotifyToast(message, "", EgoStatusIntent.Info, MathF.Max(1.8f, duration));
     }
 
     public void OpenIncidentModal(ExplorationIncidentSnapshot inc)
@@ -246,16 +429,13 @@ public sealed class ExplorationEgoUiState
             : $"结算奖励：+{inc.RewardDp} DP  ·  口碑 +{inc.RewardReputation}  ·  [{inc.RewardCardRarity}]「{inc.RewardCardName}」";
     }
 
-    public void CloseAllOverlays()
+    public void CloseAllOverlays(bool snapProgress = false)
     {
-        RadialMenuOpen = false;
-        TransitOverlayOpen = false;
-        CharInfoOverlayOpen = false;
-        PlayerSheetOverlayOpen = false;
-        DungeonOverlayOpen = false;
-        SaveLoadOverlayOpen = false;
-        PendingWagerLaunch = null;
-        ActiveIncidentModal = null;
+        SystemMenuOpen = false;
+        PendingSaveConfirm = null;
+        _pendingWagerLaunch = null;
+        _activeIncidentModal = null;
+        OverlayStack.Clear(snapProgress);
         VnDialogue.BacklogOpen = false;
         if (VnDialogue.BalloonStyle == EgoDialogueBalloonStyle.NvlFullscreen)
             VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
@@ -496,7 +676,8 @@ public sealed class ExplorationEgoUiState
                     entry.Timestamp ?? snap.ClockText,
                     "",
                     "",
-                    ""));
+                    "",
+                    entry.SpeakerId ?? ""));
             }
         }
 
@@ -534,13 +715,18 @@ public sealed class ExplorationEgoUiState
             : snap.DistrictAccentHex;
         string ts = latestMain?.Timestamp ?? snap.ClockText;
 
+        string speakerKey = latestMain is not null && !string.IsNullOrWhiteSpace(latestMain.SpeakerName)
+            ? (latestMain.SpeakerId ?? "")
+            : (snap.FocusedTarget?.Id ?? "");
+
         EgoDialogueLine line = EgoDialogueParser.ParseLine(
             id: $"log_{latestSeq}",
             character: speaker,
             rawText: rawBody,
             accentHex: string.IsNullOrWhiteSpace(accentHex) ? "#38BDF8" : accentHex,
             timestamp: ts,
-            thoughtText: latestThought?.Text ?? "");
+            thoughtText: latestThought?.Text ?? "",
+            speakerKey: speakerKey);
 
         VnDialogue.SetLine(line, instant: firstSync);
     }

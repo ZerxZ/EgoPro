@@ -1,5 +1,26 @@
 namespace EgoPro.Backend;
 
+/// <summary>Categorized eraOCG2 trait row inside Character Intelligence Dossier.</summary>
+public sealed record NpcTraitGroupSnapshot(
+    string CategoryLabel,
+    string AccentHex,
+    IReadOnlyList<string> Tags);
+
+/// <summary>Single ranked capability entry (Rank F~Ex + numeric Lv) in eraOCG2 PRINT_STATE ability matrix.</summary>
+public sealed record NpcAbilityRatingSnapshot(
+    string Key,
+    string Label,
+    int Level,
+    string RankLetter,
+    string RankColorHex);
+
+/// <summary>Affinity-gated deep dossier note / personal story chapter entry.</summary>
+public sealed record NpcSecretNoteSnapshot(
+    string Title,
+    int RequiredFavor,
+    bool Unlocked,
+    string Text);
+
 /// <summary>
 /// Immutable snapshot of a character present in the current room or traveling in the player's companion party.
 /// Pure C# 14 record with zero Godot dependencies.
@@ -43,7 +64,25 @@ public sealed record TargetNpcSnapshot(
     IReadOnlyList<string>? Talents = null,
     string OutfitLabel = "日常常服",
     string KojoScript = "",
-    string UnlockHint = "");
+    string UnlockHint = "",
+    int NumericId = 1001,
+    int FavoriteSlot = 0,
+    int DuelRating = 3200,
+    double HeightCm = 162.0,
+    string Origin = "星辉主城",
+    int Stamina = 1500,
+    int MaxStamina = 1500,
+    int Energy = 1200,
+    int MaxEnergy = 1200,
+    string SpeechStyleKey = "元气轻盈",
+    string CustomDialogColorHex = "",
+    int StoryStageCompleted = 1,
+    int StoryStageTotal = 4,
+    IReadOnlyList<string>? OutfitTags = null,
+    IReadOnlyList<NpcTraitGroupSnapshot>? TraitGroups = null,
+    IReadOnlyList<NpcAbilityRatingSnapshot>? Abilities = null,
+    IReadOnlyList<NpcAbilityRatingSnapshot>? Specialties = null,
+    IReadOnlyList<NpcSecretNoteSnapshot>? SecretNotes = null);
 
 /// <summary>
 /// Immutable snapshot of one Era-numbered exploration command pill (<c>[100]</c>–<c>[400]</c>).
@@ -260,7 +299,9 @@ public sealed record ExplorationUiSnapshot(
     string DuelistRankTitle = "星辉决斗新星",
     IReadOnlyList<string>? PlayerTalents = null,
     int VisitedRoomCount = 1,
-    int TotalRoomCount = 45);
+    int TotalRoomCount = 45,
+    IReadOnlyList<string>? PlayerKeyItems = null,
+    IReadOnlyList<string>? PlayerOutfitTags = null);
 
 /// <summary>
 /// Pure C# duel handoff descriptor emitted when an exploration command launches a 1v1 or 2v2 YGOProSharp duel.

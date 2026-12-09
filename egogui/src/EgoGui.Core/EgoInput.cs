@@ -38,12 +38,47 @@ public enum EgoKeyModifiers : byte
     Super = 1 << 3,
 }
 
+/// <summary>Responsive viewport size tier shared across all EgoGui hosts and widgets.</summary>
+public enum EgoBreakpoint : byte
+{
+    /// <summary>Phones / compact landscape (&lt;960px wide or &lt;540px tall).</summary>
+    Compact = 0,
+    /// <summary>720p laptops / tablets (960..1439px wide).</summary>
+    Medium = 1,
+    /// <summary>Standard desktop 16:9 (1440..1919px wide).</summary>
+    Wide = 2,
+    /// <summary>Ultrawide / 2K+ monitors (&gt;=1920px wide).</summary>
+    Ultrawide = 3,
+}
+
+/// <summary>Active primary user input device for adaptive hit targets and glyph hints.</summary>
+public enum EgoInputModality : byte
+{
+    MouseKeyboard = 0,
+    Touch = 1,
+    Gamepad = 2,
+}
+
+/// <summary>Device-agnostic directional navigation intent (keyboard arrows / gamepad D-pad &amp; left stick).</summary>
+public enum EgoNavDir : byte
+{
+    None = 0,
+    Up = 1,
+    Down = 2,
+    Left = 3,
+    Right = 4,
+}
+
 [StructLayout(LayoutKind.Sequential)]
 public struct EgoInputFrame
 {
     public EgoVec2 ViewportSize;
     public float DeltaTime;
     public float DpiScale;
+
+    /// <summary>Display safe-area insets (cutouts, notches, gesture bars) in logical canvas pixels.</summary>
+    public EgoEdges SafeArea;
+    public EgoInputModality Modality;
 
     public EgoVec2 PointerPos;
     public EgoVec2 PointerDelta;
@@ -62,10 +97,40 @@ public struct EgoInputFrame
     public EgoKey PressedKey;
     public EgoKeyModifiers Modifiers;
 
+    /// <summary>Device-agnostic navigation intent (arrows / D-Pad / left stick).</summary>
+    public EgoNavDir NavDir;
+    /// <summary>Primary confirm action (Enter / Space / Gamepad A).</summary>
+    public bool NavAccept;
+    /// <summary>Cancel / back action (Escape / Gamepad B / Android system Back).</summary>
+    public bool NavCancel;
+    /// <summary>Page / shoulder step (-1 for LB/PageUp, +1 for RB/PageDown).</summary>
+    public sbyte NavPageDelta;
+    /// <summary>Accessibility preference: minimize camera shake, flash, and bounce animations.</summary>
+    public bool ReducedMotion;
+
     /// <summary>
     /// Optional single typed UTF-16 character (for 0-alloc single-frame input without string allocations).
     /// </summary>
     public char TypedChar;
+
+    public static EgoBreakpoint ResolveBreakpoint(float width, float height)
+    {
+        if (width < 960f || height < 540f) return EgoBreakpoint.Compact;
+        if (width < 1440f) return EgoBreakpoint.Medium;
+        if (width < 1920f) return EgoBreakpoint.Wide;
+        return EgoBreakpoint.Ultrawide;
+    }
+
+    public readonly EgoBreakpoint Breakpoint => ResolveBreakpoint(ViewportSize.X, ViewportSize.Y);
+    public readonly bool IsTouchMode => Modality == EgoInputModality.Touch;
+    public readonly bool IsGamepadMode => Modality == EgoInputModality.Gamepad;
+
+    /// <summary>Safe viewport rectangle inset by <see cref="SafeArea"/>.</summary>
+    public readonly EgoRect SafeViewportRect => new(
+        SafeArea.Left,
+        SafeArea.Top,
+        MathF.Max(1f, ViewportSize.X - SafeArea.Horizontal),
+        MathF.Max(1f, ViewportSize.Y - SafeArea.Vertical));
 
     public static EgoInputFrame Create(float width, float height, float deltaTime = 1f / 60f, float dpiScale = 1f) =>
         new()
@@ -81,7 +146,8 @@ public struct EgoInputFrame
         MiddlePointerPressed || MiddlePointerReleased ||
         PointerDelta.X != 0f || PointerDelta.Y != 0f ||
         ScrollDelta.X != 0f || ScrollDelta.Y != 0f ||
-        PressedKey != EgoKey.None || TypedChar != '\0';
+        PressedKey != EgoKey.None || TypedChar != '\0' ||
+        NavDir != EgoNavDir.None || NavAccept || NavCancel || NavPageDelta != 0;
 }
 
 /// <summary>

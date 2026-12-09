@@ -50,6 +50,13 @@ public static class EraGameContentRegistry
             "command",
             "storyteller",
             "incident_template",
+            "dungeon_relic",
+            "dungeon_mystery",
+            "dungeon_enemy",
+            "shop_pack",
+            "shop_tier",
+            "shop_facility",
+            "shop_customer",
             "mod");
 
     /// <summary>
@@ -117,6 +124,13 @@ public static class EraGameContentRegistry
         var commands = new Dictionary<int, EraCommandDef>();
         var storytellers = new Dictionary<string, EraStorytellerDef>(StringComparer.OrdinalIgnoreCase);
         var incidentTemplates = new Dictionary<string, EraIncidentTemplateDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonRelics = new Dictionary<string, EraDungeonRelicDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonMysteries = new Dictionary<string, EraDungeonMysteryDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonEnemies = new Dictionary<string, EraDungeonEnemyDef>(StringComparer.OrdinalIgnoreCase);
+        var shopPacks = new Dictionary<string, EraShopPackDef>(StringComparer.OrdinalIgnoreCase);
+        var shopTiers = new Dictionary<int, EraShopTierDef>();
+        var shopFacilities = new Dictionary<string, EraShopFacilityDef>(StringComparer.OrdinalIgnoreCase);
+        var shopCustomers = new Dictionary<string, EraShopCustomerDef>(StringComparer.OrdinalIgnoreCase);
         var loadedFiles = new List<string>();
         var diagnostics = new List<string>();
 
@@ -136,7 +150,7 @@ public static class EraGameContentRegistry
                 continue;
             }
 
-            ParseInto(source, file, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, diagnostics);
+            ParseInto(source, file, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, dungeonRelics, dungeonMysteries, dungeonEnemies, shopPacks, shopTiers, shopFacilities, shopCustomers, diagnostics);
             loadedFiles.Add(file);
         }
 
@@ -154,6 +168,13 @@ public static class EraGameContentRegistry
             Commands = commands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(),
             Storytellers = storytellers.Values.ToList(),
             IncidentTemplates = incidentTemplates.Values.ToList(),
+            DungeonRelics = dungeonRelics.Values.ToList(),
+            DungeonMysteries = dungeonMysteries.Values.ToList(),
+            DungeonEnemies = dungeonEnemies.Values.ToList(),
+            ShopPacks = shopPacks.Values.ToList(),
+            ShopTiers = shopTiers.Values.OrderBy(static t => t.Level).ToList(),
+            ShopFacilities = shopFacilities.Values.ToList(),
+            ShopCustomers = shopCustomers.Values.ToList(),
             LoadedFiles = loadedFiles,
             Diagnostics = diagnostics,
         };
@@ -173,9 +194,16 @@ public static class EraGameContentRegistry
         var commands = new Dictionary<int, EraCommandDef>();
         var storytellers = new Dictionary<string, EraStorytellerDef>(StringComparer.OrdinalIgnoreCase);
         var incidentTemplates = new Dictionary<string, EraIncidentTemplateDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonRelics = new Dictionary<string, EraDungeonRelicDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonMysteries = new Dictionary<string, EraDungeonMysteryDef>(StringComparer.OrdinalIgnoreCase);
+        var dungeonEnemies = new Dictionary<string, EraDungeonEnemyDef>(StringComparer.OrdinalIgnoreCase);
+        var shopPacks = new Dictionary<string, EraShopPackDef>(StringComparer.OrdinalIgnoreCase);
+        var shopTiers = new Dictionary<int, EraShopTierDef>();
+        var shopFacilities = new Dictionary<string, EraShopFacilityDef>(StringComparer.OrdinalIgnoreCase);
+        var shopCustomers = new Dictionary<string, EraShopCustomerDef>(StringComparer.OrdinalIgnoreCase);
         var diagnostics = new List<string>();
 
-        ParseInto(ercSource, virtualPath, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, diagnostics);
+        ParseInto(ercSource, virtualPath, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, dungeonRelics, dungeonMysteries, dungeonEnemies, shopPacks, shopTiers, shopFacilities, shopCustomers, diagnostics);
 
         return new EraGameContentSnapshot
         {
@@ -191,6 +219,13 @@ public static class EraGameContentRegistry
             Commands = commands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(),
             Storytellers = storytellers.Values.ToList(),
             IncidentTemplates = incidentTemplates.Values.ToList(),
+            DungeonRelics = dungeonRelics.Values.ToList(),
+            DungeonMysteries = dungeonMysteries.Values.ToList(),
+            DungeonEnemies = dungeonEnemies.Values.ToList(),
+            ShopPacks = shopPacks.Values.ToList(),
+            ShopTiers = shopTiers.Values.OrderBy(static t => t.Level).ToList(),
+            ShopFacilities = shopFacilities.Values.ToList(),
+            ShopCustomers = shopCustomers.Values.ToList(),
             LoadedFiles = [virtualPath],
             Diagnostics = diagnostics,
         };
@@ -242,6 +277,13 @@ public static class EraGameContentRegistry
         Dictionary<int, EraCommandDef> commands,
         Dictionary<string, EraStorytellerDef> storytellers,
         Dictionary<string, EraIncidentTemplateDef> incidentTemplates,
+        Dictionary<string, EraDungeonRelicDef> dungeonRelics,
+        Dictionary<string, EraDungeonMysteryDef> dungeonMysteries,
+        Dictionary<string, EraDungeonEnemyDef> dungeonEnemies,
+        Dictionary<string, EraShopPackDef> shopPacks,
+        Dictionary<int, EraShopTierDef> shopTiers,
+        Dictionary<string, EraShopFacilityDef> shopFacilities,
+        Dictionary<string, EraShopCustomerDef> shopCustomers,
         List<string> diagnostics)
     {
         var (ast, parseDiags) = EraParser.Parse(source, filePath, s_contentCatalog);
@@ -308,6 +350,34 @@ public static class EraGameContentRegistry
                 case "incident_template":
                     if (ParseIncidentTemplate(key, map, filePath) is { } it)
                         incidentTemplates[it.Id] = it;
+                    break;
+                case "dungeon_relic":
+                    if (ParseDungeonRelic(key, map, filePath) is { } rel)
+                        dungeonRelics[rel.Id] = rel;
+                    break;
+                case "dungeon_mystery":
+                    if (ParseDungeonMystery(key, map, filePath) is { } mys)
+                        dungeonMysteries[mys.Id] = mys;
+                    break;
+                case "dungeon_enemy":
+                    if (ParseDungeonEnemy(key, map, filePath) is { } enm)
+                        dungeonEnemies[enm.Id] = enm;
+                    break;
+                case "shop_pack":
+                    if (ParseShopPack(key, map, filePath) is { } pk)
+                        shopPacks[pk.Id] = pk;
+                    break;
+                case "shop_tier":
+                    if (ParseShopTier(key, map, shopTiers.Count + 1, filePath) is { } tr)
+                        shopTiers[tr.Level] = tr;
+                    break;
+                case "shop_facility":
+                    if (ParseShopFacility(key, map, filePath) is { } fac)
+                        shopFacilities[fac.Id] = fac;
+                    break;
+                case "shop_customer":
+                    if (ParseShopCustomer(key, map, filePath) is { } sc)
+                        shopCustomers[sc.Id] = sc;
                     break;
             }
         }
@@ -409,7 +479,8 @@ public static class EraGameContentRegistry
             SourceFile: file,
             NodeX: nx,
             NodeY: ny,
-            Links: ReadLinks(m));
+            Links: ReadLinks(m),
+            PoiKind: ReadString(m, "poi_kind", ReadString(m, "poi", "")));
     }
 
     private static EraCharaDef? ParseChara(string key, Dictionary<string, EraExpr> m, string file)
@@ -587,6 +658,125 @@ public static class EraGameContentRegistry
             BotDeckId: ReadString(m, "bot_deck", "builtin:vanguard_leon"),
             ActionLabel: ReadString(m, "action_label", "前往处理"),
             ScriptHook: ReadString(m, "script_hook", ""),
+            SourceFile: file);
+    }
+
+    private static EraDungeonRelicDef? ParseDungeonRelic(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraDungeonRelicDef(
+            Id: id,
+            Name: ReadString(m, "name", id),
+            Description: ReadString(m, "desc", ReadString(m, "description", "")),
+            IconKey: ReadString(m, "icon", "gem"),
+            AccentHex: ReadString(m, "accent", "#E6C682"),
+            Price: ReadInt(m, "price", 160),
+            MaxLpBonus: ReadInt(m, "max_lp_bonus", 0),
+            PostWinHeal: ReadInt(m, "post_win_heal", 0),
+            StartHandBonus: ReadInt(m, "start_hand_bonus", 0),
+            DpBonusMultiplier: ReadFloat(m, "dp_mult", 0f),
+            SourceFile: file);
+    }
+
+    private static EraDungeonMysteryDef? ParseDungeonMystery(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraDungeonMysteryDef(
+            Id: id,
+            Title: ReadString(m, "title", id),
+            Body: ReadString(m, "body", ""),
+            OptionALabel: ReadString(m, "option_a", ""),
+            OptionBLabel: ReadString(m, "option_b", ""),
+            OptionCLabel: ReadString(m, "option_c", ""),
+            SourceFile: file);
+    }
+
+    private static EraDungeonEnemyDef? ParseDungeonEnemy(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraDungeonEnemyDef(
+            Id: id,
+            Tier: ReadString(m, "tier", "normal"),
+            Name: ReadString(m, "name", id),
+            NodeTitle: ReadString(m, "title", "常规决斗室"),
+            BotDeckId: ReadString(m, "deck", "builtin:vanguard_leon"),
+            SourceFile: file);
+    }
+
+    private static EraShopPackDef? ParseShopPack(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraShopPackDef(
+            Id: id,
+            Name: ReadString(m, "name", id),
+            Subtitle: ReadString(m, "subtitle", ""),
+            Cost: ReadInt(m, "cost", 80),
+            CardsPerPack: ReadInt(m, "cards_per_pack", 5),
+            GuaranteedMinRarity: ReadString(m, "min_rarity", "R"),
+            AccentHex: ReadString(m, "accent", "#38BDF8"),
+            DefaultQuota: ReadInt(m, "default_quota", 8),
+            PoolTag: ReadString(m, "pool_tag", "general"),
+            SourceFile: file);
+    }
+
+    private static EraShopTierDef? ParseShopTier(string key, Dictionary<string, EraExpr> m, int fallbackLevel, string file)
+    {
+        string id = ReadString(m, "id", key);
+        int level = ReadInt(m, "level", fallbackLevel);
+        if (level <= 0) return null;
+        return new EraShopTierDef(
+            Id: string.IsNullOrWhiteSpace(id) ? $"tier_{level}" : id,
+            Level: level,
+            Title: ReadString(m, "title", $"Lv.{level} 星辉卡店"),
+            ShelfCapacity: ReadInt(m, "shelf_capacity", 4),
+            MaxCustomers: ReadInt(m, "max_customers", 3),
+            UpgradeCost: ReadInt(m, "upgrade_cost", 0),
+            RequiredReputation: ReadInt(m, "required_rep", 0),
+            PriceToleranceBonus: ReadFloat(m, "price_tolerance", 0f),
+            PerkSummary: ReadString(m, "perk", ""),
+            SourceFile: file);
+    }
+
+    private static EraShopFacilityDef? ParseShopFacility(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraShopFacilityDef(
+            Id: id,
+            Name: ReadString(m, "name", id),
+            Category: ReadString(m, "category", "店铺设施"),
+            Subtitle: ReadString(m, "subtitle", ""),
+            IconKey: ReadString(m, "icon", "sparkles"),
+            AccentHex: ReadString(m, "accent", "#38BDF8"),
+            MaxLevel: ReadInt(m, "max_level", 3),
+            BaseCost: ReadInt(m, "base_cost", 280),
+            CostStep: ReadInt(m, "cost_step", 340),
+            EffectPerLevel: ReadInt(m, "effect_per_level", 6),
+            EffectUnit: ReadString(m, "effect_unit", "%"),
+            UnlockShopLevel: ReadInt(m, "unlock_shop_level", 1),
+            SourceFile: file);
+    }
+
+    private static EraShopCustomerDef? ParseShopCustomer(string key, Dictionary<string, EraExpr> m, string file)
+    {
+        string id = ReadString(m, "id", key);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new EraShopCustomerDef(
+            Id: id,
+            Label: ReadString(m, "label", id),
+            AccentHex: ReadString(m, "accent", "#38BDF8"),
+            HairHex: ReadString(m, "hair", "#FDE047"),
+            CloakHex: ReadString(m, "cloak", "#1E3A8A"),
+            BaseWillingMult: ReadFloat(m, "base_mult", 0.96f),
+            MaxWillingMult: ReadFloat(m, "max_mult", 1.24f),
+            PatienceSeconds: ReadFloat(m, "patience", 45f),
+            BotDeckId: ReadString(m, "bot_deck", "builtin:vanguard_leon"),
+            Names: ReadStringList(m, "names"),
+            BrowseLines: ReadStringList(m, "browse_lines"),
             SourceFile: file);
     }
 

@@ -1,13 +1,14 @@
 namespace EgoGui.Widgets;
 
 /// <summary>
-/// Frame-rate independent VN &amp; Galgame Typewriter, Playback &amp; Stage Controller for EgoGui
-/// (unifies Godot Dialogue Manager's <c>DialogueLabel</c> + <c>ExampleBalloon</c> with Ren'Py / Kirikiri VN controls).
+/// Frame-rate independent Visual Novel &amp; Galgame Typewriter, Playback &amp; Stage Controller for EgoGui
+/// (100% native pure C#, zero third-party libraries, designed to be driven by EraScript <c>.erk</c> / <c>.ers</c> or <see cref="EgoDialogueRunner"/>).
 /// <para>
 /// Features:
 /// • Smart Latin + CJK punctuation auto-pauses with abbreviation (<c>Mr./Dr./etc.</c>) and decimal (<c>3.14</c>) guards;<br/>
-/// • Mid-line <c>[speed=N]</c> / <c>[/speed]</c> curves and deterministic <c>[wait=N]</c> / <c>[do ...]</c> inline mutations;<br/>
-/// • Skip-safe mutation flush (<see cref="SkipTyping"/> executes every remaining inline mutation exactly once);<br/>
+/// • Native EraScript <c>[-]</c>/<c>[&gt;]</c>/<c>[br]</c>/<c>[clear]</c>/<c>[shake]</c>/<c>[flash]</c>, mid-line <c>[speed=N]</c>/<c>[/speed]</c>, and <c>[wait=N]</c>;<br/>
+/// • Blocking async inline mutation gate (<see cref="IsAwaitingMutation"/> / <see cref="BeginAsyncMutation"/> / <see cref="CompleteAsyncMutation"/>);<br/>
+/// • Skip-safe mutation flush (<see cref="SkipTyping"/> executes every remaining inline cue exactly once);<br/>
 /// • First-class VN playback modes: <b>Auto</b> (live progress ratio), <b>Skip / Ctrl-Hold</b> (optional seen-only gate),
 ///   <b>Hide UI</b>, <b>NVL page accumulation</b>, <b>Backlog history</b>, and <b>Stage FX</b> (shake / flash / mood / pos).
 /// </para>
@@ -23,6 +24,7 @@ public sealed class EgoDialogueState
     public EgoDialogueLine? CurrentLine { get; private set; }
     public int VisibleCharacters { get; private set; }
     public bool IsTyping { get; private set; }
+    public bool IsAwaitingMutation { get; private set; }
     public bool IsWaitingForInput { get; private set; }
     public bool AutoMode { get; set; }
     public bool SkipMode { get; set; }
@@ -53,14 +55,17 @@ public sealed class EgoDialogueState
     /// <summary>Accumulated lines on the current NVL fullscreen novel page.</summary>
     public List<EgoDialogueLine> NvlPageLines { get; } = [];
 
-    // Events matching Godot Dialogue Manager's DialogueLabel + ExampleBalloon signals
+    // Events emitted to the EraScript VN engine, EgoDialogueRunner & audio/stage bridge
     public event Action<char, int, float>? Spoke;
     public event Action? StartedTyping;
     public event Action? FinishedTyping;
     public event Action? SkippedTyping;
     public event Action<EgoDialogueInlineMutation>? InlineMutationTriggered;
     public event Action<string>? VoiceRequested;
+    public event Action? WaitingForInput;
+    public event Action? WaitedForInput;
     public event Action<string>? AdvanceRequested;
+    public event Action<EgoDialogueResponse>? ResponseFocused;
     public event Action<EgoDialogueResponse>? ResponseSelected;
 
     private float _stepAccumulator;
@@ -72,6 +77,7 @@ public sealed class EgoDialogueState
     private int _lastMutationCheckIndex = -1;
     private readonly HashSet<int> _executedMutationSlots = [];
     private string _lastBacklogLineId = "";
+    private string _lastFocusedResponseId = "";
     private bool _voicePlaying;
 
     public int TotalCharacters => CurrentLine?.PlainText.Length ?? 0;
@@ -85,8 +91,47 @@ public sealed class EgoDialogueState
     public void NotifyVoiceFinished() => _voicePlaying = false;
 
     /// <summary>
-    /// Binds a new <see cref="EgoDialogueLine"/> and begins typing immediately
-    /// (mirrors Godot Dialogue Manager's <c>apply_dialogue_line()</c> + <c>type_out()</c>).
+    /// Pauses typewriter stepping while an async blocking inline <c>[do ...]</c> mutation is executing
+    /// (mirrors Godot Dialogue Manager <c>DialogueLabel.is_awaiting_mutation</c>).
+    /// </summary>
+    public void BeginAsyncMutation()
+    {
+        if (IsTyping)
+            IsAwaitingMutation = true;
+    }
+
+    /// <summary>
+    /// Resumes typewriter stepping after a blocking async inline mutation finishes.
+    /// </summary>
+    public void CompleteAsyncMutation()
+    {
+        if (!IsAwaitingMutation)
+            return;
+        IsAwaitingMutation = false;
+        if (IsTyping && CurrentLine is not null && VisibleCharacters >= CurrentLine.PlainText.Length && _pauseRemaining <= 0f)
+        {
+            IsTyping = false;
+            MarkLineSeenAndEnterPostTyping(CurrentLine);
+            FinishedTyping?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Updates the focused response index and emits <see cref="ResponseFocused"/> when focus changes.
+    /// </summary>
+    public void FocusResponse(int visibleIndex, EgoDialogueResponse response)
+    {
+        FocusedResponseIndex = visibleIndex;
+        string focusKey = $"{visibleIndex}:{response.Id}:{response.Text}";
+        if (!string.Equals(_lastFocusedResponseId, focusKey, StringComparison.Ordinal))
+        {
+            _lastFocusedResponseId = focusKey;
+            ResponseFocused?.Invoke(response);
+        }
+    }
+
+    /// <summary>
+    /// Binds a new <see cref="EgoDialogueLine"/> and begins typing immediately.
     /// </summary>
     public void SetLine(EgoDialogueLine? line, bool instant = false)
     {
@@ -101,6 +146,8 @@ public sealed class EgoDialogueState
         _lastMutationCheckIndex = -1;
         _executedMutationSlots.Clear();
         FocusedResponseIndex = 0;
+        _lastFocusedResponseId = "";
+        IsAwaitingMutation = false;
         IsWaitingForInput = false;
         _voicePlaying = false;
 
@@ -108,6 +155,27 @@ public sealed class EgoDialogueState
         {
             IsTyping = false;
             return;
+        }
+
+        // Pre-select the first allowed visible response index (matching DialogueResponsesMenu auto-focus)
+        if (line.Responses.Count > 0)
+        {
+            int visibleIdx = 0;
+            for (int i = 0; i < line.Responses.Count; i++)
+            {
+                EgoDialogueResponse r = line.Responses[i];
+                if (string.Equals(r.GetTagValue("hide_if"), "true", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Config.HideFailedResponses && !r.IsAllowed &&
+                    !string.Equals(r.GetTagValue("show_if"), "true", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (r.IsAllowed)
+                {
+                    FocusedResponseIndex = visibleIdx;
+                    break;
+                }
+                visibleIdx++;
+            }
         }
 
         // Apply VN Stage #tags automatically (#mood, #expr, #pos, #bg, #shake, #flash, #nvl_clear, #voice)
@@ -124,8 +192,12 @@ public sealed class EgoDialogueState
             VoiceRequested?.Invoke(line.VoicePath);
         }
 
-        // Append to NVL page buffer (de-duplicated by Id)
-        if (NvlPageLines.Count == 0 || !string.Equals(NvlPageLines[^1].Id, line.Id, StringComparison.Ordinal))
+        // Append to NVL page buffer (or update latest in-place when EraScript @CHOICE attaches responses to the same line)
+        if (NvlPageLines.Count > 0 && string.Equals(NvlPageLines[^1].Id, line.Id, StringComparison.Ordinal))
+        {
+            NvlPageLines[^1] = line;
+        }
+        else
         {
             NvlPageLines.Add(line);
             if (NvlPageLines.Count > MaxNvlPageLines)
@@ -139,7 +211,7 @@ public sealed class EgoDialogueState
             _lastBacklogLineId = dedupKey;
             Backlog.Add(new EgoDialogueBacklogEntry(
                 line.Id, line.StaticId, line.Character, line.PlainText,
-                line.AccentHex, line.Timestamp, line.VoicePath, line.ExpressionTag, line.ThoughtText));
+                line.AccentHex, line.Timestamp, line.VoicePath, line.ExpressionTag, line.ThoughtText, line.SpeakerKey));
             if (Backlog.Count > MaxBacklogEntries)
                 Backlog.RemoveAt(0);
         }
@@ -182,6 +254,11 @@ public sealed class EgoDialogueState
             if (_skipCooldown <= 0f)
             {
                 _skipCooldown = MathF.Max(0.02f, Config.SkipStepIntervalSeconds);
+                if (IsWaitingForInput)
+                {
+                    IsWaitingForInput = false;
+                    WaitedForInput?.Invoke();
+                }
                 AdvanceRequested?.Invoke(CurrentLine.NextId);
             }
             return;
@@ -189,7 +266,8 @@ public sealed class EgoDialogueState
 
         if (IsTyping)
         {
-            StepTypewriter(dt);
+            if (!IsAwaitingMutation)
+                StepTypewriter(dt);
             return;
         }
 
@@ -202,6 +280,11 @@ public sealed class EgoDialogueState
             {
                 _autoTotalDuration = 0f;
                 AutoProgress01 = 1f;
+                if (IsWaitingForInput)
+                {
+                    IsWaitingForInput = false;
+                    WaitedForInput?.Invoke();
+                }
                 AdvanceRequested?.Invoke(CurrentLine.NextId);
             }
         }
@@ -212,13 +295,13 @@ public sealed class EgoDialogueState
     }
 
     /// <summary>
-    /// Instantly reveals all remaining characters and fires every pending inline mutation in order
-    /// (exact parity with <c>dialogue_label.gd::skip_typing()</c>).
+    /// Instantly reveals all remaining characters and fires every pending inline cue in order.
     /// </summary>
     public void SkipTyping()
     {
         if (CurrentLine is null) return;
         bool wasTyping = IsTyping;
+        IsAwaitingMutation = false;
         FlushRemainingMutations();
         VisibleCharacters = CurrentLine.PlainText.Length;
         IsTyping = false;
@@ -255,7 +338,13 @@ public sealed class EgoDialogueState
             return;
 
         if (IsWaitingForInput || !string.IsNullOrEmpty(CurrentLine.NextId))
+        {
+            bool wasWaiting = IsWaitingForInput;
+            IsWaitingForInput = false;
+            if (wasWaiting)
+                WaitedForInput?.Invoke();
             AdvanceRequested?.Invoke(CurrentLine.NextId);
+        }
     }
 
     /// <summary>Selects a player response option and notifies listeners.</summary>
@@ -263,9 +352,13 @@ public sealed class EgoDialogueState
     {
         if (!response.IsAllowed)
             return;
+        bool wasWaiting = IsWaitingForInput;
         IsWaitingForInput = false;
+        if (wasWaiting)
+            WaitedForInput?.Invoke();
         ResponseSelected?.Invoke(response);
-        AdvanceRequested?.Invoke(response.NextId);
+        if (!string.IsNullOrEmpty(response.NextId))
+            AdvanceRequested?.Invoke(response.NextId);
     }
 
     public float GetSpeedAt(int charIndex)
@@ -302,12 +395,12 @@ public sealed class EgoDialogueState
 
         _stepAccumulator += dt;
         int safety = 0;
-        while (IsTyping && safety++ < 64)
+        while (IsTyping && !IsAwaitingMutation && safety++ < 64)
         {
             if (VisibleCharacters >= total)
             {
                 RunMutationsAtIndex(total, isSkipping: false);
-                if (_pauseRemaining > 0f)
+                if (_pauseRemaining > 0f || IsAwaitingMutation)
                     return;
                 IsTyping = false;
                 MarkLineSeenAndEnterPostTyping(line);
@@ -319,7 +412,7 @@ public sealed class EgoDialogueState
             {
                 _lastMutationCheckIndex = VisibleCharacters;
                 RunMutationsAtIndex(VisibleCharacters, isSkipping: false);
-                if (_pauseRemaining > 0f)
+                if (_pauseRemaining > 0f || IsAwaitingMutation)
                 {
                     _stepAccumulator = 0f;
                     return;
@@ -391,9 +484,12 @@ public sealed class EgoDialogueState
 
         if (line.Responses.Count > 0)
         {
+            bool becameWaiting = !IsWaitingForInput;
             IsWaitingForInput = true;
             _autoTotalDuration = 0f;
             AutoProgress01 = 0f;
+            if (becameWaiting)
+                WaitingForInput?.Invoke();
             return;
         }
 
@@ -404,9 +500,12 @@ public sealed class EgoDialogueState
             return;
         }
 
+        bool enterWait = !IsWaitingForInput;
         IsWaitingForInput = true;
         if (AutoMode)
             StartAutoAdvanceTimer(line, null);
+        if (enterWait)
+            WaitingForInput?.Invoke();
     }
 
     private void StartAutoAdvanceTimer(EgoDialogueLine line, string? explicitTimeOverride)
@@ -430,8 +529,8 @@ public sealed class EgoDialogueState
     }
 
     /// <summary>
-    /// Faithfully reproduces Godot Dialogue Manager <c>DialogueLabel::_should_auto_pause()</c>
-    /// extended seamlessly for CJK VN punctuation (<c>。</c><c>？</c><c>！</c><c>…</c><c>—</c>).
+    /// Smart Latin + CJK punctuation micro-pause detector (<c>.</c><c>?</c><c>!</c><c>。</c><c>？</c><c>！</c><c>…</c><c>—</c>)
+    /// with abbreviation and decimal-number guards.
     /// </summary>
     public bool ShouldAutoPauseAt(string text, int cursor)
     {

@@ -43,6 +43,8 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	private readonly MainLobbyState _state = new();
 	private BackendBridge? _bridge;
 	private AsyncCardArtLoader? _artLoader;
+
+	protected override bool NeedsContinuousRedraw => !ReducedMotion && !LowEffectsMode;
 	private string _playerGenderKey = "male";
 	private string _playerAvatarPath = "";
 
@@ -251,7 +253,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	public void notify_deck_editor_visited()
 	{
 		_state.SessionDeckEdits++;
-		_state.MarkMissionProgress("visit_deck", _state.SessionDeckEdits);
+		_state.MarkMissionProgress("open_deck_editor", _state.SessionDeckEdits);
 	}
 
 	public void sync_session_progress(int duelsPlayed, int practiceRuns, int deckEdits)
@@ -269,7 +271,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		if (deckEdits > _state.SessionDeckEdits)
 		{
 			_state.SessionDeckEdits = deckEdits;
-			_state.MarkMissionProgress("visit_deck", deckEdits);
+			_state.MarkMissionProgress("open_deck_editor", deckEdits);
 		}
 		QueueRedraw();
 	}

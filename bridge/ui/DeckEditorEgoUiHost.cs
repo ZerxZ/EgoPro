@@ -60,6 +60,9 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	{
 		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
 		_state.TickTimers(dt);
+		// Let DeckEditor's dedicated 2D card-zone gamepad cursor drive the main deck canvas;
+		// engage EgoGui's automatic 2D focus ring whenever a modal dialog/lightbox is active!
+		EnableAutoFocusNavigation = _state.HasAnyModalOpen;
 
 		Vector4 sa = SafeAreaInsets;
 		_state.SafeLeft = sa.X;
@@ -111,7 +114,9 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	// GDScript-Accessible Public API
 	// =========================================================================
 
-	public void open_editor(string preferredDeckId = "")
+	public void open_editor() => open_editor("");
+
+	public void open_editor(string preferredDeckId)
 	{
 		if (Engine.IsEditorHint())
 			return;

@@ -231,7 +231,7 @@ public static class MainLobbyWorldEntryViews
 		}
 	}
 
-	private static void EnterNewGameWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
+	internal static void EnterNewGameWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
 	{
 		cb.RefreshWorldSaves();
 		s.NewGameStep = 0;
@@ -349,7 +349,7 @@ public static class MainLobbyWorldEntryViews
 				.Position(EgoPosition.Absolute).Inset(footY, innerX).Size(innerW, 48f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", s.NewGameStep == 0 ? "← 返回入口" : "← 上一步", 160f, 44f, primary: false, fontSize: 14f))
+				if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", s.NewGameStep == 0 ? "← 返回大厅" : "← 上一步", 160f, 44f, primary: false, fontSize: 14f))
 				{
 					if (s.NewGameStep == 0) s.NavigateBack();
 					else s.NewGameStep--;
@@ -814,7 +814,47 @@ public static class MainLobbyWorldEntryViews
 
 			float innerW = MathF.Min(1160f, vpW - padL - padR);
 			float innerX = (vpW - innerW) * 0.5f;
-			float tabY = padT + topBarH + 16f;
+			WorldSaveSlotCatalog? cat = s.WorldSaveCatalog;
+			bool hasSave = cat is { HasAnySave: true, LatestSlot: not null };
+
+			// Top Quick-Continue Latest Save / Empty-State New Game Banner
+			float bannerY = padT + topBarH + 12f;
+			const float bannerH = 66f;
+			using (ui.Row("wl_quick_banner")
+				.Position(EgoPosition.Absolute).Inset(bannerY, innerX).Size(innerW, bannerH)
+				.Pad(10f, 16f).Gap(14f).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgBlackBtn, 135f)
+				.Border(1.4f, hasSave ? CyberTokens.Gold.WithAlpha(0.75f) : CyberTokens.CyanBright.WithAlpha(0.65f))
+				.Chamfer(14f, 6f, 14f, 6f))
+			{
+				if (hasSave && cat?.LatestSlot is { } latest)
+				{
+					CyberIcons.Render(ui, "wl_qb_ic", CyberIcon.Play, 22f, CyberTokens.Gold);
+					using (ui.Column("wl_qb_txt").Grow(1f).MinWidth(0f).Gap(2f))
+					{
+						ui.Label("wl_qb_t", $"最新存档：{latest.Label} · 第 {latest.Day} 日 ({latest.Weekday}) {latest.ClockText} · {latest.LocationLabel}")
+							.Bold().FontSize(14.0f).Color(CyberTokens.TextPrimary).Ellipsis(1);
+						ui.Label("wl_qb_s", $"主角：{latest.PlayerName} [{latest.PlayerGenderLabel}] · 💰 {latest.DpCoins} DP · ★ 口碑 {latest.Reputation} · 卡灵 {latest.UnlockedSpiritCount}/{latest.TotalSpiritCount} · {latest.SavedAtText}")
+							.FontSize(11.6f).Color(CyberTokens.CyanBright).Ellipsis(1);
+					}
+					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "wl_qb_go", "▶  立即继续最新进度", 214f, 42f, 14.5f))
+						cb.QuickContinueWorld();
+				}
+				else
+				{
+					CyberIcons.Render(ui, "wl_qb_ic", CyberIcon.Sparkles, 22f, CyberTokens.CyanBright);
+					using (ui.Column("wl_qb_txt").Grow(1f).MinWidth(0f).Gap(2f))
+					{
+						ui.Label("wl_qb_t", "当前尚无已保存的世界存档").Bold().FontSize(14.2f).Color(CyberTokens.TextPrimary);
+						ui.Label("wl_qb_s", "点击右侧「开始全新星辉物语」完成 4 步启程向导，系统将自动创建独立存档位与自动备份。")
+							.FontSize(11.6f).Color(CyberTokens.TextMuted).Ellipsis(1);
+					}
+					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "wl_qb_new", "✦  开始全新星辉物语  ▸", 224f, 42f, 14.5f))
+						EnterNewGameWizard(s, in cb);
+				}
+			}
+
+			float tabY = bannerY + bannerH + 10f;
 
 			using (ui.Row("wl_tabs").Position(EgoPosition.Absolute).Inset(tabY, innerX).Size(innerW, 40f).Gap(12f).Align(EgoAlign.Center))
 			{
@@ -829,6 +869,8 @@ public static class MainLobbyWorldEntryViews
 					s.WorldSaveListScroll.ResetScroll();
 				}
 				ui.Div("wl_sp").Grow(1f).Dispose();
+				if (CyberPrimitives.ChamferSlashButton(ui, "wl_new_short", "开始新游戏", 122f, 38f, primary: false, fontSize: 12.6f, icon: CyberIcon.Sparkles))
+					EnterNewGameWizard(s, in cb);
 				if (CyberPrimitives.ChamferSlashButton(ui, "wl_refresh", "刷新列表", 112f, 38f, primary: false, fontSize: 12.8f, icon: CyberIcon.RefreshCw))
 					cb.RefreshWorldSaves();
 			}
@@ -836,7 +878,6 @@ public static class MainLobbyWorldEntryViews
 			int pageCount = WorldSaveSlotService.ManualPageCount;
 			int slotsPerPage = WorldSaveSlotService.SlotsPerPage;
 			s.LoadSavePageIndex = Math.Clamp(s.LoadSavePageIndex, 0, pageCount - 1);
-			WorldSaveSlotCatalog? cat = s.WorldSaveCatalog;
 
 			float listY = tabY + 50f;
 			if (s.LoadSaveAreaTab == 0)
@@ -946,10 +987,14 @@ public static class MainLobbyWorldEntryViews
 								if (m.Exists)
 								{
 									int slotCopy = m.SlotId;
+									string slotSummary = $"{m.Label} · 第 {m.Day} 日 ({m.Weekday}) {m.ClockText} · {m.LocationLabel} ({m.DpCoins} DP)";
 									if (CyberPrimitives.ChamferSlashButton(u, $"wl_ld_{slotCopy}", "▶ 读取继续", 122f, 40f, primary: true, fontSize: 13.2f))
 										cbCopy.LoadWorldSaveSlot(slotCopy);
 									if (CyberPrimitives.ChamferSlashButton(u, $"wl_del_{slotCopy}", "删除", 66f, 40f, primary: false, fontSize: 12.2f))
-										cbCopy.DeleteWorldSaveSlot(slotCopy);
+									{
+										s.PendingDeleteWorldSaveSlotId = slotCopy;
+										s.PendingDeleteWorldSaveSummary = slotSummary;
+									}
 								}
 							}
 						}

@@ -82,10 +82,13 @@ public sealed class RpgNpcState
 	public bool IsCardSpirit { get; set; }
 	public bool IsUnlocked { get; set; } = true;
 	public bool IsFavorite { get; set; }
+	public int FavoriteSlot { get; set; }
 	public bool AssignedToShop { get; set; }
 	public string OutfitTag { get; set; } = "BODY";
 	public int LinkedCardCode { get; set; }
 	public string PersonalityArchetype { get; set; } = "energetic";
+	public string SpeechStyleKey { get; set; } = "";
+	public string CustomDialogColorHex { get; set; } = "";
 }
 
 /// <summary>
@@ -1154,9 +1157,79 @@ public sealed partial class EraRpgWorldService
 				return new ExplorationActionOutcome(false, "未找到该角色。", BuildExplorationSnapshotInternal());
 
 			npc.IsFavorite = !npc.IsFavorite;
+			if (!npc.IsFavorite)
+				npc.FavoriteSlot = 0;
+			else if (npc.FavoriteSlot <= 0)
+				npc.FavoriteSlot = FindFirstFreeFavoriteSlotLocked();
 			_lastStatusMessage = npc.IsFavorite
-				? $"★ 已将「{npc.Name}」加入星辉收藏（支持一键召唤）。"
+				? $"★ 已将「{npc.Name}」加入星辉收藏（喜爱{(npc.FavoriteSlot > 0 ? $"{npc.FavoriteSlot}号" : "名单")} · 支持一键召唤）。"
 				: $"已取消收藏「{npc.Name}」。";
+			_snapshotRevision++;
+			SaveStateSafe();
+			return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal());
+		}
+	}
+
+	private int FindFirstFreeFavoriteSlotLocked()
+	{
+		for (int slot = 1; slot <= 5; slot++)
+		{
+			if (!_state.Npcs.Any(n => n.FavoriteSlot == slot))
+				return slot;
+		}
+		return 0;
+	}
+
+	public ExplorationActionOutcome SetNpcFavoriteSlotTyped(string npcId, int slot)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, npcId, StringComparison.Ordinal));
+			if (npc is null)
+				return new ExplorationActionOutcome(false, "未找到该角色。", BuildExplorationSnapshotInternal());
+
+			int clamped = Math.Clamp(slot, 0, 5);
+			if (clamped == 0 || npc.FavoriteSlot == clamped)
+			{
+				npc.FavoriteSlot = 0;
+				npc.IsFavorite = false;
+				_lastStatusMessage = $"已取消「{npc.Name}」的喜爱槽位标记。";
+			}
+			else
+			{
+				foreach (RpgNpcState other in _state.Npcs)
+				{
+					if (!ReferenceEquals(other, npc) && other.FavoriteSlot == clamped)
+						other.FavoriteSlot = 0;
+				}
+				npc.FavoriteSlot = clamped;
+				npc.IsFavorite = true;
+				_lastStatusMessage = $"★ 已将「{npc.Name}」设为喜爱 {clamped} 号！";
+			}
+			_snapshotRevision++;
+			SaveStateSafe();
+			return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal());
+		}
+	}
+
+	public ExplorationActionOutcome SetNpcSpeechProfileTyped(string npcId, string speechStyleKey, string customColorHex)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, npcId, StringComparison.Ordinal));
+			if (npc is null)
+				return new ExplorationActionOutcome(false, "未找到该角色。", BuildExplorationSnapshotInternal());
+
+			npc.SpeechStyleKey = (speechStyleKey ?? "").Trim();
+			string cleanHex = (customColorHex ?? "").Trim();
+			if (!string.IsNullOrEmpty(cleanHex) && !cleanHex.StartsWith('#'))
+				cleanHex = "#" + cleanHex;
+			npc.CustomDialogColorHex = cleanHex.Length is 7 or 9 ? cleanHex : "";
+			if (!string.IsNullOrEmpty(npc.CustomDialogColorHex))
+				npc.AccentHex = npc.CustomDialogColorHex;
+
+			string styleLabel = string.IsNullOrEmpty(npc.SpeechStyleKey) ? "默认口上" : npc.SpeechStyleKey;
+			_lastStatusMessage = $"✦ 已更新「{npc.Name}」的通用台词与配色：[{styleLabel}]";
 			_snapshotRevision++;
 			SaveStateSafe();
 			return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal());
@@ -2900,6 +2973,8 @@ public sealed partial class EraRpgWorldService
 
 		TargetNpcSnapshot ToTargetSnap(RpgNpcState n)
 		{
+			int npcIdx = _state.Npcs.IndexOf(n);
+			int numericId = n.LinkedCardCode > 0 ? n.LinkedCardCode : (1001 + Math.Max(0, npcIdx));
 			string shortName = n.Name.Split('·')[^1].Trim();
 			string mono = shortName.Length > 0 ? shortName[..1] : "星";
 			float favRatio = Math.Clamp(n.Favorability / 600f, 0f, 1f);
@@ -2910,6 +2985,23 @@ public sealed partial class EraRpgWorldService
 			string nCityId = nDist?.CityId ?? "city_starlight";
 			string nCityName = _openWorld.FindCity(nCityId)?.Name ?? "星辉主城";
 			EraCharaDef? eraCh = _openWorld.FindCharacter(n.Id);
+			string effectiveAccent = !string.IsNullOrWhiteSpace(n.CustomDialogColorHex) ? n.CustomDialogColorHex : n.AccentHex;
+			string speechStyle = !string.IsNullOrWhiteSpace(n.SpeechStyleKey)
+				? n.SpeechStyleKey
+				: ResolveDefaultSpeechStyleLabel(n.PersonalityArchetype);
+			IReadOnlyList<string> rawTalents = eraCh?.Talents is { Count: > 0 }
+				? eraCh.Talents
+				: [n.IsCardSpirit ? "卡灵具现" : "星辉决斗者", FormatFavorRank(n.Favorability)];
+			string deckDisp = eraCh is { PreferredDeckName.Length: > 0 } ? eraCh.PreferredDeckName : FormatDeckDisplayName(n.PreferredDeckId);
+			string outfitDisp = eraCh?.OutfitLabel ?? "日常常服";
+			int duelRating = 2800 + Math.Min(3200, n.DuelsFought * 140 + (n.Favorability / 2) + (n.IsCardSpirit ? 600 : 200));
+			double heightCm = ComputeDeterministicHeightCm(n.Id, n.Gender, n.IsCardSpirit);
+			int maxSta = n.IsCardSpirit ? 1800 : 2000;
+			int curSta = Math.Clamp((int)MathF.Round(maxSta * Math.Clamp(n.Rest / 100f, 0.25f, 1f)), 200, maxSta);
+			int maxEne = n.IsCardSpirit ? 1600 : 1800;
+			int curEne = Math.Clamp((int)MathF.Round(maxEne * Math.Clamp((n.Mood * 0.65f + n.Rest * 0.35f) / 100f, 0.25f, 1f)), 200, maxEne);
+			int storyDone = ComputeStoryStageCompleted(n);
+
 			return new TargetNpcSnapshot(
 				Id: n.Id,
 				Name: n.Name,
@@ -2918,9 +3010,9 @@ public sealed partial class EraRpgWorldService
 				Title: n.Title,
 				GenderLabel: FormatGenderLabel(n.Gender),
 				AvatarKey: n.AvatarKey,
-				AccentHex: n.AccentHex,
+				AccentHex: effectiveAccent,
 				PreferredDeckId: n.PreferredDeckId,
-				PreferredDeckName: eraCh is { PreferredDeckName.Length: > 0 } ? eraCh.PreferredDeckName : FormatDeckDisplayName(n.PreferredDeckId),
+				PreferredDeckName: deckDisp,
 				RoomId: n.CurrentRoomId,
 				RoomName: rm?.Name ?? "",
 				Favorability: n.Favorability,
@@ -2946,10 +3038,28 @@ public sealed partial class EraRpgWorldService
 				DistrictName: nDist?.Name ?? "",
 				Personality: eraCh?.Personality ?? n.PersonalityArchetype,
 				Bio: eraCh?.Bio ?? $"{n.Title}，常活动于{nCityName}的决斗者。",
-				Talents: eraCh?.Talents is { Count: > 0 } ? eraCh.Talents : [n.IsCardSpirit ? "卡灵具现" : "星辉决斗者", FormatFavorRank(n.Favorability)],
-				OutfitLabel: eraCh?.OutfitLabel ?? "日常常服",
+				Talents: rawTalents,
+				OutfitLabel: outfitDisp,
 				KojoScript: eraCh?.KojoScript ?? "",
-				UnlockHint: eraCh?.UnlockHint ?? n.ThoughtTag);
+				UnlockHint: eraCh?.UnlockHint ?? n.ThoughtTag,
+				NumericId: numericId,
+				FavoriteSlot: n.FavoriteSlot,
+				DuelRating: duelRating,
+				HeightCm: heightCm,
+				Origin: n.IsCardSpirit ? $"{nCityName} · 原创星辉卡灵" : $"{nCityName} · {nDist?.Name ?? "决斗街区"}",
+				Stamina: curSta,
+				MaxStamina: maxSta,
+				Energy: curEne,
+				MaxEnergy: maxEne,
+				SpeechStyleKey: speechStyle,
+				CustomDialogColorHex: n.CustomDialogColorHex ?? "",
+				StoryStageCompleted: storyDone,
+				StoryStageTotal: 4,
+				OutfitTags: BuildOutfitTags(n, outfitDisp),
+				TraitGroups: BuildTraitGroups(n, rawTalents, speechStyle, nCityName),
+				Abilities: BuildAbilityMatrix(n),
+				Specialties: BuildSpecialties(n),
+				SecretNotes: BuildSecretNotes(n, deckDisp, nCityName));
 		}
 
 		var presentSnaps = _state.Npcs
@@ -3200,7 +3310,188 @@ public sealed partial class EraRpgWorldService
 			DuelistRankTitle: ComputeDuelistRankTitleLocked(rep),
 			PlayerTalents: BuildPlayerTalentsLocked(unlockedSpirits, rep),
 			VisitedRoomCount: visitedSet.Count,
-			TotalRoomCount: Math.Max(1, _dynamicRooms.Count));
+			TotalRoomCount: Math.Max(1, _dynamicRooms.Count),
+			PlayerKeyItems: BuildPlayerKeyItemsLocked(unlockedSpirits, _cardShop.GetSnapshot()),
+			PlayerOutfitTags: BuildPlayerOutfitTagsLocked(curRoom.Id, _state.Day));
+	}
+
+	private static IReadOnlyList<string> BuildPlayerKeyItemsLocked(int unlockedSpirits, IReadOnlyDictionary<string, object?> shopSnap)
+	{
+		var items = new List<string>(6)
+		{
+			"星辉决斗盘（原创）",
+			"星轨个人终端",
+			"卡店特许经营证",
+		};
+		if (unlockedSpirits > 0)
+			items.Add($"卡灵共鸣晶石 ×{unlockedSpirits}");
+		if (shopSnap.TryGetValue("shop_level", out object? lvlObj) && Convert.ToInt32(lvlObj) >= 2)
+			items.Add("星辉旗舰商徽");
+		items.Add("跨城磁浮通票");
+		return items;
+	}
+
+	private static IReadOnlyList<string> BuildPlayerOutfitTagsLocked(string roomId, int day)
+	{
+		if (roomId.Contains("bedroom", StringComparison.OrdinalIgnoreCase))
+			return ["星辉居家服", "休闲拖鞋", "腕式卡组盒"];
+		return day % 2 == 0
+			? ["星辉决斗风衣", "战术手套", "卡盒腰包", "星轨护目镜"]
+			: ["都市休闲夹克", "决斗者衬衫", "星辉长裤", "卡组收纳扣"];
+	}
+
+	private static string ResolveDefaultSpeechStyleLabel(string archetype) => (archetype ?? "").Trim().ToLowerInvariant() switch
+	{
+		"energetic" => "元气轻盈",
+		"calm" or "mentor" => "沉稳知性",
+		"cool" or "rival" => "冷酷犀利",
+		"shy" or "gentle" => "温柔内敛",
+		"playful" or "teasing" => "俏皮灵动",
+		"noble" or "proud" => "端庄高傲",
+		_ => "坦率自然",
+	};
+
+	private static double ComputeDeterministicHeightCm(string id, EraGender gender, bool isSpirit)
+	{
+		int h = 0;
+		foreach (char ch in id ?? "")
+			h = unchecked(h * 31 + ch);
+		int span = Math.Abs(h) % 18;
+		double baseH = gender switch
+		{
+			EraGender.Male => 170.0,
+			EraGender.Female => 155.0,
+			EraGender.Futanari => 162.0,
+			_ => isSpirit ? 156.0 : 164.0,
+		};
+		return Math.Round(baseH + span + (Math.Abs(h / 19) % 10) * 0.1, 1);
+	}
+
+	private static int ComputeStoryStageCompleted(RpgNpcState n)
+	{
+		int stages = 0;
+		if (n.Favorability >= 40 || n.TalkStage >= 1) stages++;
+		if (n.Favorability >= 160 || n.DuelsFought >= 1) stages++;
+		if (n.Favorability >= 320 || n.IsFollowingPlayer) stages++;
+		if (n.Favorability >= 520) stages++;
+		return stages;
+	}
+
+	private static IReadOnlyList<string> BuildOutfitTags(RpgNpcState n, string outfitLabel)
+	{
+		if (n.AssignedToShop)
+			return [outfitLabel, "星辉店员围裙", "店务胸牌", "随身卡盒"];
+		if (n.IsCardSpirit)
+			return [outfitLabel, "卡灵辉光披肩", "星光丝带", "投影腕环"];
+		return [outfitLabel, "决斗者披风", "战术卡组盒", "星辉鞋靴"];
+	}
+
+	private static IReadOnlyList<NpcTraitGroupSnapshot> BuildTraitGroups(
+		RpgNpcState n,
+		IReadOnlyList<string> rawTalents,
+		string speechStyle,
+		string cityName)
+	{
+		var identityTags = new List<string>(4)
+		{
+			n.IsCardSpirit ? "卡片精灵" : "决斗者",
+			FormatGenderLabel(n.Gender),
+			cityName,
+		};
+		if (n.LinkedCardCode > 0)
+			identityTags.Add($"王牌 #{n.LinkedCardCode}");
+
+		var mindTags = new List<string>(5) { speechStyle };
+		if (n.Mood >= 75) mindTags.Add("阳光开朗");
+		else if (n.Mood >= 50) mindTags.Add("沉稳冷静");
+		else mindTags.Add("若有所思");
+		if (n.DuelDrive >= 60) mindTags.Add("决斗热忱");
+		if (n.ShopCuriosity >= 50) mindTags.Add("好奇心旺");
+
+		var bondTags = new List<string>(4) { FormatFavorRank(n.Favorability) };
+		if (n.IsFollowingPlayer) bondTags.Add("同行搭档");
+		if (n.AssignedToShop) bondTags.Add("卡店驻守");
+		if (n.FavoriteSlot > 0) bondTags.Add($"喜爱{n.FavoriteSlot}号");
+		else if (n.IsFavorite) bondTags.Add("特别收藏");
+
+		var skillTags = new List<string>(rawTalents.Take(6));
+		if (n.DuelsFought >= 3) skillTags.Add("身经百战");
+
+		return
+		[
+			new("属性与身份", "#38E1FF", identityTags),
+			new("精神与性格", "#C084FC", mindTags),
+			new("羁绊与定位", "#F472B6", bondTags),
+			new("专长与素質", "#FBBF24", skillTags),
+		];
+	}
+
+	private static NpcAbilityRatingSnapshot MakeAbility(string key, string label, int level)
+	{
+		int lv = Math.Clamp(level, 0, 9);
+		var grade = ErcCharacterSchemaCatalog.EvaluateAbilityGrade(lv);
+		return new NpcAbilityRatingSnapshot(key, label, lv, grade.Rank, grade.ColorHex);
+	}
+
+	private static IReadOnlyList<NpcAbilityRatingSnapshot> BuildAbilityMatrix(RpgNpcState n)
+	{
+		int favTier = Math.Clamp(n.Favorability / 80, 0, 7);
+		int duelTier = Math.Clamp(1 + n.DuelsFought + (int)(n.DuelDrive / 25f), 0, 9);
+		int shopTier = Math.Clamp((n.AssignedToShop ? 3 : 1) + (int)(n.ShopCuriosity / 28f), 0, 9);
+		int moodBonus = n.Mood >= 80 ? 1 : 0;
+		int spiritBonus = n.IsCardSpirit ? 2 : 0;
+
+		return
+		[
+			MakeAbility("duel_skill", "决斗技巧", duelTier),
+			MakeAbility("chain_read", "连锁洞察", Math.Min(9, duelTier + (n.DuelsFought > 0 ? 1 : 0))),
+			MakeAbility("deck_craft", "构筑素养", Math.Min(9, 2 + favTier / 2 + (n.IsCardSpirit ? 1 : 0))),
+			MakeAbility("intimacy", "亲密信赖", Math.Min(9, favTier + moodBonus)),
+			MakeAbility("synergy", "双打默契", Math.Min(9, favTier + (n.IsFollowingPlayer ? 2 : 0))),
+			MakeAbility("speech", "表达话术", Math.Min(9, 1 + (n.TalkStage / 2) + favTier / 2)),
+			MakeAbility("knowledge", "教养学识", Math.Min(9, 2 + spiritBonus + favTier / 3)),
+			MakeAbility("shop_ops", "店务经营", shopTier),
+			MakeAbility("explore", "街区洞察", Math.Min(9, 1 + (int)(n.Rest / 25f) + favTier / 3)),
+			MakeAbility("endurance", "体能耐力", Math.Min(9, 2 + (int)(n.Rest / 22f))),
+			MakeAbility("hospitality", "茶艺招待", Math.Min(9, 1 + shopTier / 2 + moodBonus)),
+			MakeAbility("resonance", "灵魂共鸣", Math.Min(9, spiritBonus + favTier + (n.IsFavorite ? 1 : 0))),
+		];
+	}
+
+	private static IReadOnlyList<NpcAbilityRatingSnapshot> BuildSpecialties(RpgNpcState n)
+	{
+		int favTier = Math.Clamp(n.Favorability / 100, 0, 6);
+		return
+		[
+			MakeAbility("sp_deck", "构筑", Math.Min(9, 2 + n.DuelsFought / 2 + favTier / 2)),
+			MakeAbility("sp_tag", "双打", Math.Min(9, 1 + favTier + (n.IsFollowingPlayer ? 2 : 0))),
+			MakeAbility("sp_shop", "迎客", Math.Min(9, (n.AssignedToShop ? 4 : 1) + favTier / 2)),
+			MakeAbility("sp_intel", "情报", Math.Min(9, 1 + n.TalkStage / 2 + favTier / 2)),
+			MakeAbility("sp_scout", "探索", Math.Min(9, 2 + (int)(n.Rest / 30f))),
+			MakeAbility("sp_bond", "共鸣", Math.Min(9, (n.IsCardSpirit ? 3 : 1) + favTier)),
+		];
+	}
+
+	private static IReadOnlyList<NpcSecretNoteSnapshot> BuildSecretNotes(RpgNpcState n, string deckName, string cityName)
+	{
+		return
+		[
+			new(
+				Title: "初阶档案 · 日常习惯与偏好",
+				RequiredFavor: 80,
+				Unlocked: n.Favorability >= 80,
+				Text: $"偏爱使用「{deckName}」，空闲时常在{cityName}的决斗角复盘起手概率与连锁时点。"),
+			new(
+				Title: "深阶档案 · 羁绊心声",
+				RequiredFavor: 240,
+				Unlocked: n.Favorability >= 240,
+				Text: $"对你已产生深度信赖；在 2v2 双打中会主动为你保留关键手坑与反击资源，并愿意常驻你的卡店帮忙。"),
+			new(
+				Title: "终阶档案 · 灵魂共鸣誓约",
+				RequiredFavor: 480,
+				Unlocked: n.Favorability >= 480,
+				Text: $"与你的决斗频率完全同步——无论前往哪座都市，都会第一时间响应你的召唤与切磋邀约。"),
+		];
 	}
 
 	private static string FormatDeckDisplayName(string deckId) => deckId switch

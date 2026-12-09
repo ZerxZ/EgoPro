@@ -1,0 +1,44 @@
+// ============================================================================
+// EgoPro 星辉城原创 Visual Novel / Galgame 互动剧场剧本 (EraScript .erk)
+// 100% 原生 EraScript 语法驱动（零第三方对话库依赖）
+// 支持 @EVENT / @KOJO / dot-expression 表情台词 / @CHOICE [WHEN/LOCK/REASON] / @DO / @JUMP / @TOAST
+// ============================================================================
+
+@KOJO route_deck_talk
+    @DO Chara.add_favor("aria", 12)
+    aria.confident: 太好了！[-][wave]先手稳住资源曲线，再用星辉同调反击[/wave]——这就是我们卡店的招牌节奏！
+    player.serious: 记下来了。回头我就在构筑工坊里调整一下手坑与展开点。
+    aria.smile: 嗯！随时都可以按右上角的 [color=#38E1FF]NVL[/color] 切换全屏小说阅读，或者点 [color=#F5C451]回顾[/color] 重温刚才的对话哦。
+    @RETURN true
+
+@KOJO route_coffee
+    @DO {
+        Chara.add_favor("aria", 25)
+        World.add_dp(120, "星轨咖啡回礼情报")
+    }
+    aria.blush: [flash]哇——[-]居然是星轨拉花咖啡！[color=#F472B6]谢谢你，${player_name}！[/color]
+    aria.happy: 作为回礼，我把今天打听到的限量闪卡进货情报也分享给你吧！
+    @TOAST "已获得艾莉亚分享的进货情报（好感 +25 · +120 DP）"
+    @RETURN true
+
+@KOJO route_legend
+    aria.surprised: [shake]没想到你的口碑已经传遍整座星辉城了！[-]星辉王冠杯的大门已经为你敞开！
+    @RETURN true
+
+@KOJO route_bye
+    aria.smile: 好的，那我们继续在星辉主城里自由探索吧！随时点击 [color=#F5C451]VN剧场[/color] 都能再聊哦。
+    @RETURN true
+
+@EVENT("vn_theater", PRIORITY: 200)
+@KOJO vn_theater_start
+    aria.smile: 欢迎来到[color=#F5C451][ruby=Starlight]星辉城[/ruby][/color]的互动剧场，[b]${player_name}[/b]！[-]今天街区里的卡片共鸣格外明亮呢。
+    aria.happy: [speed=0.75]趁着下一场街区赛还没开始……[/speed][-]你想怎么度过这段自由时光？
+
+    @CHOICE "deck" 与艾莉亚探讨星辉卡组展开路线
+        @JUMP route_deck_talk
+    @CHOICE "coffee" 请客喝一杯星轨咖啡（需持有 100 DP） [WHEN: dp >= 100]
+        @JUMP route_coffee
+    @CHOICE "legend" 开启传说级星辉王冠挑战 [LOCK: rep < 500, REASON: "需口碑 ≥ 500"]
+        @JUMP route_legend
+    @CHOICE "bye" 稍后再来（结束本次剧场）
+        @JUMP route_bye

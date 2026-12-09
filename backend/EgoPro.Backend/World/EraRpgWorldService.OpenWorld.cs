@@ -24,6 +24,11 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 
 	public OpenWorldCatalog OpenWorld => _openWorld;
 	public EraWorldScriptEngine? WorldScriptEngine => _worldScriptEngine;
+	public IReadOnlyList<RpgRoomDef> GetLoadedRooms()
+	{
+		lock (_sync)
+			return _dynamicRooms.ToList();
+	}
 	public IReadOnlyList<EraCommandDef> RegisteredEraCommands
 	{
 		get { lock (_sync) return _eraCommands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(); }
@@ -225,13 +230,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 
 			foreach (EraRoomDef er in eraRooms)
 			{
-				RpgRoomPoiKind poi = er.CanSleep
-					? RpgRoomPoiKind.HomeBedroom
-					: (er.HasShop
-						? RpgRoomPoiKind.ShopCounter
-						: (er.IsTransitHub
-							? RpgRoomPoiKind.CaravanPlaza
-							: (er.MarkerGlyph == "D" ? RpgRoomPoiKind.ArenaCourt : RpgRoomPoiKind.ShelterRest)));
+				RpgRoomPoiKind poi = ResolveRoomPoiKind(er);
 
 				var rdef = new RpgRoomDef(
 					Id: er.RoomId,
@@ -265,6 +264,44 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			_dynamicRooms.Add(r);
 			_roomsById[r.Id] = r;
 		}
+	}
+
+	private static RpgRoomPoiKind ResolveRoomPoiKind(EraRoomDef er)
+	{
+		if (!string.IsNullOrWhiteSpace(er.PoiKind))
+		{
+			return er.PoiKind.Trim().ToLowerInvariant() switch
+			{
+				"raid" or "raid_entry" or "raidentry" or "gate" => RpgRoomPoiKind.RaidEntry,
+				"drop" or "drop_pod" or "drop_pod_spot" or "droppodspot" => RpgRoomPoiKind.DropPodSpot,
+				"arena" or "arena_court" or "arenacourt" or "duel" => RpgRoomPoiKind.ArenaCourt,
+				"shop" or "shop_counter" or "shopcounter" => RpgRoomPoiKind.ShopCounter,
+				"caravan" or "caravan_plaza" or "caravanplaza" or "transit" => RpgRoomPoiKind.CaravanPlaza,
+				"bedroom" or "home_bedroom" or "homebedroom" or "sleep" => RpgRoomPoiKind.HomeBedroom,
+				"rest" or "shelter" or "shelter_rest" or "shelterrest" => RpgRoomPoiKind.ShelterRest,
+				"plaza" => RpgRoomPoiKind.Plaza,
+				_ => ResolvePoiFromFlagsAndMarker(er),
+			};
+		}
+
+		return ResolvePoiFromFlagsAndMarker(er);
+	}
+
+	private static RpgRoomPoiKind ResolvePoiFromFlagsAndMarker(EraRoomDef er)
+	{
+		if (er.CanSleep) return RpgRoomPoiKind.HomeBedroom;
+		if (er.HasShop) return RpgRoomPoiKind.ShopCounter;
+		return (er.MarkerGlyph ?? "").Trim() switch
+		{
+			"B" => RpgRoomPoiKind.HomeBedroom,
+			"$" => RpgRoomPoiKind.ShopCounter,
+			"!" => RpgRoomPoiKind.RaidEntry,
+			"." => RpgRoomPoiKind.DropPodSpot,
+			"T" => RpgRoomPoiKind.CaravanPlaza,
+			"D" => RpgRoomPoiKind.ArenaCourt,
+			"R" => RpgRoomPoiKind.ShelterRest,
+			_ => er.IsTransitHub ? RpgRoomPoiKind.CaravanPlaza : RpgRoomPoiKind.ShelterRest,
+		};
 	}
 
 	private void MergeMissingCharactersFromCatalogLocked()

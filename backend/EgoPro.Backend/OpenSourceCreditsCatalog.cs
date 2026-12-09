@@ -211,6 +211,17 @@ public static class OpenSourceCreditsCatalog
                 "启发了 EgoPro 后端将持久化状态清晰解耦为 Settings（全局偏好）、Global（跨周目图鉴与成就）与 Game（单周目世界快照）的三态独立存档架构。",
             UpstreamUrl: "https://naninovel.com"),
 
+        new(
+            Id: "ref_godot_dialogue_manager",
+            GroupKey: "era",
+            GroupLabel: "Era 叙事与本地化先驱",
+            Name: "Godot Dialogue Manager (对话表现与空间气泡设计参考)",
+            AuthorsOrCommunity: "Nathan Hoad 及 Dialogue Manager 开源贡献者 (MIT)",
+            RoleTag: "打字机停顿、空间气泡与调试视图灵感",
+            TributeAndInspiration:
+                "在标点微停顿打字机、过场防闪烁隐藏冷却、并发台词合唱、2D/3D 世界锚点气泡与近距交互提示上的精巧设计，已吸收融合进纯 C# EgoGui 对话组件层并由原生 EraScript (.erk/.ers) 驱动。",
+            UpstreamUrl: "https://github.com/nathanhoad/godot_dialogue_manager"),
+
         // --- 卡牌交互与 UI 架构灵感 ---
         new(
             Id: "ref_sts2",

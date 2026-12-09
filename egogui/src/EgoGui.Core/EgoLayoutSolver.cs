@@ -26,6 +26,8 @@ public sealed class EgoLayoutSolver
     public EgoId ClickedId { get; private set; }
     public bool WantCaptureMouse { get; private set; }
     public bool WantCaptureKeyboard { get; private set; }
+    public bool FocusRingVisible { get; set; }
+    public EgoColor FocusRingColor { get; set; } = EgoColor.FromHex("#38BDF8");
 
     public void SetFocused(EgoId id) => FocusedId = id;
 
@@ -62,10 +64,15 @@ public sealed class EgoLayoutSolver
         _paintCount = 0;
         CollectPaintOrder(arena, 0);
 
-        // Pass 3A: Reverse-Z HitTest (top-most element under pointer wins)
+        // Pass 3A: Reverse-Z HitTest (top-most exact visual hit wins; on Touch modality, 48dp touch slop
+        // falls back to the nearest interactive node above any blocking overlay/modal layer).
         HoveredId = default;
         ClickedId = default;
         WantCaptureMouse = false;
+
+        int slopCandidateIdx = -1;
+        float slopBestDistSq = float.MaxValue;
+        bool exactInteractiveHit = false;
 
         for (var i = _paintCount - 1; i >= 0; i--)
         {
@@ -73,9 +80,33 @@ public sealed class EgoLayoutSolver
             ref var node = ref arena.Get(idx);
             if (node.Style.Display == EgoDisplay.None) continue;
 
-            var hitRect = node.LayoutRect.Intersect(node.ClipRect);
-            if (hitRect.IsEmpty || !hitRect.Contains(input.PointerPos))
+            var visibleRect = node.LayoutRect.Intersect(node.ClipRect);
+            if (visibleRect.IsEmpty)
                 continue;
+
+            bool exactHit = visibleRect.Contains(input.PointerPos);
+            if (!exactHit)
+            {
+                // Touch 48dp hit-slop candidate for enabled interactive nodes (never steals an exact visual hit)
+                if (input.IsTouchMode &&
+                    (node.Flags & UiNodeFlags.Interactive) != 0 &&
+                    (node.Flags & UiNodeFlags.Disabled) == 0)
+                {
+                    var touchRect = visibleRect.ExpandForTouch(true).Intersect(node.ClipRect);
+                    if (!touchRect.IsEmpty && touchRect.Contains(input.PointerPos))
+                    {
+                        float dx = input.PointerPos.X - visibleRect.Center.X;
+                        float dy = input.PointerPos.Y - visibleRect.Center.Y;
+                        float dSq = dx * dx + dy * dy;
+                        if (dSq < slopBestDistSq)
+                        {
+                            slopBestDistSq = dSq;
+                            slopCandidateIdx = idx;
+                        }
+                    }
+                }
+                continue;
+            }
 
             var isDisabled = (node.Flags & UiNodeFlags.Disabled) != 0;
             if ((node.Flags & (UiNodeFlags.Interactive | UiNodeFlags.CapturesPointer)) != 0 ||
@@ -95,6 +126,7 @@ public sealed class EgoLayoutSolver
             {
                 HoveredId = node.Id;
                 node.Flags |= UiNodeFlags.Hovered;
+                exactInteractiveHit = true;
 
                 if (input.PointerPressed)
                 {
@@ -106,6 +138,20 @@ public sealed class EgoLayoutSolver
 
             if ((node.Flags & UiNodeFlags.CapturesPointer) != 0 || node.Kind == UiNodeKind.Window)
                 break;
+        }
+
+        if (!exactInteractiveHit && slopCandidateIdx >= 0)
+        {
+            ref var slopNode = ref arena.Get(slopCandidateIdx);
+            HoveredId = slopNode.Id;
+            slopNode.Flags |= UiNodeFlags.Hovered;
+            WantCaptureMouse = true;
+
+            if (input.PointerPressed)
+            {
+                ActiveId = slopNode.Id;
+                FocusedId = slopNode.Id;
+            }
         }
 
         if (input.PointerPressed && !HoveredId.IsValid)
@@ -956,6 +1002,34 @@ public sealed class EgoLayoutSolver
                 Shadow = shadow,
                 ZIndex = style.ZIndex,
             });
+        }
+
+        // Keyboard / Gamepad accessible focus halo (automatically shown on non-pointer navigation)
+        if (isFocused && FocusRingVisible && (node.Flags & UiNodeFlags.Interactive) != 0 && !rect.IsEmpty)
+        {
+            EgoColor ringCol = (style.FocusBorderColor.A > 0 ? style.FocusBorderColor : FocusRingColor).ScaleAlpha(opacity);
+            if (ringCol.A > 0)
+            {
+                var ringRect = rect.Inflate(2.5f);
+                var ringRad = style.Radius.IsZero
+                    ? EgoCornerRadii.All(4f)
+                    : new EgoCornerRadii(
+                        style.Radius.TopLeft + 2.5f,
+                        style.Radius.TopRight + 2.5f,
+                        style.Radius.BottomRight + 2.5f,
+                        style.Radius.BottomLeft + 2.5f);
+                drawBuffer.AddRect(new EgoDrawCmd
+                {
+                    Kind = EgoDrawCmdKind.SdfRect,
+                    Rect = ringRect,
+                    FillColor = EgoColor.Transparent,
+                    BorderColor = ringCol,
+                    BorderWidth = 2.2f,
+                    Radius = ringRad,
+                    Chamfer = style.Chamfer,
+                    ZIndex = style.ZIndex + 1,
+                });
+            }
         }
 
         if (node.Kind == UiNodeKind.Image && node.TextureId != 0)

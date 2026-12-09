@@ -108,6 +108,7 @@ public sealed class EgoOrbitalPrimitivesAndMotionTests
             staggerIndex: 1);
 
         Assert.True(pillRes.Hovered);
+        Assert.True(pillRes.Clicked);
 
         var badgeRes = EgoOrbitalPrimitives.DrawOrbitalBadge(
             ui,
@@ -143,10 +144,10 @@ public sealed class EgoOrbitalPrimitivesAndMotionTests
             new(101, "1v1 决斗", "101", 0UL, EgoOrbitalPalette.ChampagneGold, enabled: true),
             new(102, "2v2 双打", "102", 0UL, EgoOrbitalPalette.ChampagneGold, enabled: true),
         };
-        int pickedRadial = EgoOrbitalPrimitives.DrawRadialMenu(
+        // PointerReleased was already consumed by pillRes in this frame, so DrawRadialMenu does NOT self-dismiss
+        int sameFrameRadial = EgoOrbitalPrimitives.DrawRadialMenu(
             ui, motion, new EgoVec2(600f, 450f), outerRadius: 136f, openProgress: 1f, radialItems, closeIconTextureId: 0UL);
-        // PointerReleased at (150, 120) outside the radial menu cleanly returns -2 (dismiss signal)
-        Assert.Equal(-2, pickedRadial);
+        Assert.Equal(-1, sameFrameRadial);
 
         int orbitalPanels = 0;
         int orbitalRings = 0;
@@ -159,5 +160,11 @@ public sealed class EgoOrbitalPrimitivesAndMotionTests
 
         Assert.True(orbitalPanels >= 3, $"Expected >=3 OrbitalPanel commands, got {orbitalPanels}.");
         Assert.True(orbitalRings >= 8, $"Expected >=8 OrbitalRing commands, got {orbitalRings}.");
+
+        // Fresh frame: unconsumed PointerReleased at (150, 120) outside the radial menu cleanly returns -2 (dismiss signal)
+        ui.BeginFrame(input);
+        int pickedRadial = EgoOrbitalPrimitives.DrawRadialMenu(
+            ui, motion, new EgoVec2(600f, 450f), outerRadius: 136f, openProgress: 1f, radialItems, closeIconTextureId: 0UL);
+        Assert.Equal(-2, pickedRadial);
     }
 }

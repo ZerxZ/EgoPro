@@ -95,6 +95,7 @@ var _suppress_inspect_history: bool = false
 var _pending_test_era_event: String = ""
 var _return_to_studio_on_exit: bool = false
 var _return_to_world_on_exit: bool = false
+var _duel_result_recorded: bool = false
 
 
 func _ready() -> void:
@@ -128,6 +129,7 @@ func _start_initial_duel_from_router() -> void:
 			_hud.call("select_player_deck_by_id", s_deck)
 		_solitaire_active = true
 		_solitaire_return_to_main = bool(launch.get("return_to_main", true))
+		_return_to_world_on_exit = bool(launch.get("return_to_world", false))
 		_solitaire_deck_id = s_deck
 		_solitaire_no_shuffle = bool(launch.get("no_shuffle", false))
 		_solitaire_start_hand = clampi(int(launch.get("start_hand", 5)), 1, 15)
@@ -140,10 +142,13 @@ func _start_initial_duel_from_router() -> void:
 	if dungeon_node_id != "":
 		_is_tag_mode = false
 		_is_match_mode = false
+		_duel_result_recorded = false
 		_hud.call("set_duel_mode_setting", false)
 		_hud.call("set_match_mode_setting", false)
 		_return_to_world_on_exit = true
-		var opp_n: String = String(launch.get("opponent_name", "星轨迷宫守卫"))
+		if _hud.has_method("configure_world_duel_context"):
+			_hud.call("configure_world_duel_context", true, true, "friendly", false)
+		var opp_n: String = String(launch.get("opponent_name", "星轨天穹塔守卫"))
 		if opp_n != "":
 			_opp_name = opp_n
 		BackendBridge.start_dungeon_duel(dungeon_node_id)
@@ -172,11 +177,28 @@ func _start_initial_duel_from_router() -> void:
 
 	var p_final: String = p_deck if p_deck != "" else String(_hud.call("get_selected_player_deck_id"))
 	var b_final: String = b_deck if b_deck != "" else String(_hud.call("get_selected_bot_deck_id"))
+	var custom_opp_name: String = String(launch.get("opponent_name", "")).strip_edges()
+	if custom_opp_name != "":
+		_opp_name = custom_opp_name
+	var custom_partner_name: String = String(launch.get("partner_name", "")).strip_edges()
+	if custom_partner_name != "":
+		_partner_name = custom_partner_name
+	var custom_opp2_name: String = String(launch.get("opp2_name", "")).strip_edges()
+	if custom_opp2_name != "":
+		_opp2_name = custom_opp2_name
 	var spectate: bool = bool(launch.get("spectate", false))
 	var start_vn: bool = bool(launch.get("start_vn", false))
 	_pending_test_era_event = String(launch.get("test_era_event", "")).strip_edges()
 	_return_to_studio_on_exit = bool(launch.get("return_to_studio", false))
 	_return_to_world_on_exit = bool(launch.get("return_to_world", false))
+	if _hud.has_method("configure_world_duel_context"):
+		_hud.call(
+			"configure_world_duel_context",
+			_return_to_world_on_exit,
+			false,
+			String(launch.get("wager_kind", "friendly")),
+			bool(launch.get("has_stakes_incident_or_customer", false))
+		)
 	if _vn != null and _vn.has_method("invalidate_portrait_cache"):
 		_vn.call("invalidate_portrait_cache")
 	_start_duel(p_final, b_final, spectate, start_vn)
@@ -311,6 +333,8 @@ func _return_to_main_menu() -> void:
 	_clear_prompt_ui()
 	_event_queue.clear()
 	if _return_to_world_on_exit:
+		if not _duel_result_recorded:
+			SceneRouter.cancel_pending_friendly_world_duel()
 		SceneRouter.goto_world()
 	elif _return_to_studio_on_exit:
 		SceneRouter.goto_studio_in_main()
@@ -336,6 +360,7 @@ func _open_deck_editor() -> void:
 
 func _on_deck_editor_closed() -> void:
 	_hud.visible = true
+	_hand_fan.set_input_blocked(false)
 	_load_catalog_and_decks()
 	if _audio != null:
 		_audio.play_bgm("duel")
@@ -346,6 +371,7 @@ func _on_deck_editor_start_duel(deck_id: String) -> void:
 	_solitaire_return_to_main = false
 	_hud.call("set_solitaire_hand_test", false)
 	_hud.visible = true
+	_hand_fan.set_input_blocked(false)
 	_load_catalog_and_decks()
 	if deck_id != "":
 		_hud.call("select_player_deck_by_id", deck_id)
@@ -361,6 +387,7 @@ func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first
 	_solitaire_start_hand = clampi(start_hand, 1, 15)
 	_solitaire_go_first = go_first
 	_hud.visible = true
+	_hand_fan.set_input_blocked(false)
 	_hud.call("set_solitaire_hand_test", true)
 	call_deferred("_launch_solitaire_duel", _solitaire_no_shuffle, _solitaire_start_hand, _solitaire_go_first, "")
 
@@ -467,42 +494,24 @@ func _open_change_side_editor(timeout_seconds: int) -> void:
 
 func _on_change_side_confirmed() -> void:
 	_hud.visible = true
+	_hand_fan.set_input_blocked(false)
 	if _audio != null:
 		_audio.play_bgm("duel")
 	_hud.call("flash_step_banner", "✦ 换备已完成，正在进入 Match 下一局...", 1.8)
 
 
 func _handle_cancel_or_back(open_settings_if_idle: bool = false) -> bool:
-	## 统一的取消/返回层级（ESC、鼠标右键、安卓物理返回键共用一套逻辑）：
-	## 卡组编辑器 -> 翻牌停留确认 -> 卡图放大灯箱 -> Android 权限弹窗 -> 墓地/额外查看器 -> 设置弹窗 -> 右键菜单/阶段切换 -> 决策弹窗取消 -> 棋盘选卡取消
+	## 统一的取消/返回层级（ESC、鼠标右键、手柄 B、安卓物理返回键共用一套优先级栈）：
+	## 卡组编辑器 -> 原生输入框失焦 -> 二次确认框 -> 许可详情/设置选择器/设置 -> 卡图灯箱 -> Android权限 -> 结算 -> 翻牌确认 -> 右键菜单/阶段切换 -> 弹窗取消/退出偷看 -> 棋盘选卡取消 -> 区域查看器 -> 战报 -> 详情抽屉
 	if _is_deck_editor_open():
 		if _deck_editor.has_method("handle_back_action"):
 			_deck_editor.call("handle_back_action")
 		return true
 	if _hud == null:
 		return false
-	if bool(_hud.call("is_reveal_hold_active")):
-		_hud.call("dismiss_reveal_toast")
-		return true
-	if bool(_hud.call("is_card_detail_open")):
-		_hud.call("close_card_detail_lightbox")
-		return true
 	if bool(_hud.call("is_android_permission_modal_open")):
 		_awaiting_android_storage_permission = false
-		_hud.call("close_android_permission_modal")
-		return true
-	if bool(_hud.call("is_pile_modal_open")):
-		_hud.call("close_pile_viewer")
-		return true
-	if bool(_hud.call("is_settings_open")):
-		_hud.call("set_settings_open", false)
-		return true
-	if bool(_hud.call("is_context_or_phase_open")):
-		_hud.call("close_context_menu")
-		_hud.call("close_phase_modal")
-		return true
-	if bool(_hud.call("is_any_modal_open")):
-		_hud.call("trigger_modal_cancel")
+	if _hud.has_method("handle_back_action") and bool(_hud.call("handle_back_action")):
 		return true
 	if _board_select_mode != "" and _board_select_cancel_idx != -999:
 		_submit_single_action(int(_current_prompt.get("prompt_id", 0)), _board_select_cancel_idx)
@@ -636,14 +645,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 			return
 		var modal_open: bool = bool(_hud.call("is_any_modal_open"))
+		var focus_ring_active: bool = _hud.has_method("is_focus_ring_visible") and bool(_hud.call("is_focus_ring_visible"))
 		if modal_open:
-			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
+			if (kc == KEY_ENTER or kc == KEY_KP_ENTER) and not focus_ring_active:
 				if bool(_hud.call("trigger_modal_confirm")):
 					return
 			elif kc >= KEY_1 and kc <= KEY_6:
 				if bool(_hud.call("trigger_modal_quick_pick", int(kc - KEY_1))):
 					return
 		else:
+			if focus_ring_active and (kc == KEY_ENTER or kc == KEY_KP_ENTER or kc == KEY_SPACE):
+				return
 			match kc:
 				KEY_A:
 					if _key_chain_holding != KEY_A:
@@ -979,6 +991,7 @@ func _load_catalog_and_decks() -> void:
 func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool, enable_interactive_vn: bool = false) -> void:
 	_solitaire_active = false
 	_solitaire_return_to_main = false
+	_duel_result_recorded = false
 	_hud.visible = true
 	_hud.call("set_solitaire_hand_test", false)
 	_clear_prompt_ui()
@@ -1138,6 +1151,10 @@ func _on_hud_action(action: String) -> void:
 		BackendBridge.set_confirm_hold_pause(_confirm_hold_pause)
 		_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
 		_hud.call("flash_step_banner", "✦ 翻牌/检索停留确认：%s" % ("已开启（点确认/右键放行）" if _confirm_hold_pause else "已关闭（2.8秒自动消失）"), 1.8)
+		return
+	if action.begins_with("set_reduced_motion:"):
+		var rm_on: bool = (action.substr(19).strip_edges() == "1")
+		BackendBridge.set_reduced_motion(rm_on)
 		return
 	if action.begins_with("set_duel_mode:"):
 		var mstr := action.substr(14)
@@ -1460,6 +1477,7 @@ func _execute_queued_item(item: Dictionary) -> float:
 			var chs: int = int(payload.get("total_chains", 0))
 			var atks: int = int(payload.get("total_attacks", 0))
 			var fav: int = int(payload.get("aria_favor", _aria_favor))
+			_duel_result_recorded = true
 			_hud.call("show_duel_result", won, is_draw, res, turns, slp, olp, sums, chs, atks, fav)
 			SceneRouter.record_last_duel_outcome(won, is_draw, turns, slp)
 			SceneRouter.record_duel_completed()
