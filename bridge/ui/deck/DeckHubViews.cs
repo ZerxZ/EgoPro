@@ -49,8 +49,19 @@ public static class DeckHubViews
 						if (DeckEditorTheme.RenderCircleBackButton(ui, "hub_back", 38f))
 							cb.RequestExit(false);
 
-						ui.Label("hub_title", cb.Tr("deck_editor.my_decks", "我的牌组"))
-							.Bold().FontSize(isCompact ? 18f : 21f).Color(DeckEditorTheme.TextPrimary);
+						ui.Label("hub_title", s.IsStoryOwnedPoolMode ? "故事模式 · 独立卡盒" : cb.Tr("deck_editor.my_decks", "我的牌组"))
+							.Bold().FontSize(isCompact ? 18f : 21f).Color(s.IsStoryOwnedPoolMode ? DeckEditorTheme.Gold : DeckEditorTheme.TextPrimary);
+
+						if (s.IsStoryOwnedPoolMode)
+						{
+							int ownedSpecies = s.OwnedCardCodeSet?.Count ?? 0;
+							using (ui.Row("hub_story_pill").Pad(4f, 10f).Align(EgoAlign.Center)
+								.Bg(DeckEditorTheme.LimeSelectedTint).Border(1.2f, DeckEditorTheme.Gold).Radius(6f))
+							{
+								ui.Label("hub_story_pl", $"独立卡池 · 已持有 {ownedSpecies} 种（与大厅隔离）")
+									.Bold().FontSize(11.6f).Color(DeckEditorTheme.Gold);
+							}
+						}
 					}
 
 					// Right: Counts + Filter Toggle + Batch Delete Pill + >>> YDKE Import CTA

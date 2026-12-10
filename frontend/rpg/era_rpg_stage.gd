@@ -260,11 +260,11 @@ func _on_shop_customer_duel_requested(customer_id: String, customer_name: String
 	if _audio != null:
 		_audio.play_sfx("button")
 	_save_active_interaction_mode()
-	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	var active_world_deck: String = String(BackendBridge.get_active_world_duel_deck_id())
 	SceneRouter.save_world_duel_context("", "", customer_id, "", false)
 	SceneRouter.goto_duel({
 		"mode_key": "single_1v1",
-		"player_deck_id": String(cat.get("selected_player_deck_id", "")),
+		"player_deck_id": active_world_deck,
 		"bot_deck_id": customer_bot_deck,
 		"opponent_name": customer_name if customer_name != "" else "星辉卡店访客",
 		"has_stakes_incident_or_customer": true,
@@ -286,12 +286,12 @@ func _on_launch_exploration_duel_requested(
 	dungeon_node_id: String = ""
 ) -> void:
 	_save_active_interaction_mode()
-	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
+	var active_world_deck: String = String(BackendBridge.get_active_world_duel_deck_id())
 	var is_tag: bool = mode_key == "tag_2v2"
 	SceneRouter.save_world_duel_context(npc_id, incident_id, "", partner_npc_id, is_tag, wager_kind, dungeon_node_id)
 	var launch_args: Dictionary = {
 		"mode_key": mode_key if mode_key != "" else "single_1v1",
-		"player_deck_id": String(cat.get("selected_player_deck_id", "")),
+		"player_deck_id": active_world_deck,
 		"bot_deck_id": bot_deck_id if bot_deck_id != "" else "builtin:starlight_aria",
 		"opponent_name": opponent_name if opponent_name != "" else "星辉城决斗者",
 		"wager_kind": wager_kind if wager_kind != "" else "friendly",

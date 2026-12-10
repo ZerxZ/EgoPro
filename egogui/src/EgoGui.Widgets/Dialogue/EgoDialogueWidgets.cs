@@ -335,31 +335,53 @@ public static class EgoDialogueBalloon
                 ui.DrawBuffer.AddText(new EgoRect(rx - tsW - 4f, pillY + (pillH - 18f) * 0.5f, tsW, 18f), ui.TextArena.Alloc(line.Timestamp), 11.4f, th.TextMuted, bold: false, textAlign: EgoAlign.End, monospace: true, zIndex: z + 2);
         }
 
-        // 4. Typed Rich-Text Body Area (CJK + Latin wrapping, [color]/[b]/[mark]/[ruby]/[wave]/[shake] + ConcurrentLines)
+        // 4. Typed Rich-Text Body Area (strictly clipped & line-budgeted so body NEVER overlaps ThoughtText!)
         bool hasThought = !string.IsNullOrWhiteSpace(line.ThoughtText);
         bool hasConcurrent = line.ConcurrentLines.Count > 0;
         bool hasRuby = line.Spans.Any(static s => !string.IsNullOrEmpty(s.RubyAnnotation));
         float bodyX = contentLeft + 12f;
-        float headerBottom = MathF.Max(spkTopY + dropCapH + 4f, pillY + pillH + 5f);
+        float headerBottom = MathF.Max(spkTopY + dropCapH + 3f, pillY + pillH + 4f);
         float bodyTop = compactBox
-            ? MathF.Max(box.Y + (hasRuby ? 40f : 34f), headerBottom)
-            : MathF.Max(box.Y + (hasRuby ? 54f : 46f), headerBottom);
-        float concurrentReserve = hasConcurrent ? MathF.Min(44f, line.ConcurrentLines.Count * 20f + 4f) : 0f;
-        float bodyBottom = (hasThought ? (box.Bottom - (compactBox ? 20f : 26f)) : (box.Bottom - (compactBox ? 8f : 12f))) - concurrentReserve;
-        float bodyW = MathF.Max(120f, box.Right - bodyX - 32f);
-        var bodyRect = new EgoRect(bodyX, bodyTop, bodyW, MathF.Max(20f, bodyBottom - bodyTop));
+            ? MathF.Max(box.Y + (hasRuby ? 38f : 33f), headerBottom)
+            : MathF.Max(box.Y + (hasRuby ? 48f : 42f), headerBottom);
+        float concurrentReserve = hasConcurrent ? MathF.Min(42f, line.ConcurrentLines.Count * 19f + 4f) : 0f;
 
-        DrawTypedRichSpans(ui, line, state.VisibleCharacters, state.ElapsedTime, bodyRect, compactBox ? 13.6f : 15.2f, th.TextBright, z + 2);
+        // Only draw inner-thought strip when there is clean vertical budget for both body and thought (zero overlap!)
+        float thoughtStripH = compactBox ? 19f : 21f;
+        bool renderThought = hasThought && (box.Bottom - bodyTop - concurrentReserve >= (compactBox ? 46f : 56f));
+        float thoughtY = box.Bottom - thoughtStripH - (compactBox ? 4f : 5f);
+        float bodyBottom = (renderThought ? (thoughtY - 5f) : (box.Bottom - (compactBox ? 7f : 10f))) - concurrentReserve;
+        float bodyW = MathF.Max(120f, box.Right - bodyX - 32f);
+        float bodyH = MathF.Max(18f, bodyBottom - bodyTop);
+        var bodyRect = new EgoRect(bodyX, bodyTop, bodyW, bodyH);
+
+        float bodyFz = compactBox ? 13.4f : (bodyH < 44f ? 14.0f : 14.8f);
+        DrawTypedRichSpans(ui, line, state.VisibleCharacters, state.ElapsedTime, bodyRect, bodyFz, th.TextBright, z + 2);
 
         if (hasConcurrent)
         {
             DrawConcurrentSublines(ui, line.ConcurrentLines, state.VisibleRatio, state.ElapsedTime, new EgoRect(bodyX, bodyBottom + 2f, bodyW, concurrentReserve), in th, z + 2);
         }
 
-        // 5. Optional Inner Thought Subline
-        if (hasThought)
+        // 5. Optional Inner Thought Subline (separated by subtle hairline divider with guaranteed non-overlapping slot)
+        if (renderThought)
         {
-            ui.DrawBuffer.AddText(new EgoRect(bodyX, box.Bottom - 22f, bodyW, 17f), ui.TextArena.Alloc(line.ThoughtText), 11.4f, th.AccentRose, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 2);
+            ui.DrawBuffer.AddRect(new EgoDrawCmd
+            {
+                Kind = EgoDrawCmdKind.SdfRect,
+                Rect = new EgoRect(bodyX, thoughtY - 3f, MathF.Min(bodyW, 420f), 1f),
+                FillColor = th.AccentRose.WithAlpha(0.24f),
+                ZIndex = z + 1,
+            });
+            ui.DrawBuffer.AddText(
+                new EgoRect(bodyX, thoughtY, bodyW, thoughtStripH),
+                ui.TextArena.Alloc(line.ThoughtText),
+                compactBox ? 10.6f : 11.2f,
+                th.AccentRose.EnsureReadableOn(th.PanelBottom, 4.2f),
+                bold: false,
+                textOverflow: EgoTextOverflow.Ellipsis,
+                maxLines: 1,
+                zIndex: z + 2);
         }
 
         // 6. Pulsing Continue Indicator Chevron (▼) when finished typing & waiting for click/Space
@@ -675,19 +697,32 @@ public static class EgoDialogueBalloon
                 float fz = only is { FontSizeOverride: > 0f } ? only.FontSizeOverride : baseFontSize;
                 EgoColor fg = only?.Color ?? defaultColor;
                 bool bold = only?.Bold ?? false;
-                float measuredH = MathF.Max(fz * 1.45f, ui.MeasureText(vis.AsSpan(), fz, bold: bold, maxWidth: area.Width).Y);
-                var drawRect = new EgoRect(area.X, area.Y, area.Width, MathF.Min(area.Height, measuredH + 4f));
-                ui.DrawBuffer.AddText(drawRect, ui.TextArena.Alloc(vis), fz, fg, bold: bold, textOverflow: EgoTextOverflow.Wrap, zIndex: zIndex);
-                return measuredH;
+                float singleLineH = MathF.Max(fz * 1.38f, ui.MeasureText("星".AsSpan(), fz, bold: bold).Y);
+                byte maxLines = (byte)Math.Clamp((int)MathF.Floor((area.Height + 3f) / singleLineH), 1, 255);
+                float measuredH = MathF.Max(singleLineH, ui.MeasureText(vis.AsSpan(), fz, bold: bold, maxWidth: area.Width).Y);
+                var drawRect = new EgoRect(area.X, area.Y, area.Width, area.Height);
+                ui.DrawBuffer.PushClip(area);
+                ui.DrawBuffer.AddText(
+                    drawRect,
+                    ui.TextArena.Alloc(vis),
+                    fz,
+                    fg,
+                    bold: bold,
+                    textOverflow: EgoTextOverflow.Wrap,
+                    maxLines: maxLines,
+                    zIndex: zIndex);
+                ui.DrawBuffer.PopClip();
+                return MathF.Min(area.Height, measuredH);
             }
         }
 
         // Multi-span styled flow layout with exact visible-character clipping!
-        float lineHeight = baseFontSize * 1.55f;
+        float lineHeight = baseFontSize * 1.50f;
         float cx = area.X;
         float cy = area.Y;
         float maxRight = area.Right;
 
+        ui.DrawBuffer.PushClip(area);
         for (int sIdx = 0; sIdx < line.Spans.Count; sIdx++)
         {
             EgoDialogueRichSpan sp = line.Spans[sIdx];
@@ -736,8 +771,11 @@ public static class EgoDialogueBalloon
                     cy += lineHeight;
                 }
 
-                if (cy + fz > area.Bottom + 4f)
+                if (cy + fz > area.Bottom + 2f)
+                {
+                    ui.DrawBuffer.PopClip();
                     return cy - area.Y;
+                }
 
                 float ox = 0f, oy = 0f;
                 if (sp.Effect == EgoDialogueTextEffect.Wave)
@@ -777,6 +815,7 @@ public static class EgoDialogueBalloon
             }
         }
 
+        ui.DrawBuffer.PopClip();
         return MathF.Max(lineHeight, (cy - area.Y) + lineHeight);
     }
 

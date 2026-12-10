@@ -583,7 +583,108 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			svc.LobbyProgression.RecordMissionProgress(missionId, 1, additive: true);
 			SyncLobbyProgressionFromBackend(showPendingToasts: false);
 			QueueRedraw();
+		},
+		ListPlayerPortraits: filter =>
+			_bridge?.GetPlayerPortraitCatalog().ListPortraits(filter)
+			?? PlayerPortraitCatalog.BuiltInPortraits.Where(p => p.MatchesGenderFilter(filter)).ToList(),
+		ResolvePlayerPortrait: (portraitId, fallbackGender) =>
+			PlayerPortraitTextureLoader.ResolveForHost(this, _bridge?.Service?.PlayerPortraits, portraitId, fallbackGender),
+		ImportCustomPlayerPortrait: genderTag => OpenCustomPortraitPickerDialog(genderTag),
+		RefreshWorldSavesForCharacter: charId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			_state.SelectedSaveCharacterId = charId ?? "";
+			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog(string.IsNullOrWhiteSpace(charId) ? null : charId);
+			QueueRedraw();
+		},
+		LoadWorldCharacterSlot: (charId, slotId, isAuto) =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = isAuto
+				? _bridge.LoadWorldAutoSlot(charId, slotId)
+				: _bridge.LoadWorldManualSlot(charId, slotId);
+			_state.WorldSaveCatalog = res.Catalog;
+			if (!res.Success)
+			{
+				EgoProThemes.NotifyToast("读取存档", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EmitSfx("cancel");
+				return;
+			}
+			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			EmitSfx("button");
+			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
+		},
+		DeleteWorldCharacterSlot: (charId, slotId, isAuto) =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = isAuto
+				? _bridge.DeleteWorldAutoSlot(charId, slotId)
+				: _bridge.DeleteWorldManualSlot(charId, slotId);
+			_state.WorldSaveCatalog = res.Catalog;
+			EgoProThemes.NotifyToast("删除存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
+			EmitSfx(res.Success ? "cancel" : "button");
+			QueueRedraw();
+		},
+		DeleteWorldCharacter: charId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.DeleteWorldCharacter(charId);
+			_state.WorldSaveCatalog = res.Catalog;
+			_state.SelectedSaveCharacterId = res.Catalog.ViewedCharacterId;
+			EgoProThemes.NotifyToast("删除角色存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.6f);
+			EmitSfx(res.Success ? "cancel" : "button");
+			QueueRedraw();
+		},
+		QuickContinueCharacter: charId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			WorldSaveActionResult res = _bridge.QuickContinueLatestWorld(charId);
+			_state.WorldSaveCatalog = res.Catalog;
+			if (!res.Success)
+			{
+				EgoProThemes.NotifyToast("继续游戏", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EmitSfx("cancel");
+				return;
+			}
+			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			EmitSfx("button");
+			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
 		});
+
+	private void OpenCustomPortraitPickerDialog(string genderTag)
+	{
+		if (Engine.IsEditorHint() || _bridge is null)
+			return;
+		var dlg = new FileDialog
+		{
+			FileMode = FileDialog.FileModeEnum.OpenFile,
+			Access = FileDialog.AccessEnum.Filesystem,
+			Title = "导入自定义玩家立绘（PNG / JPG / WebP）",
+			Filters = ["*.png, *.jpg, *.jpeg, *.webp ; 立绘图片"],
+			UseNativeDialog = true,
+		};
+		dlg.FileSelected += path =>
+		{
+			var res = _bridge.ImportCustomPlayerPortrait(path, genderTag);
+			if (res.Success && res.Option is not null)
+			{
+				_state.NewGamePlayerPortraitId = res.Option.Id;
+				_state.NewGamePortraitFilter = "custom";
+				EgoProThemes.NotifyToast("导入自定义立绘", res.Message, EgoStatusIntent.Success, 2.6f);
+				EmitSfx("button");
+			}
+			else
+			{
+				EgoProThemes.NotifyToast("导入失败", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EmitSfx("cancel");
+			}
+			QueueRedraw();
+			dlg.QueueFree();
+		};
+		dlg.Canceled += () => dlg.QueueFree();
+		AddChild(dlg);
+		dlg.PopupCenteredRatio(0.68f);
+	}
 
 	private void SelectSpineGalleryDescriptor(SpineAssetDescriptor desc)
 	{

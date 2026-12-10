@@ -75,7 +75,8 @@ public static class EraGenderRules
 /// </summary>
 public sealed record EraPlayerProfile(
     string Name = EraGenderRules.DefaultPlayerName,
-    EraGender Gender = EraGenderRules.DefaultPlayerGender);
+    EraGender Gender = EraGenderRules.DefaultPlayerGender,
+    string PortraitId = PlayerPortraitCatalog.DefaultMalePortraitId);
 
 /// <summary>
 /// 怪兽性别注册表：<b>默认全部怪兽为无性别（<see cref="EraGender.Genderless"/>）</b>，

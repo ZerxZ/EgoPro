@@ -125,6 +125,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private Vector2 _mousePos = new(-9999f, -9999f);
 	private Vector2 _prevMousePos = new(-9999f, -9999f);
 	private Vector2 _scrollDelta;
+	private Vector2 _smoothScrollRemaining;
+	private Vector2 _touchScrollVelocity;
+	private ulong _lastTouchDragMs;
 	private bool _leftDown;
 	private bool _leftPressed;
 	private bool _leftReleased;
@@ -328,6 +331,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_touchPressedThisFrame = false;
 		_pendingTouchRelease = false;
 		_scrollDelta = Vector2.Zero;
+		_smoothScrollRemaining = Vector2.Zero;
+		_touchScrollVelocity = Vector2.Zero;
+		_lastTouchDragMs = 0UL;
 		_pressedKey = EgoKey.None;
 		_rawKeyPressed = Key.None;
 		_navDir = EgoNavDir.None;
@@ -952,7 +958,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		switch (@event)
 		{
-			case InputEventScreenTouch or InputEventScreenDrag or InputEventMouseMotion or InputEventMouseButton or InputEventKey or InputEventJoypadButton:
+			case InputEventScreenTouch or InputEventScreenDrag or InputEventPanGesture or InputEventMouseMotion or InputEventMouseButton or InputEventKey or InputEventJoypadButton:
 				_dirtyGate.MarkDirty(4);
 				break;
 			case InputEventJoypadMotion jm when jm.Axis is JoyAxis.LeftX or JoyAxis.LeftY && MathF.Abs(jm.AxisValue) >= AnalogStickDeadzone * 0.65f:
@@ -973,6 +979,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 						_activeTouchIndex = st.Index;
 						_touchStartPos = pos;
 						_touchIsScrolling = false;
+						_touchScrollVelocity = Vector2.Zero;
+						_smoothScrollRemaining = Vector2.Zero;
+						_lastTouchDragMs = Time.GetTicksMsec();
 						_mousePos = pos;
 						_leftDown = true;
 						_leftPressed = true;
@@ -1007,6 +1016,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					{
 						_leftDown = false;
 						_clearTouchHoverNextFrame = true;
+						// If the user paused their finger before lifting (>90ms idle), stop cleanly without inertial drift
+						if (Time.GetTicksMsec() - _lastTouchDragMs > 90UL)
+							_touchScrollVelocity = Vector2.Zero;
 					}
 
 					if (_touchCapturedByHud)
@@ -1021,19 +1033,40 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			{
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * sd.Position;
 				_mousePos = pos;
-				// 移动端放宽至 28px 防抖阈值，避免手指按按钮时微小位移误判为滚动而吞掉点击
-				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 28f)
+				// 14px deadzone protects taps while eliminating the old sticky 28px jump before scroll starts
+				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 14f)
 				{
 					_touchIsScrolling = true;
 					_leftDown = false;
+					_touchScrollVelocity = Vector2.Zero;
 				}
 				if (_touchIsScrolling)
 				{
-					// Natural touch scroll direction: dragging finger upward scrolls list downward
-					_scrollDelta.Y += sd.Relative.Y / 22f;
+					// Natural 1:1 physical touch tracking (matches ~44px scroll unit so 100px finger drag ≈ 100px content glide!)
+					Vector2 dragUnits = sd.Relative / 44f;
+					_scrollDelta += dragUnits;
+
+					ulong nowMs = Time.GetTicksMsec();
+					float dragDt = Math.Clamp((nowMs - _lastTouchDragMs) / 1000f, 0.008f, 0.08f);
+					_lastTouchDragMs = nowMs;
+					Vector2 instVel = new(
+						Math.Clamp(dragUnits.X / dragDt, -16f, 16f),
+						Math.Clamp(dragUnits.Y / dragDt, -16f, 16f));
+					_touchScrollVelocity = _touchScrollVelocity.Lerp(instVel, 0.45f);
 				}
 				if (_touchCapturedByHud)
 					GetViewport()?.SetInputAsHandled();
+				break;
+			}
+			case InputEventPanGesture pan:
+			{
+				_activeModality = EgoInputModality.MouseKeyboard;
+				_clearTouchHoverNextFrame = false;
+				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * pan.Position;
+				// Native precision touchpad two-finger smooth pan (1:1 controlled speed)
+				_smoothScrollRemaining = Vector2.Zero;
+				_touchScrollVelocity = Vector2.Zero;
+				_scrollDelta += new Vector2(-pan.Delta.X, -pan.Delta.Y) * 0.45f;
 				break;
 			}
 			case InputEventMouseMotion mm:
@@ -1103,19 +1136,19 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				}
 				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp)
 				{
-					_scrollDelta.Y += 1f;
+					QueueSmoothWheelImpulse(0f, ResolveWheelFactor(mb.Factor));
 				}
 				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown)
 				{
-					_scrollDelta.Y -= 1f;
+					QueueSmoothWheelImpulse(0f, -ResolveWheelFactor(mb.Factor));
 				}
 				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelLeft)
 				{
-					_scrollDelta.X += 1f;
+					QueueSmoothWheelImpulse(ResolveWheelFactor(mb.Factor), 0f);
 				}
 				else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelRight)
 				{
-					_scrollDelta.X -= 1f;
+					QueueSmoothWheelImpulse(-ResolveWheelFactor(mb.Factor), 0f);
 				}
 				break;
 			case InputEventKey key when key.Pressed && !key.Echo:
@@ -1182,6 +1215,72 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				break;
 			}
 		}
+	}
+
+	private static float ResolveWheelFactor(float factor) =>
+		factor > 0.001f ? Math.Clamp(factor, 0.05f, 2.2f) : 1f;
+
+	private void QueueSmoothWheelImpulse(float dx, float dy)
+	{
+		const float WheelImpulseScale = 0.68f;
+		const float MaxWheelBacklog = 3.5f;
+
+		float sx = dx * WheelImpulseScale;
+		float sy = dy * WheelImpulseScale;
+		_touchScrollVelocity = Vector2.Zero;
+
+		if (sx != 0f)
+		{
+			if (_smoothScrollRemaining.X * sx < 0f)
+				_smoothScrollRemaining.X = 0f;
+			_smoothScrollRemaining.X = Math.Clamp(_smoothScrollRemaining.X + sx, -MaxWheelBacklog, MaxWheelBacklog);
+		}
+		if (sy != 0f)
+		{
+			if (_smoothScrollRemaining.Y * sy < 0f)
+				_smoothScrollRemaining.Y = 0f;
+			_smoothScrollRemaining.Y = Math.Clamp(_smoothScrollRemaining.Y + sy, -MaxWheelBacklog, MaxWheelBacklog);
+		}
+	}
+
+	private Vector2 ConsumeSmoothScrollForFrame(float dt)
+	{
+		float safeDt = Math.Clamp(dt, 0.001f, 0.05f);
+		Vector2 frame = _scrollDelta;
+
+		if (_smoothScrollRemaining != Vector2.Zero)
+		{
+			// Even under ReducedMotion (which disables decorative shakes/flashes), keep brisk smooth wheel easing
+			// so scrolling never feels like a jarring single-frame jump.
+			float wheelRate = ReducedMotion ? 22.0f : 15.5f;
+			float alpha = 1f - MathF.Exp(-wheelRate * safeDt);
+			Vector2 slice = _smoothScrollRemaining * alpha;
+			_smoothScrollRemaining -= slice;
+			if (MathF.Abs(_smoothScrollRemaining.X) < 0.003f)
+			{
+				slice.X += _smoothScrollRemaining.X;
+				_smoothScrollRemaining.X = 0f;
+			}
+			if (MathF.Abs(_smoothScrollRemaining.Y) < 0.003f)
+			{
+				slice.Y += _smoothScrollRemaining.Y;
+				_smoothScrollRemaining.Y = 0f;
+			}
+			frame += slice;
+		}
+
+		if (!_touchIsScrolling && _touchScrollVelocity != Vector2.Zero)
+		{
+			frame += _touchScrollVelocity * safeDt;
+			float decay = MathF.Exp((ReducedMotion ? -9.5f : -6.5f) * safeDt);
+			_touchScrollVelocity *= decay;
+			if (MathF.Abs(_touchScrollVelocity.X) < 0.04f)
+				_touchScrollVelocity.X = 0f;
+			if (MathF.Abs(_touchScrollVelocity.Y) < 0.04f)
+				_touchScrollVelocity.Y = 0f;
+		}
+
+		return frame;
 	}
 
 	private static EgoNavDir ResolveAnalogStickDir(float x, float y)
@@ -1326,9 +1425,13 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			_navDir != EgoNavDir.None || _navAccept || _navCancel || _navMenu || _navPageDelta != 0 ||
 			(EgoProThemes.GlobalToasts.Count > 0 && IsTopMostVisibleToastHost());
 
+		bool hasActiveScrollGlide =
+			_smoothScrollRemaining != Vector2.Zero ||
+			(!_touchIsScrolling && _touchScrollVelocity != Vector2.Zero);
+
 		if (!_dirtyGate.ShouldRenderFrame(
 			hasExternalEvent: hasExternalEvent,
-			hasHostAnimation: false,
+			hasHostAnimation: hasActiveScrollGlide,
 			continuousMode: NeedsContinuousRedraw,
 			lastUiStatus: _ui.LastFrameStatus))
 		{
@@ -1481,9 +1584,10 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				_pendingTouchRelease = false;
 				_clearTouchHoverNextFrame = true;
 			}
-			else if (_clearTouchHoverNextFrame && !_leftDown && !_leftPressed && !_leftReleased && !_pendingTouchRelease)
+			else if (_clearTouchHoverNextFrame && !_leftDown && !_leftPressed && !_leftReleased && !_pendingTouchRelease
+				&& _touchScrollVelocity == Vector2.Zero && _smoothScrollRemaining == Vector2.Zero)
 			{
-				// 触摸抬起后的下一帧立即归零悬停点，防止 WantCaptureMouse 永久锁死导致 3D 棋盘点不到
+				// 触摸抬起并结束惯性滑行后立即归零悬停点，防止 WantCaptureMouse 永久锁死导致 3D 棋盘点不到
 				_mousePos = new Vector2(-9999f, -9999f);
 				_prevMousePos = _mousePos;
 				_clearTouchHoverNextFrame = false;
@@ -1492,6 +1596,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : _mousePos - _prevMousePos;
 		if (!isEditor) _prevMousePos = _mousePos;
+		Vector2 emittedScroll = isEditor ? Vector2.Zero : ConsumeSmoothScrollForFrame(dt);
 
 		var input = new EgoInputFrame
 		{
@@ -1502,7 +1607,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			Modality = _activeModality,
 			PointerPos = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y),
 			PointerDelta = new EgoVec2(mouseDelta.X, mouseDelta.Y),
-			ScrollDelta = isEditor ? EgoVec2.Zero : new EgoVec2(_scrollDelta.X, _scrollDelta.Y),
+			ScrollDelta = new EgoVec2(emittedScroll.X, emittedScroll.Y),
 			PointerDown = !isEditor && _leftDown,
 			PointerPressed = !isEditor && _leftPressed,
 			PointerReleased = !isEditor && _leftReleased,
@@ -1531,7 +1636,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		LeftPressedThisFrame = !isEditor && _leftPressed;
 		LeftReleasedThisFrame = !isEditor && _leftReleased;
 		PointerPosCanvas = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y);
-		RawScrollDeltaYThisFrame = isEditor ? 0f : _scrollDelta.Y;
+		RawScrollDeltaYThisFrame = emittedScroll.Y;
 		ScrollConsumedThisFrame = false;
 		RawKeyPressedThisFrame = isEditor ? Key.None : _rawKeyPressed;
 		RawKeyCtrlThisFrame = !isEditor && _rawKeyCtrl;

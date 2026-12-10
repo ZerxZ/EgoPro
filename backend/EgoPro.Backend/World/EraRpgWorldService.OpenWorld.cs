@@ -214,7 +214,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 					break;
 				case "companion":
 					label = targetFollowing ? "暂别同行" : cmd.Label;
-					sub = hasTarget ? $"队伍 {partyCount}/{MaxPartySize}" : "同室无人";
+					sub = hasTarget ? $"当前同行 {partyCount} 人" : "同室无人";
 					enabled = hasTarget;
 					break;
 				case "gift":
@@ -1259,7 +1259,9 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		lock (_sync)
 		{
 			List<RpgNpcState> list = GetOrderedRoomNpcsLocked(roomId);
-			return string.Join("、", list.Select(static n => n.Name.Split('·')[^1].Trim()));
+			if (list.Count <= 4)
+				return string.Join("、", list.Select(static n => n.Name.Split('·')[^1].Trim()));
+			return $"{string.Join("、", list.Take(3).Select(static n => n.Name.Split('·')[^1].Trim()))} 等 {list.Count} 人";
 		}
 	}
 

@@ -240,7 +240,7 @@ public static class EgoVirtualGrid
 
         var scrollState = ui.UseState(0f);
         if (ui.TryConsumeScrollWheel(prevRect, out var wheel))
-            scrollState.Value = Math.Clamp(scrollState.Value - wheel.Y * rowStride * 1.4f, 0f, maxScroll);
+            scrollState.Value = Math.Clamp(scrollState.Value - wheel.Y * Math.Clamp(rowStride * 0.55f, 38f, 64f), 0f, maxScroll);
         else if (scrollState.Value > maxScroll)
             scrollState.Value = maxScroll;
 

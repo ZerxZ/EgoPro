@@ -164,7 +164,8 @@ export function on_action_explore(room_id: string) {
     World.increment_explorations()
 
     const room_name = World.get_room_name()
-    const party_bonus = World.get_party_count()
+    const raw_party = World.get_party_count()
+    const party_bonus = raw_party > 5 ? 5 : raw_party
     const roll = World.next_rand(100)
     let summary = ""
 

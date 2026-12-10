@@ -33,7 +33,8 @@ func _ready() -> void:
 	_editor.connect("CloseRequested", Callable(self, "_on_return_to_duel"))
 	_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_start_duel_with_deck"))
 	_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_start_solitaire"))
-	_editor.call("open_editor", String(cat.get("selected_player_deck_id", "")), _return_to_world)
+	var initial_deck: String = String(BackendBridge.get_active_world_duel_deck_id()) if _return_to_world else String(cat.get("selected_player_deck_id", ""))
+	_editor.call("open_editor", initial_deck, _return_to_world)
 
 
 func _exit_tree() -> void:
@@ -89,7 +90,7 @@ func _on_return_to_duel() -> void:
 
 
 func _on_start_duel_with_deck(deck_id: String) -> void:
-	if deck_id != "":
+	if deck_id != "" and not deck_id.begins_with("story:"):
 		BackendBridge.set_selected_player_deck_id(deck_id)
 	SceneRouter.goto_duel({"player_deck_id": deck_id, "spectate": false, "return_to_world": _return_to_world})
 

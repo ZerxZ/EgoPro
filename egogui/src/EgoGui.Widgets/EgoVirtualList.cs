@@ -37,7 +37,8 @@ public static class EgoVirtualList
 
         if (!prevRect.IsEmpty && prevRect.Contains(ui.Input.PointerPos) && ui.Input.ScrollDelta.Y != 0f)
         {
-            var next = Math.Clamp(scrollYState.Value - ui.Input.ScrollDelta.Y * rowHeight * 2.5f, 0f, maxScroll);
+            var wheelStep = Math.Clamp(rowHeight * 1.0f, 36f, 52f);
+            var next = Math.Clamp(scrollYState.Value - ui.Input.ScrollDelta.Y * wheelStep, 0f, maxScroll);
             scrollYState.Value = next;
         }
         else if (scrollYState.Value > maxScroll)
@@ -96,7 +97,7 @@ public static class EgoVirtualList
         var maxScroll = MathF.Max(0f, totalHeight - effectiveH);
 
         if (!prevRect.IsEmpty && prevRect.Contains(ui.Input.PointerPos) && ui.Input.ScrollDelta.Y != 0f)
-            scrollYState.Value = Math.Clamp(scrollYState.Value - ui.Input.ScrollDelta.Y * rowHeight * 2.5f, 0f, maxScroll);
+            scrollYState.Value = Math.Clamp(scrollYState.Value - ui.Input.ScrollDelta.Y * Math.Clamp(rowHeight * 1.0f, 36f, 52f), 0f, maxScroll);
         else if (scrollYState.Value > maxScroll)
             scrollYState.Value = maxScroll;
 

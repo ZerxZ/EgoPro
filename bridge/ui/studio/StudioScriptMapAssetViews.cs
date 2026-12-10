@@ -1202,9 +1202,9 @@ public static class StudioScriptMapAssetViews
 							st.MapDragging = true;
 							st.MapDragLastPos = ui.Input.PointerPos;
 						}
-						if (MathF.Abs(ui.Input.ScrollDelta.Y) > 0.01f)
+						if (MathF.Abs(ui.Input.ScrollDelta.Y) > 0.001f)
 						{
-							float deltaZ = ui.Input.ScrollDelta.Y > 0 ? 0.08f : -0.08f;
+							float deltaZ = ui.Input.ScrollDelta.Y * 0.12f;
 							st.MapZoom = Math.Clamp(st.MapZoom + deltaZ, 0.45f, 1.55f);
 						}
 					}

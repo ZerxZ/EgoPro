@@ -147,6 +147,8 @@ public partial class BackendBridge : Node
 		dict["onboarding_completed"] = _userSettings.OnboardingCompleted;
 		dict["confirm_hold_pause"] = _userSettings.ConfirmHoldPause;
 		dict["selected_player_deck_id"] = _userSettings.SelectedPlayerDeckId ?? "";
+		dict["active_world_duel_deck_id"] = get_active_world_duel_deck_id();
+		dict["player_portrait_id"] = _service?.PlayerProfile.PortraitId ?? _userSettings.PlayerPortraitId ?? PlayerPortraitCatalog.DefaultMalePortraitId;
 		dict["selected_bot_deck_id"] = _userSettings.SelectedBotDeckId ?? "";
 		dict["selected_partner_deck_id"] = _userSettings.SelectedPartnerDeckId ?? "";
 		dict["selected_opp2_deck_id"] = _userSettings.SelectedOpp2DeckId ?? "";
@@ -173,9 +175,59 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		string clean = (deckId ?? "").Trim();
+		if (clean.StartsWith(DeckWorkspaceService.StoryIdPrefix, StringComparison.OrdinalIgnoreCase))
+		{
+			_service?.SetActiveStoryDeck(clean);
+			return;
+		}
 		_userSettings.SelectedPlayerDeckId = clean;
 		_service?.SetSelectedPlayerDeckId(clean);
 		SaveUserSettingsSafe();
+	}
+
+	/// <summary>
+	/// Returns the active deck ID for World/Exploration duels:
+	/// in Story Mode returns the active character's isolated <c>story:...</c> deck (never mixed with Lobby decks);
+	/// in Free Mode falls back to the player's global selected deck.
+	/// </summary>
+	public string get_active_world_duel_deck_id()
+	{
+		EnsureBackendInitialized();
+		if (_service!.IsStoryModeOwnedCardPoolActive)
+			return _service.EnsureStoryStarterDeckMaterialized();
+		return !string.IsNullOrWhiteSpace(_userSettings.SelectedPlayerDeckId)
+			? _userSettings.SelectedPlayerDeckId
+			: "builtin:ego_resonance";
+	}
+
+	public PlayerPortraitCatalog GetPlayerPortraitCatalog()
+	{
+		EnsureBackendInitialized();
+		return _service!.PlayerPortraits;
+	}
+
+	public void SetPlayerPortrait(string portraitId)
+	{
+		EnsureBackendInitialized();
+		if (string.IsNullOrWhiteSpace(portraitId))
+			return;
+		string clean = portraitId.Trim();
+		_userSettings.PlayerPortraitId = clean;
+		_service!.SetPlayerPortrait(clean);
+		SaveUserSettingsSafe();
+		PushExplorationSnapshotIfReady();
+	}
+
+	public (bool Success, string Message, PlayerPortraitOption? Option) ImportCustomPlayerPortrait(string sourceFilePath, string? genderTag = null)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.PlayerPortraits.ImportCustomPortrait(sourceFilePath, genderTag);
+		if (res.Success && res.Option is not null)
+		{
+			EgoPro.GodotBridge.UI.PlayerPortraitTextureLoader.ClearCache();
+			SetPlayerPortrait(res.Option.Id);
+		}
+		return res;
 	}
 
 	public void notify_deck_catalog_updated()
@@ -982,6 +1034,12 @@ public partial class BackendBridge : Node
 		return DispatchExplorationOutcome(_service!.RpgWorld.SetLeadCompanionTyped(npcId));
 	}
 
+	public ExplorationActionOutcome ExplorationInviteAllPresentCompanions()
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.InviteAllPresentCompanionsTyped());
+	}
+
 	public void ExplorationDismissAllCompanions()
 	{
 		EnsureBackendInitialized();
@@ -1069,7 +1127,7 @@ public partial class BackendBridge : Node
 		EnsureBackendInitialized();
 		string resolvedDeck = !string.IsNullOrWhiteSpace(playerDeckId)
 			? playerDeckId
-			: (!string.IsNullOrWhiteSpace(_userSettings.SelectedPlayerDeckId) ? _userSettings.SelectedPlayerDeckId : "builtin:ego_resonance");
+			: get_active_world_duel_deck_id();
 		return _service!.StartDungeonRunWithDeck(resolvedDeck);
 	}
 
@@ -1296,10 +1354,10 @@ public partial class BackendBridge : Node
 	// Multi-Slot World Save / Load & eraOCG2 New Game Flow (Thin Bridge)
 	// =========================================================================
 
-	public WorldSaveSlotCatalog GetWorldSaveCatalog()
+	public WorldSaveSlotCatalog GetWorldSaveCatalog(string? viewedCharacterId = null)
 	{
 		EnsureBackendInitialized();
-		return _service!.WorldSaves.ListAllSlots();
+		return _service!.WorldSaves.ListAllSlots(viewedCharacterId);
 	}
 
 	public bool GetSafeStreamMode()
@@ -1321,14 +1379,23 @@ public partial class BackendBridge : Node
 		WorldSaveActionResult res = _service.WorldSaves.StartNewGame(options);
 		if (res.Success)
 		{
-			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
-				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
-			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
-			SaveUserSettingsSafe();
-			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
-			PushExplorationSnapshotIfReady();
+			ApplyLoadedWorldProfileToSettings(res);
 		}
 		return res;
+	}
+
+	public WorldSaveActionResult CreateNewWorldManualSlot(string note = "手动存档")
+	{
+		EnsureBackendInitialized();
+		_service!.SetSelectedPlayerDeckId(_userSettings.SelectedPlayerDeckId);
+		return _service.WorldSaves.CreateNewManualSlot(note, alsoUpdateAuto: true);
+	}
+
+	public WorldSaveActionResult SaveWorldManualSlot(int slotId, string note = "")
+	{
+		EnsureBackendInitialized();
+		_service!.SetSelectedPlayerDeckId(_userSettings.SelectedPlayerDeckId);
+		return _service.WorldSaves.SaveManualSlot(slotId, alsoUpdateAuto: true, note: note);
 	}
 
 	public WorldSaveActionResult SaveWorldToSlot(int slotId, string note = "")
@@ -1345,35 +1412,46 @@ public partial class BackendBridge : Node
 		return _service.WorldSaves.PerformAutoSave(reason);
 	}
 
+	public WorldSaveActionResult? TickPeriodicWorldAutoSave(double deltaSeconds)
+	{
+		if (_service is null)
+			return null;
+		return _service.WorldSaves.TickPeriodicAutoSave(deltaSeconds);
+	}
+
 	public WorldSaveActionResult LoadWorldFromSlot(int slotId)
 	{
 		EnsureBackendInitialized();
 		WorldSaveActionResult res = _service!.WorldSaves.LoadFromSlot(slotId);
 		if (res.Success)
-		{
-			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
-				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
-			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
-			SaveUserSettingsSafe();
-			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
-			PushExplorationSnapshotIfReady();
-		}
+			ApplyLoadedWorldProfileToSettings(res);
 		return res;
 	}
 
-	public WorldSaveActionResult QuickContinueLatestWorld()
+	public WorldSaveActionResult LoadWorldManualSlot(string characterId, int slotId)
 	{
 		EnsureBackendInitialized();
-		WorldSaveActionResult res = _service!.WorldSaves.QuickContinueLatest();
+		WorldSaveActionResult res = _service!.WorldSaves.LoadManualSlot(characterId, slotId);
 		if (res.Success)
-		{
-			if (!string.IsNullOrWhiteSpace(res.AppliedDeckId))
-				_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
-			_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
-			SaveUserSettingsSafe();
-			EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
-			PushExplorationSnapshotIfReady();
-		}
+			ApplyLoadedWorldProfileToSettings(res);
+		return res;
+	}
+
+	public WorldSaveActionResult LoadWorldAutoSlot(string characterId, int autoSlotId)
+	{
+		EnsureBackendInitialized();
+		WorldSaveActionResult res = _service!.WorldSaves.LoadAutoSlot(characterId, autoSlotId);
+		if (res.Success)
+			ApplyLoadedWorldProfileToSettings(res);
+		return res;
+	}
+
+	public WorldSaveActionResult QuickContinueLatestWorld(string? characterId = null)
+	{
+		EnsureBackendInitialized();
+		WorldSaveActionResult res = _service!.WorldSaves.QuickContinueLatest(characterId);
+		if (res.Success)
+			ApplyLoadedWorldProfileToSettings(res);
 		return res;
 	}
 
@@ -1381,6 +1459,43 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return _service!.WorldSaves.DeleteSlot(slotId);
+	}
+
+	public WorldSaveActionResult DeleteWorldManualSlot(string characterId, int slotId)
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.DeleteManualSlot(characterId, slotId);
+	}
+
+	public WorldSaveActionResult DeleteWorldAutoSlot(string characterId, int autoSlotId)
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.DeleteAutoSlot(characterId, autoSlotId);
+	}
+
+	public WorldSaveActionResult DeleteWorldCharacter(string characterId)
+	{
+		EnsureBackendInitialized();
+		return _service!.WorldSaves.DeleteCharacterProfile(characterId);
+	}
+
+	private void ApplyLoadedWorldProfileToSettings(WorldSaveActionResult res)
+	{
+		if (_service is null)
+			return;
+		// Story Mode decks ("story:...") remain strictly isolated per character and NEVER overwrite Main Lobby's deck!
+		if (!string.IsNullOrWhiteSpace(res.AppliedDeckId) &&
+			!res.AppliedDeckId.StartsWith(DeckWorkspaceService.StoryIdPrefix, StringComparison.OrdinalIgnoreCase))
+		{
+			_userSettings.SelectedPlayerDeckId = res.AppliedDeckId;
+		}
+		_userSettings.PlayerName = _service.PlayerProfile.Name;
+		_userSettings.PlayerGender = _service.PlayerProfile.Gender.ToKey();
+		if (!string.IsNullOrWhiteSpace(_service.PlayerProfile.PortraitId))
+			_userSettings.PlayerPortraitId = _service.PlayerProfile.PortraitId;
+		SaveUserSettingsSafe();
+		EmitSignal(SignalName.SystemEventEmitted, "card_shop_updated", ToGodotDict(_service.CardShop.GetSnapshot()));
+		PushExplorationSnapshotIfReady();
 	}
 
 	public void rpg_save_now()
@@ -2697,6 +2812,7 @@ public partial class BackendBridge : Node
 		Locale = src.Locale,
 		PlayerName = src.PlayerName,
 		PlayerGender = src.PlayerGender,
+		PlayerPortraitId = src.PlayerPortraitId,
 		TurnTimerSeconds = src.TurnTimerSeconds,
 		DuelMode = src.DuelMode,
 		OcgEngine = src.OcgEngine,
@@ -3008,7 +3124,10 @@ public partial class BackendBridge : Node
 		string savedName = string.IsNullOrWhiteSpace(settings.PlayerName)
 			? EraGenderRules.DefaultPlayerName
 			: settings.PlayerName;
-		svc.SetPlayerProfile(savedName, savedGender);
+		string savedPortrait = !string.IsNullOrWhiteSpace(settings.PlayerPortraitId)
+			? settings.PlayerPortraitId
+			: PlayerPortraitCatalog.ResolveDefaultPortraitId(savedGender);
+		svc.SetPlayerProfile(savedName, savedGender, savedPortrait);
 		svc.SetTurnTimerSeconds(settings.TurnTimerSeconds);
 		if (string.Equals(settings.DuelMode, "match_bo3", StringComparison.OrdinalIgnoreCase))
 			svc.SetMatchMode(true);

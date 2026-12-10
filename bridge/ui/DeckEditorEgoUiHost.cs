@@ -143,20 +143,20 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		_state.FlipAnimator.Reset();
 		_state.CloseAllPopups();
 		_state.Drag.Cancel();
-		string targetDeck = !string.IsNullOrWhiteSpace(preferredDeckId)
-			? preferredDeckId
-			: _bridge.UserSettings.SelectedPlayerDeckId;
-
 		_state.IsStoryOwnedPoolMode = openedFromWorld && svc.IsStoryModeOwnedCardPoolActive;
+		string targetDeck;
 		if (_state.IsStoryOwnedPoolMode)
 		{
-			svc.EnsureSelectedDeckSeededForStoryMode(targetDeck);
+			targetDeck = svc.EnsureStoryStarterDeckMaterialized(preferredDeckId);
 			_state.OwnedCardCounts = svc.GetOwnedCardPoolCounts();
 			_state.OwnedCardCodeSet = new HashSet<int>(_state.OwnedCardCounts.Where(static kv => kv.Value > 0).Select(static kv => kv.Key));
 			_state.FilterOwnedOnly = true;
 		}
 		else
 		{
+			targetDeck = !string.IsNullOrWhiteSpace(preferredDeckId)
+				? preferredDeckId
+				: _bridge.UserSettings.SelectedPlayerDeckId;
 			_state.OwnedCardCounts = null;
 			_state.OwnedCardCodeSet = null;
 			_state.FilterOwnedOnly = false;
@@ -166,6 +166,17 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		_state.DeckHubOpen = true;
 		Visible = true;
 		QueueRedraw();
+	}
+
+	private DeckWorkspaceService? GetActiveDeckWorkspace() =>
+		_bridge?.Service?.GetDeckWorkspace(_state.IsStoryOwnedPoolMode);
+
+	private void PersistActiveDeckSelection(DeckEditSession session)
+	{
+		if (_state.IsStoryOwnedPoolMode)
+			_bridge?.Service?.SetActiveStoryDeck(session.DeckId, session.DeckName);
+		else
+			_bridge?.set_selected_player_deck_id(session.DeckId);
 	}
 
 	/// <summary>
@@ -293,19 +304,20 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	private void EnsureSessionLoaded(string? deckId, bool forceReload = false)
 	{
 		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null) return;
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (svc is null || ws is null) return;
 		if (_initialized && !forceReload && _state.Session is not null)
 			return;
 
 		_state.Banlists = svc.Banlists.Summaries;
-		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
-		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		_state.AllDecks = ws.ListAllDecks();
+		_state.LocalGroups = ws.ListLocalGroups();
 		RefreshBookmarksState();
 
 		string savedBan = _bridge?.UserSettings.ActiveBanlistId ?? "";
 		string banId = !string.IsNullOrWhiteSpace(savedBan) ? savedBan : svc.Banlists.DefaultBanlistId;
 
-		_state.Session = svc.DeckWorkspace.OpenDeck(deckId, banId);
+		_state.Session = ws.OpenDeck(deckId, banId);
 		_state.Query = _state.Query with { BanlistId = _state.Session.ActiveBanlistId };
 		RefreshSessionMetrics();
 		ExecuteSearch(resetScroll: true);
@@ -339,13 +351,14 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void RefreshDeckCatalog()
 	{
-		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null) return;
-		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
-		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (ws is null) return;
+		_state.AllDecks = ws.ListAllDecks();
+		_state.LocalGroups = ws.ListLocalGroups();
 		if (_state.DeckModalOpen && !string.IsNullOrEmpty(_state.DeckPreviewId))
-			_state.DeckPreview = svc.DeckWorkspace.QuickLoadDeckPreview(_state.DeckPreviewId);
-		_bridge?.notify_deck_catalog_updated();
+			_state.DeckPreview = ws.QuickLoadDeckPreview(_state.DeckPreviewId);
+		if (!_state.IsStoryOwnedPoolMode)
+			_bridge?.notify_deck_catalog_updated();
 		EmitSignal(SignalName.DeckCatalogChanged);
 	}
 
@@ -1001,10 +1014,10 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		PreviewDeck: LoadDeckPreview,
 		OpenDeck: id =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null) return;
-			_state.Session = svc.DeckWorkspace.OpenDeck(id, _state.Session?.ActiveBanlistId);
-			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null) return;
+			_state.Session = ws.OpenDeck(id, _state.Session?.ActiveBanlistId);
+			PersistActiveDeckSelection(_state.Session);
 			RefreshSessionMetrics();
 			EmitSfx("button");
 			_state.ShowToast($"已载入卡组「{_state.Session.DeckName}」");
@@ -1012,13 +1025,13 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		CreateNewDeck: CreateNewDeck,
 		DuplicateOrCloneDeck: id =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null) return;
-			(DeckEditSession? dup, string msg) = svc.DeckWorkspace.DuplicateLocalDeck(id, _state.Session?.ActiveBanlistId);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null) return;
+			(DeckEditSession? dup, string msg) = ws.DuplicateLocalDeck(id, _state.Session?.ActiveBanlistId);
 			if (dup is not null)
 			{
 				_state.Session = dup;
-				_bridge?.set_selected_player_deck_id(dup.DeckId);
+				PersistActiveDeckSelection(dup);
 				RefreshSessionMetrics();
 				RefreshDeckCatalog();
 				EmitSfx("button");
@@ -1027,11 +1040,11 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		},
 		CloneCurrentToLocal: () =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null || _state.Session is null) return;
-			DeckEditSession cloned = svc.DeckWorkspace.CloneToLocal(_state.Session);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null || _state.Session is null) return;
+			DeckEditSession cloned = ws.CloneToLocal(_state.Session);
 			_state.Session = cloned;
-			_bridge?.set_selected_player_deck_id(cloned.DeckId);
+			PersistActiveDeckSelection(cloned);
 			RefreshSessionMetrics();
 			RefreshDeckCatalog();
 			EmitSfx("button");
@@ -1039,9 +1052,9 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		},
 		DeleteLocalDeck: id =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null) return;
-			(bool ok, string msg) = svc.DeckWorkspace.DeleteLocalDeck(id);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null) return;
+			(bool ok, string msg) = ws.DeleteLocalDeck(id);
 			_state.ShowToast(msg, isError: !ok);
 			if (ok)
 			{
@@ -1053,25 +1066,26 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 				RefreshDeckCatalog();
 				if (string.Equals(_state.Session?.DeckId, id, StringComparison.OrdinalIgnoreCase))
 				{
-					_state.Session = svc.DeckWorkspace.OpenDeck(null, _state.Session?.ActiveBanlistId);
+					_state.Session = ws.OpenDeck(null, _state.Session?.ActiveBanlistId);
+					PersistActiveDeckSelection(_state.Session);
 					RefreshSessionMetrics();
 				}
 			}
 		},
 		BatchMoveDecks: (ids, targetGroup) =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null) return;
-			(_, _, string msg) = svc.DeckWorkspace.BatchMoveLocalDecksToGroup(ids, targetGroup);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null) return;
+			(_, _, string msg) = ws.BatchMoveLocalDecksToGroup(ids, targetGroup);
 			RefreshDeckCatalog();
 			EmitSfx("button");
 			_state.ShowToast(msg);
 		},
 		BatchDeleteDecks: ids =>
 		{
-			DuelBackendService? svc = _bridge?.Service;
-			if (svc is null) return;
-			(int deleted, _, string msg) = svc.DeckWorkspace.BatchDeleteLocalDecks(ids);
+			DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+			if (ws is null) return;
+			(int deleted, _, string msg) = ws.BatchDeleteLocalDecks(ids);
 			if (deleted > 0)
 			{
 				_state.DeckPreviewId = "";
@@ -1079,7 +1093,8 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 				RefreshDeckCatalog();
 				if (_state.Session is not null && ids.Contains(_state.Session.DeckId, StringComparer.OrdinalIgnoreCase))
 				{
-					_state.Session = svc.DeckWorkspace.OpenDeck(null, _state.Session.ActiveBanlistId);
+					_state.Session = ws.OpenDeck(null, _state.Session.ActiveBanlistId);
+					PersistActiveDeckSelection(_state.Session);
 					RefreshSessionMetrics();
 				}
 			}
@@ -1349,10 +1364,10 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void OpenDeckManagerModal()
 	{
-		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null) return;
-		_state.AllDecks = svc.DeckWorkspace.ListAllDecks();
-		_state.LocalGroups = svc.DeckWorkspace.ListLocalGroups();
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (ws is null) return;
+		_state.AllDecks = ws.ListAllDecks();
+		_state.LocalGroups = ws.ListLocalGroups();
 		_state.BatchSelectedIds.Clear();
 		_state.DeckModalOpen = true;
 		string initId = _state.Session?.DeckId ?? (_state.AllDecks.FirstOrDefault()?.Id ?? "");
@@ -1363,10 +1378,10 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void LoadDeckPreview(string deckId)
 	{
-		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null || string.IsNullOrWhiteSpace(deckId)) return;
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (ws is null || string.IsNullOrWhiteSpace(deckId)) return;
 		_state.DeckPreviewId = deckId;
-		_state.DeckPreview = svc.DeckWorkspace.QuickLoadDeckPreview(deckId);
+		_state.DeckPreview = ws.QuickLoadDeckPreview(deckId);
 		_state.DeckPreviewScroll.ResetScroll();
 		QueueRedraw();
 	}
@@ -1420,36 +1435,39 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void CreateNewDeck(string name, bool importFromClipboard)
 	{
-		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null) return;
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (ws is null) return;
 		string? clip = importFromClipboard ? DisplayServer.ClipboardGet() : null;
-		DeckEditSession created = svc.DeckWorkspace.CreateNewDeck(name, "", _state.Session?.ActiveBanlistId, clip);
+		DeckEditSession created = ws.CreateNewDeck(
+			name, "", _state.Session?.ActiveBanlistId, clip,
+			ownedCardLimits: _state.IsStoryOwnedPoolMode ? _state.OwnedCardCounts : null);
 		_state.Session = created;
-		_bridge?.set_selected_player_deck_id(created.DeckId);
+		PersistActiveDeckSelection(created);
 		RefreshSessionMetrics();
 		RefreshDeckCatalog();
 		EmitSfx("button");
 		string suffix = created.Main.Count + created.Extra.Count + created.Side.Count > 0
 			? $"（已从剪贴板导入 {created.Main.Count}/{created.Extra.Count}/{created.Side.Count}）"
 			: "";
-		_state.ShowToast($"已新建卡组「{created.DeckName}」{suffix}");
+		_state.ShowToast($"已新建{(_state.IsStoryOwnedPoolMode ? "故事" : "")}卡组「{created.DeckName}」{suffix}");
 	}
 
 	private void SaveCurrentDeck()
 	{
 		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null || _state.Session is null) return;
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (svc is null || ws is null || _state.Session is null) return;
 		if (!_state.Session.IsEditable)
 		{
 			_state.ShowToast("只读卡组请先点击「克隆到本地编辑」", isError: true);
 			return;
 		}
-		(bool ok, string msg) = svc.DeckWorkspace.SaveSession(_state.Session);
+		(bool ok, string msg) = ws.SaveSession(_state.Session);
 		_state.ShowToast(msg, isError: !ok);
 		if (ok)
 		{
 			svc.Cosmetics.SaveDeckAppearance(_state.Session.DeckId, _state.Session.Metadata);
-			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			PersistActiveDeckSelection(_state.Session);
 			RefreshDeckCatalog();
 			EmitSfx("button");
 		}
@@ -1458,13 +1476,14 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	private void SaveWithRename(string newName, string newGroup)
 	{
 		DuelBackendService? svc = _bridge?.Service;
-		if (svc is null || _state.Session is null) return;
-		(bool ok, string msg) = svc.DeckWorkspace.SaveSession(_state.Session, renameTo: newName, moveToGroup: newGroup);
+		DeckWorkspaceService? ws = GetActiveDeckWorkspace();
+		if (svc is null || ws is null || _state.Session is null) return;
+		(bool ok, string msg) = ws.SaveSession(_state.Session, renameTo: newName, moveToGroup: newGroup);
 		_state.ShowToast(msg, isError: !ok);
 		if (ok)
 		{
 			svc.Cosmetics.SaveDeckAppearance(_state.Session.DeckId, _state.Session.Metadata);
-			_bridge?.set_selected_player_deck_id(_state.Session.DeckId);
+			PersistActiveDeckSelection(_state.Session);
 			RefreshDeckCatalog();
 			EmitSfx("button");
 		}
@@ -1473,11 +1492,13 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	private void ImportDeckText(string raw)
 	{
 		if (_state.Session is null) return;
-		if (!_state.Session.IsEditable && _bridge?.Service is { } svc)
+		if (!_state.Session.IsEditable && GetActiveDeckWorkspace() is { } ws)
 		{
-			_state.Session = svc.DeckWorkspace.CloneToLocal(_state.Session);
+			_state.Session = ws.CloneToLocal(_state.Session);
+			PersistActiveDeckSelection(_state.Session);
 			RefreshDeckCatalog();
 		}
+		_state.Session.OwnedCardLimits = _state.IsStoryOwnedPoolMode ? _state.OwnedCardCounts : null;
 		DeckMutationResult r = _state.Session.TryImportFromText(raw);
 		if (r.Success)
 		{

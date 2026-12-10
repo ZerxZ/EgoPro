@@ -588,6 +588,8 @@ public static class EgoDialogueDebuggerView
         ui.DrawBuffer.PopClip();
     }
 
+    private static float s_dbgHistoryWheelAccum;
+
     private static void RenderHistoryPane(
         EgoUi ui,
         EgoDialogueSessionController session,
@@ -609,7 +611,15 @@ public static class EgoDialogueDebuggerView
         });
 
         if (ui.TryConsumeScrollWheel(pane, out EgoVec2 wheel))
-            session.DebuggerHistoryScrollOffset = Math.Max(0, session.DebuggerHistoryScrollOffset - (int)(wheel.Y * 2f));
+        {
+            s_dbgHistoryWheelAccum -= wheel.Y * 2.2f;
+            int stepRows = (int)MathF.Truncate(s_dbgHistoryWheelAccum);
+            if (stepRows != 0)
+            {
+                s_dbgHistoryWheelAccum -= stepRows;
+                session.DebuggerHistoryScrollOffset = Math.Max(0, session.DebuggerHistoryScrollOffset + stepRows);
+            }
+        }
 
         if (snap.HistoryLog.Count == 0)
         {

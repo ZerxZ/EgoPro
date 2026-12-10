@@ -301,7 +301,8 @@ public sealed record ExplorationUiSnapshot(
     int VisitedRoomCount = 1,
     int TotalRoomCount = 45,
     IReadOnlyList<string>? PlayerKeyItems = null,
-    IReadOnlyList<string>? PlayerOutfitTags = null);
+    IReadOnlyList<string>? PlayerOutfitTags = null,
+    string PlayerPortraitId = "");
 
 /// <summary>
 /// Pure C# duel handoff descriptor emitted when an exploration command launches a 1v1 or 2v2 YGOProSharp duel.

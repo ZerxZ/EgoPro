@@ -62,7 +62,8 @@ public static class EgoVirtualGrid
 		// Handle pointer wheel inside viewport (strictly gated by allowScroll so overlays never bleed scroll behind!)
 		if (allowScroll && !state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas) && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f)
 		{
-			state.ScrollY = Math.Clamp(state.ScrollY - host.RawScrollDeltaYThisFrame * MathF.Max(56f, rowStride * 0.65f), 0f, maxScroll);
+			float wheelStepPx = Math.Clamp(rowStride * 0.48f, 40f, 62f);
+			state.ScrollY = Math.Clamp(state.ScrollY - host.RawScrollDeltaYThisFrame * wheelStepPx, 0f, maxScroll);
 			host.ScrollConsumedThisFrame = true;
 		}
 		else

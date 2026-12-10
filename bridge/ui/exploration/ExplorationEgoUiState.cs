@@ -39,7 +39,10 @@ public sealed record PendingSaveSlotConfirm(
     int SlotId,
     bool IsDelete,
     string SlotLabel,
-    string DetailSummary);
+    string DetailSummary,
+    bool IsAutoSlot = false,
+    string CharacterId = "",
+    bool IsDeleteCharacter = false);
 
 /// <summary>
 /// Pre-allocated, zero-GC view state for <see cref="ExplorationEgoUiHost"/>.
@@ -51,7 +54,7 @@ public sealed class ExplorationEgoUiState
 {
     public const int MaxCachedLogs = 64;
     public const int MaxCachedIncidents = 8;
-    public const int MaxCachedNpcs = 12;
+    public const int MaxCachedNpcs = 128;
     public const int MaxCachedDistricts = 48;
     public const int MaxCachedRadarNodes = 32;
     public const int MaxCommandCategories = 8;
@@ -79,7 +82,7 @@ public sealed class ExplorationEgoUiState
     public float SpiritRatio { get; private set; } = 1f;
     public string DpText { get; private set; } = "420 DP";
     public string RepText { get; private set; } = "口碑 10";
-    public string PartySummaryText { get; private set; } = "同行 0/3";
+    public string PartySummaryText { get; private set; } = "同行 0 人";
     public string ShopBadgeText { get; private set; } = "卡店 [K]";
     public string ResonanceBuffText { get; private set; } = "";
     public string FocusedFavorPercentText { get; private set; } = "0%";
@@ -118,8 +121,8 @@ public sealed class ExplorationEgoUiState
     public readonly string[] PresentNpcBadgeLabels = new string[MaxCachedNpcs];
     public readonly string[] PresentNpcFavorTexts = new string[MaxCachedNpcs];
 
-    public readonly EgoColor[] PartyColors = new EgoColor[4];
-    public readonly string[] PartyRoleTexts = new string[4];
+    public readonly EgoColor[] PartyColors = new EgoColor[MaxCachedNpcs];
+    public readonly string[] PartyRoleTexts = new string[MaxCachedNpcs];
 
     public readonly string[] LogHeaderTexts = new string[MaxCachedLogs];
     public readonly string[] LogFavorTexts = new string[MaxCachedLogs];
@@ -185,7 +188,11 @@ public sealed class ExplorationEgoUiState
     public bool PlayerSheetOverlayOpen
     {
         get => OverlayStack.IsOpen(ExplorationOverlayKind.PlayerSheet);
-        set => SetOverlayOpen(ExplorationOverlayKind.PlayerSheet, value);
+        set
+        {
+            if (!value) PlayerPortraitPickerOpen = false;
+            SetOverlayOpen(ExplorationOverlayKind.PlayerSheet, value);
+        }
     }
     public float PlayerSheetOverlayProgress
     {
@@ -262,8 +269,15 @@ public sealed class ExplorationEgoUiState
     public bool OnboardingDismissed = true;
     public int OnboardingStep; // 0..2 (3-step light onboarding tour)
     public int SaveLoadModeTab; // 0 = 保存存档, 1 = 读取存档
-    public int SaveLoadAreaTab; // 0 = [101] 一般保存区域 (10 页 × 10 槽 = 01..100), 1 = [102] 自动保存区域 (#AUTO + A01..A09)
-    public int SaveLoadPageIndex; // 0..9 (Page 1..Page 10)
+    public int SaveLoadAreaTab; // 0 = 手动存档位置 (无限), 1 = 自动存档 (最多10个 · 每10分钟)
+    public int SaveLoadPageIndex;
+    public string SaveLoadSelectedCharacterId = "";
+    public float SaveLoadCharScroll;
+    public float SaveLoadSlotScroll;
+    public bool PlayerPortraitPickerOpen;
+    public string PlayerPortraitPickerFilter = "all";
+    public float PlayerPortraitPickerScroll;
+    public bool PlayerSheetShowMoreGenders;
     public WorldSaveSlotCatalog? WorldSaveCatalog;
     public PendingSaveSlotConfirm? PendingSaveConfirm;
 
@@ -330,6 +344,30 @@ public sealed class ExplorationEgoUiState
             restoreFocusId = default;
             return true;
         }
+        if (PlayerPortraitPickerOpen)
+        {
+            PlayerPortraitPickerOpen = false;
+            restoreFocusId = default;
+            return true;
+        }
+        if (!string.IsNullOrEmpty(PortraitActionMenuNpcId))
+        {
+            PortraitActionMenuNpcId = "";
+            restoreFocusId = default;
+            return true;
+        }
+        if (ShowBacklogHistory)
+        {
+            ShowBacklogHistory = false;
+            restoreFocusId = default;
+            return true;
+        }
+        if (GalDialogueVisible && !VnTheaterActive)
+        {
+            GalDialogueVisible = false;
+            restoreFocusId = default;
+            return true;
+        }
         if (!OverlayStack.TryGetTop(out ExplorationOverlayKind top))
         {
             restoreFocusId = default;
@@ -342,6 +380,8 @@ public sealed class ExplorationEgoUiState
             _activeIncidentModal = null;
         else if (top == ExplorationOverlayKind.SaveLoad)
             PendingSaveConfirm = null;
+        else if (top == ExplorationOverlayKind.PlayerSheet)
+            PlayerPortraitPickerOpen = false;
         return true;
     }
 
@@ -366,6 +406,38 @@ public sealed class ExplorationEgoUiState
     public bool ShowBacklogHistory;
     public bool MiniRadarCollapsed;
     public bool ActionDockExpanded;
+    public bool RoomRosterDrawerOpen;
+    public float RoomRosterDrawerScroll;
+    public string PortraitActionMenuNpcId = "";
+    public float PortraitActionMenuProgress;
+    public bool GalDialogueVisible;
+    public float GalDialogueProgress;
+    private int _lastAutoRevealLogSeq = -1;
+    public float GalNpcStripScroll;
+    public float ClassicNpcStripScroll;
+    public float ChronicleNpcScroll;
+    public float WheelPageAccum;
+    private float _wheelPageIdleTimer;
+
+    /// <summary>
+    /// Accumulates frame-smoothed wheel slices so discrete page flippers advance exactly 1 page per wheel notch.
+    /// </summary>
+    public int ConsumeDiscreteWheelPageStep(float deltaY)
+    {
+        if (MathF.Abs(deltaY) <= 0.0001f)
+            return 0;
+        _wheelPageIdleTimer = 0f;
+        if (WheelPageAccum * deltaY < 0f)
+            WheelPageAccum = 0f;
+        WheelPageAccum += deltaY;
+        if (MathF.Abs(WheelPageAccum) >= 0.52f)
+        {
+            int dir = WheelPageAccum < 0f ? 1 : -1;
+            WheelPageAccum = 0f;
+            return dir;
+        }
+        return 0;
+    }
     public readonly Dictionary<string, string> SelectedNpcOutfitTags = new(StringComparer.OrdinalIgnoreCase);
     public float AmbientOrbitAngle;
     public float FocusTransitionAlpha = 1f;
@@ -387,6 +459,8 @@ public sealed class ExplorationEgoUiState
         VnDialogue.IsTyping || VnDialogue.AutoMode || VnDialogue.SkipMode ||
         VnDialogue.StageShakeTimer > 0f || VnDialogue.StageFlashAlpha > 0f ||
         FocusTransitionAlpha < 0.995f ||
+        MathF.Abs(PortraitActionMenuProgress - (string.IsNullOrEmpty(PortraitActionMenuNpcId) ? 0f : 1f)) > 0.005f ||
+        MathF.Abs(GalDialogueProgress - (GalDialogueVisible ? 1f : 0f)) > 0.005f ||
         MathF.Abs(LogScrollOffset - LogTargetScrollOffset) > 0.5f;
 
     public void Tick(float dt, bool reducedMotion = false)
@@ -404,8 +478,31 @@ public sealed class ExplorationEgoUiState
         OverlayStack.Tick(safeDt, reducedMotion);
 
         FocusTransitionAlpha = reducedMotion ? 1f : EgoOrbitalMotionPool.ExpSmooth(FocusTransitionAlpha, 1f, 12f, safeDt);
+        float portraitMenuTarget = string.IsNullOrEmpty(PortraitActionMenuNpcId) ? 0f : 1f;
+        PortraitActionMenuProgress = reducedMotion
+            ? portraitMenuTarget
+            : EgoOrbitalMotionPool.ExpSmooth(PortraitActionMenuProgress, portraitMenuTarget, 18f, safeDt);
+        if (portraitMenuTarget == 0f && PortraitActionMenuProgress < 0.004f)
+            PortraitActionMenuProgress = 0f;
+
+        float galDialogTarget = GalDialogueVisible ? 1f : 0f;
+        GalDialogueProgress = reducedMotion
+            ? galDialogTarget
+            : EgoOrbitalMotionPool.ExpSmooth(GalDialogueProgress, galDialogTarget, 16f, safeDt);
+        if (galDialogTarget == 0f && GalDialogueProgress < 0.004f)
+            GalDialogueProgress = 0f;
 
         LogScrollOffset = reducedMotion ? LogTargetScrollOffset : EgoOrbitalMotionPool.ExpSmooth(LogScrollOffset, LogTargetScrollOffset, 18f, safeDt);
+
+        if (WheelPageAccum != 0f)
+        {
+            _wheelPageIdleTimer += safeDt;
+            if (_wheelPageIdleTimer >= 0.28f)
+            {
+                WheelPageAccum = 0f;
+                _wheelPageIdleTimer = 0f;
+            }
+        }
 
         if (ToastTimer > 0f)
         {
@@ -441,6 +538,11 @@ public sealed class ExplorationEgoUiState
     public void CloseAllOverlays(bool snapProgress = false)
     {
         SystemMenuOpen = false;
+        ActionDockExpanded = false;
+        RoomRosterDrawerOpen = false;
+        PortraitActionMenuNpcId = "";
+        if (snapProgress) PortraitActionMenuProgress = 0f;
+        PlayerPortraitPickerOpen = false;
         PendingSaveConfirm = null;
         _pendingWagerLaunch = null;
         _activeIncidentModal = null;
@@ -460,7 +562,36 @@ public sealed class ExplorationEgoUiState
         if (roomChanged)
         {
             _lastRoomId = snap.RoomId;
+            PortraitActionMenuNpcId = "";
+            GalDialogueVisible = false;
             Motion.TriggerStaggerWave();
+        }
+        else if (!string.IsNullOrEmpty(PortraitActionMenuNpcId) &&
+                 !snap.PresentNpcs.Any(n => string.Equals(n.Id, PortraitActionMenuNpcId, StringComparison.Ordinal)))
+        {
+            PortraitActionMenuNpcId = "";
+        }
+
+        // Auto-reveal the on-demand Gal/SLG Dialogue Box ONLY when a player interaction appends a new narrative log
+        int latestLogSeq = -1;
+        for (int i = snap.NarrativeLogs.Count - 1; i >= 0; i--)
+        {
+            var e = snap.NarrativeLogs[i];
+            if (!string.Equals(e.Kind, "divider", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Text))
+            {
+                latestLogSeq = e.Seq;
+                break;
+            }
+        }
+        if (_lastAutoRevealLogSeq < 0)
+        {
+            _lastAutoRevealLogSeq = latestLogSeq;
+        }
+        else if (latestLogSeq > _lastAutoRevealLogSeq)
+        {
+            _lastAutoRevealLogSeq = latestLogSeq;
+            if (!roomChanged)
+                GalDialogueVisible = true;
         }
         if (targetChanged)
             FocusTransitionAlpha = 0.25f;
@@ -478,7 +609,7 @@ public sealed class ExplorationEgoUiState
         SpiritRatio = snap.MaxSpirit > 0 ? Math.Clamp(snap.Spirit / (float)snap.MaxSpirit, 0f, 1f) : 0f;
         DpText = $"{snap.DpCoins} DP";
         RepText = $"口碑 {snap.Reputation}";
-        PartySummaryText = $"同行 {snap.PartyCount}/{snap.MaxPartySize}";
+        PartySummaryText = snap.MaxPartySize > 0 ? $"同行 {snap.PartyCount}/{snap.MaxPartySize}" : $"同行 {snap.PartyCount} 人";
         ShopBadgeText = snap.ShopIsOpen && snap.ShopCustomerCount > 0
             ? $"卡店 ({snap.ShopCustomerCount}客)"
             : "卡店 [K]";
@@ -520,8 +651,8 @@ public sealed class ExplorationEgoUiState
                 SelectedNpcOutfitTags[n.Id] = n.OutfitTag;
         }
 
-        // Party Companions cache
-        int pCount = Math.Min(4, snap.PartyCompanions.Count);
+        // Party Companions cache (unlimited companions, up to MaxCachedNpcs = 128!)
+        int pCount = Math.Min(MaxCachedNpcs, snap.PartyCompanions.Count);
         for (int i = 0; i < pCount; i++)
         {
             TargetNpcSnapshot c = snap.PartyCompanions[i];

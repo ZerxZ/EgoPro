@@ -76,6 +76,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly RelatedCardsEngine _relatedCards;
 	private readonly CardCatalogSearchService _cardSearch;
 	private readonly DeckWorkspaceService _deckWorkspace;
+	private DeckWorkspaceService _storyDeckWorkspace;
+	private readonly PlayerPortraitCatalog _playerPortraits;
 	private readonly ErcCharacterWorkspaceService _characterWorkspace;
 	private readonly PlayerCardShopService _cardShop;
 	private readonly EgoDuelStorytellerService _storyteller;
@@ -209,6 +211,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cardSearch = new CardCatalogSearchService(_namedCards, _setcodes, _banlists, _monsterGenders, _cardCategories);
 		string localDecksRoot = workspace?.DecksRoot ?? Path.Combine(_mount.TempWorkingRoot, "user_decks");
 		_deckWorkspace = new DeckWorkspaceService(localDecksRoot, _mount, _namedCards, _baseAndOriginalCards, _banlists);
+		_playerPortraits = new PlayerPortraitCatalog(savesDir, workspace?.GameRoot, workspace?.ModsRoot);
 		string writableCharaDataRoot = (workspace is not null && workspace.ResolutionSource is not ("godot_project" or "fallback"))
 			? workspace.DataRoot
 			: Path.Combine(savesDir, "authoring_data");
@@ -227,7 +230,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			() => _playerProfile,
 			initialContent: _eraContent);
 		_rpgWorld.BindExternalResolvers(
-			activeDeckNameProvider: () => WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(d => string.Equals(d.Id, _selectedPlayerDeckId, StringComparison.OrdinalIgnoreCase))?.Title ?? _selectedPlayerDeckId,
+			activeDeckNameProvider: ResolveActiveWorldDeckDisplayName,
 			cardNameResolver: code => _namedCards.TryGetCard(code, out NamedCard nc) ? nc.Name : $"Card #{code}",
 			monsterGenderRegistry: _monsterGenders);
 		if (gameplayScripts.Count > 0)
@@ -242,6 +245,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			_cardShop,
 			initialContent: _eraContent,
 			initialScripts: gameplayScripts);
+		_storyDeckWorkspace = CreateStoryDeckWorkspace(Path.Combine(savesDir, "characters", WorldSaveSlotService.DefaultCharacterId, "decks"));
 		_worldSaves = new WorldSaveSlotService(
 			savesDir,
 			_rpgWorld,
@@ -251,7 +255,11 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			setPlayerProfile: (name, gender) => SetPlayerProfile(name, gender),
 			getSelectedDeckId: () => _selectedPlayerDeckId,
 			setSelectedDeckId: deckId => _selectedPlayerDeckId = string.IsNullOrWhiteSpace(deckId) ? "builtin:ego_resonance" : deckId.Trim(),
-			resolveDeckCardCodes: ResolveDeckCardCodesForInventory);
+			resolveDeckCardCodes: ResolveDeckCardCodesForInventory,
+			setPlayerProfileWithPortrait: (name, gender, portraitId) => SetPlayerProfile(name, gender, portraitId),
+			onActiveCharacterChanged: (charId, _) => RebindStoryDeckWorkspaceForCharacter(charId),
+			materializeStarterStoryDeck: MaterializeStarterStoryDeckForCharacter);
+		RebindStoryDeckWorkspaceForCharacter(_worldSaves.ActiveCharacterId);
 		_lobbyProgression = new LobbyProgressionService(
 			Path.Combine(savesDir, "lobby_progression.json"),
 			_cardShop,
@@ -281,6 +289,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public RelatedCardsEngine RelatedCards => _relatedCards;
 	public CardCatalogSearchService CardSearch => _cardSearch;
 	public DeckWorkspaceService DeckWorkspace => _deckWorkspace;
+	public DeckWorkspaceService StoryDeckWorkspace => _storyDeckWorkspace;
+	public DeckWorkspaceService GetDeckWorkspace(bool storyIsolated) => storyIsolated ? _storyDeckWorkspace : _deckWorkspace;
+	public PlayerPortraitCatalog PlayerPortraits => _playerPortraits;
 	public ErcCharacterWorkspaceService CharacterWorkspace => _characterWorkspace;
 	public PlayerCardShopService CardShop => _cardShop;
 	public EgoDuelStorytellerService Storyteller => _storyteller;
@@ -317,8 +328,93 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public EraDuelBridgeService DuelBridge => _duelBridge;
 	public bool IsStoryModeOwnedCardPoolActive => _rpgWorld.CurrentGameMode == EraWorldGameMode.Story;
 
+	public string ActiveStoryDeckId => _worldSaves.ActiveStoryDeckId;
+
+	public void SetActiveStoryDeck(string storyDeckId, string? displayName = null) =>
+		_worldSaves.SetActiveStoryDeck(storyDeckId, displayName);
+
 	public IReadOnlyDictionary<int, int> GetOwnedCardPoolCounts() =>
 		_cardShop.GetOwnedCardCountsByCode();
+
+	private DeckWorkspaceService CreateStoryDeckWorkspace(string decksDir) =>
+		new(
+			decksDir,
+			_mount,
+			_namedCards,
+			_baseAndOriginalCards,
+			_banlists,
+			idPrefix: DeckWorkspaceService.StoryIdPrefix,
+			includeExternalAndBuiltInDecks: false);
+
+	private void RebindStoryDeckWorkspaceForCharacter(string characterId)
+	{
+		string dir = _worldSaves.GetCharacterDecksDir(characterId);
+		_storyDeckWorkspace = CreateStoryDeckWorkspace(dir);
+	}
+
+	private (string StoryDeckId, string StoryDeckName) MaterializeStarterStoryDeckForCharacter(string characterId, string sourceDeckId)
+	{
+		string dir = _worldSaves.GetCharacterDecksDir(characterId);
+		DeckWorkspaceService ws = CreateStoryDeckWorkspace(dir);
+		_storyDeckWorkspace = ws;
+
+		YdkDeckData sourceYdk = ResolveAnyDeckData(sourceDeckId);
+		WorldStarterDeckPreset? preset = WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(p =>
+			string.Equals(p.Id, sourceDeckId, StringComparison.OrdinalIgnoreCase));
+		string desiredName = preset?.Title ?? (!string.IsNullOrWhiteSpace(sourceYdk.Name) ? sourceYdk.Name : "故事初始卡组");
+		DeckEditSession mat = ws.MaterializeDeckFromData(desiredName, sourceYdk, _banlists.DefaultBanlistId);
+		return (mat.DeckId, mat.DeckName);
+	}
+
+	/// <summary>
+	/// Ensures the active Story Mode character has at least one editable isolated Story Deck in
+	/// <c>saves/characters/&lt;charId&gt;/decks/</c> and that all its cards are seeded into their owned inventory.
+	/// Returns the resolved <c>story:...</c> deck ID.
+	/// </summary>
+	public string EnsureStoryStarterDeckMaterialized(string? fallbackDeckId = null)
+	{
+		RebindStoryDeckWorkspaceForCharacter(_worldSaves.ActiveCharacterId);
+		IReadOnlyList<DeckListItem> existing = _storyDeckWorkspace.ListAllDecks();
+		string activeId = _worldSaves.ActiveStoryDeckId;
+		if (!string.IsNullOrWhiteSpace(activeId) &&
+			existing.Any(d => string.Equals(d.Id, activeId, StringComparison.OrdinalIgnoreCase)))
+		{
+			EnsureSelectedDeckSeededForStoryMode(activeId);
+			return activeId;
+		}
+		if (existing.Count > 0)
+		{
+			_worldSaves.SetActiveStoryDeck(existing[0].Id, existing[0].Name);
+			EnsureSelectedDeckSeededForStoryMode(existing[0].Id);
+			return existing[0].Id;
+		}
+
+		string seedSource = !string.IsNullOrWhiteSpace(fallbackDeckId)
+			? fallbackDeckId.Trim()
+			: (!string.IsNullOrWhiteSpace(_selectedPlayerDeckId) ? _selectedPlayerDeckId : "builtin:ego_resonance");
+		(string matId, string matName) = MaterializeStarterStoryDeckForCharacter(_worldSaves.ActiveCharacterId, seedSource);
+		_worldSaves.SetActiveStoryDeck(matId, matName);
+		EnsureSelectedDeckSeededForStoryMode(matId);
+		return matId;
+	}
+
+	private string ResolveActiveWorldDeckDisplayName()
+	{
+		if (IsStoryModeOwnedCardPoolActive)
+		{
+			string sid = _worldSaves.ActiveStoryDeckId;
+			if (!string.IsNullOrWhiteSpace(sid))
+			{
+				DeckListItem? match = _storyDeckWorkspace.ListAllDecks()
+					.FirstOrDefault(d => string.Equals(d.Id, sid, StringComparison.OrdinalIgnoreCase));
+				if (match is not null)
+					return match.Name;
+			}
+		}
+		return WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(d =>
+			string.Equals(d.Id, _selectedPlayerDeckId, StringComparison.OrdinalIgnoreCase))?.Title
+			?? _selectedPlayerDeckId;
+	}
 
 	/// <summary>
 	/// Ensures the player's currently selected starter/active deck is seeded into <see cref="PlayerCardShopService"/>
@@ -326,10 +422,24 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	/// </summary>
 	public void EnsureSelectedDeckSeededForStoryMode(string? deckId = null)
 	{
-		string targetId = string.IsNullOrWhiteSpace(deckId) ? _selectedPlayerDeckId : deckId.Trim();
+		string targetId = string.IsNullOrWhiteSpace(deckId)
+			? (!string.IsNullOrWhiteSpace(_worldSaves.ActiveStoryDeckId) ? _worldSaves.ActiveStoryDeckId : _selectedPlayerDeckId)
+			: deckId.Trim();
 		IReadOnlyList<int>? codes = ResolveDeckCardCodesForInventory(targetId);
 		if (codes is { Count: > 0 })
 			_cardShop.SeedDeckCardsIntoInventory(codes);
+	}
+
+	public YdkDeckData ResolveAnyDeckData(string? deckId, bool forBot = false)
+	{
+		if (!string.IsNullOrWhiteSpace(deckId))
+		{
+			if (_storyDeckWorkspace.TryLoadDeckDataById(deckId, out YdkDeckData? storyYdk) && storyYdk is not null)
+				return storyYdk;
+			if (_deckWorkspace.TryLoadDeckDataById(deckId, out YdkDeckData? localYdk) && localYdk is not null)
+				return localYdk;
+		}
+		return _mount.LoadDeckData(deckId, forBot: forBot);
 	}
 
 	private IReadOnlyList<int>? ResolveDeckCardCodesForInventory(string deckId)
@@ -338,9 +448,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			return null;
 		try
 		{
-			YdkDeckData ydk = _deckWorkspace.TryLoadDeckDataById(deckId, out YdkDeckData? localYdk) && localYdk is not null
-				? localYdk
-				: _mount.LoadDeckData(deckId, forBot: false);
+			YdkDeckData ydk = ResolveAnyDeckData(deckId, forBot: false);
 			var all = new List<int>(ydk.Main.Count + ydk.Extra.Count + ydk.Side.Count);
 			all.AddRange(ydk.Main);
 			all.AddRange(ydk.Extra);
@@ -640,17 +748,31 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		["opp2"] = GetAvatarPath("opp2"),
 	};
 
-	public void SetPlayerProfile(string? name, EraGender gender)
+	public void SetPlayerProfile(string? name, EraGender gender, string? portraitId = null)
 	{
 		string cleanName = string.IsNullOrWhiteSpace(name) ? EraGenderRules.DefaultPlayerName : name.Trim();
-		_playerProfile = new EraPlayerProfile(cleanName, gender);
+		string resolvedPortrait = !string.IsNullOrWhiteSpace(portraitId)
+			? portraitId.Trim()
+			: (!string.IsNullOrWhiteSpace(_playerProfile.PortraitId)
+				? _playerProfile.PortraitId
+				: PlayerPortraitCatalog.ResolveDefaultPortraitId(gender));
+		_playerProfile = new EraPlayerProfile(cleanName, gender, resolvedPortrait);
 		_cutinEngine.SetPlayerProfile(cleanName, gender);
+		_worldSaves?.SyncActiveCharacterProfileFromPlayer();
 		EnqueueSystem("player_profile_changed", new Dictionary<string, object?>
 		{
 			["player_name"] = cleanName,
 			["player_gender"] = gender.ToKey(),
 			["player_gender_label"] = gender.ToDisplayName(),
+			["player_portrait_id"] = resolvedPortrait,
 		});
+	}
+
+	public void SetPlayerPortrait(string portraitId)
+	{
+		if (string.IsNullOrWhiteSpace(portraitId))
+			return;
+		SetPlayerProfile(_playerProfile.Name, _playerProfile.Gender, portraitId.Trim());
 	}
 
 	public bool TryDequeueEvent(out BackendOutboundEvent? ev) => _outbound.TryDequeue(out ev);
@@ -783,10 +905,12 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 	public DungeonActionOutcome StartDungeonRunWithDeck(string? playerDeckId = null, int? explicitSeed = null)
 	{
-		string reqDeckId = string.IsNullOrWhiteSpace(playerDeckId) ? "builtin:ego_resonance" : playerDeckId.Trim();
-		YdkDeckData sourceDeck = _deckWorkspace.TryLoadDeckDataById(reqDeckId, out YdkDeckData? localDeck) && localDeck is not null
-			? localDeck
-			: _mount.LoadDeckData(reqDeckId, forBot: false);
+		string reqDeckId = !string.IsNullOrWhiteSpace(playerDeckId)
+			? playerDeckId.Trim()
+			: (IsStoryModeOwnedCardPoolActive && !string.IsNullOrWhiteSpace(_worldSaves.ActiveStoryDeckId)
+				? _worldSaves.ActiveStoryDeckId
+				: "builtin:ego_resonance");
+		YdkDeckData sourceDeck = ResolveAnyDeckData(reqDeckId, forBot: false);
 		return _dungeon.StartNewRun(reqDeckId, sourceDeck, explicitSeed);
 	}
 
@@ -860,9 +984,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 			YdkDeckData playerYdk = request.InlinePlayerDeck is not null
 				? request.InlinePlayerDeck
-				: (_deckWorkspace.TryLoadDeckDataById(request.PlayerDeckId, out YdkDeckData? localPlayerYdk) && localPlayerYdk is not null
-					? localPlayerYdk
-					: _mount.LoadDeckData(request.PlayerDeckId, forBot: false));
+				: ResolveAnyDeckData(request.PlayerDeckId, forBot: false);
 			DeckOptionInfo? botOption = isSolitaire
 				? null
 				: (_mount.BotDecks.FirstOrDefault(d =>

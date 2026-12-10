@@ -148,7 +148,8 @@ public sealed class EraRpgSaveData
 /// </summary>
 public sealed partial class EraRpgWorldService
 {
-	public const int MaxPartySize = 3;
+	/// <summary>Traveling companion party limit (<c>0</c> = unlimited companions).</summary>
+	public const int MaxPartySize = 0;
 	private const int MaxFeedEntries = 56;
 
 	private static readonly JsonSerializerOptions s_jsonOptions = new()
@@ -1176,9 +1177,11 @@ public sealed partial class EraRpgWorldService
 			foreach (RpgNpcState comp in companions)
 				comp.CurrentRoomId = target.Id;
 
-			string partySuffix = companions.Count > 0
-				? $"（与 {string.Join("、", companions.Select(static c => c.Name.Split('·')[^1].Trim()))} 同行）"
-				: "";
+			string partySuffix = companions.Count == 0
+				? ""
+				: (companions.Count <= 3
+					? $"（与 {string.Join("、", companions.Select(static c => c.Name.Split('·')[^1].Trim()))} 同行）"
+					: $"（与 {string.Join("、", companions.Take(3).Select(static c => c.Name.Split('·')[^1].Trim()))} 等 {companions.Count} 人同行）");
 
 			if (sameDistrict)
 			{
@@ -1212,7 +1215,7 @@ public sealed partial class EraRpgWorldService
 		}
 	}
 
-	/// <summary>Invites a character in the current room to join the player's traveling companion party (up to 3).</summary>
+	/// <summary>Invites a character in the current room to join the player's traveling companion party (unlimited companions).</summary>
 	public IReadOnlyDictionary<string, object?> InviteCompanion(string npcId)
 	{
 		lock (_sync)
@@ -1224,9 +1227,6 @@ public sealed partial class EraRpgWorldService
 				return BuildResult(true, $"「{npc.Name}」已经在你的同行队伍中了。");
 
 			int curCount = _state.Npcs.Count(static n => n.IsFollowingPlayer);
-			if (curCount >= MaxPartySize)
-				return BuildResult(false, $"同行队伍已满（最多同时与 {MaxPartySize} 位角色同行），请先与一位队友暂别。");
-
 			int nextOrder = _state.Npcs.Where(static n => n.IsFollowingPlayer).Select(static n => n.CompanionOrder).DefaultIfEmpty(0).Max() + 1;
 			npc.IsFollowingPlayer = true;
 			npc.CompanionOrder = nextOrder;
@@ -1241,11 +1241,50 @@ public sealed partial class EraRpgWorldService
 				"“一起去逛逛街区、顺便打双打吧”");
 			AppendNpcSpeechEntry(npc,
 				$"好呀，{CurrentPlayerProfile.Name}！跟你一起在星辉城里到处转转肯定比一个人有趣多了。要是遇到强敌或踢馆的，随时拉我一起打 2v2 搭档双打哦！");
-			AppendThoughtEntry($"队伍里多了一位默契搭档（当前同行 {curCount + 1}/{MaxPartySize} 人），不管是切磋还是逛店都更热闹了。");
+			AppendThoughtEntry($"队伍里多了一位默契搭档（当前同行 {curCount + 1} 人），不管是切磋还是逛店都更热闹了。");
 
 			_snapshotRevision++;
 			SaveStateSafe();
-			return BuildResult(true, $"「{npc.Name}」已加入同行队伍（{curCount + 1}/{MaxPartySize}）。");
+			return BuildResult(true, $"「{npc.Name}」已加入同行队伍（当前 {curCount + 1} 人）。");
+		}
+	}
+
+	/// <summary>Invites every unlocked character currently in the player's room to join the traveling party (unlimited).</summary>
+	public ExplorationActionOutcome InviteAllPresentCompanionsTyped()
+	{
+		lock (_sync)
+		{
+			List<RpgNpcState> candidates = _state.Npcs
+				.Where(n => n.IsUnlocked && string.Equals(n.CurrentRoomId, _state.CurrentRoomId, StringComparison.Ordinal) && !n.IsFollowingPlayer)
+				.OrderByDescending(static n => n.Favorability)
+				.ToList();
+			if (candidates.Count == 0)
+			{
+				string msgNone = "当前房间内所有角色都已在同行队伍中。";
+				_lastStatusMessage = msgNone;
+				return new ExplorationActionOutcome(false, msgNone, BuildExplorationSnapshotInternal());
+			}
+
+			int nextOrder = _state.Npcs.Where(static n => n.IsFollowingPlayer).Select(static n => n.CompanionOrder).DefaultIfEmpty(0).Max() + 1;
+			foreach (RpgNpcState npc in candidates)
+			{
+				npc.IsFollowingPlayer = true;
+				npc.CompanionOrder = nextOrder++;
+				npc.CurrentJob = RpgNpcJobKind.FollowingPlayer;
+				npc.ThoughtTag = npc.CompanionOrder == 1 ? "主搭档 · 随时可 2v2 联手" : "同行中 · 随你漫步星辉城";
+				npc.Mood = MathF.Min(100f, npc.Mood + 6f);
+			}
+
+			int totalParty = _state.Npcs.Count(static n => n.IsFollowingPlayer);
+			string summary = candidates.Count <= 3
+				? string.Join("、", candidates.Select(static n => n.Name.Split('·')[^1].Trim()))
+				: $"{string.Join("、", candidates.Take(3).Select(static n => n.Name.Split('·')[^1].Trim()))} 等 {candidates.Count} 人";
+			string msg = $"已邀请 {summary} 一起同行（当前同行共 {totalParty} 人）。";
+			AppendDividerEntry($"全室集结同行 · +{candidates.Count} 人（队伍共 {totalParty} 人）");
+			_lastStatusMessage = msg;
+			_snapshotRevision++;
+			SaveStateSafe();
+			return new ExplorationActionOutcome(true, msg, BuildExplorationSnapshotInternal());
 		}
 	}
 
@@ -2850,7 +2889,10 @@ public sealed partial class EraRpgWorldService
 			VisitedRoomCount: visitedSet.Count,
 			TotalRoomCount: Math.Max(1, _dynamicRooms.Count),
 			PlayerKeyItems: BuildPlayerKeyItemsLocked(unlockedSpirits, _cardShop.GetSnapshot()),
-			PlayerOutfitTags: BuildPlayerOutfitTagsLocked(curRoom.Id, _state.Day));
+			PlayerOutfitTags: BuildPlayerOutfitTagsLocked(curRoom.Id, _state.Day),
+			PlayerPortraitId: !string.IsNullOrWhiteSpace(CurrentPlayerProfile.PortraitId)
+				? CurrentPlayerProfile.PortraitId
+				: PlayerPortraitCatalog.ResolveDefaultPortraitId(CurrentPlayerProfile.Gender));
 	}
 
 	private static IReadOnlyList<string> BuildPlayerKeyItemsLocked(int unlockedSpirits, IReadOnlyDictionary<string, object?> shopSnap)
@@ -3032,11 +3074,20 @@ public sealed partial class EraRpgWorldService
 		];
 	}
 
-	private static string FormatDeckDisplayName(string deckId) => deckId switch
+	private static string FormatDeckDisplayName(string deckId)
 	{
-		"builtin:ego_resonance" => "Ego · 自我共鸣",
-		"builtin:vanguard_leon" => "星辉先锋快攻",
-		"builtin:starlight_aria" => "星光魔导均衡",
-		_ => string.IsNullOrWhiteSpace(deckId) ? "自由构筑" : deckId,
-	};
+		if (string.IsNullOrWhiteSpace(deckId))
+			return "自由构筑";
+		return deckId.Trim() switch
+		{
+			"builtin:ego_resonance" => "Ego · 自我共鸣",
+			"builtin:vanguard_leon" => "星辉先锋快攻",
+			"builtin:starlight_aria" => "星光魔导均衡",
+			var raw when raw.StartsWith("story:", StringComparison.OrdinalIgnoreCase) => raw["story:".Length..].Trim(),
+			var raw when raw.StartsWith("local:", StringComparison.OrdinalIgnoreCase) => raw["local:".Length..].Trim(),
+			var raw when raw.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) => raw["builtin:".Length..].Trim(),
+			var raw when raw.StartsWith("external:", StringComparison.OrdinalIgnoreCase) => raw["external:".Length..].Trim(),
+			var raw => raw,
+		};
+	}
 }

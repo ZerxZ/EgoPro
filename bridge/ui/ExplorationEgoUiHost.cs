@@ -180,6 +180,22 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				_bridge.shop_tick(step);
 				if (!_state.DungeonOverlayOpen)
 					_bridge.storyteller_tick(step, districtId);
+
+				// Every 10 minutes (600s) perform rolling auto-save into current character (strictly capped at 10 auto-saves)
+				WorldSaveActionResult? periodicAuto = _bridge.TickPeriodicWorldAutoSave(step);
+				if (periodicAuto is { Success: true })
+				{
+					_state.WorldSaveCatalog = periodicAuto.Catalog;
+					_state.ShowToast("💾 定时自动存档完成（每 10 分钟 · 最多保留 10 份）", 2.4f);
+					QueueRedraw();
+				}
+				else if (_state.SaveLoadOverlayOpen)
+				{
+					_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog(
+						string.IsNullOrWhiteSpace(_state.SaveLoadSelectedCharacterId) ? null : _state.SaveLoadSelectedCharacterId);
+					QueueRedraw();
+				}
+
 				if (_state.DungeonOverlayOpen && _state.DungeonSnapshot is { HasActiveRun: true })
 				{
 					_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
@@ -352,11 +368,58 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			if (_bridge is not null)
 				_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			_state.SaveLoadSelectedCharacterId = _state.WorldSaveCatalog?.ActiveCharacterId ?? "";
 			_state.SaveLoadModeTab = 0;
 			_state.SaveLoadAreaTab = 0;
+			_state.SaveLoadCharScroll = 0f;
+			_state.SaveLoadSlotScroll = 0f;
 			_state.SaveLoadOverlayOpen = true;
 			_state.SaveLoadOverlayProgress = 1f;
 		}
+		QueueRedraw();
+	}
+
+	public void set_crowd_preview_for_test(int count, bool openRosterDrawer)
+	{
+		if (_state.Snapshot is not { } cur)
+			return;
+		List<TargetNpcSnapshot> basePool = (cur.AllRosterNpcs is { Count: > 0 } ? cur.AllRosterNpcs : cur.PresentNpcs).ToList();
+		if (basePool.Count == 0)
+			return;
+		int targetCount = Math.Max(1, count);
+		var roster = new List<TargetNpcSnapshot>(targetCount);
+		for (int idx = 0; idx < targetCount; idx++)
+		{
+			TargetNpcSnapshot src = basePool[idx % basePool.Count];
+			bool isExtra = idx >= basePool.Count;
+			string extraName = isExtra ? $"{src.ShortName}·分身{idx - basePool.Count + 1}" : src.ShortName;
+			roster.Add(src with
+			{
+				Id = isExtra ? $"{src.Id}_crowd_{idx}" : src.Id,
+				Name = isExtra ? extraName : src.Name,
+				ShortName = extraName,
+				RoomId = cur.RoomId,
+				RoomName = cur.RoomName,
+				IsSelected = idx == 0,
+				IsFollowing = idx < Math.Min(8, targetCount),
+				IsLeadPartner = idx == 1,
+			});
+		}
+		List<TargetNpcSnapshot> party = roster.Where(static n => n.IsFollowing).ToList();
+		ExplorationUiSnapshot crowdSnap = cur with
+		{
+			Revision = cur.Revision + 1,
+			PresentNpcs = roster,
+			FocusedTarget = roster[0],
+			SelectedTargetId = roster[0].Id,
+			PartyCompanions = party,
+			LeadCompanion = party.FirstOrDefault(static n => n.IsLeadPartner),
+			PartyCount = party.Count,
+			MaxPartySize = 0,
+		};
+		_state.ApplySnapshot(crowdSnap);
+		_state.CloseAllOverlays(snapProgress: true);
+		_state.RoomRosterDrawerOpen = openRosterDrawer;
 		QueueRedraw();
 	}
 
@@ -396,6 +459,28 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			}
 		}
 		MarkDirty(3);
+		QueueRedraw();
+	}
+
+	public void set_portrait_action_menu_for_test(bool open)
+	{
+		if (open && _state.Snapshot?.FocusedTarget is { } ft)
+		{
+			_state.PortraitActionMenuNpcId = ft.Id;
+			_state.PortraitActionMenuProgress = 1f;
+		}
+		else
+		{
+			_state.PortraitActionMenuNpcId = "";
+			_state.PortraitActionMenuProgress = 0f;
+		}
+		QueueRedraw();
+	}
+
+	public void set_gal_dialogue_visible_for_test(bool visible)
+	{
+		_state.GalDialogueVisible = visible;
+		_state.GalDialogueProgress = visible ? 1f : 0f;
 		QueueRedraw();
 	}
 
@@ -556,6 +641,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			QueueRedraw();
 			return true;
 		}
+		if (_state.RoomRosterDrawerOpen)
+		{
+			_state.RoomRosterDrawerOpen = false;
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
 		if (_state.ActionDockExpanded)
 		{
 			_state.ActionDockExpanded = false;
@@ -633,9 +725,10 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				QueueRedraw();
 				return;
 			}
-			if (_state.SaveLoadOverlayOpen && _state.SaveLoadAreaTab == 0)
+			if (_state.SaveLoadOverlayOpen)
 			{
-				_state.SaveLoadPageIndex = (_state.SaveLoadPageIndex + pageStep + 10) % 10;
+				_state.SaveLoadModeTab = (_state.SaveLoadModeTab + 1) % 2;
+				_state.SaveLoadSlotScroll = 0f;
 				EmitSfx("button");
 				QueueRedraw();
 				return;
@@ -883,6 +976,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ExecuteCommand = OnExecuteCommand,
 		ToggleCompanion = OnToggleCompanion,
 		SetLeadCompanion = OnSetLeadCompanion,
+		InviteAllCompanions = OnInviteAllCompanions,
 		DismissAllCompanions = OnDismissAllCompanions,
 		CycleStoryteller = OnCycleStoryteller,
 		TriggerIncidentNow = OnTriggerIncidentNow,
@@ -922,6 +1016,18 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		QuickAutoSaveWorld = OnQuickAutoSaveWorld,
 		LoadFromWorldSlot = OnLoadFromWorldSlot,
 		DeleteWorldSlot = OnDeleteWorldSlot,
+		CreateNewManualSaveSlot = OnCreateNewManualSaveSlot,
+		SelectSaveCharacter = OnSelectSaveCharacter,
+		LoadFromCharacterSlot = OnLoadFromCharacterSlot,
+		DeleteFromCharacterSlot = OnDeleteFromCharacterSlot,
+		DeleteCharacterProfile = OnDeleteCharacterProfile,
+		ResolvePlayerPortrait = (portraitId, fallbackGender) =>
+			PlayerPortraitTextureLoader.ResolveForHost(this, _bridge?.Service?.PlayerPortraits, portraitId, fallbackGender),
+		ListPlayerPortraits = filter =>
+			_bridge?.GetPlayerPortraitCatalog().ListPortraits(filter)
+			?? PlayerPortraitCatalog.BuiltInPortraits.Where(p => p.MatchesGenderFilter(filter)).ToList(),
+		SelectPlayerPortrait = OnSelectPlayerPortrait,
+		ImportCustomPlayerPortrait = OnImportCustomPlayerPortrait,
 		ReturnToLobby = OnReturnToLobby,
 		SetOnboardingDismissed = dismissed =>
 		{
@@ -1342,7 +1448,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private void OnVnDialogueAdvanceRequested(string nextId)
 	{
 		if (!_state.VnTheaterActive || _vnEngine is null || !_vnEngine.IsActive)
+		{
+			if (_state.GalDialogueVisible)
+			{
+				_state.GalDialogueVisible = false;
+				EmitSfx("button");
+				QueueRedraw();
+			}
 			return;
+		}
 
 		EmitSfx("button");
 		_ = _vnEngine.AdvanceAsync();
@@ -1374,6 +1488,16 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ExplorationActionOutcome outcome = _bridge.ExplorationSetLeadCompanion(npcId);
 		if (!string.IsNullOrWhiteSpace(outcome.Message))
 			_state.ShowToast(outcome.Message, 2.4f);
+		EmitSfx(outcome.Success ? "button" : "cancel");
+	}
+
+	private void OnInviteAllCompanions()
+	{
+		if (_bridge is null)
+			return;
+		ExplorationActionOutcome outcome = _bridge.ExplorationInviteAllPresentCompanions();
+		if (!string.IsNullOrWhiteSpace(outcome.Message))
+			_state.ShowToast(outcome.Message, 2.6f);
 		EmitSfx(outcome.Success ? "button" : "cancel");
 	}
 
@@ -1784,14 +1908,36 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (next)
 		{
 			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			_state.SaveLoadSelectedCharacterId = _state.WorldSaveCatalog?.ActiveCharacterId ?? "";
 			_state.SaveLoadModeTab = 0;
 			_state.SaveLoadAreaTab = 0;
-			int activeId = _state.WorldSaveCatalog?.ActiveSlotId ?? 1;
-			_state.SaveLoadPageIndex = activeId is >= 1 and <= WorldSaveSlotService.ManualSlotCount
-				? (activeId - 1) / WorldSaveSlotService.SlotsPerPage
-				: 0;
+			_state.SaveLoadCharScroll = 0f;
+			_state.SaveLoadSlotScroll = 0f;
 			_state.SaveLoadOverlayOpen = true;
 		}
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnCreateNewManualSaveSlot()
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.CreateNewWorldManualSlot("手动存档");
+		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
+		_state.WorldSaveCatalog = res.Catalog;
+		_state.ShowToast(res.Message, 2.8f);
+		EmitSfx(res.Success ? "button" : "cancel");
+		QueueRedraw();
+	}
+
+	private void OnSelectSaveCharacter(string charId)
+	{
+		if (_bridge is null)
+			return;
+		_state.SaveLoadSelectedCharacterId = charId;
+		_state.SaveLoadSlotScroll = 0f;
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog(string.IsNullOrWhiteSpace(charId) ? null : charId);
 		EmitSfx("button");
 		QueueRedraw();
 	}
@@ -1800,8 +1946,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		if (_bridge is null)
 			return;
-		WorldSaveActionResult res = _bridge.SaveWorldToSlot(slotId, "手动存档");
-		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		WorldSaveActionResult res = _bridge.SaveWorldManualSlot(slotId, "手动存档");
+		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
+		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.8f);
 		EmitSfx(res.Success ? "button" : "cancel");
 		QueueRedraw();
@@ -1812,7 +1959,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		WorldSaveActionResult res = _bridge.AutoSaveWorld("手动刷新自动存档");
-		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
+		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.6f);
 		EmitSfx(res.Success ? "button" : "cancel");
 		QueueRedraw();
@@ -1823,8 +1971,24 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		WorldSaveActionResult res = _bridge.LoadWorldFromSlot(slotId);
-		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
-		if (res.Success)
+		FinishWorldLoadResult(res);
+	}
+
+	private void OnLoadFromCharacterSlot(string characterId, int slotId, bool isAuto)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = isAuto
+			? _bridge.LoadWorldAutoSlot(characterId, slotId)
+			: _bridge.LoadWorldManualSlot(characterId, slotId);
+		FinishWorldLoadResult(res);
+	}
+
+	private void FinishWorldLoadResult(WorldSaveActionResult res)
+	{
+		_state.WorldSaveCatalog = res.Catalog;
+		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
+		if (res.Success && _bridge is not null)
 		{
 			_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
 			_state.SafeStreamMode = res.AppliedSafeStreamMode;
@@ -1840,10 +2004,78 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		WorldSaveActionResult res = _bridge.DeleteWorldSaveSlot(slotId);
-		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.4f);
 		EmitSfx("cancel");
 		QueueRedraw();
+	}
+
+	private void OnDeleteFromCharacterSlot(string characterId, int slotId, bool isAuto)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = isAuto
+			? _bridge.DeleteWorldAutoSlot(characterId, slotId)
+			: _bridge.DeleteWorldManualSlot(characterId, slotId);
+		_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog(characterId);
+		_state.ShowToast(res.Message, 2.4f);
+		EmitSfx("cancel");
+		QueueRedraw();
+	}
+
+	private void OnDeleteCharacterProfile(string characterId)
+	{
+		if (_bridge is null)
+			return;
+		WorldSaveActionResult res = _bridge.DeleteWorldCharacter(characterId);
+		_state.SaveLoadSelectedCharacterId = res.Catalog.ViewedCharacterId;
+		_state.WorldSaveCatalog = res.Catalog;
+		_state.ShowToast(res.Message, 2.6f);
+		EmitSfx("cancel");
+		QueueRedraw();
+	}
+
+	private void OnSelectPlayerPortrait(string portraitId)
+	{
+		if (_bridge is null || string.IsNullOrWhiteSpace(portraitId))
+			return;
+		_bridge.SetPlayerPortrait(portraitId);
+		_state.ShowToast("已更新主角立绘。", 2.0f);
+		EmitSfx("button");
+		QueueRedraw();
+	}
+
+	private void OnImportCustomPlayerPortrait(string genderTag)
+	{
+		if (Engine.IsEditorHint() || _bridge is null)
+			return;
+		var dlg = new FileDialog
+		{
+			FileMode = FileDialog.FileModeEnum.OpenFile,
+			Access = FileDialog.AccessEnum.Filesystem,
+			Title = "导入自定义玩家立绘（PNG / JPG / WebP）",
+			Filters = ["*.png, *.jpg, *.jpeg, *.webp ; 立绘图片"],
+			UseNativeDialog = true,
+		};
+		dlg.FileSelected += path =>
+		{
+			var res = _bridge.ImportCustomPlayerPortrait(path, genderTag);
+			_state.ShowToast(res.Message, 2.6f);
+			if (res.Success)
+			{
+				_state.PlayerPortraitPickerFilter = "custom";
+				EmitSfx("button");
+			}
+			else
+			{
+				EmitSfx("cancel");
+			}
+			QueueRedraw();
+			dlg.QueueFree();
+		};
+		dlg.Canceled += () => dlg.QueueFree();
+		AddChild(dlg);
+		dlg.PopupCenteredRatio(0.68f);
 	}
 
 	private void OnReturnToLobby()
@@ -2765,7 +2997,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			IsGroupInteractionMode: false,
 			SelectedTargetId: "aria",
 			PartyCount: 1,
-			MaxPartySize: 3,
+			MaxPartySize: 0,
 			StorytellerId: "order_cass",
 			StorytellerName: "星轨司书 · 维拉",
 			StorytellerShortLabel: "维拉",

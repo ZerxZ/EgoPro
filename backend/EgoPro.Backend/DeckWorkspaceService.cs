@@ -677,28 +677,37 @@ public sealed class DeckEditSession
 public sealed class DeckWorkspaceService
 {
 	public const string LocalIdPrefix = "local:";
+	public const string StoryIdPrefix = "story:";
 
 	private readonly string _localDecksRoot;
 	private readonly ExternalDataMount _mount;
 	private readonly INamedCardRepository _namedCards;
 	private readonly ICardRepository _cardRepo;
 	private readonly BanlistCatalog _banlists;
+	private readonly string _idPrefix;
+	private readonly bool _includeExternalAndBuiltInDecks;
 
 	public DeckWorkspaceService(
 		string localDecksRoot,
 		ExternalDataMount mount,
 		INamedCardRepository namedCards,
 		ICardRepository cardRepo,
-		BanlistCatalog banlists)
+		BanlistCatalog banlists,
+		string idPrefix = LocalIdPrefix,
+		bool includeExternalAndBuiltInDecks = true)
 	{
 		_localDecksRoot = Path.GetFullPath(localDecksRoot);
 		_mount = mount;
 		_namedCards = namedCards;
 		_cardRepo = cardRepo;
 		_banlists = banlists;
+		_idPrefix = string.IsNullOrWhiteSpace(idPrefix) ? LocalIdPrefix : idPrefix;
+		_includeExternalAndBuiltInDecks = includeExternalAndBuiltInDecks;
 	}
 
 	public string LocalDecksRoot => _localDecksRoot;
+	public string IdPrefix => _idPrefix;
+	public bool IsStoryIsolated => !_includeExternalAndBuiltInDecks;
 
 	public IReadOnlyList<DeckListItem> ListAllDecks()
 	{
@@ -745,11 +754,11 @@ public sealed class DeckWorkspaceService
 				string disp = string.IsNullOrEmpty(group) ? $"★ {stem}" : $"★ [{group}] {stem}";
 
 				items.Add(new DeckListItem(
-					$"{LocalIdPrefix}{relKey}",
+					$"{_idPrefix}{relKey}",
 					stem,
 					disp,
 					group,
-					"local",
+					IsStoryIsolated ? "story" : "local",
 					IsEditable: true,
 					Path.GetFullPath(file),
 					m, e, s,
@@ -758,46 +767,49 @@ public sealed class DeckWorkspaceService
 			}
 		}
 
-		// 2. 外部 BYOD 只读玩家卡组、预组与内置原创卡组
-		foreach (DeckOptionInfo opt in _mount.PlayerDecks)
+		// 2. 外部 BYOD 只读玩家卡组、预组与内置原创卡组（故事模式独立卡组盒时严格隔离，不混入大厅/外部卡组！）
+		if (_includeExternalAndBuiltInDecks)
 		{
-			int m = 0, e = 0, s = 0;
-			int[] pickups = [];
-			DateTime mtime = DateTime.MinValue;
-			if (!string.IsNullOrWhiteSpace(opt.FilePath) && File.Exists(opt.FilePath))
+			foreach (DeckOptionInfo opt in _mount.PlayerDecks)
 			{
-				(m, e, s, pickups) = QuickInspectYdkFile(opt.FilePath);
-				mtime = File.GetLastWriteTimeUtc(opt.FilePath);
-			}
-			else if (opt.Id.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
-			{
-				YdkDeckData built = _mount.LoadDeckData(opt.Id, forBot: false);
-				m = built.Main.Count;
-				e = built.Extra.Count;
-				s = built.Side.Count;
-				pickups = PickFallbackCoverCodes(built);
-			}
+				int m = 0, e = 0, s = 0;
+				int[] pickups = [];
+				DateTime mtime = DateTime.MinValue;
+				if (!string.IsNullOrWhiteSpace(opt.FilePath) && File.Exists(opt.FilePath))
+				{
+					(m, e, s, pickups) = QuickInspectYdkFile(opt.FilePath);
+					mtime = File.GetLastWriteTimeUtc(opt.FilePath);
+				}
+				else if (opt.Id.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
+				{
+					YdkDeckData built = _mount.LoadDeckData(opt.Id, forBot: false);
+					m = built.Main.Count;
+					e = built.Extra.Count;
+					s = built.Side.Count;
+					pickups = PickFallbackCoverCodes(built);
+				}
 
-			string cleanName = opt.DisplayName;
-			string group = opt.SourceKind switch
-			{
-				"builtin" => "内置原创",
-				"external_user" => "外部BYOD(只读)",
-				"external_ai" => "AI预组(只读)",
-				_ => "其他",
-			};
+				string cleanName = opt.DisplayName;
+				string group = opt.SourceKind switch
+				{
+					"builtin" => "内置原创",
+					"external_user" => "外部BYOD(只读)",
+					"external_ai" => "AI预组(只读)",
+					_ => "其他",
+				};
 
-			items.Add(new DeckListItem(
-				opt.Id,
-				cleanName,
-				opt.DisplayName,
-				group,
-				opt.SourceKind,
-				IsEditable: false,
-				opt.FilePath,
-				m, e, s,
-				pickups,
-				mtime));
+				items.Add(new DeckListItem(
+					opt.Id,
+					cleanName,
+					opt.DisplayName,
+					group,
+					opt.SourceKind,
+					IsEditable: false,
+					opt.FilePath,
+					m, e, s,
+					pickups,
+					mtime));
+			}
 		}
 
 		return items;
@@ -807,7 +819,7 @@ public sealed class DeckWorkspaceService
 	{
 		return ListAllDecks()
 			.Where(static d => d.IsEditable)
-			.Select(static d => new DeckOptionInfo(d.Id, d.DisplayName, "local", d.FilePath, d.Name))
+			.Select(d => new DeckOptionInfo(d.Id, d.DisplayName, IsStoryIsolated ? "story" : "local", d.FilePath, d.Name))
 			.ToArray();
 	}
 
@@ -817,7 +829,7 @@ public sealed class DeckWorkspaceService
 		if (string.IsNullOrWhiteSpace(deckId))
 			return false;
 
-		if (deckId.StartsWith(LocalIdPrefix, StringComparison.OrdinalIgnoreCase))
+		if (deckId.StartsWith(_idPrefix, StringComparison.OrdinalIgnoreCase))
 		{
 			string? path = ResolveLocalDeckPath(deckId);
 			if (path is not null && File.Exists(path))
@@ -836,24 +848,24 @@ public sealed class DeckWorkspaceService
 			? _banlists.DefaultBanlistId
 			: activeBanlistId;
 
-		if (!string.IsNullOrWhiteSpace(deckId) && deckId.StartsWith(LocalIdPrefix, StringComparison.OrdinalIgnoreCase))
+		if (!string.IsNullOrWhiteSpace(deckId) && deckId.StartsWith(_idPrefix, StringComparison.OrdinalIgnoreCase))
 		{
 			string? path = ResolveLocalDeckPath(deckId);
 			if (path is not null && File.Exists(path))
 			{
-				string rel = deckId[LocalIdPrefix.Length..].Replace('\\', '/');
+				string rel = deckId[_idPrefix.Length..].Replace('\\', '/');
 				int slash = rel.LastIndexOf('/');
 				string group = slash > 0 ? rel[..slash] : "";
 				string name = slash >= 0 ? rel[(slash + 1)..] : rel;
 				string content = File.ReadAllText(path, Encoding.UTF8);
 				(YdkDeckData parsed, DeckExtendedMetadata meta) = ParseExtendedYdk(content, name);
 				return new DeckEditSession(
-					deckId, name, group, "local", isEditable: true, path, resolvedBanlist,
+					deckId, name, group, IsStoryIsolated ? "story" : "local", isEditable: true, path, resolvedBanlist,
 					parsed.Main, parsed.Extra, parsed.Side, meta, _namedCards, _cardRepo, _banlists);
 			}
 		}
 
-		// 查找外部 / 内置只读卡组
+		// 查找外部 / 内置只读卡组（故事模式仅检索本角色目录）
 		DeckListItem? match = !string.IsNullOrWhiteSpace(deckId)
 			? ListAllDecks().FirstOrDefault(d => string.Equals(d.Id, deckId, StringComparison.OrdinalIgnoreCase))
 			: ListAllDecks().FirstOrDefault();
@@ -882,10 +894,30 @@ public sealed class DeckWorkspaceService
 		}
 
 		// 兜底新建一套本地卡组
-		return CreateNewDeck("我的卡组", "", resolvedBanlist);
+		return CreateNewDeck(IsStoryIsolated ? "故事初始卡组" : "我的卡组", "", resolvedBanlist);
 	}
 
-	public DeckEditSession CreateNewDeck(string? desiredName, string group = "", string? activeBanlistId = null, string? clipboardImportText = null)
+	/// <summary>将指定卡表（如故事模式初始预组）实体化写入本工作区可编辑 .ydk。</summary>
+	public DeckEditSession MaterializeDeckFromData(string desiredName, YdkDeckData sourceData, string? activeBanlistId = null)
+	{
+		Directory.CreateDirectory(_localDecksRoot);
+		string baseName = SanitizeDeckFileName(StripBracketPrefix(desiredName));
+		if (string.IsNullOrWhiteSpace(baseName))
+			baseName = "故事卡组";
+		string uniqueName = AllocateUniqueDeckName(_localDecksRoot, baseName);
+		string fullPath = Path.Combine(_localDecksRoot, uniqueName + ".ydk");
+		string id = $"{_idPrefix}{uniqueName}";
+		int[] pickups = PickFallbackCoverCodes(sourceData);
+		var meta = new DeckExtendedMetadata { PickupCodes = pickups };
+		var session = new DeckEditSession(
+			id, uniqueName, "", IsStoryIsolated ? "story" : "local", isEditable: true, fullPath,
+			activeBanlistId ?? _banlists.DefaultBanlistId,
+			sourceData.Main, sourceData.Extra, sourceData.Side, meta, _namedCards, _cardRepo, _banlists);
+		SaveSession(session);
+		return session;
+	}
+
+	public DeckEditSession CreateNewDeck(string? desiredName, string group = "", string? activeBanlistId = null, string? clipboardImportText = null, IReadOnlyDictionary<int, int>? ownedCardLimits = null)
 	{
 		Directory.CreateDirectory(_localDecksRoot);
 		string cleanGroup = SanitizeFolderSegment(group);
@@ -899,28 +931,23 @@ public sealed class DeckWorkspaceService
 		string uniqueName = AllocateUniqueDeckName(targetDir, baseName);
 		string fullPath = Path.Combine(targetDir, uniqueName + ".ydk");
 		string relKey = string.IsNullOrEmpty(cleanGroup) ? uniqueName : $"{cleanGroup}/{uniqueName}";
-		string id = $"{LocalIdPrefix}{relKey}";
+		string id = $"{_idPrefix}{relKey}";
 
 		IReadOnlyList<int> main = [];
 		IReadOnlyList<int> extra = [];
 		IReadOnlyList<int> side = [];
 		DeckExtendedMetadata meta = new();
 
-		if (!string.IsNullOrWhiteSpace(clipboardImportText) &&
-			TryParseAnyDeckText(clipboardImportText, uniqueName, out YdkDeckData? imported, out DeckExtendedMetadata? importedMeta, out _) &&
-			imported is not null &&
-			(imported.Main.Count > 0 || imported.Extra.Count > 0 || imported.Side.Count > 0))
-		{
-			main = imported.Main;
-			extra = imported.Extra;
-			side = imported.Side;
-			meta = importedMeta ?? new DeckExtendedMetadata();
-		}
-
 		var session = new DeckEditSession(
-			id, uniqueName, cleanGroup, "local", isEditable: true, fullPath,
+			id, uniqueName, cleanGroup, IsStoryIsolated ? "story" : "local", isEditable: true, fullPath,
 			activeBanlistId ?? _banlists.DefaultBanlistId,
-			main, extra, side, meta, _namedCards, _cardRepo, _banlists);
+			main, extra, side, meta, _namedCards, _cardRepo, _banlists)
+		{
+			OwnedCardLimits = ownedCardLimits,
+		};
+
+		if (!string.IsNullOrWhiteSpace(clipboardImportText))
+			session.TryImportFromText(clipboardImportText);
 
 		SaveSession(session);
 		return session;
@@ -943,10 +970,10 @@ public sealed class DeckWorkspaceService
 		string uniqueName = AllocateUniqueDeckName(targetDir, baseName);
 		string fullPath = Path.Combine(targetDir, uniqueName + ".ydk");
 		string relKey = string.IsNullOrEmpty(cleanGroup) ? uniqueName : $"{cleanGroup}/{uniqueName}";
-		string id = $"{LocalIdPrefix}{relKey}";
+		string id = $"{_idPrefix}{relKey}";
 
 		var cloned = new DeckEditSession(
-			id, uniqueName, cleanGroup, "local", isEditable: true, fullPath,
+			id, uniqueName, cleanGroup, IsStoryIsolated ? "story" : "local", isEditable: true, fullPath,
 			source.ActiveBanlistId,
 			source.Main, source.Extra, source.Side, source.Metadata,
 			_namedCards, _cardRepo, _banlists);
@@ -996,7 +1023,7 @@ public sealed class DeckWorkspaceService
 			File.Move(writeTmp, destPath, overwrite: true);
 
 			string relKey = string.IsNullOrEmpty(targetGroup) ? targetName : $"{targetGroup}/{targetName}";
-			session.DeckId = $"{LocalIdPrefix}{relKey}";
+			session.DeckId = $"{_idPrefix}{relKey}";
 			session.DeckName = targetName;
 			session.Group = targetGroup;
 			session.FilePath = destPath;
@@ -1011,7 +1038,7 @@ public sealed class DeckWorkspaceService
 
 	public (bool Success, string Message) DeleteLocalDeck(string deckId)
 	{
-		if (string.IsNullOrWhiteSpace(deckId) || !deckId.StartsWith(LocalIdPrefix, StringComparison.OrdinalIgnoreCase))
+		if (string.IsNullOrWhiteSpace(deckId) || !deckId.StartsWith(_idPrefix, StringComparison.OrdinalIgnoreCase))
 			return (false, "只能删除本地可写卡组（不会删除外部 BYOD 原文件）。");
 
 		string? path = ResolveLocalDeckPath(deckId);
@@ -1147,10 +1174,10 @@ public sealed class DeckWorkspaceService
 
 	public string? ResolveLocalDeckPath(string deckId)
 	{
-		if (string.IsNullOrWhiteSpace(deckId) || !deckId.StartsWith(LocalIdPrefix, StringComparison.OrdinalIgnoreCase))
+		if (string.IsNullOrWhiteSpace(deckId) || !deckId.StartsWith(_idPrefix, StringComparison.OrdinalIgnoreCase))
 			return null;
 
-		string rel = deckId[LocalIdPrefix.Length..].Replace('\\', '/').Trim('/');
+		string rel = deckId[_idPrefix.Length..].Replace('\\', '/').Trim('/');
 		if (string.IsNullOrWhiteSpace(rel) || rel.Contains("..", StringComparison.Ordinal))
 			return null;
 

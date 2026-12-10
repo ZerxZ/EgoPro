@@ -166,22 +166,32 @@ public sealed class MainLobbyState
 	// Interactive BYOD Spine Cut-In & Portrait Preview Gallery
 	public readonly MainLobbySpineGalleryViews.GalleryState SpineGallery = new();
 
-	// eraOCG2-style World Entry / New Game Wizard / Multi-Slot Load State
+	// Two-Tier Unlimited Character -> Save Slot & Portrait Picker State
 	public WorldSaveSlotCatalog? WorldSaveCatalog;
-	public int NewGameStep; // 0=模式, 1=主角档案, 2=初始卡组, 3=存档位与启程
+	public int NewGameStep; // 0=模式, 1=主角档案与立绘, 2=初始卡组, 3=创建角色启程
 	public EraWorldGameMode NewGameMode = EraWorldGameMode.Story;
 	public string NewGamePlayerName = EraGenderRules.DefaultPlayerName;
 	public EraGender NewGamePlayerGender = EraGenderRules.DefaultPlayerGender;
+	public string NewGamePlayerPortraitId = PlayerPortraitCatalog.DefaultMalePortraitId;
+	public string NewGamePortraitFilter = "male"; // "male" | "female" | "all" | "custom"
+	public bool NewGameShowMoreGenders; // Default false -> Male / Female; toggle reveals Futanari / Genderless
+	public readonly EgoClampedScrollState NewGamePortraitScroll = new();
 	public string NewGameStarterDeckId = "builtin:ego_resonance";
 	public bool NewGameAutoGenericKojo = true;
 	public bool NewGameSafeStreamMode = true;
 	public int NewGameTargetSlot = 1;
-	public int NewGameSlotPageIndex; // 0..9 (10 pages × 10 slots = 01..100)
+	public int NewGameSlotPageIndex;
 	public EgoRect NewGameNameInputRect;
-	public int LoadSaveAreaTab; // 0 = 手动保存区域 (10页 01..100), 1 = 自动保存区域 (#AUTO + A01..A09)
-	public int LoadSavePageIndex; // 0..9 (Page 1..Page 10)
+	public string SelectedSaveCharacterId = "";
+	public int LoadSaveAreaTab; // 0 = 手动存档位置 (无限), 1 = 自动存档 (最多10个 · 每10分钟)
+	public int LoadSavePageIndex;
 	public int PendingDeleteWorldSaveSlotId;
+	public bool PendingDeleteWorldSaveIsAuto;
+	public string PendingDeleteWorldSaveCharacterId = "";
 	public string PendingDeleteWorldSaveSummary = "";
+	public string PendingDeleteWorldCharacterId = "";
+	public string PendingDeleteWorldCharacterName = "";
+	public readonly EgoClampedScrollState CharacterListScroll = new();
 	public readonly EgoClampedScrollState WorldSaveListScroll = new();
 
 	// Session telemetry (updates Missions organically)
@@ -190,7 +200,8 @@ public sealed class MainLobbyState
 	public int SessionDeckEdits;
 
 	public bool HasAnyModalOverlay =>
-		SubmenuOpen || NoticeDialogOpen || PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(ActiveDeckPickerSeat)
+		SubmenuOpen || NoticeDialogOpen || PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(PendingDeleteWorldCharacterId)
+		|| !string.IsNullOrEmpty(ActiveDeckPickerSeat)
 		|| InspectedFeaturedCardCode > 0 || CreditsPanel.HasModalOpen || OverlayStack.HasAnyOpen;
 
 	/// <summary>Synchronizes legacy boolean/string modal fields with <see cref="OverlayStack"/> and records <see cref="LastCapturedFocusId"/> on open.</summary>
@@ -201,7 +212,7 @@ public sealed class MainLobbyState
 		SyncSingleOverlay(LobbyOverlayKind.DeckPicker, !string.IsNullOrEmpty(ActiveDeckPickerSeat), currentFocusId);
 		SyncSingleOverlay(LobbyOverlayKind.SoloNodeDrawer, CurrentScreen == LobbyScreen.SoloGateDetail && SoloNodeDrawerOpen, currentFocusId);
 		SyncSingleOverlay(LobbyOverlayKind.FeaturedCardLightbox, InspectedFeaturedCardCode > 0, currentFocusId);
-		SyncSingleOverlay(LobbyOverlayKind.DeleteSaveConfirm, PendingDeleteWorldSaveSlotId > 0, currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.DeleteSaveConfirm, PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(PendingDeleteWorldCharacterId), currentFocusId);
 
 		if (!HasAnyModalOverlay && currentFocusId.IsValid)
 			LastCapturedFocusId = currentFocusId;
@@ -239,9 +250,18 @@ public sealed class MainLobbyState
 	public bool NavigateBack(out EgoId restoreFocusId)
 	{
 		restoreFocusId = default;
+		if (!string.IsNullOrEmpty(PendingDeleteWorldCharacterId))
+		{
+			PendingDeleteWorldCharacterId = "";
+			PendingDeleteWorldCharacterName = "";
+			PopMatchingOverlayFocus(LobbyOverlayKind.DeleteSaveConfirm, out restoreFocusId);
+			return true;
+		}
 		if (PendingDeleteWorldSaveSlotId > 0)
 		{
 			PendingDeleteWorldSaveSlotId = 0;
+			PendingDeleteWorldSaveIsAuto = false;
+			PendingDeleteWorldSaveCharacterId = "";
 			PendingDeleteWorldSaveSummary = "";
 			PopMatchingOverlayFocus(LobbyOverlayKind.DeleteSaveConfirm, out restoreFocusId);
 			return true;

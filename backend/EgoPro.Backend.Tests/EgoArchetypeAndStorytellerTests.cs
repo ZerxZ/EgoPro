@@ -325,6 +325,23 @@ public sealed class EgoArchetypeAndStorytellerTests
                                   string.Join('\n', tagWin.Snapshot.NarrativeLogs.Select(static l => l.SpeakerName + " " + l.Text));
             foreach (string term in forbidden)
                 Assert.DoesNotContain(term, combinedText, StringComparison.OrdinalIgnoreCase);
+
+            // 8. Unlimited traveling companions: inviting 5+ characters simultaneously succeeds with zero cap and all follow across rooms!
+            for (int u = 0; u < 4; u++)
+                rpg.UnlockNextSpiritForMilestone("无限同行集成测试");
+            ExplorationUiSnapshot preSnap = rpg.GetExplorationSnapshot();
+            Assert.Equal(0, preSnap.MaxPartySize);
+            foreach (TargetNpcSnapshot sp in (preSnap.SpiritRoster ?? []).Where(static s => s.IsUnlocked).Take(4))
+                rpg.SummonSpiritToCurrentRoomTyped(sp.Id);
+            ExplorationActionOutcome batchAll = rpg.InviteAllPresentCompanionsTyped();
+            Assert.True(batchAll.Success);
+            Assert.True(batchAll.Snapshot.PartyCount >= 5, $"Expected unlimited party >= 5, got {batchAll.Snapshot.PartyCount}");
+            int partyBeforeMove = batchAll.Snapshot.PartyCount;
+            string nextRoomId = batchAll.Snapshot.MinimapCells.First(static c => !c.IsCurrent && !string.IsNullOrEmpty(c.RoomId)).RoomId;
+            ExplorationActionOutcome moveRes = rpg.MoveToRoomTyped(nextRoomId);
+            Assert.True(moveRes.Success);
+            Assert.Equal(partyBeforeMove, moveRes.Snapshot.PartyCount);
+            Assert.True(moveRes.Snapshot.PresentNpcs.Count >= partyBeforeMove);
         }
         finally
         {

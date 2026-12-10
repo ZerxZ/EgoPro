@@ -595,7 +595,9 @@ internal static class ExplorationEgoUiModals
 	}
 
 	// =========================================================================
-	// 4. World Multi-Slot Save/Load Modal (eraOCG2 TITLE_SAVEGAME / LOADGAME)
+	// 4. Two-Tier Unlimited Character -> Save Slots Modal
+	//    • Tier 1 (Left):  Unlimited Character Profiles (saves/characters/<id>)
+	//    • Tier 2 (Right): Unlimited Manual Save Slots (+ 新建存档位置) & Max-10 Auto-Saves (每 10 分钟)
 	// =========================================================================
 
 	public static void RenderWorldSaveLoadModal(
@@ -606,6 +608,9 @@ internal static class ExplorationEgoUiModals
 		in ExplorationEgoUiViews.Callbacks cb)
 	{
 		float p = state.SaveLoadOverlayProgress;
+		EgoRect safe = ui.Input.SafeViewportRect;
+		bool compact = safe.Width < 900f || safe.Height < 520f;
+
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
@@ -614,306 +619,393 @@ internal static class ExplorationEgoUiModals
 			ZIndex = 360,
 		});
 
-		float mw = MathF.Min(940f, vpW - 44f);
-		float mh = MathF.Min(644f, vpH - 42f);
-		var modal = new EgoRect((vpW - mw) * 0.5f, (vpH - mh) * 0.5f, mw, mh);
+		float mw = MathF.Min(1080f, safe.Width - (compact ? 14f : 32f));
+		float mh = MathF.Min(670f, safe.Height - (compact ? 14f : 30f));
+		var modal = new EgoRect(safe.X + (safe.Width - mw) * 0.5f, safe.Y + (safe.Height - mh) * 0.5f, mw, mh);
 
 		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, modal, 22f,
+			ui, modal, compact ? 14f : 20f,
 			EgoOrbitalPalette.ObsidianTop, EgoOrbitalPalette.ObsidianBot,
 			EgoOrbitalPalette.ElectricCyan, EgoOrbitalPalette.ChampagneGold,
 			1.4f, 0.22f, opacity: p, zIndex: 362);
 
 		WorldSaveSlotCatalog? catalog = state.WorldSaveCatalog;
-		int usedManual = catalog?.ManualSlots.Count(static s => s.Exists) ?? 0;
-		int usedAuto = catalog?.AutoSlots.Count(static s => s.Exists) ?? 0;
+		IReadOnlyList<WorldCharacterProfileSummary> characters = catalog?.Characters ?? [];
+		IReadOnlyList<WorldSaveSlotMeta> existingManual = catalog?.ExistingManualSlots ?? [];
+		IReadOnlyList<WorldSaveSlotMeta> autoSlots = catalog?.AutoSlots ?? [];
+		int usedManual = existingManual.Count;
+		int usedAuto = autoSlots.Count(static s => s.Exists);
 		bool isSaveMode = state.SaveLoadModeTab == 0;
 		bool showingManual = isSaveMode || state.SaveLoadAreaTab == 0;
 		bool confirmOpen = state.PendingSaveConfirm is not null;
 
-		string header = isSaveMode
-			? $"✦ 保存世界进度（10 页 × 10 槽位 · 已存 {usedManual}/{WorldSaveSlotService.ManualSlotCount} 手动档）"
-			: $"✦ 读取世界存档（手动 {usedManual}/{WorldSaveSlotService.ManualSlotCount} · 自动 {usedAuto}/{WorldSaveSlotService.AutoRollingSlotCount + 1}）";
-		var hSlice = ui.TextArena.Alloc(header);
-		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 16f, modal.Width - 120f, 24f), hSlice, 15.6f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
+		string activeCharId = catalog?.ActiveCharacterId ?? "";
+		string viewedCharId = !string.IsNullOrWhiteSpace(state.SaveLoadSelectedCharacterId) &&
+			characters.Any(c => string.Equals(c.CharacterId, state.SaveLoadSelectedCharacterId, StringComparison.OrdinalIgnoreCase))
+			? state.SaveLoadSelectedCharacterId
+			: (catalog?.ViewedCharacterId ?? activeCharId);
+		WorldCharacterProfileSummary? selectedChar = characters.FirstOrDefault(c =>
+			string.Equals(c.CharacterId, viewedCharId, StringComparison.OrdinalIgnoreCase))
+			?? characters.FirstOrDefault();
+		if (selectedChar is not null && string.IsNullOrWhiteSpace(viewedCharId))
+			viewedCharId = selectedChar.CharacterId;
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_close"), new EgoRect(modal.Right - 90f, modal.Y + 12f, 70f, 30f), "关闭", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		float pad = compact ? 12f : 18f;
+		string header = isSaveMode
+			? $"✦ 保存世界进度 · 角色存档 {characters.Count} 个（无限） · 手动 {usedManual} 个（无限） · 自动上限 10 份"
+			: $"✦ 读取世界存档 · 角色存档 {characters.Count} 个（无限） · 手动 {usedManual} 个 · 自动 {usedAuto}/10";
+		ui.DrawBuffer.AddText(
+			new EgoRect(modal.X + pad, modal.Y + 14f, modal.Width - pad * 2f - 84f, 24f),
+			ui.TextArena.Alloc(header), compact ? 13.4f : 15.2f,
+			EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p),
+			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
+
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_close"), new EgoRect(modal.Right - pad - 72f, modal.Y + 10f, 72f, 30f), "关闭", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadOverlayOpen = false;
 			return;
 		}
 
-		// Mode + Area Tab Strip
-		float tabY = modal.Y + 50f;
-		float tx = modal.X + 22f;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_save"), new EgoRect(tx, tabY, 126f, 30f), isSaveMode ? "★ 保存存档" : "保存存档", CyberIcons.PackTextureId(CyberIcon.Save, isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted), isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		// Top Mode Strip + 10-Min Auto-Save Countdown + Quick Auto-Save
+		float tabY = modal.Y + 46f;
+		float tx = modal.X + pad;
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_save"), new EgoRect(tx, tabY, 118f, 30f), isSaveMode ? "★ 保存存档" : "保存存档", CyberIcons.PackTextureId(CyberIcon.Save, isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted), isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadModeTab = 0;
 			state.SaveLoadAreaTab = 0;
+			state.SaveLoadSlotScroll = 0f;
+			if (!string.IsNullOrEmpty(activeCharId) && !string.Equals(viewedCharId, activeCharId, StringComparison.OrdinalIgnoreCase))
+				cb.SelectSaveCharacter?.Invoke(activeCharId);
 		}
-		tx += 134f;
+		tx += 126f;
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_load"), new EgoRect(tx, tabY, 126f, 30f), !isSaveMode ? "★ 读取存档" : "读取存档", CyberIcons.PackTextureId(CyberIcon.BookOpen, !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextMuted), !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_load"), new EgoRect(tx, tabY, 118f, 30f), !isSaveMode ? "★ 读取存档" : "读取存档", CyberIcons.PackTextureId(CyberIcon.BookOpen, !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextMuted), !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadModeTab = 1;
+			state.SaveLoadSlotScroll = 0f;
 		}
-		tx += 144f;
+		tx += 128f;
 
-		if (!isSaveMode)
-		{
-			bool manualArea = state.SaveLoadAreaTab == 0;
-			string manLbl = manualArea ? "★ 一般区域 (10页)" : "一般区域 (10页)";
-			string autoLbl = !manualArea ? "★ 自动保存 (10槽)" : "自动保存 (10槽)";
-			float manW = MathF.Max(156f, ui.MeasureText(manLbl.AsSpan(), 12.0f, bold: true).X + 24f);
-			float autoW = MathF.Max(156f, ui.MeasureText(autoLbl.AsSpan(), 12.0f, bold: true).X + 24f);
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_area_man"), new EgoRect(tx, tabY, manW, 30f), manLbl, 0UL, manualArea ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
-				state.SaveLoadAreaTab = 0;
-			tx += manW + 8f;
-
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_area_auto"), new EgoRect(tx, tabY, autoW, 30f), autoLbl, 0UL, !manualArea ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
-				state.SaveLoadAreaTab = 1;
-		}
-		else
-		{
-			var hint = ui.TextArena.Alloc("支持 10 页共 100 个独立手动槽位 (01–100)；滚轮或点击下方页码快速翻页。");
-			ui.DrawBuffer.AddText(new EgoRect(tx, tabY + 7f, modal.Right - tx - 178f, 18f), hint, 10.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
-		}
-
-		// Quick Auto-Save trigger button on right
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_auto_now"), new EgoRect(modal.Right - 170f, tabY, 148f, 30f), "快速自动存档", CyberIcons.PackTextureId(CyberIcon.Zap, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
+		// Quick Auto-Save button on right + 10-minute periodic countdown badge
+		float autoNowW = 142f;
+		float autoNowX = modal.Right - pad - autoNowW;
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_auto_now"), new EgoRect(autoNowX, tabY, autoNowW, 30f), "立即自动存档", CyberIcons.PackTextureId(CyberIcon.Zap, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
 			cb.QuickAutoSaveWorld();
 
-		// Multi-Page Selector Ribbon (10 Pages: P1 01-10 .. P10 91-100, with occupied indicator dots + wheel paging!)
-		int pageCount = WorldSaveSlotService.ManualPageCount;
-		int slotsPerPage = WorldSaveSlotService.SlotsPerPage;
-		state.SaveLoadPageIndex = Math.Clamp(state.SaveLoadPageIndex, 0, pageCount - 1);
-
-		float pagerY = tabY + 38f;
-		float pagerH = 38f;
-		float gridY = pagerY + pagerH + 8f;
-
-		if (showingManual)
+		int remSecs = Math.Max(0, catalog?.SecondsUntilNextAutoSave ?? (int)WorldSaveSlotService.PeriodicAutoSaveIntervalSeconds);
+		string cdText = $"⏱ 每10分钟自动存档 · 下次 {remSecs / 60:D2}:{remSecs % 60:D2}（上限10份）";
+		float cdAvailW = autoNowX - tx - 10f;
+		if (cdAvailW >= 150f)
 		{
-			// Support mouse wheel over the modal to flip pages effortlessly
-			if (!confirmOpen && ui.TryConsumeScrollWheel(modal, out EgoVec2 wheelDelta) && MathF.Abs(wheelDelta.Y) > 0.1f)
-			{
-				int dir = wheelDelta.Y < 0f ? 1 : -1;
-				state.SaveLoadPageIndex = (state.SaveLoadPageIndex + dir + pageCount) % pageCount;
-			}
-
-			var pagerBg = new EgoRect(modal.X + 22f, pagerY, modal.Width - 44f, pagerH);
+			var cdRect = new EgoRect(tx, tabY + 1f, cdAvailW, 28f);
 			ui.DrawBuffer.AddRect(new EgoDrawCmd
 			{
 				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = pagerBg,
-				FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.68f * p),
-				BorderColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.55f * p),
+				Rect = cdRect,
+				FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.60f * p),
+				BorderColor = EgoOrbitalPalette.SoftCyan.WithAlpha(0.42f * p),
 				BorderWidth = 1f,
-				Radius = EgoCornerRadii.All(10f),
+				Radius = EgoCornerRadii.All(9f),
 				ZIndex = 363,
 			});
+			ui.DrawBuffer.AddText(
+				new EgoRect(cdRect.X + 10f, cdRect.Y + 6f, cdRect.Width - 20f, 16f),
+				ui.TextArena.Alloc(cdText), 10.6f,
+				EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f).WithAlpha(p),
+				bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, monospace: true, zIndex: 365);
+		}
 
-			int rangeStart = state.SaveLoadPageIndex * slotsPerPage + 1;
-			int rangeEnd = rangeStart + slotsPerPage - 1;
-			string rangeTxt = $"第 {state.SaveLoadPageIndex + 1}/{pageCount} 页 ({rangeStart:D2}–{rangeEnd:D2})";
-			bool compactPager = pagerBg.Width < 760f || ui.Input.IsTouchMode;
+		// Two-Tier Body Split: Left = Tier 1 Unlimited Character Profiles, Right = Tier 2 Save Slots
+		float bodyY = tabY + 38f;
+		float bodyH = MathF.Max(200f, modal.Bottom - bodyY - pad);
+		float colGap = compact ? 10f : 14f;
+		float charColW = Math.Clamp(modal.Width * 0.29f, 224f, 304f);
+		var charPanel = new EgoRect(modal.X + pad, bodyY, charColW, bodyH);
+		var slotPanel = new EgoRect(charPanel.Right + colGap, bodyY, MathF.Max(260f, modal.Right - pad - charPanel.Right - colGap), bodyH);
 
-			if (compactPager)
+		// ── TIER 1: LEFT UNLIMITED CHARACTER ARCHIVES RAIL ──
+		EgoOrbitalPrimitives.DrawRoundedPanel(
+			ui, charPanel, 14f,
+			EgoOrbitalPalette.ObsidianBot, EgoOrbitalPalette.ObsidianTop,
+			EgoOrbitalPalette.ChampagneGold.WithAlpha(0.55f), EgoOrbitalPalette.ChampagneGold,
+			1.1f, 0f, opacity: p, zIndex: 363);
+
+		ui.DrawBuffer.AddText(
+			new EgoRect(charPanel.X + 12f, charPanel.Y + 10f, charPanel.Width - 24f, 18f),
+			ui.TextArena.Alloc($"① 角色存档 ({characters.Count} · 无限)"),
+			12.2f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f).WithAlpha(p),
+			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+		var charVp = new EgoRect(charPanel.X + 8f, charPanel.Y + 34f, charPanel.Width - 16f, MathF.Max(80f, charPanel.Height - 44f));
+		const float charCardH = 78f;
+		const float charCardGap = 8f;
+		float charTotalH = characters.Count > 0 ? characters.Count * (charCardH + charCardGap) - charCardGap : 80f;
+		float charMaxScroll = MathF.Max(0f, charTotalH - charVp.Height);
+		if (!confirmOpen && ui.TryConsumeScrollWheel(charVp, out EgoVec2 charWheel))
+			state.SaveLoadCharScroll -= charWheel.Y * 44f;
+		state.SaveLoadCharScroll = Math.Clamp(state.SaveLoadCharScroll, 0f, charMaxScroll);
+
+		ui.DrawBuffer.PushClip(charVp);
+		float cy = charVp.Y - state.SaveLoadCharScroll;
+		float cw = charVp.Width - (charMaxScroll > 1f ? 7f : 0f);
+		for (int i = 0; i < characters.Count; i++)
+		{
+			WorldCharacterProfileSummary ch = characters[i];
+			var cr = new EgoRect(charVp.X, cy, cw, charCardH);
+			cy += charCardH + charCardGap;
+			if (cr.Bottom < charVp.Y - 12f || cr.Y > charVp.Bottom + 12f)
+				continue;
+
+			bool isViewed = string.Equals(ch.CharacterId, viewedCharId, StringComparison.OrdinalIgnoreCase);
+			bool isCurrentChar = ch.IsActiveCharacter || string.Equals(ch.CharacterId, activeCharId, StringComparison.OrdinalIgnoreCase);
+			bool canDelChar = !isSaveMode && characters.Count > 1 && isViewed;
+			bool hov = !confirmOpen && charVp.Contains(ui.Input.PointerPos) && cr.Contains(ui.Input.PointerPos);
+			EgoColor ac = isViewed ? EgoOrbitalPalette.ElectricCyan : (isCurrentChar ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim);
+
+			ui.DrawBuffer.AddRect(new EgoDrawCmd
 			{
-				// Spacious Touch / Compact Pager: [‹ 上一页]  第 X/10 页 (01–10)  [下一页 ›]
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_pg_prev"), new EgoRect(pagerBg.X + 6f, pagerBg.Y + 4f, 108f, 30f), "‹ 上一页", 0UL, EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 365))
-					state.SaveLoadPageIndex = (state.SaveLoadPageIndex + pageCount - 1) % pageCount;
+				Kind = EgoDrawCmdKind.SdfRect,
+				Rect = cr,
+				FillColor = (isViewed ? EgoOrbitalPalette.ObsidianSelected : (hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill)).WithAlpha(0.94f * p),
+				BorderColor = isViewed || hov ? ac.WithAlpha(p) : ac.WithAlpha(0.45f * p),
+				BorderWidth = isViewed ? 1.5f : 1.0f,
+				Radius = EgoCornerRadii.All(11f),
+				ZIndex = 364,
+			});
 
-				float rTxtH = MathF.Max(15f, ui.MeasureText(rangeTxt.AsSpan(), 12.0f, bold: true, monospace: true).Y);
-				ui.DrawBuffer.AddText(new EgoRect(pagerBg.X + 120f, pagerBg.Center.Y - rTxtH * 0.5f, MathF.Max(80f, pagerBg.Width - 240f), rTxtH + 2f), ui.TextArena.Alloc(rangeTxt), 12.0f, EgoOrbitalPalette.SoftCyan.WithAlpha(p), bold: true, textAlign: EgoAlign.Center, monospace: true, zIndex: 365);
+			// Standing Portrait Thumbnail
+			var ptR = new EgoRect(cr.X + 7f, cr.Y + 8f, 44f, cr.Height - 16f);
+			DrawPlayerPortraitThumb(ui, ptR, ch.PlayerPortraitId, ch.PlayerGender, ac, p, zIndex: 365, in cb);
 
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_pg_next"), new EgoRect(pagerBg.Right - 114f, pagerBg.Y + 4f, 108f, 30f), "下一页 ›", 0UL, EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 365))
-					state.SaveLoadPageIndex = (state.SaveLoadPageIndex + 1) % pageCount;
-			}
-			else
+			float infoX = ptR.Right + 8f;
+			float infoW = cr.Right - infoX - 8f;
+			string nameLine = isCurrentChar ? $"★ {ch.PlayerName}" : ch.PlayerName;
+			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 8f, MathF.Max(60f, infoW - 44f), 17f), ui.TextArena.Alloc(nameLine), 12.2f, (isViewed ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+			// Short Mode Badge
+			string modeShort = ch.GameMode == EraWorldGameMode.Story ? "故事" : "自由";
+			EgoColor modeCol = ch.GameMode == EraWorldGameMode.Story ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.ElectricCyan;
+			var mbR = new EgoRect(cr.Right - 46f, cr.Y + 7f, 38f, 18f);
+			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = mbR, FillColor = modeCol.WithAlpha(0.16f * p), BorderColor = modeCol.WithAlpha(0.65f * p), BorderWidth = 0.9f, Radius = EgoCornerRadii.All(5f), ZIndex = 365 });
+			ui.DrawBuffer.AddText(new EgoRect(mbR.X + 2f, mbR.Y + 2f, mbR.Width - 4f, 14f), ui.TextArena.Alloc(modeShort), 9.4f, modeCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: true, textAlign: EgoAlign.Center, zIndex: 366);
+
+			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 28f, infoW, 15f), ui.TextArena.Alloc($"[{ch.PlayerGenderLabel}] · 第{ch.Day}日 · {ch.DpCoins} DP"), 10.2f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+			float subW = canDelChar ? MathF.Max(60f, infoW - 56f) : infoW;
+			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 47f, subW, 15f), ui.TextArena.Alloc($"手动 {ch.ManualSaveCount} · 自动 {ch.AutoSaveCount}/10"), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+			bool clickedDelete = false;
+			if (canDelChar)
 			{
-				float px = pagerBg.X + 6f;
-				float prevW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "‹ 上页", hasIcon: false, 30f, minW: 66f);
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_pg_prev"), new EgoRect(px, pagerBg.Y + 4f, prevW, 30f), "‹ 上页", 0UL, EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 365))
-					state.SaveLoadPageIndex = (state.SaveLoadPageIndex + pageCount - 1) % pageCount;
-				px += prevW + 6f;
-
-				// 10 Numbered Page Buttons [P1]..[P10] (upgraded to 30px height + touch slop!)
-				const float pgBtnGap = 5f;
-				float nextW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "下页 ›", hasIcon: false, 30f, minW: 66f);
-				float rangeReserve = MathF.Max(148f, ui.MeasureText(rangeTxt.AsSpan(), 10.6f, bold: true, monospace: true).X + 16f);
-				float pageBtnZoneW = MathF.Max(340f, pagerBg.Width - (px - pagerBg.X) - nextW - rangeReserve - 16f);
-				float pgBtnW = Math.Clamp((pageBtnZoneW - pgBtnGap * (pageCount - 1)) / pageCount, 34f, 54f);
-
-				for (int pg = 0; pg < pageCount; pg++)
+				var delBtn = new EgoRect(cr.Right - 56f, cr.Bottom - 28f, 48f, 22f);
+				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_ch_del").Combine(i), delBtn, "删除", 0UL, EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
 				{
-					bool isCurPg = pg == state.SaveLoadPageIndex;
-					bool pageHasSave = false;
-					if (catalog is not null)
-					{
-						int startIdx = pg * slotsPerPage;
-						int endIdx = Math.Min(catalog.ManualSlots.Count, startIdx + slotsPerPage);
-						for (int k = startIdx; k < endIdx; k++)
-						{
-							if (catalog.ManualSlots[k].Exists) { pageHasSave = true; break; }
-						}
-					}
-
-					var pr = new EgoRect(px, pagerBg.Y + 4f, pgBtnW, 30f);
-					bool hov = !confirmOpen && pr.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
-					EgoColor pCol = isCurPg ? EgoOrbitalPalette.ChampagneGold : (pageHasSave ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim);
-					ui.DrawBuffer.AddRect(new EgoDrawCmd
-					{
-						Kind = EgoDrawCmdKind.SdfRect,
-						Rect = pr,
-						FillColor = (isCurPg ? EgoOrbitalPalette.ObsidianSelected : (hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill)).WithAlpha(p),
-						BorderColor = isCurPg || hov ? pCol.WithAlpha(p) : pCol.WithAlpha((pageHasSave ? 0.60f : 0.35f) * p),
-						BorderWidth = isCurPg ? 1.5f : 1.0f,
-						Radius = EgoCornerRadii.All(8f),
-						ZIndex = 364,
-					});
-
-					string pTxt = $"P{pg + 1}";
-					float pTxtH = MathF.Max(13f, ui.MeasureText(pTxt.AsSpan(), 11.0f, bold: isCurPg || pageHasSave, monospace: true).Y);
-					ui.DrawBuffer.AddText(new EgoRect(pr.X + 2f, pr.Center.Y - pTxtH * 0.5f, pr.Width - 4f, pTxtH + 2f), ui.TextArena.Alloc(pTxt), 11.0f, (isCurPg ? EgoOrbitalPalette.ChampagneGold : (pageHasSave ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextMuted)).WithAlpha(p), bold: isCurPg || pageHasSave, textAlign: EgoAlign.Center, monospace: true, zIndex: 365);
-
-					// Subtle glowing cyan dot on pages containing saved worlds
-					if (pageHasSave)
-					{
-						ui.DrawBuffer.AddRect(new EgoDrawCmd
-						{
-							Kind = EgoDrawCmdKind.SdfRect,
-							Rect = new EgoRect(pr.Right - 8f, pr.Y + 4f, 4.5f, 4.5f),
-							FillColor = (isCurPg ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.ElectricCyan).WithAlpha(p),
-							Radius = EgoCornerRadii.All(2.5f),
-							ZIndex = 366,
-						});
-					}
-
-					if (hov && ui.Input.PointerReleased)
-						state.SaveLoadPageIndex = pg;
-					px += pgBtnW + pgBtnGap;
+					clickedDelete = true;
+					state.PendingSaveConfirm = new PendingSaveSlotConfirm(
+						SlotId: 0,
+						IsDelete: true,
+						SlotLabel: $"角色档案：{ch.PlayerName} [{ch.PlayerGenderLabel}]",
+						DetailSummary: $"包含手动存档 {ch.ManualSaveCount} 个 · 自动存档 {ch.AutoSaveCount}/10 份 · {ch.LocationLabel}",
+						IsAutoSlot: false,
+						CharacterId: ch.CharacterId,
+						IsDeleteCharacter: true);
 				}
-
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_pg_next"), new EgoRect(px + 2f, pagerBg.Y + 4f, nextW, 30f), "下页 ›", 0UL, EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 365))
-					state.SaveLoadPageIndex = (state.SaveLoadPageIndex + 1) % pageCount;
-
-				float rTxtH = MathF.Max(14f, ui.MeasureText(rangeTxt.AsSpan(), 10.6f, bold: true, monospace: true).Y);
-				ui.DrawBuffer.AddText(new EgoRect(pagerBg.Right - rangeReserve - 6f, pagerBg.Center.Y - rTxtH * 0.5f, rangeReserve, rTxtH + 2f), ui.TextArena.Alloc(rangeTxt), 10.6f, EgoOrbitalPalette.SoftCyan.WithAlpha(p), bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: 365);
 			}
+
+			if (!clickedDelete && hov && ui.TryConsumePointerRelease())
+			{
+				if (isSaveMode && !isCurrentChar)
+					state.SaveLoadModeTab = 1;
+				cb.SelectSaveCharacter?.Invoke(ch.CharacterId);
+			}
+		}
+		ui.DrawBuffer.PopClip();
+
+		if (charMaxScroll > 1f)
+			DrawModalScrollbar(ui, charVp, charTotalH, state.SaveLoadCharScroll, charMaxScroll, EgoOrbitalPalette.ChampagneGold, 366);
+
+		// ── TIER 2: RIGHT SAVE SLOTS PANEL (UNLIMITED MANUAL + MAX-10 AUTO) ──
+		EgoOrbitalPrimitives.DrawRoundedPanel(
+			ui, slotPanel, 14f,
+			EgoOrbitalPalette.ObsidianTop, EgoOrbitalPalette.ObsidianBot,
+			EgoOrbitalPalette.ElectricCyan.WithAlpha(0.50f), EgoOrbitalPalette.ElectricCyan,
+			1.1f, 0f, opacity: p, zIndex: 363);
+
+		float sx = slotPanel.X + 14f;
+		float sw = slotPanel.Width - 28f;
+		float sy = slotPanel.Y + 10f;
+
+		string rightTitle = selectedChar is not null
+			? $"② 「{selectedChar.PlayerName}」的存档位置  ·  {selectedChar.GameModeLabel}  ·  {selectedChar.LocationLabel}"
+			: "② 存档位置";
+		ui.DrawBuffer.AddText(
+			new EgoRect(sx, sy, sw, 18f),
+			ui.TextArena.Alloc(rightTitle), 12.2f,
+			EgoOrbitalPalette.ElectricCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p),
+			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+		sy += 24f;
+
+		if (isSaveMode)
+		{
+			// Prominent "新建手动存档位置 (#N) · 无限" button!
+			int nextSlotId = Math.Max(1, catalog?.NextManualSlotId ?? (existingManual.Count + 1));
+			string newLbl = $"新建手动存档位置（#{nextSlotId:D2} · 无限扩充）";
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_new_manual"), new EgoRect(sx, sy, sw, 38f), newLbl, CyberIcons.PackTextureId(CyberIcon.Plus, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
+			{
+				if (cb.CreateNewManualSaveSlot is not null)
+					cb.CreateNewManualSaveSlot();
+				else
+					cb.SaveToWorldSlot(nextSlotId);
+			}
+			sy += 46f;
 		}
 		else
 		{
-			var autoBanner = new EgoRect(modal.X + 22f, pagerY, modal.Width - 44f, pagerH);
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
+			bool manualArea = state.SaveLoadAreaTab == 0;
+			string manLbl = manualArea ? $"★ 手动存档位置 ({usedManual} · 无限)" : $"手动存档位置 ({usedManual} · 无限)";
+			string autoLbl = !manualArea ? $"★ 自动存档 ({usedAuto}/10 · 每10分钟)" : $"自动存档 ({usedAuto}/10 · 每10分钟)";
+			float tabBtnW = MathF.Min(232f, (sw - 8f) * 0.5f);
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_area_man"), new EgoRect(sx, sy, tabBtnW, 30f), manLbl, 0UL, manualArea ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = autoBanner,
-				FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.68f * p),
-				BorderColor = EgoOrbitalPalette.ChampagneGold.WithAlpha(0.45f * p),
-				BorderWidth = 1f,
-				Radius = EgoCornerRadii.All(10f),
-				ZIndex = 363,
-			});
-			const string autoHint = "自动保存区域：包含最新自动存档 (#AUTO) 及 9 个循环轮转自动档 (A01–A09)，就寝/切区/返回大厅自动更新。";
-			float aH = MathF.Max(15f, ui.MeasureText(autoHint.AsSpan(), 10.8f, bold: false).Y);
-			ui.DrawBuffer.AddText(new EgoRect(autoBanner.X + 14f, autoBanner.Center.Y - aH * 0.5f, autoBanner.Width - 28f, aH + 2f), ui.TextArena.Alloc(autoHint), 10.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+				state.SaveLoadAreaTab = 0;
+				state.SaveLoadSlotScroll = 0f;
+			}
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_area_auto"), new EgoRect(sx + tabBtnW + 8f, sy, tabBtnW, 30f), autoLbl, 0UL, !manualArea ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+			{
+				state.SaveLoadAreaTab = 1;
+				state.SaveLoadSlotScroll = 0f;
+			}
+			sy += 38f;
 		}
 
-		// Slot Grid (2 Columns × 5 Rows = 10 Spacious Cards per Page!)
-		IReadOnlyList<WorldSaveSlotMeta> allSlots = catalog is null
-			? []
-			: (showingManual ? catalog.ManualSlots : catalog.AutoSlots);
-		int sliceOffset = showingManual ? state.SaveLoadPageIndex * slotsPerPage : 0;
-		int sliceCount = showingManual ? Math.Min(slotsPerPage, Math.Max(0, allSlots.Count - sliceOffset)) : Math.Min(10, allSlots.Count);
+		// Scrollable Save Slot List
+		IReadOnlyList<WorldSaveSlotMeta> displaySlots = showingManual ? existingManual : autoSlots;
+		var slotVp = new EgoRect(sx, sy, sw, MathF.Max(90f, slotPanel.Bottom - sy - 10f));
+		const float rowH = 74f;
+		const float rowGap = 8f;
+		float slotTotalH = displaySlots.Count > 0 ? displaySlots.Count * (rowH + rowGap) - rowGap : 96f;
+		float slotMaxScroll = MathF.Max(0f, slotTotalH - slotVp.Height);
+		if (!confirmOpen && ui.TryConsumeScrollWheel(slotVp, out EgoVec2 slotWheel))
+			state.SaveLoadSlotScroll -= slotWheel.Y * 48f;
+		state.SaveLoadSlotScroll = Math.Clamp(state.SaveLoadSlotScroll, 0f, slotMaxScroll);
 
-		float gridW = modal.Width - 44f;
-		const float colGap = 12f;
-		const float rowGap = 10f;
-		float cardW = (gridW - colGap) * 0.5f;
-		float cardH = MathF.Min(88f, (modal.Bottom - gridY - 16f - rowGap * 4f) / 5f);
-		int activeSlotId = catalog?.ActiveSlotId ?? 0;
-
-		for (int i = 0; i < sliceCount; i++)
+		ui.DrawBuffer.PushClip(slotVp);
+		if (displaySlots.Count == 0)
 		{
-			WorldSaveSlotMeta slot = allSlots[sliceOffset + i];
-			int col = i % 2;
-			int row = i / 2;
-			float cx = modal.X + 22f + col * (cardW + colGap);
-			float cy = gridY + row * (cardH + rowGap);
-			if (cy + cardH > modal.Bottom - 10f)
-				break;
+			string emptyMsg = isSaveMode
+				? "该角色尚无手动存档，点击上方「＋ 新建手动存档位置」即可无限创建新存档。"
+				: "该角色当前尚无手动存档，可切换至「自动存档」载入或回到游戏保存。";
+			ui.DrawBuffer.AddText(
+				new EgoRect(slotVp.X + 16f, slotVp.Center.Y - 18f, slotVp.Width - 32f, 36f),
+				ui.TextArena.Alloc(emptyMsg), 11.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p),
+				bold: false, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 365);
+		}
+		else
+		{
+			float ry = slotVp.Y - state.SaveLoadSlotScroll;
+			float rw = slotVp.Width - (slotMaxScroll > 1f ? 7f : 0f);
+			int activeSlotId = catalog?.ActiveSlotId ?? 0;
 
-			var cr = new EgoRect(cx, cy, cardW, cardH);
-			bool isCurrentSlot = activeSlotId > 0 && slot.SlotId == activeSlotId;
-			EgoColor accent = slot.IsAutoSlot
-				? (slot.SlotId == WorldSaveSlotService.LatestAutoSlotId ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.SoftCyan)
-				: (isCurrentSlot ? EgoOrbitalPalette.ChampagneGold : (slot.Exists ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim));
-
-			EgoOrbitalPrimitives.DrawRoundedPanel(
-				ui, cr, 14f,
-				slot.Exists ? EgoOrbitalPalette.ObsidianPill : EgoOrbitalPalette.ObsidianBot.WithAlpha(0.75f),
-				EgoOrbitalPalette.ObsidianTop,
-				accent.WithAlpha(slot.Exists ? 0.58f : 0.32f),
-				accent, isCurrentSlot ? 1.5f : 1.0f, 0f, opacity: p, zIndex: 363);
-
-			// Top line: Slot Label + Mode Tag + SavedAt
-			string badge = isCurrentSlot
-				? $"{slot.Label} · 当前档位"
-				: (slot.Exists ? $"{slot.Label} · {slot.GameModeLabel}" : $"{slot.Label} · 空槽位");
-			var bSlice = ui.TextArena.Alloc(badge);
-			ui.DrawBuffer.AddText(new EgoRect(cr.X + 12f, cr.Y + 8f, cr.Width - 138f, 17f), bSlice, 11.4f, accent.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
-
-			if (slot.Exists)
+			for (int i = 0; i < displaySlots.Count; i++)
 			{
-				var tSlice = ui.TextArena.Alloc(slot.SavedAtText);
-				ui.DrawBuffer.AddText(new EgoRect(cr.Right - 132f, cr.Y + 9f, 120f, 15f), tSlice, 9.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textAlign: EgoAlign.End, monospace: true, zIndex: 364);
+				WorldSaveSlotMeta slot = displaySlots[i];
+				var cr = new EgoRect(slotVp.X, ry, rw, rowH);
+				ry += rowH + rowGap;
+				if (cr.Bottom < slotVp.Y - 12f || cr.Y > slotVp.Bottom + 12f)
+					continue;
 
-				string locTxt = $"第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}";
-				var lSlice = ui.TextArena.Alloc(locTxt);
-				ui.DrawBuffer.AddText(new EgoRect(cr.X + 12f, cr.Y + 29f, cr.Width - 122f, 17f), lSlice, 11.6f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
+				bool isCurrentSlot = !slot.IsAutoSlot && activeSlotId > 0 && slot.SlotId == activeSlotId &&
+					string.Equals(viewedCharId, activeCharId, StringComparison.OrdinalIgnoreCase);
+				EgoColor accent = slot.IsAutoSlot
+					? (slot.SlotId == WorldSaveSlotService.LatestAutoSlotId ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.SoftCyan)
+					: (isCurrentSlot ? EgoOrbitalPalette.ChampagneGold : (slot.Exists ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim));
 
-				string statTxt = $"{slot.PlayerName} [{slot.PlayerGenderLabel}] · {slot.DpCoins} DP · 口碑 {slot.Reputation} · 卡灵 {slot.UnlockedSpiritCount}";
-				var sSlice = ui.TextArena.Alloc(statTxt);
-				float bottomReserveW = isSaveMode ? 132f : 194f;
-				ui.DrawBuffer.AddText(new EgoRect(cr.X + 12f, cr.Y + 51f, MathF.Max(120f, cr.Width - bottomReserveW), 16f), sSlice, 10.2f, EgoOrbitalPalette.TextBody.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
-			}
-			else
-			{
-				var emptySlice = ui.TextArena.Alloc(isSaveMode ? "点击右侧「保存至此」写入完整世界档案" : "暂无存档记录");
-				ui.DrawBuffer.AddText(new EgoRect(cr.X + 12f, cr.Y + 36f, cr.Width - 124f, 18f), emptySlice, 11.0f, EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
-			}
+				EgoOrbitalPrimitives.DrawRoundedPanel(
+					ui, cr, 12f,
+					slot.Exists ? EgoOrbitalPalette.ObsidianPill : EgoOrbitalPalette.ObsidianBot.WithAlpha(0.72f),
+					EgoOrbitalPalette.ObsidianTop,
+					accent.WithAlpha(slot.Exists ? 0.60f : 0.30f),
+					accent, isCurrentSlot ? 1.5f : 1.0f, 0f, opacity: p, zIndex: 364);
 
-			// Right Action Buttons (H5 Error Prevention: full clear "删除" label + 12px safety gap from "读取" + explicit confirmation!)
-			float btnY = cr.Bottom - 38f;
-			if (isSaveMode)
-			{
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_save").Combine(slot.SlotId), new EgoRect(cr.Right - 118f, btnY, 106f, 32f), slot.Exists ? "覆盖保存" : "保存至此", CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, confirmOpen, zIndex: 365))
+				// Left Slot Code Pill (#01 / AUTO / A01..A09)
+				var codeBox = new EgoRect(cr.X + 10f, cr.Y + 13f, 56f, 48f);
+				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
-					if (slot.Exists)
+					Kind = EgoDrawCmdKind.SdfRect,
+					Rect = codeBox,
+					FillColor = (slot.Exists ? EgoOrbitalPalette.CanvasVoid : EgoOrbitalPalette.ObsidianBot).WithAlpha(0.85f * p),
+					BorderColor = accent.WithAlpha(slot.Exists ? 0.72f * p : 0.32f * p),
+					BorderWidth = 1.1f,
+					Radius = EgoCornerRadii.All(9f),
+					ZIndex = 365,
+				});
+				string codeTxt = slot.IsAutoSlot
+					? (slot.SlotId == WorldSaveSlotService.LatestAutoSlotId ? "AUTO" : $"A{slot.SlotId - WorldSaveSlotService.AutoSlotBase + 1:D2}")
+					: $"#{slot.SlotId:D2}";
+				ui.DrawBuffer.AddText(new EgoRect(codeBox.X + 2f, codeBox.Y + 15f, codeBox.Width - 4f, 18f), ui.TextArena.Alloc(codeTxt), 13.0f, (slot.Exists ? accent : EgoOrbitalPalette.TextMuted).EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f).WithAlpha(p), bold: true, textAlign: EgoAlign.Center, monospace: true, zIndex: 366);
+
+				float midX = codeBox.Right + 10f;
+				float delBtnW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "删除", hasIcon: true, 32f, minW: 74f);
+				float priBtnW = isSaveMode
+					? ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "覆盖保存", hasIcon: true, 32f, minW: 104f)
+					: ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "读取", hasIcon: true, 32f, minW: 84f);
+				float rightActionW = slot.Exists ? (priBtnW + delBtnW + 18f) : 12f;
+				float midW = MathF.Max(120f, cr.Right - midX - rightActionW - 10f);
+
+				if (slot.Exists)
+				{
+					string line1 = isCurrentSlot
+						? $"{slot.Label} (当前) · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}"
+						: $"{slot.Label} · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}";
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 8f, midW, 18f), ui.TextArena.Alloc(line1), 11.8f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+					string line2 = $"{slot.DpCoins} DP · 口碑 {slot.Reputation} · 卡灵 {slot.UnlockedSpiritCount}/{slot.TotalSpiritCount} · 迷宫 F{slot.TowerBestFloor}";
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 30f, midW, 16f), ui.TextArena.Alloc(line2), 10.6f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+					string line3 = $"卡组：{slot.StarterDeckName} · {slot.SavedAtText}";
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 50f, midW, 15f), ui.TextArena.Alloc(line3), 9.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+
+					float btnY = cr.Center.Y - 16f;
+					float delX = cr.Right - delBtnW - 10f;
+					float priX = delX - priBtnW - 8f;
+					string targetChar = string.IsNullOrEmpty(slot.CharacterId) ? viewedCharId : slot.CharacterId;
+					string summary = $"{slot.PlayerName} · {slot.Label} · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}";
+
+					if (isSaveMode)
 					{
-						string summary = $"第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel} · {slot.DpCoins} DP";
-						state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: false, slot.Label, summary);
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_ovw").Combine(slot.SlotId), new EgoRect(priX, btnY, priBtnW, 32f), "覆盖保存", CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, confirmOpen, zIndex: 366))
+							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: false, slot.Label, summary, IsAutoSlot: false, CharacterId: targetChar);
+
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_del_s").Combine(slot.SlotId), new EgoRect(delX, btnY, delBtnW, 32f), "删除", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
+							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: true, slot.Label, summary, IsAutoSlot: false, CharacterId: targetChar);
 					}
 					else
 					{
-						cb.SaveToWorldSlot(slot.SlotId);
+						EgoId loadId = EgoId.Hash(slot.IsAutoSlot ? "sl_ld_a" : "sl_ld_m").Combine(slot.SlotId);
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, loadId, new EgoRect(priX, btnY, priBtnW, 32f), "读取", CyberIcons.PackTextureId(CyberIcon.Play, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 366))
+						{
+							if (cb.LoadFromCharacterSlot is not null)
+								cb.LoadFromCharacterSlot(targetChar, slot.SlotId, slot.IsAutoSlot);
+							else
+								cb.LoadFromWorldSlot(slot.SlotId);
+						}
+
+						EgoId delId = EgoId.Hash(slot.IsAutoSlot ? "sl_dl_a" : "sl_dl_m").Combine(slot.SlotId);
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, delId, new EgoRect(delX, btnY, delBtnW, 32f), "删除", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
+							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: true, slot.Label, summary, IsAutoSlot: slot.IsAutoSlot, CharacterId: targetChar);
 					}
 				}
-			}
-			else if (slot.Exists)
-			{
-				// Centered full-label [🗑 删除] (76×32) separated by 12px from primary [▶ 读取] (82×32)
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_del").Combine(slot.SlotId), new EgoRect(cr.Right - 86f, btnY, 76f, 32f), "删除", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 365))
+				else
 				{
-					string summary = $"第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel} · {slot.DpCoins} DP";
-					state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: true, slot.Label, summary);
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 18f, midW, 18f), ui.TextArena.Alloc($"{slot.Label} · 尚无自动存档"), 11.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: true, zIndex: 365);
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 40f, midW, 16f), ui.TextArena.Alloc("探索期间每 10 分钟自动轮转写入，最多保留 10 份自动档。"), 10.0f, EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false, zIndex: 365);
 				}
-
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_load").Combine(slot.SlotId), new EgoRect(cr.Right - 180f, btnY, 82f, 32f), "读取", CyberIcons.PackTextureId(CyberIcon.Play, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 365))
-					cb.LoadFromWorldSlot(slot.SlotId);
 			}
 		}
+		ui.DrawBuffer.PopClip();
+
+		if (slotMaxScroll > 1f)
+			DrawModalScrollbar(ui, slotVp, slotTotalH, state.SaveLoadSlotScroll, slotMaxScroll, EgoOrbitalPalette.ElectricCyan, 366);
 
 		if (confirmOpen)
 		{
@@ -923,6 +1015,67 @@ internal static class ExplorationEgoUiModals
 
 		if (ui.TryConsumePointerRelease(!modal.Contains(ui.Input.PointerPos)))
 			state.SaveLoadOverlayOpen = false;
+	}
+
+	private static void DrawPlayerPortraitThumb(
+		EgoUi ui,
+		EgoRect rect,
+		string? portraitId,
+		EraGender fallbackGender,
+		EgoColor borderCol,
+		float p,
+		int zIndex,
+		in ExplorationEgoUiViews.Callbacks cb)
+	{
+		ui.DrawBuffer.AddRect(new EgoDrawCmd
+		{
+			Kind = EgoDrawCmdKind.SdfRect,
+			Rect = rect,
+			FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.90f * p),
+			BorderColor = borderCol.WithAlpha(0.65f * p),
+			BorderWidth = 1f,
+			Radius = EgoCornerRadii.All(7f),
+			ZIndex = zIndex,
+		});
+
+		var (texId, aspect) = cb.ResolvePlayerPortrait is not null
+			? cb.ResolvePlayerPortrait(portraitId, fallbackGender)
+			: (0UL, 0.68f);
+
+		if (texId != 0UL)
+		{
+			var inner = new EgoRect(rect.X + 1.5f, rect.Y + 1.5f, rect.Width - 3f, rect.Height - 3f);
+			float safeAsp = Math.Clamp(aspect, 0.45f, 1.4f);
+			float dw = inner.Width;
+			float dh = dw / safeAsp;
+			if (dh < inner.Height)
+			{
+				dh = inner.Height;
+				dw = dh * safeAsp;
+			}
+			// Top-aligned cover so the protagonist's head/cap stays nicely framed
+			var imgRect = new EgoRect(inner.Center.X - dw * 0.5f, inner.Y, dw, dh);
+			ui.DrawBuffer.PushClip(inner);
+			ui.DrawBuffer.AddImage(imgRect, texId, EgoColor.White.WithAlpha(p), EgoCornerRadii.All(6f), zIndex + 1);
+			ui.DrawBuffer.PopClip();
+		}
+		else
+		{
+			float icSz = MathF.Min(20f, MathF.Min(rect.Width, rect.Height) * 0.55f);
+			ui.DrawBuffer.AddImage(
+				new EgoRect(rect.Center.X - icSz * 0.5f, rect.Center.Y - icSz * 0.5f, icSz, icSz),
+				CyberIcons.PackTextureId(CyberIcon.UserRound, borderCol.WithAlpha(p)),
+				EgoColor.White, EgoCornerRadii.Zero, zIndex + 1);
+		}
+	}
+
+	private static void DrawModalScrollbar(EgoUi ui, EgoRect vp, float totalH, float scrollY, float maxScroll, EgoColor accent, int zIndex)
+	{
+		float trackH = MathF.Max(20f, vp.Height - 4f);
+		float thumbH = Math.Clamp((vp.Height / MathF.Max(1f, totalH)) * trackH, 24f, trackH);
+		float thumbY = vp.Y + 2f + (trackH - thumbH) * (scrollY / MathF.Max(1f, maxScroll));
+		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(vp.Right - 4f, vp.Y + 2f, 3.5f, trackH), FillColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.30f), Radius = EgoCornerRadii.All(2f), ZIndex = zIndex });
+		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(vp.Right - 4f, thumbY, 3.5f, thumbH), FillColor = accent.WithAlpha(0.75f), Radius = EgoCornerRadii.All(2f), ZIndex = zIndex + 1 });
 	}
 
 	private static void RenderSaveSlotConfirmOverlay(
@@ -945,8 +1098,8 @@ internal static class ExplorationEgoUiModals
 			ZIndex = zBase,
 		});
 
-		float dw = MathF.Min(480f, vpW - 40f);
-		float dh = 236f;
+		float dw = MathF.Min(490f, vpW - 40f);
+		float dh = 242f;
 		var dlg = new EgoRect((vpW - dw) * 0.5f, (vpH - dh) * 0.5f, dw, dh);
 		EgoColor accent = confirm.IsDelete ? EgoOrbitalPalette.AlertCrimson : EgoOrbitalPalette.ChampagneGold;
 
@@ -955,7 +1108,9 @@ internal static class ExplorationEgoUiModals
 			EgoOrbitalPalette.ObsidianTop, EgoOrbitalPalette.ObsidianBot,
 			accent, accent, 1.6f, 0.22f, zIndex: zBase + 2);
 
-		string title = confirm.IsDelete ? "⚠ 确认永久删除存档？" : "✦ 确认覆盖已有存档？";
+		string title = confirm.IsDeleteCharacter
+			? "⚠ 确认永久删除角色存档？"
+			: (confirm.IsDelete ? "⚠ 确认永久删除存档位置？" : "✦ 确认覆盖已有存档？");
 		ui.DrawBuffer.AddText(
 			new EgoRect(dlg.X + 22f, dlg.Y + 18f, dlg.Width - 44f, 24f),
 			ui.TextArena.Alloc(title), 16.0f, accent.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f), bold: true, zIndex: zBase + 4);
@@ -979,19 +1134,21 @@ internal static class ExplorationEgoUiModals
 			new EgoRect(infoBox.X + 14f, infoBox.Y + 36f, infoBox.Width - 28f, 28f),
 			ui.TextArena.Alloc(confirm.DetailSummary), 11.4f, EgoOrbitalPalette.TextBody, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-		string warn = confirm.IsDelete
-			? "删除后无法撤销，该槽位的世界进度、卡灵与关系记录将被永久清除。"
-			: "确认后将使用当前世界进度替换原存档记录，原槽位内容将被覆盖。";
+		string warn = confirm.IsDeleteCharacter
+			? "删除后无法撤销！该角色下所有手动存档、自动存档及故事模式独立卡盒都将被永久清除。"
+			: (confirm.IsDelete
+				? "删除后无法撤销，该存档位的世界进度、持有卡池与关系记录将被永久清除。"
+				: "确认后将使用当前世界进度替换原存档记录，原存档位内容将被覆盖。");
 		ui.DrawBuffer.AddText(
-			new EgoRect(dlg.X + 22f, dlg.Y + 138f, dlg.Width - 44f, 34f),
+			new EgoRect(dlg.X + 22f, dlg.Y + 138f, dlg.Width - 44f, 36f),
 			ui.TextArena.Alloc(warn), 11.4f, confirm.IsDelete ? EgoOrbitalPalette.AlertCrimson.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f) : EgoOrbitalPalette.TextMuted,
 			bold: confirm.IsDelete, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: zBase + 4);
 
-		// Bottom Action Row: Safe Cancel on left, Explicit Confirm on right (generous 40px height!)
+		// Bottom Action Row: Safe Cancel on left, Explicit Confirm on right
 		float btnY = dlg.Bottom - 54f;
 		float btnH = 40f;
 		float cancelW = 136f;
-		float confirmW = 148f;
+		float confirmW = 156f;
 
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_cfm_cancel"), new EgoRect(dlg.Right - cancelW - confirmW - 34f, btnY, cancelW, btnH), "取消 (Esc)", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
 		{
@@ -999,17 +1156,30 @@ internal static class ExplorationEgoUiModals
 			return;
 		}
 
-		string confirmLbl = confirm.IsDelete ? "永久删除" : "确认覆盖";
+		string confirmLbl = confirm.IsDeleteCharacter ? "永久删除角色" : (confirm.IsDelete ? "永久删除" : "确认覆盖");
 		CyberIcon confirmIcon = confirm.IsDelete ? CyberIcon.Trash2 : CyberIcon.Save;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_cfm_ok"), new EgoRect(dlg.Right - confirmW - 22f, btnY, confirmW, btnH), confirmLbl, CyberIcons.PackTextureId(confirmIcon, accent), accent, false, zIndex: zBase + 5))
 		{
 			int targetSlotId = confirm.SlotId;
 			bool doDelete = confirm.IsDelete;
+			bool doDeleteChar = confirm.IsDeleteCharacter;
+			bool isAuto = confirm.IsAutoSlot;
+			string targetCharId = confirm.CharacterId;
 			state.PendingSaveConfirm = null;
-			if (doDelete)
-				cb.DeleteWorldSlot(targetSlotId);
+
+			if (doDeleteChar)
+				cb.DeleteCharacterProfile?.Invoke(targetCharId);
+			else if (doDelete)
+			{
+				if (cb.DeleteFromCharacterSlot is not null)
+					cb.DeleteFromCharacterSlot(targetCharId, targetSlotId, isAuto);
+				else
+					cb.DeleteWorldSlot(targetSlotId);
+			}
 			else
+			{
 				cb.SaveToWorldSlot(targetSlotId);
+			}
 			return;
 		}
 

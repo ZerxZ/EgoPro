@@ -403,7 +403,7 @@ internal static class ExplorationDungeonMapStageView
 
 		if (chartViewport.Contains(ui.Input.PointerPos) && MathF.Abs(ui.Input.ScrollDelta.Y) > 0.001f)
 		{
-			state.DungeonMapScrollY = Math.Clamp(state.DungeonMapScrollY - ui.Input.ScrollDelta.Y * 64f, 0f, maxScroll);
+			state.DungeonMapScrollY = Math.Clamp(state.DungeonMapScrollY - ui.Input.ScrollDelta.Y * 44f, 0f, maxScroll);
 		}
 
 		// Center Vertically Scrolling Holographic Star-Chart Conduit

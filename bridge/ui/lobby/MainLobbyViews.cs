@@ -33,7 +33,15 @@ public static class MainLobbyViews
 		Action<string>? ClaimMission = null,
 		Action? ClaimAllMissions = null,
 		Action<string>? NotifySoloNodeLaunched = null,
-		Action<string>? NotifyMissionProgress = null);
+		Action<string>? NotifyMissionProgress = null,
+		Func<string?, IReadOnlyList<PlayerPortraitOption>>? ListPlayerPortraits = null,
+		Func<string?, EraGender, (ulong TexId, float Aspect)>? ResolvePlayerPortrait = null,
+		Action<string>? ImportCustomPlayerPortrait = null,
+		Action<string?>? RefreshWorldSavesForCharacter = null,
+		Action<string, int, bool>? LoadWorldCharacterSlot = null,
+		Action<string, int, bool>? DeleteWorldCharacterSlot = null,
+		Action<string>? DeleteWorldCharacter = null,
+		Action<string>? QuickContinueCharacter = null);
 
 	private readonly record struct DuelModeDescriptor(string Key, string Title, string EnTitle, string Desc, EgoColor AccentTop, EgoColor AccentBot, EgoColor RingCol);
 	private readonly record struct CarouselSlideDescriptor(CyberIcon Icon, string Title, string Body, EgoColor Accent);
@@ -119,7 +127,7 @@ public static class MainLobbyViews
 				MainLobbyWorldEntryViews.RenderWorldEntry(ui, s, in cb);
 				break;
 			case LobbyScreen.WorldNewGame:
-				MainLobbyWorldEntryViews.RenderWorldNewGame(ui, s, in cb);
+				MainLobbyWorldEntryViews.RenderWorldNewGame(ui, host, s, in cb);
 				break;
 			case LobbyScreen.WorldLoadGame:
 				MainLobbyWorldEntryViews.RenderWorldLoadGame(ui, host, s, in cb);
@@ -143,6 +151,34 @@ public static class MainLobbyViews
 			if (ok) s.NoticeDialogOpen = false;
 		}
 
+		// Destructive Character-Delete Confirmation Dialog (H5 Error Prevention)
+		if (!string.IsNullOrEmpty(s.PendingDeleteWorldCharacterId))
+		{
+			CyberPrimitives.RenderConfirmDialog(
+				ui,
+				"lobby_del_char_dlg",
+				"确认永久删除整个角色存档？",
+				$"角色：{s.PendingDeleteWorldCharacterName}\n\n删除后将永久清除该角色下的全部手动存档、自动存档及故事模式独立卡组，无法恢复！",
+				primaryLabel: "永久删除角色",
+				secondaryLabel: "取消",
+				out bool confirmed,
+				out bool cancelled,
+				isErrorAlert: true,
+				zIndex: 117);
+			if (confirmed)
+			{
+				string cid = s.PendingDeleteWorldCharacterId;
+				s.PendingDeleteWorldCharacterId = "";
+				s.PendingDeleteWorldCharacterName = "";
+				cb.DeleteWorldCharacter?.Invoke(cid);
+			}
+			else if (cancelled)
+			{
+				s.PendingDeleteWorldCharacterId = "";
+				s.PendingDeleteWorldCharacterName = "";
+			}
+		}
+
 		// Destructive Save-Delete Confirmation Dialog (H5 Error Prevention)
 		if (s.PendingDeleteWorldSaveSlotId > 0)
 		{
@@ -150,7 +186,7 @@ public static class MainLobbyViews
 				ui,
 				"lobby_del_save_dlg",
 				"确认永久删除世界存档？",
-				$"{s.PendingDeleteWorldSaveSummary}\n\n删除后无法恢复，确定永久清除该槽位吗？",
+				$"{s.PendingDeleteWorldSaveSummary}\n\n删除后无法恢复，确定永久清除该存档位置吗？",
 				primaryLabel: "永久删除",
 				secondaryLabel: "取消",
 				out bool confirmed,
@@ -160,13 +196,22 @@ public static class MainLobbyViews
 			if (confirmed)
 			{
 				int slotToDelete = s.PendingDeleteWorldSaveSlotId;
+				bool isAuto = s.PendingDeleteWorldSaveIsAuto;
+				string charId = s.PendingDeleteWorldSaveCharacterId;
 				s.PendingDeleteWorldSaveSlotId = 0;
+				s.PendingDeleteWorldSaveIsAuto = false;
+				s.PendingDeleteWorldSaveCharacterId = "";
 				s.PendingDeleteWorldSaveSummary = "";
-				cb.DeleteWorldSaveSlot(slotToDelete);
+				if (cb.DeleteWorldCharacterSlot is not null && !string.IsNullOrWhiteSpace(charId))
+					cb.DeleteWorldCharacterSlot(charId, slotToDelete, isAuto);
+				else
+					cb.DeleteWorldSaveSlot(slotToDelete);
 			}
 			else if (cancelled)
 			{
 				s.PendingDeleteWorldSaveSlotId = 0;
+				s.PendingDeleteWorldSaveIsAuto = false;
+				s.PendingDeleteWorldSaveCharacterId = "";
 				s.PendingDeleteWorldSaveSummary = "";
 			}
 		}

@@ -326,7 +326,7 @@ internal static class ExplorationThreeColumnChronicleView
 
 		if (!inputBlocked && ui.TryConsumeScrollWheel(readerRect, out EgoVec2 scrollDelta))
 		{
-			state.LogTargetScrollOffset -= scrollDelta.Y * 52f;
+			state.LogTargetScrollOffset -= scrollDelta.Y * 44f;
 			state.AutoPinLogBottom = state.LogTargetScrollOffset >= state.LogMaxScroll - 8f;
 		}
 
@@ -769,11 +769,12 @@ internal static class ExplorationThreeColumnChronicleView
 		ui.DrawBuffer.AddText(new EgoRect(zoneBox.X + 6f, zoneBox.Y + 28f, zoneBox.Width - 12f, 16f), ui.TextArena.Alloc(safetyLabel), 10.8f, safetyCol, bold: true, textAlign: EgoAlign.Center);
 		y = zoneBox.Bottom + 10f;
 
-		// B. Section 1: 在场角色 (Present Characters — clickable rows with colored circle & name!)
-		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 17f), ui.TextArena.Alloc("在场角色"), 11.6f, EgoOrbitalPalette.TextBright, bold: true, textAlign: EgoAlign.Center);
+		// B. Section 1: 在场角色 (Scrollable list supporting 10 ~ 128+ characters simultaneously!)
+		int npCount = snap.PresentNpcs.Count;
+		string npcHdr = npCount > 0 ? $"在场角色（{npCount}人）" : "在场角色";
+		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 17f), ui.TextArena.Alloc(npcHdr), 11.6f, EgoOrbitalPalette.TextBright, bold: true, textAlign: EgoAlign.Center);
 		y += 20f;
 
-		int npCount = Math.Min(6, snap.PresentNpcs.Count);
 		if (npCount == 0)
 		{
 			ui.DrawBuffer.AddText(new EgoRect(x, y + 2f, w, 18f), ui.TextArena.Alloc("同室暂无其他角色……"), 10.6f, EgoOrbitalPalette.TextDim, bold: false, textAlign: EgoAlign.Center);
@@ -784,15 +785,32 @@ internal static class ExplorationThreeColumnChronicleView
 		}
 		else
 		{
+			const float rowStep = 34f;
+			float totalNpcH = npCount * rowStep - 4f;
+			float maxListH = MathF.Min(totalNpcH, Math.Clamp(col.Height * 0.34f, 136f, 206f));
+			var listVp = new EgoRect(x, y, w, maxListH);
+			float maxScroll = MathF.Max(0f, totalNpcH - maxListH);
+			if (maxScroll > 1f && !inputBlocked && ui.TryConsumeScrollWheel(listVp, out EgoVec2 wheel))
+				state.ChronicleNpcScroll -= wheel.Y * 40f;
+			state.ChronicleNpcScroll = Math.Clamp(state.ChronicleNpcScroll, 0f, maxScroll);
+
+			float rowW = maxScroll > 1f ? (w - 7f) : w;
+			bool inVp = !inputBlocked && listVp.Contains(input.PointerPos);
+			ui.DrawBuffer.PushClip(listVp);
 			for (int i = 0; i < npCount; i++)
 			{
+				float ry = listVp.Y + i * rowStep - state.ChronicleNpcScroll;
+				if (ry + 30f < listVp.Y - 2f || ry > listVp.Bottom + 2f)
+					continue;
 				TargetNpcSnapshot npc = snap.PresentNpcs[i];
-				EgoColor rawNCol = state.PresentNpcColors[i];
+				EgoColor rawNCol = i < ExplorationEgoUiState.MaxCachedNpcs
+					? state.PresentNpcColors[i]
+					: EgoColor.FromHex(npc.AccentHex, EgoOrbitalPalette.ElectricCyan);
 				bool sel = npc.IsSelected && !snap.IsGroupInteractionMode;
 				EgoColor rowSurface = sel ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill;
 				EgoColor nCol = rawNCol.EnsureReadableOn(rowSurface, minRatio: 4.5f);
-				var nr = new EgoRect(x, y, w, 30f);
-				bool hov = !inputBlocked && nr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
+				var nr = new EgoRect(x, ry, rowW, 30f);
+				bool hov = inVp && nr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
@@ -817,7 +835,7 @@ internal static class ExplorationThreeColumnChronicleView
 
 				// Mini clickable [情报] badge on right of each NPC row + favorability %
 				var infoR = new EgoRect(nr.Right - 40f, nr.Y + 5f, 34f, 20f);
-				bool infoHov = !inputBlocked && infoR.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
+				bool infoHov = inVp && infoR.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
@@ -854,8 +872,18 @@ internal static class ExplorationThreeColumnChronicleView
 						cb.SelectTarget(npc.Id);
 					}
 				}
-				y += 34f;
 			}
+			ui.DrawBuffer.PopClip();
+
+			if (maxScroll > 1f)
+			{
+				float trackH = listVp.Height - 4f;
+				float thumbH = Math.Clamp((listVp.Height / MathF.Max(1f, totalNpcH)) * trackH, 20f, trackH);
+				float thumbY = listVp.Y + 2f + (trackH - thumbH) * (state.ChronicleNpcScroll / maxScroll);
+				ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(listVp.Right - 3.5f, listVp.Y + 2f, 3f, trackH), FillColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.35f), Radius = EgoCornerRadii.All(1.5f) });
+				ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(listVp.Right - 3.5f, thumbY, 3f, thumbH), FillColor = EgoOrbitalPalette.ElectricCyan.WithAlpha(0.76f), Radius = EgoCornerRadii.All(1.5f) });
+			}
+			y = listVp.Bottom + 4f;
 		}
 
 		// Divider

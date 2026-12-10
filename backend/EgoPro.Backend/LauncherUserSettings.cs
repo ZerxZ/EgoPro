@@ -102,6 +102,10 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("player_gender")]
     public string PlayerGender { get; set; } = EraGenderRules.DefaultPlayerGender.ToKey();
 
+    /// <summary>主角立绘 ID（内置 builtin:male_01_youth 等 / Mod mod:... / 自定义 custom:...）。</summary>
+    [JsonPropertyName("player_portrait_id")]
+    public string PlayerPortraitId { get; set; } = PlayerPortraitCatalog.DefaultMalePortraitId;
+
     [JsonPropertyName("locale")]
     public string Locale { get; set; } = "zh-CN";
 
