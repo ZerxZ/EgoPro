@@ -36,6 +36,12 @@ public sealed class DeckEditorState
 	// P1: CardInfoType 3-Mode Thumbnail Overlay (0 = 简洁, 1 = 详情角标, 2 = 卡池OT)
 	public int CardInfoMode;
 
+	// Story Mode Owned-Card-Pool Deck Building State (inactive in Free Mode & Main Lobby)
+	public bool IsStoryOwnedPoolMode;
+	public bool FilterOwnedOnly;
+	public IReadOnlyDictionary<int, int>? OwnedCardCounts;
+	public HashSet<int>? OwnedCardCodeSet;
+
 	// Scroll, Drag & FLIP Animator states
 	public readonly EgoVirtualGridState CatalogScroll = new();
 	public readonly EgoVirtualGridState DeckModalScroll = new();

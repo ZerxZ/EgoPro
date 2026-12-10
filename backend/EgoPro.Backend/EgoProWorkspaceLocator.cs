@@ -167,17 +167,24 @@ public sealed class EgoProWorkspaceLocator
 
         void AddMatching(string dir, params string[] exts)
         {
-            if (!Directory.Exists(dir)) return;
-            foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            try
             {
-                string ext = Path.GetExtension(file);
-                if (exts.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase)))
+                if (!Directory.Exists(dir)) return;
+                foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
                 {
-                    string full = Path.GetFullPath(file);
-                    if (seen.Add(full))
-                        result.Add(full);
+                    string ext = Path.GetExtension(file);
+                    if (exts.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string full = Path.GetFullPath(file);
+                        if (seen.Add(full))
+                            result.Add(full);
+                    }
                 }
+            }
+            catch
+            {
             }
         }
 
@@ -210,20 +217,27 @@ public sealed class EgoProWorkspaceLocator
 
         void AddFrom(string dir)
         {
-            if (!Directory.Exists(dir)) return;
-            foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            try
             {
-                string ext = Path.GetExtension(file);
-                if (ext.Equals(".erc", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".json", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".csv", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".tsv", StringComparison.OrdinalIgnoreCase))
+                if (!Directory.Exists(dir)) return;
+                foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
                 {
-                    string full = Path.GetFullPath(file);
-                    if (seen.Add(full))
-                        result.Add(full);
+                    string ext = Path.GetExtension(file);
+                    if (ext.Equals(".erc", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".json", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".csv", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".tsv", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string full = Path.GetFullPath(file);
+                        if (seen.Add(full))
+                            result.Add(full);
+                    }
                 }
+            }
+            catch
+            {
             }
         }
 
@@ -249,17 +263,24 @@ public sealed class EgoProWorkspaceLocator
 
         void AddMatching(string dir, params string[] exts)
         {
-            if (!Directory.Exists(dir)) return;
-            foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            try
             {
-                string ext = Path.GetExtension(file);
-                if (exts.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase)))
+                if (!Directory.Exists(dir)) return;
+                foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
                 {
-                    string full = Path.GetFullPath(file);
-                    if (seen.Add(full))
-                        result.Add(full);
+                    string ext = Path.GetExtension(file);
+                    if (exts.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string full = Path.GetFullPath(file);
+                        if (seen.Add(full))
+                            result.Add(full);
+                    }
                 }
+            }
+            catch
+            {
             }
         }
 

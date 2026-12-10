@@ -110,6 +110,8 @@ public sealed class ExplorationEgoUiState
 
     public bool SystemMenuOpen;
     public EgoRect SystemMenuTriggerRect;
+    public EgoId SystemMenuReturnFocusId;
+    public EgoId LastBaseFocusId;
 
     public readonly EgoColor[] PresentNpcColors = new EgoColor[MaxCachedNpcs];
     public readonly ulong[] PresentNpcMoodIconIds = new ulong[MaxCachedNpcs];
@@ -303,9 +305,14 @@ public sealed class ExplorationEgoUiState
     private void SetOverlayOpen(ExplorationOverlayKind kind, bool open)
     {
         if (open)
-            OverlayStack.Push(kind);
+            OverlayStack.Push(kind, LastBaseFocusId);
         else
             OverlayStack.Close(kind);
+    }
+
+    public void OpenOverlayWithReturnFocus(ExplorationOverlayKind kind, EgoId returnFocusId)
+    {
+        OverlayStack.Push(kind, returnFocusId.IsValid ? returnFocusId : LastBaseFocusId);
     }
 
     public bool PopTopOverlay(out EgoId restoreFocusId)
@@ -313,7 +320,8 @@ public sealed class ExplorationEgoUiState
         if (SystemMenuOpen)
         {
             SystemMenuOpen = false;
-            restoreFocusId = default;
+            restoreFocusId = SystemMenuReturnFocusId;
+            SystemMenuReturnFocusId = default;
             return true;
         }
         if (PendingSaveConfirm is not null)

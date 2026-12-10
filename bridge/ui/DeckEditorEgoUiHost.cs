@@ -114,22 +114,26 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 	// GDScript-Accessible Public API
 	// =========================================================================
 
-	public void open_editor() => open_editor("");
+	public void open_editor() => open_editor("", false);
 
-	public void open_editor(string preferredDeckId)
+	public void open_editor(string preferredDeckId) => open_editor(preferredDeckId, false);
+
+	public void open_editor(string preferredDeckId, bool openedFromWorld)
 	{
 		if (Engine.IsEditorHint())
 			return;
 
 		_bridge ??= GetNodeOrNull<BackendBridge>("/root/BackendBridge");
-		if (_bridge?.Service is null)
+		if (_bridge?.Service is not { } svc)
 			return;
+
+		svc.LobbyProgression.RecordMissionProgress("open_deck_editor", 1, additive: true);
 
 		UiFontScale = _bridge.UserSettings.UiFontScale;
 		if (_artLoader is null)
-			_artLoader = new AsyncCardArtLoader(_bridge.Service.Mount, IsMobilePlatform);
+			_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
 		else
-			_artLoader.UpdateMount(_bridge.Service.Mount);
+			_artLoader.UpdateMount(svc.Mount);
 
 		_state.IsChangeSideMode = false;
 		_state.SideSession = null;
@@ -142,6 +146,21 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		string targetDeck = !string.IsNullOrWhiteSpace(preferredDeckId)
 			? preferredDeckId
 			: _bridge.UserSettings.SelectedPlayerDeckId;
+
+		_state.IsStoryOwnedPoolMode = openedFromWorld && svc.IsStoryModeOwnedCardPoolActive;
+		if (_state.IsStoryOwnedPoolMode)
+		{
+			svc.EnsureSelectedDeckSeededForStoryMode(targetDeck);
+			_state.OwnedCardCounts = svc.GetOwnedCardPoolCounts();
+			_state.OwnedCardCodeSet = new HashSet<int>(_state.OwnedCardCounts.Where(static kv => kv.Value > 0).Select(static kv => kv.Key));
+			_state.FilterOwnedOnly = true;
+		}
+		else
+		{
+			_state.OwnedCardCounts = null;
+			_state.OwnedCardCodeSet = null;
+			_state.FilterOwnedOnly = false;
+		}
 
 		EnsureSessionLoaded(targetDeck, forceReload: true);
 		_state.DeckHubOpen = true;
@@ -313,6 +332,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 		if (_state.Session is null) return;
+		_state.Session.OwnedCardLimits = _state.IsStoryOwnedPoolMode ? _state.OwnedCardCounts : null;
 		_state.Breakdown = _state.Session.ComputeBreakdown();
 		_state.Validation = _state.Session.Validate();
 	}
@@ -348,9 +368,19 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		DuelBackendService? svc = _bridge?.Service;
 		if (svc is null) return;
 
-		IReadOnlySet<int>? allowedCodes = _state.CatalogTab == 1
-			? svc.Bookmarks.GetCardSet(_state.ActiveBookmarkListName)
-			: null;
+		IReadOnlySet<int>? allowedCodes = null;
+		if (_state.CatalogTab == 1)
+		{
+			IReadOnlySet<int> bookmarked = svc.Bookmarks.GetCardSet(_state.ActiveBookmarkListName);
+			if (_state.IsStoryOwnedPoolMode && _state.FilterOwnedOnly && _state.OwnedCardCodeSet is not null)
+				allowedCodes = new HashSet<int>(bookmarked.Where(c => _state.OwnedCardCodeSet.Contains(c)));
+			else
+				allowedCodes = bookmarked;
+		}
+		else if (_state.IsStoryOwnedPoolMode && _state.FilterOwnedOnly && _state.OwnedCardCodeSet is not null)
+		{
+			allowedCodes = _state.OwnedCardCodeSet;
+		}
 
 		_state.Query = _state.Query with
 		{
@@ -382,7 +412,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void HandleKeyboardShortcuts()
 	{
-		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		if (ConsumeCancelAction(allowWhenLineEditFocused: true))
 		{
 			if (HasAnyNativeLineEditFocus())
 			{
@@ -526,9 +556,21 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void HandleGamepadNavigation()
 	{
-		if (_state.HasAnyModalOpen || HasAnyNativeLineEditFocus() || _gamepadNavCooldown > 0f)
+		if (_state.HasAnyModalOpen || HasAnyNativeLineEditFocus())
 			return;
-		if (Input.GetConnectedJoypads().Count == 0)
+
+		if (NavDirThisFrame != EgoNavDir.None && _gamepadNavCooldown <= 0f)
+		{
+			switch (NavDirThisFrame)
+			{
+				case EgoNavDir.Left: MoveFocusCursor(-1, 0); _gamepadNavCooldown = 0.11f; return;
+				case EgoNavDir.Right: MoveFocusCursor(+1, 0); _gamepadNavCooldown = 0.11f; return;
+				case EgoNavDir.Up: MoveFocusCursor(0, -1); _gamepadNavCooldown = 0.11f; return;
+				case EgoNavDir.Down: MoveFocusCursor(0, +1); _gamepadNavCooldown = 0.11f; return;
+			}
+		}
+
+		if (_gamepadNavCooldown > 0f || Input.GetConnectedJoypads().Count == 0)
 			return;
 
 		int pad = Input.GetConnectedJoypads()[0];
@@ -1174,7 +1216,7 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 		ImportDeckText: ImportDeckText,
 		AdjustUiFontScale: delta =>
 		{
-			float next = Math.Clamp(UiFontScale + delta, 1.0f, 1.72f);
+			float next = Math.Clamp(UiFontScale + delta, 0.85f, MaxAccessibleFontScale);
 			UiFontScale = next;
 			_bridge?.set_ui_font_scale(next);
 			EmitSfx("button");
@@ -1263,6 +1305,14 @@ public partial class DeckEditorEgoUiHost : EgoGuiCanvasHost
 				_ => "普通卡面（已取消箔膜）",
 			};
 			_state.ShowToast($"已切换卡片罕贵度：{label}", duration: 2.0f);
+		},
+		ToggleOwnedOnlyFilter: () =>
+		{
+			if (!_state.IsStoryOwnedPoolMode) return;
+			_state.FilterOwnedOnly = !_state.FilterOwnedOnly;
+			ExecuteSearch(resetScroll: true);
+			EmitSfx("button");
+			_state.ShowToast(_state.FilterOwnedOnly ? "故事模式：仅显示已持有卡池" : "故事模式：已显示全卡图鉴（仅已持有卡可投入卡组）", duration: 2.2f);
 		});
 
 	private void QuickSwapSideCardImpl(DeckZoneKind fromZone, int fromIndex)

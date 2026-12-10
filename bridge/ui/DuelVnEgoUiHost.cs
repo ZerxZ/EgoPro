@@ -91,6 +91,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 
 	// Full Interactive VN state
 	private bool _isVnActive;
+	protected override bool BlocksUnderlyingHostsWhenVisible => _isVnActive;
 	private bool _autoMode;
 	private float _autoWaitTimer;
 	private bool _typingActive;

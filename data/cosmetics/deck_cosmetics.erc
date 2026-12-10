@@ -1,0 +1,173 @@
+// ============================================================================
+// EgoPro Procedural Deck Cosmetics Presets (.erc · Xmake Scope DSL)
+// 100% Original Colors & Procedural Styles — Combined with BYOD Read-Only Scan.
+// ============================================================================
+
+// ── 1. 卡盒（Deck Cases） ──
+
+cosmetic("case_default_starlight")
+    set_numeric_id(0)
+    set_kind("case")
+    set_name("默认星辉蓝盒")
+    set_accent("#56CFE1")
+    set_order(0)
+
+cosmetic("case_crimson_flame")
+    set_numeric_id(1001)
+    set_kind("case")
+    set_name("绯红炽焰卡盒")
+    set_accent("#F06449")
+    set_order(1)
+
+cosmetic("case_golden_sanctum")
+    set_numeric_id(1002)
+    set_kind("case")
+    set_name("辉金圣殿卡盒")
+    set_accent("#E9C46A")
+    set_order(2)
+
+cosmetic("case_emerald_grove")
+    set_numeric_id(1003)
+    set_kind("case")
+    set_name("翡翠翠林卡盒")
+    set_accent("#52D18A")
+    set_order(3)
+
+cosmetic("case_amethyst_abyss")
+    set_numeric_id(1004)
+    set_kind("case")
+    set_name("紫晶星渊卡盒")
+    set_accent("#C084FC")
+    set_order(4)
+
+cosmetic("case_obsidian_gilt")
+    set_numeric_id(1005)
+    set_kind("case")
+    set_name("黑曜鎏金卡盒")
+    set_accent("#94A3B8")
+    set_order(5)
+
+// ── 2. 卡套（Card Protectors / Sleeves） ──
+
+cosmetic("prot_default_global")
+    set_numeric_id(0)
+    set_kind("protector")
+    set_name("跟随全局默认卡背")
+    set_accent("#56CFE1")
+    set_order(10)
+
+cosmetic("prot_starlight_circle")
+    set_numeric_id(2001)
+    set_kind("protector")
+    set_name("星光魔导阵 (蓝青)")
+    set_accent("#4EA8DE")
+    set_order(11)
+
+cosmetic("prot_blazing_wing")
+    set_numeric_id(2002)
+    set_kind("protector")
+    set_name("炽翼金纹 (暖金)")
+    set_accent("#F2CE74")
+    set_order(12)
+
+cosmetic("prot_scarlet_night")
+    set_numeric_id(2003)
+    set_kind("protector")
+    set_name("绯夜星芒 (深红)")
+    set_accent("#F0785C")
+    set_order(13)
+
+cosmetic("prot_aurora_prism")
+    set_numeric_id(2004)
+    set_kind("protector")
+    set_name("极光棱镜 (薄荷)")
+    set_accent("#6FF2C6")
+    set_order(14)
+
+cosmetic("prot_astral_orbit")
+    set_numeric_id(2005)
+    set_kind("protector")
+    set_name("幽暗星轨 (幻紫)")
+    set_accent("#B278F2")
+    set_order(15)
+
+// ── 3. 决斗场地（Duel Fields / Mats） ──
+
+cosmetic("field_default_global")
+    set_numeric_id(0)
+    set_kind("field")
+    set_name("跟随全局默认场地")
+    set_accent("#56CFE1")
+    set_order(20)
+
+cosmetic("field_starlight_corner")
+    set_numeric_id(3001)
+    set_kind("field")
+    set_name("星辉街角桌布")
+    set_accent("#4EA8DE")
+    set_order(21)
+
+cosmetic("field_ancient_temple")
+    set_numeric_id(3002)
+    set_kind("field")
+    set_name("古代神殿石台")
+    set_accent("#E9C46A")
+    set_order(22)
+
+cosmetic("field_astral_cyber")
+    set_numeric_id(3003)
+    set_kind("field")
+    set_name("星轨霓虹赛博场")
+    set_accent("#6FF2C6")
+    set_order(23)
+
+cosmetic("field_twilight_altar")
+    set_numeric_id(3004)
+    set_kind("field")
+    set_name("暮光绯红祭坛")
+    set_accent("#F0785C")
+    set_order(24)
+
+cosmetic("field_deep_space")
+    set_numeric_id(3005)
+    set_kind("field")
+    set_name("深空星渊棋盘")
+    set_accent("#B278F2")
+    set_order(25)
+
+// ── 4. 桌宠徽记（Duel Mates） ──
+
+cosmetic("mate_none")
+    set_numeric_id(0)
+    set_kind("mate")
+    set_name("无桌宠标记")
+    set_accent("#94A3B8")
+    set_order(30)
+
+cosmetic("mate_starlight_wisp")
+    set_numeric_id(4001)
+    set_kind("mate")
+    set_name("星光魔导灵")
+    set_accent("#56CFE1")
+    set_order(31)
+
+cosmetic("mate_thunder_crest")
+    set_numeric_id(4002)
+    set_kind("mate")
+    set_name("苍雷战骑徽")
+    set_accent("#F2CE74")
+    set_order(32)
+
+cosmetic("mate_cafe_owl")
+    set_numeric_id(4003)
+    set_kind("mate")
+    set_name("咖啡馆猫头鹰")
+    set_accent("#6FF2C6")
+    set_order(33)
+
+cosmetic("mate_crystal_golem")
+    set_numeric_id(4004)
+    set_kind("mate")
+    set_name("方晶岩偶")
+    set_accent("#E5BA7C")
+    set_order(34)

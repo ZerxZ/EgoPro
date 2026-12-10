@@ -49,12 +49,38 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 
 	public void AttachWorldScripts(IReadOnlyList<string> scriptPaths)
 	{
+		var merged = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (string basePath in EraScriptFileLocator.DiscoverScriptFiles())
+		{
+			string full = Path.GetFullPath(basePath);
+			if (seen.Add(full))
+				merged.Add(full);
+		}
+		foreach (string p in scriptPaths)
+		{
+			if (string.IsNullOrWhiteSpace(p) || !File.Exists(p))
+				continue;
+			string full = Path.GetFullPath(p);
+			// Re-append explicit/Mod script at the end so its exported rules override base defaults
+			if (!seen.Add(full))
+				merged.RemoveAll(existing => string.Equals(existing, full, StringComparison.OrdinalIgnoreCase));
+			merged.Add(full);
+		}
+
 		lock (_sync)
 		{
 			_worldScriptEngine ??= new EraWorldScriptEngine(this);
-			_worldScriptEngine.ReloadScripts(scriptPaths);
+			_worldScriptEngine.ReloadScripts(merged);
+			_worldScriptEngine.TryInvokeHook("on_world_init");
+			SaveStateSafe();
 		}
-		_worldScriptEngine?.TryInvokeHook("on_world_init");
+	}
+
+	private void InitializeDefaultWorldScriptsInternal()
+	{
+		IReadOnlyList<string> defaultScripts = EraScriptFileLocator.DiscoverScriptFiles();
+		_worldScriptEngine = new EraWorldScriptEngine(this, defaultScripts);
 	}
 
 	public void ReloadOpenWorldFromContent(EraGameContentSnapshot content)
@@ -89,68 +115,187 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		_storyteller.LoadFromContent(content);
 	}
 
-	private void MergeEraScriptCommandCategoriesLocked(
-		List<CommandCategorySnapshot> categories,
-		bool hasTarget,
-		bool hasShopHere,
-		bool canSleepHere,
-		int coins)
+	private (List<CommandCategorySnapshot> Categories, List<CommandButtonSnapshot> CatAll, List<CommandButtonSnapshot> Radial)
+		BuildDeclarativeCommandMatrixLocked(
+			string curCityName,
+			RpgDistrictDef curDist,
+			RpgRoomDef curRoom,
+			TargetNpcSnapshot? focusedSnap,
+			TargetNpcSnapshot? leadSnap,
+			int presentCount,
+			int partyCount,
+			int unlockedSpirits,
+			int totalSpirits,
+			int shopCustomerCount,
+			int shopStaffCnt,
+			int incidentCount,
+			string stShort,
+			int coins,
+			bool hasTarget,
+			bool hasRoomDuelInc,
+			bool hasAnyInc,
+			bool canTalk,
+			bool can2v2,
+			bool targetFollowing,
+			bool hasRoomSpirit)
 	{
-		// 1. Update labels/accents or append brand-new EraScript / Mod command categories
-		foreach (EraCommandCategoryDef catDef in _eraCommandCategories.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal))
+		var categories = new List<CommandCategorySnapshot>(Math.Max(5, _eraCommandCategories.Count));
+		foreach (EraCommandCategoryDef catDef in _eraCommandCategories.Values
+			.OrderBy(static c => c.SortOrder)
+			.ThenBy(static c => c.Id, StringComparer.Ordinal))
 		{
-			int idx = categories.FindIndex(c => c.Key.Equals(catDef.Id, StringComparison.OrdinalIgnoreCase));
-			if (idx >= 0)
-			{
-				categories[idx] = categories[idx] with
-				{
-					Label = string.IsNullOrWhiteSpace(catDef.Label) ? categories[idx].Label : catDef.Label,
-					IconKey = string.IsNullOrWhiteSpace(catDef.IconKey) ? categories[idx].IconKey : catDef.IconKey,
-					AccentHex = string.IsNullOrWhiteSpace(catDef.AccentHex) ? categories[idx].AccentHex : catDef.AccentHex,
-				};
-			}
-			else
-			{
-				categories.Add(new CommandCategorySnapshot(catDef.Id, catDef.Label, catDef.IconKey, catDef.AccentHex, []));
-			}
+			categories.Add(new CommandCategorySnapshot(
+				Key: catDef.Id,
+				Label: string.IsNullOrWhiteSpace(catDef.Label) ? catDef.Id : catDef.Label,
+				IconKey: string.IsNullOrWhiteSpace(catDef.IconKey) ? "sparkles" : catDef.IconKey,
+				AccentHex: string.IsNullOrWhiteSpace(catDef.AccentHex) ? "#38E1FF" : catDef.AccentHex,
+				Commands: []));
 		}
 
-		// 2. Append EraScript .erc / World.register_command(...) buttons into their target categories (up to 15 = 3×5 grid!)
-		foreach (EraCommandDef cmd in _eraCommands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code))
+		if (categories.Count == 0)
 		{
-			int catIdx = categories.FindIndex(c => c.Key.Equals(cmd.CategoryId, StringComparison.OrdinalIgnoreCase));
+			categories.Add(new CommandCategorySnapshot("all", "常用行动", "star", "#FBBF24", []));
+		}
+
+		var radial = new List<CommandButtonSnapshot>(8);
+
+		void PlaceInCategory(string categoryKey, CommandButtonSnapshot btn)
+		{
+			if (string.IsNullOrWhiteSpace(categoryKey))
+				return;
+			int catIdx = categories.FindIndex(c => c.Key.Equals(categoryKey, StringComparison.OrdinalIgnoreCase));
 			if (catIdx < 0)
 			{
-				categories.Add(new CommandCategorySnapshot(cmd.CategoryId, cmd.CategoryId, "sparkles", cmd.AccentHex, []));
+				categories.Add(new CommandCategorySnapshot(categoryKey, categoryKey, "sparkles", btn.AccentHex, []));
 				catIdx = categories.Count - 1;
 			}
+			var list = categories[catIdx].Commands.ToList();
+			int existingIdx = list.FindIndex(b => b.Code == btn.Code);
+			if (existingIdx >= 0)
+				list[existingIdx] = btn;
+			else if (list.Count < 15)
+				list.Add(btn);
+			categories[catIdx] = categories[catIdx] with { Commands = list };
+		}
 
-			bool enabled = true;
+		foreach (EraCommandDef cmd in _eraCommands.Values
+			.OrderBy(static c => c.SortOrder)
+			.ThenBy(static c => c.Code))
+		{
+			string actionKey = !string.IsNullOrWhiteSpace(cmd.ActionKey) ? cmd.ActionKey : cmd.Id;
+			string label = cmd.Label;
 			string sub = cmd.Subtitle;
+			string icon = string.IsNullOrWhiteSpace(cmd.IconKey) ? "sparkles" : cmd.IconKey;
+			bool enabled = true;
+
 			if (cmd.RequireNpc && !hasTarget) { enabled = false; sub = "需同室角色"; }
-			else if (cmd.RequireShop && !hasShopHere) { enabled = false; sub = "需卡店场景"; }
-			else if (cmd.RequireSleep && !canSleepHere) { enabled = false; sub = "需就寝卧室"; }
+			else if (cmd.RequireShop && !curRoom.HasCardShopCounter) { enabled = false; sub = "需卡店场景"; }
+			else if (cmd.RequireSleep && !curRoom.CanSleepHere) { enabled = false; sub = "需就寝卧室"; }
 			else if (cmd.MinStamina > 0 && _state.Stamina < cmd.MinStamina) { enabled = false; sub = $"需 {cmd.MinStamina} 体力"; }
 			else if (cmd.MinDp > 0 && coins < cmd.MinDp) { enabled = false; sub = $"需 {cmd.MinDp} DP"; }
+
+			switch (actionKey)
+			{
+				case "talk":
+					label = _state.IsGroupInteractionMode ? "全员畅谈" : cmd.Label;
+					sub = _state.IsGroupInteractionMode
+						? $"同室 {presentCount} 人"
+						: (hasTarget ? $"与 {focusedSnap!.ShortName} 聊" : "同室无人");
+					icon = _state.IsGroupInteractionMode ? "users" : icon;
+					enabled = canTalk;
+					break;
+				case "duel_1v1":
+					sub = hasTarget ? $"挑战 {focusedSnap!.ShortName}" : (hasRoomDuelInc ? "迎战事件" : "需决斗对手");
+					enabled = hasTarget || hasRoomDuelInc;
+					break;
+				case "duel_2v2":
+					sub = leadSnap is not null ? $"搭档 {leadSnap.ShortName}" : (hasTarget ? $"邀 {focusedSnap!.ShortName}" : "需同行搭档");
+					enabled = can2v2;
+					break;
+				case "companion":
+					label = targetFollowing ? "暂别同行" : cmd.Label;
+					sub = hasTarget ? $"队伍 {partyCount}/{MaxPartySize}" : "同室无人";
+					enabled = hasTarget;
+					break;
+				case "gift":
+					sub = _state.IsGroupInteractionMode ? $"全员 {60 * Math.Max(1, presentCount)}DP" : cmd.Subtitle;
+					enabled = _state.IsGroupInteractionMode ? presentCount > 0 : hasTarget;
+					break;
+				case "dismiss_party":
+					sub = partyCount > 0 ? $"暂别 {partyCount} 人" : "当前无同行";
+					enabled = partyCount > 0;
+					break;
+				case "toggle_group":
+					label = _state.IsGroupInteractionMode ? "全员 · 开" : cmd.Label;
+					break;
+				case "tackle_incident":
+					sub = hasAnyInc ? $"直奔处理 ({incidentCount})" : "暂无活跃电报";
+					enabled = hasAnyInc;
+					break;
+				case "transit":
+					sub = $"{curCityName} · {curDist.Name}";
+					break;
+				case "card_shop":
+					sub = shopCustomerCount > 0 ? $"待客 {shopCustomerCount} 人" : cmd.Subtitle;
+					break;
+				case "travel_district":
+				{
+					bool isHere = !string.IsNullOrWhiteSpace(cmd.TargetParam)
+						&& string.Equals(curDist.Id, cmd.TargetParam, StringComparison.OrdinalIgnoreCase);
+					sub = isHere ? "当前所在" : cmd.Subtitle;
+					enabled = !isHere;
+					break;
+				}
+				case "character_info":
+					sub = $"档案 · 同行 {partyCount}";
+					break;
+				case "spirit_chamber":
+					sub = $"已唤醒 {unlockedSpirits}/{totalSpirits}";
+					break;
+				case "batch_spirits":
+					sub = $"召唤收藏卡灵 ({unlockedSpirits})";
+					enabled = unlockedSpirits > 0;
+					break;
+				case "toggle_staff":
+					label = focusedSnap is { AssignedToShop: true } ? "撤回店员" : cmd.Label;
+					sub = hasTarget ? $"在岗 {shopStaffCnt} 人" : "需选中角色";
+					enabled = hasTarget;
+					break;
+				case "dismiss_spirits":
+					sub = hasRoomSpirit ? cmd.Subtitle : "同室无卡灵";
+					enabled = hasRoomSpirit;
+					break;
+				case "inspect_shop":
+					sub = $"+{55 + shopStaffCnt * 35}DP · +4口碑";
+					break;
+				case "cycle_storyteller":
+					sub = stShort;
+					break;
+			}
 
 			var btn = new CommandButtonSnapshot(
 				Code: cmd.Code,
 				CodeText: cmd.Code.ToString(),
-				ActionId: cmd.Id,
-				Label: cmd.Label,
+				ActionId: actionKey,
+				Label: label,
 				SubLabel: sub,
-				IconKey: cmd.IconKey,
+				IconKey: icon,
 				Enabled: enabled,
 				IsDuelPrimary: cmd.IsHighlight,
 				AccentHex: cmd.AccentHex,
-				ShowInRadial: false);
+				ShowInRadial: cmd.ShowInRadial);
 
-			var list = categories[catIdx].Commands.ToList();
-			int existingIdx = list.FindIndex(b => b.Code == cmd.Code);
-			if (existingIdx >= 0) list[existingIdx] = btn;
-			else if (list.Count < 15) list.Add(btn);
-			categories[catIdx] = categories[catIdx] with { Commands = list };
+			PlaceInCategory(cmd.CategoryId, btn);
+			foreach (string extraCat in cmd.ResolvedExtraCategories)
+				PlaceInCategory(extraCat, btn);
+
+			if (cmd.ShowInRadial && radial.Count < 8 && radial.All(r => r.Code != btn.Code))
+				radial.Add(btn);
 		}
+
+		int allIdx = categories.FindIndex(static c => c.Key.Equals("all", StringComparison.OrdinalIgnoreCase));
+		List<CommandButtonSnapshot> catAll = allIdx >= 0 ? categories[allIdx].Commands.ToList() : categories[0].Commands.ToList();
+		return (categories, catAll, radial);
 	}
 
 	private bool TryPrepareEraScriptCommandLocked(int commandCode, out EraCommandDef? cmd, out string roomId, out string targetId)
@@ -169,6 +314,12 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 
 	private ExplorationActionOutcome ExecutePreparedEraScriptCommand(EraCommandDef cmd, string roomId, string targetId)
 	{
+		if (string.Equals(cmd.ActionKey, "travel_district", StringComparison.OrdinalIgnoreCase)
+			&& !string.IsNullOrWhiteSpace(cmd.TargetParam))
+		{
+			return TravelToDistrictTyped(cmd.TargetParam);
+		}
+
 		if (string.Equals(cmd.ScriptHook, "on_cmd_vn_theater", StringComparison.OrdinalIgnoreCase) || cmd.Code == 605)
 		{
 			lock (_sync)
@@ -253,13 +404,13 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			return;
 		}
 
-		// Minimal isolated-test fallback if no external data/world/*.erc exists
-		foreach (RpgDistrictDef d in s_districts)
+		// Minimal 1-room isolated unit-test fallback if empty content snapshot was supplied
+		foreach (RpgDistrictDef d in s_minimalFallbackDistricts)
 		{
 			_dynamicDistricts.Add(d);
 			_districtsById[d.Id] = d;
 		}
-		foreach (RpgRoomDef r in s_rooms)
+		foreach (RpgRoomDef r in s_minimalFallbackRooms)
 		{
 			_dynamicRooms.Add(r);
 			_roomsById[r.Id] = r;
@@ -519,15 +670,16 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		return (citySnaps, curCityDistSnaps, allDistSnaps);
 	}
 
-	private string ComputeDuelistRankTitleLocked(int reputation) => reputation switch
+	private string ComputeDuelistRankTitleLocked(int reputation)
 	{
-		>= 300 => "星辉传说大师",
-		>= 180 => "苍穹王座牌手",
-		>= 100 => "星轨精英决斗者",
-		>= 50 => "街区知名牌手",
-		>= 20 => "星辉正式决斗者",
-		_ => "星辉决斗新星",
-	};
+		if (_worldScriptEngine is not null &&
+			_worldScriptEngine.TryInvokeString("calc_duelist_rank_title", out string scriptedTitle, reputation) &&
+			!string.IsNullOrWhiteSpace(scriptedTitle))
+		{
+			return scriptedTitle;
+		}
+		return "决斗者";
+	}
 
 	private IReadOnlyList<string> BuildPlayerTalentsLocked(int unlockedSpirits, int reputation)
 	{
@@ -553,18 +705,42 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 	string IEraWorldScriptHost.CurrentCityId { get { lock (_sync) return _openWorld.ResolveCityIdForRoom(GetCurrentRoomInternal().Id); } }
 	string IEraWorldScriptHost.CurrentDistrictId { get { lock (_sync) return GetCurrentRoomInternal().DistrictId; } }
 	string IEraWorldScriptHost.CurrentRoomId { get { lock (_sync) return GetCurrentRoomInternal().Id; } }
+	string IEraWorldScriptHost.CurrentRoomName { get { lock (_sync) return GetCurrentRoomInternal().Name; } }
+	string IEraWorldScriptHost.CurrentRoomPoi { get { lock (_sync) return GetCurrentRoomInternal().PoiKind.ToString(); } }
+	bool IEraWorldScriptHost.CanSleepInCurrentRoom { get { lock (_sync) return GetCurrentRoomInternal().CanSleepHere; } }
 	int IEraWorldScriptHost.CurrentDay { get { lock (_sync) return _state.Day; } }
 	string IEraWorldScriptHost.CurrentTimeSlot { get { lock (_sync) return GetTimeSlotLabel(); } }
 	int IEraWorldScriptHost.PlayerDp => _cardShop.GetEconomySummary().Coins;
 	int IEraWorldScriptHost.PlayerReputation => _cardShop.GetEconomySummary().Reputation;
 	string IEraWorldScriptHost.PlayerName => CurrentPlayerProfile.Name;
 	string IEraWorldScriptHost.PlayerGenderKey => CurrentPlayerProfile.Gender.ToKey();
+	int IEraWorldScriptHost.PlayerStamina { get { lock (_sync) return _state.Stamina; } }
+	int IEraWorldScriptHost.PlayerMaxStamina { get { lock (_sync) return _state.MaxStamina; } }
+	int IEraWorldScriptHost.PlayerSpirit { get { lock (_sync) return _state.Spirit; } }
+	int IEraWorldScriptHost.PlayerMaxSpirit { get { lock (_sync) return _state.MaxSpirit; } }
+	int IEraWorldScriptHost.PlayerMood { get { lock (_sync) return _state.Mood; } }
+	int IEraWorldScriptHost.PartyCount { get { lock (_sync) return _state.Npcs.Count(static n => n.IsFollowingPlayer); } }
+	bool IEraWorldScriptHost.IsGroupMode { get { lock (_sync) return _state.IsGroupInteractionMode; } }
+	int IEraWorldScriptHost.ShopStaffCount => _cardShop.AssignedStaffCount;
+	int IEraWorldScriptHost.TotalDuelsWon { get { lock (_sync) return _state.TotalDuelsWon; } }
+	int IEraWorldScriptHost.OpenWorldCityCount { get { lock (_sync) return _openWorld.GetCities().Count; } }
+	string IEraWorldScriptHost.GameModeKey { get { lock (_sync) return _state.GameMode == EraWorldGameMode.Free ? "free" : "story"; } }
 
 	int IEraWorldScriptHost.AddDp(int delta, string reason)
 	{
-		if (delta > 0) _cardShop.GrantStorytellerReward(delta, 0, reason: reason);
+		if (delta > 0)
+			_cardShop.GrantStorytellerReward(delta, 0, reason: reason);
+		else if (delta < 0)
+			_cardShop.TrySpendCoins(-delta, reason);
 		lock (_sync) _snapshotRevision++;
 		return _cardShop.GetEconomySummary().Coins;
+	}
+
+	bool IEraWorldScriptHost.TrySpendDp(int amount, string reason)
+	{
+		bool ok = _cardShop.TrySpendCoins(amount, reason);
+		if (ok) { lock (_sync) _snapshotRevision++; }
+		return ok;
 	}
 
 	int IEraWorldScriptHost.AddReputation(int delta, string reason)
@@ -572,6 +748,182 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		if (delta > 0) _cardShop.GrantStorytellerReward(0, delta, reason: reason);
 		lock (_sync) _snapshotRevision++;
 		return _cardShop.GetEconomySummary().Reputation;
+	}
+
+	void IEraWorldScriptHost.GrantReward(int dp, int rep, int cardCode, string rarity, string reason)
+	{
+		CardShopRarity r = ParseScriptCardRarity(rarity);
+		_cardShop.GrantStorytellerReward(dp, rep, cardCode, r, reason);
+		lock (_sync) _snapshotRevision++;
+	}
+
+	int IEraWorldScriptHost.AddStamina(int delta)
+	{
+		lock (_sync)
+		{
+			_state.Stamina = Math.Clamp(_state.Stamina + delta, 0, _state.MaxStamina);
+			_snapshotRevision++;
+			return _state.Stamina;
+		}
+	}
+
+	int IEraWorldScriptHost.AddSpirit(int delta)
+	{
+		lock (_sync)
+		{
+			_state.Spirit = Math.Clamp(_state.Spirit + delta, 0, _state.MaxSpirit);
+			_snapshotRevision++;
+			return _state.Spirit;
+		}
+	}
+
+	int IEraWorldScriptHost.AddMood(int delta)
+	{
+		lock (_sync)
+		{
+			_state.Mood = Math.Clamp(_state.Mood + delta, 0, 100);
+			_snapshotRevision++;
+			return _state.Mood;
+		}
+	}
+
+	int IEraWorldScriptHost.SetMood(int value)
+	{
+		lock (_sync)
+		{
+			_state.Mood = Math.Clamp(value, 0, 100);
+			_snapshotRevision++;
+			return _state.Mood;
+		}
+	}
+
+	void IEraWorldScriptHost.AdvanceTime(int minutes)
+	{
+		lock (_sync)
+		{
+			AdvanceTimeInternal(minutes);
+			EnsureValidTargetInCurrentRoom();
+			_snapshotRevision++;
+		}
+	}
+
+	void IEraWorldScriptHost.EnsureSleepBedroom()
+	{
+		lock (_sync)
+		{
+			RpgRoomDef room = GetCurrentRoomInternal();
+			if (!room.CanSleepHere)
+			{
+				_state.CurrentRoomId = "home_bedroom";
+				MarkRoomVisitedInternal("home_bedroom");
+			}
+		}
+	}
+
+	int IEraWorldScriptHost.AdvanceNextMorning(int moodGain, int minMorningMood, int staffFavorBonus)
+	{
+		int staffCoins;
+		lock (_sync)
+		{
+			_state.Day++;
+			_state.MinuteOfDay = 8 * 60;
+			_state.WeatherIndex = _rng.Next(s_weathers.Length);
+			_state.Stamina = _state.MaxStamina;
+			_state.Spirit = _state.MaxSpirit;
+			_state.Mood = Math.Clamp(_state.Mood + moodGain, Math.Clamp(minMorningMood, 0, 100), 100);
+
+			foreach (RpgNpcState npc in _state.Npcs)
+			{
+				npc.Rest = 92f;
+				npc.DuelDrive = 45f + _rng.Next(32);
+				npc.ShopCuriosity = 40f + _rng.Next(30);
+				npc.Mood = MathF.Max(74f, npc.Mood);
+				if (npc.IsFollowingPlayer)
+					npc.CurrentRoomId = _state.CurrentRoomId;
+			}
+
+			var restockRes = _cardShop.RestockAllBoxes(isDailyAutoRestock: true);
+			(staffCoins, _, int staffCnt, string staffSummary) = _cardShop.ApplyDailyStaffPassiveRevenue();
+			if (staffCnt > 0 && staffFavorBonus > 0)
+			{
+				foreach (RpgNpcState npc in _state.Npcs.Where(static n => n.AssignedToShop))
+					npc.Favorability = Math.Clamp(npc.Favorability + staffFavorBonus, 0, 999);
+			}
+
+			TickNpcRoomRoutines(minutesElapsed: 60, emitPlayerRoomLogs: false);
+			EnsureValidTargetInCurrentRoom();
+
+			string restockNote = restockRes.TryGetValue("restocked_packs", out var rp) && rp is int rpi && rpi > 0
+				? $" 卡店晨间物流已自动补满 {rpi} 包卡箱。"
+				: "";
+			AppendIncidentEntry(
+				$"第 {_state.Day} 天（{GetWeekdayLabel()}）· {GetWeatherLabel()}",
+				$"一夜好眠，体力与精气已完全回满！晨光洒进店长卧室，星辉城区的牌手们开始了新一天的决斗日常。{restockNote}",
+				"#E6C682");
+			if (!string.IsNullOrWhiteSpace(staffSummary))
+				AppendSystemEntry(staffSummary);
+			_snapshotRevision++;
+		}
+		_worldScriptEngine?.TryInvokeHook("on_day_start", ((IEraWorldScriptHost)this).CurrentDay);
+		return staffCoins;
+	}
+
+	int IEraWorldScriptHost.IncrementExplorations()
+	{
+		lock (_sync)
+			return ++_state.TotalExplorations;
+	}
+
+	int IEraWorldScriptHost.RecordDuelStats(bool playerWon)
+	{
+		lock (_sync)
+		{
+			_state.TotalDuelsPlayed++;
+			if (playerWon) _state.TotalDuelsWon++;
+			return _state.TotalDuelsWon;
+		}
+	}
+
+	string IEraWorldScriptHost.RevealDistrictIntel(string districtId)
+	{
+		lock (_sync)
+		{
+			string distId = string.IsNullOrWhiteSpace(districtId) ? GetCurrentRoomInternal().DistrictId : districtId.Trim();
+			foreach (RpgRoomDef dr in _dynamicRooms.Where(r => r.DistrictId == distId))
+				MarkRoomVisitedInternal(dr.Id);
+
+			var distNpcs = _state.Npcs
+				.Where(n => n.IsUnlocked && _roomsById.TryGetValue(n.CurrentRoomId, out var nr) && nr.DistrictId == distId)
+				.ToList();
+			return distNpcs.Count > 0
+				? string.Join("、", distNpcs.Select(n => $"{n.Name.Split('·')[^1].Trim()}({_roomsById[n.CurrentRoomId].Name})"))
+				: "本片区目前较安静，可打开节点大地图前往其它街区或城市看看";
+		}
+	}
+
+	string IEraWorldScriptHost.TriggerStorytellerNow(string districtId)
+	{
+		string distId;
+		lock (_sync)
+			distId = string.IsNullOrWhiteSpace(districtId) ? GetCurrentRoomInternal().DistrictId : districtId.Trim();
+		var stRes = _storyteller.TriggerNow(distId, null);
+		return stRes.TryGetValue("message", out var m) && m is string s ? s : "探索中触发了新的街区事件！";
+	}
+
+	int IEraWorldScriptHost.RollRandomEgoCard()
+	{
+		lock (_sync)
+		{
+			var entries = OriginalEgoArchetypePack.Entries;
+			return entries.Count > 0 ? entries[_rng.Next(entries.Count)].Id : OriginalEgoArchetypePack.EgoAceDragonCode;
+		}
+	}
+
+	int IEraWorldScriptHost.NextRand(int maxExclusive)
+	{
+		if (maxExclusive <= 1) return 0;
+		lock (_sync)
+			return _rng.Next(maxExclusive);
 	}
 
 	bool IEraWorldScriptHost.TravelCity(string cityId) => TravelToCityTyped(cityId).Success;
@@ -719,6 +1071,33 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		return ok;
 	}
 
+	bool IEraWorldScriptHost.CharaExists(string charaId)
+	{
+		lock (_sync)
+			return _state.Npcs.Any(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
+	}
+
+	string IEraWorldScriptHost.GetCharaName(string charaId)
+	{
+		lock (_sync)
+			return _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.Name ?? charaId;
+	}
+
+	string IEraWorldScriptHost.GetCharaShortName(string charaId)
+	{
+		lock (_sync)
+		{
+			string full = _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.Name ?? charaId;
+			return full.Split('·')[^1].Trim();
+		}
+	}
+
+	string IEraWorldScriptHost.GetCharaArchetype(string charaId)
+	{
+		lock (_sync)
+			return _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.PersonalityArchetype ?? "energetic";
+	}
+
 	int IEraWorldScriptHost.GetCharaFavor(string charaId)
 	{
 		lock (_sync)
@@ -731,7 +1110,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		{
 			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
 			if (npc is null) return 0;
-			npc.Favorability = Math.Clamp(npc.Favorability + delta, 0, 600);
+			npc.Favorability = Math.Clamp(npc.Favorability + delta, 0, 999);
 			_snapshotRevision++;
 			return npc.Favorability;
 		}
@@ -752,6 +1131,52 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			npc.Mood = Math.Clamp(npc.Mood + delta, 0f, 100f);
 			_snapshotRevision++;
 			return (int)MathF.Round(npc.Mood);
+		}
+	}
+
+	int IEraWorldScriptHost.GetCharaTalkStage(string charaId)
+	{
+		lock (_sync)
+			return _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.TalkStage ?? 0;
+	}
+
+	int IEraWorldScriptHost.AdvanceCharaTalkStage(string charaId)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
+			if (npc is null) return 0;
+			npc.TalkStage++;
+			_snapshotRevision++;
+			return npc.TalkStage;
+		}
+	}
+
+	int IEraWorldScriptHost.GetCharaDuelDrive(string charaId)
+	{
+		lock (_sync)
+			return (int)MathF.Round(_state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.DuelDrive ?? 0f);
+	}
+
+	int IEraWorldScriptHost.AddCharaDuelDrive(string charaId, int delta)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
+			if (npc is null) return 0;
+			npc.DuelDrive = Math.Clamp(npc.DuelDrive + delta, 12f, 100f);
+			_snapshotRevision++;
+			return (int)MathF.Round(npc.DuelDrive);
+		}
+	}
+
+	int IEraWorldScriptHost.IncrementCharaDuelsFought(string charaId)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
+			if (npc is null) return 0;
+			return ++npc.DuelsFought;
 		}
 	}
 
@@ -787,10 +1212,76 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		}
 	}
 
+	string IEraWorldScriptHost.AwakenNextLockedSpirit(string reason)
+	{
+		lock (_sync)
+		{
+			RpgNpcState? lockedSpirit = _state.Npcs.FirstOrDefault(static n => n.IsCardSpirit && !n.IsUnlocked);
+			if (lockedSpirit is null) return "";
+			UnlockSpiritInternal(lockedSpirit, reason);
+			return lockedSpirit.Id;
+		}
+	}
+
 	bool IEraWorldScriptHost.IsCharaFollowing(string charaId)
 	{
 		lock (_sync)
 			return _state.Npcs.FirstOrDefault(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase))?.IsFollowingPlayer ?? false;
+	}
+
+	private List<RpgNpcState> GetOrderedRoomNpcsLocked(string roomId)
+	{
+		string rid = string.IsNullOrWhiteSpace(roomId) ? GetCurrentRoomInternal().Id : roomId.Trim();
+		return _state.Npcs
+			.Where(n => string.Equals(n.CurrentRoomId, rid, StringComparison.Ordinal))
+			.OrderByDescending(static n => n.IsFollowingPlayer)
+			.ThenBy(static n => n.CompanionOrder)
+			.ToList();
+	}
+
+	int IEraWorldScriptHost.GetRoomNpcCount(string roomId)
+	{
+		lock (_sync)
+			return GetOrderedRoomNpcsLocked(roomId).Count;
+	}
+
+	string IEraWorldScriptHost.GetRoomNpcIdAt(int index, string roomId)
+	{
+		lock (_sync)
+		{
+			List<RpgNpcState> list = GetOrderedRoomNpcsLocked(roomId);
+			return (index >= 0 && index < list.Count) ? list[index].Id : "";
+		}
+	}
+
+	string IEraWorldScriptHost.GetRoomNpcNamesSummary(string roomId)
+	{
+		lock (_sync)
+		{
+			List<RpgNpcState> list = GetOrderedRoomNpcsLocked(roomId);
+			return string.Join("、", list.Select(static n => n.Name.Split('·')[^1].Trim()));
+		}
+	}
+
+	bool IEraWorldScriptHost.TryCompanionInterject(string targetId, string roomId)
+	{
+		lock (_sync)
+		{
+			string rid = string.IsNullOrWhiteSpace(roomId) ? GetCurrentRoomInternal().Id : roomId.Trim();
+			RpgNpcState? target = _state.Npcs.FirstOrDefault(n => n.Id.Equals(targetId, StringComparison.OrdinalIgnoreCase));
+			RpgNpcState? witness = _state.Npcs.FirstOrDefault(n =>
+				n.IsFollowingPlayer &&
+				!n.Id.Equals(targetId, StringComparison.OrdinalIgnoreCase) &&
+				string.Equals(n.CurrentRoomId, rid, StringComparison.Ordinal));
+			if (witness is null)
+				return false;
+
+			witness.Favorability = Math.Clamp(witness.Favorability + 5, 0, 999);
+			string targetShort = (target?.Name ?? targetId).Split('·')[^1].Trim();
+			AppendNpcSpeechEntry(witness, $"我在旁边听着都手痒了，{targetShort}！等会儿不如直接和 {CurrentPlayerProfile.Name} 来一场 2v2 双打切磋？");
+			_snapshotRevision++;
+			return true;
+		}
 	}
 
 	void IEraWorldScriptHost.EmitStorySay(string speakerId, string text)
@@ -817,11 +1308,29 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		}
 	}
 
+	void IEraWorldScriptHost.EmitStoryPlayerSay(string text)
+	{
+		lock (_sync)
+		{
+			AppendPlayerSpeechEntry(text);
+			_snapshotRevision++;
+		}
+	}
+
 	void IEraWorldScriptHost.EmitStoryNarration(string text)
 	{
 		lock (_sync)
 		{
 			AppendNarrationEntry(text);
+			_snapshotRevision++;
+		}
+	}
+
+	void IEraWorldScriptHost.EmitStoryNarrationQuote(string text, string highlightQuote)
+	{
+		lock (_sync)
+		{
+			AppendNarrationEntry(text, highlightQuote);
 			_snapshotRevision++;
 		}
 	}
@@ -835,11 +1344,38 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		}
 	}
 
+	void IEraWorldScriptHost.EmitStoryIncidentLog(string title, string text, string accentHex)
+	{
+		lock (_sync)
+		{
+			AppendIncidentEntry(title, text, string.IsNullOrWhiteSpace(accentHex) ? "#38E1FF" : accentHex);
+			_snapshotRevision++;
+		}
+	}
+
+	void IEraWorldScriptHost.EmitStorySystemLog(string text)
+	{
+		lock (_sync)
+		{
+			AppendSystemEntry(text);
+			_snapshotRevision++;
+		}
+	}
+
 	void IEraWorldScriptHost.EmitStoryToast(string text)
 	{
 		lock (_sync)
 		{
 			_lastStatusMessage = text;
+			_snapshotRevision++;
+		}
+	}
+
+	void IEraWorldScriptHost.SetStatusMessage(string statusMessage)
+	{
+		lock (_sync)
+		{
+			_lastStatusMessage = statusMessage ?? "";
 			_snapshotRevision++;
 		}
 	}
@@ -867,23 +1403,27 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		}
 	}
 
+	private static CardShopRarity ParseScriptCardRarity(string? rarity) => (rarity ?? "").Trim().ToUpperInvariant() switch
+	{
+		"SER" => CardShopRarity.SER,
+		"UR" => CardShopRarity.UR,
+		"SR" => CardShopRarity.SR,
+		"R" => CardShopRarity.R,
+		_ => CardShopRarity.N,
+	};
+
 	bool IEraWorldScriptHost.GrantCardToPlayer(int cardCode, string rarity)
 	{
 		if (cardCode <= 0) return false;
-		CardShopRarity r = rarity.Trim().ToUpperInvariant() switch
-		{
-			"SER" => CardShopRarity.SER,
-			"UR" => CardShopRarity.UR,
-			"R" => CardShopRarity.R,
-			"N" => CardShopRarity.N,
-			_ => CardShopRarity.SR,
-		};
+		CardShopRarity r = string.IsNullOrWhiteSpace(rarity) ? CardShopRarity.SR : ParseScriptCardRarity(rarity);
 		_cardShop.GrantStorytellerReward(0, 0, cardCode, r, "EraScript 剧情赠卡");
 		return true;
 	}
 
 	string IEraWorldScriptHost.GetCardName(int cardCode) =>
-		_cardNameResolver?.Invoke(cardCode) ?? $"Card #{cardCode}";
+		_cardNameResolver?.Invoke(cardCode)
+		?? OriginalEgoArchetypePack.Entries.FirstOrDefault(e => e.Id == cardCode)?.Name
+		?? $"Card #{cardCode}";
 
 	string IEraWorldScriptHost.GetMonsterGenderKey(int cardCode) =>
 		(_monsterGenderRegistry?.GetMonsterGender(cardCode) ?? EraGender.Genderless).ToKey();

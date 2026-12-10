@@ -234,7 +234,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint())
 		{
-			if (Ui.Input.NavCancel)
+			if (ConsumeCancelAction(allowWhenLineEditFocused: true))
 				handle_back_action();
 			SyncAllNativeLineEdits();
 		}
@@ -435,7 +435,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public override void set_ui_font_scale(float uiFontScale)
 	{
-		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);
+		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, MaxAccessibleFontScale);
 		UiFontScale = _state.UiFontScale;
 		MarkDirty(2);
 	}

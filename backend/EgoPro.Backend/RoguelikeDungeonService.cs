@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EgoPro.Backend.Content;
+using EgoPro.Backend.Scripting;
 using YGOProSharp.Core;
 using YGOProSharp.Core.Cards;
 
@@ -219,7 +220,7 @@ public sealed record DungeonActionOutcome(
 /// EraScript <c>data/dungeon/tower.erc</c> data-driven relics/mysteries/opponents, synchronized Treasure &amp; Pre-Boss Rest floors,
 /// and mid-run Dungeon Card Merchant; zero Godot dependencies, zero copyrighted content).
 /// </summary>
-public sealed class RoguelikeDungeonService
+public sealed class RoguelikeDungeonService : IEraDungeonScriptHost
 {
 	public const int TotalFloors = 15;
 	public const int ColumnsPerFloor = 6;
@@ -234,138 +235,79 @@ public sealed class RoguelikeDungeonService
 		Converters = { new JsonStringEnumConverter() },
 	};
 
-	private static readonly IReadOnlyList<DungeonRelicDef> s_fallbackRelics =
-	[
-		new("relic_starlight_core", "星辉生命炉心", "+2000 LP", "最大 LP +2000，拾取时立即回复 2000 LP。", "#4ADEB8", "heart", 155, MaxLpBonus: 2000),
-		new("relic_duelist_crest", "先驱战术徽章", "起手+1", "每场迷宫决斗起手手牌额外 +1。", "#38E1FF", "layers", 210, StartHandBonus: 1),
-		new("relic_phoenix_feather", "苍穹不灭羽", "胜后回血", "每次迷宫决斗获胜后自动回复 1200 LP。", "#F4A261", "flame", 170, PostWinHeal: 1200),
-		new("relic_golden_dice", "星商黄金骰", "DP +40%", "迷宫战斗与奇遇获得的 DP 赏金提升 +40%。", "#E6C682", "coins", 145, DpBonusMultiplier: 0.40f),
-		new("relic_ego_prism", "Ego 共鸣棱镜", "上限+回血", "最大 LP +1500，且每次战斗获胜额外回复 600 LP。", "#C4B5FD", "gem", 185, MaxLpBonus: 1500, PostWinHeal: 600),
-		new("relic_astral_hourglass", "星轨逆时沙漏", "起手+赏金", "起手手牌 +1，且战斗获胜 DP 赏金提升 +20%。", "#67E8F9", "hourglass", 230, StartHandBonus: 1, DpBonusMultiplier: 0.20f),
-		new("relic_obsidian_aegis", "黑曜守护圣盾", "+2500 LP", "最大 LP +2500，拾取时回复 2500 LP。", "#93C5FD", "shield", 190, MaxLpBonus: 2500, PostWinHeal: 400),
-		new("relic_crown_of_sparks", "星芒冠冕", "回血+DP", "每次战斗胜利回复 900 LP，且 DP 赏金提升 +30%。", "#FBBF24", "crown", 205, MaxLpBonus: 500, PostWinHeal: 900, DpBonusMultiplier: 0.30f),
-	];
-
-	private static readonly IReadOnlyList<DungeonMysteryDef> s_fallbackMysteries =
-	[
-		new(
-			"mys_vending_shrine",
-			"古代星轨自动贩卖祭坛",
-			"在幽暗的回廊转角，一座铭刻着星辉纹章的古老终端仍在闪烁微光。你可以献出生命能量换取珍稀星币与王牌卡，或安全汲取残余圣水修复伤势。",
-			"献出 1500 LP：获得 +260 DP 并抽入 1 张原创高罕卡加入远征卡组", "高风险高回报，强化经济与卡组上限",
-			"汲取终端圣水：安全回复 1800 LP", "稳妥恢复基本分",
-			"拆解外壳零件：稳妥回收 +110 DP 后离开", "无损获取星辉币"),
-		new(
-			"mys_wandering_smith",
-			"迷宫流亡锻卡师",
-			"一位披着星尘斗篷的锻卡匠人正围着蓝色炉火敲击金属卡框：『牌手，臃肿的卡组只会拖慢你的神抽，要让我帮你精炼一张牌，还是买下我的护身遗物？』",
-			"炉火淬炼：随机精简移除 1 张主卡组卡牌，并回复 1200 LP", "压缩卡组厚度并恢复体力",
-			"交易星尘：花费 1000 LP 换取 1 件随机未拥有遗物", "以基本分换取永久遗物加成",
-			"倾听心得：获得 +120 DP 战术津贴", "平稳获取补给资金"),
-		new(
-			"mys_mirror_echo",
-			"箱庭镜像回响",
-			"悬浮在虚空中的棱镜映照出你手中卡组的倒影，共鸣波动正在不断攀升。若强行同步棱镜，你将承受冲击但突破上限。",
-			"强行共鸣：消耗 1200 LP，永久提升本局最大 LP +2000 并获 +180 DP", "大幅拓展生命上限与星币储备",
-			"温和调律：回复 1500 LP 并获得 +90 DP", "均衡恢复状态与补给",
-			"谨慎绕行：不冒风险，保持当前状态继续攀登", "安全通过该奇遇节点"),
-		new(
-			"mys_abandoned_vault",
-			"封存的星辉藏卡匣",
-			"石室中央摆着一只半掩的秘银卡匣，锁孔上残留着微弱的电弧防护。你可以强行破拆获取遗物，或只拾取散落在外的星辉币。",
-			"顶着电弧破拆：承受 1400 LP 伤害，直接获得 1 件随机遗物与 +150 DP", "承受电弧反噬换取强力遗物",
-			"稳妥拾取外围星币：不受伤获得 +165 DP", "零风险补充商队资金",
-			"利用电弧充能护盾：回复 1600 LP", "转化残余能量修复基本分"),
-	];
-
-	private static readonly IReadOnlyList<EraDungeonEnemyDef> s_fallbackEnemies =
-	[
-		new("norm_guard_alpha", "normal", "星轨守卫 · 阿尔法", "常规决斗室", "builtin:vanguard_leon"),
-		new("norm_patrol_beta", "normal", "巡游牌手 · 贝塔", "常规决斗室", "builtin:starlight_aria"),
-		new("norm_tactical_drone", "normal", "蓝宿战术构筑机", "常规决斗室", "builtin:vanguard_leon"),
-		new("norm_obsidian_scout", "normal", "黑曜先锋斥候", "常规决斗室", "builtin:ego_resonance"),
-		new("norm_prism_warden", "normal", "棱镜回廊守备员", "常规决斗室", "builtin:starlight_aria"),
-		new("elite_starfall_knight", "elite", "塔层精锐 · 星陨重骑", "精锐强敌室", "builtin:ego_resonance"),
-		new("elite_arbiter_gamma", "elite", "高阶仲裁体 · 伽马", "精锐强敌室", "builtin:ego_resonance"),
-		new("elite_shadow_captain", "elite", "黑曜精锐统领 · 影刃", "精锐强敌室", "builtin:vanguard_leon"),
-		new("boss_astral_observer", "boss", "星轨塔主 · 终焉观测者", "星轨塔顶王座", "builtin:ego_resonance"),
-	];
-
 	private readonly object _sync = new();
 	private readonly string _saveFilePath;
 	private readonly INamedCardRepository _namedCards;
 	private readonly PlayerCardShopService _cardShop;
+	private readonly EraGameplayRulesEngine _rulesEngine;
 	private List<DungeonRelicDef> _relics = [];
 	private List<DungeonMysteryDef> _mysteries = [];
 	private List<EraDungeonEnemyDef> _enemies = [];
 	private RoguelikeDungeonSaveData _save = new();
 	private string _lastStatusMessage = "欢迎踏入「星轨分支迷宫卷轴」：携带远征卡组攀登 15 层分支路线，基本分与遗物跨战继承！";
+	private string _scriptOutcomeMessage = "";
 
 	public RoguelikeDungeonService(
 		string saveFilePath,
 		INamedCardRepository namedCards,
 		PlayerCardShopService cardShop,
-		EraGameContentSnapshot? initialContent = null)
+		EraGameContentSnapshot? initialContent = null,
+		IReadOnlyList<string>? initialScripts = null)
 	{
 		_saveFilePath = saveFilePath;
 		_namedCards = namedCards;
 		_cardShop = cardShop;
+		_rulesEngine = new EraGameplayRulesEngine(dungeonHost: this, initialScriptPaths: initialScripts);
 		ReloadFromContent(initialContent ?? EraGameContentRegistry.GetOrLoadDefault());
 		LoadStateSafe();
 	}
 
-	public static IReadOnlyList<DungeonRelicDef> AllRelics => s_fallbackRelics;
+	public EraGameplayRulesEngine RulesEngine => _rulesEngine;
+
+	public (bool Success, int LoadedCount, string Error) ReloadScripts(IReadOnlyList<string> scriptPaths) =>
+		_rulesEngine.ReloadScripts(scriptPaths);
+
+	public static IReadOnlyList<DungeonRelicDef> AllRelics =>
+		MapRelics(EraGameContentRegistry.GetOrLoadDefault().DungeonRelics);
+
+	private static List<DungeonRelicDef> MapRelics(IReadOnlyList<EraDungeonRelicDef> defs) =>
+		defs.Select(static r => new DungeonRelicDef(
+			Id: r.Id,
+			Name: r.Name,
+			ShortTag: !string.IsNullOrWhiteSpace(r.ShortTag) ? r.ShortTag : BuildRelicShortTag(r),
+			Description: r.Description,
+			AccentHex: r.AccentHex,
+			IconKey: r.IconKey,
+			Price: Math.Max(60, r.Price),
+			MaxLpBonus: r.MaxLpBonus,
+			PostWinHeal: r.PostWinHeal,
+			StartHandBonus: r.StartHandBonus,
+			DpBonusMultiplier: r.DpBonusMultiplier)).ToList();
 
 	public void ReloadFromContent(EraGameContentSnapshot? content)
 	{
+		EraGameContentSnapshot effective = content ?? EraGameContentRegistry.GetOrLoadDefault();
 		lock (_sync)
 		{
-			if (content is { DungeonRelics.Count: > 0 })
-			{
-				_relics = content.DungeonRelics.Select(static r => new DungeonRelicDef(
-					Id: r.Id,
-					Name: r.Name,
-					ShortTag: BuildRelicShortTag(r),
-					Description: r.Description,
-					AccentHex: r.AccentHex,
-					IconKey: r.IconKey,
-					Price: Math.Max(60, r.Price),
-					MaxLpBonus: r.MaxLpBonus,
-					PostWinHeal: r.PostWinHeal,
-					StartHandBonus: r.StartHandBonus,
-					DpBonusMultiplier: r.DpBonusMultiplier)).ToList();
-			}
-			else if (_relics.Count == 0)
-			{
-				_relics = [.. s_fallbackRelics];
-			}
+			if (effective.DungeonRelics.Count > 0)
+				_relics = MapRelics(effective.DungeonRelics);
 
-			if (content is { DungeonMysteries.Count: > 0 })
+			if (effective.DungeonMysteries.Count > 0)
 			{
-				_mysteries = content.DungeonMysteries.Select(static m => new DungeonMysteryDef(
+				_mysteries = effective.DungeonMysteries.Select(static m => new DungeonMysteryDef(
 					Id: m.Id,
 					Title: m.Title,
 					Body: m.Body,
 					OptionALabel: m.OptionALabel,
-					OptionADesc: "高风险高收益路线",
+					OptionADesc: !string.IsNullOrWhiteSpace(m.OptionADesc) ? m.OptionADesc : "高风险高收益路线",
 					OptionBLabel: m.OptionBLabel,
-					OptionBDesc: "均衡稳健抉择",
+					OptionBDesc: !string.IsNullOrWhiteSpace(m.OptionBDesc) ? m.OptionBDesc : "均衡稳健抉择",
 					OptionCLabel: m.OptionCLabel,
-					OptionCDesc: "保守续航抉择")).ToList();
-			}
-			else if (_mysteries.Count == 0)
-			{
-				_mysteries = [.. s_fallbackMysteries];
+					OptionCDesc: !string.IsNullOrWhiteSpace(m.OptionCDesc) ? m.OptionCDesc : "保守续航抉择")).ToList();
 			}
 
-			if (content is { DungeonEnemies.Count: > 0 })
-			{
-				_enemies = [.. content.DungeonEnemies];
-			}
-			else if (_enemies.Count == 0)
-			{
-				_enemies = [.. s_fallbackEnemies];
-			}
+			if (effective.DungeonEnemies.Count > 0)
+				_enemies = [.. effective.DungeonEnemies];
 		}
 	}
 
@@ -582,7 +524,9 @@ public sealed class RoguelikeDungeonService
 				return new DungeonActionOutcome(false, "当前没有待处理的篝火营地。", BuildSnapshotInternal());
 
 			int before = run.CurrentLp;
-			int healAmount = Math.Max(2400, (int)MathF.Round(run.MaxLp * 0.30f / 100f) * 100);
+			int healAmount = _rulesEngine.TryInvokeInt("calc_dungeon_rest_heal", out int scriptedHeal, run.MaxLp)
+				? Math.Max(100, scriptedHeal)
+				: Math.Max(2400, (int)MathF.Round(run.MaxLp * 0.30f / 100f) * 100);
 			run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + healAmount);
 			int gained = run.CurrentLp - before;
 			CompletePendingNodeInternal(run);
@@ -758,141 +702,18 @@ public sealed class RoguelikeDungeonService
 			DungeonMysteryDef mys = _mysteries.FirstOrDefault(m => string.Equals(m.Id, run.PendingMysteryId, StringComparison.Ordinal))
 				?? _mysteries[0];
 			string normalized = (choiceKey ?? "option_b").Trim().ToLowerInvariant();
-			bool isA = normalized == "option_a";
-			bool isC = normalized == "option_c";
-			float dpMult = ComputeTotalDpMultiplier(run);
 
+			_scriptOutcomeMessage = "";
+			bool handled = _rulesEngine.TryInvokeBoolRule("on_dungeon_mystery_choice", mys.Id, mys.Title, normalized);
 			string msg;
-			switch (mys.Id)
+			if (handled && !string.IsNullOrWhiteSpace(_scriptOutcomeMessage))
 			{
-				case "mys_vending_shrine":
-				case "mys_prism_altar":
-					if (isA)
-					{
-						run.CurrentLp = Math.Max(500, run.CurrentLp - 1500);
-						int dp = (int)MathF.Round(260 * dpMult);
-						run.EarnedDp += dp;
-						int addedCard = PickRewardCardCode(run.Seed ^ run.CurrentFloor);
-						AddCardToRunDeckInternal(run, addedCard);
-						_cardShop.GrantStorytellerReward(dp, 5, addedCard, CardShopRarity.SR, mys.Title);
-						msg = $"献出生命能量（-1500 LP）：获得 +{dp} DP，并将「{ResolveCardName(addedCard)}」加入远征卡组！";
-					}
-					else if (isC)
-					{
-						int dp = (int)MathF.Round(110 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 2, 0, CardShopRarity.N, mys.Title);
-						msg = $"稳妥拆解终端零件，回收 +{dp} DP。";
-					}
-					else
-					{
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 1800);
-						msg = $"汲取圣水调息，恢复至 {run.CurrentLp}/{run.MaxLp} LP。";
-					}
-					break;
-
-				case "mys_wandering_smith":
-				case "mys_vagrant_smith":
-					if (isA)
-					{
-						string purgeNote = "";
-						if (run.RunMainDeck.Count > MinRunMainDeckSize)
-						{
-							var rng = new Random(run.Seed ^ (run.CurrentFloor * 313));
-							int rmIdx = rng.Next(run.RunMainDeck.Count);
-							int rmCode = run.RunMainDeck[rmIdx];
-							run.RunMainDeck.RemoveAt(rmIdx);
-							purgeNote = $"精炼移除了「{ResolveCardName(rmCode)}」，并";
-						}
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 1200);
-						msg = $"炉火淬炼：{purgeNote}恢复 +1200 LP（当前 {run.CurrentLp}/{run.MaxLp}）。";
-					}
-					else if (!isC)
-					{
-						run.CurrentLp = Math.Max(500, run.CurrentLp - 1000);
-						List<string> avail = RollRelicChoicesInternal(run, 1);
-						if (avail.Count > 0 && FindRelicById(avail[0]) is { } rel)
-						{
-							ApplyRelicInternal(run, rel);
-							msg = $"以 1000 LP 换得锻卡师珍藏遗物【{rel.Name}】！";
-						}
-						else
-						{
-							int dp = (int)MathF.Round(180 * dpMult);
-							run.EarnedDp += dp;
-							_cardShop.GrantStorytellerReward(dp, 4, 0, CardShopRarity.R, mys.Title);
-							msg = $"锻卡师赠予 +{dp} DP 星尘补贴。";
-						}
-					}
-					else
-					{
-						int dp = (int)MathF.Round(120 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 3, 0, CardShopRarity.R, mys.Title);
-						msg = $"倾听锻卡师战术心得，获赠 +{dp} DP 远征津贴。";
-					}
-					break;
-
-				case "mys_mirror_echo":
-				case "mys_echo_fountain":
-					if (isA)
-					{
-						run.CurrentLp = Math.Max(500, run.CurrentLp - 1200);
-						run.MaxLp += 2000;
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 800);
-						int dp = (int)MathF.Round(180 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 5, 0, CardShopRarity.R, mys.Title);
-						msg = $"强行共鸣成功：最大 LP 永久提升至 {run.MaxLp}，并获得 +{dp} DP！";
-					}
-					else if (isC)
-					{
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 600);
-						msg = $"谨慎绕行棱镜回廊，平复气息恢复 +600 LP。";
-					}
-					else
-					{
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 1500);
-						int dp = (int)MathF.Round(90 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 3, 0, CardShopRarity.N, mys.Title);
-						msg = $"温和调律：回复 +1500 LP 并获得 +{dp} DP。";
-					}
-					break;
-
-				default:
-					if (isA)
-					{
-						run.CurrentLp = Math.Max(500, run.CurrentLp - 1400);
-						int dp = (int)MathF.Round(150 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 6, 0, CardShopRarity.SR, mys.Title);
-						List<string> avail = RollRelicChoicesInternal(run, 1);
-						if (avail.Count > 0 && FindRelicById(avail[0]) is { } rel)
-						{
-							ApplyRelicInternal(run, rel);
-							msg = $"顶着电弧破拆卡匣（-1400 LP）：获得遗物【{rel.Name}】与 +{dp} DP！";
-						}
-						else
-						{
-							int card = PickRewardCardCode(run.Seed + 77);
-							AddCardToRunDeckInternal(run, card);
-							msg = $"破拆卡匣（-1400 LP）：获得「{ResolveCardName(card)}」与 +{dp} DP！";
-						}
-					}
-					else if (isC)
-					{
-						run.CurrentLp = Math.Min(run.MaxLp, run.CurrentLp + 1600);
-						msg = $"利用残余电弧充能护盾，基本分恢复至 {run.CurrentLp}/{run.MaxLp}。";
-					}
-					else
-					{
-						int dp = (int)MathF.Round(165 * dpMult);
-						run.EarnedDp += dp;
-						_cardShop.GrantStorytellerReward(dp, 3, 0, CardShopRarity.R, mys.Title);
-						msg = $"稳妥拾取散落星辉币，入账 +{dp} DP。";
-					}
-					break;
+				msg = _scriptOutcomeMessage;
+			}
+			else
+			{
+				int dp = ((IEraDungeonScriptHost)this).GrantDp(120, 3, "R", mys.Title);
+				msg = $"已完成奇遇【{mys.Title}】抉择，获得 +{dp} DP。";
 			}
 
 			CompletePendingNodeInternal(run);
@@ -940,7 +761,9 @@ public sealed class RoguelikeDungeonService
 				if (reached > _save.BestFloorReached)
 					_save.BestFloorReached = reached;
 
-				int consolation = 60 + run.BattlesWon * 25;
+				int consolation = _rulesEngine.TryInvokeInt("calc_dungeon_consolation_dp", out int scriptedConsolation, run.BattlesWon)
+					? Math.Max(0, scriptedConsolation)
+					: 60 + run.BattlesWon * 25;
 				run.EarnedDp += consolation;
 				_cardShop.GrantStorytellerReward(consolation, 4, 0, CardShopRarity.R, $"迷宫塔第 {reached} 层探索结算");
 				_lastStatusMessage = $"迷宫远征止步于第 {reached} 层【{node.Title}】（{Math.Max(1, turns)} 回合），获得探索补贴 +{consolation} DP。";
@@ -964,19 +787,23 @@ public sealed class RoguelikeDungeonService
 			run.CurrentLp = carryLp;
 
 			float dpMult = ComputeTotalDpMultiplier(run);
-			int baseDp = node.Kind switch
-			{
-				DungeonNodeKind.BossDuel => 650,
-				DungeonNodeKind.EliteDuel => 230,
-				_ => 105 + node.Floor * 14,
-			};
+			int baseDp = _rulesEngine.TryInvokeInt("calc_dungeon_battle_base_dp", out int scriptedBaseDp, node.Kind.ToString(), node.Floor)
+				? Math.Max(0, scriptedBaseDp)
+				: node.Kind switch
+				{
+					DungeonNodeKind.BossDuel => 650,
+					DungeonNodeKind.EliteDuel => 230,
+					_ => 105 + node.Floor * 14,
+				};
 			int dpGain = (int)MathF.Round(baseDp * dpMult);
-			int repGain = node.Kind switch
-			{
-				DungeonNodeKind.BossDuel => 45,
-				DungeonNodeKind.EliteDuel => 18,
-				_ => 6,
-			};
+			int repGain = _rulesEngine.TryInvokeInt("calc_dungeon_battle_rep", out int scriptedRep, node.Kind.ToString())
+				? Math.Max(0, scriptedRep)
+				: node.Kind switch
+				{
+					DungeonNodeKind.BossDuel => 45,
+					DungeonNodeKind.EliteDuel => 18,
+					_ => 6,
+				};
 			int bonusCard = node.Kind == DungeonNodeKind.BossDuel
 				? OriginalEgoArchetypePack.EgoAceDragonCode
 				: (node.Kind == DungeonNodeKind.EliteDuel ? 90000207 : 0);
@@ -1034,8 +861,7 @@ public sealed class RoguelikeDungeonService
 	}
 
 	private DungeonRelicDef? FindRelicById(string id) =>
-		_relics.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal))
-		?? s_fallbackRelics.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
+		_relics.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
 
 	private void ApplyRelicInternal(RoguelikeDungeonRun run, DungeonRelicDef relic)
 	{
@@ -1079,8 +905,126 @@ public sealed class RoguelikeDungeonService
 		return mult;
 	}
 
-	private static int ComputeMerchantPurgeCost(RoguelikeDungeonRun run) =>
-		75 + run.PurgesUsed * 25;
+	private int ComputeMerchantPurgeCost(RoguelikeDungeonRun run) =>
+		_rulesEngine.TryInvokeInt("calc_dungeon_purge_cost", out int scriptedCost, run.PurgesUsed)
+			? Math.Max(0, scriptedCost)
+			: 75 + run.PurgesUsed * 25;
+
+	// =========================================================================
+	// IEraDungeonScriptHost Implementation (Zero-Reflection EraScript Dungeon.*)
+	// =========================================================================
+
+	int IEraDungeonScriptHost.CurrentLp { get { lock (_sync) return _save.ActiveRun?.CurrentLp ?? 8000; } }
+	int IEraDungeonScriptHost.MaxLp { get { lock (_sync) return _save.ActiveRun?.MaxLp ?? 8000; } }
+	int IEraDungeonScriptHost.CurrentFloor { get { lock (_sync) return _save.ActiveRun?.CurrentFloor ?? 0; } }
+	int IEraDungeonScriptHost.BattlesWon { get { lock (_sync) return _save.ActiveRun?.BattlesWon ?? 0; } }
+	int IEraDungeonScriptHost.PurgesUsed { get { lock (_sync) return _save.ActiveRun?.PurgesUsed ?? 0; } }
+	double IEraDungeonScriptHost.TotalDpMultiplier
+	{
+		get { lock (_sync) return _save.ActiveRun is { } r ? ComputeTotalDpMultiplier(r) : 1.0; }
+	}
+
+	int IEraDungeonScriptHost.HealLp(int amount)
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run) return 8000;
+			run.CurrentLp = Math.Clamp(run.CurrentLp + Math.Max(0, amount), 0, run.MaxLp);
+			return run.CurrentLp;
+		}
+	}
+
+	int IEraDungeonScriptHost.DamageLp(int amount, int minFloorLp)
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run) return 500;
+			run.CurrentLp = Math.Max(Math.Max(1, minFloorLp), run.CurrentLp - Math.Max(0, amount));
+			return run.CurrentLp;
+		}
+	}
+
+	int IEraDungeonScriptHost.AddMaxLp(int delta, int healNow)
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run) return 8000;
+			run.MaxLp = Math.Max(1000, run.MaxLp + delta);
+			if (healNow != 0)
+				run.CurrentLp = Math.Clamp(run.CurrentLp + healNow, 1, run.MaxLp);
+			else
+				run.CurrentLp = Math.Min(run.CurrentLp, run.MaxLp);
+			return run.MaxLp;
+		}
+	}
+
+	int IEraDungeonScriptHost.GrantDp(int baseDp, int rep, string rarity, string reason)
+	{
+		lock (_sync)
+		{
+			float mult = _save.ActiveRun is { } r ? ComputeTotalDpMultiplier(r) : 1.0f;
+			int dp = (int)MathF.Round(Math.Max(0, baseDp) * mult);
+			if (_save.ActiveRun is not null)
+				_save.ActiveRun.EarnedDp += dp;
+			CardShopRarity cr = Enum.TryParse<CardShopRarity>(rarity, ignoreCase: true, out var parsed) ? parsed : CardShopRarity.R;
+			_cardShop.GrantStorytellerReward(dp, Math.Max(0, rep), 0, cr, reason);
+			return dp;
+		}
+	}
+
+	string IEraDungeonScriptHost.GrantRandomCard(int salt, int baseDp, int rep, string rarity, string reason)
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run) return "";
+			int seed = salt == 0 ? (run.Seed ^ run.CurrentFloor) : (run.Seed + salt);
+			int cardCode = PickRewardCardCode(seed);
+			AddCardToRunDeckInternal(run, cardCode);
+			if (baseDp > 0 || rep > 0)
+			{
+				int dp = (int)MathF.Round(Math.Max(0, baseDp) * ComputeTotalDpMultiplier(run));
+				run.EarnedDp += dp;
+				CardShopRarity cr = Enum.TryParse<CardShopRarity>(rarity, ignoreCase: true, out var parsed) ? parsed : CardShopRarity.SR;
+				_cardShop.GrantStorytellerReward(dp, Math.Max(0, rep), cardCode, cr, reason);
+			}
+			return ResolveCardName(cardCode);
+		}
+	}
+
+	string IEraDungeonScriptHost.PurgeRandomCard()
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run || run.RunMainDeck.Count <= MinRunMainDeckSize)
+				return "";
+			var rng = new Random(run.Seed ^ (run.CurrentFloor * 313));
+			int rmIdx = rng.Next(run.RunMainDeck.Count);
+			int rmCode = run.RunMainDeck[rmIdx];
+			run.RunMainDeck.RemoveAt(rmIdx);
+			return ResolveCardName(rmCode);
+		}
+	}
+
+	string IEraDungeonScriptHost.TryGrantRandomRelic()
+	{
+		lock (_sync)
+		{
+			if (_save.ActiveRun is not { } run) return "";
+			List<string> avail = RollRelicChoicesInternal(run, 1);
+			if (avail.Count > 0 && FindRelicById(avail[0]) is { } rel)
+			{
+				ApplyRelicInternal(run, rel);
+				return rel.Name;
+			}
+			return "";
+		}
+	}
+
+	void IEraDungeonScriptHost.SetOutcomeMessage(string message)
+	{
+		lock (_sync)
+			_scriptOutcomeMessage = message ?? "";
+	}
 
 	private void RollMerchantInventoryInternal(RoguelikeDungeonRun run, DungeonNodeState node)
 	{
@@ -1307,9 +1251,9 @@ public sealed class RoguelikeDungeonService
 		var normalEnemies = _enemies.Where(static e => e.Tier.Equals("normal", StringComparison.OrdinalIgnoreCase)).ToList();
 		var eliteEnemies = _enemies.Where(static e => e.Tier.Equals("elite", StringComparison.OrdinalIgnoreCase)).ToList();
 		var bossEnemies = _enemies.Where(static e => e.Tier.Equals("boss", StringComparison.OrdinalIgnoreCase)).ToList();
-		if (normalEnemies.Count == 0) normalEnemies = s_fallbackEnemies.Where(static e => e.Tier == "normal").ToList();
-		if (eliteEnemies.Count == 0) eliteEnemies = s_fallbackEnemies.Where(static e => e.Tier == "elite").ToList();
-		if (bossEnemies.Count == 0) bossEnemies = s_fallbackEnemies.Where(static e => e.Tier == "boss").ToList();
+		if (normalEnemies.Count == 0) normalEnemies = [new EraDungeonEnemyDef("norm_fallback", "normal", "星轨守卫", "常规决斗室", "builtin:vanguard_leon")];
+		if (eliteEnemies.Count == 0) eliteEnemies = [new EraDungeonEnemyDef("elite_fallback", "elite", "塔层精锐", "精锐强敌室", "builtin:ego_resonance")];
+		if (bossEnemies.Count == 0) bossEnemies = [new EraDungeonEnemyDef("boss_fallback", "boss", "星轨塔主", "星轨塔顶王座", "builtin:ego_resonance")];
 
 		var grid = new DungeonNodeState?[TotalFloors, ColumnsPerFloor];
 		var nodes = new List<DungeonNodeState>(56);
@@ -1599,8 +1543,7 @@ public sealed class RoguelikeDungeonService
 			.ToList();
 
 		DungeonMysteryDef? pendingMys = !string.IsNullOrEmpty(run.PendingMysteryId)
-			? (_mysteries.FirstOrDefault(m => string.Equals(m.Id, run.PendingMysteryId, StringComparison.Ordinal))
-			   ?? s_fallbackMysteries.FirstOrDefault(m => string.Equals(m.Id, run.PendingMysteryId, StringComparison.Ordinal)))
+			? _mysteries.FirstOrDefault(m => string.Equals(m.Id, run.PendingMysteryId, StringComparison.Ordinal))
 			: null;
 
 		var nodeSnaps = run.Nodes.Select(n => new DungeonNodeSnapshot(

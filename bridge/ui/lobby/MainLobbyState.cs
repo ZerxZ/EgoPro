@@ -1,7 +1,19 @@
 using EgoGui.Core;
+using EgoGui.Widgets;
 using EgoPro.Backend;
 
 namespace EgoPro.GodotBridge.UI;
+
+public enum LobbyOverlayKind : byte
+{
+	None = 0,
+	Submenu = 1,
+	NoticeDialog = 2,
+	DeckPicker = 3,
+	SoloNodeDrawer = 4,
+	FeaturedCardLightbox = 5,
+	DeleteSaveConfirm = 6,
+}
 
 public enum LobbyScreen
 {
@@ -50,7 +62,8 @@ public sealed class MainLobbyState
 		int[] FeaturedCardCodes,
 		bool IsExternalEraScript,
 		bool HasNewAlert,
-		IReadOnlyList<SoloNodeItem> Nodes);
+		IReadOnlyList<SoloNodeItem> Nodes,
+		string ModeKey = "single_1v1");
 
 	public sealed class MissionItem
 	{
@@ -70,6 +83,9 @@ public sealed class MainLobbyState
 
 	public LobbyScreen CurrentScreen = LobbyScreen.Title;
 	public readonly Stack<LobbyScreen> History = new();
+	public readonly Stack<EgoId> HistoryReturnFocus = new();
+	public readonly EgoScreenStack<LobbyOverlayKind> OverlayStack = new(initialCapacity: 8, baseZIndex: 310, zStep: 10);
+	public EgoId LastCapturedFocusId;
 
 	// Safe Area Insets
 	public float SafeLeft;
@@ -119,10 +135,10 @@ public sealed class MainLobbyState
 	public string DeckPickerSearch = "";
 	public EgoRect DeckPickerSearchRect;
 
-	// Missions (Image 3)
+	// Missions (Image 3 — hydrated from data/missions/missions.erc & LobbyProgressionService)
 	public int MissionCategoryIdx; // 0=全部, 1=日常, 2=决斗里程碑, 3=构筑探索, 4=系统指引
 	public readonly EgoClampedScrollState MissionScroll = new();
-	public readonly List<MissionItem> Missions = CreateDefaultMissions();
+	public readonly List<MissionItem> Missions = [];
 
 	// Solo Mode & EraScript Gates (Images 5–9)
 	public readonly List<SoloGateItem> SoloGates = [];
@@ -175,29 +191,59 @@ public sealed class MainLobbyState
 
 	public bool HasAnyModalOverlay =>
 		SubmenuOpen || NoticeDialogOpen || PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(ActiveDeckPickerSeat)
-		|| InspectedFeaturedCardCode > 0 || CreditsPanel.HasModalOpen;
+		|| InspectedFeaturedCardCode > 0 || CreditsPanel.HasModalOpen || OverlayStack.HasAnyOpen;
 
-	public void NavigateTo(LobbyScreen next)
+	/// <summary>Synchronizes legacy boolean/string modal fields with <see cref="OverlayStack"/> and records <see cref="LastCapturedFocusId"/> on open.</summary>
+	public void SyncOverlayStackWithFocus(EgoId currentFocusId)
+	{
+		SyncSingleOverlay(LobbyOverlayKind.Submenu, SubmenuOpen, currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.NoticeDialog, NoticeDialogOpen, currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.DeckPicker, !string.IsNullOrEmpty(ActiveDeckPickerSeat), currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.SoloNodeDrawer, CurrentScreen == LobbyScreen.SoloGateDetail && SoloNodeDrawerOpen, currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.FeaturedCardLightbox, InspectedFeaturedCardCode > 0, currentFocusId);
+		SyncSingleOverlay(LobbyOverlayKind.DeleteSaveConfirm, PendingDeleteWorldSaveSlotId > 0, currentFocusId);
+
+		if (!HasAnyModalOverlay && currentFocusId.IsValid)
+			LastCapturedFocusId = currentFocusId;
+	}
+
+	private void SyncSingleOverlay(LobbyOverlayKind kind, bool shouldBeOpen, EgoId fallbackFocus)
+	{
+		bool isOpen = OverlayStack.IsOpen(kind);
+		if (shouldBeOpen && !isOpen)
+			OverlayStack.Push(kind, LastCapturedFocusId.IsValid ? LastCapturedFocusId : fallbackFocus);
+		else if (!shouldBeOpen && isOpen)
+			OverlayStack.Close(kind, snap: true);
+	}
+
+	public void NavigateTo(LobbyScreen next, EgoId returnFocusId = default)
 	{
 		if (CurrentScreen != next)
 		{
 			History.Push(CurrentScreen);
+			HistoryReturnFocus.Push(returnFocusId.IsValid ? returnFocusId : LastCapturedFocusId);
 			CurrentScreen = next;
 		}
 		SubmenuOpen = false;
 		SoloNodeDrawerOpen = false;
 		InspectedFeaturedCardCode = 0;
 		CreditsPanel.CloseOverlayIfOpen();
+		OverlayStack.Clear(snap: true);
+		LastCapturedFocusId = default;
 		if (next == LobbyScreen.MissionBoard)
 			MarkMissionProgress("visit_mission", 1);
 	}
 
-	public bool NavigateBack()
+	public bool NavigateBack() => NavigateBack(out _);
+
+	public bool NavigateBack(out EgoId restoreFocusId)
 	{
+		restoreFocusId = default;
 		if (PendingDeleteWorldSaveSlotId > 0)
 		{
 			PendingDeleteWorldSaveSlotId = 0;
 			PendingDeleteWorldSaveSummary = "";
+			PopMatchingOverlayFocus(LobbyOverlayKind.DeleteSaveConfirm, out restoreFocusId);
 			return true;
 		}
 		if (CreditsPanel.CloseOverlayIfOpen())
@@ -205,31 +251,37 @@ public sealed class MainLobbyState
 		if (InspectedFeaturedCardCode > 0)
 		{
 			InspectedFeaturedCardCode = 0;
+			PopMatchingOverlayFocus(LobbyOverlayKind.FeaturedCardLightbox, out restoreFocusId);
 			return true;
 		}
 		if (!string.IsNullOrEmpty(ActiveDeckPickerSeat))
 		{
 			ActiveDeckPickerSeat = "";
+			PopMatchingOverlayFocus(LobbyOverlayKind.DeckPicker, out restoreFocusId);
 			return true;
 		}
 		if (NoticeDialogOpen)
 		{
 			NoticeDialogOpen = false;
+			PopMatchingOverlayFocus(LobbyOverlayKind.NoticeDialog, out restoreFocusId);
 			return true;
 		}
 		if (SubmenuOpen)
 		{
 			SubmenuOpen = false;
+			PopMatchingOverlayFocus(LobbyOverlayKind.Submenu, out restoreFocusId);
 			return true;
 		}
 		if (CurrentScreen == LobbyScreen.SoloGateDetail && SoloNodeDrawerOpen)
 		{
 			SoloNodeDrawerOpen = false;
+			PopMatchingOverlayFocus(LobbyOverlayKind.SoloNodeDrawer, out restoreFocusId);
 			return true;
 		}
 		if (History.Count > 0)
 		{
 			CurrentScreen = History.Pop();
+			restoreFocusId = HistoryReturnFocus.Count > 0 ? HistoryReturnFocus.Pop() : default;
 			return true;
 		}
 		if (CurrentScreen != LobbyScreen.Home && CurrentScreen != LobbyScreen.Title)
@@ -238,6 +290,26 @@ public sealed class MainLobbyState
 			return true;
 		}
 		return false;
+	}
+
+	private void PopMatchingOverlayFocus(LobbyOverlayKind kind, out EgoId restoreFocusId)
+	{
+		restoreFocusId = default;
+		if (OverlayStack.IsTop(kind))
+		{
+			OverlayStack.Pop(out restoreFocusId, snap: true);
+			return;
+		}
+		ReadOnlySpan<EgoScreenStackEntry<LobbyOverlayKind>> entries = OverlayStack.Entries;
+		for (int i = entries.Length - 1; i >= 0; i--)
+		{
+			if (entries[i].Screen == kind)
+			{
+				restoreFocusId = entries[i].ReturnFocusId;
+				break;
+			}
+		}
+		OverlayStack.Close(kind, snap: true);
 	}
 
 	public int CountOpenMissions() => Missions.Count(static m => !m.Claimed);
@@ -268,63 +340,4 @@ public sealed class MainLobbyState
 			}
 		}
 	}
-
-	private static List<MissionItem> CreateDefaultMissions() =>
-	[
-		new()
-		{
-			Id = "visit_mission",
-			Category = "daily",
-			Title = "查看任务与系统指引",
-			Current = 1,
-			Target = 1,
-			RewardGlyph = "✦",
-			RewardText = "已就绪",
-			RightMeta = "日常热身",
-		},
-		new()
-		{
-			Id = "play_duel",
-			Category = "milestone",
-			Title = "完成自由决斗对局（1v1 / Bo3 / 2v2）",
-			Current = 0,
-			Target = 1,
-			RewardGlyph = "⚔",
-			RewardText = "决斗徽章",
-			RightMeta = "决斗里程碑",
-		},
-		new()
-		{
-			Id = "open_deck_editor",
-			Category = "deck",
-			Title = "进入卡组编辑器浏览或构筑牌组",
-			Current = 0,
-			Target = 1,
-			RewardGlyph = "▤",
-			RewardText = "构筑达人",
-			RightMeta = "构筑探索",
-		},
-		new()
-		{
-			Id = "solo_practice",
-			Category = "daily",
-			Title = "通过单人模式完成展开试手或 AI 演练",
-			Current = 0,
-			Target = 1,
-			RewardGlyph = "🎓",
-			RewardText = "演练认证",
-			RightMeta = "单人挑战",
-		},
-		new()
-		{
-			Id = "byod_mount",
-			Category = "guide",
-			Title = "挂载本机 BYOD 卡库 / 外部 EraScript 项目",
-			Current = 0,
-			Target = 1,
-			RewardGlyph = "◈",
-			RewardText = "开放生态",
-			RightMeta = "系统指引",
-		},
-	];
 }

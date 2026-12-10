@@ -46,19 +46,13 @@ public sealed class RoguelikeOverworldLayout
 		_byDistrictId = sectors.ToDictionary(static s => s.DistrictId, StringComparer.OrdinalIgnoreCase);
 	}
 
-	private static readonly (string Tag, string AccentHex)[] s_biomeModifiers =
-	[
-		("✦ 决斗热度 · DP +25%", "#FBBF24"),
-		("⚡ 卡灵共鸣 · 亲和UP", "#38BDF8"),
-		("🎁 稀有卡商 · 限时驻扎", "#C084FC"),
-		("🛡 治安巡逻 · 安全街区", "#34D399"),
-		("🔥 赏金悬赏 · 挑战频发", "#FB7185"),
-		("☕ 惬意氛围 · 休整加成", "#60A5FA"),
-		("✨ 街区寻宝 · 探索UP", "#2DD4BF"),
-		("🏆 锦标赛热 · 口碑+15%", "#F472B6"),
-		("⚙ 工坊特惠 · 构筑灵感", "#FB923C"),
-		("🌠 星轨加速 · 跨区捷径", "#818CF8"),
-	];
+	private static IReadOnlyList<(string Tag, string AccentHex)> ResolveBiomeModifiers()
+	{
+		var fromErc = Content.EraGameContentRegistry.GetOrLoadDefault().BiomeAffixes;
+		if (fromErc.Count > 0)
+			return fromErc.Select(static b => (b.Tag, b.AccentHex)).ToList();
+		return [("✦ 星轨街区", "#38E1FF")];
+	}
 
 	/// <summary>
 	/// Generates a 100%-connected unbounded orthogonal Grid-Node topology from integer <c>(GridX, GridY)</c> positions and links.
@@ -152,7 +146,8 @@ public sealed class RoguelikeOverworldLayout
 		int cols = Math.Max(1, maxGx - minGx + 1);
 		int rows = Math.Max(1, maxGy - minGy + 1);
 
-		var biomeIndices = Enumerable.Range(0, s_biomeModifiers.Length).ToList();
+		var biomePool = ResolveBiomeModifiers();
+		var biomeIndices = Enumerable.Range(0, biomePool.Count).ToList();
 		for (int i = biomeIndices.Count - 1; i > 0; i--)
 		{
 			int j = rng.Next(i + 1);
@@ -177,7 +172,7 @@ public sealed class RoguelikeOverworldLayout
 				else if (dx == -1 && dy == 0) linkW = true;
 			}
 
-			var (bTag, bHex) = s_biomeModifiers[biomeIndices[i % biomeIndices.Count]];
+			var (bTag, bHex) = biomePool[biomeIndices[i % biomeIndices.Count]];
 			string microMask = roomMaskProvider?.Invoke(n.Id) ?? "010111010";
 			float normX = Math.Clamp(((n.GridX - minGx) + 0.5f) / cols, 0.05f, 0.95f);
 			float normY = Math.Clamp(((n.GridY - minGy) + 0.5f) / rows, 0.05f, 0.95f);

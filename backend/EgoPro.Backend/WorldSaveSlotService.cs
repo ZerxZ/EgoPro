@@ -121,37 +121,13 @@ public sealed class WorldSaveSlotService
 		Converters = { new JsonStringEnumConverter() },
 	};
 
-	private static readonly IReadOnlyList<WorldStarterDeckPreset> s_starterDecks =
-	[
-		new(
-			Id: "builtin:ego_resonance",
-			Title: "Ego · 自我共鸣构筑",
-			ShortTag: "+600DP · 核心",
-			Description: "以「Ego·终焉箱庭龙」与自我共鸣抽滤/反击链为核心，攻守兼备且自带专属素材连携口上。",
-			BonusStartDp: 600,
-			AccentHex: "#38E1FF"),
-		new(
-			Id: "builtin:starlight_aria",
-			Title: "星光魔导均衡构筑",
-			ShortTag: "+600DP · 均衡",
-			Description: "以「星光魔导士 艾莉娅」为核心的经典均衡构筑，节奏流畅、上手友好，适合新手与剧情推进。",
-			BonusStartDp: 600,
-			AccentHex: "#A78BFA"),
-		new(
-			Id: "builtin:vanguard_leon",
-			Title: "星辉先锋快攻构筑",
-			ShortTag: "+600DP · 快攻",
-			Description: "以「苍雷战骑 雷欧」与棱镜剑士群组成的高爆发快攻牌组，适合快速速推街区事件与迷宫塔。",
-			BonusStartDp: 600,
-			AccentHex: "#E6C682"),
-		new(
-			Id: "custom",
-			Title: "沿用当前主战卡组（自由构筑）",
-			ShortTag: "自由 BYOD",
-			Description: "保留你在大厅/卡组编辑器中选定的任意本地或外挂 BYOD 主战卡组踏入星辉城（不额外领取新手卡组补贴）。",
-			BonusStartDp: 0,
-			AccentHex: "#4ADEB8"),
-	];
+	private static readonly WorldStarterDeckPreset s_customByodDeckPreset = new(
+		Id: "custom",
+		Title: "沿用当前主战卡组（自由构筑）",
+		ShortTag: "自由 BYOD",
+		Description: "保留你在大厅/卡组编辑器中选定的任意本地或外挂 BYOD 主战卡组踏入星辉城（不额外领取新手卡组补贴）。",
+		BonusStartDp: 0,
+		AccentHex: "#4ADEB8");
 
 	private readonly object _sync = new();
 	private readonly string _slotsDir;
@@ -162,6 +138,7 @@ public sealed class WorldSaveSlotService
 	private readonly Action<string, EraGender> _setPlayerProfile;
 	private readonly Func<string> _getSelectedDeckId;
 	private readonly Action<string> _setSelectedDeckId;
+	private readonly Func<string, IReadOnlyList<int>?>? _resolveDeckCardCodes;
 	private int _activeSlotId = 1;
 	private int _rollingAutoCursor;
 	private string _selectedDeckName = "Ego · 自我共鸣";
@@ -185,7 +162,8 @@ public sealed class WorldSaveSlotService
 		Func<EraPlayerProfile> getPlayerProfile,
 		Action<string, EraGender> setPlayerProfile,
 		Func<string> getSelectedDeckId,
-		Action<string> setSelectedDeckId)
+		Action<string> setSelectedDeckId,
+		Func<string, IReadOnlyList<int>?>? resolveDeckCardCodes = null)
 	{
 		_slotsDir = Path.Combine(savesRootDir, "world_slots");
 		_world = world;
@@ -195,6 +173,7 @@ public sealed class WorldSaveSlotService
 		_setPlayerProfile = setPlayerProfile;
 		_getSelectedDeckId = getSelectedDeckId;
 		_setSelectedDeckId = setSelectedDeckId;
+		_resolveDeckCardCodes = resolveDeckCardCodes;
 
 		_world.OnAutoSaveRequested = reason => PerformAutoSave(reason);
 		EnsureLegacyWorldMigrated();
@@ -205,9 +184,6 @@ public sealed class WorldSaveSlotService
 		get
 		{
 			EraGameContentSnapshot snap = EraGameContentRegistry.GetOrLoadDefault();
-			if (snap.StarterDecks.Count == 0)
-				return s_starterDecks;
-
 			var list = new List<WorldStarterDeckPreset>(snap.StarterDecks.Count + 1);
 			foreach (EraStarterDeckDef d in snap.StarterDecks)
 			{
@@ -220,7 +196,7 @@ public sealed class WorldSaveSlotService
 					AccentHex: d.AccentHex));
 			}
 			// Always append user's free BYOD deck slot at the end
-			list.Add(s_starterDecks[^1]);
+			list.Add(s_customByodDeckPreset);
 			return list;
 		}
 	}
@@ -240,7 +216,8 @@ public sealed class WorldSaveSlotService
 
 	/// <summary>
 	/// Executes the full eraOCG2-style New Game flow: updates player profile &amp; deck, resets World/CardShop/Dungeon,
-	/// applies Story vs Free mode rules, and writes both the chosen manual slot and Auto #99.
+	/// seeds the chosen starter deck's cards into the player's owned inventory, applies Story vs Free mode rules,
+	/// and writes both the chosen manual slot and Auto #999.
 	/// </summary>
 	public WorldSaveActionResult StartNewGame(WorldNewGameOptions options)
 	{
@@ -260,7 +237,7 @@ public sealed class WorldSaveSlotService
 				? (!string.IsNullOrWhiteSpace(_getSelectedDeckId()) ? _getSelectedDeckId() : "builtin:ego_resonance")
 				: (string.IsNullOrWhiteSpace(options.StarterDeckId) ? "builtin:ego_resonance" : options.StarterDeckId.Trim());
 
-			WorldStarterDeckPreset? preset = s_starterDecks.FirstOrDefault(p =>
+			WorldStarterDeckPreset? preset = StarterDeckPresets.FirstOrDefault(p =>
 				string.Equals(p.Id, options.StarterDeckId, StringComparison.OrdinalIgnoreCase));
 			string resolvedDeckName = !string.IsNullOrWhiteSpace(options.StarterDeckDisplayName)
 				? options.StarterDeckDisplayName.Trim()
@@ -278,6 +255,9 @@ public sealed class WorldSaveSlotService
 			_activeSlotId = targetSlot;
 
 			_cardShop.ResetForNewGame(startCoins, startRep, $"{cleanName}的星辉卡店");
+			IReadOnlyList<int>? starterCards = ResolveStarterDeckCardCodes(resolvedDeckId);
+			if (starterCards is { Count: > 0 })
+				_cardShop.SeedDeckCardsIntoInventory(starterCards);
 			_dungeon.ResetForNewGame();
 			_world.ResetForNewGame(options with
 			{
@@ -299,6 +279,28 @@ public sealed class WorldSaveSlotService
 				AppliedDeckId: resolvedDeckId,
 				AppliedSafeStreamMode: _safeStreamMode);
 		}
+	}
+
+	private IReadOnlyList<int>? ResolveStarterDeckCardCodes(string deckId)
+	{
+		if (string.IsNullOrWhiteSpace(deckId))
+			return null;
+
+		IReadOnlyList<int>? customResolved = _resolveDeckCardCodes?.Invoke(deckId);
+		if (customResolved is { Count: > 0 })
+			return customResolved;
+
+		EraGameContentSnapshot snap = EraGameContentRegistry.GetOrLoadDefault();
+		EraStarterDeckDef? ercDeck = snap.StarterDecks.FirstOrDefault(d =>
+			string.Equals(d.Id, deckId, StringComparison.OrdinalIgnoreCase));
+		if (ercDeck is null)
+			return null;
+
+		var all = new List<int>(ercDeck.MainCardCodes.Count + ercDeck.ExtraCardCodes.Count + ercDeck.SideCardCodes.Count);
+		all.AddRange(ercDeck.MainCardCodes);
+		all.AddRange(ercDeck.ExtraCardCodes);
+		all.AddRange(ercDeck.SideCardCodes);
+		return all;
 	}
 
 	public WorldSaveActionResult SaveToSlot(int slotId, bool alsoUpdateAuto99 = true, string note = "")

@@ -433,6 +433,7 @@ jobs:
         shell: bash
         run: |
           dotnet build EgoPro/EgoPro.csproj -c Release -nr:false -p:UseSharedCompilation=false --nologo
+          dotnet build EgoPro/EgoPro.csproj -c ExportRelease -nr:false -p:UseSharedCompilation=false --nologo
           dotnet build-server shutdown || true
 
       - name: Export Desktop Release (${{ matrix.platform_name }})
@@ -447,7 +448,8 @@ jobs:
           set -euo pipefail
           GODOT_DIR="${RUNNER_TEMP}/godot-mono"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            GODOT_BIN="$(find "$GODOT_DIR" -name '*_console.exe' | head -n 1)"
+            # 直接调用非 console 包装版 Godot_v*_mono_win64.exe（避免 Windows *_console.exe Job Object 因后台 MSBuild 句柄挂起）
+            GODOT_BIN="$(find "$GODOT_DIR" -type f -name 'Godot_v*_mono_win64.exe' ! -name '*_console.exe' | head -n 1)"
           elif [[ "$RUNNER_OS" == "macOS" ]]; then
             GODOT_BIN="$(find "$GODOT_DIR" -path '*.app/Contents/MacOS/Godot' | head -n 1)"
             chmod +x "$GODOT_BIN"
@@ -456,6 +458,13 @@ jobs:
             chmod +x "$GODOT_BIN"
           fi
           echo "Using Godot binary: $GODOT_BIN"
+
+          # 确保非运行时目录（编辑器图标库 / 纯 C# 子工程 / AI 技能目录）带 .gdignore，杜绝 CI 首次扫描数千个无关 SVG 超时
+          for ignore_dir in EgoPro/addons/at-icons EgoPro/addons/gdUnit4 EgoPro/egogui EgoPro/backend EgoPro/docs EgoPro/.agents EgoPro/.gemini EgoPro/.codex EgoPro/.impeccable; do
+            if [[ -d "$ignore_dir" ]]; then
+              touch "$ignore_dir/.gdignore"
+            fi
+          done
 
           mkdir -p "$(dirname "EgoPro/${{ matrix.export_file }}")"
           "$GODOT_BIN" --headless --path EgoPro --export-release "${{ matrix.preset }}" "${{ matrix.export_file }}" </dev/null
@@ -480,6 +489,9 @@ jobs:
           if [[ "${{ matrix.platform_name }}" == "Windows-x64" ]]; then
             STAGE="EgoPro/dist/windows"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            cp -r EgoPro/data/. "$STAGE/data/"
+            cp -r EgoPro/scripts/. "$STAGE/scripts/"
+            cp -r EgoPro/localization/. "$STAGE/localization/"
             if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
               rm -f "$STAGE/external_data/byod_manifest.json"
@@ -498,6 +510,9 @@ jobs:
           elif [[ "${{ matrix.platform_name }}" == "Linux-x64" ]]; then
             STAGE="EgoPro/dist/linux"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            cp -r EgoPro/data/. "$STAGE/data/"
+            cp -r EgoPro/scripts/. "$STAGE/scripts/"
+            cp -r EgoPro/localization/. "$STAGE/localization/"
             if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
               rm -f "$STAGE/external_data/byod_manifest.json"
@@ -532,6 +547,9 @@ jobs:
             # macOS Apple Silicon 本地 ad-hoc 签名，防止无签名 .app 启动直接报已损坏
             codesign --force --deep --sign - "$APP_BUNDLE"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,external_data,avatars}
+            cp -r EgoPro/data/. "$STAGE/data/"
+            cp -r EgoPro/scripts/. "$STAGE/scripts/"
+            cp -r EgoPro/localization/. "$STAGE/localization/"
             if [[ "$HAS_BYOD" == "true" ]] && [[ -d "${BYOD_STAGED_DIR}" ]]; then
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
               rm -f "$STAGE/external_data/byod_manifest.json"
@@ -750,8 +768,15 @@ jobs:
         shell: bash
         env:
           GRADLE_OPTS: '-Xmx4096m -Dorg.gradle.daemon=false'
+          UseSharedCompilation: 'false'
+          MSBUILDDISABLENODEREUSE: '1'
         run: |
           set -euo pipefail
+          for ignore_dir in EgoPro/addons/at-icons EgoPro/addons/gdUnit4 EgoPro/egogui EgoPro/backend EgoPro/docs EgoPro/.agents EgoPro/.gemini EgoPro/.codex EgoPro/.impeccable; do
+            if [[ -d "$ignore_dir" ]]; then
+              touch "$ignore_dir/.gdignore"
+            fi
+          done
           GODOT_BIN="$(find "${RUNNER_TEMP}/godot-mono" -type f -name 'Godot_v*_mono_linux.x86_64' | head -n 1)"
           chmod +x "$GODOT_BIN"
           mkdir -p EgoPro/dist
@@ -771,7 +796,13 @@ jobs:
               names = z.namelist()
               arm64_sos = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
               print(f"Found {len(arm64_sos)} arm64-v8a native libraries:")
-              for req in ("lib/arm64-v8a/libocgcore.so", "lib/arm64-v8a/libe_sqlite3.so", "lib/arm64-v8a/libgodot_android.so"):
+              for req in (
+                  "lib/arm64-v8a/libocgcore.so",
+                  "lib/arm64-v8a/libe_sqlite3.so",
+                  "lib/arm64-v8a/libgodot_android.so",
+                  "lib/arm64-v8a/libmonosgen-2.0.so",
+                  "lib/arm64-v8a/libSystem.Native.so",
+              ):
                   if req not in names:
                       errors.append(f"Missing required native library: {req}")
 

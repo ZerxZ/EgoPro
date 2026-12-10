@@ -16,7 +16,7 @@
         Chara.add_favor("aria", 25)
         World.add_dp(120, "星轨咖啡回礼情报")
     }
-    aria.blush: [flash]哇——[-]居然是星轨拉花咖啡！[color=#F472B6]谢谢你，${player_name}！[/color]
+    aria.blush: [flash]哇——[-]居然是星轨拉花咖啡！[color=#F472B6]谢谢你，{player}！[/color]
     aria.happy: 作为回礼，我把今天打听到的限量闪卡进货情报也分享给你吧！
     @TOAST "已获得艾莉亚分享的进货情报（好感 +25 · +120 DP）"
     @RETURN true
@@ -31,7 +31,7 @@
 
 @EVENT("vn_theater", PRIORITY: 200)
 @KOJO vn_theater_start
-    aria.smile: 欢迎来到[color=#F5C451][ruby=Starlight]星辉城[/ruby][/color]的互动剧场，[b]${player_name}[/b]！[-]今天街区里的卡片共鸣格外明亮呢。
+    aria.smile: 欢迎来到[color=#F5C451][ruby=Starlight]星辉城[/ruby][/color]的互动剧场，[b]{player}[/b]！[-]今天街区里的卡片共鸣格外明亮呢。
     aria.happy: [speed=0.75]趁着下一场街区赛还没开始……[/speed][-]你想怎么度过这段自由时光？
 
     @CHOICE "deck" 与艾莉亚探讨星辉卡组展开路线

@@ -293,7 +293,7 @@ public partial class BackendBridge : Node
 	public void set_ui_font_scale(float scale)
 	{
 		EnsureBackendInitialized();
-		_userSettings.UiFontScale = scale <= 0.05f ? 0f : Math.Clamp(scale, 0.85f, 1.80f);
+		_userSettings.UiFontScale = scale <= 0.05f ? 0f : Math.Clamp(scale, 0.85f, EgoPro.GodotBridge.UI.EgoGuiCanvasHost.MaxAccessibleFontScale);
 		SaveUserSettingsSafe();
 	}
 
@@ -2889,6 +2889,7 @@ public partial class BackendBridge : Node
 		catch (Exception ex) { GD.PushWarning($"[BackendBridge] Workspace bootstrap skipped: {ex.Message}"); }
 
 		MountWorkspacePackages(ws);
+		ExtractBundledCoreContentIfNeeded(ws);
 		ExtractBundledByodPackIfPresent(ws.ExternalDataRoot);
 		_userSettings = LauncherUserSettings.Load(ws.SavesRoot);
 		EgoPro.GodotBridge.UI.EgoProThemes.PersistThemeCallback = tid =>
@@ -3047,6 +3048,118 @@ public partial class BackendBridge : Node
 		}
 
 		return newlyMounted;
+	}
+
+	/// <summary>
+	/// 在 Android APK（或未附带散装外置目录的单包发行版）首次启动时，将包内 <c>res://data/</c>、<c>res://scripts/</c>、
+	/// <c>res://localization/</c> 幂等释放到可写工作区目录（不覆盖用户已自定义修改的同名文件），
+	/// 确保纯 C# 后端 <see cref="DuelBackendService"/> 在移动端沙箱下 100% 完整加载外置 <c>.erc</c>/<c>.ers</c>/<c>.erk</c>/<c>.lua</c>。
+	/// </summary>
+	private static void ExtractBundledCoreContentIfNeeded(EgoProWorkspaceLocator ws)
+	{
+		if (Engine.IsEditorHint() || ws.ResolutionSource is "godot_project" or "explicit" or "cli_arg" or "env_var")
+			return;
+
+		ExtractResDirectoryIfMissing("res://data", ws.DataRoot);
+		ExtractResDirectoryIfMissing("res://scripts", ws.ScriptsRoot);
+		ExtractResDirectoryIfMissing("res://localization", ws.LocalizationRoot);
+	}
+
+	private static void ExtractResDirectoryIfMissing(string resRoot, string destRoot)
+	{
+		if (string.IsNullOrWhiteSpace(destRoot))
+			return;
+
+		using DirAccess? check = DirAccess.Open(resRoot);
+		if (check is null)
+			return;
+
+		var relFiles = new List<string>();
+		CollectBundledResFilesRecursive(resRoot, string.Empty, relFiles);
+		if (relFiles.Count == 0)
+			return;
+
+		string fullDestRoot;
+		try
+		{
+			fullDestRoot = System.IO.Path.GetFullPath(destRoot);
+			System.IO.Directory.CreateDirectory(fullDestRoot);
+		}
+		catch
+		{
+			return;
+		}
+
+		string rootPrefix = fullDestRoot.EndsWith(System.IO.Path.DirectorySeparatorChar)
+			? fullDestRoot
+			: fullDestRoot + System.IO.Path.DirectorySeparatorChar;
+
+		foreach (string rel in relFiles)
+		{
+			if (rel.EndsWith(".import", StringComparison.OrdinalIgnoreCase) ||
+				rel.EndsWith(".uid", StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+
+			string destPath = System.IO.Path.GetFullPath(
+				System.IO.Path.Combine(fullDestRoot, rel.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+			if (!destPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+				continue;
+
+			// 幂等保护：用户已在开放目录编辑或放置的文件绝不覆盖
+			if (System.IO.File.Exists(destPath))
+				continue;
+
+			try
+			{
+				using Godot.FileAccess? src = Godot.FileAccess.Open($"{resRoot}/{rel}", Godot.FileAccess.ModeFlags.Read);
+				if (src is null)
+					continue;
+
+				string? parent = System.IO.Path.GetDirectoryName(destPath);
+				if (!string.IsNullOrEmpty(parent))
+					System.IO.Directory.CreateDirectory(parent);
+
+				byte[] bytes = src.GetBuffer((long)src.GetLength());
+				System.IO.File.WriteAllBytes(destPath, bytes);
+			}
+			catch (Exception ex)
+			{
+				GD.PushWarning($"[BackendBridge] Failed to extract core content '{resRoot}/{rel}': {ex.Message}");
+			}
+		}
+	}
+
+	private static void CollectBundledResFilesRecursive(string resDir, string relPrefix, List<string> output)
+	{
+		using DirAccess? dir = DirAccess.Open(resDir);
+		if (dir is null)
+			return;
+
+		dir.ListDirBegin();
+		while (true)
+		{
+			string entry = dir.GetNext();
+			if (string.IsNullOrEmpty(entry))
+				break;
+			if (entry is "." or "..")
+				continue;
+
+			string childRes = $"{resDir}/{entry}";
+			string childRel = string.IsNullOrEmpty(relPrefix) ? entry : $"{relPrefix}/{entry}";
+			if (dir.CurrentIsDir())
+			{
+				CollectBundledResFilesRecursive(childRes, childRel, output);
+			}
+			else
+			{
+				string? norm = NormalizeRelativeByodPath(childRel);
+				if (norm is not null)
+					output.Add(norm);
+			}
+		}
+		dir.ListDirEnd();
 	}
 
 	/// <summary>

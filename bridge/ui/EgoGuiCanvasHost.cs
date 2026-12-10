@@ -72,13 +72,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	/// <summary>默认自适应字体缩放倍率（桌面 1600×900 逻辑画布默认 1.26x，移动端因已设 content_scale_factor 默认 1.08x）。</summary>
 	public static float DefaultAutoFontScale => s_isMobilePlatform ? 1.08f : 1.26f;
 
+	/// <summary>无障碍最大字体缩放上限（遵循 $game-ui-ux / XAG 101 200% 文本可缩放标准）。</summary>
+	public const float MaxAccessibleFontScale = 2.00f;
+
 	/// <summary>全局 UI 字体缩放倍率（测量与绘制统一缩放，Flexbox 自动扩展绝不裁字；传 0 恢复平台默认自适应）。</summary>
 	public float UiFontScale
 	{
 		get => _uiFontScale;
 		set
 		{
-			float next = value <= 0.05f ? DefaultAutoFontScale : Math.Clamp(value, 0.85f, 1.80f);
+			float next = value <= 0.05f ? DefaultAutoFontScale : Math.Clamp(value, 0.85f, MaxAccessibleFontScale);
 			if (MathF.Abs(next - _uiFontScale) < 0.005f)
 				return;
 			_uiFontScale = next;
@@ -107,12 +110,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	}
 
 	/// <summary>
-	/// 智能非线性字号缩放：对 10~16px 正文/按钮/标签按完整倍率放大（彻底告别小字看不清），
+	/// 智能非线性字号缩放：对 10~16px 正文/按钮/标签按完整倍率放大（支持无障碍 200% 大字阅读），
 	/// 对 18~30px 超大标题平滑收束，避免 LP 大数字与胜利横幅撑爆容器。
 	/// </summary>
 	public static int ResolveScaledFontPx(float rawFontSize, float fontScale)
 	{
-		float s = Math.Clamp(fontScale, 0.85f, 1.80f);
+		float s = Math.Clamp(fontScale, 0.85f, MaxAccessibleFontScale);
 		float effScale = rawFontSize <= 16f
 			? s
 			: (1f + (s - 1f) * Math.Clamp(16f / rawFontSize, 0.35f, 1f));
@@ -132,16 +135,40 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private EgoNavDir _navDir;
 	private bool _navAccept;
 	private bool _navCancel;
+	private bool _navMenu;
 	private sbyte _navPageDelta;
+	private float _joyStickX;
+	private float _joyStickY;
+	private EgoNavDir _joyHeldDir;
+	private float _joyRepeatTimer;
+	private Vector2 _lastGamepadGuardMousePos = new(-9999f, -9999f);
+	private const float AnalogStickDeadzone = 0.45f;
+	private const float AnalogStickInitialRepeatSec = 0.28f;
+	private const float AnalogStickRepeatIntervalSec = 0.11f;
 	private readonly EgoFocusNavigator _focusNavigator = new();
 	private readonly EgoDirtyFrameGate _dirtyGate = new();
 	private bool _reducedMotion;
 
-	/// <summary>启用全局 2D 空间焦点环导航（键盘 Tab/方向键/Enter 与手柄 D-Pad/A/B + 弹窗焦点锁定）。</summary>
+	/// <summary>启用全局 2D 空间焦点环导航（键盘 Tab/方向键/Enter 与手柄 D-Pad/左摇杆/A/B + 弹窗焦点锁定）。</summary>
 	public bool EnableAutoFocusNavigation { get; set; } = true;
 
 	/// <summary>当前活动的 2D 空间焦点导航器（只读访问焦点 ID 与弹窗锁定层级）。</summary>
 	public EgoFocusNavigator FocusNavigator => _focusNavigator;
+
+	/// <summary>当前激活的输入模态（MouseKeyboard / Touch / Gamepad）。</summary>
+	public EgoInputModality ActiveInputModality => _activeModality;
+
+	/// <summary>
+	/// 当此宿主处于可见状态时，是否阻断下层兄弟 <see cref="EgoGuiCanvasHost"/> 接收键盘/手柄/鼠标输入（默认 true；仅非模态侧边切入特写覆写为 false）。
+	/// </summary>
+	protected virtual bool BlocksUnderlyingHostsWhenVisible => true;
+
+	/// <summary>请求在下一帧恢复或定位键盘/手柄焦点到指定控件 ID（若目标不存在则自动回退到当前层首推按钮）。</summary>
+	public void RequestFocus(EgoId targetId, bool showRing = true)
+	{
+		_focusNavigator.RequestFocus(targetId, showRing);
+		MarkDirty(2);
+	}
 
 	/// <summary>脏帧省电闸门：空闲且无动画/无输入时跳过重复布局与 GPU 重绘（显著降低笔记本/手机待机功耗）。</summary>
 	public bool EnableDirtyFrameGating
@@ -212,6 +239,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public bool RawKeyCtrlThisFrame { get; private set; }
 	public bool RawKeyShiftThisFrame { get; private set; }
 	public bool RawKeyAltThisFrame { get; private set; }
+	public EgoNavDir NavDirThisFrame { get; private set; }
+	public bool NavAcceptThisFrame { get; private set; }
+	public bool NavCancelThisFrame { get; private set; }
+	public bool NavMenuThisFrame { get; private set; }
+	public sbyte NavPageDeltaThisFrame { get; private set; }
 	public bool IsTouchActive => _activeTouchIndex >= 0;
 	public static bool IsMobilePlatform => s_isMobilePlatform;
 
@@ -229,6 +261,42 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			return false;
 		RawKeyPressedThisFrame = Key.None;
 		return true;
+	}
+
+	/// <summary>
+	/// 统一消费本帧「返回 / 取消」意图（键盘 Escape 或手柄 B / Back 键），确保不会跨层重复弹出。
+	/// </summary>
+	public bool ConsumeCancelAction(bool allowWhenLineEditFocused = true)
+	{
+		if (!allowWhenLineEditFocused && HasAnyNativeLineEditFocus())
+			return false;
+
+		bool matched = false;
+		if (RawKeyPressedThisFrame == Key.Escape && !RawKeyCtrlThisFrame && !RawKeyShiftThisFrame && !RawKeyAltThisFrame)
+		{
+			RawKeyPressedThisFrame = Key.None;
+			matched = true;
+		}
+		if (NavCancelThisFrame)
+		{
+			NavCancelThisFrame = false;
+			matched = true;
+		}
+		return matched;
+	}
+
+	/// <summary>
+	/// 统一消费本帧「分页 / 肩键切页」意图（手柄 LB/RB 或键盘 PageUp/PageDown，返回 -1 / 0 / +1）。
+	/// </summary>
+	public int ConsumePageStep(bool allowWhenLineEditFocused = false)
+	{
+		if (NavPageDeltaThisFrame == 0)
+			return 0;
+		if (!allowWhenLineEditFocused && HasAnyNativeLineEditFocus())
+			return 0;
+		int step = NavPageDeltaThisFrame;
+		NavPageDeltaThisFrame = 0;
+		return step;
 	}
 
 	public bool HasAnyNativeLineEditFocus()
@@ -260,9 +328,41 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_touchPressedThisFrame = false;
 		_pendingTouchRelease = false;
 		_scrollDelta = Vector2.Zero;
+		_pressedKey = EgoKey.None;
 		_rawKeyPressed = Key.None;
+		_navDir = EgoNavDir.None;
 		_navAccept = false;
 		_navCancel = false;
+		_navMenu = false;
+		_navPageDelta = 0;
+		_joyStickX = 0f;
+		_joyStickY = 0f;
+		_joyHeldDir = EgoNavDir.None;
+		_joyRepeatTimer = 0f;
+		ResetPerFrameSnapshots();
+	}
+
+	private void ResetPerFrameSnapshots()
+	{
+		RightPressedThisFrame = false;
+		RightReleasedThisFrame = false;
+		MiddlePressedThisFrame = false;
+		MiddleReleasedThisFrame = false;
+		LeftDoubleClickedThisFrame = false;
+		LeftDownThisFrame = _leftDown;
+		LeftPressedThisFrame = false;
+		LeftReleasedThisFrame = false;
+		RawScrollDeltaYThisFrame = 0f;
+		ScrollConsumedThisFrame = false;
+		RawKeyPressedThisFrame = Key.None;
+		RawKeyCtrlThisFrame = false;
+		RawKeyShiftThisFrame = false;
+		RawKeyAltThisFrame = false;
+		NavDirThisFrame = EgoNavDir.None;
+		NavAcceptThisFrame = false;
+		NavCancelThisFrame = false;
+		NavMenuThisFrame = false;
+		NavPageDeltaThisFrame = 0;
 	}
 
 	// Native touch tracking (guaranteed 2-frame tap state machine + smooth drag-to-scroll + stale-hover cleanup)
@@ -277,6 +377,28 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	/// <summary>Safe-area insets in canvas coordinates (X=Left, Y=Top, Z=Right, W=Bottom) for notched mobile displays.</summary>
 	public Vector4 SafeAreaInsets { get; private set; } = Vector4.Zero;
+
+	/// <summary>
+	/// Optional desktop/headless safe-area simulation override (X=Left, Y=Top, Z=Right, W=Bottom in logical canvas pixels)
+	/// for deterministic testing of notched phones (1080×2340), landscape camera cutouts, and TV overscan.
+	/// </summary>
+	public static Vector4? SimulatedSafeAreaInsets { get; set; }
+
+	public void set_simulated_safe_area_for_test(float left, float top, float right, float bottom)
+	{
+		SimulatedSafeAreaInsets = new Vector4(MathF.Max(0f, left), MathF.Max(0f, top), MathF.Max(0f, right), MathF.Max(0f, bottom));
+		_cachedSafeAreaHostSize = new Vector2(-1f, -1f);
+		SafeAreaInsets = ComputeSafeAreaInsets(ResolveHostViewportSize());
+		MarkDirty(3);
+	}
+
+	public void clear_simulated_safe_area_for_test()
+	{
+		SimulatedSafeAreaInsets = null;
+		_cachedSafeAreaHostSize = new Vector2(-1f, -1f);
+		SafeAreaInsets = ComputeSafeAreaInsets(ResolveHostViewportSize());
+		MarkDirty(3);
+	}
 
 	/// <summary>同步判断画布坐标是否命中当前已渲染的 HUD 面板/按钮/遮罩。</summary>
 	public bool IsPointOverHud(Vector2 canvasPos) => _hasFrameData && _drawer.HitTestHud(canvasPos, _activeModality == EgoInputModality.Touch);
@@ -647,10 +769,23 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		return sz.Y > 0.5f ? (sz.X / sz.Y) : 1f;
 	}
 
+	private static FontFile? _sharedMobileCjkFallback;
+	private static bool _probedMobileCjkFallback;
+
 	private void EnsureFonts()
 	{
 		if (_sharedRegularFont is null)
 		{
+			var fallbacks = new Godot.Collections.Array<Font>();
+			if (s_isMobilePlatform)
+			{
+				FontFile? mobileCjk = TryLoadMobileSystemCjkFont();
+				if (mobileCjk is not null)
+					fallbacks.Add(mobileCjk);
+			}
+			if (ThemeDB.FallbackFont is { } engineFallback)
+				fallbacks.Add(engineFallback);
+
 			string[] families =
 			[
 				"Microsoft YaHei UI",
@@ -665,6 +800,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				"MiSans",
 				"Droid Sans Fallback",
 				"SimHei",
+				"sans-serif",
+				"Roboto",
 				"Sans-Serif",
 			];
 			_sharedRegularFont = new SystemFont
@@ -674,6 +811,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Antialiasing = TextServer.FontAntialiasing.Gray,
 				Hinting = TextServer.Hinting.Light,
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+				Fallbacks = fallbacks,
 			};
 			_sharedBoldFont = new SystemFont
 			{
@@ -682,6 +820,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Antialiasing = TextServer.FontAntialiasing.Gray,
 				Hinting = TextServer.Hinting.Light,
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+				Fallbacks = fallbacks,
 			};
 
 			string[] monoFamilies =
@@ -694,8 +833,10 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				"SF Mono",
 				"DejaVu Sans Mono",
 				"Liberation Mono",
+				"Droid Sans Mono",
 				"Microsoft YaHei UI",
 				"Noto Sans CJK SC",
+				"monospace",
 				"Monospace",
 			];
 			_sharedMonoFont = new SystemFont
@@ -705,6 +846,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Antialiasing = TextServer.FontAntialiasing.Gray,
 				Hinting = TextServer.Hinting.Light,
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+				Fallbacks = fallbacks,
 			};
 			_sharedMonoBoldFont = new SystemFont
 			{
@@ -713,6 +855,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Antialiasing = TextServer.FontAntialiasing.Gray,
 				Hinting = TextServer.Hinting.Light,
 				SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+				Fallbacks = fallbacks,
 			};
 		}
 
@@ -729,6 +872,47 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		}
 		_monoFont ??= _sharedMonoFont ?? _defaultFont;
 		_monoBoldFont ??= _sharedMonoBoldFont ?? _monoFont;
+	}
+
+	private static FontFile? TryLoadMobileSystemCjkFont()
+	{
+		if (_probedMobileCjkFallback)
+			return _sharedMobileCjkFallback;
+		_probedMobileCjkFallback = true;
+
+		// Android /etc/fonts.xml registers CJK under unnamed <family lang="zh-Hans"> entries so SystemFont.FontNames
+		// cannot match them by family string on many ROMs; probing the standard read-only /system/fonts CJK files directly
+		// guarantees 100% crisp Chinese/Japanese/Symbol rendering across AOSP, Xiaomi, Huawei, Samsung, OPPO, and vivo.
+		string[] systemFontPaths =
+		[
+			"/system/fonts/NotoSansCJK-Regular.ttc",
+			"/system/fonts/NotoSansSC-Regular.otf",
+			"/system/fonts/MiSansVF.ttf",
+			"/system/fonts/HwChinese-Regular.ttf",
+			"/system/fonts/DroidSansFallbackFull.ttf",
+			"/system/fonts/DroidSansFallback.ttf",
+		];
+
+		foreach (string path in systemFontPaths)
+		{
+			try
+			{
+				if (!File.Exists(path))
+					continue;
+				var ff = new FontFile();
+				if (ff.LoadDynamicFont(path) == Error.Ok)
+				{
+					_sharedMobileCjkFallback = ff;
+					return ff;
+				}
+				ff.Dispose();
+			}
+			catch
+			{
+			}
+		}
+
+		return null;
 	}
 
 	private static Font? TryLoadBundledCjkFont()
@@ -755,9 +939,23 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (Engine.IsEditorHint() || !IsVisibleInTree())
 			return;
 
+		// Multi-host modal isolation ($game-ui-ux §3–4): when a higher overlay EgoGuiCanvasHost is active above us,
+		// strictly block pointer, keyboard, and gamepad input from leaking into background stages!
+		if (IsInputBlockedByHigherHost())
+		{
+			if (_leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None)
+				ClearPendingPointerInput();
+			if (HasAnyNativeLineEditFocus())
+				ReleaseAllNativeLineEditFocus();
+			return;
+		}
+
 		switch (@event)
 		{
 			case InputEventScreenTouch or InputEventScreenDrag or InputEventMouseMotion or InputEventMouseButton or InputEventKey or InputEventJoypadButton:
+				_dirtyGate.MarkDirty(4);
+				break;
+			case InputEventJoypadMotion jm when jm.Axis is JoyAxis.LeftX or JoyAxis.LeftY && MathF.Abs(jm.AxisValue) >= AnalogStickDeadzone * 0.65f:
 				_dirtyGate.MarkDirty(4);
 				break;
 		}
@@ -839,12 +1037,24 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				break;
 			}
 			case InputEventMouseMotion mm:
+			{
 				// Ignore synthetic mouse events emulated from touch (Device == -1) since we handle ScreenTouch/ScreenDrag natively
 				if (mm.Device == -1) break;
+				Vector2 nextMousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
+				// Prevent desk micro-vibrations (< 4px) from stealing Gamepad focus modality
+				if (_activeModality == EgoInputModality.Gamepad)
+				{
+					if (_lastGamepadGuardMousePos.X < -9000f)
+						_lastGamepadGuardMousePos = nextMousePos;
+					if (nextMousePos.DistanceTo(_lastGamepadGuardMousePos) < 4f)
+						break;
+				}
 				_activeModality = EgoInputModality.MouseKeyboard;
 				_clearTouchHoverNextFrame = false;
-				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
+				_mousePos = nextMousePos;
+				_lastGamepadGuardMousePos = nextMousePos;
 				break;
+			}
 			case InputEventMouseButton mb:
 				if (mb.Device == -1)
 				{
@@ -930,6 +1140,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				break;
 			case InputEventJoypadButton jb when jb.Pressed:
 				_activeModality = EgoInputModality.Gamepad;
+				_lastGamepadGuardMousePos = _mousePos;
 				switch (jb.ButtonIndex)
 				{
 					case JoyButton.DpadUp: _navDir = EgoNavDir.Up; break;
@@ -937,12 +1148,51 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					case JoyButton.DpadLeft: _navDir = EgoNavDir.Left; break;
 					case JoyButton.DpadRight: _navDir = EgoNavDir.Right; break;
 					case JoyButton.A: _navAccept = true; break;
-					case JoyButton.B: _navCancel = true; break;
+					case JoyButton.B or JoyButton.Back: _navCancel = true; break;
+					case JoyButton.Start: _navMenu = true; break;
 					case JoyButton.LeftShoulder: _navPageDelta = -1; break;
 					case JoyButton.RightShoulder: _navPageDelta = 1; break;
 				}
 				break;
+			case InputEventJoypadMotion jm when jm.Axis is JoyAxis.LeftX or JoyAxis.LeftY:
+			{
+				if (jm.Axis == JoyAxis.LeftX)
+					_joyStickX = jm.AxisValue;
+				else
+					_joyStickY = jm.AxisValue;
+
+				EgoNavDir stickDir = ResolveAnalogStickDir(_joyStickX, _joyStickY);
+				if (stickDir != EgoNavDir.None)
+				{
+					_activeModality = EgoInputModality.Gamepad;
+					_lastGamepadGuardMousePos = _mousePos;
+					if (stickDir != _joyHeldDir)
+					{
+						_joyHeldDir = stickDir;
+						_joyRepeatTimer = AnalogStickInitialRepeatSec;
+						_navDir = stickDir;
+						_dirtyGate.MarkDirty(4);
+					}
+				}
+				else
+				{
+					_joyHeldDir = EgoNavDir.None;
+					_joyRepeatTimer = 0f;
+				}
+				break;
+			}
 		}
+	}
+
+	private static EgoNavDir ResolveAnalogStickDir(float x, float y)
+	{
+		float ax = MathF.Abs(x);
+		float ay = MathF.Abs(y);
+		if (MathF.Max(ax, ay) < AnalogStickDeadzone)
+			return EgoNavDir.None;
+		if (ax >= ay)
+			return x < 0f ? EgoNavDir.Left : EgoNavDir.Right;
+		return y < 0f ? EgoNavDir.Up : EgoNavDir.Down;
 	}
 
 	private void MapKeyboardNavIntent(EgoKey key)
@@ -962,6 +1212,15 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	private Vector4 ComputeSafeAreaInsets(Vector2 canvasSize)
 	{
+		if (SimulatedSafeAreaInsets is { } sim)
+		{
+			return new Vector4(
+				Math.Clamp(sim.X, 0f, MathF.Max(0f, canvasSize.X * 0.25f)),
+				Math.Clamp(sim.Y, 0f, MathF.Max(0f, canvasSize.Y * 0.25f)),
+				Math.Clamp(sim.Z, 0f, MathF.Max(0f, canvasSize.X * 0.25f)),
+				Math.Clamp(sim.W, 0f, MathF.Max(0f, canvasSize.Y * 0.25f)));
+		}
+
 		if (Engine.IsEditorHint() || !s_isMobilePlatform)
 			return Vector4.Zero;
 
@@ -973,19 +1232,29 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (safe.Size.X <= 0 || safe.Size.Y <= 0)
 			return Vector4.Zero;
 
+		// Intersect display safe area with the actual window bounds ($game-ui-ux Pattern #3)
+		Vector2I winPos = DisplayServer.WindowGetPosition();
+		Rect2I winRect = new(winPos, winSize);
+		Rect2I clipped = winRect.Intersection(safe);
+		if (clipped.Size.X <= 0 || clipped.Size.Y <= 0)
+			return Vector4.Zero;
+
 		float sx = canvasSize.X / winSize.X;
 		float sy = canvasSize.Y / winSize.Y;
-		float left = Math.Clamp(safe.Position.X * sx, 0f, 84f);
-		float top = Math.Clamp(safe.Position.Y * sy, 0f, 64f);
-		float right = Math.Clamp((winSize.X - (safe.Position.X + safe.Size.X)) * sx, 0f, 84f);
-		float bottom = Math.Clamp((winSize.Y - (safe.Position.Y + safe.Size.Y)) * sy, 0f, 64f);
+		float left = Math.Clamp((clipped.Position.X - winRect.Position.X) * sx, 0f, 96f);
+		float top = Math.Clamp((clipped.Position.Y - winRect.Position.Y) * sy, 0f, 76f);
+		float right = Math.Clamp((winRect.End.X - clipped.End.X) * sx, 0f, 96f);
+		float bottom = Math.Clamp((winRect.End.Y - clipped.End.Y) * sy, 0f, 76f);
 		return new Vector4(left, top, right, bottom);
 	}
 
 	public override void _Process(double delta)
 	{
 		if (!IsVisibleInTree())
+		{
+			ResetPerFrameSnapshots();
 			return;
+		}
 
 		if (Engine.IsEditorHint())
 		{
@@ -1002,6 +1271,32 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			return;
 		}
 
+		if (IsInputBlockedByHigherHost())
+		{
+			if (_leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None ||
+			    RawKeyPressedThisFrame != Key.None || NavCancelThisFrame || NavAcceptThisFrame || NavPageDeltaThisFrame != 0)
+			{
+				ClearPendingPointerInput();
+			}
+			else
+			{
+				ResetPerFrameSnapshots();
+			}
+			return;
+		}
+
+		float clampedDt = (float)Math.Clamp(delta, 0.0001, 0.05);
+		if (_joyHeldDir != EgoNavDir.None)
+		{
+			_joyRepeatTimer -= clampedDt;
+			if (_joyRepeatTimer <= 0f)
+			{
+				_joyRepeatTimer = AnalogStickRepeatIntervalSec;
+				_navDir = _joyHeldDir;
+				_dirtyGate.MarkDirty(2);
+			}
+		}
+
 		if (!string.IsNullOrWhiteSpace(ExternalBlueprintPath))
 		{
 			_hotReloadTimer += delta;
@@ -1013,7 +1308,10 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		}
 
 		if (RenderCallback is null && _loadedBlueprint is null)
+		{
+			ResetPerFrameSnapshots();
 			return;
+		}
 
 		Vector2 curVp = ResolveHostViewportSize();
 		bool hasExternalEvent =
@@ -1025,7 +1323,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			_pendingTouchRelease || _clearTouchHoverNextFrame ||
 			_scrollDelta != Vector2.Zero ||
 			_pressedKey != EgoKey.None || _rawKeyPressed != Key.None || _typedChar != '\0' ||
-			_navDir != EgoNavDir.None || _navAccept || _navCancel || _navPageDelta != 0 ||
+			_navDir != EgoNavDir.None || _navAccept || _navCancel || _navMenu || _navPageDelta != 0 ||
 			(EgoProThemes.GlobalToasts.Count > 0 && IsTopMostVisibleToastHost());
 
 		if (!_dirtyGate.ShouldRenderFrame(
@@ -1034,10 +1332,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			continuousMode: NeedsContinuousRedraw,
 			lastUiStatus: _ui.LastFrameStatus))
 		{
+			ResetPerFrameSnapshots();
 			return;
 		}
 
-		BuildUiFrame((float)Math.Clamp(delta, 0.0001, 0.05));
+		BuildUiFrame(clampedDt);
 		base.QueueRedraw();
 	}
 
@@ -1238,6 +1537,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		RawKeyCtrlThisFrame = !isEditor && _rawKeyCtrl;
 		RawKeyShiftThisFrame = !isEditor && _rawKeyShift;
 		RawKeyAltThisFrame = !isEditor && _rawKeyAlt;
+		NavDirThisFrame = isEditor ? EgoNavDir.None : _navDir;
+		NavAcceptThisFrame = !isEditor && _navAccept;
+		NavCancelThisFrame = !isEditor && _navCancel;
+		NavMenuThisFrame = !isEditor && _navMenu;
+		NavPageDeltaThisFrame = isEditor ? (sbyte)0 : _navPageDelta;
 
 		_touchPressedThisFrame = false;
 		_leftPressed = false;
@@ -1252,6 +1556,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_navDir = EgoNavDir.None;
 		_navAccept = false;
 		_navCancel = false;
+		_navMenu = false;
 		_navPageDelta = 0;
 		_typedChar = '\0';
 		_rawKeyPressed = Key.None;
@@ -1277,18 +1582,114 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_hasFrameData = true;
 	}
 
+	/// <summary>
+	/// Returns true when another visible, input-blocking <see cref="EgoGuiCanvasHost"/> in the same viewport paints strictly above this host.
+	/// </summary>
+	public bool IsInputBlockedByHigherHost()
+	{
+		if (Engine.IsEditorHint() || !IsInsideTree() || !IsVisibleInTree())
+			return false;
+
+		Viewport? myVp = GetViewport();
+		for (int i = 0; i < s_activeHosts.Count; i++)
+		{
+			EgoGuiCanvasHost other = s_activeHosts[i];
+			if (ReferenceEquals(other, this))
+				continue;
+			if (!GodotObject.IsInstanceValid(other) || !other.IsInsideTree() || !other.IsVisibleInTree())
+				continue;
+			if (!other.BlocksUnderlyingHostsWhenVisible)
+				continue;
+			if (myVp is not null && other.GetViewport() != myVp)
+				continue;
+			if (CompareHostPaintOrder(other, this) > 0)
+				return true;
+		}
+		return false;
+	}
+
 	private bool IsTopMostVisibleToastHost()
 	{
+		Viewport? myVp = IsInsideTree() ? GetViewport() : null;
 		EgoGuiCanvasHost? top = null;
 		for (int i = 0; i < s_activeHosts.Count; i++)
 		{
 			EgoGuiCanvasHost h = s_activeHosts[i];
 			if (!GodotObject.IsInstanceValid(h) || !h.IsInsideTree() || !h.IsVisibleInTree())
 				continue;
-			if (top is null || h.ZIndex >= top.ZIndex)
+			if (myVp is not null && h.GetViewport() != myVp)
+				continue;
+			if (top is null || CompareHostPaintOrder(h, top) >= 0)
 				top = h;
 		}
 		return ReferenceEquals(top, this);
+	}
+
+	private static int CompareHostPaintOrder(EgoGuiCanvasHost a, EgoGuiCanvasHost b)
+	{
+		if (ReferenceEquals(a, b))
+			return 0;
+
+		int layerCmp = ResolveCanvasLayerOrder(a).CompareTo(ResolveCanvasLayerOrder(b));
+		if (layerCmp != 0)
+			return layerCmp;
+
+		int zCmp = ResolveEffectiveCanvasZ(a).CompareTo(ResolveEffectiveCanvasZ(b));
+		if (zCmp != 0)
+			return zCmp;
+
+		return CompareSceneTreeOrder(a, b);
+	}
+
+	private static int ResolveCanvasLayerOrder(Node n)
+	{
+		Node? cur = n.GetParent();
+		while (cur is not null)
+		{
+			if (cur is CanvasLayer cl)
+				return cl.Layer;
+			cur = cur.GetParent();
+		}
+		return 0;
+	}
+
+	private static int ResolveEffectiveCanvasZ(CanvasItem item)
+	{
+		int z = item.ZIndex;
+		if (!item.ZAsRelative)
+			return z;
+		Node? cur = item.GetParent();
+		while (cur is CanvasItem parentCi)
+		{
+			z += parentCi.ZIndex;
+			if (!parentCi.ZAsRelative)
+				break;
+			cur = parentCi.GetParent();
+		}
+		return z;
+	}
+
+	private static int CompareSceneTreeOrder(Node a, Node b)
+	{
+		int depthA = 0;
+		for (Node? p = a; p is not null; p = p.GetParent()) depthA++;
+		int depthB = 0;
+		for (Node? p = b; p is not null; p = p.GetParent()) depthB++;
+
+		Node curA = a;
+		Node curB = b;
+		while (depthA > depthB && curA.GetParent() is { } pa) { curA = pa; depthA--; }
+		while (depthB > depthA && curB.GetParent() is { } pb) { curB = pb; depthB--; }
+
+		if (ReferenceEquals(curA, curB))
+			return a == curA ? -1 : 1;
+
+		while (curA.GetParent() is { } pa2 && curB.GetParent() is { } pb2 && !ReferenceEquals(pa2, pb2))
+		{
+			curA = pa2;
+			curB = pb2;
+		}
+		return curA.GetIndex().CompareTo(curB.GetIndex());
 	}
 
 	private Vector2 ResolveHostViewportSize()

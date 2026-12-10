@@ -1,0 +1,107 @@
+// ============================================================================
+// EgoPro Flagship Card Shop Economy & Pack Rarity Formulas (.ers)
+// 100% Externalized EraScript Gameplay Rules (Zero Hardcoded C# Formulas)
+// Runs inside zero-stdlib LuaCSharp sandbox via CoreStd Math.* & Roslyn Shop.*
+// Mods may override any exported economy / rarity function by loading later!
+// ============================================================================
+
+export function roll_pack_rarity(pack_id: string, min_rarity: string, guaranteed: bool, roll_100: int) {
+    let rolled = "N"
+    if (pack_id == "legend_box") {
+        rolled = roll_100 < 22 ? "SER" : (roll_100 < 68 ? "UR" : "SR")
+    } else if (pack_id == "ego_resonance_pack") {
+        rolled = roll_100 < 10 ? "SER" : (roll_100 < 34 ? "UR" : (roll_100 < 72 ? "SR" : "R"))
+    } else if (pack_id == "master_pack") {
+        rolled = roll_100 < 6 ? "SER" : (roll_100 < 24 ? "UR" : (roll_100 < 62 ? "SR" : "R"))
+    } else {
+        rolled = roll_100 < 2 ? "UR" : (roll_100 < 14 ? "SR" : (roll_100 < 48 ? "R" : "N"))
+    }
+
+    if (guaranteed && rarity_rank(rolled) < rarity_rank(min_rarity)) {
+        return min_rarity
+    }
+    return rolled
+}
+
+function rarity_rank(rarity: string) {
+    if (rarity == "SER") { return 4 }
+    if (rarity == "UR") { return 3 }
+    if (rarity == "SR") { return 2 }
+    if (rarity == "R") { return 1 }
+    return 0
+}
+
+export function calc_shelf_smart_price(market_price: int, showcase_lv: int) {
+    const premium_ratio = 1.10 + showcase_lv * 0.04
+    const stepped = Math.round((market_price * premium_ratio) / 5.0) * 5
+    return Math.round(Math.max(15.0, stepped))
+}
+
+export function calc_customer_max_willing(
+    market_price: int,
+    max_mult: double,
+    tier_bonus: double,
+    reputation: int,
+    staff_count: int,
+    showcase_lv: int
+) {
+    const rep_bonus = Math.min(0.16, reputation * 0.0008)
+    const staff_bonus = staff_count * 0.06
+    const showcase_bonus = showcase_lv * 0.06
+    const ratio = max_mult + tier_bonus + rep_bonus + staff_bonus + showcase_bonus
+    const stepped = Math.round((market_price * ratio) / 5.0) * 5
+    return Math.round(Math.max(15.0, stepped))
+}
+
+export function calc_customer_initial_offer(
+    market_price: int,
+    ask_price: int,
+    max_willing: int,
+    base_mult: double,
+    tier_bonus: double,
+    staff_count: int,
+    showcase_lv: int
+) {
+    const base_ratio = base_mult + tier_bonus * 0.5 + staff_count * 0.03 + showcase_lv * 0.03
+    const base_offer = Math.round(Math.max(15.0, Math.round((market_price * base_ratio) / 5.0) * 5))
+    if (ask_price <= base_offer) {
+        return ask_price
+    }
+    const floor_offer = Math.round((market_price * 0.86) / 5.0) * 5
+    const mid_offer = Math.floor((base_offer + ask_price) / 2.0)
+    const capped_mid = Math.min(max_willing, mid_offer)
+    const chosen = Math.min(ask_price, Math.max(floor_offer, capped_mid))
+    return Math.round(chosen)
+}
+
+export function calc_haggle_raise_price(current_offer: int) {
+    const raised = Math.round((current_offer * 1.15) / 5.0) * 5
+    return Math.round(Math.max(10.0, raised))
+}
+
+export function calc_sale_rep_gain(rarity: string) {
+    if (rarity == "SER") { return 18 }
+    if (rarity == "UR") { return 12 }
+    if (rarity == "SR") { return 8 }
+    if (rarity == "R") { return 5 }
+    return 3
+}
+
+export function calc_daily_staff_member_coins(favorability: int, shop_level: int) {
+    const fav_bonus = Math.round(Math.clamp(Math.floor(favorability / 10.0), 0.0, 75.0))
+    return 55 + fav_bonus
+}
+
+export function calc_daily_staff_member_rep(favorability: int, shop_level: int) {
+    return 4
+}
+
+export function calc_recycle_unit_price(market_price: int, logistics_lv: int) {
+    const buyback_ratio = 0.55 + logistics_lv * 0.08
+    const stepped = Math.round((market_price * buyback_ratio) / 5.0) * 5
+    return Math.round(Math.max(8.0, stepped))
+}
+
+export function calc_shop_duel_bounty(shop_level: int, vip_table_lv: int) {
+    return 120 + shop_level * 35 + vip_table_lv * 55
+}

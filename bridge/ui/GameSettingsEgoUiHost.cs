@@ -63,6 +63,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 			if (_state.SettingsOpen || Engine.IsEditorHint())
 				DuelSettingsModal.Render(ui, this, _state, in callbacks);
 		};
+		ZIndex = 60;
 
 		if (Engine.IsEditorHint())
 		{
@@ -109,8 +110,16 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree())
 		{
-			if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+			if (ConsumeCancelAction(allowWhenLineEditFocused: true))
 				handle_back_action();
+
+			int pageStep = ConsumePageStep();
+			if (pageStep != 0 && string.IsNullOrEmpty(_state.SettingsActivePicker) && !_state.CreditsPanel.HasModalOpen && !_state.HasPendingConfirm)
+			{
+				_state.SettingsActiveTab = (_state.SettingsActiveTab + pageStep + 5) % 5;
+				_state.SettingsRightScroll.ResetScroll();
+				MarkDirty(2);
+			}
 
 			if (_wasOpen && !_state.SettingsOpen)
 			{
@@ -193,7 +202,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 
 	public override void set_ui_font_scale(float uiFontScale)
 	{
-		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);
+		_state.UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, MaxAccessibleFontScale);
 		UiFontScale = _state.UiFontScale;
 		QueueRedraw();
 	}

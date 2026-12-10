@@ -266,6 +266,10 @@ public static class EgoClampedScroll
 		{
 			ref var clipNode = ref ui.Arena.Get(clipScope.NodeIndex);
 			clipNode.Flags |= UiNodeFlags.ClipChildren;
+			if (allowScroll && ui.TryConsumePendingScrollDelta(clipNode.Id, out EgoVec2 focusDelta))
+			{
+				state.ScrollY = Math.Clamp(state.ScrollY + focusDelta.Y, 0f, maxScroll);
+			}
 			clipNode.ScrollOffset = new EgoVec2(0f, state.ScrollY);
 
 			// 关键：Shrink(0f) 阻止 Flexbox 将滚动内容压缩到视口高度以内！

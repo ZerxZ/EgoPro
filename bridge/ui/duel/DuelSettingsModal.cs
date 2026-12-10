@@ -57,6 +57,8 @@ public static class DuelSettingsModal
 		new("0.00", "舒适推荐 (平台自适应)", "按分辨率自动匹配最佳字号"),
 		new("1.42", "大号 142%", "高可读性大字模式"),
 		new("1.58", "超大 158%", "掌机 / 移动端超清阅读模式"),
+		new("1.80", "特大 180%", "客厅电视 / 远距高对比阅读模式"),
+		new("2.00", "无障碍最大 200%", "符合 XAG 101 无障碍 200% 文本放大标准"),
 	];
 
 	private static readonly CyberPrimitives.RadioOption[] CutinOptions =

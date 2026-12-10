@@ -168,39 +168,10 @@ public sealed class EraDuelCutinEngine : IDisposable
             .UseCoreStd(rngSeed: 2026)
             .UseSandboxLimits(new EraSandboxLimits(MaxSteps: 50_000, ExecutionTimeout: TimeSpan.FromMilliseconds(300)));
 
-        // 在 EgoPro 宿主侧扩展 Chara 类型与四性别素質白名单，并注册 World/Chara/Story/Cards 开放世界模块类型（不修改上游 EraScript 仓库）
-        rt.Compiler.Catalog.AddTalents("male", "female", "futanari", "genderless");
-        EraBuiltInKojo.RegisterCommonStageGlobalsIfMissing(rt.Compiler.Catalog);
-        EraWorldApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraCharaApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraStoryApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraCardsApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraVnTheaterEngine.RegisterWorldGlobalsCatalog(rt.Compiler.Catalog);
-        if (rt.Compiler.Catalog.NamedTypes.TryGetValue("Chara", out EraType? existingChara) &&
-            existingChara is HostObjectType hostChara)
-        {
-            var extendedMembers = new Dictionary<string, EraType>(hostChara.Members, StringComparer.Ordinal)
-            {
-                ["gender"] = EraType.String,
-                ["gender_label"] = EraType.String,
-                ["accent"] = EraType.String,
-            };
-            var expressions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (hostChara.AllowedExpressions is not null)
-                expressions.UnionWith(hostChara.AllowedExpressions);
-            foreach (string expr in EraVnTheaterEngine.ExtendedVnExpressions)
-                expressions.Add(expr);
-
-            var extendedChara = new HostObjectType(
-                "Chara",
-                extendedMembers,
-                IsCharacter: true,
-                AllowedExpressions: expressions);
-            rt.Compiler.Catalog.RegisterType("Chara", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("player", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("self", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("target", extendedChara);
-        }
+        // 在 EgoPro 宿主侧扩展 Chara 类型与四性别素質白名单，并注册全部 Roslyn [EraModule] 开放世界/商店/迷宫/决斗模块类型（不修改上游 EraScript 仓库）
+        EraScriptCatalogRegistrar.ConfigureSharedCatalog(rt.Compiler.Catalog);
+        var registeredCast = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "player", "self", "aria", "leon" };
+        EraScriptCatalogRegistrar.InstallDefaultCharacterCast(rt, profile, registeredIds: registeredCast);
 
         string cleanName = string.IsNullOrWhiteSpace(profile.Name) ? EraGenderRules.DefaultPlayerName : profile.Name.Trim();
         var playerTable = new LuaTable
@@ -530,10 +501,11 @@ public sealed class EraDuelCutinEngine : IDisposable
     private async ValueTask HandleSayAsync(EraSayRequest req, CancellationToken ct)
     {
         (string speakerKey, string speakerName) = ResolveSpeaker(req.Speaker);
+        string resolvedText = EraScriptCatalogRegistrar.ExpandNamedPlaceholders(_runtime, req.Text);
 
         if (!_isInteractiveVnMode)
         {
-            _stagedSays.Add((speakerKey, speakerName, req.Expression, req.Text));
+            _stagedSays.Add((speakerKey, speakerName, req.Expression, resolvedText));
             return;
         }
 
@@ -555,7 +527,7 @@ public sealed class EraDuelCutinEngine : IDisposable
             ["speaker_key"] = speakerKey,
             ["speaker_name"] = speakerName,
             ["expression"] = string.IsNullOrWhiteSpace(req.Expression) ? "normal" : req.Expression,
-            ["text"] = req.Text,
+            ["text"] = resolvedText,
             ["side"] = string.Equals(speakerKey, "leon", StringComparison.OrdinalIgnoreCase) ? "right" : "left",
             ["aria_favor"] = nowFavor,
             ["favor_delta"] = delta,

@@ -67,82 +67,30 @@ public sealed class EgoDuelStorytellerService
 {
     private const int MaxActiveLetters = 4;
 
-    private static readonly IReadOnlyList<EgoStorytellerProfile> s_profiles =
-    [
-        new(
-            Id: "order_cass",
-            Name: "星轨司书 · 维拉",
-            ShortLabel: "司书 · 维拉",
-            Subtitle: "秩序递增节拍：交替编排踢馆挑战、星轨空投与联盟悬赏，攻守平衡。",
-            AccentHex: "#38E1FF",
-            BaseIntervalSeconds: 46f,
-            IntervalVarianceSeconds: 10f,
-            WeightRaid: 24,
-            WeightDropPod: 24,
-            WeightCaravan: 20,
-            WeightLeagueBounty: 18,
-            WeightMediation: 18,
-            WeightResonance: 14),
-        new(
-            Id: "chill_phoebe",
-            Name: "茶社掌柜 · 悠羽",
-            ShortLabel: "掌柜 · 悠羽",
-            Subtitle: "舒缓开店与日常节拍：偏向星轨补给、商队议价与友善切磋，少有突发踢馆。",
-            AccentHex: "#4ADEB8",
-            BaseIntervalSeconds: 74f,
-            IntervalVarianceSeconds: 16f,
-            WeightRaid: 8,
-            WeightDropPod: 34,
-            WeightCaravan: 30,
-            WeightLeagueBounty: 14,
-            WeightMediation: 22,
-            WeightResonance: 20),
-        new(
-            Id: "chaos_randy",
-            Name: "星象骰手 · 莫比",
-            ShortLabel: "骰手 · 莫比",
-            Subtitle: "变幻莫测节拍：事件间隔与格局剧烈波动，空投神卡与黑曜卡团踢馆随时交错降临！",
-            AccentHex: "#E68BB8",
-            BaseIntervalSeconds: 26f,
-            IntervalVarianceSeconds: 24f,
-            WeightRaid: 34,
-            WeightDropPod: 28,
-            WeightCaravan: 18,
-            WeightLeagueBounty: 24,
-            WeightMediation: 14,
-            WeightResonance: 18),
-    ];
-
-    private static readonly string[] s_raidNames =
-    [
-        "踢馆先锋 · 影刃",
-        "黑曜收割者 · 零",
-        "裂隙掠夺者 · 格雷",
-    ];
-
-    private static readonly string[] s_caravanNames =
-    [
-        "星辉商队掌柜 · 赫利",
-        "远行卡商 · 露米娜",
-        "跨区牌贩 · 巴尔",
-    ];
-
-    private static readonly string[] s_championNames =
-    [
-        "自我共鸣卫冕者 · 苍穹",
-        "星轨锦标赛主考 · 赛拉斯",
-        "星辉决斗大师 · 莱茵",
-    ];
+    private static readonly EgoStorytellerProfile s_minimalDefaultProfile = new(
+        Id: "order_cass",
+        Name: "星轨司书 · 维拉",
+        ShortLabel: "司书 · 维拉",
+        Subtitle: "秩序递增节拍：交替编排踢馆挑战、星轨空投与联盟悬赏，攻守平衡。",
+        AccentHex: "#38E1FF",
+        BaseIntervalSeconds: 46f,
+        IntervalVarianceSeconds: 10f,
+        WeightRaid: 24,
+        WeightDropPod: 24,
+        WeightCaravan: 20,
+        WeightLeagueBounty: 18,
+        WeightMediation: 18,
+        WeightResonance: 14);
 
     private readonly object _sync = new();
     private readonly PlayerCardShopService _cardShop;
     private readonly Random _rng;
-    private readonly List<EgoStorytellerProfile> _profiles = new(s_profiles);
+    private readonly List<EgoStorytellerProfile> _profiles = [];
     private readonly List<Content.EraIncidentTemplateDef> _incidentTemplates = [];
     private readonly List<EgoStorytellerIncident> _activeIncidents = new(MaxActiveLetters + 1);
     private readonly List<string> _historyLog = new(24);
 
-    private EgoStorytellerProfile _currentProfile = s_profiles[0];
+    private EgoStorytellerProfile _currentProfile = s_minimalDefaultProfile;
     private float _nextIncidentTimerSeconds = 22f;
     private float _resonanceBuffRemainingSeconds;
     private int _incidentSequence;
@@ -154,6 +102,8 @@ public sealed class EgoDuelStorytellerService
         _cardShop = cardShop;
         _rng = seed.HasValue ? new Random(seed.Value) : new Random();
         LoadFromContent(content ?? Content.EraGameContentRegistry.GetOrLoadDefault());
+        if (_profiles.Count == 0)
+            _profiles.Add(s_minimalDefaultProfile);
         AppendLog($"✦ 叙事司仪「{_currentProfile.Name}」已接管星辉城的日常节拍。");
     }
 
@@ -237,43 +187,10 @@ public sealed class EgoDuelStorytellerService
             if (_activeIncidents.Count >= MaxActiveLetters)
                 _activeIncidents.RemoveAt(0);
 
-            EgoIncidentKind kind = tpl.Kind.Trim().ToLowerInvariant() switch
-            {
-                "raid" => EgoIncidentKind.RaidRivalDuelist,
-                "caravan" => EgoIncidentKind.CaravanCardTraders,
-                "league_bounty" or "bounty" => EgoIncidentKind.QuestLeagueBounty,
-                "mediation" => EgoIncidentKind.QuestDuelMediation,
-                "resonance" => EgoIncidentKind.ConditionDuelResonance,
-                _ => EgoIncidentKind.DropPodEgoCache,
-            };
-
-            string actor = tpl.Actors is { Count: > 0 } ? tpl.Actors[_rng.Next(tpl.Actors.Count)] : tpl.ShortLabel;
-            string body = tpl.Body.Replace("{actor}", actor, StringComparison.Ordinal);
-            (int code, string cardName) = PickEgoCardRange(90000201, 90000215);
+            EgoIncidentKind kind = ParseIncidentKind(tpl.Kind);
+            string safeZone = string.IsNullOrWhiteSpace(activeZoneId) ? "dist_starlight_city" : activeZoneId;
             string id = $"inc_{++_incidentSequence}_{tpl.Id}";
-            var inc = new EgoStorytellerIncident
-            {
-                IncidentId = id,
-                Kind = kind,
-                Title = tpl.Title,
-                ShortLabel = tpl.ShortLabel,
-                Body = body,
-                Urgency = tpl.Urgency,
-                AccentHex = tpl.AccentHex,
-                ZoneId = string.IsNullOrWhiteSpace(activeZoneId) ? "dist_starlight_city" : activeZoneId,
-                ActorKind = tpl.Kind,
-                PoiKind = tpl.RequiresDuel ? "ArenaCourt" : "DropPodSpot",
-                RequiresDuel = tpl.RequiresDuel,
-                OpponentName = tpl.RequiresDuel ? actor : "",
-                BotDeckId = tpl.RequiresDuel ? tpl.BotDeckId : "",
-                RewardCoins = tpl.RewardDp,
-                RewardReputation = tpl.RewardReputation,
-                RewardCardCode = code,
-                RewardCardRarity = tpl.RequiresDuel ? CardShopRarity.UR : CardShopRarity.SR,
-                RewardCardName = cardName,
-                ActionLabel = tpl.ActionLabel,
-                RemainingSeconds = 220f,
-            };
+            EgoStorytellerIncident inc = BuildIncidentFromTemplate(id, safeZone, kind, tpl, rewardMultiplier: 1.0f, preserveScriptActorKind: true);
             _activeIncidents.Add(inc);
             AppendLog($"✦ [{_currentProfile.ShortLabel}] 脚本事件：{inc.Title}");
             return true;
@@ -472,191 +389,138 @@ public sealed class EgoDuelStorytellerService
         (int coins, int rep, _) = _cardShop.GetEconomySummary();
         float threatPoints = 100f + coins / 15f + rep * 4f;
         float rewardMult = Math.Clamp(1.0f + (threatPoints - 100f) / 600f, 1.0f, 1.65f);
-        int ScaleCoins(int baseVal) => Math.Max(40, (int)MathF.Round(baseVal * rewardMult / 10f) * 10);
 
-        EgoStorytellerIncident inc = kind switch
-        {
-            EgoIncidentKind.RaidRivalDuelist => CreateRaidIncident(id, zoneId, ScaleCoins(240)),
-            EgoIncidentKind.DropPodEgoCache => CreateDropPodIncident(id, zoneId, ScaleCoins(120)),
-            EgoIncidentKind.CaravanCardTraders => CreateCaravanIncident(id, zoneId, ScaleCoins(180)),
-            EgoIncidentKind.QuestLeagueBounty => CreateLeagueBountyIncident(id, zoneId, ScaleCoins(320)),
-            EgoIncidentKind.QuestDuelMediation => CreateMediationIncident(id, zoneId, ScaleCoins(160)),
-            _ => CreateResonanceIncident(id, zoneId, ScaleCoins(90)),
-        };
+        var matching = _incidentTemplates
+            .Where(t => ParseIncidentKind(t.Kind) == kind)
+            .ToList();
 
+        Content.EraIncidentTemplateDef tpl = matching.Count > 0
+            ? matching[_rng.Next(matching.Count)]
+            : BuildMinimalFallbackTemplate(kind);
+
+        EgoStorytellerIncident inc = BuildIncidentFromTemplate(id, zoneId, kind, tpl, rewardMult, preserveScriptActorKind: false);
         _activeIncidents.Add(inc);
         AppendLog($"📨 [{_currentProfile.ShortLabel}] {inc.Title}");
         return inc;
     }
 
-    private EgoStorytellerIncident CreateRaidIncident(string id, string zoneId, int coins)
+    private EgoStorytellerIncident BuildIncidentFromTemplate(
+        string id,
+        string zoneId,
+        EgoIncidentKind kind,
+        Content.EraIncidentTemplateDef tpl,
+        float rewardMultiplier,
+        bool preserveScriptActorKind)
     {
-        string rival = s_raidNames[_rng.Next(s_raidNames.Length)];
-        (int code, string name) = PickEgoCardRange(90000201, 90000208);
+        int scaledCoins = rewardMultiplier <= 1.001f
+            ? Math.Max(0, tpl.RewardDp)
+            : Math.Max(40, (int)MathF.Round(tpl.RewardDp * rewardMultiplier / 10f) * 10);
+
+        string actor = tpl.Actors is { Count: > 0 } ? tpl.Actors[_rng.Next(tpl.Actors.Count)] : tpl.ShortLabel;
+
+        int code = 0;
+        string cardName = "";
+        if (tpl.RewardCardMin > 0)
+        {
+            (code, cardName) = PickEgoCardRange(tpl.RewardCardMin, Math.Max(tpl.RewardCardMin, tpl.RewardCardMax));
+        }
+        else if (kind != EgoIncidentKind.ConditionDuelResonance)
+        {
+            (code, cardName) = PickEgoCardRange(90000201, 90000215);
+        }
+
+        CardShopRarity rarity = !string.IsNullOrWhiteSpace(tpl.RewardRarity)
+            && Enum.TryParse<CardShopRarity>(tpl.RewardRarity, ignoreCase: true, out var parsedRarity)
+                ? parsedRarity
+                : (tpl.RequiresDuel ? CardShopRarity.UR : CardShopRarity.SR);
+
+        string actorKind = preserveScriptActorKind && !string.IsNullOrWhiteSpace(tpl.Kind)
+            ? tpl.Kind
+            : MapDefaultActorKind(kind);
+
+        string poiKind = !string.IsNullOrWhiteSpace(tpl.PoiKind)
+            ? tpl.PoiKind
+            : MapDefaultPoiKind(kind, tpl.RequiresDuel);
+
+        string body = tpl.Body
+            .Replace("{actor}", actor, StringComparison.Ordinal)
+            .Replace("{card}", cardName, StringComparison.Ordinal)
+            .Replace("{coins}", scaledCoins.ToString(), StringComparison.Ordinal);
+
         return new EgoStorytellerIncident
         {
             IncidentId = id,
-            Kind = EgoIncidentKind.RaidRivalDuelist,
-            Title = "黑曜卡团踢馆袭击",
-            ShortLabel = "踢馆袭击",
-            Body = $"来自黑曜卡团的「{rival}」闯入了街区入口，扬言要用强攻「Ego」卡组夺走你的街区声望。\n\n在星辉城，一切纷争皆由牌桌决斗裁决——迎战击败他即可守护街区并赢取稀有 Ego 怪兽卡！",
-            Urgency = "urgent_red",
-            AccentHex = "#F26D7D",
+            Kind = kind,
+            Title = tpl.Title,
+            ShortLabel = tpl.ShortLabel,
+            Body = body,
+            Urgency = tpl.Urgency,
+            AccentHex = tpl.AccentHex,
             ZoneId = zoneId,
-            ActorKind = "raid_invader",
-            PoiKind = "RaidEntry",
-            RequiresDuel = true,
-            OpponentName = rival,
-            BotDeckId = "builtin:ego_resonance",
-            RewardCoins = coins,
-            RewardReputation = 12,
+            ActorKind = actorKind,
+            PoiKind = poiKind,
+            RequiresDuel = tpl.RequiresDuel,
+            OpponentName = tpl.RequiresDuel ? actor : "",
+            BotDeckId = tpl.RequiresDuel ? tpl.BotDeckId : "",
+            RewardCoins = scaledCoins,
+            RewardReputation = tpl.RewardReputation,
             RewardCardCode = code,
-            RewardCardRarity = CardShopRarity.UR,
-            RewardCardName = name,
-            ActionLabel = "迎战击退",
-            RemainingSeconds = 210f,
+            RewardCardRarity = rarity,
+            RewardCardName = cardName,
+            ActionLabel = tpl.ActionLabel,
+            RemainingSeconds = tpl.DurationSeconds > 0f ? tpl.DurationSeconds : 220f,
         };
     }
 
-    private EgoStorytellerIncident CreateDropPodIncident(string id, string zoneId, int coins)
-    {
-        (int code, string name) = PickEgoCardRange(90000201, 90000215);
-        return new EgoStorytellerIncident
+    private static EgoIncidentKind ParseIncidentKind(string? raw) =>
+        (raw ?? "").Trim().ToLowerInvariant() switch
         {
-            IncidentId = id,
-            Kind = EgoIncidentKind.DropPodEgoCache,
-            Title = "星轨空投 · Ego 补给舱",
-            ShortLabel = "星轨空投",
-            Body = $"一道苍蓝流光降落在街区广场！这是一枚装有原创「Ego」系列闪卡「{name}」与 {coins} DP 的星轨补给舱。\n\n可直接签收回收至你的卡店仓库，或前往对应房间查勘现场。",
-            Urgency = "positive_cyan",
-            AccentHex = "#38E1FF",
-            ZoneId = zoneId,
-            ActorKind = "drop_pod",
-            PoiKind = "DropPodSpot",
-            RequiresDuel = false,
-            OpponentName = "",
-            BotDeckId = "",
-            RewardCoins = coins,
-            RewardReputation = 4,
-            RewardCardCode = code,
-            RewardCardRarity = CardShopRarity.SR,
-            RewardCardName = name,
-            ActionLabel = "启封签收",
-            RemainingSeconds = 240f,
+            "raid" or "raid_invader" => EgoIncidentKind.RaidRivalDuelist,
+            "caravan" or "caravan_trader" => EgoIncidentKind.CaravanCardTraders,
+            "league_bounty" or "bounty" or "league_champion" => EgoIncidentKind.QuestLeagueBounty,
+            "mediation" or "mediation_challenger" => EgoIncidentKind.QuestDuelMediation,
+            "resonance" => EgoIncidentKind.ConditionDuelResonance,
+            _ => EgoIncidentKind.DropPodEgoCache,
         };
-    }
 
-    private EgoStorytellerIncident CreateCaravanIncident(string id, string zoneId, int coins)
+    private static string MapDefaultActorKind(EgoIncidentKind kind) => kind switch
     {
-        string trader = s_caravanNames[_rng.Next(s_caravanNames.Length)];
-        (int code, string name) = PickEgoCardRange(90000209, 90000215);
-        return new EgoStorytellerIncident
-        {
-            IncidentId = id,
-            Kind = EgoIncidentKind.CaravanCardTraders,
-            Title = "星辉巡游卡牌商队到访",
-            ShortLabel = "卡牌商队",
-            Body = $"「{trader}」率领的巡游卡牌商队停驻在街区广场！依照星辉城的交易惯例，只要在「以牌议价」切磋中胜出，就能赢走商队珍藏的「{name}」与 {coins} DP 红利！",
-            Urgency = "neutral_gold",
-            AccentHex = "#E6C682",
-            ZoneId = zoneId,
-            ActorKind = "caravan_trader",
-            PoiKind = "CaravanPlaza",
-            RequiresDuel = true,
-            OpponentName = trader,
-            BotDeckId = "builtin:ego_resonance",
-            RewardCoins = coins,
-            RewardReputation = 8,
-            RewardCardCode = code,
-            RewardCardRarity = CardShopRarity.SR,
-            RewardCardName = name,
-            ActionLabel = "以牌议价",
-            RemainingSeconds = 220f,
-        };
-    }
+        EgoIncidentKind.RaidRivalDuelist => "raid_invader",
+        EgoIncidentKind.DropPodEgoCache => "drop_pod",
+        EgoIncidentKind.CaravanCardTraders => "caravan_trader",
+        EgoIncidentKind.QuestLeagueBounty => "league_champion",
+        EgoIncidentKind.QuestDuelMediation => "mediation_challenger",
+        _ => "none",
+    };
 
-    private EgoStorytellerIncident CreateLeagueBountyIncident(string id, string zoneId, int coins)
+    private static string MapDefaultPoiKind(EgoIncidentKind kind, bool requiresDuel) => kind switch
     {
-        string champ = s_championNames[_rng.Next(s_championNames.Length)];
-        return new EgoStorytellerIncident
-        {
-            IncidentId = id,
-            Kind = EgoIncidentKind.QuestLeagueBounty,
-            Title = "星辉锦标赛特级悬赏",
-            ShortLabel = "联盟悬赏",
-            Body = $"星辉决斗联盟向本城区发出特级挑战书！「{champ}」正在决斗场地等待你的挑战。\n\n只要正面击破他的「Ego」共鸣卡组，即可带走王牌怪兽 [UR]「Ego·终焉箱庭龙」与 {coins} DP 巨奖！",
-            Urgency = "neutral_gold",
-            AccentHex = "#E6C682",
-            ZoneId = zoneId,
-            ActorKind = "league_champion",
-            PoiKind = "ArenaCourt",
-            RequiresDuel = true,
-            OpponentName = champ,
-            BotDeckId = "builtin:ego_resonance",
-            RewardCoins = coins,
-            RewardReputation = 16,
-            RewardCardCode = OriginalEgoArchetypePack.EgoAceDragonCode,
-            RewardCardRarity = CardShopRarity.UR,
-            RewardCardName = "Ego·终焉箱庭龙",
-            ActionLabel = "迎战冠军",
-            RemainingSeconds = 240f,
-        };
-    }
+        EgoIncidentKind.RaidRivalDuelist => "RaidEntry",
+        EgoIncidentKind.DropPodEgoCache => "DropPodSpot",
+        EgoIncidentKind.CaravanCardTraders => "CaravanPlaza",
+        EgoIncidentKind.QuestLeagueBounty => "ArenaCourt",
+        EgoIncidentKind.QuestDuelMediation => "CaravanPlaza",
+        EgoIncidentKind.ConditionDuelResonance => "none",
+        _ => requiresDuel ? "ArenaCourt" : "DropPodSpot",
+    };
 
-    private EgoStorytellerIncident CreateMediationIncident(string id, string zoneId, int coins)
-    {
-        (int code, string name) = PickEgoCardRange(90000209, 90000212);
-        return new EgoStorytellerIncident
-        {
-            IncidentId = id,
-            Kind = EgoIncidentKind.QuestDuelMediation,
-            Title = "街区牌桌仲裁委托",
-            ShortLabel = "牌桌仲裁",
-            Body = $"两位星辉城牌手因一张稀有魔法卡的归属权陷入僵局，恳请你担任「决斗仲裁官」。\n\n依照星辉城准则，只需打赢一场示范裁决赛，双方就会心服口服，并奉上「{name}」与 {coins} DP 谢礼！",
-            Urgency = "positive_green",
-            AccentHex = "#4ADEB8",
-            ZoneId = zoneId,
-            ActorKind = "mediation_challenger",
-            PoiKind = "CaravanPlaza",
-            RequiresDuel = true,
-            OpponentName = "仲裁委托人 · 诺恩",
-            BotDeckId = "builtin:starlight_aria",
-            RewardCoins = coins,
-            RewardReputation = 14,
-            RewardCardCode = code,
-            RewardCardRarity = CardShopRarity.SR,
-            RewardCardName = name,
-            ActionLabel = "仲裁决斗",
-            RemainingSeconds = 200f,
-        };
-    }
-
-    private EgoStorytellerIncident CreateResonanceIncident(string id, string zoneId, int coins)
-    {
-        return new EgoStorytellerIncident
-        {
-            IncidentId = id,
-            Kind = EgoIncidentKind.ConditionDuelResonance,
-            Title = "Ego 星轨共鸣潮汐",
-            ShortLabel = "共鸣潮汐",
-            Body = $"一道温暖而耀眼的 Ego 共鸣极光笼罩了整座星辉城！\n\n接下来 90 秒内，所有街区事件的 DP 收益 +25%，并且决斗协会即刻向你的卡店发放了 {coins} DP 共鸣津贴！",
-            Urgency = "positive_cyan",
-            AccentHex = "#E68BB8",
-            ZoneId = zoneId,
-            ActorKind = "none",
-            PoiKind = "none",
-            RequiresDuel = false,
-            OpponentName = "",
-            BotDeckId = "",
-            RewardCoins = coins,
-            RewardReputation = 6,
-            RewardCardCode = 0,
-            RewardCardRarity = CardShopRarity.R,
-            RewardCardName = "",
-            ActionLabel = "吸收共鸣",
-            RemainingSeconds = 180f,
-        };
-    }
+    private static Content.EraIncidentTemplateDef BuildMinimalFallbackTemplate(EgoIncidentKind kind) =>
+        new(
+            Id: $"fallback_{kind}",
+            Kind: kind.ToString(),
+            Title: kind.ToString(),
+            ShortLabel: "都市事件",
+            Body: "星辉城突发事件（+{coins} DP）。",
+            Urgency: "positive_cyan",
+            AccentHex: "#38E1FF",
+            Actors: ["星轨访客"],
+            RewardDp: 120,
+            RewardReputation: 6,
+            RequiresDuel: kind is EgoIncidentKind.RaidRivalDuelist or EgoIncidentKind.CaravanCardTraders or EgoIncidentKind.QuestLeagueBounty or EgoIncidentKind.QuestDuelMediation,
+            BotDeckId: "builtin:ego_resonance",
+            ActionLabel: "前往处理",
+            RewardCardMin: kind == EgoIncidentKind.QuestLeagueBounty ? OriginalEgoArchetypePack.EgoAceDragonCode : (kind == EgoIncidentKind.ConditionDuelResonance ? 0 : 90000201),
+            RewardCardMax: kind == EgoIncidentKind.QuestLeagueBounty ? OriginalEgoArchetypePack.EgoAceDragonCode : (kind == EgoIncidentKind.ConditionDuelResonance ? 0 : 90000215));
 
     private (int Code, string Name) PickEgoCardRange(int minId, int maxId)
     {

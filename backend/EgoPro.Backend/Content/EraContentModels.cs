@@ -4,7 +4,7 @@ using YGOProSharp.Core.Cards;
 namespace EgoPro.Backend.Content;
 
 /// <summary>
-/// 外部 EraScript 游戏工程元数据（来自 <c>data/project.erc</c> 的 <c>game &lt;id&gt; { ... }</c> 块）。
+/// 外部 EraScript 游戏工程元数据（来自 <c>data/project.erc</c> 的 <c>game("id")</c> 块）。
 /// </summary>
 public sealed record EraProjectDef(
     string Id,
@@ -22,7 +22,6 @@ public sealed record EraProjectDef(
 
 /// <summary>
 /// 开放世界城市格子节点定义（来自 <c>data/world/*.erc</c> 的 <c>city("id")</c> 块）。
-/// 不受 3×3 九宫格限制：支持无限延伸的整数格子坐标 <c>(GridX, GridY)</c> 与显式正交连线 <c>Links</c>。
 /// </summary>
 public sealed record EraCityDef(
     string CityId,
@@ -48,7 +47,6 @@ public sealed record EraCityDef(
 
 /// <summary>
 /// 城市内的无限扩展格子节点定义（来自 <c>data/world/*.erc</c> 的 <c>district("id")</c> 块）。
-/// 不限制在 3×3 九宫格：每座城市可无限扩展任意行列 <c>(GridX, GridY)</c> 格子节点与正交连线 <c>Links</c>。
 /// </summary>
 public sealed record EraDistrictDef(
     string DistrictId,
@@ -79,7 +77,6 @@ public sealed record EraDistrictDef(
 
 /// <summary>
 /// 片区内的无限扩展房间格子节点定义（来自 <c>data/world/*.erc</c> 的 <c>room("id")</c> 块）。
-/// 不限制在 3×3 瓷砖：每个片区可自由放置任意行列 <c>(GridX, GridY)</c> 格子房间节点与正交路径 <c>Links</c>。
 /// </summary>
 public sealed record EraRoomDef(
     string RoomId,
@@ -110,8 +107,8 @@ public sealed record EraRoomDef(
 }
 
 /// <summary>
-/// 角色 / 卡灵档案定义（来自 <c>data/characters/*.erc</c> 的 <c>chara &lt;id&gt; { ... }</c> 块）。
-/// 严格遵循四性别体系（<see cref="EraGender"/>），且可由外部 Mod 通过同名 <c>id</c> 覆盖扩展。
+/// 角色 / 卡灵档案定义（来自 <c>data/characters/*.erc</c> 的 <c>chara("id")</c> 块）。
+/// 严格遵循四性别体系（<see cref="EraGender"/>），且可由外部 Mod 通过同名 <c>id</c> 增量覆盖扩展。
 /// </summary>
 public sealed record EraCharaDef(
     string Id,
@@ -140,7 +137,7 @@ public sealed record EraCharaDef(
     string SourceFile = "");
 
 /// <summary>
-/// 原创 / Mod 卡片定义（来自 <c>data/cards/*.erc</c> 的 <c>card &lt;id&gt; { ... }</c> 块）。
+/// 原创 / Mod 卡片定义（来自 <c>data/cards/*.erc</c> 的 <c>card("id")</c> 块）。
 /// 遵循 AGENTS.md 第 3.5 节：全部怪兽卡片默认性别为 <see cref="EraGender.Genderless"/>。
 /// </summary>
 public sealed record EraCardDef(
@@ -176,7 +173,7 @@ public sealed record EraCardDef(
 }
 
 /// <summary>
-/// 初始构筑 / 预设卡组定义（来自 <c>data/cards/*.erc</c> 的 <c>deck &lt;id&gt; { ... }</c> 块）。
+/// 初始构筑 / 预设卡组定义（来自 <c>data/cards/*.erc</c> 的 <c>deck("id")</c> 块）。
 /// </summary>
 public sealed record EraStarterDeckDef(
     string Id,
@@ -191,7 +188,7 @@ public sealed record EraStarterDeckDef(
     string SourceFile = "");
 
 /// <summary>
-/// 剧情事件挂钩定义（来自 <c>data/world/*.erc</c> 或 <c>data/story/*.erc</c> 的 <c>story_event &lt;id&gt; { ... }</c> 块）。
+/// 剧情事件挂钩定义（来自 <c>data/world/*.erc</c> 或 <c>data/story/*.erc</c> 的 <c>story_event("id")</c> 块）。
 /// </summary>
 public sealed record EraStoryEventDef(
     string Id,
@@ -218,8 +215,8 @@ public sealed record EraCommandCategoryDef(
     string SourceFile = "");
 
 /// <summary>
-/// 外置 EraScript 行动按钮定义（来自 <c>data/actions/*.erc</c> 或 <c>World.register_command</c>），
-/// 点击后直接派发到对应的 EraScript <c>ScriptHook</c> 函数，支持 Mod 无限新增交互按钮。
+/// 外置 EraScript 行动按钮定义（来自 <c>data/actions/*.erc</c> 或 <c>World.register_command</c>）。
+/// 核心行动（<c>[100]~[500]</c>）与 Mod 剧本行动（<c>[600+]</c>）在同一声明式配置模型下 100% 同权可配。
 /// </summary>
 public sealed record EraCommandDef(
     string Id,
@@ -237,10 +234,17 @@ public sealed record EraCommandDef(
     int MinDp = 0,
     string ScriptHook = "",
     int SortOrder = 50,
-    string SourceFile = "");
+    string SourceFile = "",
+    IReadOnlyList<string>? ExtraCategories = null,
+    bool ShowInRadial = false,
+    string ActionKey = "",
+    string TargetParam = "")
+{
+    public IReadOnlyList<string> ResolvedExtraCategories => ExtraCategories ?? [];
+}
 
 /// <summary>
-/// 外置 EraScript 叙事司仪（Storyteller）配置定义（来自 <c>data/storytellers/*.erc</c> 或 <c>Story.register_storyteller</c>）。
+/// 外置 EraScript 叙事司仪（Storyteller）配置定义（来自 <c>data/storytellers/*.erc</c>）。
 /// </summary>
 public sealed record EraStorytellerDef(
     string Id,
@@ -259,7 +263,7 @@ public sealed record EraStorytellerDef(
     string SourceFile = "");
 
 /// <summary>
-/// 外置 EraScript 动态都市电报/事件模板定义（来自 <c>data/storytellers/*.erc</c> 或 <c>Story.register_incident_template</c>）。
+/// 外置 EraScript 动态都市电报/事件模板定义（来自 <c>data/storytellers/*.erc</c>）。
 /// </summary>
 public sealed record EraIncidentTemplateDef(
     string Id,
@@ -276,7 +280,12 @@ public sealed record EraIncidentTemplateDef(
     string BotDeckId = "builtin:vanguard_leon",
     string ActionLabel = "前往处理",
     string ScriptHook = "",
-    string SourceFile = "");
+    string SourceFile = "",
+    string PoiKind = "",
+    int RewardCardMin = 0,
+    int RewardCardMax = 0,
+    string RewardRarity = "SR",
+    float DurationSeconds = 220f);
 
 /// <summary>
 /// 外置 EraScript 肉鸽迷宫遗物定义（来自 <c>data/dungeon/*.erc</c> 的 <c>dungeon_relic("id")</c> 块）。
@@ -292,7 +301,8 @@ public sealed record EraDungeonRelicDef(
     int PostWinHeal = 0,
     int StartHandBonus = 0,
     float DpBonusMultiplier = 0f,
-    string SourceFile = "");
+    string SourceFile = "",
+    string ShortTag = "");
 
 /// <summary>
 /// 外置 EraScript 肉鸽迷宫未知奇遇定义（来自 <c>data/dungeon/*.erc</c> 的 <c>dungeon_mystery("id")</c> 块）。
@@ -304,7 +314,10 @@ public sealed record EraDungeonMysteryDef(
     string OptionALabel,
     string OptionBLabel,
     string OptionCLabel = "",
-    string SourceFile = "");
+    string SourceFile = "",
+    string OptionADesc = "",
+    string OptionBDesc = "",
+    string OptionCDesc = "");
 
 /// <summary>
 /// 外置 EraScript 肉鸽迷宫敌方牌手定义（来自 <c>data/dungeon/*.erc</c> 的 <c>dungeon_enemy("id")</c> 块）。
@@ -318,7 +331,7 @@ public sealed record EraDungeonEnemyDef(
     string SourceFile = "");
 
 /// <summary>
-/// 外置 EraScript 卡店补充包定义（来自 <c>data/shop/*.erc</c> 的 <c>shop_pack("id")</c> 块）。
+/// 外置 EraScript 卡店补充包定义（来自 <c>data/shop/*.erc</c> 的 <c>shop_pack("id")</c> / <c>booster_pack("id")</c> 块）。
 /// </summary>
 public sealed record EraShopPackDef(
     string Id,
@@ -383,7 +396,206 @@ public sealed record EraShopCustomerDef(
     string SourceFile = "");
 
 /// <summary>
-/// 一次完整编译加载后的外部 EraScript 内容快照（本体 <c>data/</c> + 按序合并的全部已启用 <c>mods/*/data/</c>）。
+/// 外置 EraScript 每日肉鸽街区词缀定义（来自 <c>data/world/biome_affixes.erc</c> 的 <c>biome_affix("id")</c> 块）。
+/// </summary>
+public sealed record EraBiomeAffixDef(
+    string Id,
+    string Tag,
+    string AccentHex = "#FBBF24",
+    int DpBonusPercent = 0,
+    int RepBonusPercent = 0,
+    int FavorBonusPercent = 0,
+    int StaminaDiscount = 0,
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 决斗赌约规则定义（来自 <c>data/duel/*.erc</c> 的 <c>duel_wager("id")</c> 块）。
+/// </summary>
+public sealed record EraDuelWagerDef(
+    string Id,
+    string KindKey,
+    string Label,
+    string ShortBadge,
+    string AccentHex,
+    string RewardSummary,
+    string RiskSummary,
+    int WinDpBonus = 0,
+    int WinRepBonus = 0,
+    int WinFavorBonus = 0,
+    int LoseDpPenalty = 0,
+    int LoseStaminaPenalty = 0,
+    int LoseSpiritPenalty = 0,
+    bool GrantsBonusCardOnWin = false,
+    string WinCardRarity = "R",
+    bool BoostsSpiritUnlock = false,
+    IReadOnlyList<string>? Aliases = null,
+    int SortOrder = 0,
+    string SourceFile = "")
+{
+    public IReadOnlyList<string> ResolvedAliases => Aliases ?? [];
+}
+
+/// <summary>
+/// 外置 EraScript 卡灵决斗绑定定义（来自 <c>data/duel/*.erc</c> 的 <c>card_spirit("id")</c> 块）。
+/// </summary>
+public sealed record EraCardSpiritDef(
+    string Id,
+    int CardCode,
+    string DisplayName,
+    string Archetype,
+    string AccentHex = "#38E1FF",
+    string LinkedNpcId = "",
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 指定素材召唤连携定义（来自 <c>data/duel/*.erc</c> 的 <c>material_combo("id")</c> 块）。
+/// </summary>
+public sealed record EraMaterialComboDef(
+    string Id,
+    int TargetCardCode,
+    IReadOnlyList<int> MaterialCodes,
+    string ComboTitle,
+    string AccentHex,
+    string SpeakerName,
+    string KojoLine,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 卡组外观配件定义（来自 <c>data/cosmetics/*.erc</c> 的 <c>cosmetic("id")</c> 块）。
+/// <paramref name="Kind"/> 取值为 <c>case</c> / <c>protector</c> / <c>field</c> / <c>mate</c>。
+/// </summary>
+public sealed record EraCosmeticDef(
+    string Id,
+    int NumericId,
+    string Kind,
+    string Name,
+    string AccentHex = "#56CFE1",
+    string TexturePath = "",
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 大厅单人模式传送门定义（来自 <c>data/solo/*.erc</c> 的 <c>solo_gate("id")</c> 块）。
+/// </summary>
+public sealed record EraSoloGateDef(
+    string Id,
+    string Title,
+    string CategoryTag,
+    string ShortSubtitle,
+    string Overview,
+    string AccentTopHex = "#103E56",
+    string AccentBotHex = "#08162A",
+    int CoverCardCode = 0,
+    string PlayerDeckId = "",
+    string BotDeckId = "",
+    IReadOnlyList<int>? FeaturedCardCodes = null,
+    bool IsExternalEraScript = false,
+    bool HasNewAlert = false,
+    string ModeKey = "single_1v1",
+    int SortOrder = 0,
+    string SourceFile = "")
+{
+    public IReadOnlyList<int> ResolvedFeaturedCards => FeaturedCardCodes ?? [];
+}
+
+/// <summary>
+/// 外置 EraScript 大厅单人模式章节关卡节点定义（来自 <c>data/solo/*.erc</c> 的 <c>solo_node("id")</c> 块）。
+/// </summary>
+public sealed record EraSoloNodeDef(
+    string Id,
+    string GateId,
+    string KindLabel,
+    string NodeKind,
+    string Glyph,
+    int DifficultyStars,
+    string Title,
+    string Summary,
+    string RewardLabel,
+    int RewardDp = 0,
+    string RewardPackId = "",
+    int RewardCardCode = 0,
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 大厅日常/里程碑任务定义（来自 <c>data/missions/*.erc</c> 的 <c>mission("id")</c> 块）。
+/// </summary>
+public sealed record EraMissionDef(
+    string Id,
+    string Category,
+    string Title,
+    int Target,
+    string RewardGlyph,
+    string RewardText,
+    string RightMeta,
+    int InitialProgress = 0,
+    int RewardDp = 0,
+    string RewardPackId = "",
+    int RewardCardCode = 0,
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 角色编辑器分类目录项（来自 <c>data/schema/*.erc</c> 的 <c>chara_category</c> / <c>talent_category</c> / <c>ability_group</c> 块）。
+/// </summary>
+public sealed record EraSchemaCategoryDef(
+    string Id,
+    string Domain,
+    string Label,
+    string ShortBadge,
+    string Description,
+    string AccentHex = "#38E1FF",
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 角色特质（<c>talent</c>）完整元数据定义（来自 <c>data/schema/*.erc</c> 或任意 Mod <c>.erc</c> 中的 <c>talent("key")</c> 块）。
+/// </summary>
+public sealed record EraTalentSchemaDef(
+    string Key,
+    string CategoryKey,
+    string Name,
+    string Description,
+    string Kind,
+    int Min = 0,
+    int Max = 1,
+    int DefaultInt = 0,
+    string DefaultEnum = "",
+    IReadOnlyList<string>? Values = null,
+    IReadOnlyDictionary<string, string>? Labels = null,
+    bool HideWhenDefault = true,
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 角色 0–9 级能力（<c>ability</c>）定义（来自 <c>data/schema/*.erc</c> 的 <c>ability("key")</c> 块）。
+/// </summary>
+public sealed record EraAbilitySchemaDef(
+    string Key,
+    string GroupKey,
+    string Name,
+    string Description,
+    int MaxLevel = 9,
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript 角色基础数值池 / 经验 / 刻印 / 日程槽位 / 标准表情定义（来自 <c>data/schema/*.erc</c> 的 <c>chara_stat("key")</c> 块）。
+/// </summary>
+public sealed record EraStatSchemaDef(
+    string Key,
+    string Domain,
+    string Name,
+    string Description,
+    int DefaultValue = 0,
+    int MaxValue = 999999,
+    string DefaultPlace = "",
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 一次完整编译加载后的外部 EraScript 内容快照（本体 <c>data/</c> + 按序增量合并的全部已启用 <c>mods/*/data/</c>）。
 /// </summary>
 public sealed class EraGameContentSnapshot
 {
@@ -406,6 +618,18 @@ public sealed class EraGameContentSnapshot
     public IReadOnlyList<EraShopTierDef> ShopTiers { get; init; } = [];
     public IReadOnlyList<EraShopFacilityDef> ShopFacilities { get; init; } = [];
     public IReadOnlyList<EraShopCustomerDef> ShopCustomers { get; init; } = [];
+    public IReadOnlyList<EraBiomeAffixDef> BiomeAffixes { get; init; } = [];
+    public IReadOnlyList<EraDuelWagerDef> DuelWagers { get; init; } = [];
+    public IReadOnlyList<EraCardSpiritDef> CardSpirits { get; init; } = [];
+    public IReadOnlyList<EraMaterialComboDef> MaterialCombos { get; init; } = [];
+    public IReadOnlyList<EraCosmeticDef> Cosmetics { get; init; } = [];
+    public IReadOnlyList<EraSoloGateDef> SoloGates { get; init; } = [];
+    public IReadOnlyList<EraSoloNodeDef> SoloNodes { get; init; } = [];
+    public IReadOnlyList<EraMissionDef> Missions { get; init; } = [];
+    public IReadOnlyList<EraSchemaCategoryDef> SchemaCategories { get; init; } = [];
+    public IReadOnlyList<EraTalentSchemaDef> TalentSchemas { get; init; } = [];
+    public IReadOnlyList<EraAbilitySchemaDef> AbilitySchemas { get; init; } = [];
+    public IReadOnlyList<EraStatSchemaDef> StatSchemas { get; init; } = [];
     public IReadOnlyList<string> LoadedFiles { get; init; } = [];
     public IReadOnlyList<string> Diagnostics { get; init; } = [];
 

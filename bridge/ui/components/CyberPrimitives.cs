@@ -623,16 +623,42 @@ public static class CyberPrimitives
 				}
 			}
 
-			// Interactive slider track (click or drag anywhere along track)
-			using (var track = ui.Div($"{id}_tr").Size(trackW, 28f).Shrink(0f).Interactive())
+			// Interactive slider track (click/drag with pointer, or Left/Right/Accept with keyboard & gamepad!)
+			using (var track = ui.Div($"{id}_tr").Size(trackW, 28f).Shrink(0f).Interactive().CapturesHorizontalNav())
 			{
 				EgoRect trRect = ui.GetLastRect(ui.Arena.Get(track.NodeIndex).Id);
-				if ((track.Result().Active || track.Clicked()) && trRect.Width > 1f)
+				EgoWidgetResult trRes = track.Result();
+				bool pointerEditing = (trRes.Active && ui.Input.PointerDown) || (trRes.Clicked && ui.Input.PointerReleased);
+				if (pointerEditing && trRect.Width > 1f)
 				{
 					float nextVal = Math.Clamp((ui.Input.PointerPos.X - trRect.X) / trRect.Width, 0f, 1f);
 					if (MathF.Abs(nextVal - value01) > 0.004f)
 					{
 						value01 = nextVal;
+						changed = true;
+					}
+				}
+				else if (ui.FocusRingVisible && trRes.Focused)
+				{
+					int dirStep = 0;
+					if (ui.Input.NavDir == EgoNavDir.Left || ui.Input.PressedKey == EgoKey.Left)
+						dirStep = -1;
+					else if (ui.Input.NavDir == EgoNavDir.Right || ui.Input.PressedKey == EgoKey.Right)
+						dirStep = 1;
+
+					if (dirStep != 0)
+					{
+						float step = (ui.Input.Modifiers & EgoKeyModifiers.Shift) != 0 ? 0.10f : 0.05f;
+						float nextVal = Math.Clamp(MathF.Round((value01 + dirStep * step) * 20f) / 20f, 0f, 1f);
+						if (MathF.Abs(nextVal - value01) > 0.004f)
+						{
+							value01 = nextVal;
+							changed = true;
+						}
+					}
+					else if (trRes.Clicked && !ui.Input.PointerReleased)
+					{
+						value01 = value01 >= 0.99f ? 0f : Math.Clamp(MathF.Round((value01 + 0.10f) * 10f) / 10f, 0f, 1f);
 						changed = true;
 					}
 				}
@@ -801,6 +827,7 @@ public static class CyberPrimitives
 			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
 			.Border(selected ? 2f : 1.3f, selected ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
 			.Radius(radius)
+			.InitialFocus(selected)
 			.Interactive();
 
 		bool hov = row.Result().Hovered;
@@ -862,6 +889,7 @@ public static class CyberPrimitives
 		cancelled = false;
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
+		EgoEdges sa = ui.Input.SafeArea;
 
 		using (var scrim = ui.Div($"{id}_scrim")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
@@ -871,10 +899,12 @@ public static class CyberPrimitives
 				cancelled = true;
 		}
 
-		float mw = MathF.Min(540f, vpW - 40f);
-		float mh = MathF.Min(MathF.Max(420f, options.Count * 58f + 190f), vpH - 24f);
-		float topY = (vpH - mh) * 0.5f;
-		float leftX = (vpW - mw) * 0.5f;
+		float availW = MathF.Max(280f, vpW - sa.Horizontal);
+		float availH = MathF.Max(240f, vpH - sa.Vertical);
+		float mw = MathF.Min(540f, MathF.Max(260f, availW - 40f));
+		float mh = MathF.Min(MathF.Max(420f, options.Count * 58f + 190f), MathF.Max(220f, availH - 24f));
+		float topY = sa.Top + (availH - mh) * 0.5f;
+		float leftX = sa.Left + (availW - mw) * 0.5f;
 
 		using (ui.Column(id)
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(mw, mh).ZIndex(zIndex)

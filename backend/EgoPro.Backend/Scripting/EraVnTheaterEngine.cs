@@ -365,45 +365,13 @@ public sealed class EraVnTheaterEngine : IDisposable
             .UseCoreStd(rngSeed: Environment.TickCount)
             .UseSandboxLimits(new EraSandboxLimits(MaxSteps: 80_000, ExecutionTimeout: null));
 
-        // 1. Register EgoPro's four genders + Roslyn [EraModule] host modules + EraScript stage commands
-        rt.Compiler.Catalog.AddTalents("male", "female", "futanari", "genderless");
-        EraBuiltInKojo.RegisterCommonStageGlobalsIfMissing(rt.Compiler.Catalog);
-        EraWorldApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraCharaApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraStoryApiModule.RegisterToCatalog(rt.Compiler.Catalog);
-        EraCardsApiModule.RegisterToCatalog(rt.Compiler.Catalog);
+        // 1. Register EgoPro's four genders + all Roslyn [EraModule] host modules + EraScript stage commands
+        EraScriptCatalogRegistrar.ConfigureSharedCatalog(rt.Compiler.Catalog);
 
         _worldApi.InstallToLua(rt.State);
         _charaApi.InstallToLua(rt.State);
         _storyApi.InstallToLua(rt.State);
         _cardsApi.InstallToLua(rt.State);
-
-        // 2. Extend Chara HostObjectType with full VN expression allowlist + four-gender properties
-        if (rt.Compiler.Catalog.NamedTypes.TryGetValue("Chara", out EraType? existingChara) &&
-            existingChara is HostObjectType hostChara)
-        {
-            var members = new Dictionary<string, EraType>(hostChara.Members, StringComparer.Ordinal)
-            {
-                ["gender"] = EraType.String,
-                ["gender_label"] = EraType.String,
-                ["accent"] = EraType.String,
-            };
-            var expressions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (hostChara.AllowedExpressions is not null)
-                expressions.UnionWith(hostChara.AllowedExpressions);
-            foreach (string expr in ExtendedVnExpressions)
-                expressions.Add(expr);
-
-            var extendedChara = new HostObjectType(
-                "Chara",
-                members,
-                IsCharacter: true,
-                AllowedExpressions: expressions);
-            rt.Compiler.Catalog.RegisterType("Chara", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("player", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("self", extendedChara);
-            rt.Compiler.Catalog.RegisterGlobal("target", extendedChara);
-        }
 
         // 3. Populate live player + world NPC character objects (auto-discovers ALL roster/Mod NPCs!)
         ExplorationUiSnapshot? snap = _snapshotProvider?.Invoke();
@@ -434,11 +402,12 @@ public sealed class EraVnTheaterEngine : IDisposable
                 RegisterNpcChara(rt, session, registeredIds, npc);
         }
 
-        // Always ensure Starlight City anchor cast identifiers resolve cleanly even in standalone unit tests
-        EnsureFallbackChara(rt, session, registeredIds, "aria", "星辉导师·艾莉亚", EraGender.Female, "#F5C451");
-        EnsureFallbackChara(rt, session, registeredIds, "leon", "星辉前锋·雷欧", EraGender.Male, "#38BDF8");
-        EnsureFallbackChara(rt, session, registeredIds, "mira", "星轨司书·米拉", EraGender.Female, "#A78BFA");
-        EnsureFallbackChara(rt, session, registeredIds, "ren", "工坊牌匠·莲", EraGender.Female, "#F472B6");
+        // Always ensure full Starlight City & open-world anchor cast identifiers resolve cleanly
+        EraScriptCatalogRegistrar.InstallDefaultCharacterCast(rt, new EraPlayerProfile(playerName, playerGender), registeredIds: registeredIds);
+        session.SpeakerAccents.TryAdd("aria", "#F5C451");
+        session.SpeakerAccents.TryAdd("leon", "#38BDF8");
+        session.SpeakerAccents.TryAdd("mira", "#A78BFA");
+        session.SpeakerAccents.TryAdd("ren", "#F472B6");
 
         // Bind `target` to the currently focused NPC if present, else `aria`
         string focusedId = snap?.FocusedTarget?.Id ?? "aria";
@@ -496,31 +465,6 @@ public sealed class EraVnTheaterEngine : IDisposable
             session.SpeakerAccents[npc.ShortName] = npc.AccentHex;
     }
 
-    private void EnsureFallbackChara(
-        EraRuntime rt,
-        ActiveSession session,
-        HashSet<string> registeredIds,
-        string id,
-        string name,
-        EraGender gender,
-        string accentHex)
-    {
-        if (!registeredIds.Add(id))
-            return;
-
-        var tbl = CreateCharaTable(
-            key: id,
-            name: name,
-            genderKey: gender.ToKey(),
-            genderLabel: gender.ToDisplayName(),
-            favor: _host.GetCharaFavor(id),
-            mood: _host.GetCharaMood(id),
-            accentHex: accentHex);
-        rt.SetCharacter(id, tbl);
-        session.SpeakerAccents[id] = accentHex;
-        session.SpeakerAccents[name] = accentHex;
-    }
-
     private static LuaTable CreateCharaTable(
         string key,
         string name,
@@ -543,25 +487,7 @@ public sealed class EraVnTheaterEngine : IDisposable
 
     internal static void RegisterWorldGlobalsCatalog(HostTypeCatalog catalog)
     {
-        catalog.RegisterGlobal("player_name", EraType.String);
-        catalog.RegisterGlobal("player_gender", EraType.String);
-        catalog.RegisterGlobal("dp", EraType.Int);
-        catalog.RegisterGlobal("rep", EraType.Int);
-        catalog.RegisterGlobal("reputation", EraType.Int);
-        catalog.RegisterGlobal("stamina", EraType.Int);
-        catalog.RegisterGlobal("spirit", EraType.Int);
-        catalog.RegisterGlobal("day", EraType.Int);
-        catalog.RegisterGlobal("room", EraType.String);
-        catalog.RegisterGlobal("district", EraType.String);
-        catalog.RegisterGlobal("city", EraType.String);
-        catalog.RegisterGlobal("time_slot", EraType.String);
-        catalog.RegisterGlobal("favor", EraType.Int);
-        catalog.RegisterGlobal("also_say", EraType.Any);
-        catalog.RegisterGlobal("wait", EraType.Any);
-        catalog.RegisterGlobal("cue", EraType.Any);
-        catalog.RegisterGlobal("tr", EraType.Any);
-        catalog.RegisterGlobal("t", EraType.Any);
-        catalog.RegisterGlobal("current_locale", EraType.Any);
+        EraScriptCatalogRegistrar.RegisterSharedGlobals(catalog);
     }
 
     private void SyncWorldGlobalsToLua(EraRuntime rt, ActiveSession session)
@@ -599,7 +525,9 @@ public sealed class EraVnTheaterEngine : IDisposable
     {
         (string speakerKey, string speakerName, string accentHex) = ResolveSpeaker(session, req.Speaker);
         string expr = string.IsNullOrWhiteSpace(req.Expression) ? "normal" : req.Expression.Trim();
-        string text = req.Text ?? "";
+        string text = session.Runtime is not null
+            ? EraScriptCatalogRegistrar.ExpandNamedPlaceholders(session.Runtime, req.Text ?? "")
+            : (req.Text ?? "");
         IReadOnlyList<EraVnConcurrentLine>? concurrent = DrainPendingConcurrentLines(session);
 
         var lineState = new EraVnLineState(
@@ -623,7 +551,10 @@ public sealed class EraVnTheaterEngine : IDisposable
 
     private async ValueTask<int> HandleNarAsync(ActiveSession session, LuaFunctionExecutionContext ctx, CancellationToken ct)
     {
-        string text = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) ? s : "";
+        string rawNar = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) ? s : "";
+        string text = session.Runtime is not null
+            ? EraScriptCatalogRegistrar.ExpandNamedPlaceholders(session.Runtime, rawNar)
+            : rawNar;
         IReadOnlyList<EraVnConcurrentLine>? concurrent = DrainPendingConcurrentLines(session);
         var lineState = new EraVnLineState(
             Seq: session.NextSeq(),

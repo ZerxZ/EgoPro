@@ -82,8 +82,16 @@ public sealed class EgoUi
     public bool PointerReleaseConsumedThisFrame => _pointerReleaseConsumed;
     public ReadOnlySpan<char> TypedText => _typedTextBuf.AsSpan(0, _typedTextLen);
 
+    private struct PendingScrollAdjustment
+    {
+        public EgoId ContainerId;
+        public EgoVec2 Delta;
+    }
+
     private EgoId _pendingKeyboardActivateId;
     private EgoId _activeKeyboardActivateId;
+    private readonly PendingScrollAdjustment[] _pendingScrollAdjustments = new PendingScrollAdjustment[8];
+    private int _pendingScrollAdjustmentCount;
 
     public EgoFrameStatus LastFrameStatus { get; private set; }
     public bool WantCaptureMouse => _solver.WantCaptureMouse;
@@ -110,6 +118,54 @@ public sealed class EgoUi
     public bool IsFocused(EgoId id) => id.IsValid && _solver.FocusedId == id;
     public void RequestDirty() => _fibers.MarkDirty();
     public void RequestActiveAnimation() => _fibers.MarkActiveAnimation();
+
+    /// <summary>
+    /// Queues a zero-GC scroll-into-view adjustment for a scrollable container when keyboard/gamepad focus moves outside its viewport.
+    /// </summary>
+    public void QueueScrollIntoViewDelta(EgoId containerId, EgoVec2 delta)
+    {
+        if (!containerId.IsValid || (MathF.Abs(delta.X) < 0.5f && MathF.Abs(delta.Y) < 0.5f))
+            return;
+        for (int i = 0; i < _pendingScrollAdjustmentCount; i++)
+        {
+            if (_pendingScrollAdjustments[i].ContainerId == containerId)
+            {
+                _pendingScrollAdjustments[i].Delta = delta;
+                _fibers.MarkDirty();
+                return;
+            }
+        }
+        if (_pendingScrollAdjustmentCount < _pendingScrollAdjustments.Length)
+        {
+            _pendingScrollAdjustments[_pendingScrollAdjustmentCount++] = new PendingScrollAdjustment
+            {
+                ContainerId = containerId,
+                Delta = delta,
+            };
+            _fibers.MarkDirty();
+        }
+    }
+
+    /// <summary>Consumes any pending focus scroll-into-view delta queued for <paramref name="containerId"/>.</summary>
+    public bool TryConsumePendingScrollDelta(EgoId containerId, out EgoVec2 delta)
+    {
+        if (containerId.IsValid)
+        {
+            for (int i = 0; i < _pendingScrollAdjustmentCount; i++)
+            {
+                if (_pendingScrollAdjustments[i].ContainerId == containerId)
+                {
+                    delta = _pendingScrollAdjustments[i].Delta;
+                    int last = --_pendingScrollAdjustmentCount;
+                    if (i < last)
+                        _pendingScrollAdjustments[i] = _pendingScrollAdjustments[last];
+                    return true;
+                }
+            }
+        }
+        delta = EgoVec2.Zero;
+        return false;
+    }
 
     /// <summary>
     /// Feeds multi-character UTF-16 text (e.g. IME commit or paste burst) for the current frame with 0 heap allocations.
@@ -425,6 +481,13 @@ public sealed class EgoUi
         var maxX = prevRect.IsEmpty ? float.MaxValue : MathF.Max(0f, prevContent.X - MathF.Max(0f, prevRect.Width - node.Style.Padding.Horizontal));
         var maxY = prevRect.IsEmpty ? float.MaxValue : MathF.Max(0f, prevContent.Y - MathF.Max(0f, prevRect.Height - node.Style.Padding.Vertical));
 
+        if (TryConsumePendingScrollDelta(node.Id, out var focusScroll))
+        {
+            var nextX = Math.Clamp(scrollState.Ref.X + focusScroll.X, 0f, maxX);
+            var nextY = Math.Clamp(scrollState.Ref.Y + focusScroll.Y, 0f, maxY);
+            scrollState.Value = new EgoVec2(nextX, nextY);
+        }
+
         if (TryConsumeScrollWheel(prevRect, out var wheel))
         {
             var nextY = Math.Clamp(scrollState.Ref.Y - wheel.Y * 36f, 0f, maxY);
@@ -569,7 +632,30 @@ public sealed class EgoUi
         ref var node = ref _arena.Get(bar.NodeIndex);
         node.Kind = UiNodeKind.Slider;
         node.Style.Height = EgoLength.Px(16f);
-        node.Flags |= UiNodeFlags.Interactive | UiNodeFlags.CapturesPointer;
+        node.Flags |= UiNodeFlags.Interactive | UiNodeFlags.CapturesPointer | UiNodeFlags.CapturesHorizontalNav;
+
+        if (FocusRingVisible && _solver.FocusedId == node.Id && max > min)
+        {
+            int dirStep = 0;
+            if (_input.NavDir == EgoNavDir.Left || _input.PressedKey == EgoKey.Left)
+                dirStep = -1;
+            else if (_input.NavDir == EgoNavDir.Right || _input.PressedKey == EgoKey.Right)
+                dirStep = 1;
+
+            if (dirStep != 0)
+            {
+                float stepFrac = (_input.Modifiers & EgoKeyModifiers.Shift) != 0 ? 0.10f : 0.05f;
+                var t = Math.Clamp(norm + dirStep * stepFrac, 0f, 1f);
+                var next = min + (max - min) * t;
+                if (MathF.Abs(next - value) > 0.0001f)
+                {
+                    value = next;
+                    node.ScalarValue = t;
+                    _fibers.MarkDirty();
+                    return true;
+                }
+            }
+        }
 
         var prev = GetLastRect(node.Id);
         if (!prev.IsEmpty && _solver.ActiveId == node.Id && _input.PointerDown)
@@ -719,6 +805,20 @@ public readonly ref partial struct EgoNodeScope
     public EgoNodeScope InsetAll(float px) { Style.InsetTop = EgoLength.Px(px); Style.InsetRight = EgoLength.Px(px); Style.InsetBottom = EgoLength.Px(px); Style.InsetLeft = EgoLength.Px(px); return this; }
     public EgoNodeScope ZIndex(int z) { Style.ZIndex = z; return this; }
     public EgoNodeScope Overflow(EgoOverflow o) { Style.Overflow = o; return this; }
+    public EgoNodeScope InitialFocus(bool preferred = true)
+    {
+        ref var flags = ref _ui.Arena.Get(NodeIndex).Flags;
+        if (preferred) flags |= UiNodeFlags.PreferredInitialFocus;
+        else flags &= ~UiNodeFlags.PreferredInitialFocus;
+        return this;
+    }
+    public EgoNodeScope CapturesHorizontalNav(bool capture = true)
+    {
+        ref var flags = ref _ui.Arena.Get(NodeIndex).Flags;
+        if (capture) flags |= UiNodeFlags.CapturesHorizontalNav;
+        else flags &= ~UiNodeFlags.CapturesHorizontalNav;
+        return this;
+    }
     public EgoNodeScope Configure(Action<EgoNodeStyle> _) => this; // placeholder avoided for 0-alloc
 
     public bool ContainsPointer()
@@ -767,4 +867,18 @@ public readonly ref partial struct EgoLeafHandle
     public EgoLeafHandle Ellipsis(int maxLines = 1) { Style.TextOverflow = EgoTextOverflow.Ellipsis; Style.MaxLines = (byte)Math.Clamp(maxLines, 1, 255); return this; }
     public EgoLeafHandle MaxLines(int maxLines) { Style.MaxLines = (byte)Math.Clamp(maxLines, 0, 255); return this; }
     public EgoLeafHandle Fill(EgoColor c) { _ui.Arena.Get(NodeIndex).AccentColor = c; return this; }
+    public EgoLeafHandle InitialFocus(bool preferred = true)
+    {
+        ref var flags = ref _ui.Arena.Get(NodeIndex).Flags;
+        if (preferred) flags |= UiNodeFlags.PreferredInitialFocus;
+        else flags &= ~UiNodeFlags.PreferredInitialFocus;
+        return this;
+    }
+    public EgoLeafHandle CapturesHorizontalNav(bool capture = true)
+    {
+        ref var flags = ref _ui.Arena.Get(NodeIndex).Flags;
+        if (capture) flags |= UiNodeFlags.CapturesHorizontalNav;
+        else flags &= ~UiNodeFlags.CapturesHorizontalNav;
+        return this;
+    }
 }

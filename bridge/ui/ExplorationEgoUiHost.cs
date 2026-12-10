@@ -192,6 +192,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree() && !_state.ExternalOverlayActive)
 		{
+			if (!_state.HasModalOpen && !_state.SystemMenuOpen && FocusNavigator.FocusedId.IsValid)
+				_state.LastBaseFocusId = FocusNavigator.FocusedId;
 			SyncDossierSearchLineEdit();
 			HandleRightClickRadialToggle();
 			HandleKeyboardShortcuts();
@@ -502,7 +504,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_state.PopTopOverlay(out EgoId restoreFocus))
 		{
 			if (restoreFocus.IsValid)
-				Ui.SetFocus(restoreFocus);
+				RequestFocus(restoreFocus);
 			EmitSfx("cancel");
 			return;
 		}
@@ -564,7 +566,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_state.PopTopOverlay(out EgoId restoreFocus))
 		{
 			if (restoreFocus.IsValid)
-				Ui.SetFocus(restoreFocus);
+				RequestFocus(restoreFocus);
 			EmitSfx("cancel");
 			QueueRedraw();
 			return true;
@@ -578,7 +580,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void HandleKeyboardShortcuts()
 	{
-		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true) || Ui.Input.NavCancel)
+		if (ConsumeCancelAction(allowWhenLineEditFocused: true))
 		{
 			if (HasAnyNativeLineEditFocus())
 			{
@@ -590,16 +592,43 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
+		if (NavMenuThisFrame && !HasAnyNativeLineEditFocus())
+		{
+			if (_state.SystemMenuOpen)
+			{
+				_state.SystemMenuOpen = false;
+				if (_state.SystemMenuReturnFocusId.IsValid)
+					RequestFocus(_state.SystemMenuReturnFocusId);
+				_state.SystemMenuReturnFocusId = default;
+			}
+			else
+			{
+				_state.SystemMenuReturnFocusId = FocusNavigator.FocusedId;
+				_state.SystemMenuOpen = true;
+			}
+			EmitSfx("button");
+			QueueRedraw();
+			return;
+		}
+
 		// Gamepad LB/RB or PageUp/PageDown tab cycling inside active overlays
-		if (Ui.Input.NavPageDelta != 0 && !HasAnyNativeLineEditFocus())
+		int pageStep = ConsumePageStep();
+		if (pageStep != 0)
 		{
 			if (_state.CharInfoOverlayOpen)
 			{
 				int[] tabOrder = [0, 2, 3, 1];
 				int idx = Array.IndexOf(tabOrder, _state.DossierActiveTab);
 				if (idx < 0) idx = 0;
-				_state.DossierActiveTab = tabOrder[(idx + Ui.Input.NavPageDelta + tabOrder.Length) % tabOrder.Length];
+				_state.DossierActiveTab = tabOrder[(idx + pageStep + tabOrder.Length) % tabOrder.Length];
 				_state.DossierDetailScroll = 0f;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if (_state.SaveLoadOverlayOpen && _state.SaveLoadAreaTab == 0)
+			{
+				_state.SaveLoadPageIndex = (_state.SaveLoadPageIndex + pageStep + 10) % 10;
 				EmitSfx("button");
 				QueueRedraw();
 				return;
@@ -607,7 +636,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			if (!_state.HasModalOpen && (_state.Snapshot?.CommandCategories?.Count ?? 0) > 0)
 			{
 				int cnt = _state.Snapshot!.CommandCategories!.Count;
-				_state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + Ui.Input.NavPageDelta + cnt) % cnt;
+				_state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + pageStep + cnt) % cnt;
 				_state.CompactCommandPage = 0;
 				EmitSfx("button");
 				QueueRedraw();
@@ -729,6 +758,39 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				_state.VnDialogue.HandlePrimaryAdvance();
 				QueueRedraw();
 				return;
+			}
+		}
+
+		if (_state.CharInfoOverlayOpen && !_state.DossierPortraitZoomOpen && !HasAnyNativeLineEditFocus())
+		{
+			if (_state.DossierActiveTab != 1 && _state.Snapshot is { } dossierSnap)
+			{
+				if (NavDirThisFrame is EgoNavDir.Up or EgoNavDir.Down)
+				{
+					List<TargetNpcSnapshot> roster = ExplorationCharacterDossierView.BuildFilteredRoster(dossierSnap, _state);
+					if (roster.Count > 0)
+					{
+						int curIdx = roster.FindIndex(n => string.Equals(n.Id, _state.DossierSelectedNpcId, StringComparison.OrdinalIgnoreCase));
+						int step = NavDirThisFrame == EgoNavDir.Down ? 1 : -1;
+						int nextIdx = curIdx < 0 ? 0 : (curIdx + step + roster.Count) % roster.Count;
+						_state.DossierSelectedNpcId = roster[nextIdx].Id;
+						_state.DossierDetailScroll = 0f;
+						const float approxRowPitch = 64f;
+						float targetY = nextIdx * approxRowPitch;
+						if (targetY < _state.DossierRosterScroll)
+							_state.DossierRosterScroll = targetY;
+						else if (targetY + approxRowPitch > _state.DossierRosterScroll + 360f)
+							_state.DossierRosterScroll = MathF.Max(0f, targetY + approxRowPitch - 360f);
+						EmitSfx("button");
+						QueueRedraw();
+						return;
+					}
+				}
+				if (ConsumeShortcut(Key.F) && !string.IsNullOrEmpty(_state.DossierSelectedNpcId))
+				{
+					OnToggleFavoriteNpc(_state.DossierSelectedNpcId);
+					return;
+				}
 			}
 		}
 
@@ -1830,35 +1892,53 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			IndexCustomPortraitFolders(System.IO.Path.Combine(gameRoot, "portraits"));
 		}
 
-		// Tier 1 & Tier 2: Runtime BYOD read-only discovery for external eraOCG2-format resources
-		// (UFUFU/<NO>/<NO>_<OUTFIT>.* standing portraits, CHARA/*_FACE.*, ROOMS/*_ROOM.*)
-		// NEVER copies any external images into the repository!
-		_detectedEraResourcesRoot = DiscoverExternalEraResourcesRoot(gameRoot);
-		if (!string.IsNullOrEmpty(_detectedEraResourcesRoot))
-		{
-			IndexExternalStandingFolders(System.IO.Path.Combine(_detectedEraResourcesRoot, "UFUFU"));
-			IndexExternalEraImages(
-				System.IO.Path.Combine(_detectedEraResourcesRoot, "CHARA"),
-				"_FACE",
-				_externalPortraitFiles);
-			IndexExternalEraImages(
-				System.IO.Path.Combine(_detectedEraResourcesRoot, "ROOMS"),
-				"_ROOM",
-				_externalRoomBannerFiles);
-
-			if (_externalStandingFolders.Count > 0 || _externalPortraitFiles.Count > 0 || _externalRoomBannerFiles.Count > 0)
-			{
-				GD.Print($"[EgoPro] BYOD Era resources mounted read-only: {_externalStandingFolders.Count} standing sets, {_externalPortraitFiles.Count} face cards, {_externalRoomBannerFiles.Count} room banners ({_detectedEraResourcesRoot})");
-			}
-		}
-
 		_state.HasExternalPortraits =
 			_customNpcOutfits.Count > 0 ||
-			_externalStandingFolders.Count > 0 ||
-			_externalPortraitFiles.Count > 0 ||
 			_avatarTextureIds.Count > 1;
 		// Always enable full-bleed SLG/Galgame Stage by default (uses BYOD backgrounds or 100% original Starlight City 16:9 anime scenery!)
 		_state.GalStagePortraitMode = true;
+
+		// Tier 1 & Tier 2: Non-blocking background BYOD read-only discovery for external eraOCG2-format resources
+		// (UFUFU/<NO>/<NO>_<OUTFIT>.* standing portraits, CHARA/*_FACE.*, ROOMS/*_ROOM.*).
+		// Offloaded from the main UI thread so large 10,000+ file portrait packs on Android FUSE or HDD never stall startup or trigger ANR.
+		string? resRoot = null;
+		try { resRoot = ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\'); }
+		catch { }
+
+		_ = Task.Run(() =>
+		{
+			string detectedRoot = DiscoverExternalEraResourcesRoot(gameRoot, resRoot);
+			if (string.IsNullOrEmpty(detectedRoot))
+				return;
+
+			var standing = new List<StandingCharaFolder>(64);
+			var faces = new List<string>(64);
+			var rooms = new List<string>(64);
+			IndexExternalStandingFolders(System.IO.Path.Combine(detectedRoot, "UFUFU"), standing);
+			IndexExternalEraImages(System.IO.Path.Combine(detectedRoot, "CHARA"), "_FACE", faces);
+			IndexExternalEraImages(System.IO.Path.Combine(detectedRoot, "ROOMS"), "_ROOM", rooms);
+
+			if (standing.Count == 0 && faces.Count == 0 && rooms.Count == 0)
+				return;
+
+			_vnMainThreadQueue.Enqueue(() =>
+			{
+				if (!GodotObject.IsInstanceValid(this) || !IsInsideTree())
+					return;
+				_detectedEraResourcesRoot = detectedRoot;
+				_externalStandingFolders.Clear();
+				_externalStandingFolders.AddRange(standing);
+				_externalPortraitFiles.Clear();
+				_externalPortraitFiles.AddRange(faces);
+				_externalRoomBannerFiles.Clear();
+				_externalRoomBannerFiles.AddRange(rooms);
+				_npcPortraitCache.Clear();
+				_roomBannerCache.Clear();
+				_state.HasExternalPortraits = true;
+				GD.Print($"[EgoPro] BYOD Era resources mounted read-only: {standing.Count} standing sets, {faces.Count} face cards, {rooms.Count} room banners ({detectedRoot})");
+				MarkDirty(3);
+			});
+		});
 	}
 
 	private void IndexCustomPortraitFolders(string portraitsRoot)
@@ -1898,7 +1978,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 	}
 
-	private void IndexExternalStandingFolders(string ufufuRoot)
+	private static void IndexExternalStandingFolders(string ufufuRoot, List<StandingCharaFolder> targetList)
 	{
 		if (!System.IO.Directory.Exists(ufufuRoot))
 			return;
@@ -1943,10 +2023,10 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 				var variants = byTag.Values.ToList();
 				variants.Sort((a, b) => OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag)));
-				_externalStandingFolders.Add(new StandingCharaFolder(sortKey, folderName, variants));
+				targetList.Add(new StandingCharaFolder(sortKey, folderName, variants));
 			}
 
-			_externalStandingFolders.Sort((a, b) => a.SortKey.CompareTo(b.SortKey));
+			targetList.Sort((a, b) => a.SortKey.CompareTo(b.SortKey));
 		}
 		catch
 		{
@@ -2022,7 +2102,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_ => 30,
 	};
 
-	private static string DiscoverExternalEraResourcesRoot(string? gameRoot)
+	private static string DiscoverExternalEraResourcesRoot(string? gameRoot, string? resRoot = null)
 	{
 		var candidates = new List<string>(6);
 
@@ -2041,37 +2121,43 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			candidates.Add(System.IO.Path.Combine(gameRoot, "resources"));
 
 			// Optional local dev sibling probe (never packaged, strictly runtime read-only)
-			string? parent = System.IO.Directory.GetParent(gameRoot)?.FullName;
-			if (!string.IsNullOrEmpty(parent))
+			try
 			{
-				candidates.Add(System.IO.Path.Combine(parent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
+				string? parent = System.IO.Directory.GetParent(gameRoot)?.FullName;
+				if (!string.IsNullOrEmpty(parent))
+					candidates.Add(System.IO.Path.Combine(parent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
 			}
+			catch { }
 		}
 
 		// Also probe relative to res:// project root in case GameRoot points to user:// saves
-		try
+		if (!string.IsNullOrWhiteSpace(resRoot))
 		{
-			string resRoot = ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\');
-			string? resParent = System.IO.Directory.GetParent(resRoot)?.FullName;
-			if (!string.IsNullOrEmpty(resParent))
+			try
 			{
-				candidates.Add(System.IO.Path.Combine(resParent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
+				string? resParent = System.IO.Directory.GetParent(resRoot)?.FullName;
+				if (!string.IsNullOrEmpty(resParent))
+					candidates.Add(System.IO.Path.Combine(resParent, "EraScript", ".external", "[本体]eraOCG2", "resources"));
 			}
-		}
-		catch
-		{
+			catch { }
 		}
 
 		for (int i = 0; i < candidates.Count; i++)
 		{
 			string dir = candidates[i];
-			if (!string.IsNullOrEmpty(dir) &&
-				System.IO.Directory.Exists(dir) &&
-				(System.IO.Directory.Exists(System.IO.Path.Combine(dir, "UFUFU")) ||
-				 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "CHARA")) ||
-				 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "ROOMS"))))
+			try
 			{
-				return dir;
+				if (!string.IsNullOrEmpty(dir) &&
+					System.IO.Directory.Exists(dir) &&
+					(System.IO.Directory.Exists(System.IO.Path.Combine(dir, "UFUFU")) ||
+					 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "CHARA")) ||
+					 System.IO.Directory.Exists(System.IO.Path.Combine(dir, "ROOMS"))))
+				{
+					return dir;
+				}
+			}
+			catch
+			{
 			}
 		}
 

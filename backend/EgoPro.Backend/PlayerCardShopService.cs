@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EgoPro.Backend.Content;
+using EgoPro.Backend.Scripting;
 using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.Core;
 using YGOProSharp.Core.Cards;
@@ -124,7 +125,7 @@ public sealed class PlayerCardShopSaveData
 /// 负责单包/5 连拆包进货、展柜实时改价、每日热门行情加成、牌客进店议价与对应卡组「以牌促单」、余卡一键回收、
 /// Lv.1~Lv.5 店铺扩建以及 4 项店内专项设施升级蓝图。
 /// </summary>
-public sealed class PlayerCardShopService
+public sealed class PlayerCardShopService : IEraShopScriptHost
 {
 	private static readonly JsonSerializerOptions s_jsonOptions = new()
 	{
@@ -132,31 +133,6 @@ public sealed class PlayerCardShopService
 		PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
 		Converters = { new JsonStringEnumConverter() },
 	};
-
-	private static readonly IReadOnlyList<BoosterPackDefinition> s_fallbackPacks =
-	[
-		new("starter_pack", "星辉新星补充包", "5 张/包 · 亲民走量款 · 保底 R 稀有", 80, 5, CardShopRarity.R, "#38BDF8", 10, "general"),
-		new("master_pack", "苍穹大师精选包", "5 张/包 · 进阶构筑款 · 保底 SR 精罕", 210, 5, CardShopRarity.SR, "#A855F7", 8, "general"),
-		new("ego_resonance_pack", "Ego 箱庭共鸣主题包", "5 张/包 · 100% 原创 Ego 本家 · 高概率觉醒卡灵", 240, 5, CardShopRarity.SR, "#E879F9", 8, "ego"),
-		new("legend_box", "星辉传说典藏礼盒", "5 张/盒 · 镇店收藏款 · 保底 UR 极罕 · 22% 出 SER", 520, 5, CardShopRarity.UR, "#F59E0B", 3, "legend"),
-	];
-
-	private static readonly IReadOnlyList<ShopTierDefinition> s_fallbackTiers =
-	[
-		new(1, "Lv.1 街角星辉卡摊", 4, 3, 0, 0, 0.00f, "开放 4 格基础单卡展柜 · 同时接待 3 位牌客 · 最多驻店 2 名店员"),
-		new(2, "Lv.2 商业街精品卡屋", 6, 4, 600, 35, 0.08f, "扩建至 6 格精品展柜 · 同时接待 4 位牌客 · 顾客议价容忍度 +8% · 解锁进阶设施"),
-		new(3, "Lv.3 星轨认证旗舰卡馆", 8, 5, 1800, 120, 0.16f, "扩建至 8 格全息展柜 · 同时接待 5 位牌客 · 溢价容忍 +16% · 常驻吸引贵宾收藏家"),
-		new(4, "Lv.4 蓝宿中心决斗沙龙", 10, 6, 3600, 260, 0.24f, "扩建至 10 格沙龙展柜 · 同时接待 6 位牌客 · 溢价容忍 +24% · 驻店上限提升至 4 人"),
-		new(5, "Lv.5 星辉殿堂级总店", 12, 7, 6800, 480, 0.34f, "满配 12 格殿堂级恒温展柜 · 同时接待 7 位牌客 · 溢价容忍 +34% · 全城传说收藏家朝圣地"),
-	];
-
-	private static readonly IReadOnlyList<ShopFacilityDefinition> s_fallbackFacilities =
-	[
-		new("showcase_lighting", "恒温全息展柜灯组", "陈列溢价", "高显色冷光折射闪卡纹理，提升所有进店顾客的最高心理出价上限。", "gem", "#F59E0B", 3, 280, 340, 6, "% 顾客出价上限", 1),
-		new("holo_signboard", "星轨霓虹导流招牌", "客流引擎", "在商店街投射今日镇店单卡影像，显著缩短新顾客进店间隔并延长等待耐心。", "sparkles", "#38BDF8", 3, 260, 320, 14, "% 进店客流提速", 1),
-		new("vip_duel_table", "全息试牌对战擂台", "决斗促单", "配备实时 LP 投影的店内切磋台，「以牌促单」获胜额外提升赏金与店铺口碑。", "swords", "#EC4899", 3, 350, 420, 55, " DP 促单额外赏金", 1),
-		new("auto_logistics", "智能恒湿仓储箱柜", "供应链折扣", "直连星轨卡包批发干线，降低所有卡包拆包进价，并提高散卡回收折算率。", "package", "#34D399", 3, 320, 380, 7, "% 批发进货折扣", 2),
-	];
 
 	private sealed record CustomerArchetype(
 		string Id,
@@ -171,78 +147,11 @@ public sealed class PlayerCardShopService
 		string BotDeckId,
 		string[] BrowseLines);
 
-	private static readonly CustomerArchetype[] s_fallbackArchetypes =
-	[
-		new(
-			Id: "collector",
-			Label: "闪卡收藏家",
-			Names: ["收藏家 · 林恩", "星辉鉴赏师 · 诺亚", "古董牌商 · 薇薇安"],
-			AccentHex: "#F59E0B",
-			HairHex: "#FDE047",
-			CloakHex: "#78350F",
-			BaseWillingMult: 1.06f,
-			MaxWillingMult: 1.36f,
-			PatienceSeconds: 58f,
-			BotDeckId: "builtin:starlight_aria",
-			BrowseLines:
-			[
-				"这张卡品相真不错！我愿意出高价收进展示册。",
-				"终于在星辉城刷到这张高罕单卡了，店长给个爽快价吧！",
-			]),
-		new(
-			Id: "competitive",
-			Label: "竞技牌手",
-			Names: ["巡回赛牌手 · 雷克", "学院精英 · 凛", "快攻构筑师 · 杰特"],
-			AccentHex: "#38BDF8",
-			HairHex: "#7DD3FC",
-			CloakHex: "#0C4A6E",
-			BaseWillingMult: 0.96f,
-			MaxWillingMult: 1.22f,
-			PatienceSeconds: 48f,
-			BotDeckId: "builtin:vanguard_leon",
-			BrowseLines:
-			[
-				"周末星轨杯急用这张卡补齐主卡组！顺便能和店长实战试牌吗？",
-				"要是店长能在试牌台上赢过我，加价买下也心服口服！",
-			]),
-		new(
-			Id: "bargain",
-			Label: "街区学生",
-			Names: ["决斗学徒 · 小悠", "放学少年 · 阿哲", "社团后辈 · 晴"],
-			AccentHex: "#34D399",
-			HairHex: "#6EE7B7",
-			CloakHex: "#065F46",
-			BaseWillingMult: 0.86f,
-			MaxWillingMult: 1.08f,
-			PatienceSeconds: 42f,
-			BotDeckId: "builtin:starlight_aria",
-			BrowseLines:
-			[
-				"零花钱刚好够这么多……店长能稍微优惠一点吗？",
-				"一直在找这张卡！要是能稍微让步我就立刻带走！",
-			]),
-		new(
-			Id: "vip",
-			Label: "星轨贵宾",
-			Names: ["星轨财团千金 · 塞蕾丝", "传奇赞助人 · 霍克", "皇家收藏官 · 伊芙"],
-			AccentHex: "#E879F9",
-			HairHex: "#F8FAFC",
-			CloakHex: "#581C87",
-			BaseWillingMult: 1.18f,
-			MaxWillingMult: 1.56f,
-			PatienceSeconds: 68f,
-			BotDeckId: "builtin:ego_resonance",
-			BrowseLines:
-			[
-				"久仰贵店大名！这张镇店好卡我直接溢价拿下！",
-				"陪我打一场精彩的展示赛，这张卡我重金收下！",
-			]),
-	];
-
 	private readonly object _sync = new();
 	private readonly string _saveFilePath;
 	private readonly Func<int, int, string?> _artPathResolver;
 	private readonly Random _rng;
+	private readonly EraGameplayRulesEngine _rulesEngine;
 
 	private List<BoosterPackDefinition> _packs = [];
 	private List<ShopTierDefinition> _tiers = [];
@@ -264,17 +173,30 @@ public sealed class PlayerCardShopService
 		INamedCardRepository cardRepo,
 		Func<int, int, string?>? artPathResolver = null,
 		int? deterministicSeed = null,
-		EraGameContentSnapshot? initialContent = null)
+		EraGameContentSnapshot? initialContent = null,
+		IReadOnlyList<string>? initialScripts = null)
 	{
 		_saveFilePath = saveFilePath;
 		_cardRepo = cardRepo ?? throw new ArgumentNullException(nameof(cardRepo));
 		_artPathResolver = artPathResolver ?? ((_, _) => null);
 		_rng = deterministicSeed.HasValue ? new Random(deterministicSeed.Value) : new Random();
+		_rulesEngine = new EraGameplayRulesEngine(shopHost: this, initialScriptPaths: initialScripts);
 
 		ReloadFromContent(initialContent ?? EraGameContentRegistry.GetOrLoadDefault());
 		RebuildCardPool(cardRepo);
 		LoadOrInitializeState();
 	}
+
+	public EraGameplayRulesEngine RulesEngine => _rulesEngine;
+
+	public (bool Success, int LoadedCount, string Error) ReloadScripts(IReadOnlyList<string> scriptPaths) =>
+		_rulesEngine.ReloadScripts(scriptPaths);
+
+	int IEraShopScriptHost.ShopLevel { get { lock (_sync) return _state.ShopLevel; } }
+	int IEraShopScriptHost.Coins { get { lock (_sync) return _state.Coins; } }
+	int IEraShopScriptHost.Reputation { get { lock (_sync) return _state.Reputation; } }
+	int IEraShopScriptHost.StaffCount { get { lock (_sync) return _state.AssignedStaff.Count; } }
+	int IEraShopScriptHost.GetFacilityLevel(string facilityId) { lock (_sync) return GetFacilityLevelInternal(facilityId); }
 
 	public Func<int, CardShopRarity, string?>? CardPulledResonanceResolver { get; set; }
 
@@ -296,53 +218,52 @@ public sealed class PlayerCardShopService
 	private static int ComputeMaxStaffCapacity(int shopLevel) =>
 		Math.Clamp(shopLevel >= 4 ? 4 : shopLevel + 1, 2, 4);
 
-	public static IReadOnlyList<BoosterPackDefinition> PackCatalog => s_fallbackPacks;
-	public static IReadOnlyList<ShopTierDefinition> TierCatalog => s_fallbackTiers;
+	public static IReadOnlyList<BoosterPackDefinition> PackCatalog =>
+		MapPacks(EraGameContentRegistry.GetOrLoadDefault().ShopPacks);
+
+	public static IReadOnlyList<ShopTierDefinition> TierCatalog =>
+		MapTiers(EraGameContentRegistry.GetOrLoadDefault().ShopTiers);
+
+	private static List<BoosterPackDefinition> MapPacks(IReadOnlyList<EraShopPackDef> defs) =>
+		defs.Select(static p => new BoosterPackDefinition(
+			Id: p.Id,
+			Name: p.Name,
+			Subtitle: p.Subtitle,
+			Cost: Math.Max(20, p.Cost),
+			CardsPerPack: Math.Clamp(p.CardsPerPack, 3, 10),
+			GuaranteedMinRarity: Enum.TryParse<CardShopRarity>(p.GuaranteedMinRarity, ignoreCase: true, out var r) ? r : CardShopRarity.R,
+			AccentHex: p.AccentHex,
+			DefaultQuota: Math.Clamp(p.DefaultQuota, 2, 20),
+			PoolTag: p.PoolTag)).ToList();
+
+	private static List<ShopTierDefinition> MapTiers(IReadOnlyList<EraShopTierDef> defs) =>
+		defs.OrderBy(static t => t.Level)
+			.Select(static t => new ShopTierDefinition(
+				Level: t.Level,
+				Title: t.Title,
+				ShelfCapacity: Math.Clamp(t.ShelfCapacity, 2, 16),
+				MaxCustomers: Math.Clamp(t.MaxCustomers, 1, 10),
+				UpgradeCost: Math.Max(0, t.UpgradeCost),
+				RequiredReputation: Math.Max(0, t.RequiredReputation),
+				PriceToleranceBonus: Math.Max(0f, t.PriceToleranceBonus),
+				PerkSummary: t.PerkSummary)).ToList();
 
 	public void ReloadFromContent(EraGameContentSnapshot? content)
 	{
+		EraGameContentSnapshot effective = content ?? EraGameContentRegistry.GetOrLoadDefault();
 		lock (_sync)
 		{
-			if (content is { ShopPacks.Count: > 0 })
-			{
-				_packs = content.ShopPacks.Select(static p => new BoosterPackDefinition(
-					Id: p.Id,
-					Name: p.Name,
-					Subtitle: p.Subtitle,
-					Cost: Math.Max(20, p.Cost),
-					CardsPerPack: Math.Clamp(p.CardsPerPack, 3, 10),
-					GuaranteedMinRarity: Enum.TryParse<CardShopRarity>(p.GuaranteedMinRarity, ignoreCase: true, out var r) ? r : CardShopRarity.R,
-					AccentHex: p.AccentHex,
-					DefaultQuota: Math.Clamp(p.DefaultQuota, 2, 20),
-					PoolTag: p.PoolTag)).ToList();
-			}
-			else if (_packs.Count == 0)
-			{
-				_packs = [.. s_fallbackPacks];
-			}
+			if (effective.ShopPacks.Count > 0)
+				_packs = MapPacks(effective.ShopPacks);
 
-			if (content is { ShopTiers.Count: > 0 })
-			{
-				_tiers = content.ShopTiers
-					.OrderBy(static t => t.Level)
-					.Select(static t => new ShopTierDefinition(
-						Level: t.Level,
-						Title: t.Title,
-						ShelfCapacity: Math.Clamp(t.ShelfCapacity, 2, 16),
-						MaxCustomers: Math.Clamp(t.MaxCustomers, 1, 10),
-						UpgradeCost: Math.Max(0, t.UpgradeCost),
-						RequiredReputation: Math.Max(0, t.RequiredReputation),
-						PriceToleranceBonus: Math.Max(0f, t.PriceToleranceBonus),
-						PerkSummary: t.PerkSummary)).ToList();
-			}
+			if (effective.ShopTiers.Count > 0)
+				_tiers = MapTiers(effective.ShopTiers);
 			else if (_tiers.Count == 0)
-			{
-				_tiers = [.. s_fallbackTiers];
-			}
+				_tiers = [new ShopTierDefinition(1, "Lv.1 星辉卡摊", 4, 3, 0, 0, 0f, "开放 4 格基础单卡展柜")];
 
-			if (content is { ShopFacilities.Count: > 0 })
+			if (effective.ShopFacilities.Count > 0)
 			{
-				_facilities = content.ShopFacilities.Select(static f => new ShopFacilityDefinition(
+				_facilities = effective.ShopFacilities.Select(static f => new ShopFacilityDefinition(
 					Id: f.Id,
 					Name: f.Name,
 					Category: f.Category,
@@ -356,14 +277,10 @@ public sealed class PlayerCardShopService
 					EffectUnit: f.EffectUnit,
 					UnlockShopLevel: Math.Max(1, f.UnlockShopLevel))).ToList();
 			}
-			else if (_facilities.Count == 0)
-			{
-				_facilities = [.. s_fallbackFacilities];
-			}
 
-			if (content is { ShopCustomers.Count: > 0 })
+			if (effective.ShopCustomers.Count > 0)
 			{
-				_archetypes = content.ShopCustomers.Select(static c => new CustomerArchetype(
+				_archetypes = effective.ShopCustomers.Select(static c => new CustomerArchetype(
 					Id: c.Id,
 					Label: c.Label,
 					Names: c.Names.Count > 0 ? [.. c.Names] : [c.Label],
@@ -375,10 +292,6 @@ public sealed class PlayerCardShopService
 					PatienceSeconds: Math.Max(20f, c.PatienceSeconds),
 					BotDeckId: string.IsNullOrWhiteSpace(c.BotDeckId) ? "builtin:vanguard_leon" : c.BotDeckId,
 					BrowseLines: c.BrowseLines.Count > 0 ? [.. c.BrowseLines] : ["这张卡不错，我想买下来！"])).ToList();
-			}
-			else if (_archetypes.Count == 0)
-			{
-				_archetypes = [.. s_fallbackArchetypes];
 			}
 		}
 	}
@@ -822,7 +735,10 @@ public sealed class PlayerCardShopService
 					continue;
 
 				int surplus = item.Quantity - safeKeep;
-				int unitRecycle = Math.Max(8, (int)MathF.Round(ComputeMarketPrice(item.CardCode, item.Rarity) * buybackRatio / 5f) * 5);
+				int market = ComputeMarketPrice(item.CardCode, item.Rarity);
+				int unitRecycle = _rulesEngine.TryInvokeInt("calc_recycle_unit_price", out int scriptedUnit, market, logisticsLv)
+					? Math.Max(1, scriptedUnit)
+					: Math.Max(8, (int)MathF.Round(market * buybackRatio / 5f) * 5);
 				item.Quantity = safeKeep;
 				recycledCount += surplus;
 				gainedDp += surplus * unitRecycle;
@@ -959,8 +875,12 @@ public sealed class PlayerCardShopService
 			int rep = 0;
 			foreach (ShopStaffMember staff in _state.AssignedStaff)
 			{
-				coins += 55 + Math.Clamp(staff.Favorability / 10, 0, 75);
-				rep += 4;
+				coins += _rulesEngine.TryInvokeInt("calc_daily_staff_member_coins", out int sc, staff.Favorability, _state.ShopLevel)
+					? Math.Max(0, sc)
+					: 55 + Math.Clamp(staff.Favorability / 10, 0, 75);
+				rep += _rulesEngine.TryInvokeInt("calc_daily_staff_member_rep", out int sr, staff.Favorability, _state.ShopLevel)
+					? Math.Max(0, sr)
+					: 4;
 			}
 			_state.Coins += coins;
 			_state.Reputation += rep;
@@ -1057,7 +977,9 @@ public sealed class PlayerCardShopService
 					.OrderByDescending(i => ComputeMarketPrice(i.CardCode, i.Rarity))
 					.First();
 				int market = ComputeMarketPrice(best.CardCode, best.Rarity);
-				int smartPrice = Math.Max(15, (int)MathF.Round(market * premiumRatio / 5f) * 5);
+				int smartPrice = _rulesEngine.TryInvokeInt("calc_shelf_smart_price", out int sp, market, showcaseLv)
+					? Math.Max(15, sp)
+					: Math.Max(15, (int)MathF.Round(market * premiumRatio / 5f) * 5);
 
 				best.Quantity--;
 				if (best.Quantity <= 0)
@@ -1178,14 +1100,16 @@ public sealed class PlayerCardShopService
 					}
 
 					int earned = Math.Max(10, cust.OfferPrice);
-					int repGain = cust.TargetRarity switch
-					{
-						CardShopRarity.SER => 18,
-						CardShopRarity.UR => 12,
-						CardShopRarity.SR => 8,
-						CardShopRarity.R => 5,
-						_ => 3,
-					};
+					int repGain = _rulesEngine.TryInvokeInt("calc_sale_rep_gain", out int scriptedRep, cust.TargetRarity.ToString())
+						? Math.Max(1, scriptedRep)
+						: cust.TargetRarity switch
+						{
+							CardShopRarity.SER => 18,
+							CardShopRarity.UR => 12,
+							CardShopRarity.SR => 8,
+							CardShopRarity.R => 5,
+							_ => 3,
+						};
 					_state.Coins += earned;
 					_state.Reputation += repGain;
 					_state.TotalSalesCount++;
@@ -1213,7 +1137,9 @@ public sealed class PlayerCardShopService
 					}
 
 					cust.HaggleCount++;
-					int desiredRaise = Math.Max(10, (int)MathF.Round(cust.OfferPrice * 1.15f / 5f) * 5);
+					int desiredRaise = _rulesEngine.TryInvokeInt("calc_haggle_raise_price", out int scriptedRaise, cust.OfferPrice)
+						? Math.Max(10, scriptedRaise)
+						: Math.Max(10, (int)MathF.Round(cust.OfferPrice * 1.15f / 5f) * 5);
 					if (desiredRaise <= cust.MaxWillingPrice && cust.HaggleCount <= 2)
 					{
 						cust.OfferPrice = desiredRaise;
@@ -1275,7 +1201,9 @@ public sealed class PlayerCardShopService
 		lock (_sync)
 		{
 			int tableLv = GetFacilityLevelInternal("vip_duel_table");
-			int baseBounty = 120 + _state.ShopLevel * 35 + tableLv * 55;
+			int baseBounty = _rulesEngine.TryInvokeInt("calc_shop_duel_bounty", out int scriptedBounty, _state.ShopLevel, tableLv)
+				? Math.Max(0, scriptedBounty)
+				: 120 + _state.ShopLevel * 35 + tableLv * 55;
 			int repGain = 15 + tableLv * 5;
 			int saleCoins = 0;
 			string extraDesc = "";
@@ -1349,6 +1277,152 @@ public sealed class PlayerCardShopService
 			res["coins_gained"] = safeCoins;
 			res["rep_gained"] = safeRep;
 			res["reward_card"] = cardMeta;
+			return res;
+		}
+	}
+
+	/// <summary>
+	/// Ensures the player owns at least the required copy count of every card in their chosen starter deck
+	/// inside <see cref="PlayerCardShopSaveData.Inventory"/> (used by Story Mode owned-card-pool deck building).
+	/// </summary>
+	public void SeedDeckCardsIntoInventory(IEnumerable<int> cardCodes)
+	{
+		if (cardCodes is null)
+			return;
+
+		lock (_sync)
+		{
+			var requiredByCode = new Dictionary<int, int>();
+			foreach (int code in cardCodes)
+			{
+				if (code <= 0)
+					continue;
+				requiredByCode[code] = requiredByCode.GetValueOrDefault(code, 0) + 1;
+			}
+
+			if (requiredByCode.Count == 0)
+				return;
+
+			bool changed = false;
+			foreach ((int code, int requiredQty) in requiredByCode)
+			{
+				int currentQty = 0;
+				foreach (PlayerCardShopInventoryItem item in _state.Inventory)
+				{
+					if (item.CardCode == code && item.Quantity > 0)
+						currentQty += item.Quantity;
+				}
+
+				if (currentQty < requiredQty)
+				{
+					AddInventoryItemInternal(code, CardShopRarity.R, requiredQty - currentQty);
+					changed = true;
+				}
+			}
+
+			if (changed)
+				SaveStateSafe();
+		}
+	}
+
+	/// <summary>
+	/// Returns the player's owned card quantities grouped by card code across all rarities in personal inventory.
+	/// </summary>
+	public IReadOnlyDictionary<int, int> GetOwnedCardCountsByCode()
+	{
+		lock (_sync)
+		{
+			var counts = new Dictionary<int, int>();
+			foreach (PlayerCardShopInventoryItem item in _state.Inventory)
+			{
+				if (item.CardCode > 0 && item.Quantity > 0)
+					counts[item.CardCode] = counts.GetValueOrDefault(item.CardCode, 0) + item.Quantity;
+			}
+			return counts;
+		}
+	}
+
+	/// <summary>
+	/// Credits Solo Mode / Mission Wall progression rewards (DP coins, free booster pack openings into player collection,
+	/// and explicit reward cards) directly into <see cref="PlayerCardShopService"/>.
+	/// </summary>
+	public IReadOnlyDictionary<string, object?> GrantProgressionReward(
+		int bonusCoins,
+		string rewardPackId = "",
+		int rewardPackCount = 0,
+		int bonusCardCode = 0,
+		CardShopRarity bonusCardRarity = CardShopRarity.UR,
+		string reason = "")
+	{
+		lock (_sync)
+		{
+			int safeCoins = Math.Max(0, bonusCoins);
+			_state.Coins += safeCoins;
+
+			var parts = new List<string>();
+			if (safeCoins > 0)
+				parts.Add($"+{safeCoins} DP");
+
+			var pulledCards = new List<object?>();
+			int actualPacksGranted = 0;
+			if (!string.IsNullOrWhiteSpace(rewardPackId) && rewardPackCount > 0)
+			{
+				int safePacks = Math.Clamp(rewardPackCount, 1, 20);
+				BoosterPackDefinition? pack = _packs.FirstOrDefault(p =>
+					string.Equals(p.Id, rewardPackId.Trim(), StringComparison.OrdinalIgnoreCase))
+					?? _packs.FirstOrDefault();
+
+				if (pack is not null)
+				{
+					actualPacksGranted = safePacks;
+					EnsureDefaultBoxStockInternal(resetStockToQuota: false);
+					if (_playablePool.Length > 0)
+					{
+						_state.PacksOpened += safePacks;
+						for (int p = 0; p < safePacks; p++)
+						{
+							for (int i = 0; i < pack.CardsPerPack; i++)
+							{
+								bool isGuaranteedSlot = i == pack.CardsPerPack - 1;
+								CardShopRarity rarity = RollPackRarity(pack, isGuaranteedSlot);
+								NamedCard card = string.Equals(pack.PoolTag, "ego", StringComparison.OrdinalIgnoreCase)
+									|| string.Equals(pack.Id, "ego_resonance_pack", StringComparison.OrdinalIgnoreCase)
+									? PickRandomEgoArchetypeCardForRarity(rarity)
+									: PickRandomCardForRarity(rarity);
+								AddInventoryItemInternal(card.Id, rarity, 1);
+								int market = ComputeMarketPrice(card.Id, rarity);
+								pulledCards.Add(SerializeCardMeta(card.Id, rarity, market));
+								CardPulledResonanceResolver?.Invoke(card.Id, rarity);
+							}
+						}
+						parts.Add($"免费开启「{pack.Name}」×{safePacks}（获 {pulledCards.Count} 张新卡）");
+					}
+					else
+					{
+						_state.PackBoxStock[pack.Id] = _state.PackBoxStock.GetValueOrDefault(pack.Id, 0) + safePacks;
+						parts.Add($"「{pack.Name}」×{safePacks}");
+					}
+				}
+			}
+
+			if (bonusCardCode > 0)
+			{
+				AddInventoryItemInternal(bonusCardCode, bonusCardRarity, 1);
+				parts.Add($"[{FormatRarityBadge(bonusCardRarity)}]「{ResolveCardName(bonusCardCode)}」×1");
+				CardPulledResonanceResolver?.Invoke(bonusCardCode, bonusCardRarity);
+			}
+
+			SaveStateSafe();
+			string title = string.IsNullOrWhiteSpace(reason) ? "试炼与任务奖励" : reason.Trim();
+			string rewardSummary = parts.Count > 0 ? string.Join("、", parts) : "进度已记录";
+			string msg = $"🎁 {title}：{rewardSummary}！";
+			AppendLog(msg);
+
+			var res = BuildActionResult(true, msg);
+			res["coins_gained"] = safeCoins;
+			res["packs_granted"] = actualPacksGranted;
+			res["pulled_cards"] = pulledCards;
+			res["reward_card_code"] = bonusCardCode;
 			return res;
 		}
 	}
@@ -1477,16 +1551,33 @@ public sealed class PlayerCardShopService
 		int showcaseLv = GetFacilityLevelInternal("showcase_lighting");
 		int signboardLv = GetFacilityLevelInternal("holo_signboard");
 
-		float repBonus = Math.Min(0.16f, _state.Reputation * 0.0008f);
-		float staffPriceBonus = _state.AssignedStaff.Count * 0.06f;
-		float showcaseBonus = showcaseLv * 0.06f;
-		float maxWillingRatio = arch.MaxWillingMult + tier.PriceToleranceBonus + repBonus + staffPriceBonus + showcaseBonus;
-		int maxWilling = Math.Max(15, (int)MathF.Round(market * maxWillingRatio / 5f) * 5);
+		int maxWilling = _rulesEngine.TryInvokeInt(
+			"calc_customer_max_willing",
+			out int scriptedMax,
+			market,
+			(double)arch.MaxWillingMult,
+			(double)tier.PriceToleranceBonus,
+			_state.Reputation,
+			_state.AssignedStaff.Count,
+			showcaseLv)
+			? Math.Max(15, scriptedMax)
+			: Math.Max(15, (int)MathF.Round(market * (arch.MaxWillingMult + tier.PriceToleranceBonus + Math.Min(0.16f, _state.Reputation * 0.0008f) + _state.AssignedStaff.Count * 0.06f + showcaseLv * 0.06f) / 5f) * 5);
 
-		int baseOffer = Math.Max(15, (int)MathF.Round(market * (arch.BaseWillingMult + tier.PriceToleranceBonus * 0.5f + staffPriceBonus * 0.5f + showcaseBonus * 0.5f) / 5f) * 5);
-		int initialOffer = target.AskPrice <= baseOffer
-			? target.AskPrice
-			: Math.Min(target.AskPrice, Math.Max((int)MathF.Round(market * 0.86f / 5f) * 5, Math.Min(maxWilling, (baseOffer + target.AskPrice) / 2)));
+		int baseOffer = Math.Max(15, (int)MathF.Round(market * (arch.BaseWillingMult + tier.PriceToleranceBonus * 0.5f + _state.AssignedStaff.Count * 0.03f + showcaseLv * 0.03f) / 5f) * 5);
+		int initialOffer = _rulesEngine.TryInvokeInt(
+			"calc_customer_initial_offer",
+			out int scriptedOffer,
+			market,
+			target.AskPrice,
+			maxWilling,
+			(double)arch.BaseWillingMult,
+			(double)tier.PriceToleranceBonus,
+			_state.AssignedStaff.Count,
+			showcaseLv)
+			? Math.Max(15, scriptedOffer)
+			: (target.AskPrice <= baseOffer
+				? target.AskPrice
+				: Math.Min(target.AskPrice, Math.Max((int)MathF.Round(market * 0.86f / 5f) * 5, Math.Min(maxWilling, (baseOffer + target.AskPrice) / 2))));
 
 		string name = arch.Names[_rng.Next(arch.Names.Length)];
 		string line = target.AskPrice <= baseOffer
@@ -1528,17 +1619,20 @@ public sealed class PlayerCardShopService
 	private CardShopRarity RollPackRarity(BoosterPackDefinition pack, bool guaranteed)
 	{
 		int r = _rng.Next(100);
-		CardShopRarity rolled = pack.Id switch
+		if (_rulesEngine.TryInvokeString(
+			"roll_pack_rarity",
+			out string rarityKey,
+			pack.Id,
+			pack.GuaranteedMinRarity.ToString(),
+			guaranteed,
+			r) &&
+			Enum.TryParse<CardShopRarity>(rarityKey, ignoreCase: true, out CardShopRarity scriptedRarity))
 		{
-			"legend_box" => r < 22 ? CardShopRarity.SER : (r < 68 ? CardShopRarity.UR : CardShopRarity.SR),
-			"ego_resonance_pack" => r < 10 ? CardShopRarity.SER : (r < 34 ? CardShopRarity.UR : (r < 72 ? CardShopRarity.SR : CardShopRarity.R)),
-			"master_pack" => r < 6 ? CardShopRarity.SER : (r < 24 ? CardShopRarity.UR : (r < 62 ? CardShopRarity.SR : CardShopRarity.R)),
-			_ => r < 2 ? CardShopRarity.UR : (r < 14 ? CardShopRarity.SR : (r < 48 ? CardShopRarity.R : CardShopRarity.N)),
-		};
+			return scriptedRarity;
+		}
 
-		if (guaranteed && rolled < pack.GuaranteedMinRarity)
-			rolled = pack.GuaranteedMinRarity;
-		return rolled;
+		CardShopRarity fallback = r < 2 ? CardShopRarity.UR : (r < 14 ? CardShopRarity.SR : (r < 48 ? CardShopRarity.R : CardShopRarity.N));
+		return (guaranteed && fallback < pack.GuaranteedMinRarity) ? pack.GuaranteedMinRarity : fallback;
 	}
 
 	private NamedCard PickRandomCardForRarity(CardShopRarity rarity)

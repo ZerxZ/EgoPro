@@ -1,0 +1,108 @@
+// ============================================================================
+// EgoPro 3-Tier Duel Spirit Summon & Tactical Damage Callouts (EraScript .erk)
+// Tier 1: Card-Specific Override (duel_callout_self_card_<code>, PRIORITY: 150+)
+// Tier 2: Personality Archetype  (duel_callout_self_<arch>,      PRIORITY: 100)
+// Tier 3: Generic Fallback       (duel_callout_self_default,     PRIORITY: 50)
+// 100% Original · Zero Konami Assets · Player Always Independent {player}
+// ============================================================================
+
+// ---------------- Tier 1: Signature Original Ace Card Overrides ----------------
+
+@EVENT("duel_callout_self_card_90000208", PRIORITY: 150)
+@KOJO kojo_duel_self_card_ego_dragon
+    @IF callout_pick == 0
+        spirit_ego_dragon.confident: 聆听自我共鸣的终焉回响——「{card_name}」（ATK {card_atk}）君临决斗舞台！
+    @ELSE
+        spirit_ego_dragon.excited: 箱庭与星轨在此交汇！{player}，见证王牌压制全场的绝对力量！
+    @RETURN true
+
+// ---------------- Tier 2: Self-Side Personality Archetype Callouts ----------------
+
+@EVENT("duel_callout_self_energetic", PRIORITY: 100)
+@KOJO kojo_duel_self_energetic
+    @IF callout_pick == 0
+        spirit_amber.excited: 交给我吧，{player}！「{card_name}」全速登场，一口气把牌桌气氛点燃！
+    @ELSE
+        spirit_amber.happy: 呼呼，等这一刻好久啦！{player}，让我们用最爽快的连锁拿下这一局！
+    @RETURN true
+
+@EVENT("duel_callout_self_scholar", PRIORITY: 100)
+@KOJO kojo_duel_self_scholar
+    @IF callout_pick == 0
+        spirit_iris.thinking: 星轨回路校验完毕——「{card_name}」已展开，接下来的一切都在计算之中，{player}。
+    @ELSE
+        spirit_iris.calm: 翻开命运的下一页吧。{player}，这张牌会为你铺平通往胜利的路线。
+    @RETURN true
+
+@EVENT("duel_callout_self_knight", PRIORITY: 100)
+@KOJO kojo_duel_self_knight
+    @IF callout_pick == 0
+        challenger_leo.confident: 以星辉之刃起誓！「{card_name}」（ATK {card_atk}）在此列阵，绝不让对手越雷池一步！
+    @ELSE
+        challenger_leo.excited: 正面迎击才是决斗者的美学！{player}，下达进军指令吧！
+    @RETURN true
+
+@EVENT("duel_callout_self_cool", PRIORITY: 100)
+@KOJO kojo_duel_self_cool
+    @IF callout_pick == 0
+        craft_ren.serious: ……切入战场。「{card_name}」准备就绪，对手的破绽我已经看穿了。
+    @ELSE
+        craft_ren.confident: 多余的寒暄就免了，{player}。用这一回合直接奠定胜局吧。
+    @RETURN true
+
+@EVENT("duel_callout_self_sovereign", PRIORITY: 100)
+@KOJO kojo_duel_self_sovereign
+    @IF callout_pick == 0
+        spirit_ego_dragon.confident: 聆听自我共鸣的终焉回响——「{card_name}」（ATK {card_atk}）君临决斗舞台！
+    @ELSE
+        spirit_ego_dragon.excited: 箱庭与星轨在此交汇！{player}，见证王牌压制全场的绝对力量！
+    @RETURN true
+
+@EVENT("duel_callout_self_elegant", PRIORITY: 100)
+@KOJO kojo_duel_self_elegant
+    @IF callout_pick == 0
+        aria.smile: 伴随着清澈的星光旋律，「{card_name}」轻盈现身。愿这一手为你带来好运，{player}。
+    @ELSE
+        aria.happy: 节奏正按照最优雅的轨迹流动着呢，{player}，请继续你的华丽展开吧。
+    @RETURN true
+
+// ---------------- Tier 3: Self-Side Generic Fallback ----------------
+
+@EVENT("duel_callout_self_default", PRIORITY: 50)
+@KOJO kojo_duel_self_default
+    duel_tactician.normal: 「{card_name}」响应了 {player} 的召唤，星辉能量在场地上奔涌！
+    @RETURN true
+
+// ---------------- Opponent-Side Summon Callouts ----------------
+
+@EVENT("duel_callout_opp_sovereign", PRIORITY: 100)
+@KOJO kojo_duel_opp_sovereign
+    duel_tactician.serious: 强烈的压迫感笼罩了场地——对手召唤了「{card_name}」（ATK {card_atk}）！
+    @RETURN true
+
+@EVENT("duel_callout_opp_knight", PRIORITY: 100)
+@KOJO kojo_duel_opp_knight
+    duel_tactician.serious: 对手的「{card_name}」举起战刃逼近防线，必须立刻制定对策！
+    @RETURN true
+
+@EVENT("duel_callout_opp_default", PRIORITY: 50)
+@KOJO kojo_duel_opp_default
+    duel_tactician.normal: 对手场地上显现了「{card_name}」，小心对方的后续连锁展开！
+    @RETURN true
+
+// ---------------- Heavy Damage Tactical Callouts ----------------
+
+@EVENT("duel_heavy_damage_critical", PRIORITY: 100)
+@KOJO kojo_duel_heavy_damage_critical
+    duel_tactician.worry: 承受了 {damage_amount} 点重击……{player}，冷静下来，下一张抽卡一定能逆转局势！
+    @RETURN true
+
+@EVENT("duel_heavy_damage_normal", PRIORITY: 100)
+@KOJO kojo_duel_heavy_damage_normal
+    duel_tactician.serious: 遭受 {damage_amount} 点战斗伤害！别急着交出底牌，稳住节奏寻找反击窗口！
+    @RETURN true
+
+@EVENT("duel_deal_heavy_damage", PRIORITY: 100)
+@KOJO kojo_duel_deal_heavy_damage
+    duel_tactician.confident: 漂亮的一击！直接削减对手 {damage_amount} 点基本分，胜机已经牢牢握在手中！
+    @RETURN true

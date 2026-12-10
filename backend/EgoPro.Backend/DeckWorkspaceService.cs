@@ -152,6 +152,11 @@ public sealed class DeckEditSession
 	public bool IsDirty { get; internal set; }
 	public DeckExtendedMetadata Metadata { get; set; }
 
+	/// <summary>
+	/// 故事模式（<see cref="EraWorldGameMode.Story"/>）可选持有卡池张数上限表（<c>null</c> 表示自由模式 / 大厅竞技自由构筑，无持有张数限制）。
+	/// </summary>
+	public IReadOnlyDictionary<int, int>? OwnedCardLimits { get; set; }
+
 	public List<int> Main { get; }
 	public List<int> Extra { get; }
 	public List<int> Side { get; }
@@ -177,6 +182,30 @@ public sealed class DeckEditSession
 	{
 		int alias = _namedCards.TryGetCard(code, out NamedCard? card) ? card.Alias : 0;
 		return BanlistCatalog.GetStrictQuantity(ActiveBanlist, code, alias);
+	}
+
+	/// <summary>
+	/// 返回当前故事模式卡池中与 <paramref name="code"/> 同名（含异画/视作同名别名）的持有总张数；
+	/// 若 <see cref="OwnedCardLimits"/> 为 <c>null</c>（自由模式/大厅自由构筑），返回 <c>-1</c> 表示不设持有上限。
+	/// </summary>
+	public int GetOwnedCopyCount(int code)
+	{
+		if (OwnedCardLimits is null)
+			return -1;
+		if (code <= 0)
+			return 0;
+
+		int canonical = GetCanonicalRuleCode(code);
+		if (canonical == code && !_namedCards.TryGetCard(code, out _))
+			return OwnedCardLimits.GetValueOrDefault(code, 0);
+
+		int total = 0;
+		foreach ((int ownedCode, int qty) in OwnedCardLimits)
+		{
+			if (qty > 0 && GetCanonicalRuleCode(ownedCode) == canonical)
+				total += qty;
+		}
+		return total;
 	}
 
 	/// <summary>统计主/额外/副卡组中与 <paramref name="code"/> 规则同名（含异画/视作同名别名）的总投入张数。</summary>
@@ -230,6 +259,15 @@ public sealed class DeckEditSession
 				_ => "同名/异画卡最多投入 3 张。",
 			};
 			return new DeckMutationResult(false, reason);
+		}
+
+		int ownedCopies = GetOwnedCopyCount(code);
+		if (ownedCopies >= 0 && currentCopies >= ownedCopies)
+		{
+			string ownedReason = ownedCopies <= 0
+				? "故事模式尚未持有该卡（可通过卡店拆包、街区决斗或单人试炼获取新卡）。"
+				: $"故事模式仅持有 {ownedCopies} 张该卡，已全部投入当前卡组。";
+			return new DeckMutationResult(false, ownedReason);
 		}
 
 		bool isExtra = IsExtraCard(code);
@@ -414,27 +452,39 @@ public sealed class DeckEditSession
 		Main.Clear();
 		Extra.Clear();
 		Side.Clear();
+		int skippedUnowned = 0;
+		bool CanAcceptImported(int c)
+		{
+			if (OwnedCardLimits is null)
+				return true;
+			int owned = GetOwnedCopyCount(c);
+			if (CountEquivalentCopies(c) < owned)
+				return true;
+			skippedUnowned++;
+			return false;
+		}
 		foreach (int c in parsed.Main)
 		{
-			if (c <= 0) continue;
+			if (c <= 0 || !CanAcceptImported(c)) continue;
 			if (IsExtraCard(c)) Extra.Add(c);
 			else Main.Add(c);
 		}
 		foreach (int c in parsed.Extra)
 		{
-			if (c <= 0) continue;
+			if (c <= 0 || !CanAcceptImported(c)) continue;
 			if (IsExtraCard(c)) Extra.Add(c);
 			else Main.Add(c);
 		}
 		foreach (int c in parsed.Side)
 		{
-			if (c > 0) Side.Add(c);
+			if (c > 0 && CanAcceptImported(c)) Side.Add(c);
 		}
 		if (meta is not null && meta.PickupCodes.Length > 0)
 			Metadata = meta;
 
 		IsDirty = true;
-		return new DeckMutationResult(true, $"已导入 主{Main.Count} / 额{Extra.Count} / 副{Side.Count} 张卡（可 Ctrl+Z 撤销）。");
+		string unownedNote = skippedUnowned > 0 ? $"（已自动略过 {skippedUnowned} 张故事模式尚未持有的卡片）" : "";
+		return new DeckMutationResult(true, $"已导入 主{Main.Count} / 额{Extra.Count} / 副{Side.Count} 张卡{unownedNote}（可 Ctrl+Z 撤销）。");
 	}
 
 	public bool Undo()

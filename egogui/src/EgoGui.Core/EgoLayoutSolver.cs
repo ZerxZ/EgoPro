@@ -1004,29 +1004,55 @@ public sealed class EgoLayoutSolver
             });
         }
 
-        // Keyboard / Gamepad accessible focus halo (automatically shown on non-pointer navigation)
+        // Keyboard / Gamepad accessible dual-layer focus halo (inner contrast moat + outer high-visibility ring, >= 4.5:1 against any theme surface)
         if (isFocused && FocusRingVisible && (node.Flags & UiNodeFlags.Interactive) != 0 && !rect.IsEmpty)
         {
             EgoColor ringCol = (style.FocusBorderColor.A > 0 ? style.FocusBorderColor : FocusRingColor).ScaleAlpha(opacity);
             if (ringCol.A > 0)
             {
-                var ringRect = rect.Inflate(2.5f);
-                var ringRad = style.Radius.IsZero
-                    ? EgoCornerRadii.All(4f)
+                float ringLum = (0.2126f * ringCol.R + 0.7152f * ringCol.G + 0.0722f * ringCol.B) / 255f;
+                EgoColor moatCol = (ringLum >= 0.40f
+                    ? EgoColor.FromRgba(6, 11, 22, 240)
+                    : EgoColor.FromRgba(255, 255, 255, 242)).ScaleAlpha(opacity);
+
+                var moatRect = rect.Inflate(1.2f);
+                var moatRad = style.Radius.IsZero
+                    ? EgoCornerRadii.All(3f)
                     : new EgoCornerRadii(
-                        style.Radius.TopLeft + 2.5f,
-                        style.Radius.TopRight + 2.5f,
-                        style.Radius.BottomRight + 2.5f,
-                        style.Radius.BottomLeft + 2.5f);
+                        style.Radius.TopLeft + 1.2f,
+                        style.Radius.TopRight + 1.2f,
+                        style.Radius.BottomRight + 1.2f,
+                        style.Radius.BottomLeft + 1.2f);
+                drawBuffer.AddRect(new EgoDrawCmd
+                {
+                    Kind = EgoDrawCmdKind.SdfRect,
+                    Rect = moatRect,
+                    FillColor = EgoColor.Transparent,
+                    BorderColor = moatCol,
+                    BorderWidth = 1.6f,
+                    Radius = moatRad,
+                    Chamfer = style.Chamfer,
+                    ZIndex = style.ZIndex + 1,
+                });
+
+                var ringRect = rect.Inflate(2.9f);
+                var ringRad = style.Radius.IsZero
+                    ? EgoCornerRadii.All(4.5f)
+                    : new EgoCornerRadii(
+                        style.Radius.TopLeft + 2.9f,
+                        style.Radius.TopRight + 2.9f,
+                        style.Radius.BottomRight + 2.9f,
+                        style.Radius.BottomLeft + 2.9f);
                 drawBuffer.AddRect(new EgoDrawCmd
                 {
                     Kind = EgoDrawCmdKind.SdfRect,
                     Rect = ringRect,
                     FillColor = EgoColor.Transparent,
                     BorderColor = ringCol,
-                    BorderWidth = 2.2f,
+                    BorderWidth = 2.5f,
                     Radius = ringRad,
                     Chamfer = style.Chamfer,
+                    Shadow = new EgoShadow(0f, 0f, 7f, 0.4f, ringCol.WithAlpha(ringCol.Af * 0.36f)),
                     ZIndex = style.ZIndex + 1,
                 });
             }

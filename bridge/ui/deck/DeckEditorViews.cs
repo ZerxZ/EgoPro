@@ -78,7 +78,8 @@ public static class DeckEditorViews
 		Func<int, int, int>? ResolveGenesysPoints = null,
 		Action<NamedCard, ulong, float, bool>? SaveCardImage = null,
 		Func<int, CardFoilRarity>? ResolveCardRarity = null,
-		Action<int, CardFoilRarity>? ToggleCardRarity = null);
+		Action<int, CardFoilRarity>? ToggleCardRarity = null,
+		Action? ToggleOwnedOnlyFilter = null);
 
 	public static void RenderAll(EgoUi ui, EgoGuiCanvasHost host, DeckEditorState s, Callbacks cb)
 	{
@@ -189,9 +190,26 @@ public static class DeckEditorViews
 				}
 			}
 
-			// Right cluster: Banlist Chamfered Badge + Circular CardInfoType Toggle + Wide Chamfered Save + Start Duel + Hamburger Submenu
+			// Right cluster: Story Owned-Pool Toggle + Banlist Chamfered Badge + Circular CardInfoType Toggle + Wide Chamfered Save + Start Duel + Hamburger Submenu
 			using (ui.Row("dk_hdr_r").Gap(8f).Align(EgoAlign.Center))
 			{
+				if (s.IsStoryOwnedPoolMode)
+				{
+					int ownedSpecies = s.OwnedCardCodeSet?.Count ?? 0;
+					string ownedLbl = s.FilterOwnedOnly
+						? (isCompact ? $"已持有 ({ownedSpecies})" : $"✦ 仅看已持有 ({ownedSpecies}种)")
+						: (isCompact ? "全卡池" : $"故事卡池 · 显示全部 ({ownedSpecies}种持有)");
+					if (ui.Button("hdr_story_owned", ownedLbl)
+						.Height(38f).Bold().FontSize(12.5f).Pad(10f)
+						.Bg(s.FilterOwnedOnly ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.BgBlackBtn)
+						.Border(1.4f, s.FilterOwnedOnly ? DeckEditorTheme.Lime : DeckEditorTheme.Gold)
+						.Color(s.FilterOwnedOnly ? DeckEditorTheme.LimeBright : DeckEditorTheme.Gold)
+						.Chamfer(9f, 9f, 9f, 9f)
+						.Clicked())
+					{
+						cb.ToggleOwnedOnlyFilter?.Invoke();
+					}
+				}
 				// Banlist selector (matches "STANDARD" chamfered dark badge in Screenshot 2!)
 				BanlistSummary activeBan = FindBanlistSummary(s);
 				string banText = isCompact ? Truncate(activeBan.Name, 8) : $"{Truncate(activeBan.Name, 12)} ▾";
@@ -592,6 +610,8 @@ public static class DeckEditorViews
 
 		ulong artTex = cb.RequestArtTexture(card.Id, card.Alias, card.Type, card.Attribute, true);
 		int limit = s.Session?.GetCardLimit(card.Id) ?? 3;
+		int ownedCopies = s.IsStoryOwnedPoolMode ? Math.Max(0, s.Session?.GetOwnedCopyCount(card.Id) ?? 0) : -1;
+		int effectiveLimit = ownedCopies >= 0 ? Math.Min(limit, ownedCopies) : limit;
 		int copiesInDeck = s.Session?.CountEquivalentCopies(card.Id) ?? 0;
 		bool isMonster = card.HasType(CardType.Monster);
 		bool isLink = card.HasType(CardType.Link);
@@ -620,8 +640,10 @@ public static class DeckEditorViews
 			FoilRarity = (byte)(cb.ResolveCardRarity?.Invoke(card.Id) ?? CardFoilRarity.Normal),
 			ShowDeckCopyBadge = true,
 			CopiesInDeck = copiesInDeck,
-			LimitCopies = limit,
-			FooterNote = $"已投入 {copiesInDeck} / 上限 {limit}  ·  #{card.Id}",
+			LimitCopies = effectiveLimit,
+			FooterNote = ownedCopies >= 0
+				? $"故事持有 ×{ownedCopies}  ·  已投入 {copiesInDeck}/{effectiveLimit}  ·  #{card.Id}"
+				: $"已投入 {copiesInDeck} / 上限 {limit}  ·  #{card.Id}",
 			ArchetypeTags = setNames.Count > 0 ? setNames : null,
 		};
 

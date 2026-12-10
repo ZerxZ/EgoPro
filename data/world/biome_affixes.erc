@@ -1,0 +1,65 @@
+// ============================================================================
+// EgoPro Daily Roguelike Biome Affixes (.erc · Xmake Scope DSL)
+// 100% Original Content · Modders can add or override biome affixes in mods/<id>/data/world/*.erc.
+// ============================================================================
+
+biome_affix("affix_duel_heat")
+    set_tag("✦ 决斗热度 · DP +25%")
+    set_accent("#FBBF24")
+    set_dp_bonus_pct(25)
+    set_order(0)
+
+biome_affix("affix_spirit_resonance")
+    set_tag("⚡ 卡灵共鸣 · 亲和UP")
+    set_accent("#38BDF8")
+    set_favor_bonus_pct(25)
+    set_order(1)
+
+biome_affix("affix_rare_merchant")
+    set_tag("🎁 稀有卡商 · 限时驻扎")
+    set_accent("#C084FC")
+    set_dp_bonus_pct(15)
+    set_order(2)
+
+biome_affix("affix_safe_patrol")
+    set_tag("🛡 治安巡逻 · 安全街区")
+    set_accent("#34D399")
+    set_stamina_discount(2)
+    set_order(3)
+
+biome_affix("affix_bounty_surge")
+    set_tag("🔥 赏金悬赏 · 挑战频发")
+    set_accent("#FB7185")
+    set_dp_bonus_pct(20)
+    set_rep_bonus_pct(10)
+    set_order(4)
+
+biome_affix("affix_cozy_rest")
+    set_tag("☕ 惬意氛围 · 休整加成")
+    set_accent("#60A5FA")
+    set_stamina_discount(3)
+    set_order(5)
+
+biome_affix("affix_treasure_hunt")
+    set_tag("✨ 街区寻宝 · 探索UP")
+    set_accent("#2DD4BF")
+    set_dp_bonus_pct(20)
+    set_order(6)
+
+biome_affix("affix_tourney_fame")
+    set_tag("🏆 锦标赛热 · 口碑+15%")
+    set_accent("#F472B6")
+    set_rep_bonus_pct(15)
+    set_order(7)
+
+biome_affix("affix_workshop_deal")
+    set_tag("⚙ 工坊特惠 · 构筑灵感")
+    set_accent("#FB923C")
+    set_favor_bonus_pct(15)
+    set_order(8)
+
+biome_affix("affix_astral_shortcut")
+    set_tag("🌠 星轨加速 · 跨区捷径")
+    set_accent("#818CF8")
+    set_stamina_discount(2)
+    set_order(9)

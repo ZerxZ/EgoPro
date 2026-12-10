@@ -101,16 +101,16 @@ public partial class CardShopEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree())
 		{
-			if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true) ||
-			    ConsumeShortcut(Key.K, allowWhenLineEditFocused: false) ||
-			    Ui.Input.NavCancel)
+			if (ConsumeCancelAction(allowWhenLineEditFocused: true) ||
+			    ConsumeShortcut(Key.K, allowWhenLineEditFocused: false))
 			{
 				close_panel();
 				return;
 			}
-			if (Ui.Input.NavPageDelta != 0)
+			int pageStep = ConsumePageStep();
+			if (pageStep != 0)
 			{
-				_state.ActiveTab = (_state.ActiveTab + Ui.Input.NavPageDelta + 4) % 4;
+				_state.ActiveTab = (_state.ActiveTab + pageStep + 4) % 4;
 				MarkDirty(2);
 			}
 			SyncRenameLineEdit();

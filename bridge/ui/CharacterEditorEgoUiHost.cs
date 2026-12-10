@@ -292,7 +292,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 	public override void set_ui_font_scale(float uiFontScale)
 	{
-		UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);
+		UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, MaxAccessibleFontScale);
 		QueueRedraw();
 	}
 
@@ -1279,9 +1279,17 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			QueueRedraw();
 			return;
 		}
-		if (!Ui.KeyConsumedThisFrame && ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		if (!Ui.KeyConsumedThisFrame && ConsumeCancelAction(allowWhenLineEditFocused: true))
 		{
 			handle_back_action();
+			return;
+		}
+		int pageStep = ConsumePageStep();
+		if (pageStep != 0 && !_studio.ShowCommandPalette)
+		{
+			int modCount = Enum.GetValues<StudioTopModule>().Length;
+			_studio.ActiveModule = (StudioTopModule)(((int)_studio.ActiveModule + pageStep + modCount) % modCount);
+			QueueRedraw();
 			return;
 		}
 		if (ConsumeShortcut(Key.S, ctrl: true, allowWhenLineEditFocused: true))

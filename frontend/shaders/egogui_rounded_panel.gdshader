@@ -3,10 +3,10 @@ render_mode blend_mix;
 
 // EgoGui Frosted Obsidian Rounded Panel & Pill SDF Shader (Godot 4.7 CanvasItem)
 // Analytical large-radius rounded box & pill SDF, deep obsidian translucency (#0B0F19 ~ #131B2E),
-// subtle screen frost + fine Frost Grain micro-texture, 1px anti-aliased glowing border,
+// subtle analytical glass sheen + fine Frost Grain micro-texture, 1px anti-aliased glowing border,
 // hover diagonal sweep, and press concentric starlight ripple.
-
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+// Zero hint_screen_texture / mipmap framebuffer blit so mobile OpenGL ES 3.0 (gl_compatibility)
+// renders every layered child CanvasItem RID cleanly at 60~120Hz with zero driver FBO blackouts.
 
 uniform vec2 rect_size = vec2(260.0, 56.0);
 uniform vec4 corner_radius = vec4(20.0, 20.0, 20.0, 20.0);
@@ -58,17 +58,13 @@ void fragment() {
 		body = mix(fill_color, grad_end_color, t);
 	}
 
-	// Subtle frosted screen backdrop sampling when enabled
+	// Pure analytical frosted glass dispersion sheen (zero mobile GLES3 screen-texture mipmap FBO copy)
 	vec3 surface_rgb = body.rgb;
 	float frost = clamp(frost_strength, 0.0, 0.65);
 	if (frost > 0.002) {
-		vec2 blur_off = vec2(1.5, 1.5) * SCREEN_PIXEL_SIZE;
-		vec3 bg = textureLod(screen_tex, SCREEN_UV, 2.0).rgb * 0.48
-			+ textureLod(screen_tex, SCREEN_UV + vec2(blur_off.x, 0.0), 2.0).rgb * 0.13
-			+ textureLod(screen_tex, SCREEN_UV - vec2(blur_off.x, 0.0), 2.0).rgb * 0.13
-			+ textureLod(screen_tex, SCREEN_UV + vec2(0.0, blur_off.y), 2.0).rgb * 0.13
-			+ textureLod(screen_tex, SCREEN_UV - vec2(0.0, blur_off.y), 2.0).rgb * 0.13;
-		surface_rgb = mix(surface_rgb, bg * 0.42 + surface_rgb * 0.72, frost);
+		float radial = 1.0 - clamp(length(UV - vec2(0.5, 0.36)) * 1.35, 0.0, 1.0);
+		vec3 glass_lift = surface_rgb * 1.16 + glow_color.rgb * (0.055 * radial);
+		surface_rgb = mix(surface_rgb, clamp(glass_lift, vec3(0.0), vec3(1.0)), frost * 0.48);
 	}
 
 	// Subtle Frost Grain optical texture (pure pixel hash, 0 texture lookup)

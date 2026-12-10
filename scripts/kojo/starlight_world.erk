@@ -1,7 +1,8 @@
 // ============================================================================
-// EgoPro Original Character Kojo Sample (EraScript .erk)
+// EgoPro Open-World Character, Card Spirit & Daily Stationery Kojo (EraScript .erk)
 // 现代 EraBasic 文本优先口上：统一 @ 前缀大写指令 + dot-expression 说话人语法
-// 100% Original · Zero Third-Party Copyright
+// 100% Original · Zero Third-Party Copyright · Player Always Independent {player}
+// Mods can override any @EVENT(..., PRIORITY: 200) without touching C# code!
 // ============================================================================
 
 @TALK(PRIORITY: 200)
@@ -15,4 +16,173 @@
     @ELSE
         aria.normal: 你好呀，欢迎来到星辉街角卡店！先从一局轻松的星光切磋热身吧？
 
+    @RETURN true
+
+// ---------------- Fresh World Opening Scene ----------------
+
+@EVENT("world_opening", PRIORITY: 150)
+@KOJO kojo_world_opening
+    @DO Story.narrate_quote("清晨的日光穿透【星辉城区 · 星辉决斗大厅】的弧形玻璃穹顶，大厅中央的全息决斗屏缓缓亮起。在这座以卡牌决斗裁决一切纷争与机遇的星辉城，你新开张的星辉卡店与全新「Ego（自我）」卡组正迎来崭新的一天。", "“以卡牌决斗裁决一切的星辉城”")
+    aria.smile: 早安，{player}！听说你刚组好一套全新的「Ego·自我共鸣」卡组？雷欧和莲刚好也在大厅里——不管是来一场 1v1 切磋、组队打 2v2 双打，还是先去卡店开门赚 DP，我都随时奉陪！
+    @DO Story.thought("今天大厅里格外热闹，艾莉亚、雷欧和莲都在场。先和大家打声招呼，顺便留意星辉电报的新动向吧。")
+    player.normal: 没问题，先热热身——今天也好好经营卡店、逛逛星辉城各个街区。
+    @RETURN true
+
+// ---------------- Named Character Multi-Stage Talk Beats ----------------
+
+@EVENT("world_talk_aria", PRIORITY: 150)
+@KOJO kojo_world_talk_aria
+    @IF talk_stage % 3 == 0
+        @DO Story.narrate_quote("日光斜照在【" + room_name + "】的玻璃窗棂上，" + target_name + " 轻轻洗开手中泛着银蓝光泽的「Ego」卡组，唇角扬起温柔而笃定的笑意。", "“用打牌把一切讲清楚”")
+        aria.smile: 早安，{player}！星辉城里的新牌手最近都在聊「Ego·终焉箱庭龙」的展开思路呢。既然在这儿遇上了，要不要顺手来一局检验下最新构筑？
+        @DO Chara.try_companion_interject(target_id)
+        @DO Story.thought("艾莉亚一提到决斗眼神就会亮起来……不过她的「Ego」检索链确实很棘手，得留好反击陷阱。")
+        player.normal: 正好我也刚把「Ego·自我共鸣」卡组微调完，随时可以开打。
+    @ELSEIF talk_stage % 3 == 1
+        @DO Story.narrate_quote(target_name + " 靠在栏杆边，把一张「Ego·箱庭展开」夹在指间轻轻晃了晃，声音放柔了些许。", "“其实很期待和你并肩站在舞台上”")
+        aria.blush: ……其实啊，{player}，我偶尔也会想，如果哪天黑曜卡团的大部队真的杀到城门前，只要你在我身边亮出决斗盘，我就一点也不会慌了。
+        @DO Chara.try_companion_interject(target_id)
+        @DO Story.thought("这人平时总是导师做派，突然打起直球来还挺让人招架不住的……")
+        player.confident: 放心吧，不管是踢馆还是锦标赛，有我接招，绝不会让星辉城丢面子。
+    @ELSE
+        @DO Story.narrate_quote("微风掠过【" + room_name + "】，" + target_name + " 仔细翻看着你的备牌构筑，不时用铅笔在卡表旁写下批注。", "“这套牌已经有了只属于你的灵魂”")
+        aria.happy: 你的卡组节奏比刚来星辉城时凌厉多了。记住哦，真正厉害的决斗者不是照抄上位，而是让每一张牌都回应自己的心意。
+        @DO Chara.try_companion_interject(target_id)
+        @DO Story.thought("能得到首席导师这么高的评价，说明这段时间的卡店经营和实战没白费。")
+        player.smile: 谢谢你的建议，回头我就把那两张 Ego 陷阱也补进构筑里。
+    @RETURN true
+
+@EVENT("world_talk_craft_ren", PRIORITY: 150)
+@KOJO kojo_world_talk_craft_ren
+    @DO Story.narrate_quote(target_name + " 从工作台后探出身子，手指灵巧地把一枚刚压好金边的卡盒推到你面前。", "“稀有的 Ego 闪卡正在升值”")
+    craft_ren.smug: 哟，{player}！最近商业街的收藏家都在高价扫货「Ego」系列原画卡。你店里要是有多余的 SR 或 UR，趁着行情好快摆上货架！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("不愧是工坊牌匠，对星辉城单卡市价的嗅觉比谁都灵。")
+    player.smile: 收到情报！回头我就去拆两包 Ego 主题包补货。
+    @RETURN true
+
+@EVENT("world_talk_ren", PRIORITY: 150)
+@KOJO kojo_world_talk_ren
+    @DO Story.narrate_quote(target_name + " 调整着护目镜上的全息校准仪，随手抛起一枚泛着虹光的定制卡砖。", "“好卡组配好投影才够劲”")
+    ren.smile: 嘿，{player}！我刚给决斗盘升级了「Ego」召唤光效算法，等会儿来工坊试试新特效的手感怎么样？
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("莲调校出的全息投影确实赏心悦目，连卡店展柜的灯光都可以请教一下。")
+    player.normal: 正合我意，顺便也看看你最新的定制卡套。
+    @RETURN true
+
+@EVENT("world_talk_shion", PRIORITY: 150)
+@KOJO kojo_world_talk_shion
+    @DO Story.narrate_quote("水光映在 " + target_name + " 柔和的侧脸上，她轻哼着不成调的旋律，将一副浅碧色卡套的牌组收进袖口。", "“牌局就像溪水一样讲究顺势而流”")
+    shion.calm: 在这里遇到 {player} 真巧呀……如果觉得城里太喧闹，随时可以来东岸找我喝茶、或者打一局慢节奏的消耗战哦。
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("听汐音说话整个人都安静下来了，精气似乎都恢复了不少。")
+    player.smile: 这里的风景确实让人放松，待会儿陪你来一局水韵对决吧。
+    @RETURN true
+
+@EVENT("world_talk_challenger_leo", PRIORITY: 150)
+@KOJO kojo_world_talk_leo
+    @DO Story.narrate_quote(target_name + " 兴致勃勃地拍了拍腰间的决斗盘，眼里闪烁着纯粹的战意。", "“不打一架手痒得不行！”")
+    challenger_leo.excited: 嘿，{player}！听大家说你最近连踢馆的家伙都一并收拾了？太酷了！快跟我打一局，让我见识见识「Ego·终焉箱庭龙」真正的爆发力！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("雷欧这股子纯粹的牌瘾还真让人讨厌不起来，简直是最佳陪练。")
+    player.confident: 行啊，正愁没热身对手，亮出你的先锋卡组吧！
+    @RETURN true
+
+@EVENT("world_talk_marina", PRIORITY: 150)
+@KOJO kojo_world_talk_marina
+    @DO Story.narrate_quote("带着咸味的海风拂过【" + room_name + "】，" + target_name + " 按住帽檐眺望港湾航线，爽朗地向你挥了挥手。", "“海港的牌桌从不缺大风大浪”")
+    marina.happy: 欢迎来到极光港，{player}！港口锦标赛最近高手云集，你的星辉卡店名号连跨海商船的牌手都有耳闻啦！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("极光港城的卡组风格节奏明快，多和玛丽娜交流一定能拓展跨城客源。")
+    player.smile: 海风吹着真痛快，有机会就在甲板竞技场切磋一局吧。
+    @RETURN true
+
+@EVENT("world_talk_celestia", PRIORITY: 150)
+@KOJO kojo_world_talk_celestia
+    @DO Story.narrate_quote("云海天光映照在【" + room_name + "】的洁白石阶上，" + target_name + " 优雅地合上怀表，目光沉静如镜。", "“唯有零失误的连锁配得上苍穹席位”")
+    celestia.confident: {player}，你近来的对局录像我已经审阅过了。构筑颇有锋芒——若想挑战浮城首席席位，随时可以递交战书。
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("不愧是苍穹学园浮城的学生会首席，光是站在对面就能感受到强者的气场。")
+    player.serious: 正有此意，等我把备牌打磨到最佳状态就来讨教。
+    @RETURN true
+
+@EVENT("world_talk_spirit_amber", PRIORITY: 150)
+@KOJO kojo_world_talk_spirit_amber
+    @DO Story.narrate_quote("金色星尘在【" + room_name + "】空气中轻快跳跃，" + target_name + " 绕着你的卡盒转了一圈，神情元气满满。", "“今天也要把好运抽进起手！”")
+    spirit_amber.happy: {player}！刚才我在卡组里替你把关键展开点都理顺啦，不管是看店迎宾还是上场助威都包在我身上！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("有琥珀卡灵在身边叽叽喳喳地应援，连连战后的疲惫都一扫而空了。")
+    player.smile: 辛苦啦琥珀，待会儿店里忙起来还得靠你帮忙招呼客人。
+    @RETURN true
+
+@EVENT("world_talk_spirit_ego_dragon", PRIORITY: 150)
+@KOJO kojo_world_talk_spirit_ego_dragon
+    @DO Story.narrate_quote("深邃的星轨金芒在【" + room_name + "】静静流转，" + target_name + " 凝视着你的决斗盘，低沉的共鸣在心底回荡。", "“箱庭的边界由你的意志铸就”")
+    spirit_ego_dragon.confident: 吾之契约者 {player}……你的决意愈发纯粹了。当牌局陷入绝境之时，尽管呼唤吾之真名。
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("与王牌龙魂面对面共鸣的感觉格外踏实，仿佛整副「Ego」卡组都在呼吸。")
+    player.serious: 嗯，下一场硬仗就拜托你镇守额外卡组了。
+    @RETURN true
+
+// ---------------- Personality Archetype & Default Talk Fallbacks ----------------
+
+@EVENT("world_talk_arch_scholar", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_scholar
+    @DO Story.narrate_quote("在【" + room_name + "】静谧的一角，" + target_name + " 合上手中的牌谱笔记，温和地与你探讨起最新的连锁理论。", "“每一张投入的备牌都有其数学必然”")
+    target.thinking: 见到你正好，{player}。我刚统计完本赛季先攻初动点的期望概率，你要不要也参考一下这组抽滤配比？
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("学术派牌手的理论分析总是条理清晰，听完之后构筑思路开阔了不少。")
+    player.normal: 很有参考价值，回头我也在试牌台验证一下这套配比。
+    @RETURN true
+
+@EVENT("world_talk_arch_knight", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_knight
+    @DO Story.narrate_quote("在【" + room_name + "】开阔的场地上，" + target_name + " 身姿挺拔地擦拭着决斗盘护臂，向你投来敬重的目光。", "“堂堂正正的攻防才最令人热血沸腾”")
+    target.confident: {player}！近来街区里常听到你漂亮的逆转战绩，改天务必与我堂堂正正切磋一场！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("对方身上那股光明磊落的斗志很纯粹，是值得信赖的决斗伙伴。")
+    player.smile: 随时奉陪，期待在决斗台上领教你的王牌。
+    @RETURN true
+
+@EVENT("world_talk_default", PRIORITY: 50)
+@KOJO kojo_world_talk_default
+    @DO Story.narrate_quote("在【" + room_name + "】清爽的微风中，" + target_name + " 微笑着向你颔首致意，顺手聊起了最近街区里流传的新奇卡组。", "“牌桌上的默契最不会骗人”")
+    target.smile: 见到你真高兴，{player}。听说最近叙事者频繁在街区里投放「Ego 补给舱」，出门探索时可别错过那些发光的讯号哦！
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("多跟街区里的大家打好关系，不仅情报灵通，连店里的口碑也会跟着水涨船高。")
+    player.normal: 多谢提醒，有空我们也在牌桌上好好切磋一局。
+    @RETURN true
+
+// ---------------- Gift, Spirit Summon & Post-Duel Kojo Beats ----------------
+
+@EVENT("world_gift_default", PRIORITY: 50)
+@KOJO kojo_world_gift_default
+    @DO Story.narrate_quote("你递出一盒印着星轨纹路的限定「Ego 自我共鸣」卡包礼盒。" + target_name + " 轻轻摩挲着丝绒盒面，眼底泛起掩不住的笑意。", "限定「Ego 自我共鸣」卡包礼盒")
+    target.happy: 居然挑中了我最想要的那款限定卡包……谢谢你，{player}！这份心意我一定会好好珍藏在主卡组里。
+    @DO Story.thought("看样子这 " + gift_cost + " DP 花得相当值，对方的眼神明显柔和了许多。")
+    player.smile: 刚好在卡店进货时看到很衬你的卡组风格，顺手带了一份。
+    @RETURN true
+
+@EVENT("world_spirit_summon_default", PRIORITY: 50)
+@KOJO kojo_world_spirit_summon_default
+    @DO Story.narrate_quote("你举起蕴含星辉共鸣的实体卡牌。一道流光在【" + room_name + "】中绽开，" + target_name + " 的身影轻盈具现在你的面前。", "✦ 卡灵召唤 · " + target_name)
+    target.happy: 呼唤我了吗，{player}？无论是一起切磋牌局、漫步街区还是帮忙看店，我都随时听候差遣！
+    @RETURN true
+
+@EVENT("world_duel_aftermath_default", PRIORITY: 50)
+@KOJO kojo_world_duel_aftermath_default
+    @IF duel_won
+        target.surprised: 呼……精彩的 {duel_turns} 回合！你手里的「Ego」共鸣节奏完全打乱了我的防线，这份赌约我输得心服口服！
+        player.smile: 多谢指教，这场决斗的手感非常痛快。下次随时再约。
+    @ELSE
+        target.smile: 哈哈，这局承让了！你的直觉很敏锐，再补强几张手坑或 Ego 陷阱，我们很快就能再来一场势均力敌的对决！
+        player.normal: 打得真漂亮，刚才那一手展开让我学到了不少。
+    @RETURN true
+
+@EVENT("world_tag_partner_aftermath", PRIORITY: 50)
+@KOJO kojo_world_tag_partner_aftermath
+    @IF duel_won
+        target.happy: 击掌！{player}，刚才我们俩的连锁衔接简直天衣无缝——这就是星辉城最强双打拍档的默契吧！（羁绊好感 +{duel_bond_gain}）
+    @ELSE
+        target.smile: 虽然惜败了一步，但和你并肩打 2v2 特别过瘾！回头我们再磨合一下魔陷配合，下回一定赢回来！（羁绊好感 +{duel_bond_gain}）
     @RETURN true

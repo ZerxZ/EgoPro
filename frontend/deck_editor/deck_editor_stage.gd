@@ -33,7 +33,7 @@ func _ready() -> void:
 	_editor.connect("CloseRequested", Callable(self, "_on_return_to_duel"))
 	_editor.connect("StartDuelWithDeckRequested", Callable(self, "_on_start_duel_with_deck"))
 	_editor.connect("StartSolitaireHandTestRequested", Callable(self, "_on_start_solitaire"))
-	_editor.call("open_editor", String(cat.get("selected_player_deck_id", "")))
+	_editor.call("open_editor", String(cat.get("selected_player_deck_id", "")), _return_to_world)
 
 
 func _exit_tree() -> void:

@@ -103,6 +103,11 @@ public static class EgoScrollView
                 var viewH = MathF.Max(1f, prevVpRect.Height - padding * 2f);
                 var maxScroll = prevVpRect.IsEmpty ? 0f : MathF.Max(0f, prevContent.Y - viewH);
 
+                if (ui.TryConsumePendingScrollDelta(contentId, out var focusScroll))
+                {
+                    state.Ref.ScrollY = Math.Clamp(state.Ref.ScrollY + focusScroll.Y, 0f, maxScroll);
+                }
+
                 if (ui.TryConsumeScrollWheel(outerRect, out var wheel))
                 {
                     var next = Math.Clamp(state.Ref.ScrollY - wheel.Y * wheelStep, 0f, maxScroll);

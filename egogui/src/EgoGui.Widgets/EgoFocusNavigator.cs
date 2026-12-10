@@ -12,9 +12,12 @@ public sealed class EgoFocusNavigator
     private struct FocusCandidate
     {
         public EgoId Id;
+        public int NodeIndex;
         public EgoRect Rect;
         public int ZIndex;
         public bool IsTextInput;
+        public bool IsHorizontalControl;
+        public bool IsPreferredInitial;
     }
 
     private struct TrapScopeEntry
@@ -31,6 +34,10 @@ public sealed class EgoFocusNavigator
     private TrapScopeEntry[] _trapStack = new TrapScopeEntry[8];
     private int _trapDepth;
 
+    private EgoId _requestedFocusId;
+    private bool _requestedShowRing;
+    private bool _hasPendingFocusRequest;
+
     public EgoId FocusedId { get; private set; }
     public EgoId ActivatedId { get; private set; }
     public int ActiveModalTrapZ { get; private set; }
@@ -39,17 +46,47 @@ public sealed class EgoFocusNavigator
     public bool WrapSpatial { get; set; } = true;
 
     /// <summary>
+    /// When true, automatically focuses the primary candidate on screen open even before any key/button is pressed
+    /// (always active automatically when <see cref="EgoInputFrame.IsGamepadMode"/> or <see cref="EgoUi.FocusRingVisible"/> is true).
+    /// </summary>
+    public bool AutoFocusOnOpen { get; set; }
+
+    /// <summary>
+    /// Explicitly requests focus on <paramref name="targetId"/> (e.g. restoring <c>ReturnFocusId</c> after popping a modal/overlay).
+    /// If <paramref name="targetId"/> is no longer mounted, gracefully falls back to the active screen's primary candidate.
+    /// </summary>
+    public void RequestFocus(EgoId targetId, bool showRing = true)
+    {
+        _requestedFocusId = targetId;
+        _requestedShowRing = showRing;
+        _hasPendingFocusRequest = true;
+    }
+
+    /// <summary> Clears tracked focus and trap history (e.g. when resetting a host). </summary>
+    public void Reset()
+    {
+        FocusedId = default;
+        ActivatedId = default;
+        ActiveModalTrapZ = 0;
+        _trapDepth = 0;
+        _hasPendingFocusRequest = false;
+        _requestedFocusId = default;
+    }
+
+    /// <summary>
     /// Call right after <see cref="EgoUi.EndFrame"/> to advance keyboard/gamepad focus based on the resolved Arena.
-    /// Automatically syncs <see cref="EgoUi.SetFocus"/>, <see cref="EgoUi.FocusRingVisible"/>, and <see cref="EgoUi.QueueKeyboardActivation"/>.
+    /// Automatically syncs <see cref="EgoUi.SetFocus"/>, <see cref="EgoUi.FocusRingVisible"/>, scroll-into-view, and <see cref="EgoUi.QueueKeyboardActivation"/>.
     /// </summary>
     public void Update(EgoUi ui)
     {
+        EgoId prevFocusedId = FocusedId;
         ActivatedId = default;
         _candidateCount = 0;
 
         var input = ui.Input;
         var vp = input.ViewportSize;
         float vpArea = MathF.Max(1f, vp.X * vp.Y);
+        bool keepFocusAlive = ui.FocusRingVisible || input.IsGamepadMode || AutoFocusOnOpen;
 
         var nodes = ui.Arena.Nodes;
         if (_effectiveZ.Length < nodes.Length)
@@ -99,15 +136,21 @@ public sealed class EgoFocusNavigator
             if (isText && (n.Id == ui.FocusedId || n.Id == FocusedId))
                 focusedIsTextInput = true;
 
+            bool isHorizontal = n.Kind == UiNodeKind.Slider || (n.Flags & UiNodeFlags.CapturesHorizontalNav) != 0;
+            bool isPreferred = (n.Flags & UiNodeFlags.PreferredInitialFocus) != 0;
+
             if (_candidateCount >= _candidates.Length)
                 Array.Resize(ref _candidates, _candidates.Length * 2);
 
             _candidates[_candidateCount++] = new FocusCandidate
             {
                 Id = n.Id,
+                NodeIndex = i,
                 Rect = n.LayoutRect,
                 ZIndex = _effectiveZ[i],
                 IsTextInput = isText,
+                IsHorizontalControl = isHorizontal,
+                IsPreferredInitial = isPreferred,
             };
         }
 
@@ -123,10 +166,10 @@ public sealed class EgoFocusNavigator
             };
             ActiveModalTrapZ = detectedModalZ;
 
-            if (ui.FocusRingVisible && _candidateCount > 0 && IndexOf(FocusedId) < 0)
+            if (keepFocusAlive && _candidateCount > 0 && IndexOf(FocusedId) < 0)
             {
-                FocusedId = _candidates[0].Id;
-                ui.SetFocus(FocusedId);
+                FocusedId = SelectInitialCandidateId();
+                ApplyFocusToUi(ui);
             }
         }
         else if (detectedModalZ < ActiveModalTrapZ)
@@ -141,8 +184,13 @@ public sealed class EgoFocusNavigator
             if (restored.IsValid && IndexOf(restored) >= 0)
             {
                 FocusedId = restored;
-                if (ui.FocusRingVisible)
-                    ui.SetFocus(FocusedId);
+                if (keepFocusAlive)
+                    ApplyFocusToUi(ui);
+            }
+            else if (keepFocusAlive && _candidateCount > 0 && IndexOf(FocusedId) < 0)
+            {
+                FocusedId = SelectInitialCandidateId();
+                ApplyFocusToUi(ui);
             }
         }
 
@@ -150,6 +198,25 @@ public sealed class EgoFocusNavigator
         {
             FocusedId = default;
             return;
+        }
+
+        // 3.5 Honor explicit host focus restoration / initial focus request
+        if (_hasPendingFocusRequest)
+        {
+            _hasPendingFocusRequest = false;
+            if (_requestedFocusId.IsValid && IndexOf(_requestedFocusId) >= 0)
+                FocusedId = _requestedFocusId;
+            else if (_requestedShowRing || keepFocusAlive)
+                FocusedId = SelectInitialCandidateId();
+
+            if (FocusedId.IsValid)
+            {
+                if (_requestedShowRing || keepFocusAlive)
+                    ApplyFocusToUi(ui);
+                else
+                    ui.SetFocus(FocusedId);
+            }
+            _requestedFocusId = default;
         }
 
         // 4. Pointer click hides keyboard/gamepad focus halo and syncs pointer-clicked focus
@@ -160,12 +227,16 @@ public sealed class EgoFocusNavigator
             return;
         }
 
-        // Ensure current focus still exists in the active trap scope
+        // Ensure current focus still exists in the active trap scope (never strand gamepad/keyboard users on screen change!)
         if (FocusedId.IsValid && IndexOf(FocusedId) < 0)
-            FocusedId = ui.FocusRingVisible ? _candidates[0].Id : default;
+        {
+            FocusedId = keepFocusAlive ? SelectInitialCandidateId() : default;
+            if (FocusedId.IsValid && keepFocusAlive)
+                ApplyFocusToUi(ui);
+        }
 
         // Do not hijack arrow/space keys while typing inside a native EgoGui TextInput!
-        if (focusedIsTextInput && input.PressedKey != EgoKey.Tab && input.PressedKey != EgoKey.Escape)
+        if (focusedIsTextInput && input.PressedKey != EgoKey.Tab && input.PressedKey != EgoKey.Escape && !input.NavCancel)
             return;
 
         var key = input.PressedKey;
@@ -173,8 +244,26 @@ public sealed class EgoFocusNavigator
 
         if (key == EgoKey.Escape || input.NavCancel)
         {
-            FocusedId = default;
-            ui.ClearFocus();
+            // Exit text input editing cleanly, but NEVER wipe gamepad/keyboard button cursor on screen/modal Back!
+            if (focusedIsTextInput)
+            {
+                int nonTextIdx = FindFirstNonTextCandidateIndex();
+                if (nonTextIdx >= 0 && keepFocusAlive)
+                {
+                    FocusedId = _candidates[nonTextIdx].Id;
+                    ApplyFocusToUi(ui);
+                }
+                else
+                {
+                    FocusedId = default;
+                    ui.ClearFocus();
+                }
+            }
+            else if (keepFocusAlive && !FocusedId.IsValid)
+            {
+                FocusedId = SelectInitialCandidateId();
+                ApplyFocusToUi(ui);
+            }
             return;
         }
 
@@ -182,10 +271,11 @@ public sealed class EgoFocusNavigator
         {
             StepLinear(shift ? -1 : 1);
             ApplyFocusToUi(ui);
+            EnsureFocusedVisibleInScrollAncestors(ui, prevFocusedId);
             return;
         }
 
-        // Resolve directional navigation from either keyboard arrows or gamepad D-Pad
+        // Resolve directional navigation from either keyboard arrows or gamepad D-Pad / left stick
         EgoNavDir dir = input.NavDir;
         if (dir == EgoNavDir.None)
         {
@@ -201,8 +291,29 @@ public sealed class EgoFocusNavigator
 
         if (dir != EgoNavDir.None)
         {
-            StepSpatial(dir);
+            int curIdx = IndexOf(FocusedId);
+            // Horizontal sliders/scrubbers consume Left/Right directly while focused; Up/Down/Tab exit them cleanly.
+            bool consumedBySlider = curIdx >= 0 &&
+                _candidates[curIdx].IsHorizontalControl &&
+                ui.FocusRingVisible &&
+                dir is EgoNavDir.Left or EgoNavDir.Right;
+
+            if (!consumedBySlider)
+            {
+                StepSpatial(dir);
+                ApplyFocusToUi(ui);
+                EnsureFocusedVisibleInScrollAncestors(ui, prevFocusedId);
+            }
+            return;
+        }
+
+        // Initial focus guarantee ($game-ui-ux §3): in Gamepad mode or AutoFocusOnOpen, never leave a menu with nothing focused!
+        if (!FocusedId.IsValid && keepFocusAlive)
+        {
+            FocusedId = SelectInitialCandidateId();
             ApplyFocusToUi(ui);
+            EnsureFocusedVisibleInScrollAncestors(ui, prevFocusedId);
+            // If NavAccept woke Gamepad mode from an unfocused pointer state, show focus ring first without blind click
             return;
         }
 
@@ -223,6 +334,89 @@ public sealed class EgoFocusNavigator
             return;
         ui.FocusRingVisible = true;
         ui.SetFocus(FocusedId);
+    }
+
+    private EgoId SelectInitialCandidateId()
+    {
+        if (_candidateCount == 0)
+            return default;
+        for (int i = 0; i < _candidateCount; i++)
+        {
+            if (_candidates[i].IsPreferredInitial)
+                return _candidates[i].Id;
+        }
+        return _candidates[0].Id;
+    }
+
+    private int FindFirstNonTextCandidateIndex()
+    {
+        for (int i = 0; i < _candidateCount; i++)
+        {
+            if (!_candidates[i].IsTextInput)
+                return i;
+        }
+        return -1;
+    }
+
+    private void EnsureFocusedVisibleInScrollAncestors(EgoUi ui, EgoId prevFocusedId)
+    {
+        if (!FocusedId.IsValid || FocusedId == prevFocusedId || !ui.FocusRingVisible)
+            return;
+
+        int idx = IndexOf(FocusedId);
+        if (idx < 0)
+            return;
+
+        var nodes = ui.Arena.Nodes;
+        int nodeIdx = _candidates[idx].NodeIndex;
+        if (nodeIdx < 0 || nodeIdx >= nodes.Length)
+            return;
+
+        EgoRect itemRect = _candidates[idx].Rect;
+        if (itemRect.IsEmpty)
+            return;
+
+        const float scrollMargin = 8f;
+        int p = nodes[nodeIdx].Parent;
+        while (p >= 0 && p < nodes.Length)
+        {
+            ref readonly var anc = ref nodes[p];
+            bool isScrollContainer =
+                anc.Kind == UiNodeKind.Scroll ||
+                ((anc.Flags & UiNodeFlags.ClipChildren) != 0 && anc.Style.Overflow is EgoOverflow.Scroll or EgoOverflow.Hidden);
+
+            if (isScrollContainer && !anc.LayoutRect.IsEmpty)
+            {
+                EgoRect vp = anc.LayoutRect;
+                float dx = 0f;
+                float dy = 0f;
+
+                if (itemRect.Height < vp.Height - scrollMargin * 2f)
+                {
+                    if (itemRect.Y < vp.Y + scrollMargin)
+                        dy = itemRect.Y - (vp.Y + scrollMargin);
+                    else if (itemRect.Bottom > vp.Bottom - scrollMargin)
+                        dy = itemRect.Bottom - (vp.Bottom - scrollMargin);
+                }
+                else if (itemRect.Y < vp.Y)
+                {
+                    dy = itemRect.Y - vp.Y;
+                }
+
+                if (itemRect.Width < vp.Width - scrollMargin * 2f)
+                {
+                    if (itemRect.X < vp.X + scrollMargin)
+                        dx = itemRect.X - (vp.X + scrollMargin);
+                    else if (itemRect.Right > vp.Right - scrollMargin)
+                        dx = itemRect.Right - (vp.Right - scrollMargin);
+                }
+
+                if (MathF.Abs(dx) >= 0.5f || MathF.Abs(dy) >= 0.5f)
+                    ui.QueueScrollIntoViewDelta(anc.Id, new EgoVec2(dx, dy));
+            }
+
+            p = anc.Parent;
+        }
     }
 
     private int IndexOf(EgoId id)
@@ -254,7 +448,7 @@ public sealed class EgoFocusNavigator
         int curIdx = IndexOf(FocusedId);
         if (curIdx < 0)
         {
-            FocusedId = _candidates[0].Id;
+            FocusedId = SelectInitialCandidateId();
             return;
         }
 

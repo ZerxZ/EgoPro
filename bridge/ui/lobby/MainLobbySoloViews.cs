@@ -138,6 +138,7 @@ public static class MainLobbySoloViews
 					{
 						s.SessionPracticeRuns++;
 						s.MarkMissionProgress("solo_practice", s.SessionPracticeRuns);
+						cb.NotifyMissionProgress?.Invoke("solo_practice");
 						string pid = MainLobbyViews.GetSelectedPlayerDeck(s)?.Id ?? "builtin:starlight_aria";
 						cb.StartSolitairePractice(pid);
 					}
@@ -709,6 +710,8 @@ public static class MainLobbySoloViews
 			? gate.BotDeckId
 			: (MainLobbyViews.GetSelectedBotDeck(s)?.Id ?? "builtin:vanguard_leon");
 
+		cb.NotifySoloNodeLaunched?.Invoke(node.Id);
+
 		if (node.NodeKind == "practice")
 		{
 			s.SessionPracticeRuns++;
@@ -718,7 +721,9 @@ public static class MainLobbySoloViews
 		}
 
 		bool enableVn = node.NodeKind == "story";
-		string modeKey = gate.Id == "gate_tag_synergy" ? "tag_2v2" : (gate.Id == "gate_match_bo3" ? "match_bo3" : "single_1v1");
+		string modeKey = !string.IsNullOrWhiteSpace(gate.ModeKey)
+			? gate.ModeKey
+			: (gate.Id == "gate_tag_synergy" ? "tag_2v2" : (gate.Id == "gate_match_bo3" ? "match_bo3" : "single_1v1"));
 		s.SessionDuelsPlayed++;
 		s.MarkMissionProgress("play_duel", s.SessionDuelsPlayed);
 		s.MarkMissionProgress("solo_practice", Math.Max(s.SessionPracticeRuns, 1));

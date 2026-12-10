@@ -132,6 +132,23 @@ public struct EgoInputFrame
         MathF.Max(1f, ViewportSize.X - SafeArea.Horizontal),
         MathF.Max(1f, ViewportSize.Y - SafeArea.Vertical));
 
+    /// <summary>
+    /// Computes an ergonomic centered shell inside <see cref="SafeViewportRect"/> so ultrawide (21:9 / 32:9)
+    /// prose and modals cap their max width while phones / 720p screens respect display cutouts &amp; edge margins.
+    /// </summary>
+    public readonly EgoRect ResolveSafeCenteredShell(float maxWidth, float minHorizontalPad = 0f, float minVerticalPad = 0f)
+    {
+        float padL = SafeArea.Left + minHorizontalPad;
+        float padR = SafeArea.Right + minHorizontalPad;
+        float padT = SafeArea.Top + minVerticalPad;
+        float padB = SafeArea.Bottom + minVerticalPad;
+        float availW = MathF.Max(1f, ViewportSize.X - padL - padR);
+        float availH = MathF.Max(1f, ViewportSize.Y - padT - padB);
+        float shellW = maxWidth > 0f ? MathF.Min(maxWidth, availW) : availW;
+        float shellX = padL + (availW - shellW) * 0.5f;
+        return new EgoRect(shellX, padT, shellW, availH);
+    }
+
     public static EgoInputFrame Create(float width, float height, float deltaTime = 1f / 60f, float dpiScale = 1f) =>
         new()
         {

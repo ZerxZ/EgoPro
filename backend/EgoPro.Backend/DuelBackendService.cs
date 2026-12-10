@@ -83,6 +83,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly EraVnTheaterEngine _vnTheater;
 	private readonly RoguelikeDungeonService _dungeon;
 	private readonly WorldSaveSlotService _worldSaves;
+	private readonly LobbyProgressionService _lobbyProgression;
 	private readonly ExternalLocalizationManager _localization;
 	private EraGameContentSnapshot _eraContent;
 	private readonly EraDuelCutinEngine _cutinEngine;
@@ -184,9 +185,10 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			}
 		}
 
+		IReadOnlyList<string> gameplayScripts = EraScriptFileLocator.DiscoverScriptFiles(workspace);
 		_cutinEngine = new EraDuelCutinEngine(kojoFilePath, _monsterGenders, _playerProfile, initialScripts, _localization);
 		_cutinEngine.VnEventEmitted += EnqueueEraView;
-		_duelBridge = new EraDuelBridgeService(_monsterGenders);
+		_duelBridge = new EraDuelBridgeService(_monsterGenders, _eraContent, gameplayScripts);
 
 		// 初始化卡组编辑器纯 C# 后端核心服务（禁限表 / 系列字段 / 32位效果分类 / 收藏夹 / 相关卡引擎 / 全卡库检索 / 本地可写卡组工作区）
 		List<string> banlistFiles = [.. _mount.BanlistPaths];
@@ -201,7 +203,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cardCategories = CardCategorySideLoader.LoadCategories(safeDbPaths);
 		string savesDir = workspace?.SavesRoot ?? Path.Combine(_mount.TempWorkingRoot, "saves");
 		_bookmarks = new CardBookmarkStore(savesDir);
-		_cosmetics = new DeckCosmeticsCatalog(_mount, savesDir);
+		_cosmetics = new DeckCosmeticsCatalog(_mount, savesDir, _eraContent);
 		_rarities = new CardRarityStore(savesDir);
 		_relatedCards = new RelatedCardsEngine(_namedCards, _mount, _setcodes);
 		_cardSearch = new CardCatalogSearchService(_namedCards, _setcodes, _banlists, _monsterGenders, _cardCategories);
@@ -215,8 +217,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			Path.Combine(savesDir, "player_card_shop.json"),
 			_namedCards,
 			(id, alias) => _mount.ResolveCardArtPath(id, alias),
-			initialContent: _eraContent);
-		_storyteller = new EgoDuelStorytellerService(_cardShop);
+			initialContent: _eraContent,
+			initialScripts: gameplayScripts);
+		_storyteller = new EgoDuelStorytellerService(_cardShop, content: _eraContent);
 		_rpgWorld = new EraRpgWorldService(
 			Path.Combine(savesDir, "era_rpg_world.json"),
 			_cardShop,
@@ -227,8 +230,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			activeDeckNameProvider: () => WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(d => string.Equals(d.Id, _selectedPlayerDeckId, StringComparison.OrdinalIgnoreCase))?.Title ?? _selectedPlayerDeckId,
 			cardNameResolver: code => _namedCards.TryGetCard(code, out NamedCard nc) ? nc.Name : $"Card #{code}",
 			monsterGenderRegistry: _monsterGenders);
-		if (initialScripts is { Count: > 0 })
-			_rpgWorld.AttachWorldScripts(initialScripts);
+		if (gameplayScripts.Count > 0)
+			_rpgWorld.AttachWorldScripts(gameplayScripts);
 		_vnTheater = new EraVnTheaterEngine(
 			_rpgWorld,
 			snapshotProvider: () => _rpgWorld.GetExplorationSnapshot(),
@@ -237,7 +240,8 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			Path.Combine(savesDir, "roguelike_dungeon.json"),
 			_namedCards,
 			_cardShop,
-			initialContent: _eraContent);
+			initialContent: _eraContent,
+			initialScripts: gameplayScripts);
 		_worldSaves = new WorldSaveSlotService(
 			savesDir,
 			_rpgWorld,
@@ -246,7 +250,14 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			getPlayerProfile: () => _playerProfile,
 			setPlayerProfile: (name, gender) => SetPlayerProfile(name, gender),
 			getSelectedDeckId: () => _selectedPlayerDeckId,
-			setSelectedDeckId: deckId => _selectedPlayerDeckId = string.IsNullOrWhiteSpace(deckId) ? "builtin:ego_resonance" : deckId.Trim());
+			setSelectedDeckId: deckId => _selectedPlayerDeckId = string.IsNullOrWhiteSpace(deckId) ? "builtin:ego_resonance" : deckId.Trim(),
+			resolveDeckCardCodes: ResolveDeckCardCodesForInventory);
+		_lobbyProgression = new LobbyProgressionService(
+			Path.Combine(savesDir, "lobby_progression.json"),
+			_cardShop,
+			initialContent: _eraContent);
+		if (_mount.HasExternalData || _cutinEngine.HasExternalScriptLoaded)
+			_lobbyProgression.RecordMissionProgress("byod_mount", 1);
 
 		if (workspace is not null)
 		{
@@ -302,7 +313,45 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	}
 	public RoguelikeDungeonService Dungeon => _dungeon;
 	public WorldSaveSlotService WorldSaves => _worldSaves;
+	public LobbyProgressionService LobbyProgression => _lobbyProgression;
 	public EraDuelBridgeService DuelBridge => _duelBridge;
+	public bool IsStoryModeOwnedCardPoolActive => _rpgWorld.CurrentGameMode == EraWorldGameMode.Story;
+
+	public IReadOnlyDictionary<int, int> GetOwnedCardPoolCounts() =>
+		_cardShop.GetOwnedCardCountsByCode();
+
+	/// <summary>
+	/// Ensures the player's currently selected starter/active deck is seeded into <see cref="PlayerCardShopService"/>
+	/// inventory when opening Deck Editor in Story Mode on legacy saves created before starter-deck seeding.
+	/// </summary>
+	public void EnsureSelectedDeckSeededForStoryMode(string? deckId = null)
+	{
+		string targetId = string.IsNullOrWhiteSpace(deckId) ? _selectedPlayerDeckId : deckId.Trim();
+		IReadOnlyList<int>? codes = ResolveDeckCardCodesForInventory(targetId);
+		if (codes is { Count: > 0 })
+			_cardShop.SeedDeckCardsIntoInventory(codes);
+	}
+
+	private IReadOnlyList<int>? ResolveDeckCardCodesForInventory(string deckId)
+	{
+		if (string.IsNullOrWhiteSpace(deckId))
+			return null;
+		try
+		{
+			YdkDeckData ydk = _deckWorkspace.TryLoadDeckDataById(deckId, out YdkDeckData? localYdk) && localYdk is not null
+				? localYdk
+				: _mount.LoadDeckData(deckId, forBot: false);
+			var all = new List<int>(ydk.Main.Count + ydk.Extra.Count + ydk.Side.Count);
+			all.AddRange(ydk.Main);
+			all.AddRange(ydk.Extra);
+			all.AddRange(ydk.Side);
+			return all.Count > 0 ? all : null;
+		}
+		catch
+		{
+			return null;
+		}
+	}
 	public bool IsSolitaireHandTest => _activeDuel?.IsSolitaire ?? false;
 	public bool IsMatchMode => _isMatchMode;
 	public bool IsActiveDuelMatch => _activeDuel?.IsMatch ?? false;
@@ -371,8 +420,11 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_eraContent = EraGameContentRegistry.LoadFromWorkspace(ws);
 		_monsterGenders.ReloadFromDataFiles(dataFiles);
 		_characterWorkspace.ReloadAll();
+		_duelBridge.ReloadFromContent(_eraContent);
+		_cosmetics.ReloadFromContent(_eraContent, _mount);
 		_cardShop.ReloadFromContent(_eraContent);
 		_dungeon.ReloadFromContent(_eraContent);
+		_lobbyProgression.ReloadFromContent(_eraContent);
 		_rpgWorld.ReloadOpenWorldFromContent(_eraContent);
 		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
 
@@ -382,8 +434,17 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		(bool ok, int loadedScripts, string err) = shouldLoadScripts
 			? _cutinEngine.ReloadExternalScripts(scriptFiles)
 			: (true, 0, "");
-		if (shouldLoadScripts && scriptFiles.Count > 0)
-			_rpgWorld.AttachWorldScripts(scriptFiles);
+		if (ok)
+		{
+			IReadOnlyList<string> gameplayScripts = EraScriptFileLocator.DiscoverScriptFiles(ws);
+			if (gameplayScripts.Count > 0)
+			{
+				_duelBridge.ReloadScripts(gameplayScripts);
+				_cardShop.ReloadScripts(gameplayScripts);
+				_dungeon.ReloadScripts(gameplayScripts);
+				_rpgWorld.AttachWorldScripts(gameplayScripts);
+			}
+		}
 
 		return new ExternalProjectReloadResult(
 			Success: ok,
@@ -844,7 +905,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				: (string.IsNullOrWhiteSpace(request.OpponentName) ? "雷欧 (WindBot)" : request.OpponentName.Trim());
 			string resolvedOpponent2Name = string.IsNullOrWhiteSpace(request.Opponent2Name) ? "凯尔 (WindBot)" : request.Opponent2Name.Trim();
 
-			InMemoryScriptProvider originalScripts = OriginalStarlightPack.CreateScriptProvider();
+			InMemoryScriptProvider originalScripts = OriginalStarlightPack.CreateScriptProvider(_eraContent, _workspace);
 
 			// 直接复用内存已加载的 _baseAndOriginalCards，禁止 YGOProSharpServer.CreateHost 再次重复扫描 cards.cdb
 			var serverOptions = new ServerOptions
@@ -1543,6 +1604,10 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		}
 
 		_cutinEngine.Dispose();
+		_duelBridge.RulesEngine.Dispose();
+		_cardShop.RulesEngine.Dispose();
+		_dungeon.RulesEngine.Dispose();
+		_rpgWorld.WorldScriptEngine?.Dispose();
 		_mount.Dispose();
 		try { _lifetimeCts.Dispose(); } catch { }
 		try { _sessionGate.Dispose(); } catch { }
@@ -1578,6 +1643,10 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		}
 
 		_cutinEngine.Dispose();
+		_duelBridge.RulesEngine.Dispose();
+		_cardShop.RulesEngine.Dispose();
+		_dungeon.RulesEngine.Dispose();
+		_rpgWorld.WorldScriptEngine?.Dispose();
 		_mount.Dispose();
 		try { _lifetimeCts.Dispose(); } catch { }
 		try { _sessionGate.Dispose(); } catch { }

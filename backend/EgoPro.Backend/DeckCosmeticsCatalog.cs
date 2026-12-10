@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EgoPro.Backend.Content;
 
 namespace EgoPro.Backend;
 
@@ -23,7 +24,7 @@ public sealed class DeckCustomAppearanceOverride
 }
 
 /// <summary>
-/// 卡组外观与配件目录（纯 C# 零 Godot 依赖，100% 原创程序化预设 + BYOD 外挂贴图只读扫描，零第三方版权素材）：
+/// 卡组外观与配件目录（纯 C# 零 Godot 依赖，由 <c>data/cosmetics/deck_cosmetics.erc</c> 驱动 + BYOD 外挂贴图只读扫描）：
 /// 支持 MDPro3 兼容的 <c>#case</c>（卡盒）/ <c>#protector</c>（卡套）/ <c>#field</c>（场地桌布）/ <c>#mate</c>（桌宠标记）数字 ID，
 /// 以及按卡组持久化外挂贴图路径到便携 <c>saves/deck_cosmetics.json</c>。
 /// </summary>
@@ -37,61 +38,48 @@ public sealed class DeckCosmeticsCatalog
 		WriteIndented = true,
 	};
 
-	public static readonly CosmeticPresetOption[] BuiltInCases =
-	[
-		new(0, "默认星辉蓝盒", "#56CFE1"),
-		new(1001, "绯红炽焰卡盒", "#F06449"),
-		new(1002, "辉金圣殿卡盒", "#E9C46A"),
-		new(1003, "翡翠翠林卡盒", "#52D18A"),
-		new(1004, "紫晶星渊卡盒", "#C084FC"),
-		new(1005, "黑曜鎏金卡盒", "#94A3B8"),
-	];
-
-	public static readonly CosmeticPresetOption[] BuiltInProtectors =
-	[
-		new(0, "跟随全局默认卡背", "#56CFE1"),
-		new(2001, "星光魔导阵 (蓝青)", "#4EA8DE"),
-		new(2002, "炽翼金纹 (暖金)", "#F2CE74"),
-		new(2003, "绯夜星芒 (深红)", "#F0785C"),
-		new(2004, "极光棱镜 (薄荷)", "#6FF2C6"),
-		new(2005, "幽暗星轨 (幻紫)", "#B278F2"),
-	];
-
-	public static readonly CosmeticPresetOption[] BuiltInFields =
-	[
-		new(0, "跟随全局默认场地", "#56CFE1"),
-		new(3001, "星辉街角桌布", "#4EA8DE"),
-		new(3002, "古代神殿石台", "#E9C46A"),
-		new(3003, "星轨霓虹赛博场", "#6FF2C6"),
-		new(3004, "暮光绯红祭坛", "#F0785C"),
-		new(3005, "深空星渊棋盘", "#B278F2"),
-	];
-
-	public static readonly CosmeticPresetOption[] BuiltInMates =
-	[
-		new(0, "无桌宠标记", "#94A3B8"),
-		new(4001, "星光魔导灵", "#56CFE1"),
-		new(4002, "苍雷战骑徽", "#F2CE74"),
-		new(4003, "咖啡馆猫头鹰", "#6FF2C6"),
-		new(4004, "方晶岩偶", "#E5BA7C"),
-	];
-
 	private readonly object _gate = new();
 	private readonly string? _savesRoot;
 	private readonly Dictionary<string, DeckCustomAppearanceOverride> _overrides = new(StringComparer.OrdinalIgnoreCase);
 
-	public DeckCosmeticsCatalog(ExternalDataMount? mount = null, string? savesRoot = null)
+	private IReadOnlyList<CosmeticPresetOption> _cases = [];
+	private IReadOnlyList<CosmeticPresetOption> _protectors = [];
+	private IReadOnlyList<CosmeticPresetOption> _fields = [];
+	private IReadOnlyList<CosmeticPresetOption> _mates = [];
+
+	public DeckCosmeticsCatalog(ExternalDataMount? mount = null, string? savesRoot = null, EraGameContentSnapshot? content = null)
 	{
 		_savesRoot = string.IsNullOrWhiteSpace(savesRoot) ? null : Path.GetFullPath(savesRoot);
-		Protectors = BuildProtectorsWithByod(mount);
-		Fields = BuildFieldsWithByod(mount);
+		ReloadFromContent(content, mount);
 		LoadOverrides();
 	}
 
-	public IReadOnlyList<CosmeticPresetOption> Cases => BuiltInCases;
-	public IReadOnlyList<CosmeticPresetOption> Protectors { get; }
-	public IReadOnlyList<CosmeticPresetOption> Fields { get; }
-	public IReadOnlyList<CosmeticPresetOption> Mates => BuiltInMates;
+	public static IReadOnlyList<CosmeticPresetOption> BuiltInCases => ResolveBaseOptions("case", null, "默认卡盒");
+	public static IReadOnlyList<CosmeticPresetOption> BuiltInProtectors => ResolveBaseOptions("protector", null, "默认卡背");
+	public static IReadOnlyList<CosmeticPresetOption> BuiltInFields => ResolveBaseOptions("field", null, "默认场地");
+	public static IReadOnlyList<CosmeticPresetOption> BuiltInMates => ResolveBaseOptions("mate", null, "无桌宠标记");
+
+	public IReadOnlyList<CosmeticPresetOption> Cases => _cases;
+	public IReadOnlyList<CosmeticPresetOption> Protectors => _protectors;
+	public IReadOnlyList<CosmeticPresetOption> Fields => _fields;
+	public IReadOnlyList<CosmeticPresetOption> Mates => _mates;
+
+	public void ReloadFromContent(EraGameContentSnapshot? content = null, ExternalDataMount? mount = null)
+	{
+		EraGameContentSnapshot snap = content ?? EraGameContentRegistry.GetOrLoadDefault();
+		var cases = ResolveBaseOptions("case", snap, "默认卡盒");
+		var protectors = BuildProtectorsWithByod(ResolveBaseOptions("protector", snap, "默认卡背"), mount);
+		var fields = BuildFieldsWithByod(ResolveBaseOptions("field", snap, "默认场地"), mount);
+		var mates = ResolveBaseOptions("mate", snap, "无桌宠标记");
+
+		lock (_gate)
+		{
+			_cases = cases;
+			_protectors = protectors;
+			_fields = fields;
+			_mates = mates;
+		}
+	}
 
 	public CosmeticPresetOption ResolveCase(int id) =>
 		Cases.FirstOrDefault(c => c.Id == id) ?? Cases[0];
@@ -143,9 +131,28 @@ public sealed class DeckCosmeticsCatalog
 		}
 	}
 
-	private static IReadOnlyList<CosmeticPresetOption> BuildProtectorsWithByod(ExternalDataMount? mount)
+	private static List<CosmeticPresetOption> ResolveBaseOptions(string kind, EraGameContentSnapshot? content, string fallbackZeroName)
 	{
-		var list = new List<CosmeticPresetOption>(BuiltInProtectors);
+		EraGameContentSnapshot snap = content ?? EraGameContentRegistry.GetOrLoadDefault();
+		var list = snap.Cosmetics
+			.Where(c => string.Equals(c.Kind, kind, StringComparison.OrdinalIgnoreCase))
+			.Select(static c => new CosmeticPresetOption(
+				c.NumericId,
+				c.Name,
+				c.AccentHex,
+				string.IsNullOrWhiteSpace(c.TexturePath) ? null : c.TexturePath))
+			.ToList();
+
+		if (list.Count == 0)
+			list.Add(new CosmeticPresetOption(0, fallbackZeroName, "#56CFE1"));
+		return list;
+	}
+
+	private static IReadOnlyList<CosmeticPresetOption> BuildProtectorsWithByod(
+		List<CosmeticPresetOption> baseList,
+		ExternalDataMount? mount)
+	{
+		var list = new List<CosmeticPresetOption>(baseList);
 		if (mount is null || mount.MountedRoots.Count == 0)
 			return list;
 
@@ -189,9 +196,11 @@ public sealed class DeckCosmeticsCatalog
 		return list;
 	}
 
-	private static IReadOnlyList<CosmeticPresetOption> BuildFieldsWithByod(ExternalDataMount? mount)
+	private static IReadOnlyList<CosmeticPresetOption> BuildFieldsWithByod(
+		List<CosmeticPresetOption> baseList,
+		ExternalDataMount? mount)
 	{
-		var list = new List<CosmeticPresetOption>(BuiltInFields);
+		var list = new List<CosmeticPresetOption>(baseList);
 		if (mount is null || mount.MountedRoots.Count == 0)
 			return list;
 

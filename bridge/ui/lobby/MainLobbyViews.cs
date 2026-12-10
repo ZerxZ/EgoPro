@@ -29,7 +29,11 @@ public static class MainLobbyViews
 		Action QuickContinueWorld,
 		Action<WorldNewGameOptions> StartNewWorldGame,
 		Action<int> LoadWorldSaveSlot,
-		Action<int> DeleteWorldSaveSlot);
+		Action<int> DeleteWorldSaveSlot,
+		Action<string>? ClaimMission = null,
+		Action? ClaimAllMissions = null,
+		Action<string>? NotifySoloNodeLaunched = null,
+		Action<string>? NotifyMissionProgress = null);
 
 	private readonly record struct DuelModeDescriptor(string Key, string Title, string EnTitle, string Desc, EgoColor AccentTop, EgoColor AccentBot, EgoColor RingCol);
 	private readonly record struct CarouselSlideDescriptor(CyberIcon Icon, string Title, string Body, EgoColor Accent);
@@ -996,6 +1000,7 @@ public static class MainLobbyViews
 				: s.Missions.Where(m => m.Category == activeCatKey).ToList();
 
 			float listH = MathF.Max(180f, bodyH - 64f);
+			var cbLocal = cb;
 			using (ui.Column("ms_right")
 				.Position(EgoPosition.Absolute).Inset(bodyTop, rightX).Size(rightW, listH))
 			{
@@ -1011,7 +1016,10 @@ public static class MainLobbyViews
 								u, $"ms_row_{m.Id}", m.Title, m.Current, m.Target,
 								m.RewardGlyph, m.RewardText, m.RightMeta, rowW, claimed: m.Claimed))
 							{
-								m.Claimed = true;
+								if (cbLocal.ClaimMission is not null)
+									cbLocal.ClaimMission(m.Id);
+								else
+									m.Claimed = true;
 							}
 						}
 					}
@@ -1030,8 +1038,15 @@ public static class MainLobbyViews
 					claimableAll > 0 ? $"确认全部 ({claimableAll})" : "暂无可确认项",
 					240f, 44f, primary: claimableAll > 0, fontSize: 14.5f) && claimableAll > 0)
 				{
-					foreach (var m in s.Missions)
-						if (m.IsClaimable) m.Claimed = true;
+					if (cb.ClaimAllMissions is not null)
+					{
+						cb.ClaimAllMissions();
+					}
+					else
+					{
+						foreach (var m in s.Missions)
+							if (m.IsClaimable) m.Claimed = true;
+					}
 				}
 			}
 		}

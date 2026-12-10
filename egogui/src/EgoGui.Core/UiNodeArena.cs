@@ -35,6 +35,8 @@ public enum UiNodeFlags : ushort
     Invalid = 1 << 10,
     FocusVisible = 1 << 11,
     ConsumesWheel = 1 << 12,
+    CapturesHorizontalNav = 1 << 13,
+    PreferredInitialFocus = 1 << 14,
 }
 
 /// <summary>

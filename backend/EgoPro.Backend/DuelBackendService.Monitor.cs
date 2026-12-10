@@ -169,6 +169,7 @@ public sealed partial class DuelBackendService
 					int winReasonCode = Volatile.Read(ref duel.PacketTracker.LastWinReason);
 					if (winReasonCode < 0) winReasonCode = Volatile.Read(ref duel.ChainTimingState.LastWinReason);
 					string detailedReason = FormatDuelEndReason(rawRes, won, isDraw, winReasonCode, duel.IsTag);
+					LobbyRewardClaimResult? soloReward = _lobbyProgression.NotifyDuelFinished(won, isDraw, duel.IsSolitaire);
 					EnqueuePresentation("duel_ended", new Dictionary<string, object?>
 					{
 						["result"] = detailedReason,
@@ -183,6 +184,7 @@ public sealed partial class DuelBackendService
 						["total_summons"] = Volatile.Read(ref duel.TotalSummons),
 						["total_chains"] = Volatile.Read(ref duel.PacketTracker.TotalChains),
 						["total_attacks"] = Volatile.Read(ref duel.PacketTracker.TotalAttacks),
+						["solo_reward_message"] = soloReward?.Message ?? "",
 					});
 					break;
 				}

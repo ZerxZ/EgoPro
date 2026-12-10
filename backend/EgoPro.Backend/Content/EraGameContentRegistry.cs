@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using EraScript.Ast;
 using EraScript.Diagnostics;
@@ -10,8 +9,8 @@ namespace EgoPro.Backend.Content;
 /// <summary>
 /// 纯 C# EraScript（<c>.erc</c>）外部内容编译加载器与序列化器（零 Godot 依赖）：
 /// <list type="bullet">
-///   <item>使用独立上游 <see cref="EraParser"/> 原生解析 <c>game</c>、<c>city</c>、<c>district</c>、<c>room</c>、<c>chara</c>、<c>card</c>、<c>deck</c>、<c>story_event</c> 声明块；</item>
-///   <item>按「本体 <c>data/</c> → 启用 Mod 拓扑序 <c>mods/&lt;id&gt;/data/</c>」合并覆盖，后加载 Mod 自动按 ID 覆写或追加新内容；</item>
+///   <item>100% 由上游 Roslyn 增量源生成器 <c>EraScript.Generators.EraConfigGenerator</c>（<c>[EraConfig]</c>）零反射生成去糖规则表、LSP 元数据与 AST 水合器；</item>
+///   <item>按「本体 <c>data/</c> → 启用 Mod 拓扑序 <c>mods/&lt;id&gt;/data/</c>」加载，原生支持 <c>defaults("kind")</c>、<c>extends("base_key")</c> 实体继承以及 Mod 同 ID 增量字段/集合覆写（<c>set_*</c> / <c>add_*</c> / <c>remove_*</c>）；</item>
 ///   <item>提供无损 <see cref="FormatWorldErc"/> 写回能力，供 Studio 开放世界地图编辑器实时编辑与热重载。</item>
 /// </list>
 /// </summary>
@@ -36,28 +35,46 @@ public static class EraGameContentRegistry
             s_cachedDefault = null;
     }
 
-    public static HostTypeCatalog CreateContentCatalog() =>
-        HostTypeCatalog.CreateStandalone().RegisterConfigKind(
-            "game",
-            "city",
-            "district",
-            "room",
-            "chara",
-            "card",
-            "deck",
-            "story_event",
-            "command_category",
-            "command",
-            "storyteller",
-            "incident_template",
-            "dungeon_relic",
-            "dungeon_mystery",
-            "dungeon_enemy",
-            "shop_pack",
-            "shop_tier",
-            "shop_facility",
-            "shop_customer",
-            "mod");
+    /// <summary>
+    /// 构建预注册全部 <c>[EraConfig]</c> 源生成描述符的 <see cref="HostTypeCatalog"/>（共享去糖规则、别名与 LSP 补全）。
+    /// </summary>
+    public static HostTypeCatalog CreateContentCatalog()
+    {
+        var catalog = HostTypeCatalog.CreateDefault();
+        EgoProjectErcConfig.RegisterToCatalog(catalog);
+        EgoCityErcConfig.RegisterToCatalog(catalog);
+        EgoDistrictErcConfig.RegisterToCatalog(catalog);
+        EgoRoomErcConfig.RegisterToCatalog(catalog);
+        EgoBiomeAffixErcConfig.RegisterToCatalog(catalog);
+        EgoCharaErcConfig.RegisterToCatalog(catalog);
+        EgoCardErcConfig.RegisterToCatalog(catalog);
+        EgoDeckErcConfig.RegisterToCatalog(catalog);
+        EgoStoryEventErcConfig.RegisterToCatalog(catalog);
+        EgoCommandCategoryErcConfig.RegisterToCatalog(catalog);
+        EgoCommandErcConfig.RegisterToCatalog(catalog);
+        EgoStorytellerErcConfig.RegisterToCatalog(catalog);
+        EgoIncidentTemplateErcConfig.RegisterToCatalog(catalog);
+        EgoDungeonRelicErcConfig.RegisterToCatalog(catalog);
+        EgoDungeonMysteryErcConfig.RegisterToCatalog(catalog);
+        EgoDungeonEnemyErcConfig.RegisterToCatalog(catalog);
+        EgoShopPackErcConfig.RegisterToCatalog(catalog);
+        EgoShopTierErcConfig.RegisterToCatalog(catalog);
+        EgoShopFacilityErcConfig.RegisterToCatalog(catalog);
+        EgoShopCustomerErcConfig.RegisterToCatalog(catalog);
+        EgoDuelWagerErcConfig.RegisterToCatalog(catalog);
+        EgoCardSpiritErcConfig.RegisterToCatalog(catalog);
+        EgoMaterialComboErcConfig.RegisterToCatalog(catalog);
+        EgoCosmeticErcConfig.RegisterToCatalog(catalog);
+        EgoSoloGateErcConfig.RegisterToCatalog(catalog);
+        EgoSoloNodeErcConfig.RegisterToCatalog(catalog);
+        EgoMissionErcConfig.RegisterToCatalog(catalog);
+        EgoSchemaCategoryErcConfig.RegisterToCatalog(catalog);
+        EgoTalentErcConfig.RegisterToCatalog(catalog);
+        EgoAbilitySchemaErcConfig.RegisterToCatalog(catalog);
+        EgoStatSchemaErcConfig.RegisterToCatalog(catalog);
+        catalog.RegisterConfigKind("mod");
+        return catalog;
+    }
 
     /// <summary>
     /// 从当前工作区（本体 <c>data/</c> + 启用 Mod 的 <c>data/</c>）加载全部 <c>.erc</c> 内容。
@@ -86,7 +103,7 @@ public static class EraGameContentRegistry
     }
 
     /// <summary>
-    /// 按给定目录顺序编译加载全部 <c>.erc</c> 配置文件（后加载目录中的同 ID 声明块覆盖前序定义）。
+    /// 按给定目录顺序编译加载全部 <c>.erc</c> 配置文件（后加载目录中的同 ID 声明块自动增量覆写前序定义）。
     /// </summary>
     public static EraGameContentSnapshot LoadFromDirectories(IEnumerable<string> dataDirectories)
     {
@@ -95,15 +112,25 @@ public static class EraGameContentRegistry
 
         foreach (string dir in dataDirectories)
         {
-            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            if (string.IsNullOrWhiteSpace(dir) || IsProtectedSystemRoot(dir))
                 continue;
 
-            foreach (string file in Directory.EnumerateFiles(dir, "*.erc", SearchOption.AllDirectories)
-                         .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+            try
             {
-                string full = Path.GetFullPath(file);
-                if (seen.Add(full))
-                    files.Add(full);
+                if (!Directory.Exists(dir))
+                    continue;
+
+                foreach (string file in Directory.EnumerateFiles(dir, "*.erc", SearchOption.AllDirectories)
+                             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+                {
+                    string full = Path.GetFullPath(file);
+                    if (seen.Add(full))
+                        files.Add(full);
+                }
+            }
+            catch
+            {
+                // Android root partition (/data) or restricted sandbox directory: fail-soft without crashing boot.
             }
         }
 
@@ -112,28 +139,7 @@ public static class EraGameContentRegistry
 
     public static EraGameContentSnapshot LoadFromFiles(IEnumerable<string> ercFiles)
     {
-        EraProjectDef? project = null;
-        var cities = new Dictionary<string, EraCityDef>(StringComparer.OrdinalIgnoreCase);
-        var districts = new Dictionary<string, EraDistrictDef>(StringComparer.OrdinalIgnoreCase);
-        var rooms = new Dictionary<string, EraRoomDef>(StringComparer.OrdinalIgnoreCase);
-        var charas = new Dictionary<string, EraCharaDef>(StringComparer.OrdinalIgnoreCase);
-        var cards = new Dictionary<int, EraCardDef>();
-        var decks = new Dictionary<string, EraStarterDeckDef>(StringComparer.OrdinalIgnoreCase);
-        var stories = new Dictionary<string, EraStoryEventDef>(StringComparer.OrdinalIgnoreCase);
-        var cmdCategories = new Dictionary<string, EraCommandCategoryDef>(StringComparer.OrdinalIgnoreCase);
-        var commands = new Dictionary<int, EraCommandDef>();
-        var storytellers = new Dictionary<string, EraStorytellerDef>(StringComparer.OrdinalIgnoreCase);
-        var incidentTemplates = new Dictionary<string, EraIncidentTemplateDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonRelics = new Dictionary<string, EraDungeonRelicDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonMysteries = new Dictionary<string, EraDungeonMysteryDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonEnemies = new Dictionary<string, EraDungeonEnemyDef>(StringComparer.OrdinalIgnoreCase);
-        var shopPacks = new Dictionary<string, EraShopPackDef>(StringComparer.OrdinalIgnoreCase);
-        var shopTiers = new Dictionary<int, EraShopTierDef>();
-        var shopFacilities = new Dictionary<string, EraShopFacilityDef>(StringComparer.OrdinalIgnoreCase);
-        var shopCustomers = new Dictionary<string, EraShopCustomerDef>(StringComparer.OrdinalIgnoreCase);
-        var loadedFiles = new List<string>();
-        var diagnostics = new List<string>();
-
+        var state = new ContentHydrationState();
         foreach (string file in ercFiles)
         {
             if (!File.Exists(file))
@@ -146,642 +152,620 @@ public static class EraGameContentRegistry
             }
             catch (Exception ex)
             {
-                diagnostics.Add($"[IO] 读取失败 {file}: {ex.Message}");
+                state.Diagnostics.Add($"[IO] 读取失败 {file}: {ex.Message}");
                 continue;
             }
 
-            ParseInto(source, file, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, dungeonRelics, dungeonMysteries, dungeonEnemies, shopPacks, shopTiers, shopFacilities, shopCustomers, diagnostics);
-            loadedFiles.Add(file);
+            ParseInto(source, file, state);
+            state.LoadedFiles.Add(file);
         }
 
-        return new EraGameContentSnapshot
-        {
-            Project = project,
-            Cities = cities.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.CityId, StringComparer.Ordinal).ToList(),
-            Districts = districts.Values.OrderBy(static d => d.CityId, StringComparer.Ordinal).ThenBy(static d => d.SortOrder).ThenBy(static d => d.GridY).ThenBy(static d => d.GridX).ToList(),
-            Rooms = rooms.Values.OrderBy(static r => r.DistrictId, StringComparer.Ordinal).ThenBy(static r => r.GridY).ThenBy(static r => r.GridX).ToList(),
-            Characters = charas.Values.ToList(),
-            Cards = cards.Values.OrderBy(static c => c.Id).ToList(),
-            StarterDecks = decks.Values.ToList(),
-            StoryEvents = stories.Values.ToList(),
-            CommandCategories = cmdCategories.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal).ToList(),
-            Commands = commands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(),
-            Storytellers = storytellers.Values.ToList(),
-            IncidentTemplates = incidentTemplates.Values.ToList(),
-            DungeonRelics = dungeonRelics.Values.ToList(),
-            DungeonMysteries = dungeonMysteries.Values.ToList(),
-            DungeonEnemies = dungeonEnemies.Values.ToList(),
-            ShopPacks = shopPacks.Values.ToList(),
-            ShopTiers = shopTiers.Values.OrderBy(static t => t.Level).ToList(),
-            ShopFacilities = shopFacilities.Values.ToList(),
-            ShopCustomers = shopCustomers.Values.ToList(),
-            LoadedFiles = loadedFiles,
-            Diagnostics = diagnostics,
-        };
+        return state.BuildSnapshot();
     }
 
     public static EraGameContentSnapshot LoadFromSource(string ercSource, string virtualPath = "inline.erc")
     {
-        EraProjectDef? project = null;
-        var cities = new Dictionary<string, EraCityDef>(StringComparer.OrdinalIgnoreCase);
-        var districts = new Dictionary<string, EraDistrictDef>(StringComparer.OrdinalIgnoreCase);
-        var rooms = new Dictionary<string, EraRoomDef>(StringComparer.OrdinalIgnoreCase);
-        var charas = new Dictionary<string, EraCharaDef>(StringComparer.OrdinalIgnoreCase);
-        var cards = new Dictionary<int, EraCardDef>();
-        var decks = new Dictionary<string, EraStarterDeckDef>(StringComparer.OrdinalIgnoreCase);
-        var stories = new Dictionary<string, EraStoryEventDef>(StringComparer.OrdinalIgnoreCase);
-        var cmdCategories = new Dictionary<string, EraCommandCategoryDef>(StringComparer.OrdinalIgnoreCase);
-        var commands = new Dictionary<int, EraCommandDef>();
-        var storytellers = new Dictionary<string, EraStorytellerDef>(StringComparer.OrdinalIgnoreCase);
-        var incidentTemplates = new Dictionary<string, EraIncidentTemplateDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonRelics = new Dictionary<string, EraDungeonRelicDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonMysteries = new Dictionary<string, EraDungeonMysteryDef>(StringComparer.OrdinalIgnoreCase);
-        var dungeonEnemies = new Dictionary<string, EraDungeonEnemyDef>(StringComparer.OrdinalIgnoreCase);
-        var shopPacks = new Dictionary<string, EraShopPackDef>(StringComparer.OrdinalIgnoreCase);
-        var shopTiers = new Dictionary<int, EraShopTierDef>();
-        var shopFacilities = new Dictionary<string, EraShopFacilityDef>(StringComparer.OrdinalIgnoreCase);
-        var shopCustomers = new Dictionary<string, EraShopCustomerDef>(StringComparer.OrdinalIgnoreCase);
-        var diagnostics = new List<string>();
-
-        ParseInto(ercSource, virtualPath, ref project, cities, districts, rooms, charas, cards, decks, stories, cmdCategories, commands, storytellers, incidentTemplates, dungeonRelics, dungeonMysteries, dungeonEnemies, shopPacks, shopTiers, shopFacilities, shopCustomers, diagnostics);
-
-        return new EraGameContentSnapshot
-        {
-            Project = project,
-            Cities = cities.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.CityId, StringComparer.Ordinal).ToList(),
-            Districts = districts.Values.OrderBy(static d => d.CityId, StringComparer.Ordinal).ThenBy(static d => d.SortOrder).ThenBy(static d => d.GridY).ThenBy(static d => d.GridX).ToList(),
-            Rooms = rooms.Values.OrderBy(static r => r.DistrictId, StringComparer.Ordinal).ThenBy(static r => r.GridY).ThenBy(static r => r.GridX).ToList(),
-            Characters = charas.Values.ToList(),
-            Cards = cards.Values.OrderBy(static c => c.Id).ToList(),
-            StarterDecks = decks.Values.ToList(),
-            StoryEvents = stories.Values.ToList(),
-            CommandCategories = cmdCategories.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal).ToList(),
-            Commands = commands.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(),
-            Storytellers = storytellers.Values.ToList(),
-            IncidentTemplates = incidentTemplates.Values.ToList(),
-            DungeonRelics = dungeonRelics.Values.ToList(),
-            DungeonMysteries = dungeonMysteries.Values.ToList(),
-            DungeonEnemies = dungeonEnemies.Values.ToList(),
-            ShopPacks = shopPacks.Values.ToList(),
-            ShopTiers = shopTiers.Values.OrderBy(static t => t.Level).ToList(),
-            ShopFacilities = shopFacilities.Values.ToList(),
-            ShopCustomers = shopCustomers.Values.ToList(),
-            LoadedFiles = [virtualPath],
-            Diagnostics = diagnostics,
-        };
+        var state = new ContentHydrationState();
+        ParseInto(ercSource, virtualPath, state);
+        state.LoadedFiles.Add(virtualPath);
+        return state.BuildSnapshot();
     }
 
     public static string? ProbeDefaultDataDirectory()
     {
         string[] candidates =
         [
-            Path.Combine(Directory.GetCurrentDirectory(), "data"),
-            Path.Combine(AppContext.BaseDirectory, "data"),
+            TryCombineSafe(SafeGetCurrentDirectory(), "data"),
+            TryCombineSafe(AppContext.BaseDirectory, "data"),
         ];
 
         foreach (string c in candidates)
         {
-            if (Directory.Exists(c) && Directory.EnumerateFiles(c, "*.erc", SearchOption.AllDirectories).Any())
+            if (SafeHasErcFiles(c))
                 return Path.GetFullPath(c);
         }
 
         // Walk upwards up to 8 parents (supports running dotnet test from backend/EgoPro.Backend.Tests/bin/Debug/net10.0)
-        string? cur = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        // Guarded against Android root partitions (/, /data, /data/user, /data/user/0) which throw UnauthorizedAccessException!
+        string? cur = (AppContext.BaseDirectory ?? "").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         for (int i = 0; i < 8 && !string.IsNullOrEmpty(cur); i++)
         {
-            string probe = Path.Combine(cur, "data");
-            if (Directory.Exists(probe) && Directory.EnumerateFiles(probe, "*.erc", SearchOption.AllDirectories).Any())
+            if (IsProtectedSystemRoot(cur))
+                break;
+
+            string probe = TryCombineSafe(cur, "data");
+            if (SafeHasErcFiles(probe))
                 return Path.GetFullPath(probe);
-            cur = Directory.GetParent(cur)?.FullName;
+
+            try { cur = Directory.GetParent(cur)?.FullName; }
+            catch { break; }
         }
 
         return null;
     }
 
+    public static bool IsProtectedSystemRoot(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return true;
+
+        string norm = path.Trim().Replace('\\', '/').TrimEnd('/');
+        if (norm.Length == 0)
+            return true; // "/"
+
+        return norm.Equals("/data", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/data/data", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/data/user", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/data/user/0", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/system", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/vendor", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/apex", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/proc", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/dev", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("/storage/emulated", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SafeGetCurrentDirectory()
+    {
+        try { return Directory.GetCurrentDirectory(); }
+        catch { return string.Empty; }
+    }
+
+    private static string TryCombineSafe(string? basePath, string child)
+    {
+        if (string.IsNullOrWhiteSpace(basePath) || IsProtectedSystemRoot(basePath))
+            return string.Empty;
+        try { return Path.Combine(basePath, child); }
+        catch { return string.Empty; }
+    }
+
+    private static bool SafeHasErcFiles(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || IsProtectedSystemRoot(dir))
+            return false;
+        try
+        {
+            return Directory.Exists(dir) &&
+                   Directory.EnumerateFiles(dir, "*.erc", SearchOption.AllDirectories).Any();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 探测卡包脚本目录（用于按 <see cref="EraCardDef.EffectScriptFile"/> 动态加载独立 <c>.lua</c> 卡片效果脚本，含启用 Mod 的 <c>data/cards/scripts</c>）。
+    /// </summary>
+    public static IReadOnlyList<string> ProbeCardScriptDirectories(EgoProWorkspaceLocator? workspace = null)
+    {
+        var dirs = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return;
+            string full = Path.GetFullPath(dir);
+            if (seen.Add(full))
+                dirs.Add(full);
+        }
+
+        // Mod card scripts take precedence over base data/cards/scripts when matching by filename
+        if (workspace is not null)
+        {
+            foreach (string modDir in workspace.EnumerateOrderedEnabledModDirectories().Reverse())
+            {
+                TryAdd(Path.Combine(modDir, "data", "cards", "scripts"));
+                TryAdd(Path.Combine(modDir, "scripts", "cards"));
+            }
+            TryAdd(Path.Combine(workspace.DataRoot, "cards", "scripts"));
+            TryAdd(Path.Combine(workspace.GameRoot, "data", "cards", "scripts"));
+        }
+
+        string? baseData = ProbeDefaultDataDirectory();
+        if (!string.IsNullOrEmpty(baseData))
+            TryAdd(Path.Combine(baseData, "cards", "scripts"));
+
+        return dirs;
+    }
+
     // =========================================================================
-    // EraScript .erc AST Extraction
+    // Source-Generator-Driven .erc AST Hydration + Incremental Mod Merge
     // =========================================================================
 
-    private static void ParseInto(
-        string source,
-        string filePath,
-        ref EraProjectDef? project,
-        Dictionary<string, EraCityDef> cities,
-        Dictionary<string, EraDistrictDef> districts,
-        Dictionary<string, EraRoomDef> rooms,
-        Dictionary<string, EraCharaDef> charas,
-        Dictionary<int, EraCardDef> cards,
-        Dictionary<string, EraStarterDeckDef> decks,
-        Dictionary<string, EraStoryEventDef> stories,
-        Dictionary<string, EraCommandCategoryDef> cmdCategories,
-        Dictionary<int, EraCommandDef> commands,
-        Dictionary<string, EraStorytellerDef> storytellers,
-        Dictionary<string, EraIncidentTemplateDef> incidentTemplates,
-        Dictionary<string, EraDungeonRelicDef> dungeonRelics,
-        Dictionary<string, EraDungeonMysteryDef> dungeonMysteries,
-        Dictionary<string, EraDungeonEnemyDef> dungeonEnemies,
-        Dictionary<string, EraShopPackDef> shopPacks,
-        Dictionary<int, EraShopTierDef> shopTiers,
-        Dictionary<string, EraShopFacilityDef> shopFacilities,
-        Dictionary<string, EraShopCustomerDef> shopCustomers,
-        List<string> diagnostics)
+    private sealed class ContentHydrationState
+    {
+        public EgoProjectErcConfig? Project;
+        public readonly Dictionary<string, (EgoCityErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Cities = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDistrictErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Districts = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoRoomErcConfig Cfg, List<ConfigEntry> Raw)> Rooms = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoBiomeAffixErcConfig Cfg, List<ConfigEntry> Raw, int Order)> BiomeAffixes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoCharaErcConfig Cfg, List<ConfigEntry> Raw)> Charas = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<int, (EgoCardErcConfig Cfg, List<ConfigEntry> Raw)> Cards = [];
+        public readonly Dictionary<string, EgoCardErcConfig> CardsByKey = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDeckErcConfig Cfg, List<ConfigEntry> Raw)> Decks = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoStoryEventErcConfig Cfg, List<ConfigEntry> Raw)> Stories = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoCommandCategoryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> CmdCategories = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<int, (EgoCommandErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Commands = [];
+        public readonly Dictionary<string, int> CommandCodeByKey = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoStorytellerErcConfig Cfg, List<ConfigEntry> Raw)> Storytellers = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoIncidentTemplateErcConfig Cfg, List<ConfigEntry> Raw)> IncidentTemplates = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDungeonRelicErcConfig Cfg, List<ConfigEntry> Raw)> DungeonRelics = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDungeonMysteryErcConfig Cfg, List<ConfigEntry> Raw)> DungeonMysteries = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDungeonEnemyErcConfig Cfg, List<ConfigEntry> Raw)> DungeonEnemies = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoShopPackErcConfig Cfg, List<ConfigEntry> Raw)> ShopPacks = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<int, (EgoShopTierErcConfig Cfg, List<ConfigEntry> Raw)> ShopTiers = [];
+        public readonly Dictionary<string, (EgoShopFacilityErcConfig Cfg, List<ConfigEntry> Raw)> ShopFacilities = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoShopCustomerErcConfig Cfg, List<ConfigEntry> Raw)> ShopCustomers = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoDuelWagerErcConfig Cfg, List<ConfigEntry> Raw, int Order)> DuelWagers = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoCardSpiritErcConfig Cfg, List<ConfigEntry> Raw)> CardSpirits = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoMaterialComboErcConfig Cfg, List<ConfigEntry> Raw)> MaterialCombos = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoCosmeticErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Cosmetics = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoSoloGateErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SoloGates = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoSoloNodeErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SoloNodes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoMissionErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Missions = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoSchemaCategoryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SchemaCategories = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoTalentErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Talents = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoAbilitySchemaErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Abilities = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoStatSchemaErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Stats = new(StringComparer.OrdinalIgnoreCase);
+
+        public readonly List<string> LoadedFiles = [];
+        public readonly List<string> Diagnostics = [];
+
+        public EraGameContentSnapshot BuildSnapshot() => new()
+        {
+            Project = Project?.ToDef(),
+            Cities = Cities.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCityDef>()
+                .OrderBy(static c => c.SortOrder).ThenBy(static c => c.CityId, StringComparer.Ordinal).ToList(),
+            Districts = Districts.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraDistrictDef>()
+                .OrderBy(static d => d.CityId, StringComparer.Ordinal).ThenBy(static d => d.SortOrder).ThenBy(static d => d.GridY).ThenBy(static d => d.GridX).ToList(),
+            Rooms = Rooms.Values.Select(static x => x.Cfg.ToDef()).OfType<EraRoomDef>()
+                .OrderBy(static r => r.DistrictId, StringComparer.Ordinal).ThenBy(static r => r.GridY).ThenBy(static r => r.GridX).ToList(),
+            BiomeAffixes = BiomeAffixes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraBiomeAffixDef>()
+                .OrderBy(static b => b.SortOrder).ThenBy(static b => b.Id, StringComparer.Ordinal).ToList(),
+            Characters = Charas.Values.Select(static x => x.Cfg.ToDef()).OfType<EraCharaDef>().ToList(),
+            Cards = Cards.Values.Select(static x => x.Cfg.ToDef()).OfType<EraCardDef>().OrderBy(static c => c.Id).ToList(),
+            StarterDecks = Decks.Values.Select(static x => x.Cfg.ToDef()).OfType<EraStarterDeckDef>().ToList(),
+            StoryEvents = Stories.Values.Select(static x => x.Cfg.ToDef()).OfType<EraStoryEventDef>().ToList(),
+            CommandCategories = CmdCategories.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCommandCategoryDef>()
+                .OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal).ToList(),
+            Commands = Commands.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCommandDef>()
+                .OrderBy(static c => c.SortOrder).ThenBy(static c => c.Code).ToList(),
+            Storytellers = Storytellers.Values.Select(static x => x.Cfg.ToDef()).OfType<EraStorytellerDef>().ToList(),
+            IncidentTemplates = IncidentTemplates.Values.Select(static x => x.Cfg.ToDef()).OfType<EraIncidentTemplateDef>().ToList(),
+            DungeonRelics = DungeonRelics.Values.Select(static x => x.Cfg.ToDef()).OfType<EraDungeonRelicDef>().ToList(),
+            DungeonMysteries = DungeonMysteries.Values.Select(static x => x.Cfg.ToDef()).OfType<EraDungeonMysteryDef>().ToList(),
+            DungeonEnemies = DungeonEnemies.Values.Select(static x => x.Cfg.ToDef()).OfType<EraDungeonEnemyDef>().ToList(),
+            ShopPacks = ShopPacks.Values.Select(static x => x.Cfg.ToDef()).OfType<EraShopPackDef>().ToList(),
+            ShopTiers = ShopTiers.Values.Select(static x => x.Cfg.ToDef(x.Cfg.Level ?? 1)).OfType<EraShopTierDef>()
+                .OrderBy(static t => t.Level).ToList(),
+            ShopFacilities = ShopFacilities.Values.Select(static x => x.Cfg.ToDef()).OfType<EraShopFacilityDef>().ToList(),
+            ShopCustomers = ShopCustomers.Values.Select(static x => x.Cfg.ToDef()).OfType<EraShopCustomerDef>().ToList(),
+            DuelWagers = DuelWagers.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraDuelWagerDef>()
+                .OrderBy(static w => w.SortOrder).ToList(),
+            CardSpirits = CardSpirits.Values.Select(static x => x.Cfg.ToDef()).OfType<EraCardSpiritDef>().ToList(),
+            MaterialCombos = MaterialCombos.Values.Select(static x => x.Cfg.ToDef()).OfType<EraMaterialComboDef>().ToList(),
+            Cosmetics = Cosmetics.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCosmeticDef>()
+                .OrderBy(static c => c.SortOrder).ThenBy(static c => c.NumericId).ToList(),
+            SoloGates = SoloGates.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSoloGateDef>()
+                .OrderBy(static g => g.SortOrder).ToList(),
+            SoloNodes = SoloNodes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSoloNodeDef>()
+                .OrderBy(static n => n.SortOrder).ToList(),
+            Missions = Missions.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraMissionDef>()
+                .OrderBy(static m => m.SortOrder).ToList(),
+            SchemaCategories = SchemaCategories.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSchemaCategoryDef>()
+                .OrderBy(static c => c.SortOrder).ToList(),
+            TalentSchemas = Talents.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraTalentSchemaDef>()
+                .OrderBy(static t => t.SortOrder).ToList(),
+            AbilitySchemas = Abilities.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraAbilitySchemaDef>()
+                .OrderBy(static a => a.SortOrder).ToList(),
+            StatSchemas = Stats.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraStatSchemaDef>()
+                .OrderBy(static s => s.SortOrder).ToList(),
+            LoadedFiles = LoadedFiles,
+            Diagnostics = Diagnostics,
+        };
+    }
+
+    private static void ParseInto(string source, string filePath, ContentHydrationState s)
     {
         var (ast, parseDiags) = EraParser.Parse(source, filePath, s_contentCatalog);
         foreach (EraDiagnostic d in parseDiags)
         {
             if (d.Severity == DiagnosticSeverity.Error)
-                diagnostics.Add($"{filePath}({d.Span.Line},{d.Span.Column}): [{d.Code}] {d.Message}");
+                s.Diagnostics.Add($"{filePath}({d.Span.Line},{d.Span.Column}): [{d.Code}] {d.Message}");
         }
 
         if (ast is null)
             return;
 
-        foreach (ConfigDecl cfg in ast.Declarations.OfType<ConfigDecl>())
+        var fileDefaults = new List<(string? TargetKind, ConfigEntry Entry)>();
+
+        IReadOnlyList<ConfigEntry>? GetDefaultsForKind(string kind)
         {
+            if (fileDefaults.Count == 0) return null;
+            List<ConfigEntry>? matched = null;
+            foreach (var (tk, entry) in fileDefaults)
+            {
+                if (tk is null || string.Equals(tk, kind, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched ??= [];
+                    matched.Add(entry);
+                }
+            }
+            return matched;
+        }
+
+        static string? TryFindExtends(IReadOnlyList<ConfigEntry> entries)
+        {
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(entries[i].Key, "extends", StringComparison.OrdinalIgnoreCase) &&
+                    EraScript.Config.EraConfigAstReader.TryReadString(entries[i].Value, out string baseKey) &&
+                    !string.IsNullOrWhiteSpace(baseKey))
+                {
+                    return baseKey;
+                }
+            }
+            return null;
+        }
+
+        foreach (EraDecl decl in ast.Declarations)
+        {
+            if (decl is DefaultsDecl defDecl)
+            {
+                if (defDecl.ResetInherited)
+                    fileDefaults.Clear();
+                foreach (ConfigEntry e in defDecl.Entries)
+                    fileDefaults.Add((defDecl.TargetKind, e));
+                continue;
+            }
+
+            if (decl is not ConfigDecl cfg)
+                continue;
+
             string kind = cfg.Kind.Trim().ToLowerInvariant();
-            string key = (cfg.Key ?? "").Trim();
-            var map = BuildEntryMap(cfg.Entries);
+            IReadOnlyList<ConfigEntry>? defaults = GetDefaultsForKind(kind);
+            string? baseKey = TryFindExtends(cfg.Entries);
+
+            void Upsert<T>(
+                Dictionary<string, (T Cfg, List<ConfigEntry> Raw)> dict,
+                Func<ConfigDecl, IReadOnlyList<ConfigEntry>?, T> fromDecl,
+                Func<string, T> createWithKey,
+                Action<T, IEnumerable<ConfigEntry>> apply,
+                Func<T, string> getId,
+                Action<T, string> setSource)
+            {
+                T probe = fromDecl(cfg, defaults);
+                string id = getId(probe);
+                if (string.IsNullOrWhiteSpace(id)) return;
+                if (dict.TryGetValue(id, out var existing))
+                {
+                    apply(existing.Cfg, cfg.Entries);
+                    setSource(existing.Cfg, filePath);
+                    existing.Raw.AddRange(cfg.Entries);
+                }
+                else
+                {
+                    List<ConfigEntry> fullRaw;
+                    if (baseKey is not null && dict.TryGetValue(baseKey, out var baseEnt))
+                    {
+                        probe = createWithKey(cfg.Key ?? id);
+                        if (defaults is not null) apply(probe, defaults);
+                        apply(probe, baseEnt.Raw);
+                        apply(probe, cfg.Entries);
+                        fullRaw = [.. (defaults ?? []), .. baseEnt.Raw, .. cfg.Entries];
+                    }
+                    else
+                    {
+                        fullRaw = [.. (defaults ?? []), .. cfg.Entries];
+                    }
+                    setSource(probe, filePath);
+                    dict[id] = (probe, fullRaw);
+                }
+            }
+
+            void UpsertOrdered<T>(
+                Dictionary<string, (T Cfg, List<ConfigEntry> Raw, int Order)> dict,
+                Func<ConfigDecl, IReadOnlyList<ConfigEntry>?, T> fromDecl,
+                Func<string, T> createWithKey,
+                Action<T, IEnumerable<ConfigEntry>> apply,
+                Func<T, string> getId,
+                Action<T, string> setSource)
+            {
+                T probe = fromDecl(cfg, defaults);
+                string id = getId(probe);
+                if (string.IsNullOrWhiteSpace(id)) return;
+                if (dict.TryGetValue(id, out var existing))
+                {
+                    apply(existing.Cfg, cfg.Entries);
+                    setSource(existing.Cfg, filePath);
+                    existing.Raw.AddRange(cfg.Entries);
+                }
+                else
+                {
+                    List<ConfigEntry> fullRaw;
+                    if (baseKey is not null && dict.TryGetValue(baseKey, out var baseEnt))
+                    {
+                        probe = createWithKey(cfg.Key ?? id);
+                        if (defaults is not null) apply(probe, defaults);
+                        apply(probe, baseEnt.Raw);
+                        apply(probe, cfg.Entries);
+                        fullRaw = [.. (defaults ?? []), .. baseEnt.Raw, .. cfg.Entries];
+                    }
+                    else
+                    {
+                        fullRaw = [.. (defaults ?? []), .. cfg.Entries];
+                    }
+                    setSource(probe, filePath);
+                    dict[id] = (probe, fullRaw, dict.Count);
+                }
+            }
 
             switch (kind)
             {
                 case "game":
-                    project = ParseProject(key, map, filePath);
+                {
+                    if (s.Project is null)
+                        s.Project = EgoProjectErcConfig.FromConfigDecl(cfg, defaults);
+                    else
+                        s.Project.ApplyConfigEntries(cfg.Entries);
+                    s.Project.SourceFile = filePath;
                     break;
+                }
                 case "city":
-                    if (ParseCity(key, map, cities.Count, filePath) is { } city)
-                        cities[city.CityId] = city;
+                    UpsertOrdered(s.Cities, EgoCityErcConfig.FromConfigDecl, static k => new EgoCityErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "district":
-                    if (ParseDistrict(key, map, districts.Count, filePath) is { } dist)
-                        districts[dist.DistrictId] = dist;
+                    UpsertOrdered(s.Districts, EgoDistrictErcConfig.FromConfigDecl, static k => new EgoDistrictErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "room":
-                    if (ParseRoom(key, map, filePath) is { } room)
-                        rooms[room.RoomId] = room;
+                    Upsert(s.Rooms, EgoRoomErcConfig.FromConfigDecl, static k => new EgoRoomErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "biome_affix":
+                    UpsertOrdered(s.BiomeAffixes, EgoBiomeAffixErcConfig.FromConfigDecl, static k => new EgoBiomeAffixErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "chara":
-                    if (ParseChara(key, map, filePath) is { } ch)
-                        charas[ch.Id] = ch;
+                    Upsert(s.Charas, EgoCharaErcConfig.FromConfigDecl, static k => new EgoCharaErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "card":
-                    if (ParseCard(key, map, filePath) is { } card)
-                        cards[card.Id] = card;
+                {
+                    var probe = EgoCardErcConfig.FromConfigDecl(cfg, defaults);
+                    int id = probe.ResolvedId;
+                    if (id <= 0) break;
+                    if (s.Cards.TryGetValue(id, out var existing))
+                    {
+                        existing.Cfg.ApplyConfigEntries(cfg.Entries);
+                        existing.Cfg.SourceFile = filePath;
+                        existing.Raw.AddRange(cfg.Entries);
+                    }
+                    else
+                    {
+                        List<ConfigEntry> fullRaw;
+                        if (baseKey is not null && s.CardsByKey.TryGetValue(baseKey, out var baseCard) && s.Cards.TryGetValue(baseCard.ResolvedId, out var baseEnt))
+                        {
+                            probe = new EgoCardErcConfig { Key = cfg.Key ?? $"c{id}" };
+                            if (defaults is not null) probe.ApplyConfigEntries(defaults);
+                            probe.ApplyConfigEntries(baseEnt.Raw);
+                            probe.ApplyConfigEntries(cfg.Entries);
+                            fullRaw = [.. (defaults ?? []), .. baseEnt.Raw, .. cfg.Entries];
+                        }
+                        else
+                        {
+                            fullRaw = [.. (defaults ?? []), .. cfg.Entries];
+                        }
+                        probe.SourceFile = filePath;
+                        s.Cards[id] = (probe, fullRaw);
+                        if (!string.IsNullOrWhiteSpace(cfg.Key))
+                            s.CardsByKey[cfg.Key!] = probe;
+                    }
                     break;
+                }
                 case "deck":
-                    if (ParseDeck(key, map, filePath) is { } deck)
-                        decks[deck.Id] = deck;
+                    Upsert(s.Decks,
+                        static (decl, defs) =>
+                        {
+                            var d = EgoDeckErcConfig.FromConfigDecl(decl, defs);
+                            if (defs is not null) d.ApplyIntListEntries(defs);
+                            d.ApplyIntListEntries(decl.Entries);
+                            return d;
+                        },
+                        static k => new EgoDeckErcConfig { Key = k },
+                        static (c, e) => { var list = e as IReadOnlyList<ConfigEntry> ?? e.ToList(); c.ApplyConfigEntries(list); c.ApplyIntListEntries(list); },
+                        static c => c.ResolvedId,
+                        static (c, f) => c.SourceFile = f);
                     break;
                 case "story_event":
-                    if (ParseStoryEvent(key, map, filePath) is { } ev)
-                        stories[ev.Id] = ev;
+                    Upsert(s.Stories, EgoStoryEventErcConfig.FromConfigDecl, static k => new EgoStoryEventErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "command_category":
-                    if (ParseCommandCategory(key, map, cmdCategories.Count, filePath) is { } cat)
-                        cmdCategories[cat.Id] = cat;
+                    UpsertOrdered(s.CmdCategories, EgoCommandCategoryErcConfig.FromConfigDecl, static k => new EgoCommandCategoryErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "command":
-                    if (ParseCommand(key, map, commands.Count, filePath) is { } cmd)
-                        commands[cmd.Code] = cmd;
+                {
+                    var probe = EgoCommandErcConfig.FromConfigDecl(cfg, defaults);
+                    string keyStr = !string.IsNullOrWhiteSpace(probe.Id) ? probe.Id : (cfg.Key ?? "");
+                    int resolvedCode = probe.Code ?? (s.CommandCodeByKey.TryGetValue(keyStr, out int mappedCode) ? mappedCode : 700 + s.Commands.Count);
+                    probe.Code = resolvedCode;
+
+                    if (s.Commands.TryGetValue(resolvedCode, out var existing))
+                    {
+                        existing.Cfg.ApplyConfigEntries(cfg.Entries);
+                        existing.Cfg.Code ??= resolvedCode;
+                        existing.Cfg.SourceFile = filePath;
+                        existing.Raw.AddRange(cfg.Entries);
+                    }
+                    else
+                    {
+                        List<ConfigEntry> fullRaw;
+                        if (baseKey is not null && s.CommandCodeByKey.TryGetValue(baseKey, out int baseCode) && s.Commands.TryGetValue(baseCode, out var baseEnt))
+                        {
+                            probe = new EgoCommandErcConfig { Key = cfg.Key ?? keyStr };
+                            if (defaults is not null) probe.ApplyConfigEntries(defaults);
+                            probe.ApplyConfigEntries(baseEnt.Raw);
+                            probe.ApplyConfigEntries(cfg.Entries);
+                            probe.Code = resolvedCode;
+                            fullRaw = [.. (defaults ?? []), .. baseEnt.Raw, .. cfg.Entries];
+                        }
+                        else
+                        {
+                            fullRaw = [.. (defaults ?? []), .. cfg.Entries];
+                        }
+                        probe.SourceFile = filePath;
+                        s.Commands[resolvedCode] = (probe, fullRaw, s.Commands.Count);
+                        if (!string.IsNullOrWhiteSpace(keyStr))
+                            s.CommandCodeByKey[keyStr] = resolvedCode;
+                    }
                     break;
+                }
                 case "storyteller":
-                    if (ParseStoryteller(key, map, filePath) is { } st)
-                        storytellers[st.Id] = st;
+                    Upsert(s.Storytellers, EgoStorytellerErcConfig.FromConfigDecl, static k => new EgoStorytellerErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "incident_template":
-                    if (ParseIncidentTemplate(key, map, filePath) is { } it)
-                        incidentTemplates[it.Id] = it;
+                    Upsert(s.IncidentTemplates, EgoIncidentTemplateErcConfig.FromConfigDecl, static k => new EgoIncidentTemplateErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "dungeon_relic":
-                    if (ParseDungeonRelic(key, map, filePath) is { } rel)
-                        dungeonRelics[rel.Id] = rel;
+                    Upsert(s.DungeonRelics, EgoDungeonRelicErcConfig.FromConfigDecl, static k => new EgoDungeonRelicErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "dungeon_mystery":
-                    if (ParseDungeonMystery(key, map, filePath) is { } mys)
-                        dungeonMysteries[mys.Id] = mys;
+                    Upsert(s.DungeonMysteries, EgoDungeonMysteryErcConfig.FromConfigDecl, static k => new EgoDungeonMysteryErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "dungeon_enemy":
-                    if (ParseDungeonEnemy(key, map, filePath) is { } enm)
-                        dungeonEnemies[enm.Id] = enm;
+                    Upsert(s.DungeonEnemies, EgoDungeonEnemyErcConfig.FromConfigDecl, static k => new EgoDungeonEnemyErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "shop_pack":
-                    if (ParseShopPack(key, map, filePath) is { } pk)
-                        shopPacks[pk.Id] = pk;
+                    Upsert(s.ShopPacks, EgoShopPackErcConfig.FromConfigDecl, static k => new EgoShopPackErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "shop_tier":
-                    if (ParseShopTier(key, map, shopTiers.Count + 1, filePath) is { } tr)
-                        shopTiers[tr.Level] = tr;
+                {
+                    var probe = EgoShopTierErcConfig.FromConfigDecl(cfg, defaults);
+                    int level = probe.ResolvedLevel(s.ShopTiers.Count + 1);
+                    probe.Level = level;
+                    if (level <= 0) break;
+                    if (s.ShopTiers.TryGetValue(level, out var existing))
+                    {
+                        existing.Cfg.ApplyConfigEntries(cfg.Entries);
+                        existing.Cfg.Level = level;
+                        existing.Cfg.SourceFile = filePath;
+                        existing.Raw.AddRange(cfg.Entries);
+                    }
+                    else
+                    {
+                        probe.SourceFile = filePath;
+                        s.ShopTiers[level] = (probe, [.. (defaults ?? []), .. cfg.Entries]);
+                    }
                     break;
+                }
                 case "shop_facility":
-                    if (ParseShopFacility(key, map, filePath) is { } fac)
-                        shopFacilities[fac.Id] = fac;
+                    Upsert(s.ShopFacilities, EgoShopFacilityErcConfig.FromConfigDecl, static k => new EgoShopFacilityErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "shop_customer":
-                    if (ParseShopCustomer(key, map, filePath) is { } sc)
-                        shopCustomers[sc.Id] = sc;
+                    Upsert(s.ShopCustomers, EgoShopCustomerErcConfig.FromConfigDecl, static k => new EgoShopCustomerErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "duel_wager":
+                    UpsertOrdered(s.DuelWagers, EgoDuelWagerErcConfig.FromConfigDecl, static k => new EgoDuelWagerErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "card_spirit":
+                    Upsert(s.CardSpirits, EgoCardSpiritErcConfig.FromConfigDecl, static k => new EgoCardSpiritErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "material_combo":
+                    Upsert(s.MaterialCombos,
+                        static (decl, defs) =>
+                        {
+                            var m = EgoMaterialComboErcConfig.FromConfigDecl(decl, defs);
+                            if (defs is not null) m.ApplyIntListEntries(defs);
+                            m.ApplyIntListEntries(decl.Entries);
+                            return m;
+                        },
+                        static k => new EgoMaterialComboErcConfig { Key = k },
+                        static (c, e) => { var list = e as IReadOnlyList<ConfigEntry> ?? e.ToList(); c.ApplyConfigEntries(list); c.ApplyIntListEntries(list); },
+                        static c => c.ResolvedId,
+                        static (c, f) => c.SourceFile = f);
+                    break;
+                case "cosmetic":
+                    UpsertOrdered(s.Cosmetics, EgoCosmeticErcConfig.FromConfigDecl, static k => new EgoCosmeticErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (c, f) => c.SourceFile = f);
+                    break;
+                case "solo_gate":
+                    UpsertOrdered(s.SoloGates,
+                        static (decl, defs) =>
+                        {
+                            var g = EgoSoloGateErcConfig.FromConfigDecl(decl, defs);
+                            if (defs is not null) g.ApplyIntListEntries(defs);
+                            g.ApplyIntListEntries(decl.Entries);
+                            return g;
+                        },
+                        static k => new EgoSoloGateErcConfig { Key = k },
+                        static (c, e) => { var list = e as IReadOnlyList<ConfigEntry> ?? e.ToList(); c.ApplyConfigEntries(list); c.ApplyIntListEntries(list); },
+                        static c => c.ResolvedId,
+                        static (c, f) => c.SourceFile = f);
+                    break;
+                case "solo_node":
+                    UpsertOrdered(s.SoloNodes, EgoSoloNodeErcConfig.FromConfigDecl, static k => new EgoSoloNodeErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "mission":
+                    UpsertOrdered(s.Missions, EgoMissionErcConfig.FromConfigDecl, static k => new EgoMissionErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "schema_category":
+                    UpsertOrdered(s.SchemaCategories, EgoSchemaCategoryErcConfig.FromConfigDecl, static k => new EgoSchemaCategoryErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => string.IsNullOrWhiteSpace(c.Key) ? "" : $"{c.Domain}:{c.Key}", static (c, f) => c.SourceFile = f);
+                    break;
+                case "talent":
+                    UpsertOrdered(s.Talents, EgoTalentErcConfig.FromConfigDecl, static k => new EgoTalentErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (c, f) => c.SourceFile = f);
+                    break;
+                case "ability":
+                    UpsertOrdered(s.Abilities, EgoAbilitySchemaErcConfig.FromConfigDecl, static k => new EgoAbilitySchemaErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (c, f) => c.SourceFile = f);
+                    break;
+                case "chara_stat":
+                    UpsertOrdered(s.Stats, EgoStatSchemaErcConfig.FromConfigDecl, static k => new EgoStatSchemaErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => string.IsNullOrWhiteSpace(c.Key) ? "" : $"{c.Domain}:{c.Key}", static (c, f) => c.SourceFile = f);
                     break;
             }
         }
     }
 
-    private static Dictionary<string, EraExpr> BuildEntryMap(IReadOnlyList<ConfigEntry> entries)
-    {
-        var dict = new Dictionary<string, EraExpr>(entries.Count, StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < entries.Count; i++)
-            dict[entries[i].Key] = entries[i].Value;
-        return dict;
-    }
-
-    private static EraProjectDef ParseProject(string key, Dictionary<string, EraExpr> m, string file) =>
-        new(
-            Id: ReadString(m, "id", string.IsNullOrEmpty(key) ? "egopro_starlight" : key),
-            Title: ReadString(m, "title", ReadString(m, "name", "EgoPro")),
-            Version: ReadString(m, "version", "1.0.0"),
-            Author: ReadString(m, "author", "Creator"),
-            Description: ReadString(m, "description", ReadString(m, "desc", "")),
-            StartCityId: ReadString(m, "start_city", "city_starlight"),
-            StartDistrictId: ReadString(m, "start_district", "dist_starlight_city"),
-            StartRoomId: ReadString(m, "start_room", "starlight_duel_hall"),
-            DefaultPlayerDeckId: ReadString(m, "default_player_deck", "builtin:ego_resonance"),
-            DefaultBotDeckId: ReadString(m, "default_bot_deck", "builtin:vanguard_leon"),
-            DefaultLocale: ReadString(m, "default_locale", "zh-CN"),
-            SourceFile: file);
-
-    private static EraCityDef? ParseCity(string key, Dictionary<string, EraExpr> m, int fallbackOrder, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        int defaultGx = fallbackOrder switch { 0 => 1, 1 => 2, 2 => 1, _ => fallbackOrder % 4 };
-        int defaultGy = fallbackOrder switch { 0 => 1, 1 => 1, 2 => 0, _ => fallbackOrder / 4 };
-        int gx = ReadInt(m, "grid_x", defaultGx);
-        int gy = ReadInt(m, "grid_y", defaultGy);
-        return new EraCityDef(
-            CityId: id,
-            Name: ReadString(m, "name", id),
-            Subtitle: ReadString(m, "subtitle", ""),
-            RegionTag: ReadString(m, "region", ReadString(m, "region_tag", "开放都市")),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            IconKey: ReadString(m, "icon", "compass"),
-            TravelMinutes: Math.Clamp(ReadInt(m, "travel_minutes", 30), 0, 180),
-            Description: ReadString(m, "desc", ReadString(m, "description", "")),
-            SortOrder: ReadInt(m, "order", fallbackOrder),
-            SourceFile: file,
-            NodeX: Math.Clamp(ReadFloat(m, "x", ReadFloat(m, "node_x", (gx + 0.5f) / 3f)), 0.06f, 0.94f),
-            NodeY: Math.Clamp(ReadFloat(m, "y", ReadFloat(m, "node_y", (gy + 0.5f) / 2f)), 0.08f, 0.92f),
-            Links: ReadLinks(m),
-            GridX: gx,
-            GridY: gy);
-    }
-
-    private static EraDistrictDef? ParseDistrict(string key, Dictionary<string, EraExpr> m, int fallbackOrder, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        int gx = ReadInt(m, "grid_x", fallbackOrder % 3);
-        int gy = ReadInt(m, "grid_y", (fallbackOrder / 3) % 3);
-        float nx = ReadFloat(m, "x", ReadFloat(m, "node_x", -1f));
-        float ny = ReadFloat(m, "y", ReadFloat(m, "node_y", -1f));
-        return new EraDistrictDef(
-            DistrictId: id,
-            CityId: ReadString(m, "city", "city_starlight"),
-            Name: ReadString(m, "name", id),
-            Subtitle: ReadString(m, "subtitle", ""),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            BackgroundKey: ReadString(m, "background", id),
-            GridX: gx,
-            GridY: gy,
-            EntryRoomId: ReadString(m, "entry_room", ""),
-            SortOrder: ReadInt(m, "order", fallbackOrder),
-            SourceFile: file,
-            NodeX: nx,
-            NodeY: ny,
-            Links: ReadLinks(m));
-    }
-
-    private static EraRoomDef? ParseRoom(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        int gx = ReadInt(m, "grid_x", 1);
-        int gy = ReadInt(m, "grid_y", 1);
-        float nx = ReadFloat(m, "x", ReadFloat(m, "node_x", -1f));
-        float ny = ReadFloat(m, "y", ReadFloat(m, "node_y", -1f));
-        return new EraRoomDef(
-            RoomId: id,
-            DistrictId: ReadString(m, "district", "dist_starlight_city"),
-            Name: ReadString(m, "name", id),
-            Description: ReadString(m, "desc", ReadString(m, "description", "")),
-            GridX: gx,
-            GridY: gy,
-            MarkerGlyph: ReadString(m, "marker", "."),
-            CanSleep: ReadBool(m, "can_sleep", false),
-            HasShop: ReadBool(m, "has_shop", false),
-            IsTransitHub: ReadBool(m, "is_transit_hub", false),
-            SourceFile: file,
-            NodeX: nx,
-            NodeY: ny,
-            Links: ReadLinks(m),
-            PoiKind: ReadString(m, "poi_kind", ReadString(m, "poi", "")));
-    }
-
-    private static EraCharaDef? ParseChara(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        string name = ReadString(m, "name", id);
-        string shortName = ReadString(m, "short_name", name);
-        string mono = ReadString(m, "monogram", shortName.Length > 0 ? shortName[..1] : "?");
-        EraGender gender = EraGenderRules.Parse(ReadString(m, "gender", "genderless"), EraGender.Genderless);
-
-        return new EraCharaDef(
-            Id: id,
-            Name: name,
-            ShortName: shortName,
-            Monogram: mono,
-            Title: ReadString(m, "title", "决斗者"),
-            Gender: gender,
-            AvatarKey: ReadString(m, "avatar", id),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            PreferredDeckId: ReadString(m, "deck", "builtin:starlight_aria"),
-            PreferredDeckName: ReadString(m, "deck_name", "星光魔导"),
-            HomeCityId: ReadString(m, "home_city", "city_starlight"),
-            HomeDistrictId: ReadString(m, "home_district", "dist_starlight_city"),
-            HomeRoomId: ReadString(m, "home_room", "starlight_duel_hall"),
-            StartFavor: Math.Clamp(ReadInt(m, "favor", 20), 0, 100),
-            StartMood: Math.Clamp(ReadInt(m, "mood", 78), 0, 100),
-            IsCardSpirit: ReadBool(m, "is_spirit", false),
-            LinkedCardCode: ReadInt(m, "card_code", 0),
-            UnlockHint: ReadString(m, "unlock_hint", ""),
-            Personality: ReadString(m, "personality", "温和理性"),
-            Bio: ReadString(m, "bio", ReadString(m, "desc", "")),
-            Talents: ReadStringList(m, "talents").Count > 0 ? ReadStringList(m, "talents") : ReadStringList(m, "add_talents"),
-            OutfitLabel: ReadString(m, "outfit", "日常常服"),
-            KojoScript: ReadString(m, "kojo", ""),
-            SourceFile: file);
-    }
-
-    private static EraCardDef? ParseCard(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        int id = ReadInt(m, "id", 0);
-        if (id <= 0 && !int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out id))
-            return null;
-
-        // 遵循 AGENTS.md 第 3.5 节：所有怪兽卡默认无性别，仅显式覆写时改变
-        EraGender gender = EraGenderRules.Parse(ReadString(m, "gender", "genderless"), EraGender.Genderless);
-
-        return new EraCardDef(
-            Id: id,
-            Ot: ReadInt(m, "ot", 4),
-            Setcode: ReadLong(m, "setcode", 0),
-            Type: ReadInt(m, "type", 0x11),
-            Level: ReadInt(m, "level", 0),
-            Race: ReadInt(m, "race", 0),
-            Attribute: ReadInt(m, "attribute", 0),
-            Attack: ReadInt(m, "atk", ReadInt(m, "attack", 0)),
-            Defense: ReadInt(m, "def", ReadInt(m, "defense", 0)),
-            Name: ReadString(m, "name", $"Card #{id}"),
-            Desc: ReadString(m, "desc", ReadString(m, "description", "")),
-            Gender: gender,
-            EffectScriptFile: ReadString(m, "script", ""),
-            SourceFile: file);
-    }
-
-    private static EraStarterDeckDef? ParseDeck(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-
-        return new EraStarterDeckDef(
-            Id: id,
-            Title: ReadString(m, "title", ReadString(m, "name", id)),
-            ShortTag: ReadString(m, "short_tag", "+600DP"),
-            Description: ReadString(m, "desc", ReadString(m, "description", "")),
-            BonusStartDp: Math.Max(0, ReadInt(m, "bonus_dp", 600)),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            MainCardCodes: ReadIntList(m, "main"),
-            ExtraCardCodes: ReadIntList(m, "extra"),
-            SideCardCodes: ReadIntList(m, "side"),
-            SourceFile: file);
-    }
-
-    private static EraStoryEventDef? ParseStoryEvent(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraStoryEventDef(
-            Id: id,
-            Title: ReadString(m, "title", id),
-            CityId: ReadString(m, "city", ""),
-            DistrictId: ReadString(m, "district", ""),
-            RoomId: ReadString(m, "room", ""),
-            Trigger: ReadString(m, "trigger", "enter_room"),
-            RequiredFlag: ReadString(m, "require_flag", ""),
-            RequiredFavor: ReadInt(m, "require_favor", 0),
-            ScriptFunction: ReadString(m, "handler", ReadString(m, "script_fn", "")),
-            Description: ReadString(m, "desc", ""),
-            SourceFile: file);
-    }
-
-    private static EraCommandCategoryDef? ParseCommandCategory(string key, Dictionary<string, EraExpr> m, int orderFallback, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraCommandCategoryDef(
-            Id: id,
-            Label: ReadString(m, "label", ReadString(m, "name", id)),
-            IconKey: ReadString(m, "icon", "star"),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            SortOrder: ReadInt(m, "order", orderFallback),
-            SourceFile: file);
-    }
-
-    private static EraCommandDef? ParseCommand(string key, Dictionary<string, EraExpr> m, int orderFallback, string file)
-    {
-        string id = ReadString(m, "id", key);
-        int code = ReadInt(m, "code", 700 + orderFallback);
-        if (string.IsNullOrWhiteSpace(id) && code <= 0) return null;
-        return new EraCommandDef(
-            Id: string.IsNullOrWhiteSpace(id) ? $"cmd_{code}" : id,
-            Code: code,
-            CategoryId: ReadString(m, "category", "all"),
-            Label: ReadString(m, "label", ReadString(m, "name", id)),
-            Subtitle: ReadString(m, "subtitle", ""),
-            IconKey: ReadString(m, "icon", "sparkles"),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            IsHighlight: ReadBool(m, "highlight", false),
-            RequireNpc: ReadBool(m, "require_npc", false),
-            RequireShop: ReadBool(m, "require_shop", false),
-            RequireSleep: ReadBool(m, "require_sleep", false),
-            MinStamina: ReadInt(m, "min_stamina", 0),
-            MinDp: ReadInt(m, "min_dp", 0),
-            ScriptHook: ReadString(m, "script_hook", ReadString(m, "handler", "")),
-            SortOrder: ReadInt(m, "order", 20 + orderFallback),
-            SourceFile: file);
-    }
-
-    private static EraStorytellerDef? ParseStoryteller(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraStorytellerDef(
-            Id: id,
-            Name: ReadString(m, "name", id),
-            ShortLabel: ReadString(m, "short_label", ReadString(m, "name", id)),
-            Subtitle: ReadString(m, "subtitle", ""),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            BaseIntervalSeconds: ReadFloat(m, "base_interval", 46f),
-            IntervalVarianceSeconds: ReadFloat(m, "variance", 10f),
-            WeightRaid: ReadInt(m, "weight_raid", 20),
-            WeightDropPod: ReadInt(m, "weight_drop_pod", 24),
-            WeightCaravan: ReadInt(m, "weight_caravan", 20),
-            WeightLeagueBounty: ReadInt(m, "weight_bounty", 18),
-            WeightMediation: ReadInt(m, "weight_mediation", 18),
-            WeightResonance: ReadInt(m, "weight_resonance", 16),
-            SourceFile: file);
-    }
-
-    private static EraIncidentTemplateDef? ParseIncidentTemplate(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraIncidentTemplateDef(
-            Id: id,
-            Kind: ReadString(m, "kind", "drop_pod"),
-            Title: ReadString(m, "title", id),
-            ShortLabel: ReadString(m, "short_label", id),
-            Body: ReadString(m, "body", ""),
-            Urgency: ReadString(m, "urgency", "neutral_gold"),
-            AccentHex: ReadString(m, "accent", "#38E1FF"),
-            Actors: ReadStringList(m, "actors"),
-            RewardDp: ReadInt(m, "reward_dp", 160),
-            RewardReputation: ReadInt(m, "reward_rep", 8),
-            RequiresDuel: ReadBool(m, "requires_duel", false),
-            BotDeckId: ReadString(m, "bot_deck", "builtin:vanguard_leon"),
-            ActionLabel: ReadString(m, "action_label", "前往处理"),
-            ScriptHook: ReadString(m, "script_hook", ""),
-            SourceFile: file);
-    }
-
-    private static EraDungeonRelicDef? ParseDungeonRelic(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraDungeonRelicDef(
-            Id: id,
-            Name: ReadString(m, "name", id),
-            Description: ReadString(m, "desc", ReadString(m, "description", "")),
-            IconKey: ReadString(m, "icon", "gem"),
-            AccentHex: ReadString(m, "accent", "#E6C682"),
-            Price: ReadInt(m, "price", 160),
-            MaxLpBonus: ReadInt(m, "max_lp_bonus", 0),
-            PostWinHeal: ReadInt(m, "post_win_heal", 0),
-            StartHandBonus: ReadInt(m, "start_hand_bonus", 0),
-            DpBonusMultiplier: ReadFloat(m, "dp_mult", 0f),
-            SourceFile: file);
-    }
-
-    private static EraDungeonMysteryDef? ParseDungeonMystery(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraDungeonMysteryDef(
-            Id: id,
-            Title: ReadString(m, "title", id),
-            Body: ReadString(m, "body", ""),
-            OptionALabel: ReadString(m, "option_a", ""),
-            OptionBLabel: ReadString(m, "option_b", ""),
-            OptionCLabel: ReadString(m, "option_c", ""),
-            SourceFile: file);
-    }
-
-    private static EraDungeonEnemyDef? ParseDungeonEnemy(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraDungeonEnemyDef(
-            Id: id,
-            Tier: ReadString(m, "tier", "normal"),
-            Name: ReadString(m, "name", id),
-            NodeTitle: ReadString(m, "title", "常规决斗室"),
-            BotDeckId: ReadString(m, "deck", "builtin:vanguard_leon"),
-            SourceFile: file);
-    }
-
-    private static EraShopPackDef? ParseShopPack(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraShopPackDef(
-            Id: id,
-            Name: ReadString(m, "name", id),
-            Subtitle: ReadString(m, "subtitle", ""),
-            Cost: ReadInt(m, "cost", 80),
-            CardsPerPack: ReadInt(m, "cards_per_pack", 5),
-            GuaranteedMinRarity: ReadString(m, "min_rarity", "R"),
-            AccentHex: ReadString(m, "accent", "#38BDF8"),
-            DefaultQuota: ReadInt(m, "default_quota", 8),
-            PoolTag: ReadString(m, "pool_tag", "general"),
-            SourceFile: file);
-    }
-
-    private static EraShopTierDef? ParseShopTier(string key, Dictionary<string, EraExpr> m, int fallbackLevel, string file)
-    {
-        string id = ReadString(m, "id", key);
-        int level = ReadInt(m, "level", fallbackLevel);
-        if (level <= 0) return null;
-        return new EraShopTierDef(
-            Id: string.IsNullOrWhiteSpace(id) ? $"tier_{level}" : id,
-            Level: level,
-            Title: ReadString(m, "title", $"Lv.{level} 星辉卡店"),
-            ShelfCapacity: ReadInt(m, "shelf_capacity", 4),
-            MaxCustomers: ReadInt(m, "max_customers", 3),
-            UpgradeCost: ReadInt(m, "upgrade_cost", 0),
-            RequiredReputation: ReadInt(m, "required_rep", 0),
-            PriceToleranceBonus: ReadFloat(m, "price_tolerance", 0f),
-            PerkSummary: ReadString(m, "perk", ""),
-            SourceFile: file);
-    }
-
-    private static EraShopFacilityDef? ParseShopFacility(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraShopFacilityDef(
-            Id: id,
-            Name: ReadString(m, "name", id),
-            Category: ReadString(m, "category", "店铺设施"),
-            Subtitle: ReadString(m, "subtitle", ""),
-            IconKey: ReadString(m, "icon", "sparkles"),
-            AccentHex: ReadString(m, "accent", "#38BDF8"),
-            MaxLevel: ReadInt(m, "max_level", 3),
-            BaseCost: ReadInt(m, "base_cost", 280),
-            CostStep: ReadInt(m, "cost_step", 340),
-            EffectPerLevel: ReadInt(m, "effect_per_level", 6),
-            EffectUnit: ReadString(m, "effect_unit", "%"),
-            UnlockShopLevel: ReadInt(m, "unlock_shop_level", 1),
-            SourceFile: file);
-    }
-
-    private static EraShopCustomerDef? ParseShopCustomer(string key, Dictionary<string, EraExpr> m, string file)
-    {
-        string id = ReadString(m, "id", key);
-        if (string.IsNullOrWhiteSpace(id)) return null;
-        return new EraShopCustomerDef(
-            Id: id,
-            Label: ReadString(m, "label", id),
-            AccentHex: ReadString(m, "accent", "#38BDF8"),
-            HairHex: ReadString(m, "hair", "#FDE047"),
-            CloakHex: ReadString(m, "cloak", "#1E3A8A"),
-            BaseWillingMult: ReadFloat(m, "base_mult", 0.96f),
-            MaxWillingMult: ReadFloat(m, "max_mult", 1.24f),
-            PatienceSeconds: ReadFloat(m, "patience", 45f),
-            BotDeckId: ReadString(m, "bot_deck", "builtin:vanguard_leon"),
-            Names: ReadStringList(m, "names"),
-            BrowseLines: ReadStringList(m, "browse_lines"),
-            SourceFile: file);
-    }
-
     // =========================================================================
-    // EraScript .erc Clean Round-Trip Serializer (Studio Open-World Map Editor!)
+    // EraScript .erc Clean Round-Trip Serializer (Studio Open-World Map Editor)
     // =========================================================================
 
     public static string FormatWorldErc(
@@ -843,6 +827,8 @@ public static class EraGameContentRegistry
             if (r.ResolvedLinks.Count > 0)
                 sb.AppendLine($"    set_links([{string.Join(", ", r.ResolvedLinks.Select(Quote))}])");
             sb.AppendLine($"    set_marker({Quote(string.IsNullOrEmpty(r.MarkerGlyph) ? "." : r.MarkerGlyph)})");
+            if (!string.IsNullOrWhiteSpace(r.PoiKind))
+                sb.AppendLine($"    set_poi_kind({Quote(r.PoiKind)})");
             if (r.CanSleep) sb.AppendLine("    set_can_sleep(true)");
             if (r.HasShop) sb.AppendLine("    set_has_shop(true)");
             if (r.IsTransitHub) sb.AppendLine("    set_is_transit_hub(true)");
@@ -862,141 +848,6 @@ public static class EraGameContentRegistry
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
         File.WriteAllText(filePath, FormatWorldErc(cities, districts, rooms), new UTF8Encoding(false));
-    }
-
-    // =========================================================================
-    // Low-Level AST Value Readers
-    // =========================================================================
-
-    private static string ReadString(Dictionary<string, EraExpr> map, string key, string fallback)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return fallback;
-        return expr switch
-        {
-            StringLiteralExpr s => s.Value,
-            IdentExpr id => id.Name,
-            IntLiteralExpr iv => iv.Value.ToString(CultureInfo.InvariantCulture),
-            _ => fallback,
-        };
-    }
-
-    private static int ReadInt(Dictionary<string, EraExpr> map, string key, int fallback) =>
-        (int)ReadLong(map, key, fallback);
-
-    private static float ReadFloat(Dictionary<string, EraExpr> map, string key, float fallback)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return fallback;
-        return expr switch
-        {
-            FloatLiteralExpr fv => (float)fv.Value,
-            IntLiteralExpr iv => iv.Value,
-            UnaryExpr { Operator: "-", Operand: FloatLiteralExpr fv } => -(float)fv.Value,
-            UnaryExpr { Operator: "-", Operand: IntLiteralExpr iv } => -iv.Value,
-            StringLiteralExpr s when float.TryParse(s.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) => parsed,
-            _ => fallback,
-        };
-    }
-
-    private static IReadOnlyList<string> ReadLinks(Dictionary<string, EraExpr> map)
-    {
-        var list = new List<string>();
-        foreach (string k in new[] { "links", "add_links", "connections", "add_connections" })
-        {
-            foreach (string v in ReadStringList(map, k))
-            {
-                if (!string.IsNullOrWhiteSpace(v) && !list.Contains(v, StringComparer.OrdinalIgnoreCase))
-                    list.Add(v.Trim());
-            }
-        }
-        return list;
-    }
-
-    private static long ReadLong(Dictionary<string, EraExpr> map, string key, long fallback)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return fallback;
-        return expr switch
-        {
-            IntLiteralExpr iv => iv.Value,
-            FloatLiteralExpr fv => (long)fv.Value,
-            UnaryExpr { Operator: "-", Operand: IntLiteralExpr iv } => -iv.Value,
-            StringLiteralExpr s when TryParseLongOrHex(s.Value, out long parsed) => parsed,
-            _ => fallback,
-        };
-    }
-
-    private static bool ReadBool(Dictionary<string, EraExpr> map, string key, bool fallback)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return fallback;
-        return expr switch
-        {
-            BoolLiteralExpr b => b.Value,
-            IntLiteralExpr iv => iv.Value != 0,
-            StringLiteralExpr s => s.Value.Equals("true", StringComparison.OrdinalIgnoreCase),
-            _ => fallback,
-        };
-    }
-
-    private static IReadOnlyList<string> ReadStringList(Dictionary<string, EraExpr> map, string key)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return [];
-        return expr switch
-        {
-            StringLiteralExpr s => [s.Value],
-            ArrayLiteralExpr arr => arr.Elements
-                .Select(static e => e.Expression)
-                .OfType<StringLiteralExpr>()
-                .Select(static s => s.Value)
-                .ToList(),
-            _ => [],
-        };
-    }
-
-    private static IReadOnlyList<int> ReadIntList(Dictionary<string, EraExpr> map, string key)
-    {
-        if (!map.TryGetValue(key, out EraExpr? expr))
-            return [];
-        if (expr is IntLiteralExpr single)
-            return [(int)single.Value];
-        if (expr is not ArrayLiteralExpr arr)
-            return [];
-
-        var list = new List<int>(arr.Elements.Count);
-        foreach (ArrayElement el in arr.Elements)
-        {
-            if (el.Expression is IntLiteralExpr iv)
-                list.Add((int)iv.Value);
-            else if (el.Expression is StringLiteralExpr s && TryParseLongOrHex(s.Value, out long v))
-                list.Add((int)v);
-        }
-        return list;
-    }
-
-    private static bool TryParseLongOrHex(string raw, out long value)
-    {
-        string s = raw.Trim();
-        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            return long.TryParse(s.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
-        return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
-    }
-
-    private static string SanitizeIdent(string raw)
-    {
-        var sb = new StringBuilder(raw.Length);
-        foreach (char ch in raw)
-        {
-            if (char.IsLetterOrDigit(ch) || ch == '_')
-                sb.Append(ch);
-            else
-                sb.Append('_');
-        }
-        if (sb.Length == 0 || char.IsDigit(sb[0]))
-            sb.Insert(0, '_');
-        return sb.ToString();
     }
 
     private static string Quote(string? value)

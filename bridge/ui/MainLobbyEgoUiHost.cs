@@ -101,7 +101,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			int uploadBudget = IsMobilePlatform ? 2 : 4;
 			if (_artLoader?.PumpGpuUploads(this, uploadBudget) == true)
 				QueueRedraw();
-			else if (_state.CurrentScreen == LobbyScreen.Title)
+			else if (_state.CurrentScreen == LobbyScreen.Title && !ReducedMotion && !LowEffectsMode)
 				QueueRedraw();
 
 			if (_state.CurrentScreen == LobbyScreen.SpineGallery)
@@ -120,6 +120,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree())
 		{
+			_state.SyncOverlayStackWithFocus(FocusNavigator.FocusedId);
 			HandleKeyboardShortcuts();
 			SyncLobbyNativeLineEdits();
 		}
@@ -132,18 +133,65 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private void HandleKeyboardShortcuts()
 	{
-		if (ConsumeShortcut(Key.Escape, allowWhenLineEditFocused: true))
+		if (ConsumeCancelAction(allowWhenLineEditFocused: true))
 		{
 			handle_back_action();
 			return;
 		}
 
+		if (NavMenuThisFrame && !HasAnyNativeLineEditFocus())
+		{
+			if (_state.CurrentScreen == LobbyScreen.Title)
+			{
+				_state.NavigateTo(LobbyScreen.Home);
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if (!_state.NoticeDialogOpen && string.IsNullOrEmpty(_state.ActiveDeckPickerSeat))
+			{
+				_state.SubmenuOpen = !_state.SubmenuOpen;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+		}
+
+		int pageStep = ConsumePageStep();
+		if (pageStep != 0 && !_state.HasAnyModalOverlay)
+		{
+			if (_state.CurrentScreen == LobbyScreen.MissionBoard)
+			{
+				_state.MissionCategoryIdx = (_state.MissionCategoryIdx + pageStep + 5) % 5;
+				_state.MissionScroll.ResetScroll();
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if (_state.CurrentScreen == LobbyScreen.WorldLoadGame && _state.LoadSaveAreaTab == 0)
+			{
+				_state.LoadSavePageIndex = (_state.LoadSavePageIndex + pageStep + 10) % 10;
+				_state.WorldSaveListScroll.ResetScroll();
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if (_state.CurrentScreen == LobbyScreen.WorldNewGame && _state.NewGameStep == 3)
+			{
+				_state.NewGameSlotPageIndex = (_state.NewGameSlotPageIndex + pageStep + 10) % 10;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+		}
+
 		if (_state.CurrentScreen == LobbyScreen.Title &&
 			!_state.SubmenuOpen && !_state.NoticeDialogOpen &&
-			(ConsumeShortcut(Key.Enter) || ConsumeShortcut(Key.KpEnter) || ConsumeShortcut(Key.Space)))
+			(NavAcceptThisFrame || ConsumeShortcut(Key.Enter) || ConsumeShortcut(Key.KpEnter) || ConsumeShortcut(Key.Space)))
 		{
 			_state.NavigateTo(LobbyScreen.Home);
 			EmitSfx("button");
+			QueueRedraw();
 		}
 	}
 
@@ -174,6 +222,9 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		_state.InspectedFeaturedCardCode = 0;
 		_state.CreditsPanel.CloseOverlayIfOpen();
 		_state.History.Clear();
+		_state.HistoryReturnFocus.Clear();
+		_state.OverlayStack.Clear(snap: true);
+		_state.LastCapturedFocusId = default;
 		_state.CurrentScreen = startAtTitle ? LobbyScreen.Title : LobbyScreen.Home;
 		Visible = true;
 		QueueRedraw();
@@ -216,8 +267,12 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			ReleaseAllNativeLineEditFocus();
 			return true;
 		}
-		if (_state.NavigateBack())
+		if (_state.NavigateBack(out EgoId restoreFocus))
 		{
+			if (restoreFocus.IsValid)
+				RequestFocus(restoreFocus);
+			else
+				MarkDirty(2);
 			EmitSfx("button");
 			return true;
 		}
@@ -226,7 +281,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	public override void set_ui_font_scale(float uiFontScale)
 	{
-		UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, 1.80f);
+		UiFontScale = uiFontScale <= 0.05f ? 0f : Math.Clamp(uiFontScale, 0.85f, MaxAccessibleFontScale);
 		QueueRedraw();
 	}
 
@@ -247,32 +302,36 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	public void notify_duel_completed()
 	{
 		_state.SessionDuelsPlayed++;
-		_state.MarkMissionProgress("play_duel", _state.SessionDuelsPlayed);
+		_bridge?.Service?.LobbyProgression.RecordMissionProgress("play_duel", 1, additive: true);
+		SyncLobbyProgressionFromBackend(showPendingToasts: true);
 	}
 
 	public void notify_deck_editor_visited()
 	{
 		_state.SessionDeckEdits++;
-		_state.MarkMissionProgress("open_deck_editor", _state.SessionDeckEdits);
+		_bridge?.Service?.LobbyProgression.RecordMissionProgress("open_deck_editor", 1, additive: true);
+		SyncLobbyProgressionFromBackend(showPendingToasts: false);
 	}
 
 	public void sync_session_progress(int duelsPlayed, int practiceRuns, int deckEdits)
 	{
+		DuelBackendService? svc = _bridge?.Service;
 		if (duelsPlayed > _state.SessionDuelsPlayed)
 		{
 			_state.SessionDuelsPlayed = duelsPlayed;
-			_state.MarkMissionProgress("play_duel", duelsPlayed);
+			svc?.LobbyProgression.RecordMissionProgress("play_duel", duelsPlayed);
 		}
 		if (practiceRuns > _state.SessionPracticeRuns)
 		{
 			_state.SessionPracticeRuns = practiceRuns;
-			_state.MarkMissionProgress("solo_practice", practiceRuns);
+			svc?.LobbyProgression.RecordMissionProgress("solo_practice", practiceRuns);
 		}
 		if (deckEdits > _state.SessionDeckEdits)
 		{
 			_state.SessionDeckEdits = deckEdits;
-			_state.MarkMissionProgress("open_deck_editor", deckEdits);
+			svc?.LobbyProgression.RecordMissionProgress("open_deck_editor", deckEdits);
 		}
+		SyncLobbyProgressionFromBackend(showPendingToasts: true);
 		QueueRedraw();
 	}
 
@@ -319,7 +378,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		RefreshPlayerAvatarTexture();
 
 		if (_state.HasExternalData || _state.HasExternalEraScript)
-			_state.MarkMissionProgress("byod_mount", 1);
+			_bridge?.Service?.LobbyProgression.RecordMissionProgress("byod_mount", 1);
 
 		string prevPlayerId = MainLobbyViews.GetSelectedPlayerDeck(_state)?.Id ?? "";
 		string prevBotId = MainLobbyViews.GetSelectedBotDeck(_state)?.Id ?? "";
@@ -475,6 +534,55 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			EgoProThemes.NotifyToast("删除存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
 			EmitSfx(res.Success ? "cancel" : "button");
 			QueueRedraw();
+		},
+		ClaimMission: missionId =>
+		{
+			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			svc.LobbyProgression.RecordMissionProgress("visit_mission", 1);
+			LobbyRewardClaimResult res = svc.LobbyProgression.ClaimMission(missionId);
+			SyncLobbyProgressionFromBackend(showPendingToasts: false);
+			if (res.Success)
+			{
+				EgoProThemes.NotifyToast("任务奖励已领取", res.Message, EgoStatusIntent.Success, 3.2f);
+				EmitSfx("button");
+			}
+			else
+			{
+				EgoProThemes.NotifyToast("任务提示", res.Message, EgoStatusIntent.Info, 2.2f);
+			}
+			QueueRedraw();
+		},
+		ClaimAllMissions: () =>
+		{
+			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			svc.LobbyProgression.RecordMissionProgress("visit_mission", 1);
+			LobbyRewardClaimResult res = svc.LobbyProgression.ClaimAllMissions();
+			SyncLobbyProgressionFromBackend(showPendingToasts: false);
+			if (res.Success)
+			{
+				EgoProThemes.NotifyToast("全部任务奖励已领取", res.Message, EgoStatusIntent.Success, 3.5f);
+				EmitSfx("button");
+			}
+			QueueRedraw();
+		},
+		NotifySoloNodeLaunched: nodeId =>
+		{
+			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			LobbyRewardClaimResult? res = svc.LobbyProgression.RecordSoloNodeLaunched(nodeId);
+			SyncLobbyProgressionFromBackend(showPendingToasts: false);
+			if (res is { Success: true })
+			{
+				svc.LobbyProgression.ConsumePendingRewardToasts();
+				EgoProThemes.NotifyToast("单人演练首通奖励", res.Message, EgoStatusIntent.Success, 3.2f);
+			}
+			QueueRedraw();
+		},
+		NotifyMissionProgress: missionId =>
+		{
+			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			svc.LobbyProgression.RecordMissionProgress(missionId, 1, additive: true);
+			SyncLobbyProgressionFromBackend(showPendingToasts: false);
+			QueueRedraw();
 		});
 
 	private void SelectSpineGalleryDescriptor(SpineAssetDescriptor desc)
@@ -618,128 +726,130 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	}
 
 	// =========================================================================
-	// Dynamic Solo Gates Builder (100% Original Built-in + External EraScript)
+	// Declarative Solo Gates & Missions Sync (data/solo/gates.erc + data/missions/missions.erc)
 	// =========================================================================
 
-	private void BuildSoloGates()
+	private void BuildSoloGates() =>
+		SyncLobbyProgressionFromBackend(showPendingToasts: true);
+
+	private void SyncLobbyProgressionFromBackend(bool showPendingToasts)
 	{
 		_state.SoloGates.Clear();
+		_state.Missions.Clear();
 
 		string firstPlayerDeck = _state.PlayerDecks.Count > 0 ? _state.PlayerDecks[0].Id : "builtin:starlight_aria";
-		string secondPlayerDeck = _state.PlayerDecks.Count > 1 ? _state.PlayerDecks[1].Id : firstPlayerDeck;
 		string firstBotDeck = _state.BotDecks.Count > 0 ? _state.BotDecks[0].Id : "builtin:vanguard_leon";
-		string secondBotDeck = _state.BotDecks.Count > 1 ? _state.BotDecks[1].Id : firstBotDeck;
 
-		int[] firstDeckCards = CollectFeaturedCards(firstPlayerDeck, _state.PlayerDecks.FirstOrDefault()?.PickupCodes);
-		int[] botDeckCards = CollectFeaturedCards(firstBotDeck, _state.BotDecks.FirstOrDefault()?.PickupCodes);
-		int[] secondDeckCards = CollectFeaturedCards(secondPlayerDeck, _state.PlayerDecks.Count > 1 ? _state.PlayerDecks[1].PickupCodes : null);
-
-		if (_state.HasExternalEraScript)
+		if (!Engine.IsEditorHint() && _bridge?.Service is { } svc)
 		{
+			IReadOnlyList<LobbySoloGateView> gates = svc.LobbyProgression.GetSoloGates(
+				_state.HasExternalEraScript,
+				_state.LoadedScriptsCount);
+
+			foreach (LobbySoloGateView g in gates)
+			{
+				string resolvedPlayerDeck = !string.IsNullOrWhiteSpace(g.PlayerDeckId) ? g.PlayerDeckId : firstPlayerDeck;
+				string resolvedBotDeck = !string.IsNullOrWhiteSpace(g.BotDeckId) ? g.BotDeckId : firstBotDeck;
+				int[] featured = g.FeaturedCardCodes.Count > 0
+					? CollectFeaturedCards(resolvedPlayerDeck, g.FeaturedCardCodes.ToArray())
+					: CollectFeaturedCards(resolvedPlayerDeck, _state.PlayerDecks.FirstOrDefault()?.PickupCodes);
+				int cover = g.CoverCardCode > 0 ? g.CoverCardCode : (featured.Length > 0 ? featured[0] : 0);
+
+				var nodes = g.Nodes.Select(static n => new MainLobbyState.SoloNodeItem(
+					Id: n.Id,
+					KindLabel: n.KindLabel,
+					NodeKind: n.NodeKind,
+					Glyph: n.Glyph,
+					DifficultyStars: n.DifficultyStars,
+					Title: n.Title,
+					Summary: n.Summary,
+					RewardLabel: n.RewardLabel,
+					Completed: n.Completed)).ToList();
+
+				_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
+					Id: g.Id,
+					Title: g.Title,
+					CategoryTag: g.CategoryTag,
+					ShortSubtitle: g.ShortSubtitle,
+					Overview: g.Overview,
+					AccentTop: EgoColor.FromHex(g.AccentTopHex),
+					AccentBot: EgoColor.FromHex(g.AccentBotHex),
+					CoverCardCode: cover,
+					PlayerDeckId: resolvedPlayerDeck,
+					BotDeckId: resolvedBotDeck,
+					FeaturedCardCodes: featured,
+					IsExternalEraScript: g.IsExternalEraScript,
+					HasNewAlert: g.HasNewAlert,
+					Nodes: nodes,
+					ModeKey: g.ModeKey));
+			}
+
+			string lastGateId = svc.LobbyProgression.LastPlayedSoloGateId;
+			if (!string.IsNullOrWhiteSpace(lastGateId))
+			{
+				int lastIdx = _state.SoloGates.FindIndex(x => string.Equals(x.Id, lastGateId, StringComparison.OrdinalIgnoreCase));
+				if (lastIdx >= 0)
+					_state.LastPlayedSoloGateIdx = lastIdx;
+			}
+
+			foreach (LobbyMissionView m in svc.LobbyProgression.GetMissions())
+			{
+				_state.Missions.Add(new MainLobbyState.MissionItem
+				{
+					Id = m.Id,
+					Category = m.Category,
+					Title = m.Title,
+					Current = m.Current,
+					Target = m.Target,
+					RewardGlyph = m.RewardGlyph,
+					RewardText = m.RewardText,
+					RightMeta = m.RightMeta,
+					Claimed = m.Claimed,
+				});
+			}
+
+			if (showPendingToasts)
+			{
+				foreach (string toast in svc.LobbyProgression.ConsumePendingRewardToasts())
+				{
+					EgoProThemes.NotifyToast("单人试炼首通奖励", toast, EgoStatusIntent.Success, 3.6f);
+				}
+			}
+		}
+		else
+		{
+			// Minimal Godot Editor [Tool] WYSIWYG preview sample when BackendBridge is inactive
 			_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
-				Id: "external_erascript_gate",
-				Title: "外置 EraScript 剧本篇章",
-				CategoryTag: "外置剧本 · Gal 联动",
-				ShortSubtitle: $"已载入 {_state.LoadedScriptsCount} 个外置 .ers/.erk 剧本 · 支持 F5 热重载",
-				Overview: "由外部独立项目目录（scripts/ + data/ + localization/ + mods/）驱动的互动剧情与决斗口上篇章。进入剧情节点即可在决斗中触发 Gal 立绘演出、分支选项与实时数值反馈。",
-				AccentTop: EgoColor.FromRgba(62, 24, 96, 244),
-				AccentBot: EgoColor.FromRgba(20, 12, 42, 248),
-				CoverCardCode: firstDeckCards.Length > 0 ? firstDeckCards[0] : 0,
+				Id: "preview_gate",
+				Title: "星光咏叹 · 展开入门 (预览)",
+				CategoryTag: "基础训练 · 单人试手",
+				ShortSubtitle: "编辑器预览样本 · 运行时从 data/solo/gates.erc 加载",
+				Overview: "运行时由纯 C# LobbyProgressionService 从 data/solo/gates.erc 加载并持久化通关奖励。",
+				AccentTop: EgoColor.FromRgba(16, 62, 86, 244),
+				AccentBot: EgoColor.FromRgba(8, 22, 42, 248),
+				CoverCardCode: 90000101,
 				PlayerDeckId: firstPlayerDeck,
 				BotDeckId: firstBotDeck,
-				FeaturedCardCodes: firstDeckCards,
-				IsExternalEraScript: true,
+				FeaturedCardCodes: [90000101, 90000102],
+				IsExternalEraScript: false,
 				HasNewAlert: true,
 				Nodes:
 				[
-					new("ext_intro", "剧情", "story", "📖", 1, "序章 · 启动外置剧本联动决斗", "以当前已挂载的外部 EraScript 剧本进入互动视觉小说决斗流程，体验实时事件回传与口上分支。", "外置剧本体验", false),
-					new("ext_practice", "练习", "practice", "⚔", 1, "单人展开试手 · 热身演练", "先在零干扰单人试手沙盒中检验当前卡组起手与展开路线，随后随时切入正式剧情战。", "展开路线验证", false),
-					new("ext_duel", "决斗", "duel", "👑", 3, "剧本首领战 · 决胜切磋", "开启完整规则判定与 Gal 交互事件，与定制 AI 牌组展开 8000 LP 决斗。", "章节通关徽记", false),
+					new("preview_1", "练习", "practice", "⚔", 1, "单人试手 (预览)", "编辑器预览关卡节点。", "+120 DP", false),
 				]));
+
+			_state.Missions.Add(new MainLobbyState.MissionItem
+			{
+				Id = "preview_mission",
+				Category = "daily",
+				Title = "查看任务与系统指引 (预览)",
+				Current = 1,
+				Target = 1,
+				RewardGlyph = "✦",
+				RewardText = "+100 DP",
+				RightMeta = "日常热身",
+			});
 		}
-
-		_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
-			Id: "gate_starlight_intro",
-			Title: "星光咏叹 · 展开入门",
-			CategoryTag: "基础训练 · 单人试手",
-			ShortSubtitle: "熟悉 EgoPro 3D/2D 立体决斗盘、手牌扇面与连锁响应节奏",
-			Overview: "面向初次体验 EgoPro 的原创引导章节。你将依次体验单人无干扰起手演练、连锁开关（自动/全开/关闭）与阶段切换、以及标准 8000 LP 教学切磋，并可直接预览登场牌组内的全部卡牌。",
-			AccentTop: EgoColor.FromRgba(16, 62, 86, 244),
-			AccentBot: EgoColor.FromRgba(8, 22, 42, 248),
-			CoverCardCode: firstDeckCards.Length > 0 ? firstDeckCards[0] : 0,
-			PlayerDeckId: firstPlayerDeck,
-			BotDeckId: firstBotDeck,
-			FeaturedCardCodes: firstDeckCards,
-			IsExternalEraScript: false,
-			HasNewAlert: true,
-			Nodes:
-			[
-				new("sl_story_1", "剧情", "story", "📖", 1, "初识双引擎 · 立体决斗盘导览", "进入带交互演出的示范对局，直观熟悉怪兽区、魔陷区、场地魔法格与右键快检操作。", "基础导览完成", false),
-				new("sl_prac_1", "练习", "practice", "⚔", 1, "单人试手 · 起手与召唤演练", "使用当前主战牌组启动零对手干扰的单人展开试手，测试起手概率、通召与特殊召唤连段。", "展开熟练度 +1", false),
-				new("sl_duel_1", "决斗", "duel", "⚔", 2, "实战演练 · 星光首战", "与标准 AI 展开完整 1v1 8000 LP 对战，实战演练战阶攻击与墓地资源回收。", "入门勋章", false),
-				new("sl_duel_2", "决斗", "duel", "👑", 3, "进阶考验 · 连锁攻防", "面对更具进攻性的 AI 卡组，善用速攻魔法、陷阱反制与卡组编辑器优化构筑。", "星光徽记", false),
-			]));
-
-		_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
-			Id: "gate_vanguard_tactics",
-			Title: "苍雷战骑 · 攻防演武",
-			CategoryTag: "实战挑战 · AI 切磋",
-			ShortSubtitle: "高强度场面压制与解场反击演练 · 检验手坑与打点配置",
-			Overview: "以对手 AI 主战构筑为核心的攻防试炼篇章。通过拆解高攻怪兽阵线与后场盖卡，磨炼后手突破能力与连锁排序技巧；你也可以随时点击右上角查看本篇章的登场卡片。",
-			AccentTop: EgoColor.FromRgba(72, 48, 16, 244),
-			AccentBot: EgoColor.FromRgba(26, 16, 8, 248),
-			CoverCardCode: botDeckCards.Length > 0 ? botDeckCards[0] : (firstDeckCards.Length > 0 ? firstDeckCards[0] : 0),
-			PlayerDeckId: firstPlayerDeck,
-			BotDeckId: firstBotDeck,
-			FeaturedCardCodes: botDeckCards.Length > 0 ? botDeckCards : firstDeckCards,
-			IsExternalEraScript: false,
-			HasNewAlert: false,
-			Nodes:
-			[
-				new("vg_prac_1", "练习", "practice", "⚔", 2, "后手突破模拟 · 单人试手", "在单人试手模式中练习关键解场组件与额外卡组连接展开路线。", "突破演练 +1", false),
-				new("vg_duel_1", "决斗", "duel", "⚔", 3, "前哨遭遇战 · 苍雷先锋", "迎战进攻型 AI 卡组，体验高节奏战斗阶段攻防。", "演武印记", false),
-				new("vg_duel_2", "决斗", "duel", "👑", 4, "总决演武 · 全力对抗", "以完整构筑挑战对手最强展开路线，检验主/副卡组抗压能力。", "苍雷优胜徽章", false),
-			]));
-
-		_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
-			Id: "gate_tag_synergy",
-			Title: "双打协奏 · 2v2 联合作战",
-			CategoryTag: "协同模拟 · 构筑拓展",
-			ShortSubtitle: "共享 16000 LP 与场面联动 · 构筑互补卡组与 AI 搭档并肩作战",
-			Overview: "探索 EgoPro 原生支持的 2v2 搭档双打机制。了解与搭档共享场地与生命值时的资源留存策略，并可通过决斗模式台自由指定四位席位的出战卡组。",
-			AccentTop: EgoColor.FromRgba(14, 62, 54, 244),
-			AccentBot: EgoColor.FromRgba(8, 22, 28, 248),
-			CoverCardCode: secondDeckCards.Length > 0 ? secondDeckCards[0] : (firstDeckCards.Length > 0 ? firstDeckCards[0] : 0),
-			PlayerDeckId: secondPlayerDeck,
-			BotDeckId: secondBotDeck,
-			FeaturedCardCodes: secondDeckCards.Length > 0 ? secondDeckCards : firstDeckCards,
-			IsExternalEraScript: false,
-			HasNewAlert: false,
-			Nodes:
-			[
-				new("tag_prac_1", "练习", "practice", "⚔", 2, "搭档卡组熟悉 · 单人演练", "上手体验备选牌组的起手节奏与核心展开终端。", "协同基础", false),
-				new("tag_duel_1", "决斗", "duel", "⚔", 3, "双人演习赛 · 联手迎敌", "携带选定牌组进入实战切磋，体验 16000 LP 双人协同作战。", "协奏徽章", false),
-			]));
-
-		_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
-			Id: "gate_match_bo3",
-			Title: "三局两胜 · Bo3 换备试炼",
-			CategoryTag: "竞技赛制 · 副卡组",
-			ShortSubtitle: "完整 Match Bo3 流程 · 局间自动切入副卡组换备与对手情报面板",
-			Overview: "体验竞技级 Match Bo3 赛制：每局结束后自动进入 120 秒换副卡组编辑器，并在右侧展示上一局对手亮出的卡牌情报，演练针对性换备与后手对策。",
-			AccentTop: EgoColor.FromRgba(46, 26, 78, 244),
-			AccentBot: EgoColor.FromRgba(14, 10, 30, 248),
-			CoverCardCode: firstDeckCards.Length > 1 ? firstDeckCards[1] : (firstDeckCards.Length > 0 ? firstDeckCards[0] : 0),
-			PlayerDeckId: firstPlayerDeck,
-			BotDeckId: secondBotDeck,
-			FeaturedCardCodes: firstDeckCards,
-			IsExternalEraScript: false,
-			HasNewAlert: false,
-			Nodes:
-			[
-				new("bo3_prac_1", "练习", "practice", "⚔", 2, "主/副卡组起手检验", "在单人试手中验证针对卡的上手率与展开稳定性。", "换备预热", false),
-				new("bo3_duel_1", "决斗", "duel", "👑", 4, "Bo3 竞技正赛 · 换备对决", "直接开启三局两胜 Match 决斗，检验完整竞技构筑与换备策略。", "竞技优胜徽记", false),
-			]));
 
 		_state.SelectedSoloGateIdx = Math.Clamp(_state.SelectedSoloGateIdx, 0, Math.Max(0, _state.SoloGates.Count - 1));
 		_state.LastPlayedSoloGateIdx = Math.Clamp(_state.LastPlayedSoloGateIdx, 0, Math.Max(0, _state.SoloGates.Count - 1));

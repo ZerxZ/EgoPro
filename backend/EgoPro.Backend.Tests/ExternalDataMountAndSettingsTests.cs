@@ -624,4 +624,23 @@ public sealed class ExternalDataMountAndSettingsTests
             TryDeleteDir(gameRoot);
         }
     }
+
+    [Fact]
+    public void EraGameContentRegistry_GuardsAndroidProtectedRootPartitions_WhileAllowingAppUserDataDirs()
+    {
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/"));
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data"));
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/"));
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/user"));
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/user/0"));
+        Assert.True(Content.EraGameContentRegistry.IsProtectedSystemRoot("/system"));
+
+        Assert.False(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/user/0/org.egopro.launcher/files"));
+        Assert.False(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/user/0/org.egopro.launcher/files/data"));
+        Assert.False(Content.EraGameContentRegistry.IsProtectedSystemRoot("/data/data/org.egopro.launcher/files/scripts"));
+
+        var snap = Content.EraGameContentRegistry.LoadFromDirectories(["/data", "/data/user/0"]);
+        Assert.NotNull(snap);
+        Assert.Empty(snap.LoadedFiles);
+    }
 }
