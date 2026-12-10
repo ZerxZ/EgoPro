@@ -57,6 +57,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private readonly Dictionary<string, ulong> _avatarTextureIds = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, ulong> _npcPortraitCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<ulong, float> _textureAspectCache = new();
+	private readonly Dictionary<ulong, bool> _textureHasAlphaCache = new();
 	private readonly Dictionary<string, ulong> _roomBannerCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, ulong> _sceneBackgroundCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, List<OutfitVariantEntry>> _customNpcOutfits = new(StringComparer.OrdinalIgnoreCase);
@@ -159,7 +160,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		bool ctrlHeld = !Engine.IsEditorHint() && Input.IsKeyPressed(Key.Ctrl);
 		_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
 		if (_state.VnDialogue.IsTyping || _state.VnDialogue.AutoMode || _state.VnDialogue.SkipMode ||
-		    _state.VnDialogue.StageShakeTimer > 0f || _state.VnDialogue.StageFlashAlpha > 0f)
+			_state.VnDialogue.StageShakeTimer > 0f || _state.VnDialogue.StageFlashAlpha > 0f)
 		{
 			QueueRedraw();
 		}
@@ -481,6 +482,73 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		_state.GalDialogueVisible = visible;
 		_state.GalDialogueProgress = visible ? 1f : 0f;
+		QueueRedraw();
+	}
+
+	public void cycle_npc_outfit_for_test(string npcId)
+	{
+		if (!string.IsNullOrWhiteSpace(npcId))
+			OnCycleNpcOutfit(npcId);
+	}
+
+	public void set_cast_preview_for_test(string npcIdsCsv, string focusId, string sampleSpeaker = "", string sampleLine = "")
+	{
+		if (_state.Snapshot is not { } cur)
+			return;
+		IReadOnlyList<TargetNpcSnapshot> pool = cur.AllRosterNpcs is { Count: > 0 } ? cur.AllRosterNpcs : cur.PresentNpcs;
+		string[] ids = (npcIdsCsv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		var present = new List<TargetNpcSnapshot>(ids.Length);
+		for (int i = 0; i < ids.Length; i++)
+		{
+			TargetNpcSnapshot? found = pool.FirstOrDefault(n => string.Equals(n.Id, ids[i], StringComparison.OrdinalIgnoreCase));
+			if (found is not null)
+			{
+				present.Add(found with
+				{
+					RoomId = cur.RoomId,
+					RoomName = cur.RoomName,
+					IsSelected = string.Equals(found.Id, focusId, StringComparison.OrdinalIgnoreCase),
+				});
+			}
+		}
+		if (present.Count == 0)
+			return;
+		TargetNpcSnapshot focused = present.FirstOrDefault(n => n.IsSelected) ?? present[0];
+		if (!focused.IsSelected)
+			present[0] = focused = focused with { IsSelected = true };
+
+		IReadOnlyList<ExplorationLogEntrySnapshot> logs = cur.NarrativeLogs;
+		if (!string.IsNullOrWhiteSpace(sampleLine))
+		{
+			var nextLogs = logs.ToList();
+			nextLogs.Add(new ExplorationLogEntrySnapshot(
+				Seq: nextLogs.Count + 1,
+				Kind: "npc_speech",
+				Timestamp: cur.ClockText,
+				SpeakerId: focused.Id,
+				SpeakerName: string.IsNullOrWhiteSpace(sampleSpeaker) ? focused.Name : sampleSpeaker,
+				AccentHex: focused.AccentHex,
+				Favorability: focused.Favorability,
+				Text: sampleLine,
+				HighlightQuote: "",
+				TagLabel: "对话"));
+			logs = nextLogs;
+		}
+
+		ExplorationUiSnapshot nextSnap = cur with
+		{
+			Revision = cur.Revision + 1,
+			PresentNpcs = present,
+			FocusedTarget = focused,
+			SelectedTargetId = focused.Id,
+			NarrativeLogs = logs,
+		};
+		_state.ApplySnapshot(nextSnap);
+		if (!string.IsNullOrWhiteSpace(sampleLine))
+			_state.SyncLatestNarrativeToVn(nextSnap, forceInstant: true);
+		_state.ToastTimer = 0f;
+		EgoProThemes.GlobalToasts.Clear();
+		MarkDirty(3);
 		QueueRedraw();
 	}
 
@@ -862,7 +930,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				return;
 			}
 			if ((_state.VnDialogue.IsTyping || _state.VnTheaterActive || _state.IsNvlOverlayOpen) &&
-			    (ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter)))
+				(ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter)))
 			{
 				_state.VnDialogue.HandlePrimaryAdvance();
 				QueueRedraw();
@@ -1638,6 +1706,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		string curTag = _state.SelectedNpcOutfitTags.TryGetValue(npcId, out string? saved) ? saved : allowed[0].Tag;
 		int curIdx = allowed.FindIndex(v => string.Equals(v.Tag, curTag, StringComparison.OrdinalIgnoreCase));
+		if (curIdx < 0)
+			curIdx = 0;
 		int nextIdx = (curIdx + 1) % allowed.Count;
 		OutfitVariantEntry next = allowed[nextIdx];
 		_state.SelectedNpcOutfitTags[npcId] = next.Tag;
@@ -2101,6 +2171,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_avatarTextureIds.Clear();
 		_npcPortraitCache.Clear();
 		_textureAspectCache.Clear();
+		_textureHasAlphaCache.Clear();
 		_roomBannerCache.Clear();
 		_sceneBackgroundCache.Clear();
 		_customNpcOutfits.Clear();
@@ -2116,28 +2187,40 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		TryRegisterAvatarFile("player", playerPath);
 
 		string? gameRoot = _bridge.Workspace?.GameRoot;
-		if (!string.IsNullOrWhiteSpace(gameRoot))
+		string? resRoot = null;
+		try { resRoot = ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\'); }
+		catch { }
+
+		// Tier 0a: Enabled Mod avatars & standing portraits (<ModDir>/avatars/* & <ModDir>/portraits/<npcId>/*)
+		if (_bridge.Workspace is not null)
 		{
-			string avatarsDir = System.IO.Path.Combine(gameRoot, "avatars");
-			if (System.IO.Directory.Exists(avatarsDir))
+			foreach (string modDir in _bridge.Workspace.EnumerateOrderedEnabledModDirectories())
+			{
+				IndexAvatarDirectory(System.IO.Path.Combine(modDir, "avatars"), overwriteExisting: true);
+				IndexCustomPortraitFolders(System.IO.Path.Combine(modDir, "portraits"));
+			}
+		}
+		else if (!string.IsNullOrWhiteSpace(resRoot))
+		{
+			string resModsDir = System.IO.Path.Combine(resRoot, "mods");
+			if (System.IO.Directory.Exists(resModsDir))
 			{
 				try
 				{
-					foreach (string file in System.IO.Directory.EnumerateFiles(avatarsDir))
+					foreach (string modDir in System.IO.Directory.EnumerateDirectories(resModsDir).OrderBy(static d => d, StringComparer.OrdinalIgnoreCase))
 					{
-						if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
-							continue;
-						string key = System.IO.Path.GetFileNameWithoutExtension(file);
-						if (!string.IsNullOrEmpty(key) && !_avatarTextureIds.ContainsKey(key))
-							TryRegisterAvatarFile(key, file);
+						IndexAvatarDirectory(System.IO.Path.Combine(modDir, "avatars"), overwriteExisting: true);
+						IndexCustomPortraitFolders(System.IO.Path.Combine(modDir, "portraits"));
 					}
 				}
-				catch
-				{
-				}
+				catch { }
 			}
+		}
 
-			// Tier 0: Optional user-provided per-NPC standing portrait folders: <GameRoot>/portraits/<npcId>/<outfit>.*
+		// Tier 0b: Optional user-provided root avatars & standing portraits (<GameRoot>/avatars/* & <GameRoot>/portraits/<npcId>/* — overrides Mods!)
+		if (!string.IsNullOrWhiteSpace(gameRoot))
+		{
+			IndexAvatarDirectory(System.IO.Path.Combine(gameRoot, "avatars"), overwriteExisting: false);
 			IndexCustomPortraitFolders(System.IO.Path.Combine(gameRoot, "portraits"));
 		}
 
@@ -2150,10 +2233,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		// Tier 1 & Tier 2: Non-blocking background BYOD read-only discovery for external eraOCG2-format resources
 		// (UFUFU/<NO>/<NO>_<OUTFIT>.* standing portraits, CHARA/*_FACE.*, ROOMS/*_ROOM.*).
 		// Offloaded from the main UI thread so large 10,000+ file portrait packs on Android FUSE or HDD never stall startup or trigger ANR.
-		string? resRoot = null;
-		try { resRoot = ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\'); }
-		catch { }
-
 		_ = Task.Run(() =>
 		{
 			string detectedRoot = DiscoverExternalEraResourcesRoot(gameRoot, resRoot);
@@ -2190,6 +2269,26 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		});
 	}
 
+	private void IndexAvatarDirectory(string avatarsDir, bool overwriteExisting)
+	{
+		if (!System.IO.Directory.Exists(avatarsDir))
+			return;
+		try
+		{
+			foreach (string file in System.IO.Directory.EnumerateFiles(avatarsDir))
+			{
+				if (!IsSupportedImageExtension(System.IO.Path.GetExtension(file)))
+					continue;
+				string key = System.IO.Path.GetFileNameWithoutExtension(file);
+				if (!string.IsNullOrEmpty(key) && (overwriteExisting || !_avatarTextureIds.ContainsKey(key)))
+					TryRegisterAvatarFile(key, file);
+			}
+		}
+		catch
+		{
+		}
+	}
+
 	private void IndexCustomPortraitFolders(string portraitsRoot)
 	{
 		if (!System.IO.Directory.Exists(portraitsRoot))
@@ -2213,11 +2312,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 					if (IsBlockedExplicitTag(normTag))
 						continue;
 					bool safeEveryday = !IsExtendedCostumeTag(normTag);
-					list.Add(new OutfitVariantEntry(normTag, FormatOutfitLabel(normTag), file, safeEveryday));
+					list.Add(new OutfitVariantEntry(normTag, FormatOutfitLabel(normTag, rawTag), file, safeEveryday));
 				}
 				if (list.Count > 0)
 				{
-					list.Sort((a, b) => OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag)));
+					list.Sort((a, b) =>
+					{
+						int cmp = OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag));
+						return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.DisplayLabel, b.DisplayLabel);
+					});
 					_customNpcOutfits[npcKey] = list;
 				}
 			}
@@ -2315,9 +2418,11 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private static bool IsExtendedCostumeTag(string tag) =>
 		tag is "SWIM" or "BUNY" or "COWB" or "GOLD" or "TRIK" or "BIKI";
 
-	private static string FormatOutfitLabel(string tag) => tag switch
+	private static string FormatOutfitLabel(string tag, string? rawTag = null) => tag switch
 	{
-		"BODY" or "DEFAULT" => "默认",
+		"BODY" or "DEFAULT" or "默认" => "默认",
+		"DAILY" or "日常" or "日常形态" => "日常形态",
+		"HOME" or "STREAM" or "宅家" or "宅家形态" => "宅家形态",
 		"MODN" or "CASUAL" => "私服",
 		"MAID" => "女仆",
 		"UNIF" or "SCHOOL" => "制服",
@@ -2330,14 +2435,18 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		"BUNY" => "兔装",
 		"COWB" => "牛仔",
 		"GOLD" => "金礼",
-		_ => tag.Length <= 4 ? tag : tag[..4],
+		_ => !string.IsNullOrWhiteSpace(rawTag)
+			? (rawTag.Length <= 6 ? rawTag : rawTag[..6])
+			: (tag.Length <= 6 ? tag : tag[..6]),
 	};
 
 	private static int OutfitPriority(string tag) => tag switch
 	{
-		"BODY" or "DEFAULT" => 0,
+		"BODY" or "DEFAULT" or "默认" => 0,
+		"DAILY" or "日常" or "日常形态" => 0,
 		"MODN" or "CASUAL" => 1,
-		"UNIF" => 2,
+		"UNIF" or "SCHOOL" => 2,
+		"HOME" or "STREAM" or "宅家" or "宅家形态" => 2,
 		"MAID" => 3,
 		"EVENT" => 4,
 		"SANT" => 5,
@@ -2502,6 +2611,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			int w = img.GetWidth();
 			int h = img.GetHeight();
 			float aspect = h > 0 ? w / (float)h : 1f;
+			bool hasBorderAlpha = DetectBorderTransparency(img);
 			if (maxDim > 0 && (w > maxDim || h > maxDim))
 			{
 				float scale = maxDim / (float)Math.Max(w, h);
@@ -2513,13 +2623,57 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				return 0UL;
 			ulong regId = RegisterTexture(regKey, tex);
 			if (regId != 0UL)
+			{
 				_textureAspectCache[regId] = aspect;
+				_textureHasAlphaCache[regId] = hasBorderAlpha;
+			}
 			return regId;
 		}
 		catch
 		{
 			return 0UL;
 		}
+	}
+
+	/// <summary>
+	/// Fast O(1) border alpha probe to distinguish true Galgame transparent cutout standing sprites
+	/// from opaque full-scene illustrations (e.g. BYOD eraOCG2 UFUFU scenes with baked backgrounds).
+	/// </summary>
+	private static bool DetectBorderTransparency(Image img)
+	{
+		if (img is null || img.IsEmpty() || img.DetectAlpha() == Image.AlphaMode.None)
+			return false;
+
+		int w = img.GetWidth();
+		int h = img.GetHeight();
+		if (w < 4 || h < 4)
+			return false;
+
+		int maxX = w - 1;
+		int maxY = h - 1;
+		ReadOnlySpan<(int X, int Y)> probes =
+		[
+			(1, 1),
+			(maxX - 1, 1),
+			(w / 2, 1),
+			(1, h / 4),
+			(maxX - 1, h / 4),
+			(1, h / 2),
+			(maxX - 1, h / 2),
+			(1, maxY - 1),
+			(maxX - 1, maxY - 1),
+		];
+		int transparentHits = 0;
+		for (int i = 0; i < probes.Length; i++)
+		{
+			if (img.GetPixel(probes[i].X, probes[i].Y).A < 0.85f)
+			{
+				transparentHits++;
+				if (transparentHits >= 2)
+					return true;
+			}
+		}
+		return false;
 	}
 
 	private void TryRegisterAvatarFile(string key, string? filePath)
@@ -2535,7 +2689,115 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		if (string.IsNullOrEmpty(key))
 			return 0UL;
-		return _avatarTextureIds.TryGetValue(key, out ulong id) ? id : 0UL;
+		if (_avatarTextureIds.TryGetValue(key, out ulong id))
+			return id;
+
+		// Auto-generate a crisp head-centered circular avatar crop from custom/Mod standing portraits
+		// so Top-Left Roster chips, Dialogue Backlog, and Character Dossier never fall back to letters or wrong faces!
+		if (_customNpcOutfits.TryGetValue(key, out List<OutfitVariantEntry>? outfits) && outfits.Count > 0)
+		{
+			ulong cropped = TryBuildHeadCroppedAvatarTexture($"exp_facecrop_{key}", outfits[0].FilePath);
+			_avatarTextureIds[key] = cropped;
+			return cropped;
+		}
+		return 0UL;
+	}
+
+	private ulong TryBuildHeadCroppedAvatarTexture(string regKey, string filePath)
+	{
+		if (string.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+			return 0UL;
+		try
+		{
+			byte[] bytes = System.IO.File.ReadAllBytes(filePath);
+			if (bytes.Length == 0)
+				return 0UL;
+			string ext = System.IO.Path.GetExtension(filePath).ToLowerInvariant();
+			using var img = new Image();
+			Error err = ext switch
+			{
+				".png" => img.LoadPngFromBuffer(bytes),
+				".jpg" or ".jpeg" => img.LoadJpgFromBuffer(bytes),
+				".webp" => img.LoadWebpFromBuffer(bytes),
+				_ => img.Load(filePath),
+			};
+			if (err != Error.Ok || img.IsEmpty())
+				return 0UL;
+
+			int w = img.GetWidth();
+			int h = img.GetHeight();
+			if (w < 16 || h < 16)
+				return 0UL;
+
+			// Locate opaque silhouette bounds coarsely (stride 8px) so off-center poses & long hair still center on the face
+			int minY = h, maxY = 0, minX = w, maxX = 0;
+			bool hasAlpha = img.DetectAlpha() != Image.AlphaMode.None;
+			if (hasAlpha)
+			{
+				for (int y = 0; y < h; y += 8)
+				{
+					for (int x = 0; x < w; x += 8)
+					{
+						if (img.GetPixel(x, y).A > 0.20f)
+						{
+							if (x < minX) minX = x;
+							if (x > maxX) maxX = x;
+							if (y < minY) minY = y;
+							if (y > maxY) maxY = y;
+						}
+					}
+				}
+			}
+			if (minY >= maxY || minX >= maxX)
+			{
+				minX = 0; maxX = w - 1; minY = 0; maxY = h - 1;
+			}
+
+			int opH = Math.Max(16, maxY - minY);
+			int opW = Math.Max(16, maxX - minX);
+
+			// Compute horizontal centroid of the top 28% head band for laser-accurate face framing
+			int headBandEndY = Math.Min(h - 1, minY + Math.Max(16, (int)(opH * 0.28f)));
+			long sumX = 0;
+			long count = 0;
+			if (hasAlpha)
+			{
+				for (int y = minY; y <= headBandEndY; y += 6)
+				{
+					for (int x = minX; x <= maxX; x += 6)
+					{
+						if (img.GetPixel(x, y).A > 0.25f)
+						{
+							sumX += x;
+							count++;
+						}
+					}
+				}
+			}
+			int headCx = count > 0 ? (int)(sumX / count) : (minX + maxX) / 2;
+			int side = Math.Clamp((int)MathF.Round(MathF.Max(opH * 0.38f, opW * 0.44f)), 64, Math.Min(w, h));
+			int cropX = Math.Clamp(headCx - side / 2, 0, Math.Max(0, w - side));
+			int cropY = Math.Clamp(minY - (int)(side * 0.04f), 0, Math.Max(0, h - side));
+
+			using Image cropped = img.GetRegion(new Rect2I(cropX, cropY, side, side));
+			if (cropped.GetWidth() > 192 || cropped.GetHeight() > 192)
+				cropped.Resize(192, 192, Image.Interpolation.Lanczos);
+
+			var tex = ImageTexture.CreateFromImage(cropped);
+			if (tex is null)
+				return 0UL;
+			ulong regId = RegisterTexture(regKey, tex);
+			if (regId != 0UL)
+			{
+				_textureAspectCache[regId] = 1.0f;
+				_textureHasAlphaCache[regId] = hasAlpha;
+			}
+			return regId;
+		}
+		catch
+		{
+			return 0UL;
+		}
 	}
 
 	private ulong ResolveSpeakerAvatarTextureId(string speakerId, string speakerName)
@@ -2658,19 +2920,21 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			string cacheKey = $"standing|{npc.Id}|{chosen.Tag}";
 			if (!_npcPortraitCache.TryGetValue(cacheKey, out ulong texId))
 			{
-				texId = LoadAndRegisterExternalImage($"era_stand_{npc.Id}_{chosen.Tag}", chosen.FilePath, maxDim: 560);
+				texId = LoadAndRegisterExternalImage($"era_stand_{npc.Id}_{chosen.Tag}", chosen.FilePath, maxDim: 1024);
 				_npcPortraitCache[cacheKey] = texId;
 			}
 			if (texId != 0UL)
 			{
 				float aspect = _textureAspectCache.TryGetValue(texId, out float a) ? a : 0.684f;
+				bool hasAlpha = _textureHasAlphaCache.TryGetValue(texId, out bool ha) && ha;
 				return new ExplorationEgoUiViews.PortraitVisualInfo(
 					TextureId: texId,
 					Aspect: aspect,
 					OutfitTag: chosen.Tag,
 					OutfitLabel: chosen.DisplayLabel,
 					AvailableOutfitCount: outfits.Count,
-					IsTallStanding: aspect < 0.85f);
+					IsTallStanding: aspect < 0.85f,
+					HasTransparency: hasAlpha);
 			}
 		}
 
@@ -2679,13 +2943,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (faceTex != 0UL)
 		{
 			float aspect = _textureAspectCache.TryGetValue(faceTex, out float a) ? a : 1.0f;
+			bool hasAlpha = _textureHasAlphaCache.TryGetValue(faceTex, out bool ha) && ha;
 			return new ExplorationEgoUiViews.PortraitVisualInfo(
 				TextureId: faceTex,
 				Aspect: aspect,
 				OutfitTag: "FACE",
 				OutfitLabel: "头像",
 				AvailableOutfitCount: 0,
-				IsTallStanding: aspect < 0.85f);
+				IsTallStanding: aspect < 0.85f,
+				HasTransparency: hasAlpha);
 		}
 
 		// Tier 3: Signature original ace card fallback
@@ -2704,10 +2970,18 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (npc is null)
 			return 0UL;
 
-		if (!string.IsNullOrEmpty(npc.AvatarKey) && _avatarTextureIds.TryGetValue(npc.AvatarKey, out ulong explicitId))
-			return explicitId;
-		if (!string.IsNullOrEmpty(npc.Id) && _avatarTextureIds.TryGetValue(npc.Id, out ulong byId))
-			return byId;
+		if (!string.IsNullOrEmpty(npc.AvatarKey))
+		{
+			ulong explicitId = ResolveAvatarTextureId(npc.AvatarKey);
+			if (explicitId != 0UL)
+				return explicitId;
+		}
+		if (!string.IsNullOrEmpty(npc.Id))
+		{
+			ulong byId = ResolveAvatarTextureId(npc.Id);
+			if (byId != 0UL)
+				return byId;
+		}
 
 		string faceKey = $"face|{npc.Id}";
 		if (_npcPortraitCache.TryGetValue(faceKey, out ulong cached))

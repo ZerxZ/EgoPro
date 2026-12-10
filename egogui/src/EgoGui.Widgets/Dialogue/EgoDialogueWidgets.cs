@@ -74,9 +74,12 @@ public readonly struct EgoDialogueBalloonActions
     public Action? OnToggleStoryTheater { get; init; }
     public string? StoryTheaterLabel { get; init; }
     public bool StoryTheaterActive { get; init; }
+    /// <summary>Optional dismiss/fold callback for on-demand SLG dialogue overlays (rendered neatly inside the header toolbar).</summary>
+    public Action? OnDismiss { get; init; }
+    public string? DismissLabel { get; init; }
     /// <summary>
     /// Progressive disclosure mode: when true (e.g. normal SLG exploration outside VN Theater),
-    /// renders only <c>[VN剧场]</c> + <c>[回顾]</c> instead of the full 6-pill VN playback bar (<c>NVL/AUTO/SKIP/隐藏</c>).
+    /// renders only <c>[VN剧场]</c> + <c>[回顾]</c> (+ optional <c>[收起]</c>) instead of the full 6-pill VN playback bar (<c>NVL/AUTO/SKIP/隐藏</c>).
     /// </summary>
     public bool CompactToolbarOnly { get; init; }
     /// <summary>Optional avatar texture resolver taking <c>(speakerKey, speakerName)</c> -&gt; registered texture ID (0 for monogram fallback).</summary>
@@ -267,6 +270,18 @@ public static class EgoDialogueBalloon
 
         float MeasureVnPillW(string lbl, float minW) =>
             MathF.Max(minW, MathF.Ceiling(ui.MeasureText(lbl.AsSpan(), pillFz, bold: true).X + 20f));
+
+        if (actions.OnDismiss is not null)
+        {
+            string dLbl = string.IsNullOrEmpty(actions.DismissLabel) ? "收起" : actions.DismissLabel;
+            float disW = MeasureVnPillW(dLbl, 56f);
+            if (DrawVnMiniPill(ui, new EgoRect(rx - disW, pillY, disW, pillH), dLbl, false, th.BorderDim, th.TextBody, in th, inputBlocked, z + 3))
+            {
+                actions.OnDismiss.Invoke();
+                ctrlClicked = true;
+            }
+            rx -= (disW + pillGap);
+        }
 
         if (!actions.CompactToolbarOnly)
         {

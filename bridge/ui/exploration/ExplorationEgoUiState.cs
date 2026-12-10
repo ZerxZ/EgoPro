@@ -405,6 +405,8 @@ public sealed class ExplorationEgoUiState
     }
     public bool ShowBacklogHistory;
     public bool MiniRadarCollapsed;
+    public bool SideRailCollapsed;
+    public bool RightRailCollapsed;
     public bool ActionDockExpanded;
     public bool RoomRosterDrawerOpen;
     public float RoomRosterDrawerScroll;
