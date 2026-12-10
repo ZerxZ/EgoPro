@@ -52,8 +52,8 @@ public sealed class EgoGuiVNextBatch2Tests
         stack.Tick(0.016f, reducedMotion: true);
         Assert.Equal(0, stack.TotalVisibleCount);
 
-        // Warmup then verify 0 heap allocations over 200 push/tick/pop cycles
-        for (int i = 0; i < 10; i++)
+        // Warmup past .NET Tiered PGO 30-call promotion threshold, then verify 0 heap allocations over 200 push/tick/pop cycles
+        for (int i = 0; i < 45; i++)
         {
             stack.Push(TestOverlay.Dossier);
             stack.Tick(0.016f, reducedMotion: true);

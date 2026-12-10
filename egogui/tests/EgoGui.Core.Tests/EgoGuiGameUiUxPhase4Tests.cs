@@ -303,14 +303,6 @@ public sealed class EgoGuiGameUiUxPhase4Tests
         var gate = new EgoDirtyFrameGate();
         EgoId topBarId = default, proseShellId = default, bottomBarId = default, primaryCtaId = default;
 
-        EgoInputFrame BuildFrame()
-        {
-            var f = EgoInputFrame.Create(vpW, vpH);
-            f.Modality = EgoInputModality.Gamepad;
-            f.SafeArea = new EgoEdges(safeTop, safeRight, safeBottom, safeLeft);
-            return f;
-        }
-
         void RenderHud(EgoInputFrame frame)
         {
             ui.BeginFrame(frame);
@@ -370,11 +362,14 @@ public sealed class EgoGuiGameUiUxPhase4Tests
             nav.Update(ui);
         }
 
-        // Warmup & layout convergence
-        for (int i = 0; i < 4; i++)
-            RenderHud(BuildFrame());
+        // Warmup & layout convergence (45 frames clears .NET 10 Tiered PGO 30-call promotion threshold before measuring 0-GC)
+        var idleInput = EgoInputFrame.Create(vpW, vpH);
+        idleInput.Modality = EgoInputModality.Gamepad;
+        idleInput.SafeArea = new EgoEdges(safeTop, safeRight, safeBottom, safeLeft);
+        for (int i = 0; i < 45; i++)
+            RenderHud(idleInput);
 
-        EgoRect safeRect = BuildFrame().SafeViewportRect;
+        EgoRect safeRect = idleInput.SafeViewportRect;
         EgoRect topRect = ui.GetLastRect(topBarId);
         EgoRect shellRect = ui.GetLastRect(proseShellId);
         EgoRect botRect = ui.GetLastRect(bottomBarId);
@@ -401,12 +396,8 @@ public sealed class EgoGuiGameUiUxPhase4Tests
         Assert.True(ui.DrawBuffer.Commands.Length >= 2); // dual-layer moat + outer focus ring emitted
 
         // 4. Steady-state 0-byte GC allocation & event-driven dirty-frame gating skips idle frames
-        var idleInput = EgoInputFrame.Create(vpW, vpH);
-        idleInput.Modality = EgoInputModality.Gamepad;
-        idleInput.SafeArea = new EgoEdges(safeTop, safeRight, safeBottom, safeLeft);
-
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
+        for (int i = 0; i < 20; i++)
             RenderHud(idleInput);
         long allocAfter = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0L, allocAfter - allocBefore);

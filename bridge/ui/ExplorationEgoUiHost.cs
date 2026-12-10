@@ -556,6 +556,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			QueueRedraw();
 			return true;
 		}
+		if (_state.ActionDockExpanded)
+		{
+			_state.ActionDockExpanded = false;
+			EmitSfx("cancel");
+			QueueRedraw();
+			return true;
+		}
 		if (_state.VnTheaterActive)
 		{
 			StopVnTheater();
@@ -649,6 +656,15 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			bool next = !_state.VnDialogue.BacklogOpen;
 			if (next) _state.CloseAllOverlays();
 			_state.VnDialogue.BacklogOpen = next;
+			EmitSfx("button");
+			QueueRedraw();
+			return;
+		}
+
+		if (ConsumeShortcut(Key.H) && !_state.HasModalOpen && !_state.SystemMenuOpen && _state.GalStagePortraitMode)
+		{
+			_state.ActionDockExpanded = false;
+			_state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
 			EmitSfx("button");
 			QueueRedraw();
 			return;
@@ -1210,6 +1226,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void OnToggleVnTheater()
 	{
+		_state.ActionDockExpanded = false;
 		if (_state.VnTheaterActive)
 			StopVnTheater();
 		else

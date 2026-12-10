@@ -2,6 +2,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Compile test assemblies directly at full Tier-1 JIT so strict 0-byte GC.GetAllocatedBytesForCurrentThread() gates never trip on CoreCLR background TieredCompilation promotion -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

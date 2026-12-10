@@ -365,6 +365,7 @@ public sealed class ExplorationEgoUiState
     }
     public bool ShowBacklogHistory;
     public bool MiniRadarCollapsed;
+    public bool ActionDockExpanded;
     public readonly Dictionary<string, string> SelectedNpcOutfitTags = new(StringComparer.OrdinalIgnoreCase);
     public float AmbientOrbitAngle;
     public float FocusTransitionAlpha = 1f;
@@ -467,7 +468,7 @@ public sealed class ExplorationEgoUiState
         // Top Bar pre-formatted strings (concise -> ZERO "..." clipping!)
         DayText = $"第 {snap.Day} 日";
         ClockText = snap.ClockText;
-        FullDateClockText = $"第{snap.Day}日 {snap.Weekday} {snap.ClockText} · {snap.TimeSlotLabel}{snap.WeatherLabel[..1]}";
+        FullDateClockText = $"第{snap.Day}日 {snap.Weekday} {snap.ClockText} · {snap.TimeSlotLabel} · {snap.WeatherLabel}";
         DayWeatherText = $"{snap.Weekday} · {snap.TimeSlotLabel} · {snap.WeatherLabel}";
         LocationCoordText = $"{snap.CurrentCityName} · {snap.DistrictName} · {snap.RoomName}";
         MasterHeaderText = $"{snap.PlayerName} [{snap.PlayerGenderLabel}]";

@@ -298,7 +298,10 @@ public sealed class EgoTweenAndGeneratorTests
         Assert.Equal(200f, current.X, 2);
         Assert.Equal(EgoFrameStatus.Idle, ui.LastFrameStatus);
 
-        // Strict 0-byte steady-state GC allocation check on generated struct Tween hook!
+        // Warmup past .NET Tiered PGO 30-call promotion threshold, then verify strict 0-byte steady-state GC allocation
+        for (int i = 0; i < 40; i++)
+            Frame(0.016f);
+
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10; i++)
             Frame(0.016f);

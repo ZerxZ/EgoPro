@@ -34,7 +34,10 @@ public sealed class EgoGuiVNextBatch4Tests
         Assert.True(gate.ShouldRenderFrame(false, false, false, EgoFrameStatus.Idle));
         Assert.False(gate.ShouldRenderFrame(false, false, false, EgoFrameStatus.Idle));
 
-        // Zero GC allocations over 500 idle checks
+        // Warmup past .NET Tiered PGO 30-call promotion threshold, then verify 0 GC allocations over 500 idle checks
+        for (int i = 0; i < 45; i++)
+            gate.ShouldRenderFrame(false, false, false, EgoFrameStatus.Idle);
+
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 500; i++)
             gate.ShouldRenderFrame(false, false, false, EgoFrameStatus.Idle);
