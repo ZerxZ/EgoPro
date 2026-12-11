@@ -1,8 +1,12 @@
 keys,zh-CN,en-US,ja-JP
-role.player,玩家,Player,プレイヤー
+role.player,决斗者,Duelist,デュエリスト
 gender.male,男性,Male,男性
 gender.female,女性,Female,女性
 gender.futanari,扶她,Futanari,ふたなり
 gender.genderless,无性别,Genderless,無性別
 rule.monster_default_gender,默认所有怪兽均为无性别,All monsters default to Genderless,デフォルトではすべてのモンスターが無性別です
-notice.free_learning_only,仅供个人学习与免费游玩，零科乐美素材,For personal learning & free play only (Zero Konami assets),個人学習および無料プレイ専用（コナミ公式素材不使用）
+notice.free_learning_only,仅供个人学习与免费体验，零官方版权素材，严禁商用,For personal learning and free non-commercial use only (Zero copyrighted official assets),個人学習・無料体験専用（公式素材不使用・商用厳禁）
+about.original_work,"灵感源自《游戏王》系列。漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。","Inspired by the Yu-Gi-Oh! series. Original manga by Kazuki Takahashi; all original works and intellectual property belong to Kazuki Takahashi / Studio Dice, Shueisha, KONAMI, and their respective rights holders.","『遊☆戯☆王』シリーズに着想を得た非公式ルールシミュレーターです。原作漫画は高橋和希氏によるものであり、原作および関連する知的財産権は高橋和希／スタジオ・ダイス、集英社、KONAMI等の各権利者に帰属します。"
+about.non_affiliated,"本项目与原作者、原版权方及关联公司无任何官方关联、背书或授权关系。","This project has no official affiliation with, endorsement by, or license from the original author, rights holders, or affiliated companies.","本プロジェクトは原作者・各権利者および関連企業とは一切の公式な関係・提携・許諾を有しません。"
+about.license,"本项目不作个人归属宣示，代码与框架的开放与复用采用 EDOPro License；上游依赖（如 EraScript、YGOProSharp 等）请分别遵守其各自开源许可。","This project makes no personal proprietary ownership claim; its code and framework are made available for open use and reuse under the EDOPro License. Upstream dependencies (such as EraScript and YGOProSharp) remain subject to their respective licenses.","本プロジェクトは個人による独占的帰属を主張せず、コードおよびフレームワークの公開・再利用には EDOPro License を適用します。EraScript・YGOProSharp などの上流依存コンポーネントは各ライセンスに従ってください。"
+about.assets_and_noncommercial,"本仓库及打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本；仅供个人学习与免费体验，严禁用于任何商业用途。","This repository and its packaged releases neither include nor distribute any third-party copyrighted card artwork, audio, character illustrations, or official text. Provided strictly for personal study and free non-commercial use; any commercial use is strictly prohibited.","本リポジトリおよび配布パッケージには、第三者の著作権で保護されたカード画像・音声・立ち絵・公式テキストは一切含まれておらず、再配布も行いません。個人の学習および無料体験のみを目的としており、商用利用は厳禁です。"

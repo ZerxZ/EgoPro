@@ -483,7 +483,7 @@ public static class DuelHudViews
 
 		float nameFz = mobile ? (isFront ? 12.2f : 11f) : (isFront ? 14f : 12.2f);
 		float lpFz = mobile ? 21f : (compactDesktop ? 24f : 26f);
-		float minFrontH = MathF.Max(mobile ? 58f : 76f, MathF.Ceiling(ui.MeasureText("玩家", nameFz, bold: true).Y + ui.MeasureText("8000", lpFz, bold: true).Y + 18f));
+		float minFrontH = MathF.Max(mobile ? 58f : 76f, MathF.Ceiling(ui.MeasureText("决斗者", nameFz, bold: true).Y + ui.MeasureText("8000", lpFz, bold: true).Y + 18f));
 		float plateH = Lerp(minFrontH, mobile ? 50f : 62f, d);
 		float marginX = mobile ? 8f : 12f;
 		float marginY = mobile ? 6f : 10f;

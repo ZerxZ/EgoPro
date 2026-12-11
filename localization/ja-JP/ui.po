@@ -15,6 +15,30 @@ msgctxt "ui.settings"
 msgid "设置"
 msgstr "設定"
 
+msgctxt "ui.about"
+msgid "关于与许可"
+msgstr "このアプリについて・ライセンス"
+
+msgctxt "about.title"
+msgid "关于 EgoPro / EgoAlterSphere"
+msgstr "EgoPro / EgoAlterSphere について"
+
+msgctxt "about.subtitle"
+msgid "纯 2D 规则模拟器 · 外部 EraScript 项目启动器 · EDOPro License"
+msgstr "2D ルールシミュレーター・外部 EraScript ランチャー・EDOPro License"
+
+msgctxt "about.original_work_heading"
+msgid "原作灵感与权利归属"
+msgstr "原作の着想元および権利帰属"
+
+msgctxt "about.license_heading"
+msgid "开放许可（EDOPro License）"
+msgstr "オープンライセンス（EDOPro License）"
+
+msgctxt "about.compliance_heading"
+msgid "零第三方版权素材与非商用声明"
+msgstr "公式素材不使用および非商用に関する宣言"
+
 msgctxt "duel.welcome"
 msgid "外部项目脚本已载入！祝决斗顺利！"
 msgstr "外部プロジェクトのスクリプトを読み込みました！良いデュエルを！"

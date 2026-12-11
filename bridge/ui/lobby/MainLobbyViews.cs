@@ -41,7 +41,13 @@ public static class MainLobbyViews
 		Action<string, int, bool>? LoadWorldCharacterSlot = null,
 		Action<string, int, bool>? DeleteWorldCharacterSlot = null,
 		Action<string>? DeleteWorldCharacter = null,
-		Action<string>? QuickContinueCharacter = null);
+		Action<string>? QuickContinueCharacter = null,
+		Action? RefreshCgGallery = null,
+		Action<string>? ToggleCgFavorite = null,
+		Action? UnlockAllCgs = null,
+		Func<string, bool, (ulong TextureId, float Aspect)>? ResolveCgTexture = null,
+		Func<string, (ulong TextureId, float Aspect)>? ResolveStaticArt = null,
+		Action<string>? PlaySfx = null);
 
 	private readonly record struct DuelModeDescriptor(string Key, string Title, string EnTitle, string Desc, EgoColor AccentTop, EgoColor AccentBot, EgoColor RingCol);
 	private readonly record struct CarouselSlideDescriptor(CyberIcon Icon, string Title, string Body, EgoColor Accent);
@@ -76,7 +82,7 @@ public static class MainLobbyViews
 		1 => new(CyberIcon.Swords, "2v2 搭档双打 & Match Bo3", "现已内置 1v1 单局、三局两胜换副卡组（Bo3）与 16000 LP 四人双打模式，随时在决斗台一键切换。", CyberTokens.LimeBright),
 		2 => new(CyberIcon.BookOpen, "外部 EraScript 剧本热重载", "通过外置 5 目录（scripts/ data/ localization/ package/ mods/）驱动 Gal 剧情与口上，按 F5 实时热载。", CyberTokens.Violet),
 		3 => new(CyberIcon.Layers, "3D 卡盒构筑与单人展开试手", "全卡库高速筛选、超几何起手概率计算与零对手干扰的单人展开试手，随时打磨牌组。", CyberTokens.Gold),
-		_ => new(CyberIcon.Heart, "致敬开源生态与许可证名录", "谨向 YGOPro、MDPro3、WindBot、Emuera、eraOCG2、Godot 与 .NET 等全体开源贡献者致谢，点击查阅完整许可证。", CyberTokens.Mint),
+		_ => new(CyberIcon.Scale, "关于与许可 · EDOPro License", "灵感源自《游戏王》（原作：高桥和希），无官方关联，零官方素材；点击查阅完整原作标注、开源许可与致谢。", CyberTokens.Mint),
 	};
 
 	public static void RenderAll(EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, in Callbacks cb)
@@ -132,6 +138,28 @@ public static class MainLobbyViews
 			case LobbyScreen.WorldLoadGame:
 				MainLobbyWorldEntryViews.RenderWorldLoadGame(ui, host, s, in cb);
 				break;
+			case LobbyScreen.CgGallery:
+			{
+				EgoVec2 vp = ui.Input.ViewportSize;
+				var cbLocal = cb;
+				var cgCb = new CyberCgGalleryView.Callbacks
+				{
+					OnClose = () => s.NavigateBack(),
+					OnToggleFavorite = id => cbLocal.ToggleCgFavorite?.Invoke(id),
+					OnUnlockAll = () => cbLocal.UnlockAllCgs?.Invoke(),
+					OnShowOnStage = null,
+					OnPlaySfx = sfx => cbLocal.PlaySfx?.Invoke(sfx),
+					ResolveCgTexture = (path, fullRes) => cbLocal.ResolveCgTexture?.Invoke(path, fullRes) ?? (0UL, 16f / 9f),
+				};
+				s.CgGalleryDrawer.Configure(ui, s.CgGallery, s.CgGallerySnapshot, in cgCb, baseZ: 92);
+				using (ui.Div("lobby_cg_gallery_root")
+					.Position(EgoPosition.Fixed).Inset(0f, 0f)
+					.Size(vp.X, vp.Y).ZIndex(92).CapturePointer())
+				{
+					ui.CustomDraw("lobby_cg_gallery_drawer", s.CgGalleryDrawer).Size(vp.X, vp.Y);
+				}
+				break;
+			}
 		}
 
 		// Right Slide-Out Submenu Drawer (Matches Image 2 top-right ≡ + earlier Submenu Reference!)
@@ -328,14 +356,14 @@ public static class MainLobbyViews
 
 			bool compactTitle = vpW < 920f;
 
-			// Bottom-Left Compliance & Open-Source Attribution Notice (Clickable -> Credits Screen)
+			// Bottom-Left Attribution & License Notice (Clickable -> About & Licenses Screen)
 			using (var footL = ui.Column("ttl_foot_l")
 				.Position(EgoPosition.Absolute).Inset(vpH - padB - (compactTitle ? 86f : 46f), padL).Gap(2f).Interactive())
 			{
 				bool hovFoot = footL.Result().Hovered;
-				ui.Label("ttl_c1", "EgoPro 中立启动器 · 仅供个人学习、技术研究与免费游玩，严禁商用")
-					.FontSize(11.8f).Color(hovFoot ? CyberTokens.LimeBright : CyberTokens.TextMuted);
-				ui.Label("ttl_c2", "零第三方版权资产 · 点击查阅全部开源许可证、参考项目与特别致谢 ▸")
+				ui.Label("ttl_c1", "灵感源自《游戏王》（原作：高桥和希）· 无官方关联 · EDOPro License · 仅供学习与免费体验，严禁商用")
+					.FontSize(11.4f).Color(hovFoot ? CyberTokens.LimeBright : CyberTokens.TextMuted);
+				ui.Label("ttl_c2", "零第三方版权素材 · 点击查阅完整关于说明、原作归属、开源许可与致谢 ▸")
 					.FontSize(11.2f).Color(hovFoot ? CyberTokens.TextPrimary : CyberTokens.CyanBright);
 				if (footL.Clicked())
 				{
@@ -345,14 +373,14 @@ public static class MainLobbyViews
 				}
 			}
 
-			// Bottom-Right Chamfered Action Buttons (Exact Reference Image 1 + Quick Credits Button!)
+			// Bottom-Right Chamfered Action Buttons (Exact Reference Image 1 + Quick About/Licenses Button!)
 			float credBtnW = compactTitle ? 138f : 156f;
 			float dataBtnW = compactTitle ? 188f : 226f;
 			float footRW = credBtnW + dataBtnW + 68f + 20f;
 			using (ui.Row("ttl_foot_r")
 				.Position(EgoPosition.Absolute).Inset(vpH - padB - 46f, MathF.Max(padL, vpW - padR - footRW)).Gap(10f).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "ttl_cred", "许可与致谢", credBtnW, 44f, primary: false, fontSize: compactTitle ? 13f : 14f, icon: CyberIcon.Heart))
+				if (CyberPrimitives.ChamferSlashButton(ui, "ttl_cred", "关于与许可", credBtnW, 44f, primary: false, fontSize: compactTitle ? 13f : 14f, icon: CyberIcon.Scale))
 				{
 					s.CreditsPanel.ActiveSectionIdx = 0;
 					s.CreditsScroll.ResetScroll();
@@ -641,6 +669,14 @@ public static class MainLobbyViews
 					badgeText: claimable > 0 ? claimable.ToString() : null))
 					s.NavigateTo(LobbyScreen.MissionBoard);
 
+				string? cgBadge = s.CgGallerySnapshot is { TotalCount: > 0 } cgs ? $"{cgs.UnlockedCount}/{cgs.TotalCount}" : null;
+				if (CyberLobbyWidgets.TopIconAction(ui, "top_cg", CyberIcon.Sparkles, "CG", 58f, badgeText: cgBadge))
+				{
+					cb.RefreshCgGallery?.Invoke();
+					s.CgGallery.GridScrollY = 0f;
+					s.NavigateTo(LobbyScreen.CgGallery);
+				}
+
 				if (CyberLobbyWidgets.TopIconAction(ui, "top_chr", CyberIcon.Pencil, "工坊", 62f))
 					cb.OpenCharacterEditor();
 
@@ -650,7 +686,7 @@ public static class MainLobbyViews
 				if (CyberLobbyWidgets.TopIconAction(ui, "top_spec", CyberIcon.Eye, "观战", 62f))
 					LaunchSpectateDuel(s, in cb);
 
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_cred", CyberIcon.Heart, "致谢", 62f))
+				if (CyberLobbyWidgets.TopIconAction(ui, "top_cred", CyberIcon.Scale, "关于", 62f))
 				{
 					s.CreditsPanel.ActiveSectionIdx = 0;
 					s.CreditsScroll.ResetScroll();
@@ -1188,6 +1224,16 @@ public static class MainLobbyViews
 				s.SubmenuOpen = false;
 				s.NavigateTo(LobbyScreen.SoloHub);
 			}
+			string cgHint = s.CgGallerySnapshot is { TotalCount: > 0 } cgSnap
+				? $"{cgSnap.UnlockedCount}/{cgSnap.TotalCount}"
+				: "画廊";
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_cg", "CG 鉴赏室 · 事件插画图鉴", rowW, 48f, rightHint: cgHint))
+			{
+				s.SubmenuOpen = false;
+				cb.RefreshCgGallery?.Invoke();
+				s.CgGallery.GridScrollY = 0f;
+				s.NavigateTo(LobbyScreen.CgGallery);
+			}
 			int spineCount = cb.GetSpineCatalog().Count;
 			if (CyberPrimitives.SubmenuRow(ui, "lsub_spine", "Spine 动态演出鉴赏廊", rowW, 48f, rightHint: spineCount > 0 ? $"{spineCount} 套" : "BYOD"))
 			{
@@ -1207,19 +1253,19 @@ public static class MainLobbyViews
 				cb.EmitLobbyAction("hot_reload_project");
 			}
 
-			ui.Label("lsub_g3", "致谢与说明").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", "开源许可证、参考项目与特别致谢", rowW, 48f, rightHint: "致敬"))
+			ui.Label("lsub_g3", "关于、许可与致谢").FontSize(12.5f).Color(CyberTokens.TextMuted);
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", "关于 EgoPro · 原作归属、开源许可与致谢", rowW, 48f, rightHint: "关于"))
 			{
 				s.SubmenuOpen = false;
 				s.CreditsPanel.ActiveSectionIdx = 0;
 				s.CreditsScroll.ResetScroll();
 				s.NavigateTo(LobbyScreen.Credits);
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", "非商业学习与版权合规声明", rowW, 48f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", "快速查阅原作标注与非商用声明", rowW, 48f))
 			{
 				s.SubmenuOpen = false;
-				s.NoticeDialogTitle = "EgoPro 合规与非商用声明";
-				s.NoticeDialogBody = s.LauncherNotice;
+				s.NoticeDialogTitle = "关于 EgoPro / EgoAlterSphere · 版权与许可声明";
+				s.NoticeDialogBody = OpenSourceCreditsCatalog.About.PlainTextNotice;
 				s.NoticeDialogOpen = true;
 			}
 			if (s.CurrentScreen != LobbyScreen.Title && CyberPrimitives.SubmenuRow(ui, "lsub_ttl", "返回标题画面", rowW, 48f))
@@ -1319,7 +1365,7 @@ public static class MainLobbyViews
 					using (ui.Row("lbdp_tabs").Grow(1f).Height(34f).Gap(6f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 					{
 						(string Id, string Lbl)[] tabs = isPlayerList
-							? [("all", "全部牌组"), ("local", "★ 本地/玩家"), ("ai", "AI 预组"), ("builtin", "内置原创")]
+							? [("all", "全部牌组"), ("local", "★ 本地/决斗者"), ("ai", "AI 预组"), ("builtin", "内置原创")]
 							: [("all", "全部对手"), ("ai", "AI 预组"), ("builtin", "内置原创")];
 						foreach ((string fid, string flbl) in tabs)
 						{
@@ -1421,7 +1467,7 @@ public static class MainLobbyViews
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "cr_bg");
 
 			var cbLocal = cb;
-			RenderSubscreenHeader(ui, "cr", "开源许可证、参考项目与特别致谢", vpW, padL, padT,
+			RenderSubscreenHeader(ui, "cr", "关于 EgoPro / EgoAlterSphere · 原作归属与开源许可", vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{

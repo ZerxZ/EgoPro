@@ -320,7 +320,7 @@ public sealed record EraDungeonMysteryDef(
     string OptionCDesc = "");
 
 /// <summary>
-/// 外置 EraScript 肉鸽迷宫敌方牌手定义（来自 <c>data/dungeon/*.erc</c> 的 <c>dungeon_enemy("id")</c> 块）。
+/// 外置 EraScript 肉鸽迷宫敌方决斗者定义（来自 <c>data/dungeon/*.erc</c> 的 <c>dungeon_enemy("id")</c> 块）。
 /// </summary>
 public sealed record EraDungeonEnemyDef(
     string Id,
@@ -595,6 +595,79 @@ public sealed record EraStatSchemaDef(
     string SourceFile = "");
 
 /// <summary>
+/// 外置 EraScript CG 图鉴与事件 CG 条目定义（来自 <c>data/cg/*.erc</c> 或 <c>mods/&lt;id&gt;/data/cg/*.erc</c> 的 <c>cg("id")</c> 块）。
+/// </summary>
+public sealed record EraCgDef(
+    string Id,
+    string Title,
+    string Subtitle,
+    string Category,
+    string CharacterId,
+    string CharacterLabel,
+    string ImagePath,
+    string ThumbnailPath,
+    string Description,
+    string UnlockHint,
+    string AccentHex = "#38E1FF",
+    bool UnlockedByDefault = false,
+    bool SafeForStream = true,
+    int SortOrder = 0,
+    string SourceFile = "",
+    string ModId = "");
+
+/// <summary>
+/// 外置 EraScript EgoAlterSphere 场地地块定义（来自 <c>data/altersphere/*.erc</c> 的 <c>field_tile("id")</c> 块，零 JSON 配置）。
+/// </summary>
+public sealed record EraFieldTileDef(
+    string Id,
+    string Name,
+    string Subtitle,
+    string AttributeKey,
+    string FacilityKindKey,
+    string AccentHex,
+    string IconKey,
+    IReadOnlyList<string> Tags,
+    int BaseDpYield,
+    int BaseRepYield,
+    int BaseProsperity,
+    int HazardLevel,
+    string DuelFieldHookId,
+    string DuelFieldSummary,
+    IReadOnlyList<string> AttractedCharacterIds,
+    IReadOnlyList<string> PreferredTimeSlots,
+    string Description = "",
+    int SortOrder = 0,
+    string SourceFile = "");
+
+/// <summary>
+/// 外置 EraScript EgoAlterSphere 跨场地相邻反应定义（来自 <c>data/altersphere/*.erc</c> 的 <c>field_reaction("id")</c> 块，零 JSON 配置）。
+/// </summary>
+public sealed record EraFieldReactionDef(
+    string Id,
+    string Name,
+    string KindKey,
+    int Priority,
+    string RequiredTagA,
+    string RequiredTagB,
+    string AccentHex,
+    string Description,
+    string DuelRuleId,
+    string DuelRuleSummary,
+    string ExplorationEffectSummary,
+    int DpBonusDelta,
+    int RepBonusDelta,
+    int ProsperityBonusDelta,
+    int HazardDelta,
+    IReadOnlyList<string> AttractedCharacterTags,
+    bool RestrictsGraveyard = false,
+    bool AcceleratesFusion = false,
+    bool AppliesWaterPressure = false,
+    bool FlipsPolarityCost = false,
+    bool RotatesStormState = false,
+    bool EnablesMutantFusion = false,
+    string SourceFile = "");
+
+/// <summary>
 /// 一次完整编译加载后的外部 EraScript 内容快照（本体 <c>data/</c> + 按序增量合并的全部已启用 <c>mods/*/data/</c>）。
 /// </summary>
 public sealed class EraGameContentSnapshot
@@ -607,6 +680,9 @@ public sealed class EraGameContentSnapshot
     public IReadOnlyList<EraCardDef> Cards { get; init; } = [];
     public IReadOnlyList<EraStarterDeckDef> StarterDecks { get; init; } = [];
     public IReadOnlyList<EraStoryEventDef> StoryEvents { get; init; } = [];
+    public IReadOnlyList<EraCgDef> Cgs { get; init; } = [];
+    public IReadOnlyList<EraFieldTileDef> FieldTiles { get; init; } = [];
+    public IReadOnlyList<EraFieldReactionDef> FieldReactions { get; init; } = [];
     public IReadOnlyList<EraCommandCategoryDef> CommandCategories { get; init; } = [];
     public IReadOnlyList<EraCommandDef> Commands { get; init; } = [];
     public IReadOnlyList<EraStorytellerDef> Storytellers { get; init; } = [];

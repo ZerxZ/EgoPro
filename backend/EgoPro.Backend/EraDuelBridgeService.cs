@@ -1,3 +1,4 @@
+using EgoPro.Backend.AlterSphere;
 using EgoPro.Backend.Content;
 using EgoPro.Backend.Scripting;
 
@@ -102,8 +103,21 @@ public sealed class EraDuelBridgeService : IEraDuelBridgeScriptHost
 	private int _ctxRemainingLp = 8000;
 	private bool _ctxIsSelfSide = true;
 	private string _ctxArchetype = "energetic";
+	private AlterSphereDuelModifierBundle? _activeAlterSphereModifiers;
 
 	public EraGameplayRulesEngine RulesEngine => _rulesEngine;
+
+	/// <summary>当前生效的 EgoAlterSphere 场地/共鸣/跨场地反应决斗修正包（未从星域发起时为 null）。</summary>
+	public AlterSphereDuelModifierBundle? ActiveAlterSphereModifiers
+	{
+		get { lock (_sync) return _activeAlterSphereModifiers; }
+	}
+
+	public void SetActiveAlterSphereModifiers(AlterSphereDuelModifierBundle? bundle)
+	{
+		lock (_sync)
+			_activeAlterSphereModifiers = bundle;
+	}
 
 	public EraDuelBridgeService(
 		EraMonsterGenderRegistry monsterGenders,

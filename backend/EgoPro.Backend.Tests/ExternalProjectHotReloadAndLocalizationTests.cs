@@ -80,13 +80,13 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
 
             // 英语 ParaTranz JSON + 多语种 CSV
             Assert.Equal("Start Duel", loc.Translate("ui.start_duel", null, "en-US"));
-            Assert.Equal("Player", loc.Translate("role.player", null, "en-US"));
+            Assert.Equal("Duelist", loc.Translate("role.player", null, "en-US"));
             Assert.Equal("Futanari", loc.Translate("gender.futanari", null, "en-US"));
             Assert.Equal("Genderless", loc.Translate("gender.genderless", null, "en-US"));
 
             // 日语 GNU Gettext .po + 多语种 CSV
             Assert.Equal("デュエル開始", loc.Translate("ui.start_duel", null, "ja-JP"));
-            Assert.Equal("プレイヤー", loc.Translate("role.player", null, "ja-JP"));
+            Assert.Equal("デュエリスト", loc.Translate("role.player", null, "ja-JP"));
             Assert.Equal("ふたなり", loc.Translate("gender.futanari", null, "ja-JP"));
             Assert.Equal("無性別", loc.Translate("gender.genderless", null, "ja-JP"));
 
@@ -263,5 +263,83 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
             TryDeleteDir(srcRoot);
             TryDeleteDir(outRoot);
         }
+    }
+
+    [Fact]
+    public void AboutNoticeAndLocalization_ContainOriginalWorkAttributionAndEdoProLicenseAcrossLocales()
+    {
+        // 1. 验证纯 C# 后端真源：原作归属、无官方关联、EDOPro License、零官方素材与非商用声明
+        var about = OpenSourceCreditsCatalog.About;
+        Assert.Contains("高桥和希", about.PlainTextNotice);
+        Assert.Contains("Studio Dice", about.PlainTextNotice);
+        Assert.Contains("集英社", about.PlainTextNotice);
+        Assert.Contains("KONAMI", about.PlainTextNotice);
+        Assert.Contains("EDOPro License", about.PlainTextNotice);
+        Assert.Contains("无任何官方关联", about.PlainTextNotice);
+        Assert.Contains("严禁用于任何商业用途", about.PlainTextNotice);
+        Assert.DoesNotContain("归创作者所有", about.PlainTextNotice);
+        Assert.DoesNotContain("官方授权", about.PlainTextNotice);
+        Assert.DoesNotContain("正版同人", about.PlainTextNotice);
+
+        Assert.Contains("高桥和希", EraGenderRules.LauncherComplianceNotice);
+        Assert.Contains("EDOPro License", EraGenderRules.LauncherComplianceNotice);
+
+        var egoLicense = OpenSourceCreditsCatalog.FindLicenseById("lic_egopro");
+        Assert.NotNull(egoLicense);
+        Assert.Equal("EDOPro License", egoLicense!.SpdxIdentifier);
+        Assert.DoesNotContain("归创作者所有", egoLicense.FullLicenseText);
+
+        // 2. 验证仓库多语种 localization/ 目录（zh-CN / en-US / ja-JP）同步加载关于与许可词条
+        string? repoRoot = FindRepoRootWithLocalization();
+        Assert.False(string.IsNullOrEmpty(repoRoot));
+        string locDir = Path.Combine(repoRoot!, "localization");
+        string[] files = Directory.EnumerateFiles(locDir, "*", SearchOption.AllDirectories)
+            .Where(static f =>
+            {
+                string ext = Path.GetExtension(f);
+                return ext.Equals(".csv", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".po", StringComparison.OrdinalIgnoreCase);
+            })
+            .OrderBy(static f => f, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var loc = new ExternalLocalizationManager("zh-CN");
+        loc.ReloadFromFiles(files, repoRoot!);
+
+        Assert.Equal("关于与许可", loc.Translate("ui.about", null, "zh-CN"));
+        Assert.Equal("About & Licenses", loc.Translate("ui.about", null, "en-US"));
+        Assert.Equal("このアプリについて・ライセンス", loc.Translate("ui.about", null, "ja-JP"));
+
+        Assert.Contains("高桥和希", loc.Translate("about.original_work", null, "zh-CN"));
+        Assert.Contains("Kazuki Takahashi", loc.Translate("about.original_work", null, "en-US"));
+        Assert.Contains("高橋和希", loc.Translate("about.original_work", null, "ja-JP"));
+
+        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "zh-CN"));
+        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "en-US"));
+        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "ja-JP"));
+
+        Assert.Contains("无任何官方关联", loc.Translate("about.non_affiliated", null, "zh-CN"));
+        Assert.Contains("no official affiliation", loc.Translate("about.non_affiliated", null, "en-US"));
+        Assert.Contains("公式な関係", loc.Translate("about.non_affiliated", null, "ja-JP"));
+
+        Assert.Contains("严禁用于任何商业用途", loc.Translate("about.assets_and_noncommercial", null, "zh-CN"));
+        Assert.Contains("non-commercial", loc.Translate("about.assets_and_noncommercial", null, "en-US"));
+        Assert.Contains("商用利用は厳禁", loc.Translate("about.assets_and_noncommercial", null, "ja-JP"));
+    }
+
+    private static string? FindRepoRootWithLocalization()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "EgoPro.csproj"))
+                && Directory.Exists(Path.Combine(dir.FullName, "localization")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        return null;
     }
 }

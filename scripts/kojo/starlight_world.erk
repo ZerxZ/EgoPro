@@ -34,7 +34,7 @@
 @KOJO kojo_world_talk_aria
     @IF talk_stage % 3 == 0
         @DO Story.narrate_quote("日光斜照在【" + room_name + "】的玻璃窗棂上，" + target_name + " 轻轻洗开手中泛着银蓝光泽的「Ego」卡组，唇角扬起温柔而笃定的笑意。", "“用打牌把一切讲清楚”")
-        aria.smile: 早安，{player}！星辉城里的新牌手最近都在聊「Ego·终焉箱庭龙」的展开思路呢。既然在这儿遇上了，要不要顺手来一局检验下最新构筑？
+        aria.smile: 早安，{player}！星辉城里的新决斗者最近都在聊「Ego·终焉箱庭龙」的展开思路呢。既然在这儿遇上了，要不要顺手来一局检验下最新构筑？
         @DO Chara.try_companion_interject(target_id)
         @DO Story.thought("艾莉亚一提到决斗眼神就会亮起来……不过她的「Ego」检索链确实很棘手，得留好反击陷阱。")
         player.normal: 正好我也刚把「Ego·自我共鸣」卡组微调完，随时可以开打。
@@ -91,7 +91,7 @@
 @EVENT("world_talk_marina", PRIORITY: 150)
 @KOJO kojo_world_talk_marina
     @DO Story.narrate_quote("带着咸味的海风拂过【" + room_name + "】，" + target_name + " 按住帽檐眺望港湾航线，爽朗地向你挥了挥手。", "“海港的牌桌从不缺大风大浪”")
-    marina.happy: 欢迎来到极光港，{player}！港口锦标赛最近高手云集，你的星辉卡店名号连跨海商船的牌手都有耳闻啦！
+    marina.happy: 欢迎来到极光港，{player}！港口锦标赛最近高手云集，你的星辉卡店名号连跨海商船的决斗者都有耳闻啦！
     @DO Chara.try_companion_interject(target_id)
     @DO Story.thought("极光港城的卡组风格节奏明快，多和玛丽娜交流一定能拓展跨城客源。")
     player.smile: 海风吹着真痛快，有机会就在甲板竞技场切磋一局吧。
@@ -131,7 +131,7 @@
     @DO Story.narrate_quote("在【" + room_name + "】静谧的一角，" + target_name + " 合上手中的牌谱笔记，温和地与你探讨起最新的连锁理论。", "“每一张投入的备牌都有其数学必然”")
     target.thinking: 见到你正好，{player}。我刚统计完本赛季先攻初动点的期望概率，你要不要也参考一下这组抽滤配比？
     @DO Chara.try_companion_interject(target_id)
-    @DO Story.thought("学术派牌手的理论分析总是条理清晰，听完之后构筑思路开阔了不少。")
+    @DO Story.thought("学术派决斗者的理论分析总是条理清晰，听完之后构筑思路开阔了不少。")
     player.normal: 很有参考价值，回头我也在试牌台验证一下这套配比。
     @RETURN true
 

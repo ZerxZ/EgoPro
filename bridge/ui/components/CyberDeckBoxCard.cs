@@ -39,7 +39,7 @@ public static class CyberDeckBoxCard
 	public static (string Label, EgoColor Color) ResolveSourceBadge(string sourceKind) => (sourceKind ?? "").Trim().ToLowerInvariant() switch
 	{
 		"local" => ("★ 本地", CyberTokens.LimeBright),
-		"external_user" => ("玩家", CyberTokens.CyanBright),
+		"external_user" => ("决斗者", CyberTokens.CyanBright),
 		"external_ai" => ("AI 预组", CyberTokens.Violet),
 		"builtin" => ("原创", CyberTokens.Gold),
 		_ => ("牌组", CyberTokens.SilverBorder),

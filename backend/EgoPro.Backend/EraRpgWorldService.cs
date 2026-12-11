@@ -181,6 +181,7 @@ public sealed partial class EraRpgWorldService
 	private readonly Func<EraPlayerProfile> _playerProfileProvider;
 	private readonly Dictionary<string, RpgDistrictDef> _districtsById;
 	private readonly Dictionary<string, RpgRoomDef> _roomsById;
+	private readonly Dictionary<string, int> _npcStayMinutes = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Random _rng;
 	private EraRpgSaveData _state = new();
 	private int _feedSeq;
@@ -215,8 +216,12 @@ public sealed partial class EraRpgWorldService
 		InitializeOpenWorldCatalogInternal(initialContent);
 		InitializeDefaultWorldScriptsInternal();
 		LoadOrInitializeState();
-		MergeMissingCharactersFromCatalogLocked();
+		bool migrated = MigrateLegacyRenamedNpcIdsLocked();
+		bool merged = MergeMissingCharactersFromCatalogLocked();
+		InitializeNpcStayTimersLocked();
 		RebuildOverworldLayoutInternal();
+		if (migrated || merged)
+			SaveStateSafe();
 		_cardShop.CardPulledResonanceResolver = HandleCardPulledResonance;
 	}
 
@@ -253,6 +258,132 @@ public sealed partial class EraRpgWorldService
 	/// <summary>Optional hook invoked after sleeping/advancing to a new day so <see cref="WorldSaveSlotService"/> can rotate autosaves.</summary>
 	public Action<string>? OnAutoSaveRequested { get; set; }
 
+	/// <summary>Optional hook invoked whenever world Day or TimeSlot changes so <see cref="EgoPro.Backend.AlterSphere.AlterSphereService"/> synchronizes cycles.</summary>
+	public Action<int, string>? OnWorldClockChanged { get; set; }
+
+	/// <summary>Optional hook invoked when the player selects &amp; adapts a Multi-Form Original Archetype Starter Deck during the opening crisis event.</summary>
+	public Func<string, string>? OnCrisisStarterDeckAdopted { get; set; }
+
+	/// <summary>Optional hook invoked when story/onboarding events advance persistent mission progress.</summary>
+	public Action<string, int>? OnMissionProgressRecorded { get; set; }
+
+	/// <summary>Optional hook invoked when Tushan Three Sisters monthly debt collection is resolved via Gal dialogue or UI.</summary>
+	public Func<string, string>? OnMonthlyDebtBillResolved { get; set; }
+
+	public const string FlagOnboardingStage = "tushan_onboarding_stage";
+	public const string FlagStarterArchetype = "tushan_starter_archetype";
+	public const string FlagLegacyShopAssigned = "tushan_legacy_shop_assigned";
+	public const string FlagApartmentRoom = "tushan_apartment_room";
+	public const string FlagStarterQuestsCreated = "tushan_starter_quests_created";
+
+	public string GetTushanOnboardingStage()
+	{
+		lock (_sync)
+		{
+			return _state.ScriptFlags.TryGetValue(FlagOnboardingStage, out string? stage) && !string.IsNullOrWhiteSpace(stage)
+				? stage
+				: "completed";
+		}
+	}
+
+	/// <summary>
+	/// 涂山三姐妹开局 Gal 建档完成：登记红帽特异点决斗者身份、移交上一任决斗者遗产卡店与涂山公寓 204 室、
+	/// 亮明 2 亿 DP 债务与每月催债/利息滚动规则，并创建开局主线任务，转入开局危机选卡阶段。
+	/// </summary>
+	public bool CompleteTushanDuelistRegistration()
+	{
+		lock (_sync)
+		{
+			_state.ScriptFlags[FlagLegacyShopAssigned] = "true";
+			_state.ScriptFlags[FlagApartmentRoom] = "tushan_apt_204";
+			_state.ScriptFlags[FlagStarterQuestsCreated] = "true";
+			if (!_state.ScriptFlags.TryGetValue(FlagOnboardingStage, out string? cur) ||
+				!string.Equals(cur, "completed", StringComparison.OrdinalIgnoreCase))
+			{
+				_state.ScriptFlags[FlagOnboardingStage] = "crisis_active";
+			}
+
+			// Boost initial acquaintance with the Tushan Three Sisters
+			foreach (string sisterId in new[] { "tushan_qingzhi", "tushan_feiying", "tushan_ruotao" })
+			{
+				RpgNpcState? npc = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, sisterId, StringComparison.OrdinalIgnoreCase));
+				if (npc is not null)
+					npc.Favorability = Math.Min(999, npc.Favorability + 6);
+			}
+
+			AppendIncidentEntry(
+				"✦ 涂山建档完成 · 开局任务已创建",
+				"已登记决斗者档案、交接【遗产卡店营业厅】与【涂山公寓 204 室】，背负 2 亿 DP 遗产债务（每月上门催债，可利息滚动或三姐妹抵息；经营完全可选）。新任务：【平息空白契约裂隙，完成多变形态原创本家适配】！",
+				"#34D399");
+			_lastStatusMessage = "已完成涂山建档与遗产交接，准备应对开局空白契约危机！";
+			_snapshotRevision++;
+			SaveStateSafe();
+		}
+		OnMissionProgressRecorded?.Invoke("tushan_register_duelist", 1);
+		return true;
+	}
+
+	/// <summary>
+	/// 开局危机事件中完成卡组适配：发放并绑定完全原创多变形态本家三件套之一（星钢机神 / 星咏契约 / 宙隙时龙），
+	/// 同步发放空白契约原胚、隔离复制进故事模式卡盒并标记开局引导完成。
+	/// </summary>
+	public string AdoptCrisisStarterDeck(string deckId)
+	{
+		string resolvedId = string.IsNullOrWhiteSpace(deckId)
+			? AlterSphere.EgoOriginalTriadCatalog.DeckIdAstralMecha
+			: deckId.Trim();
+
+		string displayTitle = AlterSphere.EgoOriginalTriadCatalog.TryGetTriadByDeckId(resolvedId, out var triad) && triad is not null
+			? triad.Title
+			: FormatDeckDisplayName(resolvedId);
+
+		// Materialize deck into active Story character's isolated deck workspace & seed owned inventory!
+		string? materializedTitle = OnCrisisStarterDeckAdopted?.Invoke(resolvedId);
+		if (!string.IsNullOrWhiteSpace(materializedTitle))
+			displayTitle = materializedTitle;
+
+		lock (_sync)
+		{
+			_state.ScriptFlags[FlagStarterArchetype] = resolvedId;
+			_state.ScriptFlags[FlagOnboardingStage] = "completed";
+			_state.ScriptFlags[FlagStarterQuestsCreated] = "true";
+			_state.ScriptFlags[FlagLegacyShopAssigned] = "true";
+			_state.ScriptFlags[FlagApartmentRoom] = "tushan_apt_204";
+
+			_cardShop.GrantStorytellerReward(300, 12, AlterSphere.EgoOriginalTriadCatalog.CardBlankPactPrototype, CardShopRarity.UR, $"开局危机卡组适配：{displayTitle}");
+			AppendIncidentEntry(
+				$"⚔ 开局危机平息 · 已适配【{displayTitle}】",
+				$"空白契约卡回应了你的特异点波动，整套 40 张原创多变形态本家卡组已写入你的独立卡盒与持有卡池（额外获赠 +300 DP 与 UR「空白契约卡 · 特异点未定原胚」）。此后打牌、探索、委托、可选经营或与涂山三姐妹互动均可自由推进 2 亿 DP 债务！",
+				triad?.AccentHex ?? "#38E1FF");
+			_lastStatusMessage = $"已平息开局危机并适配原创本家卡组「{displayTitle}」！";
+			_snapshotRevision++;
+			SaveStateSafe();
+		}
+
+		OnMissionProgressRecorded?.Invoke("tushan_register_duelist", 1);
+		OnMissionProgressRecorded?.Invoke("tushan_crisis_deck_adapt", 1);
+		OnAutoSaveRequested?.Invoke($"涂山开局引导与危机选卡完成（{displayTitle}）");
+		return displayTitle;
+	}
+
+	/// <summary>在世界对话或事件中直接调用涂山月度催债结算/利息滚动/三姐妹抵息。</summary>
+	public string ResolveMonthlyDebtBill(string reliefKey)
+	{
+		string summary = OnMonthlyDebtBillResolved?.Invoke(reliefKey) ?? "";
+		if (!string.IsNullOrWhiteSpace(summary))
+		{
+			lock (_sync)
+			{
+				AppendIncidentEntry("✦ 涂山月度催收处置", summary, "#FBBF24");
+				_lastStatusMessage = summary;
+				_snapshotRevision++;
+				SaveStateSafe();
+			}
+			OnMissionProgressRecorded?.Invoke("tushan_first_debt_payment", 1);
+		}
+		return summary;
+	}
+
 	public EraRpgSaveData ExportSaveDataCopy()
 	{
 		lock (_sync)
@@ -277,6 +408,9 @@ public sealed partial class EraRpgWorldService
 			_state = copy;
 			MarkRoomVisitedInternal(_state.CurrentRoomId);
 			EnsureDefaultCardSpiritsPresent();
+			MigrateLegacyRenamedNpcIdsLocked();
+			MergeMissingCharactersFromCatalogLocked();
+			InitializeNpcStayTimersLocked();
 			if (_state.OverworldSeed == 0) _state.OverworldSeed = 202607;
 			RebuildOverworldLayoutInternal();
 			_feedSeq = _state.RecentFeed.Count > 0 ? _state.RecentFeed.Max(static e => e.Seq) : 0;
@@ -297,6 +431,8 @@ public sealed partial class EraRpgWorldService
 			_state.OverworldSeed = _rng.Next(100000, 999999);
 			RebuildOverworldLayoutInternal();
 			EnsureDefaultCardSpiritsPresent();
+			MergeMissingCharactersFromCatalogLocked();
+			InitializeNpcStayTimersLocked();
 
 			if (options.GameMode == EraWorldGameMode.Free)
 			{
@@ -314,17 +450,32 @@ public sealed partial class EraRpgWorldService
 			string modeLabel = options.GameMode == EraWorldGameMode.Free ? "自由模式" : "故事模式";
 			string deckLabel = FormatDeckDisplayName(options.StarterDeckId);
 
+			_state.ScriptFlags[FlagOnboardingStage] = "pending_intro";
+			_state.ScriptFlags[FlagStarterArchetype] = options.StarterDeckId ?? "";
+			_state.ScriptFlags[FlagLegacyShopAssigned] = "true";
+			_state.ScriptFlags[FlagApartmentRoom] = "tushan_apt_204";
+			_state.ScriptFlags[FlagStarterQuestsCreated] = "false";
+
+			// Anchor Tushan Three Sisters in the hub/shop so the opening handover & registration feel immediate
+			RpgNpcState? qingzhi = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, "tushan_qingzhi", StringComparison.OrdinalIgnoreCase));
+			RpgNpcState? feiying = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, "tushan_feiying", StringComparison.OrdinalIgnoreCase));
+			RpgNpcState? ruotao = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, "tushan_ruotao", StringComparison.OrdinalIgnoreCase));
+			if (qingzhi is not null) { qingzhi.CurrentRoomId = "city_hall"; AnchorNpcInCurrentRoomLocked(qingzhi.Id, 240); }
+			if (feiying is not null) { feiying.CurrentRoomId = "city_hall"; AnchorNpcInCurrentRoomLocked(feiying.Id, 240); }
+			if (ruotao is not null) { ruotao.CurrentRoomId = "city_hall"; AnchorNpcInCurrentRoomLocked(ruotao.Id, 240); }
+
 			AppendNarrationEntry(
-				$"【{modeLabel} · 新旅程开启】清晨的日光穿透【星辉城区 · 星辉决斗大厅】的弧形玻璃穹顶。{pName} 整装携带着初始卡组「{deckLabel}」踏入星辉城——在这里，你可以切磋决斗、结交同行伙伴、经营专属卡店、唤醒卡灵并攀登星轨分支迷宫塔。",
-				$"“{pName} 的全新星辉物语正式启幕”");
-			AppendNpcSpeechEntry(_state.Npcs[0],
-				$"欢迎来到星辉城，{pName}！你选的「{deckLabel}」手感很棒呢。大厅里雷欧和莲都在——先随便逛逛、打场切磋，或者打开顶部【迷宫塔】【卡灵】体验星辉城的全部玩法吧！");
+				$"【{modeLabel} · EgoAlterSphere 新档启幕】清晨日光落进【星辉城区 · 星辉决斗大厅】。顶着一顶略显寒酸的红帽、表面只是普通路人决斗者的 {pName}，刚刚接手上一任失踪决斗者遗留的街角卡店与 200,000,000 DP（2 亿决斗信用点）巨额契约债务——而守在登记台前的涂山清芷、涂山绯樱与涂山若桃正准备为你办理建档、递交涂山公寓 204 室钥匙，并带你直面即将爆发的空白契约危机。",
+				$"“经营可选 · 多路线还清 2 亿 DP · 特异点物语启幕”");
+			RpgNpcState greeter = qingzhi ?? _state.Npcs[0];
+			AppendNpcSpeechEntry(greeter,
+				$"咳、新来的红帽决斗者 {pName} 对吧？账本、遗产店面交接单和涂山公寓 204 室钥匙都在这里——先按流程完成决斗者建档与危机卡组适配（当前预设「{deckLabel}」），至于这 2 亿 DP 债务，每月上门催收时还不上也能走利息滚动或找我们姐妹抵息，经营不是强制的，靠打牌、探索或委托都行！");
 			if (options.GameMode == EraWorldGameMode.Free)
 				AppendSystemEntry("✦ 自由模式特权已生效：全部星辉/Ego 卡灵已解锁，初始资金与卡店启动资源已全部到位！");
-			AppendThoughtEntry("全新存档已经就绪——今天也从星辉决斗大厅出发吧。");
+			AppendThoughtEntry("口袋干瘪还背上 2 亿 DP 债务……但掌心里这张微微发烫的「空白契约卡」，似乎正在呼应整个自我异界箱庭的拼图规则。");
 
 			EnsureValidTargetInCurrentRoom();
-			_lastStatusMessage = $"欢迎开启{modeLabel}新旅程，{pName}！";
+			_lastStatusMessage = $"欢迎开启{modeLabel}新旅程，{pName}！涂山三姐妹正在大厅等候建档引导。";
 			_snapshotRevision++;
 			SaveStateSafe();
 		}
@@ -412,6 +563,7 @@ public sealed partial class EraRpgWorldService
 
 			_state.SelectedTargetNpcId = npc.Id;
 			_state.IsGroupInteractionMode = false;
+			AnchorNpcInCurrentRoomLocked(npc.Id, 180);
 			string msg = $"当前焦点已切换为「{npc.Name}」。";
 			_lastStatusMessage = msg;
 			_snapshotRevision++;
@@ -421,6 +573,7 @@ public sealed partial class EraRpgWorldService
 
 	public ExplorationActionOutcome MoveToRoomTyped(string targetRoomId)
 	{
+		_cgGallery?.HideEventCg();
 		var legacy = MoveToRoom(targetRoomId);
 		bool ok = legacy.TryGetValue("success", out var s) && s is bool b && b;
 		string msg = legacy.TryGetValue("message", out var m) && m is string str ? str : "";
@@ -432,8 +585,70 @@ public sealed partial class EraRpgWorldService
 		}
 	}
 
+	/// <summary>
+	/// Travels directly to the specified room (anchoring its occupants so nobody vanishes en route)
+	/// and immediately focuses <paramref name="focusNpcId"/> on arrival.
+	/// </summary>
+	public ExplorationActionOutcome MoveToRoomAndFocusTyped(string targetRoomId, string focusNpcId)
+	{
+		_cgGallery?.HideEventCg();
+		string resolvedRoomId = targetRoomId ?? "";
+		lock (_sync)
+		{
+			if (!string.IsNullOrWhiteSpace(focusNpcId))
+			{
+				RpgNpcState? targetNpc = _state.Npcs.FirstOrDefault(n =>
+					string.Equals(n.Id, focusNpcId, StringComparison.OrdinalIgnoreCase));
+				if (targetNpc is not null && !string.IsNullOrWhiteSpace(targetNpc.CurrentRoomId) && _roomsById.ContainsKey(targetNpc.CurrentRoomId))
+					resolvedRoomId = targetNpc.CurrentRoomId;
+				AnchorNpcInCurrentRoomLocked(focusNpcId, 180);
+			}
+			if (!string.IsNullOrWhiteSpace(resolvedRoomId))
+				AnchorRoomNpcsLocked(resolvedRoomId, 180);
+		}
+
+		bool alreadyHere;
+		lock (_sync)
+			alreadyHere = string.Equals(_state.CurrentRoomId, resolvedRoomId, StringComparison.Ordinal);
+
+		bool ok = true;
+		string msg = "";
+		if (!alreadyHere)
+		{
+			var legacy = MoveToRoom(resolvedRoomId);
+			ok = legacy.TryGetValue("success", out var s) && s is bool b && b;
+			msg = legacy.TryGetValue("message", out var m) && m is string str ? str : "";
+		}
+
+		lock (_sync)
+		{
+			if (ok && !string.IsNullOrWhiteSpace(focusNpcId))
+			{
+				RpgNpcState? present = _state.Npcs.FirstOrDefault(n =>
+					string.Equals(n.Id, focusNpcId, StringComparison.OrdinalIgnoreCase) &&
+					string.Equals(n.CurrentRoomId, _state.CurrentRoomId, StringComparison.Ordinal));
+				if (present is not null)
+				{
+					_state.SelectedTargetNpcId = present.Id;
+					_state.IsGroupInteractionMode = false;
+					AnchorNpcInCurrentRoomLocked(present.Id, 180);
+					RpgRoomDef curRoom = GetCurrentRoomInternal();
+					msg = alreadyHere
+						? $"当前已在【{curRoom.Name}】，已聚焦「{present.Name}」。"
+						: $"已抵达【{curRoom.Name}】并聚焦「{present.Name}」。";
+				}
+			}
+
+			_lastStatusMessage = msg;
+			_snapshotRevision++;
+			SaveStateSafe();
+			return new ExplorationActionOutcome(ok, msg, BuildExplorationSnapshotInternal());
+		}
+	}
+
 	public ExplorationActionOutcome TravelToDistrictTyped(string districtId)
 	{
+		_cgGallery?.HideEventCg();
 		var legacy = TravelToDistrict(districtId);
 		bool ok = legacy.TryGetValue("success", out var s) && s is bool b && b;
 		string msg = legacy.TryGetValue("message", out var m) && m is string str ? str : "";
@@ -512,7 +727,7 @@ public sealed partial class EraRpgWorldService
 
 					if (target is null)
 					{
-						const string emptyMsg = "当前房间暂无可切磋的决斗对手，可先在右侧雷达图移动寻找牌手。";
+						const string emptyMsg = "当前房间暂无可切磋的决斗对手，可先在右侧雷达图移动寻找决斗者。";
 						_lastStatusMessage = emptyMsg;
 						return new ExplorationActionOutcome(false, emptyMsg, BuildExplorationSnapshotInternal());
 					}
@@ -725,7 +940,7 @@ public sealed partial class EraRpgWorldService
 					return WrapLegacyOutcome(ExecuteAction("rest"));
 				case 203: // 经营卡店
 				{
-					_lastStatusMessage = "打开玩家旗舰卡店柜台。";
+					_lastStatusMessage = "打开决斗者旗舰卡店柜台。";
 					_snapshotRevision++;
 					return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal(), OpenPanelKey: "card_shop");
 				}
@@ -869,6 +1084,8 @@ public sealed partial class EraRpgWorldService
 
 	private ExplorationActionOutcome RunScriptedExplorationCommand(string ruleFunctionName, string roomId, string targetId, string fallbackStatus)
 	{
+		if (!string.IsNullOrWhiteSpace(targetId))
+			AnchorRoomNpcsLocked(roomId, 180);
 		_lastStatusMessage = "";
 		bool handled = _worldScriptEngine is not null && _worldScriptEngine.TryInvokeBoolRule(ruleFunctionName, roomId, targetId);
 		if (!handled)
@@ -896,6 +1113,7 @@ public sealed partial class EraRpgWorldService
 			spirit.Mood = MathF.Min(100f, spirit.Mood + 8f);
 			_state.SelectedTargetNpcId = spirit.Id;
 			_state.IsGroupInteractionMode = false;
+			AnchorNpcInCurrentRoomLocked(spirit.Id, 240);
 
 			bool kojoPlayed = _worldScriptEngine is not null &&
 				_worldScriptEngine.TryInvokeKojoEvent([$"world_spirit_summon_{spirit.Id}", "world_spirit_summon_default"], spirit.Id);
@@ -951,6 +1169,7 @@ public sealed partial class EraRpgWorldService
 				s.CurrentRoomId = room.Id;
 				s.ThoughtTag = "卡灵具现中 · 全员集结";
 				s.Mood = MathF.Min(100f, s.Mood + 6f);
+				AnchorNpcInCurrentRoomLocked(s.Id, 240);
 			}
 			_state.SelectedTargetNpcId = targets[0].Id;
 			string names = string.Join("、", targets.Select(static s => s.Name.Split('·')[^1].Trim()));
@@ -1187,6 +1406,8 @@ public sealed partial class EraRpgWorldService
 			{
 				int manhattan = Math.Abs(current.GridX - target.GridX) + Math.Abs(current.GridY - target.GridY);
 				int mins = manhattan <= 1 ? 5 : 10;
+				// Anchor everyone already waiting in the destination room so they never vanish on the tick you arrive!
+				AnchorRoomNpcsLocked(target.Id, 150);
 				_state.CurrentRoomId = target.Id;
 				MarkRoomVisitedInternal(target.Id);
 				AppendDividerEntry($"{GetDistrictInternal(target.DistrictId).Name} · {target.Name}{partySuffix}  ·  +{mins}分");
@@ -1196,14 +1417,18 @@ public sealed partial class EraRpgWorldService
 			else
 			{
 				int mins = 15;
+				AnchorRoomNpcsLocked(target.Id, 150);
 				_state.CurrentRoomId = target.Id;
 				MarkRoomVisitedInternal(target.Id);
 				RpgDistrictDef destDist = GetDistrictInternal(target.DistrictId);
+				string curCityId = _openWorld.ResolveCityIdForRoom(current.Id);
+				if (!string.Equals(curCityId, destDist.CityId, StringComparison.OrdinalIgnoreCase))
+					_overworldLayout = _openWorld.GetCityOverworldLayout(destDist.CityId);
 				AppendDividerEntry($"磁浮抵达 · {destDist.Name} · {target.Name}{partySuffix}  ·  +{mins}分");
 				AppendNarrationEntry(target.Description);
 				if (companions.Count > 0)
 				{
-					AppendNpcSpeechEntry(companions[0], $"抵达{destDist.Name}了！{CurrentPlayerProfile.Name}，看看周围有哪些牌友或新鲜委托吧。");
+					AppendNpcSpeechEntry(companions[0], $"抵达{destDist.Name}了！{CurrentPlayerProfile.Name}，看看周围有哪些决斗者或新鲜委托吧。");
 				}
 				AdvanceTimeInternal(mins);
 			}
@@ -1304,6 +1529,7 @@ public sealed partial class EraRpgWorldService
 					c.CompanionOrder = 0;
 					c.CurrentJob = RpgNpcJobKind.WanderSocialize;
 					c.ThoughtTag = "自由活动 · 漫步街区";
+					AnchorNpcInCurrentRoomLocked(c.Id, 120);
 				}
 				AppendDividerEntry($"已解散同行队伍（{allComps.Count} 位伙伴各自自由活动）");
 				_snapshotRevision++;
@@ -1319,6 +1545,7 @@ public sealed partial class EraRpgWorldService
 			npc.CompanionOrder = 0;
 			npc.CurrentJob = RpgNpcJobKind.WanderSocialize;
 			npc.ThoughtTag = "自由活动 · 整理卡组";
+			AnchorNpcInCurrentRoomLocked(npc.Id, 120);
 
 			// Re-compact CompanionOrder so slot #1 stays valid lead partner
 			int ord = 1;
@@ -1360,6 +1587,7 @@ public sealed partial class EraRpgWorldService
 
 			_state.SelectedTargetNpcId = npc.Id;
 			_state.IsGroupInteractionMode = false;
+			AnchorNpcInCurrentRoomLocked(npc.Id, 180);
 			_snapshotRevision++;
 			return BuildResult(true, $"已将对话与互动对象切换为「{npc.Name}」。");
 		}
@@ -1398,7 +1626,7 @@ public sealed partial class EraRpgWorldService
 					return ExecuteTrainDeckInternal(room);
 
 				case "wait":
-					AppendSystemEntry($"你在【{room.Name}】稍作停留，静观往来牌手（+20 分钟）。");
+					AppendSystemEntry($"你在【{room.Name}】稍作停留，静观往来决斗者（+20 分钟）。");
 					AdvanceTimeInternal(20);
 					EnsureValidTargetInCurrentRoom();
 					_snapshotRevision++;
@@ -1607,6 +1835,7 @@ public sealed partial class EraRpgWorldService
 				}
 			}
 
+			AnchorRoomNpcsLocked(_state.CurrentRoomId, 180);
 			AdvanceTimeInternal(25);
 			EnsureValidTargetInCurrentRoom();
 			_snapshotRevision++;
@@ -1668,6 +1897,10 @@ public sealed partial class EraRpgWorldService
 		if (_state.Spirit < 5)
 			return BuildResult(false, "精气不足，先休息片刻或回据点睡一觉再聊天吧！");
 
+		// Anchor target and roommates BEFORE executing kojo / World.advance_time so nobody walks out mid-conversation!
+		AnchorRoomNpcsLocked(room.Id, 180);
+		AnchorNpcInCurrentRoomLocked(target.Id, 180);
+
 		int favGain = (_worldScriptEngine is not null && _worldScriptEngine.TryInvokeInt("on_action_talk_stats", out int scriptedFav, target.Id))
 			? scriptedFav
 			: 14;
@@ -1709,6 +1942,7 @@ public sealed partial class EraRpgWorldService
 		if (_state.Spirit < 8)
 			return BuildResult(false, "精气不足，先休息片刻再一起聊天吧！");
 
+		AnchorRoomNpcsLocked(room.Id, 180);
 		_lastStatusMessage = "";
 		bool handled = _worldScriptEngine is not null && _worldScriptEngine.TryInvokeBoolRule("on_action_group_chat", room.Id);
 		if (!handled)
@@ -1731,6 +1965,7 @@ public sealed partial class EraRpgWorldService
 		if (coins < totalCost)
 			return BuildResult(false, $"DP 不足（全员赠礼需要 {totalCost} DP）。");
 
+		AnchorRoomNpcsLocked(room.Id, 180);
 		_lastStatusMessage = "";
 		bool handled = _worldScriptEngine is not null && _worldScriptEngine.TryInvokeBoolRule("on_action_group_gift", room.Id);
 		if (!handled)
@@ -1771,6 +2006,8 @@ public sealed partial class EraRpgWorldService
 			AppendNpcSpeechEntry(target, $"谢谢你的礼物，{CurrentPlayerProfile.Name}！");
 
 		AppendSystemEntry($"赠礼成功！「{target.Name}」好感度 +{favGain}（当前 {target.Favorability}）。");
+		AnchorRoomNpcsLocked(room.Id, 180);
+		AnchorNpcInCurrentRoomLocked(target.Id, 180);
 		AdvanceTimeInternal(10);
 		_snapshotRevision++;
 		SaveStateSafe();
@@ -1867,6 +2104,7 @@ public sealed partial class EraRpgWorldService
 			_state.WeatherIndex = _rng.Next(s_weathers.Length);
 			AppendSystemEntry($"午夜钟声敲响，迎来第 {_state.Day} 天（{GetWeekdayLabel()} · {GetWeatherLabel()}）。");
 		}
+		OnWorldClockChanged?.Invoke(_state.Day, GetTimeSlotLabel());
 
 		float simSeconds = minutes * 1.4f;
 		_cardShop.TickWorld(simSeconds);
@@ -1889,6 +2127,46 @@ public sealed partial class EraRpgWorldService
 		}
 
 		TickNpcRoomRoutines(minutes, emitPlayerRoomLogs: true);
+	}
+
+	private void InitializeNpcStayTimersLocked(int minMinutes = 120)
+	{
+		_npcStayMinutes.Clear();
+		foreach (RpgNpcState npc in _state.Npcs)
+		{
+			if (!string.IsNullOrWhiteSpace(npc.Id))
+				_npcStayMinutes[npc.Id] = minMinutes + _rng.Next(60);
+		}
+	}
+
+	private void AnchorNpcInCurrentRoomLocked(string? npcId, int minMinutes = 180)
+	{
+		if (string.IsNullOrWhiteSpace(npcId))
+			return;
+		int cur = _npcStayMinutes.TryGetValue(npcId, out int rem) ? rem : 0;
+		if (cur < minMinutes)
+			_npcStayMinutes[npcId] = minMinutes;
+	}
+
+	private void AnchorRoomNpcsLocked(string? roomId, int minMinutes = 150)
+	{
+		if (string.IsNullOrWhiteSpace(roomId))
+			return;
+		foreach (RpgNpcState npc in _state.Npcs)
+		{
+			if (npc.IsUnlocked && string.Equals(npc.CurrentRoomId, roomId, StringComparison.Ordinal))
+				AnchorNpcInCurrentRoomLocked(npc.Id, minMinutes);
+		}
+	}
+
+	private string? ResolveCanonicalHomeRoomLocked(RpgNpcState npc)
+	{
+		EraCharaDef? eraDef = _openWorld.FindCharacter(npc.Id);
+		if (eraDef is not null && !string.IsNullOrWhiteSpace(eraDef.HomeRoomId) && _roomsById.ContainsKey(eraDef.HomeRoomId))
+			return eraDef.HomeRoomId;
+		if (_districtsById.TryGetValue(npc.HomeDistrictId, out RpgDistrictDef? dist) && _roomsById.ContainsKey(dist.EntryRoomId))
+			return dist.EntryRoomId;
+		return null;
 	}
 
 	private void TickNpcRoomRoutines(int minutesElapsed, bool emitPlayerRoomLogs)
@@ -1920,6 +2198,10 @@ public sealed partial class EraRpgWorldService
 				continue;
 			}
 
+			int stayLeft = _npcStayMinutes.TryGetValue(npc.Id, out int remStay) ? remStay : 120;
+			stayLeft = Math.Max(0, stayLeft - Math.Max(0, minutesElapsed));
+			_npcStayMinutes[npc.Id] = stayLeft;
+
 			npc.DuelDrive = Math.Clamp(npc.DuelDrive + (npc.CurrentJob == RpgNpcJobKind.SeekDuelArena ? -8f : 7f) * scale, 0f, 100f);
 			npc.ShopCuriosity = Math.Clamp(npc.ShopCuriosity + (npc.CurrentJob == RpgNpcJobKind.VisitCardShop ? -10f : (isShopOpen ? 10f : -3f)) * scale, 0f, 100f);
 			npc.Rest = Math.Clamp(npc.Rest + (npc.CurrentJob == RpgNpcJobKind.RestAtShelter ? 14f : (isNight ? -9f : -4f)) * scale, 0f, 100f);
@@ -1933,7 +2215,7 @@ public sealed partial class EraRpgWorldService
 			{
 				chosenJob = RpgNpcJobKind.VisitCardShop;
 				desiredPoi = RpgRoomPoiKind.ShopCounter;
-				thoughtTag = "逛玩家卡店 · 淘选 Ego 单卡";
+				thoughtTag = "逛决斗者卡店 · 淘选 Ego 单卡";
 			}
 			else if (npc.DuelDrive >= 66f)
 			{
@@ -1957,35 +2239,75 @@ public sealed partial class EraRpgWorldService
 			npc.CurrentJob = chosenJob;
 			npc.ThoughtTag = thoughtTag;
 
-			// 3. Decide whether NPC migrates to a matching POI room (gentle probability so NPCs don't teleport every 5 min)
+			// 3. Hard stay-lock guarantees:
+			//    • Never walk out while the player is focused on this NPC in the same room.
+			//    • Never teleport away while stay-cooldown is active (2–3.5h per room stay, refreshed on interaction/arrival).
 			string oldRoomId = npc.CurrentRoomId;
-			RpgRoomDef? curRoom = _roomsById.GetValueOrDefault(oldRoomId);
-			if (curRoom is not null && curRoom.PoiKind == desiredPoi && _rng.Next(100) < 68)
+			bool inPlayerRoom = string.Equals(oldRoomId, _state.CurrentRoomId, StringComparison.Ordinal);
+			if (inPlayerRoom && string.Equals(npc.Id, _state.SelectedTargetNpcId, StringComparison.OrdinalIgnoreCase))
+			{
+				_npcStayMinutes[npc.Id] = Math.Max(stayLeft, 90);
+				continue;
+			}
+			if (stayLeft > 0)
 				continue;
 
-			string homeCityId = _districtsById.TryGetValue(npc.HomeDistrictId, out var hDist) ? hDist.CityId : "city_starlight";
-			var candidates = _dynamicRooms.Where(r =>
-				r.PoiKind == desiredPoi &&
-				_districtsById.TryGetValue(r.DistrictId, out var rDist) &&
-				string.Equals(rDist.CityId, homeCityId, StringComparison.OrdinalIgnoreCase)).ToList();
-			if (candidates.Count == 0)
+			// Gentle departure probability once stay timer finally expires (10% in player's room, 30% elsewhere)
+			int moveChance = inPlayerRoom ? 10 : 30;
+			if (_rng.Next(100) >= moveChance)
+			{
+				_npcStayMinutes[npc.Id] = inPlayerRoom ? (60 + _rng.Next(60)) : (45 + _rng.Next(45));
 				continue;
+			}
 
-			// Bias toward NPC's home district (70%) so neighborhoods feel anchored yet dynamic
-			var homeCandidates = candidates.Where(r => r.DistrictId == npc.HomeDistrictId).ToList();
-			RpgRoomDef dest = (homeCandidates.Count > 0 && _rng.Next(100) < 70)
-				? homeCandidates[_rng.Next(homeCandidates.Count)]
-				: candidates[_rng.Next(candidates.Count)];
+			// Prefer returning to canonical home room (45%) or staying inside home district (85%) so NPCs stay easy to find!
+			RpgRoomDef? dest = null;
+			string? canonicalHomeId = ResolveCanonicalHomeRoomLocked(npc);
+			if (!string.IsNullOrEmpty(canonicalHomeId) &&
+				!string.Equals(canonicalHomeId, oldRoomId, StringComparison.Ordinal) &&
+				_roomsById.TryGetValue(canonicalHomeId, out RpgRoomDef? homeRoomDef) &&
+				_rng.Next(100) < 45)
+			{
+				dest = homeRoomDef;
+			}
 
-			if (string.Equals(dest.Id, oldRoomId, StringComparison.Ordinal))
+			if (dest is null)
+			{
+				string homeCityId = _districtsById.TryGetValue(npc.HomeDistrictId, out var hDist) ? hDist.CityId : "city_starlight";
+				var homeDistrictRooms = _dynamicRooms
+					.Where(r => string.Equals(r.DistrictId, npc.HomeDistrictId, StringComparison.Ordinal))
+					.ToList();
+				var homeDistrictPoi = homeDistrictRooms.Where(r => r.PoiKind == desiredPoi).ToList();
+
+				if (homeDistrictRooms.Count > 0 && _rng.Next(100) < 85)
+				{
+					var pool = homeDistrictPoi.Count > 0 ? homeDistrictPoi : homeDistrictRooms;
+					dest = pool[_rng.Next(pool.Count)];
+				}
+				else
+				{
+					var cityCandidates = _dynamicRooms.Where(r =>
+						r.PoiKind == desiredPoi &&
+						_districtsById.TryGetValue(r.DistrictId, out var rDist) &&
+						string.Equals(rDist.CityId, homeCityId, StringComparison.OrdinalIgnoreCase)).ToList();
+					if (cityCandidates.Count > 0)
+						dest = cityCandidates[_rng.Next(cityCandidates.Count)];
+				}
+			}
+
+			if (dest is null || string.Equals(dest.Id, oldRoomId, StringComparison.Ordinal))
+			{
+				_npcStayMinutes[npc.Id] = 60 + _rng.Next(60);
 				continue;
+			}
 
 			npc.CurrentRoomId = dest.Id;
+			_npcStayMinutes[npc.Id] = 120 + _rng.Next(90);
 			if (emitPlayerRoomLogs)
 			{
 				if (string.Equals(dest.Id, _state.CurrentRoomId, StringComparison.Ordinal))
 					AppendSystemEntry($"{npc.Name} 走进了【{dest.Name}】（{npc.ThoughtTag}）。");
-				else if (string.Equals(oldRoomId, _state.CurrentRoomId, StringComparison.Ordinal))
+				else if (inPlayerRoom)
 					AppendSystemEntry($"{npc.Name} 挥手告别，动身前往了【{dest.Name}】。");
 			}
 		}
@@ -2257,7 +2579,7 @@ public sealed partial class EraRpgWorldService
 		>= 400 => "A · 挚友羁绊",
 		>= 240 => "B · 默契牌友",
 		>= 120 => "C · 熟络常客",
-		>= 40 => "D · 初识牌手",
+		>= 40 => "D · 初识决斗者",
 		_ => "E · 萍水相逢",
 	};
 
@@ -2603,7 +2925,7 @@ public sealed partial class EraRpgWorldService
 			bool adjacentToVisited = connectedIds.Any(visitedSet.Contains);
 			bool isRevealed = isVisited || isAdjacent || adjacentToVisited || hasInc;
 
-			int npcCount = _state.Npcs.Count(n => string.Equals(n.CurrentRoomId, cellRoom.Id, StringComparison.OrdinalIgnoreCase));
+			int npcCount = _state.Npcs.Count(n => n.IsUnlocked && string.Equals(n.CurrentRoomId, cellRoom.Id, StringComparison.OrdinalIgnoreCase));
 
 			string marker;
 			if (isCurrent)
@@ -2749,7 +3071,8 @@ public sealed partial class EraRpgWorldService
 				TraitGroups: BuildTraitGroups(n, rawTalents, speechStyle, nCityName),
 				Abilities: BuildAbilityMatrix(n),
 				Specialties: BuildSpecialties(n),
-				SecretNotes: BuildSecretNotes(n, deckDisp, nCityName));
+				SecretNotes: BuildSecretNotes(n, deckDisp, nCityName),
+				DistrictId: nDist?.Id ?? "");
 		}
 
 		var presentSnaps = _state.Npcs
@@ -2817,6 +3140,8 @@ public sealed partial class EraRpgWorldService
 
 		int weatherIdx = Math.Clamp(_state.WeatherIndex, 0, s_weathers.Length - 1);
 		float dayRatio = Math.Clamp((_state.MinuteOfDay % (24 * 60)) / (24f * 60f), 0f, 1f);
+		(string activeCgId, string activeCgTitle, string activeCgCaption, string activeCgPath, int unlockedCgCount, int totalCgCount) =
+			_cgGallery?.GetActiveStageState() ?? ("", "", "", "", 0, 0);
 
 		return new ExplorationUiSnapshot(
 			Revision: _snapshotRevision,
@@ -2892,7 +3217,13 @@ public sealed partial class EraRpgWorldService
 			PlayerOutfitTags: BuildPlayerOutfitTagsLocked(curRoom.Id, _state.Day),
 			PlayerPortraitId: !string.IsNullOrWhiteSpace(CurrentPlayerProfile.PortraitId)
 				? CurrentPlayerProfile.PortraitId
-				: PlayerPortraitCatalog.ResolveDefaultPortraitId(CurrentPlayerProfile.Gender));
+				: PlayerPortraitCatalog.ResolveDefaultPortraitId(CurrentPlayerProfile.Gender),
+			ActiveCgId: activeCgId,
+			ActiveCgTitle: activeCgTitle,
+			ActiveCgCaption: activeCgCaption,
+			ActiveCgImagePath: activeCgPath,
+			UnlockedCgCount: unlockedCgCount,
+			TotalCgCount: totalCgCount);
 	}
 
 	private static IReadOnlyList<string> BuildPlayerKeyItemsLocked(int unlockedSpirits, IReadOnlyDictionary<string, object?> shopSnap)
@@ -3080,6 +3411,9 @@ public sealed partial class EraRpgWorldService
 			return "自由构筑";
 		return deckId.Trim() switch
 		{
+			"builtin:astral_mecha" => "星钢机神 · 特摄多变形态",
+			"builtin:lyra_magica" => "星咏契约 · 魔法少女多变形态",
+			"builtin:chrono_dragon" => "宙隙时龙 · 时空龙多变形态",
 			"builtin:ego_resonance" => "Ego · 自我共鸣",
 			"builtin:vanguard_leon" => "星辉先锋快攻",
 			"builtin:starlight_aria" => "星光魔导均衡",

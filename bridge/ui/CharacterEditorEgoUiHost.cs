@@ -54,6 +54,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		else
 		{
 			_bridge = GetNodeOrNull<BackendBridge>("/root/BackendBridge");
+			if (_bridge is not null)
+				_bridge.SystemEventEmitted += OnBridgeSystemEvent;
 			if (Visible && _bridge?.Service is { } svc)
 			{
 				UiFontScale = _bridge.UserSettings.UiFontScale;
@@ -65,8 +67,23 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		base._Ready();
 	}
 
+	private void OnBridgeSystemEvent(string eventType, Godot.Collections.Dictionary payload)
+	{
+		if (eventType is not ("mod_zip_imported" or "android_egopromobile_ready"))
+			return;
+		string msg = payload.ContainsKey("message") ? payload["message"].AsString() : "";
+		bool ok = !payload.ContainsKey("success") || payload["success"].AsBool();
+		if (ok)
+			ReloadStudioWorkspace(_state.Draft.Key);
+		if (!string.IsNullOrWhiteSpace(msg))
+			_studio.ShowToast(ok ? msg : ("✖ " + msg), isError: !ok);
+		QueueRedraw();
+	}
+
 	public override void _ExitTree()
 	{
+		if (_bridge is not null)
+			_bridge.SystemEventEmitted -= OnBridgeSystemEvent;
 		_state.SpineLoadGeneration++;
 		_state.SpinePreviewInstance = null;
 		_state.SpinePreviewDrawer.Instance = null;
@@ -329,7 +346,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		OnPlaytestStoryLive: HandlePlaytestStoryLive,
 		OnPlaytestInDuelLive: HandlePlaytestInDuelLive,
 		GetOpenWorldCatalog: () => _bridge?.StudioGetOpenWorldCatalog(),
-		OnSaveWorldMapErc: SaveWorldMapErc);
+		OnSaveWorldMapErc: SaveWorldMapErc,
+		OnImportModZip: ImportModZipFileAsync,
+		GetModsRootPath: () => _bridge?.Workspace?.ModsRoot ?? "mods/");
 
 	private CharacterEditorViews.Callbacks BuildCharacterCallbacks() => new(
 		OnClose: CloseAndEmit,
@@ -1746,6 +1765,14 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		var (ok, msg) = StudioManifestService.ExportSingleManifest(_studio.ManifestDraft, filePath);
 		_studio.ShowToast(msg, isError: !ok);
 		QueueRedraw();
+	}
+
+	private void ImportModZipFileAsync()
+	{
+		if (Engine.IsEditorHint() || _bridge is null)
+			return;
+		_bridge.pick_mod_zip_file_async();
+		_studio.ShowToast("请选择要导入的 Mod 压缩包 (.zip)（安卓也可直接放入 /storage/emulated/0/EgoProMobile/mods/）");
 	}
 
 	private void ImportManifestFileAsync()

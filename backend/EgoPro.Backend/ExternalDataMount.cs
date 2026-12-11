@@ -599,9 +599,21 @@ public sealed class ExternalDataMount : IDisposable
         lines.AddRange(data.Extra.Select(static c => c.ToString()));
         lines.Add("!side");
         lines.AddRange(data.Side.Select(static c => c.ToString()));
+        string body = string.Join(Environment.NewLine, lines) + Environment.NewLine;
         lock (s_ydkWriteLock)
         {
-            File.WriteAllLines(fullPath, lines);
+            try
+            {
+                if (File.Exists(fullPath) && string.Equals(File.ReadAllText(fullPath), body, StringComparison.Ordinal))
+                    return fullPath;
+            }
+            catch
+            {
+            }
+
+            string tmp = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmp, body);
+            File.Move(tmp, fullPath, overwrite: true);
         }
         return fullPath;
     }
@@ -804,10 +816,31 @@ public sealed class ExternalDataMount : IDisposable
 
     private void RegisterBuiltInOriginalDecks()
     {
+        string mechaPath = MaterializeTempYdk(OriginalEgoArchetypePack.CreateAstralMechaDeck(), "Astral_Mecha");
+        string magicaPath = MaterializeTempYdk(OriginalEgoArchetypePack.CreateLyraMagicaDeck(), "Lyra_Magica");
+        string dragonPath = MaterializeTempYdk(OriginalEgoArchetypePack.CreateChronoDragonDeck(), "Chrono_Dragon");
         string egoPath = MaterializeTempYdk(OriginalEgoArchetypePack.CreateEgoResonanceDeck(), "Ego_Resonance");
         string ariaPath = MaterializeTempYdk(OriginalStarlightPack.CreateAriaStarterDeck(), "Starlight_Aria");
         string leonPath = MaterializeTempYdk(OriginalStarlightPack.CreateLeonVanguardDeck(), "Vanguard_Leon");
 
+        _playerDecks.Add(new DeckOptionInfo(
+            "builtin:astral_mecha",
+            "✦ 星钢机神 · 特摄多变形态（原创本家）",
+            "builtin",
+            mechaPath,
+            "Lucky"));
+        _playerDecks.Add(new DeckOptionInfo(
+            "builtin:lyra_magica",
+            "✦ 星咏契约 · 魔法少女多变形态（原创本家）",
+            "builtin",
+            magicaPath,
+            "Lucky"));
+        _playerDecks.Add(new DeckOptionInfo(
+            "builtin:chrono_dragon",
+            "✦ 宙隙时龙 · 时空龙多变形态（原创本家）",
+            "builtin",
+            dragonPath,
+            "Lucky"));
         _playerDecks.Add(new DeckOptionInfo(
             "builtin:ego_resonance",
             "✦ 自我共鸣 · Ego 核心卡组（原创怪/魔/陷）",
@@ -827,6 +860,24 @@ public sealed class ExternalDataMount : IDisposable
             leonPath,
             "Lucky"));
 
+        _botDecks.Add(new DeckOptionInfo(
+            "builtin:astral_mecha",
+            "✦ 星钢机神 · 特摄合体（原创 AI）",
+            "builtin",
+            mechaPath,
+            "Lucky"));
+        _botDecks.Add(new DeckOptionInfo(
+            "builtin:lyra_magica",
+            "✦ 星咏契约 · 魔法连锁（原创 AI）",
+            "builtin",
+            magicaPath,
+            "Lucky"));
+        _botDecks.Add(new DeckOptionInfo(
+            "builtin:chrono_dragon",
+            "✦ 宙隙时龙 · 逆时突破（原创 AI）",
+            "builtin",
+            dragonPath,
+            "Lucky"));
         _botDecks.Add(new DeckOptionInfo(
             "builtin:ego_resonance",
             "✦ Ego 宇宙挑战者 · 自我共鸣（原创 AI）",
@@ -1123,7 +1174,7 @@ public sealed class ExternalDataMount : IDisposable
                     continue;
 
                 string deckId = $"user:{stem}";
-                string displayName = $"[玩家卡组] {stem}";
+                string displayName = $"[决斗者卡组] {stem}";
                 if (!_usedPlayerDeckIds.Add(deckId))
                 {
                     string rootTag = Path.GetFileName(fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -1131,7 +1182,7 @@ public sealed class ExternalDataMount : IDisposable
                     int suffix = 2;
                     while (!_usedPlayerDeckIds.Add(deckId))
                         deckId = $"user:{rootTag}:{stem}_{suffix++}";
-                    displayName = $"[玩家卡组 · {rootTag}] {stem}";
+                    displayName = $"[决斗者卡组 · {rootTag}] {stem}";
                 }
 
                 _playerDecks.Insert(0, new DeckOptionInfo(

@@ -25,13 +25,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private int _editorPreviewScreen = (int)LobbyScreen.Home;
 
-	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery,WorldEntry,WorldNewGame,WorldLoadGame")]
+	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery,WorldEntry,WorldNewGame,WorldLoadGame,CgGallery")]
 	public int EditorPreviewScreen
 	{
 		get => _editorPreviewScreen;
 		set
 		{
-			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.WorldLoadGame);
+			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.CgGallery);
 			if (Engine.IsEditorHint())
 			{
 				_state.CurrentScreen = (LobbyScreen)_editorPreviewScreen;
@@ -41,6 +41,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	}
 
 	private readonly MainLobbyState _state = new();
+	private readonly Dictionary<string, (Texture2D? Texture, float Aspect)> _staticArtCache = new(StringComparer.OrdinalIgnoreCase);
 	private BackendBridge? _bridge;
 	private AsyncCardArtLoader? _artLoader;
 
@@ -67,6 +68,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
 				sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 				_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+				_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 			}
 			else
 			{
@@ -160,6 +162,15 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		int pageStep = ConsumePageStep();
 		if (pageStep != 0 && !_state.HasAnyModalOverlay)
 		{
+			if (_state.CurrentScreen == LobbyScreen.CgGallery && _state.CgGallery.IsViewerOpen)
+			{
+				if (_state.CgGallery.StepViewer(_state.CgGallerySnapshot, pageStep))
+				{
+					EmitSfx("button");
+					QueueRedraw();
+				}
+				return;
+			}
 			if (_state.CurrentScreen == LobbyScreen.MissionBoard)
 			{
 				_state.MissionCategoryIdx = (_state.MissionCategoryIdx + pageStep + 5) % 5;
@@ -176,11 +187,31 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				QueueRedraw();
 				return;
 			}
-			if (_state.CurrentScreen == LobbyScreen.WorldNewGame && _state.NewGameStep == 3)
+			if (_state.CurrentScreen == LobbyScreen.WorldNewGame && !_state.HasAnyModalOverlay)
 			{
-				_state.NewGameSlotPageIndex = (_state.NewGameSlotPageIndex + pageStep + 10) % 10;
+				_state.NewGameStep = Math.Clamp(_state.NewGameStep + pageStep, 0, 2);
 				EmitSfx("button");
 				QueueRedraw();
+				return;
+			}
+		}
+
+		if (_state.CurrentScreen == LobbyScreen.CgGallery && _state.CgGallery.IsViewerOpen && !_state.HasAnyModalOverlay)
+		{
+			if (ConsumeShortcut(Key.H))
+			{
+				_state.CgGallery.HideViewerHud = !_state.CgGallery.HideViewerHud;
+				EmitSfx("button");
+				QueueRedraw();
+				return;
+			}
+			if (NavDirThisFrame is EgoNavDir.Left or EgoNavDir.Right)
+			{
+				if (_state.CgGallery.StepViewer(_state.CgGallerySnapshot, NavDirThisFrame == EgoNavDir.Right ? 1 : -1))
+				{
+					EmitSfx("button");
+					QueueRedraw();
+				}
 				return;
 			}
 		}
@@ -213,6 +244,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				_artLoader.UpdateMount(svc.Mount);
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
+			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 		}
 
 		_state.SubmenuOpen = false;
@@ -344,7 +376,9 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_artLoader?.ClearPendingQueue();
 			_artLoader?.UpdateMount(svc.Mount);
 			ClearDynamicLruTextures();
+			CgImageTextureLoader.ClearCache();
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
+			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 		}
 		QueueRedraw();
 	}
@@ -649,7 +683,109 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 			EmitSfx("button");
 			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
-		});
+		},
+		RefreshCgGallery: () =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
+			QueueRedraw();
+		},
+		ToggleCgFavorite: cgId =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null || string.IsNullOrWhiteSpace(cgId)) return;
+			var (found, isFav) = _bridge.ToggleCgFavorite(cgId);
+			if (found)
+			{
+				_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
+				EgoProThemes.NotifyToast("CG 收藏", isFav ? "已加入个人 CG 收藏夹" : "已取消收藏", EgoStatusIntent.Info, 1.8f);
+			}
+			QueueRedraw();
+		},
+		UnlockAllCgs: () =>
+		{
+			if (Engine.IsEditorHint() || _bridge is null) return;
+			int n = _bridge.UnlockAllCgs();
+			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
+			EgoProThemes.NotifyToast("CG 鉴赏室", n > 0 ? $"已预览解锁全部 {n} 张未收集 CG！" : "全部 CG 均已解锁", EgoStatusIntent.Success, 2.4f);
+			QueueRedraw();
+		},
+		ResolveCgTexture: (path, fullRes) => CgImageTextureLoader.ResolveForHost(this, path, fullRes),
+		ResolveStaticArt: ResolveLobbyStaticArt,
+		PlaySfx: EmitSfx);
+
+	private (ulong TextureId, float Aspect) ResolveLobbyStaticArt(string key)
+	{
+		if (string.IsNullOrWhiteSpace(key))
+			return (0UL, 16f / 9f);
+
+		if (!_staticArtCache.TryGetValue(key, out var cached))
+		{
+			string resPath = key switch
+			{
+				"bg:registration" => "res://assets/backgrounds/dist_starlight_city.jpg",
+				"cg:tushan_first_meeting" => "res://assets/cg/cg_tushan_first_meeting.png",
+				"npc:tushan_qingzhi" => "res://assets/portraits/npc/tushan_qingzhi/默认.png",
+				"npc:tushan_feiying" => "res://assets/portraits/npc/tushan_feiying/默认.png",
+				"npc:tushan_ruotao" => "res://assets/portraits/npc/tushan_ruotao/默认.png",
+				_ => "",
+			};
+
+			Texture2D? tex = null;
+			float asp = key.StartsWith("npc:", StringComparison.Ordinal) ? 0.684f : (16f / 9f);
+			if (!string.IsNullOrEmpty(resPath))
+			{
+				try
+				{
+					string abs = ProjectSettings.GlobalizePath(resPath);
+					if (System.IO.File.Exists(abs))
+					{
+						byte[] bytes = System.IO.File.ReadAllBytes(abs);
+						using var img = new Image();
+						string ext = System.IO.Path.GetExtension(abs).ToLowerInvariant();
+						Error err = ext switch
+						{
+							".png" => img.LoadPngFromBuffer(bytes),
+							".jpg" or ".jpeg" => img.LoadJpgFromBuffer(bytes),
+							".webp" => img.LoadWebpFromBuffer(bytes),
+							_ => img.Load(abs),
+						};
+						if (err == Error.Ok && !img.IsEmpty())
+						{
+							int w = img.GetWidth();
+							int h = img.GetHeight();
+							asp = h > 0 ? w / (float)h : asp;
+							int maxDim = key.StartsWith("npc:", StringComparison.Ordinal) ? 1024 : 1600;
+							if (w > maxDim || h > maxDim)
+							{
+								float sc = maxDim / (float)Math.Max(w, h);
+								img.Resize(Math.Max(1, (int)MathF.Round(w * sc)), Math.Max(1, (int)MathF.Round(h * sc)), Image.Interpolation.Lanczos);
+							}
+							tex = ImageTexture.CreateFromImage(img);
+						}
+					}
+					else if (ResourceLoader.Exists(resPath))
+					{
+						tex = ResourceLoader.Load<Texture2D>(resPath);
+						if (tex is not null)
+						{
+							Vector2 sz = tex.GetSize();
+							if (sz.Y > 1f) asp = sz.X / sz.Y;
+						}
+					}
+				}
+				catch
+				{
+				}
+			}
+			cached = (tex, asp);
+			_staticArtCache[key] = cached;
+		}
+
+		if (cached.Texture is null)
+			return (0UL, cached.Aspect);
+		ulong tid = RegisterTexture($"lobby_static:{key}", cached.Texture);
+		return (tid, cached.Aspect);
+	}
 
 	private void OpenCustomPortraitPickerDialog(string genderTag)
 	{
@@ -769,7 +905,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				"newgame_player_name",
 				_state.NewGameNameInputRect,
 				_state.NewGamePlayerName,
-				"输入主角姓名（默认：玩家）...",
+				"输入主角姓名（默认：决斗者）...",
 				onChanged: txt => _state.NewGamePlayerName = txt,
 				visible: true,
 				fontSize: 14f);
@@ -1014,7 +1150,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is not null)
 			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
 		_state.CurrentScreen = (LobbyScreen)screenEnum;
-		_state.NewGameStep = Math.Clamp(newGameStep, 0, 3);
+		_state.NewGameStep = Math.Clamp(newGameStep, 0, 2);
 		_state.NewGamePlayerName = string.IsNullOrWhiteSpace(_state.PlayerName) ? EraGenderRules.DefaultPlayerName : _state.PlayerName;
 		QueueRedraw();
 	}
@@ -1023,7 +1159,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	{
 		if (!Engine.IsEditorHint()) return;
 
-		_state.PlayerName = "玩家 (预览)";
+		_state.PlayerName = "决斗者 (预览)";
 		_state.PlayerGenderLabel = "男性";
 		_state.TotalCardCount = 128;
 		_state.HasExternalData = false;

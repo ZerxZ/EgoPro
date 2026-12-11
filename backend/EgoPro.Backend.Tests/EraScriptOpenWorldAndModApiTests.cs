@@ -35,11 +35,14 @@ public sealed class EraScriptOpenWorldAndModApiTests
 		Assert.NotNull(snap.Project);
 		Assert.Equal("egopro_starlight", snap.Project!.Id);
 
-		// Cards & Starter Decks authored in data/cards/starlight_and_ego.erc
-		Assert.Equal(25, snap.Cards.Count);
+		// Cards & Starter Decks authored in data/cards/starlight_and_ego.erc + ego_triad_archetypes.erc
+		Assert.Equal(59, snap.Cards.Count);
 		Assert.All(snap.Cards, c => Assert.Equal(EraGender.Genderless, c.Gender));
-		Assert.Equal(3, snap.StarterDecks.Count);
+		Assert.Equal(6, snap.StarterDecks.Count);
 		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:ego_resonance" && d.MainCardCodes.Count == 40);
+		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:astral_mecha" && d.MainCardCodes.Count == 40);
+		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:lyra_magica" && d.MainCardCodes.Count == 40);
+		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:chrono_dragon" && d.MainCardCodes.Count == 40);
 
 		// Multi-City Open World Free Node Graph authored in data/world/open_world.erc (3 cities · 28+ district nodes — zero 3×3 cap!)
 		Assert.True(snap.Cities.Count >= 3);

@@ -13,8 +13,8 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		EraGameContentSnapshot snap = EraGameContentRegistry.GetOrLoadDefault();
 
 		Assert.Empty(snap.Diagnostics);
-		Assert.Equal(25, snap.Cards.Count);
-		Assert.True(snap.StarterDecks.Count >= 3);
+		Assert.Equal(59, snap.Cards.Count);
+		Assert.True(snap.StarterDecks.Count >= 6);
 		Assert.Equal(10, snap.BiomeAffixes.Count);
 		Assert.Equal(6, snap.DuelWagers.Count);
 		Assert.Equal(16, snap.CardSpirits.Count);
@@ -22,7 +22,7 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		Assert.Equal(23, snap.Cosmetics.Count);
 		Assert.Equal(5, snap.SoloGates.Count);
 		Assert.Equal(14, snap.SoloNodes.Count);
-		Assert.Equal(6, snap.Missions.Count);
+		Assert.True(snap.Missions.Count >= 9);
 		Assert.True(snap.TalentSchemas.Count >= 38);
 		Assert.Equal(15, snap.AbilitySchemas.Count);
 		Assert.Equal(25, snap.StatSchemas.Count);

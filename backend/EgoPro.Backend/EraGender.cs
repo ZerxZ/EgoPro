@@ -22,13 +22,16 @@ public enum EraGender
 
 public static class EraGenderRules
 {
-    public const string DefaultPlayerName = "玩家";
+    public const string DefaultPlayerName = "决斗者";
     public const EraGender DefaultPlayerGender = EraGender.Male;
     public const EraGender DefaultMonsterGender = EraGender.Genderless;
 
     public const string LauncherComplianceNotice =
-        "本启动器与规则模拟器仅供个人学习、技术研究与免费游玩，严禁任何商业用途；" +
-        "本体严格不包含任何科乐美（Konami）或第三方版权素材，所有 EraScript 游戏剧本与外部数据均由外部项目独立挂载。";
+        "EgoPro / EgoAlterSphere 为受《游戏王》系列启发的非官方纯 2D 规则模拟器与外部 EraScript 项目启动器。" +
+        "《游戏王》漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有；" +
+        "本项目与原作者、原版权方及关联公司无任何官方关联或授权关系。" +
+        "本项目不作个人归属宣示，代码与框架的开放与复用采用 EDOPro License（上游依赖如 EraScript、YGOProSharp 等各自遵守其自身许可）。" +
+        "本仓库与打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本，仅供个人学习与免费体验，严禁用于任何商业用途。";
 
     public static readonly IReadOnlyList<EraGender> AllGenders =
     [
@@ -68,7 +71,51 @@ public static class EraGenderRules
             _ => fallback,
         };
     }
+
+    /// <summary>
+    /// 根据玩家四性别自动生成口上/剧场通用的称呼词表（供 EraScript 全局变量与 {placeholder} 展开使用）。
+    /// </summary>
+    public static EraGenderHonorifics GetHonorifics(this EraGender gender) => gender switch
+    {
+        EraGender.Male => new EraGenderHonorifics(
+            Formal: "决斗者先生",
+            Close: "决斗者君",
+            Sibling: "哥哥",
+            DuelistSibling: "决斗者哥哥",
+            Tease: "杂鱼哥哥",
+            Pronoun: "他"),
+        EraGender.Female => new EraGenderHonorifics(
+            Formal: "决斗者小姐",
+            Close: "决斗者桑",
+            Sibling: "姐姐",
+            DuelistSibling: "决斗者姐姐",
+            Tease: "杂鱼姐姐",
+            Pronoun: "她"),
+        EraGender.Futanari => new EraGenderHonorifics(
+            Formal: "决斗者小姐",
+            Close: "决斗者君",
+            Sibling: "姐姐",
+            DuelistSibling: "决斗者姐姐",
+            Tease: "杂鱼姐姐",
+            Pronoun: "她"),
+        _ => new EraGenderHonorifics(
+            Formal: "决斗者阁下",
+            Close: "决斗者",
+            Sibling: "前辈",
+            DuelistSibling: "决斗者前辈",
+            Tease: "杂鱼前辈",
+            Pronoun: "Ta"),
+    };
 }
+
+/// <summary>玩家四性别自适应称呼词集（统一注入 EraScript 运行时全局变量）。</summary>
+public readonly record struct EraGenderHonorifics(
+    string Formal,
+    string Close,
+    string Sibling,
+    string DuelistSibling,
+    string Tease,
+    string Pronoun);
 
 /// <summary>
 /// 玩家身份档案：玩家永远是独立“玩家”，而非任何固定 NPC（如 Alice / Aria）。

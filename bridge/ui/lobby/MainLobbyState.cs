@@ -30,6 +30,7 @@ public enum LobbyScreen
 	WorldEntry = 10,
 	WorldNewGame = 11,
 	WorldLoadGame = 12,
+	CgGallery = 13,
 }
 
 /// <summary>
@@ -99,7 +100,7 @@ public sealed class MainLobbyState
 	public int CarouselIndex;
 
 	// Player & Catalog Snapshot (Synced from BackendBridge)
-	public string PlayerName = "玩家";
+	public string PlayerName = EraGenderRules.DefaultPlayerName;
 	public string PlayerGenderLabel = "男性";
 	public ulong PlayerAvatarTexId;
 	public int TotalCardCount;
@@ -111,7 +112,7 @@ public sealed class MainLobbyState
 	public bool DeveloperMode;
 	public string OcgEngine = "native";
 	public int TurnTimerSeconds;
-	public string LauncherNotice = "仅供个人学习、技术研究与免费游玩，严禁用于任何商业用途 · 零第三方版权素材";
+	public string LauncherNotice = EraGenderRules.LauncherComplianceNotice;
 
 	// Decks (shared model with DuelHudState.DeckItem)
 	public readonly List<DuelHudState.DeckItem> PlayerDecks = [];
@@ -166,6 +167,11 @@ public sealed class MainLobbyState
 	// Interactive BYOD Spine Cut-In & Portrait Preview Gallery
 	public readonly MainLobbySpineGalleryViews.GalleryState SpineGallery = new();
 
+	// CG Appreciation Room & Event Illustration Gallery
+	public readonly CgGalleryUiState CgGallery = new();
+	public readonly CyberCgGalleryView.CustomDrawer CgGalleryDrawer = new();
+	public CgGallerySnapshot? CgGallerySnapshot;
+
 	// Two-Tier Unlimited Character -> Save Slot & Portrait Picker State
 	public WorldSaveSlotCatalog? WorldSaveCatalog;
 	public int NewGameStep; // 0=模式, 1=主角档案与立绘, 2=初始卡组, 3=创建角色启程
@@ -176,7 +182,8 @@ public sealed class MainLobbyState
 	public string NewGamePortraitFilter = "male"; // "male" | "female" | "all" | "custom"
 	public bool NewGameShowMoreGenders; // Default false -> Male / Female; toggle reveals Futanari / Genderless
 	public readonly EgoClampedScrollState NewGamePortraitScroll = new();
-	public string NewGameStarterDeckId = "builtin:ego_resonance";
+	public readonly EgoClampedScrollState NewGameStarterDeckScroll = new();
+	public string NewGameStarterDeckId = "builtin:astral_mecha";
 	public bool NewGameAutoGenericKojo = true;
 	public bool NewGameSafeStreamMode = true;
 	public int NewGameTargetSlot = 1;
@@ -267,6 +274,8 @@ public sealed class MainLobbyState
 			return true;
 		}
 		if (CreditsPanel.CloseOverlayIfOpen())
+			return true;
+		if (CurrentScreen == LobbyScreen.CgGallery && CgGallery.CloseViewerIfOpen())
 			return true;
 		if (InspectedFeaturedCardCode > 0)
 		{

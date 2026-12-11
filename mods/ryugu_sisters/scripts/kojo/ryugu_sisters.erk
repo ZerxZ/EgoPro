@@ -1,0 +1,375 @@
+// ============================================================================
+// 龙宫三姐妹专属口上与 VN 剧场 (EraScript .erk · External Mod Pack: ryugu_sisters)
+// 100% Original Character Dialogue · Zero Third-Party Copyrighted Terms
+// 特性：
+//   1. 全员四阶段好感递进：Lv.1 初识(<120) / Lv.2 熟络(120~359) / Lv.3 亲密(360~539) / Lv.4 灵魂共鸣(>=540)
+//   2. 玩家四性别称呼自适应：{player_honorific} / {player_close_title} / {player_duelist_sibling} / {player_tease_title} / {player_sibling_title} + player_gender 分支
+//   3. 三姐妹同台「甜蜜修罗场 · 禁止偷跑」与「三位一体 · 银龙同源共享路线」多人剧场演出
+// 注：遵循 EraScript/Lua 词法顺序，被 @JUMP 跳转的目标 @KOJO 块定义在调用者上方。
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 共享多人剧场块（放在上方供所有单人 VN 剧场与合集入口 @JUMP 复用）
+// ----------------------------------------------------------------------------
+
+@KOJO kojo_ryugu_sweet_rivalry
+    @DO Story.hide_cg()
+    星辉大厅的冰蓝玻璃穹顶下，刚聊完几句，三道带着淡淡银龙冷香的身影便默契地围拢到了你身侧。
+    ryugu_aone.smile: 呀……{player}，刚才找了你一会儿呢。[-]怎么身上带着一点大姐办公室的冷杉茶香，还有……青夜电竞房里的薄荷苏打味？
+    ryugu_aori.normal: 青音，别用审讯一样的口吻吓着 {player_close_title} 呢。[-]不过既然下午有空，作为长姐，理应由我来统筹安排今天的红茶与复盘日程才是。
+    ryugu_aoya.surprised: [shake]喂——！[/shake]大姐、二姐，咱们在家里不是说好公平竞争、绝对不准偷跑的吗？！明明昨晚 {player_duelist_sibling} 先答应陪我测试「极光混沌银龙」的新构筑的！
+    ryugu_aoya.blush: ……啊！不、不对，我刚才没说昨晚直播下播后偷偷找 {player_duelist_sibling} 私聊的事！两位姐姐把刚才那句话忘掉啦！
+    ryugu_aone.happy: 呵呵……原来青夜昨晚已经在悄悄约会了呀？[-]没关系，姐姐不会生气的——只要待会儿的同调教学时间加倍补偿给我就好了哦，{player}。
+    ryugu_aori.thinking: 看来放任你们两个自由发挥，日程表会彻底失控呢。[-]{player_close_title}，此刻正站在我们姐妹三人中间——你打算怎么化解这场小小的银龙修罗场呢？
+
+    @CHOICE "rivalry_aori" 笑着轻扶青璃的卡盒：「先听大姐统筹日程，谁也别急」
+        @DO {
+            Chara.add_favor("ryugu_aori", 22)
+            Chara.add_favor("ryugu_aone", 12)
+            Chara.add_favor("ryugu_aoya", 12)
+        }
+        ryugu_aori.blush: 哎……把、把全权交给我来安排吗？虽说这是长姐的职责，但被你这么信赖地看着，连我都要忘记原本想好的排期表了呢……
+        @DO also_say(ryugu_aoya, "blush", "大姐耳朵都红透了还好意思装镇定！")
+        ryugu_aone.smile: 既然大姐都脸红成这样了，那下午茶的甜点就由我来亲手分给 {player} 吧～
+        @TOAST "甜蜜修罗场圆满化解！龙宫三姐妹好感全面提升（青璃 +22 / 青音 +12 / 青夜 +12）"
+        @RETURN true
+    @CHOICE "rivalry_aone" 温声握住青音端茶的托盘：「今天专门留了时间陪你喝茶」
+        @DO {
+            Chara.add_favor("ryugu_aone", 22)
+            Chara.add_favor("ryugu_aori", 12)
+            Chara.add_favor("ryugu_aoya", 12)
+        }
+        ryugu_aone.blush: 诶……等等，{player}，这样直白地偏向我，我会真的控制不住把今天整张日程表都锁成二人世界的哦……
+        @DO also_say(ryugu_aori, "thinking", "……咳，二妹，你的微笑已经彻底融化了呢。")
+        ryugu_aoya.shy: 唔、那喝完茶以后总该轮到我了吧，{player_duelist_sibling}？不许赖账！
+        @TOAST "甜蜜修罗场圆满化解！龙宫三姐妹好感全面提升（青音 +22 / 青璃 +12 / 青夜 +12）"
+        @RETURN true
+    @CHOICE "rivalry_aoya" 顺手揉了揉青夜的发顶：「别慌，晚上试牌的约定我一直记着」
+        @DO {
+            Chara.add_favor("ryugu_aoya", 22)
+            Chara.add_favor("ryugu_aori", 12)
+            Chara.add_favor("ryugu_aone", 12)
+        }
+        ryugu_aoya.blush: [shake]唔、唔哇！！[/shake]笨、笨蛋 {player_tease_title}，在两位姐姐面前突然摸头犯规啦！……哼，算你还有良心记得约定！
+        @DO also_say(ryugu_aone, "smile", "哎呀，青夜直接冒烟了呢。")
+        ryugu_aori.smile: 呵呵，真拿你没办法呢。既然如此，今晚就由我们姐妹三人一起陪 {player} 试牌吧。
+        @TOAST "甜蜜修罗场圆满化解！龙宫三姐妹好感全面提升（青夜 +22 / 青璃 +12 / 青音 +12）"
+        @RETURN true
+    @CHOICE "rivalry_all" 坦然摊手：「不用争，今天三位小姐的邀约我都接下——一起走吧！」
+        @DO {
+            Chara.add_favor("ryugu_aori", 18)
+            Chara.add_favor("ryugu_aone", 18)
+            Chara.add_favor("ryugu_aoya", 18)
+        }
+        player.confident: 苍穹银龙本来就是三位一体，既然遇上了，干嘛非要拆开排班？今天下午茶、复盘和试牌，咱们四个人一起！
+        @DO also_say(ryugu_aone, "blush", "哇……竟然一口气把我们三姐妹全都包揽下来了吗……")
+        @DO also_say(ryugu_aoya, "blush", "太、太贪心了吧 {player_duelist_sibling}！不过……也不是不行……")
+        ryugu_aori.blush: 真是败给你了呢，{player}。[-]明明活了这么久，我们三姐妹加起来竟然还是招架不住你一句直球啊……
+        @TOAST "三姐妹全员脸红破防！青璃 / 青音 / 青夜 好感各 +18"
+        @RETURN true
+
+@KOJO kojo_ryugu_trinity_route
+    @DO Story.show_cg("cg_ryugu_family_hall", "三位一体 · 苍穹银龙同源共鸣")
+    @DO {
+        Chara.add_favor("ryugu_aori", 25)
+        Chara.add_favor("ryugu_aone", 25)
+        Chara.add_favor("ryugu_aoya", 25)
+    }
+    苍穹银辉在星辉穹顶下交织成三道柔和的光环。龙宫家的三位银龙姐妹并肩站在你面前，平日足以令旁人退避的龙威，此刻化作了毫无防备的温润银光。
+    ryugu_aori.smile: 其实很久以前，我们姐妹就暗自定过一条约定——若世间真有一位能直视苍穹龙威、又让咱们三人心意相通的决斗者，便不必勉强彼此割舍。
+    ryugu_aone.happy: 毕竟我们三姐妹本就是同源的太古苍穹银龙呢。[-]与其互相吃醋提防对方偷跑，不如把 {player} 稳稳留在龙宫家，由我们三个人轮流照顾、一起打牌，岂不是最完美的解法？
+    @IF player_gender == "female"
+        ryugu_aoya.shy: 哼、哼哼……别看我这样，能和像 {player_duelist_sibling} 这么耀眼又温柔的女孩子一起分享秘密基地、逛街挑新卡，我可是打从心底里觉得超开心的哦！
+    @ELSEIF player_gender == "genderless"
+        ryugu_aoya.shy: 哼、哼哼……不管世俗怎么定义身份，在我眼里 {player_duelist_sibling} 就是独一无二的特异点。以后深夜试牌和双排，可只能留给我和两位姐姐哦！
+    @ELSE
+        ryugu_aoya.shy: 哼、哼哼……既然大姐二姐都签了三方公平协定，那 {player_duelist_sibling} 以后可不许偏心！白天的图书馆和晚上的双屏电竞房，都得给本小姐留好专属座位！
+    ryugu_aori.blush: 咳……虽说各类情感典籍我都提前背熟了应对方案，但真要郑重说出「三位一体 · 共享羁绊」这番话，心脏果然还是跳得太快了呢，我的决斗者……
+    ryugu_aone.blush: 亲爱的，你现在这么认真地看着我们三个，会让我们好不容易凑齐的从容气场瞬间崩盘的哦……
+    @DO also_say(ryugu_aori, "blush", "……请、请多指教，我的决斗者。")
+    @DO also_say(ryugu_aone, "happy", "今后每一场决斗和每一盏红茶，都只为你留席哦，亲爱的。")
+    ryugu_aoya.blush: 呜哇——你们两个怎么顺口就叫得这么肉麻啊！那、那我也补一句……最喜欢 {player_duelist_sibling} 了，不准反悔！！
+    player.smile: 一言为定。不管是「苍穹融合」、「银辉同调」还是「极光仪式」，今后这三份银龙羁绊我都好好接住了。
+    @TOAST "达成「三位一体 · 银龙同源共享路线」！三姐妹好感各 +25 · 合影 CG 已点亮"
+    @RETURN true
+
+@EVENT("vn_theater_ryugu_trinity", PRIORITY: 210)
+@KOJO kojo_vn_theater_ryugu_trinity
+    ryugu_aori.smile: 贵安，[b]{player}[/b]。难得今天我们龙宫三姐妹齐聚在【${room_name}】——不知 {player_close_title} 想先参与哪一场合奏呢？
+    @CHOICE "trinity_rivalry" 走进三人中央，触发「甜蜜修罗场 · 禁止偷跑」
+        @JUMP kojo_ryugu_sweet_rivalry
+    @CHOICE "trinity_shared" 开启「三位一体 · 银龙同源共享路线」 [LOCK: Chara.get_favor("ryugu_aori") < 360 || Chara.get_favor("ryugu_aone") < 360 || Chara.get_favor("ryugu_aoya") < 360, REASON: "需青璃/青音/青夜好感均达 360（Lv.3 亲密）"]
+        @JUMP kojo_ryugu_trinity_route
+    @CHOICE "trinity_bye" 稍后再来拜访龙宫家
+        ryugu_aone.smile: 好的，随时欢迎回来哦，{player}。
+        @RETURN true
+
+// ============================================================================
+// 一、大姐 · 龙宫青璃 (ryugu_aori) — 世界日常对话（保留偶隐/奇显 CG 规律 + 四阶好感 + 四性别）
+// ============================================================================
+
+@EVENT("world_talk_ryugu_aori", PRIORITY: 160)
+@KOJO kojo_world_talk_ryugu_aori
+    @IF talk_stage % 2 == 0
+        @DO Story.hide_cg()
+        @IF favor < 120
+            @DO Story.narrate_quote("日光落在【" + room_name + "】的落地玻璃上，" + target_name + " 轻推细银丝眼镜，礼貌却保持着优雅的距离感。", "“Lv.1 初识 · 优雅克制的银龙长姊”")
+            ryugu_aori.smile: 贵安，{player_honorific}。难得在星辉城遇见不怕我们姐妹气场的决斗者……方便的话，不妨陪我切磋一局检验这套「苍穹融合高压轴」？
+            @DO Story.thought("明明气场强大得让周围人不敢靠近，提起起手卡死高星龙族时扶眼镜的指尖却微微一顿……意外地可爱。")
+            player.smile: 求之不得，青璃小姐，请多指教。
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote("在【" + room_name + "】的窗边，" + target_name + " 早已替你泡好一盏大吉岭红茶，冰蓝眼眸流露出温和的笑意。", "“Lv.2 熟络 · 战略性留白也是高手修养”")
+            ryugu_aori.smile: 来得正好，{player_close_title}。商社午会刚结束，我把新调整的「苍穹亚银龙」展开线整理好了——至于刚才试洗起手摸到三张高星银龙？嗯，那叫战略性留白呢。
+            @DO Story.thought("连卡手都能说得像并购方案一样从容，可耳尖微微透出的淡粉早就把她出卖了。")
+            player.smile: 哈哈哈，不愧是龙宫社长，那今天就让我领教一下这份「战略性留白」吧。
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote(target_name + " 将垂落鬓角的银发挽至耳后，看到你走进【" + room_name + "】，眉眼间长年积攒的倦意悄然化开。", "“Lv.3 亲密 · 只在你面前卸下的疲惫”")
+            @IF player_gender == "female"
+                ryugu_aori.happy: {player}，你来了呀。和你这样沉稳又温柔的女性决斗者并肩坐着喝茶，比在商社开十场董事会都让人安心呢……今天能多留一会儿吗？
+            @ELSE
+                ryugu_aori.happy: {player}，你来了呀。明明活了这么久，只要你坐到我对面，商社里那些繁琐账目就全都不值一提了呢……今天能多留一会儿吗？
+            @DO Story.thought("褪去商社掌舵人的外壳后，青璃流露出的温柔依赖让人根本移不开视线。")
+            player.smile: 当然，今天的下午茶和复盘时间我都留给你，青璃。
+        @ELSE
+            @DO Story.narrate_quote("星光柔和地映在冰蓝宝石项链上，" + target_name + " 轻步走到你身畔，唇角带着正宫般从容却又微带羞涩的笑意。", "“Lv.4 灵魂共鸣 · 苍穹银龙的专属偏爱”")
+            ryugu_aori.blush: 欢迎回来，我的决斗者……{player}。[-]我把今天全部的日程都推掉了，茶温刚刚好，连那张「苍穹究极银龙」都在为你安静闪光呢。若是不嫌弃我这个理论派太过笨拙……今后也请一直留在我的身边，好吗？
+            @DO Story.thought("传说中杀伐果断的龙宫社长，此刻正像初恋少女一样轻捏着衣角等我回答。")
+            player.confident: 一言为定，青璃。你认真泡的茶和你这份笨拙的温柔，我都最喜欢了。
+    @ELSE
+        @DO Story.show_cg("cg_ryugu_aori_office", "暮色总裁室 · 龙宫青璃的战略性留白")
+        @IF favor < 120
+            @DO Story.narrate_quote("暮色斜照进龙宫商社顶层，" + target_name + " 扶了扶细银丝眼镜，试图用翻阅情感典籍换来的从容应对你的靠近。", "“理论知识满级，实战却完全招架不住”")
+            ryugu_aori.blush: ……哎？{player_honorific}，稍微靠得太近了哦。虽、虽然各类人际礼仪典籍我都研读过，但距离这么近的话，心跳还是会稍微乱掉节拍的……
+            @DO Story.thought("传说中杀伐果断的龙宫社长，居然只是凑近半步就耳根通红了。")
+            player.normal: 抱歉抱歉，只是觉得你今天的冰蓝宝石项链很衬这间办公室的晚霞。
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote(target_name + " 刚想优雅地展示「苍穹究极银龙」的压场连招，却被你一句真挚夸奖弄得指尖发软。", "“大姐的镇定外壳，一碰就化”")
+            ryugu_aori.blush: 唔……{player_close_title}，夸奖人怎么可以这么直白呢？我可是龙宫家的长姐，不能因为一句「很迷人」就露出这么没出息的表情……咳、咳！请先看牌桌！
+            @DO Story.thought("嘴上说着先看牌桌，刚才那张「苍穹亚银龙」都被她紧张得盖反了。")
+            player.smile: 好好，看牌桌——不过盖反的卡我可帮你摆正啦。
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote("黄昏余晖将白色高领毛衣染上暖金，" + target_name + " 轻声叹息着靠向你的肩侧，银蓝发丝散发着微凉清香。", "“端庄姐姐独处时的柔软反差”")
+            ryugu_aori.blush: 真是拿你没办法呢，{player}……在青音和青夜面前我还得维持大姐的威严，只有独处时，才敢把这些没经历过实战的忐忑全说给你听呢。
+            @DO Story.thought("活过漫长岁月的银龙长姐，把最真实、最不设防的一面毫无保留地展现在了这里。")
+            player.smile: 没关系，在我面前你不用一直当完美的大姐，放松做青璃自己就好。
+        @ELSE
+            @DO Story.narrate_quote("暮色办公室里静谧而温暖，" + target_name + " 摘下细银丝眼镜轻轻放在红茶杯旁，冰蓝双眸里只映出你的倒影。", "“正宫担当的真挚告白 · 实战第一步”")
+            ryugu_aori.blush: 我的决斗者……{player}。以前总以为靠典籍就能读懂心动，直到遇见你才明白，只要听见你的脚步声，我所有的理论就会在一瞬间全部清零呢……哪怕青音和青夜会吃醋，此刻也请只看着我一个人，好吗？
+            @DO Story.thought("摘下眼镜后红着脸轻声撒娇的龙宫青璃，破坏力比 4500 打点的融合王牌还高。")
+            player.confident: 放心吧青璃，此刻我的眼里只有你一个人。
+    @RETURN true
+
+// ============================================================================
+// 二、二姐 · 龙宫青音 (ryugu_aone) — 世界日常对话（保留偶隐/奇显 CG 规律 + 四阶好感 + 四性别）
+// ============================================================================
+
+@EVENT("world_talk_ryugu_aone", PRIORITY: 160)
+@KOJO kojo_world_talk_ryugu_aone
+    @IF talk_stage % 2 == 0
+        @DO Story.hide_cg()
+        @IF favor < 120
+            @DO Story.narrate_quote(target_name + " 双手轻合在胸前，冰蓝色的眼眸一眨不眨地注视着你，笑容温婉得滴水不漏。", "“Lv.1 初识 · 温柔得体却暗藏凝视”")
+            ryugu_aone.smile: 贵安，{player_honorific}。难得在【{room_name}】遇见你呢——我已经备好了上好的伯爵茶与「银辉同调封锁轴」，方便的话，留下来多陪我打几个回合好吗？
+            @DO Story.thought("话语礼貌周到，可那句「多陪我几个回合」里藏着的温柔执念沉甸甸的……真不愧是龙宫二姐。")
+            player.smile: 没问题，青音小姐的封锁战术我一直很想见识一下。
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote("看见你的身影，正在玻璃廊下整理卡片的 " + target_name + " 立刻绽开甜美笑颜，顺手替你拭去了肩头微尘。", "“Lv.2 熟络 · 只要把节奏锁死就不会离开了吧”")
+            ryugu_aone.smile: {player_close_title}，你终于来找我了呢。我已经把今天下午的日程全部空出来，连茶点口味都照你上次提过的换好了——所以待会儿，不许随便溜去别处哦？
+            @DO Story.thought("连我随口提过一次喜欢的茶点都记得清清楚楚，这股温柔照顾人的重女气场实在太惊人了。")
+            player.smile: 放心吧青音，今天这局同调封锁战我会认真奉陪到底的。
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote(target_name + " 轻轻挽住你的袖口，指尖微凉却格外坚定，声音像融化的蜂蜜般轻柔。", "“Lv.3 亲密 · 毫无缝隙的贴身照料”")
+            @IF player_gender == "female"
+                ryugu_aone.happy: {player}，今天你的发梢沾了点风尘呢，站着别动让我替你理一理～真是好孩子呢。刚才没偷偷去找大姐或者青夜吧？只要乖乖留在姐姐身边，所有麻烦我都会替你挡掉哦。
+            @ELSE
+                ryugu_aone.happy: {player}，领口稍微歪了一点呢，站着别动让我替你理好～真是好孩子呢。刚才没偷偷去找大姐或者青夜吧？只要乖乖留在我身边，所有烦恼我都会替你封锁在门外哦。
+            @DO Story.thought("被这位完美大小姐事无巨细地照顾着，竟莫名生出一种甘愿被她「封锁」的幸福感。")
+            player.smile: 谢谢你青音，有你在身边确实什么都不用操心。
+        @ELSE
+            @DO Story.narrate_quote("日光在及腰银白大波浪上洒下细碎微光，" + target_name + " 温柔地靠进你身旁，眼底的占有欲已化作满溢的安心与眷恋。", "“Lv.4 灵魂共鸣 · 亲爱的，你哪儿也不许去哦”")
+            ryugu_aone.happy: 亲爱的……{player}。以前我总害怕珍视的东西会悄无声息溜走，才习惯用「银辉圣灵龙」把牌桌锁得密不透风；可现在只要你在我触手可及的地方笑着回应我，我就什么都不怕了呢。今晚……也一直待在我的视线里，好不好？
+            @DO Story.thought("极致的温柔与极致的依赖交织在一起，难怪连大姐和三妹都拿认真的青音毫无办法。")
+            player.confident: 好啊，青音。不用锁我也不会走，我会一直留在你身边。
+    @ELSE
+        @DO Story.show_cg("cg_ryugu_aone_teatime", "学院玻璃温室 · 温柔封锁的午后红茶")
+        @IF favor < 120
+            @DO Story.narrate_quote("面对你毫不闪躲的直球夸奖，" + target_name + " 完美的微笑忽然卡了一拍，连耳尖都染上了薄红。", "“被反客为主反而瞬间宕机”")
+            ryugu_aone.blush: 诶……等等，{player_honorific}，刚才那句话太狡猾了吧？明明应该是由我来步步诱导你的，为什么反倒是我先乱了阵脚……
+            @DO Story.thought("果然，对付高压温柔系最有效的解法就是正面打直球。")
+            player.confident: 因为青音认真泡的茶和认真构筑的卡组，我都确实很喜欢啊。
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote("温室花影摇曳，" + target_name + " 原本正准备用温柔话术套出你昨天的行踪，却被你先一步递来的小礼物打断了全盘计划。", "“重女算盘落空，一秒纯情破防”")
+            ryugu_aone.blush: 咦、这是……特意绕路买给我的蓝宝石茶匙吗？{player_close_title}你这人真是的……明明我都摆好重女架势准备质问你了，被你这样宠着反而一句重话都说不出口了啦！
+            @DO Story.thought("气鼓鼓又红着脸收下礼物的样子，比平时滴水不漏的大小姐模样还要动人百倍。")
+            player.smile: 既然喜欢，那这局茶会就算我先拿下一城咯？
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote("玻璃温室里弥漫着红茶与白玫瑰的芬芳，" + target_name + " 微微俯身替你斟满第二杯茶，眼尾泛着温柔红晕。", "“温柔封锁的真意，是害怕失去你”")
+            ryugu_aone.blush: 真是的，{player}……我是不是表现得太黏人了？书上说过度占有会让人感到压力，可我活了那么久，好不容易才遇见一个不畏惧龙威、还会温柔回握我手的人……
+            @DO Story.thought("原来所有「封锁」的背后，只是太怕被丢下的笨拙真心。")
+            player.smile: 一点都不觉得有压力。青音想黏着我的话，尽管黏过来就好。
+        @ELSE
+            @DO Story.narrate_quote("午后阳光洒满温室长桌，" + target_name + " 将脸颊轻轻贴近你的手背，完美的优等生假面早已化作最纯粹的甜蜜笑容。", "“红茶与下半场人生，全都只属于你”")
+            ryugu_aone.blush: 亲爱的……刚才那句「永远不走」，我可是用龙族的记忆牢牢刻下来了哦。哪怕以后打牌又遇到起手卡死、「为什么大家都不肯听话呢」的窘境，只要你笑着哄我一句，我就会立刻原谅整个世界呢～
+            @DO Story.thought("能把全城最优雅的重女哄得满眼星光，今天大概就是最棒的午后了。")
+            player.confident: 那以后你每卡一次手，我就多夸你十句，直到你笑出来为止。
+    @RETURN true
+
+// ============================================================================
+// 三、三妹 · 龙宫青夜 (ryugu_aoya) — 世界日常对话（保留偶隐/奇显 CG 规律 + 四阶好感 + 四性别）
+// ============================================================================
+
+@EVENT("world_talk_ryugu_aoya", PRIORITY: 160)
+@KOJO kojo_world_talk_ryugu_aoya
+    @IF talk_stage % 2 == 0
+        @DO Story.hide_cg()
+        @IF favor < 120
+            @DO Story.narrate_quote(target_name + " 把厚书往怀里抱紧了些，长刘海下露出的那只冰蓝眼眸轻轻瞥了你一眼。", "“Lv.1 初识 · 白天惜字如金的图书角冰山”")
+            ryugu_aoya.normal: ……你好，{player_honorific}。……要打牌的话，三回合内分胜负吧。如果我起手卡死……我就直接投降回家。
+            @DO Story.thought("完全是一副高冷安静的书呆子模样，谁能想到她深夜换上宅家龙角礼装后直播间弹幕能刷爆屏幕呢……")
+            player.smile: 别急着投啊青夜，万一下一抽就是你的「极光混沌银龙」呢？
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote("确认【" + room_name + "】四周没人注意后，" + target_name + " 悄悄从书页后面探出半张脸，嘴角美人痣随着小声嘀咕轻轻一动。", "“Lv.2 熟络 · 偷偷卸下三无面具的小恶魔”")
+            ryugu_aoya.smug: ……嘘，{player_duelist_sibling}，小声点。哼哼，今天这幅构筑我可是连夜改了三遍——等会儿打起来要是三回合被我一拳 8000 秒掉，可不许找大姐哭鼻子哦？
+            @DO Story.thought("熟络之后立刻露出了深夜直播间里那股爱挑衅的小恶魔本性……但总觉得只要夸她一句她就会立刻破功。")
+            player.smile: 嘴上这么嚣张，那我可要认真接招了，青夜。
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote(target_name + " 表面还在低头翻书，却悄无声息往你身边挪了半步，发梢在灯光下泛着柔和的冰蓝光晕。", "“Lv.3 亲密 · 高攻零防的小傲娇”")
+            ryugu_aoya.smug: 哼哼～怎么又来找我了呀，{player_tease_title}？难道是昨晚被我的极光仪式打到念念不忘，还是单纯想提前蹭看今晚直播的秘密构筑？……才、才不是专门在【{room_name}】等你经过呢！
+            @DO Story.thought("嘴上喊着「{player_tease_title}」气势汹汹，其实早就把双人试牌桌的座位替我占好了。")
+            player.smile: 被你看穿啦，今天就是专程来找我们家最可爱的青夜试牌的。
+        @ELSE
+            @DO Story.narrate_quote("一看见你的身影，" + target_name + " 立刻把厚书合上藏到身后，耳尖泛着掩饰不住的粉红，悄悄拉住了你的衣角。", "“Lv.4 灵魂共鸣 · 嘴硬心软的专属小银龙”")
+            ryugu_aoya.blush: 笨、笨蛋 {player_duelist_sibling}，怎么现在才来啊……我直播间里几十万观众刷弹幕，都没你刚才朝我笑一下让我心跳得快。听好了，今晚下播后不许去大姐和二姐那边，必须先陪最喜欢你的我把这局双排打完……不、不许反问我刚才说了什么！！
+            @DO Story.thought("攻击力拉满、防御力归零——把高冷书呆子和百万主播同时攻略下来的反差感简直无敌。")
+            player.confident: 遵命，青夜大主播。今晚的头号观众和专属牌搭子全都归你。
+    @ELSE
+        @DO Story.show_cg("cg_ryugu_aoya_stream", "深夜双屏电竞房 · 银龙虚拟主播营业现场")
+        @IF favor < 120
+            @DO Story.narrate_quote("听你随口哼出昨晚深夜直播间的开场白，" + target_name + " 整个人瞬间僵成了一尊银发雕塑。", "“线下被认出马甲的瞬间直接死机”")
+            ryugu_aoya.blush: 唔、唔诶？！{player_honorific}你怎么会知道那个……那只是直播间的营业台词！不许在线下念出来，再念我就在这里当场投降逃跑给你看……！
+            @DO Story.thought("线上重拳出击、线下当场死机——点击立绘试试切换她的「宅家形态」或许能看到完全不同的一面。")
+            player.smile: 好好，我替你保密。不过下回直播打牌时别再被弹幕刷「起手全高星」破防啦。
+        @ELSEIF favor < 360
+            @DO Story.narrate_quote("双屏电竞房的霓虹微光里，换上银龙角礼装的 " + target_name + " 刚摆出招牌撩人姿势，就因为和你对上视线瞬间卡词。", "“高攻零防纸老虎 · 营业台词大翻车”")
+            ryugu_aoya.blush: 咳、咳嗯！欢迎来到银龙夜话——喂！{player_duelist_sibling}你坐在旁边别一脸笑意地盯着我看啦，我背了一下午的小恶魔营业台词全被你看忘词了！
+            @DO Story.thought("原来百万粉丝面前游刃有余的虚拟主播，其实每一句撩人台词都是提前写在小本本上背的。")
+            player.smile: 比起背好的台词，我觉得现在脸红结巴的青夜可爱多了。
+        @ELSEIF favor < 540
+            @DO Story.narrate_quote("下播键刚一按下，" + target_name + " 就瘫倒在电竞椅里长舒一口气，随即红着脸朝你招了招手。", "“下播后的只属于两人的秘密基地”")
+            ryugu_aoya.shy: 呼……刚才那把差点又起手全高星被弹幕笑死，全靠 {player_tease_title} 在镜头外提醒我那手检索连锁。……那个，谢谢啦，{player_duelist_sibling}。以后我的双屏电竞房，只对你一个人随时开放哦。
+            @DO Story.thought("前一秒还叫我「{player_tease_title}」，下一秒就乖乖红着脸道谢，这反差谁顶得住啊。")
+            player.smile: 荣幸之至，以后每场直播我都当你的专属场外军师。
+        @ELSE
+            @DO Story.narrate_quote("屏幕柔光洒在银白龙角与微红脸颊上，" + target_name + " 悄悄把麦克风静音，凑近你耳边小声嘟囔。", "“高攻零防的终极投降 · 纸老虎彻底融化”")
+            ryugu_aoya.blush: {player_duelist_sibling}……你老实说，是不是早就知道我嘴上再怎么喊 {player_tease_title}，只要你凑近夸我一句就会立刻投降呀？……呜，欺负人！既然看穿了，以后不管是白天抱书还是晚上开播，都不许丢下我一个人哦……
+            @DO Story.thought("嘴角美人痣在柔光下显得格外娇俏，曾经的高冷银龙幺妹彻底融化在了这一刻。")
+            player.confident: 绝不丢下你。不过作为交换，下回可别再拿「投降回家」吓唬我了。
+    @RETURN true
+
+// ============================================================================
+// 四、龙宫三姐妹专属 VN 互动剧场剧情（含四阶好感、四性别、事件 CG、修罗场与三位一体共享线）
+// ============================================================================
+
+@EVENT("vn_theater_ryugu_aori", PRIORITY: 200)
+@KOJO kojo_vn_theater_ryugu_aori
+    @IF favor < 120
+        ryugu_aori.smile: 贵安，[b]{player_honorific}[/b]。[-]趁着商社午间休会，难得在【${room_name}】遇见能直视我们龙宫家气场的决斗者。
+    @ELSEIF favor < 360
+        ryugu_aori.smile: 贵安，[b]{player_close_title}[/b]。[-]刚在【${room_name}】泡好红茶，心里就想着你也该过来了呢。
+    @ELSEIF favor < 540
+        ryugu_aori.happy: 你来了呀，[b]{player}[/b]。[-]在【${room_name}】听见你的脚步声，连一整天的商社疲惫都立刻烟消云散了呢。
+    @ELSE
+        ryugu_aori.blush: 欢迎回到我身边，我的决斗者 [b]{player}[/b]。[-]在【${room_name}】里，今天全部的茶席与时间都只为你留着哦。
+    ryugu_aori.normal: 那么，你想先聊聊哪一边呢？
+    @CHOICE "aori_office" 借一步近距离聊聊「战略性留白」（解锁总裁室 CG · 好感 +30）
+        @DO {
+            Chara.add_favor("ryugu_aori", 30)
+            Story.show_cg("cg_ryugu_aori_office", "暮色总裁室 · 龙宫青璃的战略性留白")
+        }
+        ryugu_aori.blush: ……哎？{player_close_title}，忽然凑得这么近，连我扶眼镜的手都要稳不住了……
+        @IF player_gender == "female"
+            ryugu_aori.smile: 虽、虽然各类情感典籍我都倒背如流，但被你这样优雅又直率的女性决斗者认真注视，心跳还是会彻底打乱节拍呢。
+        @ELSE
+            ryugu_aori.smile: 虽、虽然各类情感理论我都倒背如流，但被你这样认真注视，心跳还是会彻底打乱节拍呢。
+        @TOAST "已解锁龙宫青璃事件 CG（好感度 +30）"
+        @RETURN true
+    @CHOICE "aori_deck" 请教「苍穹融合高压轴」的展开节奏与神抽心得（好感 +18）
+        @DO Chara.add_favor("ryugu_aori", 18)
+        ryugu_aori.confident: 记住，先清场再一口气拍出 4500 打点的「苍穹究极银龙」终结战局——至于起手三张高星银龙动弹不得？那叫战略性留白，绝不是卡手呢。
+        player.smile: 听起来气场十足，等会儿我们就实战验证一下大姐的「右手神抽」吧！
+        @TOAST "龙宫青璃好感 +18"
+        @RETURN true
+    @CHOICE "aori_rivalry" 趁青音和青夜也在附近，触发「甜蜜修罗场 · 禁止偷跑」
+        @JUMP kojo_ryugu_sweet_rivalry
+    @CHOICE "aori_trinity" 开启「三位一体 · 银龙同源共享路线」 [LOCK: Chara.get_favor("ryugu_aori") < 360 || Chara.get_favor("ryugu_aone") < 360 || Chara.get_favor("ryugu_aoya") < 360, REASON: "需三姐妹好感均达 360（Lv.3 亲密）解锁"]
+        @JUMP kojo_ryugu_trinity_route
+    @CHOICE "aori_bye" 稍后再聊
+        ryugu_aori.smile: 好的，随时欢迎来找我喝茶切磋，{player_close_title}。
+        @RETURN true
+
+@EVENT("vn_theater_ryugu_aone", PRIORITY: 200)
+@KOJO kojo_vn_theater_ryugu_aone
+    @IF favor < 120
+        ryugu_aone.smile: 贵安，[b]{player_honorific}[/b]。[-]在【${room_name}】的红茶与「银辉同调封锁轴」，我可都是专门为你留着的哦。
+    @ELSEIF favor < 360
+        ryugu_aone.smile: [b]{player_close_title}[/b]，你终于来找我了呢。[-]今天在【${room_name}】的下午日程，我已经全部为你空出来了哦。
+    @ELSEIF favor < 540
+        ryugu_aone.happy: 欢迎回来，[b]{player}[/b]～真是好孩子呢。[-]在【${room_name}】等你的这段时间，我又替你新配了三款红茶点心哦。
+    @ELSE
+        ryugu_aone.blush: 亲爱的 [b]{player}[/b]……终于又把你稳稳留在我身边了呢。[-]在【${room_name}】里，今天哪儿也不许随便溜走哦？
+    ryugu_aone.normal: 既然坐下来了，想先和姐姐做什么呢？
+    @CHOICE "aone_tea" 接受午后红茶并正面直球夸奖她（解锁温室红茶 CG · 好感 +30）
+        @DO {
+            Chara.add_favor("ryugu_aone", 30)
+            Story.show_cg("cg_ryugu_aone_teatime", "学院玻璃温室 · 温柔封锁的午后红茶")
+        }
+        ryugu_aone.blush: 诶……等等，{player}！明明该由我慢慢把你锁在牌桌边的，怎么被你一句直球弄得先乱了阵脚……
+        ryugu_aone.happy: 哼……好吧，既然你这么说，今天的红茶和下半场决斗就都只属于你一个人了，不许分给大姐和青夜哦。
+        @TOAST "已解锁龙宫青音事件 CG（好感度 +30）"
+        @RETURN true
+    @CHOICE "aone_lock" 探讨「银辉同调封锁轴」与卡手时的真实反应（好感 +18）
+        @DO Chara.add_favor("ryugu_aone", 18)
+        ryugu_aone.smile: 比起一回合分出胜负，用「银辉圣灵龙」与「银辉暴君龙」把对手稳稳留在牌桌边多陪我几个回合，不是更优雅吗？……至于卡手时呢喃「为什么大家都不肯听话呢」？哎呀，那种事才没有发生过呢～
+        player.normal: 这股笑眯眯的温柔压迫感……不愧是龙宫二姐。
+        @TOAST "龙宫青音好感 +18"
+        @RETURN true
+    @CHOICE "aone_rivalry" 趁青璃和青夜也在附近，触发「甜蜜修罗场 · 禁止偷跑」
+        @JUMP kojo_ryugu_sweet_rivalry
+    @CHOICE "aone_trinity" 开启「三位一体 · 银龙同源共享路线」 [LOCK: Chara.get_favor("ryugu_aori") < 360 || Chara.get_favor("ryugu_aone") < 360 || Chara.get_favor("ryugu_aoya") < 360, REASON: "需三姐妹好感均达 360（Lv.3 亲密）解锁"]
+        @JUMP kojo_ryugu_trinity_route
+    @CHOICE "aone_bye" 稍后再聊
+        ryugu_aone.smile: 我就在这里等你回来，不许让我等太久哦，{player}。
+        @RETURN true
+
+@EVENT("vn_theater_ryugu_aoya", PRIORITY: 200)
+@KOJO kojo_vn_theater_ryugu_aoya
+    @IF favor < 120
+        ryugu_aoya.normal: ……[b]{player_honorific}[/b]。[-]……在【${room_name}】一直盯着我怀里的书看干什么？要打牌的话，三回合解决。
+    @ELSEIF favor < 360
+        ryugu_aoya.smug: 哼哼，[b]{player_duelist_sibling}[/b]来得正好。[-]在【${room_name}】里没人注意，正好陪我试试新改的「极光仪式爆发轴」吧？
+    @ELSEIF favor < 540
+        ryugu_aoya.smug: 哟，这不是昨晚被我打得措手不及的 [b]{player_tease_title}[/b] 吗～[-]难得在【${room_name}】撞见，今天可不许临阵脱逃哦！
+    @ELSE
+        ryugu_aoya.blush: 笨、笨蛋 [b]{player_duelist_sibling}[/b]……我才没有专门在【${room_name}】等你呢！[-]……好啦，快坐过来，今天的位置只留给你。
+    @CHOICE "aoya_stream" 小声哼出她昨晚深夜直播间的开场白（解锁直播间 CG · 好感 +30）
+        @DO {
+            Chara.add_favor("ryugu_aoya", 30)
+            Story.show_cg("cg_ryugu_aoya_stream", "深夜双屏电竞房 · 银龙虚拟主播营业现场")
+        }
+        ryugu_aoya.blush: [shake]唔、唔诶？！[/shake]{player_duelist_sibling}你怎么会知道那个……！那、那只是直播间的营业台词，不许在线下念出来啦！
+        ryugu_aoya.shy: ……好啦，替我保密的话，下次开播前让你提前看我的「极光混沌银龙」新构筑就是了……真拿你没办法。
+        @TOAST "已解锁龙宫青夜事件 CG（好感度 +30）"
+        @RETURN true
+    @CHOICE "aoya_ritual" 切磋「极光仪式爆发轴」一拳穿防思路（好感 +18）
+        @DO Chara.add_favor("ryugu_aoya", 18)
+        ryugu_aoya.confident: ……「极光混沌银龙」双倍穿防，一击 8000。只要不起手全高星卡死被弹幕刷屏，三回合内一定结束。
+        player.smile: 非常有魄力，那我就赌一把你的神抽右手吧，青夜！
+        @TOAST "龙宫青夜好感 +18"
+        @RETURN true
+    @CHOICE "aoya_rivalry" 趁两位姐姐也在附近，触发「甜蜜修罗场 · 禁止偷跑」
+        @JUMP kojo_ryugu_sweet_rivalry
+    @CHOICE "aoya_trinity" 开启「三位一体 · 银龙同源共享路线」 [LOCK: Chara.get_favor("ryugu_aori") < 360 || Chara.get_favor("ryugu_aone") < 360 || Chara.get_favor("ryugu_aoya") < 360, REASON: "需三姐妹好感均达 360（Lv.3 亲密）解锁"]
+        @JUMP kojo_ryugu_trinity_route
+    @CHOICE "aoya_bye" 稍后再聊
+        ryugu_aoya.shy: ……嗯。……{player_duelist_sibling}，别走太远哦。
+        @RETURN true

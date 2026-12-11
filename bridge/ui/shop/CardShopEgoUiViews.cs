@@ -483,7 +483,7 @@ public static class CardShopEgoUiViews
 			? "核对好左侧展柜标价后，点击下方按钮即可挂牌迎客！营业期间牌客将实时进店议价与发起「以牌促单」决斗。"
 			: (state.OccupiedShelfCount == 0
 				? "点击左侧【一键智能满架】或前往【藏卡金库】挑选稀有单卡摆上展柜，牌客才会进店选购。"
-				: "星辉城街区的收藏家、竞技牌手与贵宾正在赶来，升级【星轨霓虹导流招牌】或派遣驻店伙伴可大幅加快客流！");
+				: "星辉城街区的收藏家、竞技决斗者与贵宾正在赶来，升级【星轨霓虹导流招牌】或派遣驻店伙伴可大幅加快客流！");
 
 		ui.DrawBuffer.AddText(new EgoRect(card.X + 20f, card.Y + 86f, card.Width - 40f, 24f), ui.TextArena.Alloc(title), 16.0f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, zIndex: 22);
 		ui.DrawBuffer.AddText(new EgoRect(card.X + 24f, card.Y + 114f, card.Width - 48f, 46f), ui.TextArena.Alloc(desc), 12.0f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);

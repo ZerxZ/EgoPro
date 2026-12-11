@@ -218,6 +218,100 @@ public sealed partial class EraDuelBridgeApiModule
     public string GetArchetype() => _host?.Archetype ?? "energetic";
 }
 
+/// <summary>EgoAlterSphere 自由改图与跨场地反应脚本宿主接口（零 Godot 依赖）。</summary>
+public interface IEraAlterSphereScriptHost
+{
+    int GridWidth { get; }
+    int GridHeight { get; }
+    int CurrentDay { get; }
+    string CurrentTimeSlot { get; }
+    int CycleIndex { get; }
+    int TotalProsperity { get; }
+    int PlacedTileCount { get; }
+    int ActiveReactionCount { get; }
+    int ReconstructionLevel { get; }
+    int SupportGraceStacks { get; }
+    long RemainingDebtDp { get; }
+    double DebtProgressPercent { get; }
+    string ManagementModeKey { get; }
+    bool IsMonthlyBillDue { get; }
+    int NextCollectionDay { get; }
+    long AccruedInterestDp { get; }
+    int InterestRolloverCount { get; }
+
+    string GetTileIdAt(int x, int y);
+    bool HasReactionActive(string reactionId);
+    string GetResonanceTierAt(int x, int y);
+    int GetAttractedCountAt(int x, int y);
+    bool GrantTileCard(string tileDefId);
+    bool SetTileLocked(int x, int y, bool locked, string reason);
+    long CreditDebtRepaymentFromScript(long amountDp, string routeKey, string reason);
+    string ResolveMonthlyBillFromScript(string reliefKey);
+    bool RegisterDynamicReaction(
+        string id,
+        string name,
+        string kindKey,
+        int priority,
+        string tagA,
+        string tagB,
+        string duelRuleId,
+        string duelSummary,
+        int dpBonus,
+        int repBonus,
+        int prosperityBonus);
+}
+
+/// <summary>EraScript <c>AlterSphere.*</c> 虚空星域自由改图与跨场地反应模块（Roslyn 零反射源生成）。</summary>
+[EraModule("AlterSphere")]
+public sealed partial class EraAlterSphereApiModule
+{
+    private readonly IEraAlterSphereScriptHost? _host;
+    public EraAlterSphereApiModule(IEraAlterSphereScriptHost? host = null) => _host = host;
+
+    public int GetWidth() => _host?.GridWidth ?? 4;
+    public int GetHeight() => _host?.GridHeight ?? 4;
+    public int GetDay() => _host?.CurrentDay ?? 1;
+    public string GetTimeSlot() => _host?.CurrentTimeSlot ?? "morning";
+    public int GetCycle() => _host?.CycleIndex ?? 1;
+    public int GetProsperity() => _host?.TotalProsperity ?? 0;
+    public int GetPlacedCount() => _host?.PlacedTileCount ?? 0;
+    public int GetReactionCount() => _host?.ActiveReactionCount ?? 0;
+    public int GetReconLevel() => _host?.ReconstructionLevel ?? 1;
+    public int GetSupportGrace() => _host?.SupportGraceStacks ?? 0;
+    public double GetRemainingDebt() => _host?.RemainingDebtDp ?? 200_000_000.0;
+    public double GetDebtProgressPercent() => _host?.DebtProgressPercent ?? 0.0;
+    public string GetManagementMode() => _host?.ManagementModeKey ?? "optional_standard";
+    public bool IsMonthlyBillDue() => _host?.IsMonthlyBillDue ?? false;
+    public int GetNextCollectionDay() => _host?.NextCollectionDay ?? 30;
+    public double GetAccruedInterest() => _host?.AccruedInterestDp ?? 0.0;
+    public int GetRolloverCount() => _host?.InterestRolloverCount ?? 0;
+    public string ResolveMonthlyBill(string reliefKey = "rollover") =>
+        _host?.ResolveMonthlyBillFromScript(reliefKey) ?? "";
+
+    public string GetTileAt(int x, int y) => _host?.GetTileIdAt(x, y) ?? "";
+    public bool HasReaction(string reactionId) => _host?.HasReactionActive(reactionId) ?? false;
+    public string GetResonanceAt(int x, int y) => _host?.GetResonanceTierAt(x, y) ?? "none";
+    public int GetAttractedCountAt(int x, int y) => _host?.GetAttractedCountAt(x, y) ?? 0;
+    public bool GrantTileCard(string tileDefId) => _host?.GrantTileCard(tileDefId) ?? false;
+    public bool SetTileLocked(int x, int y, bool locked, string reason = "脚本锁定") =>
+        _host?.SetTileLocked(x, y, locked, reason) ?? false;
+    public double CreditDebtRepayment(int amountDp, string routeKey = "bond_commission", string reason = "脚本委托减免") =>
+        _host?.CreditDebtRepaymentFromScript(amountDp, routeKey, reason) ?? 0.0;
+    public bool RegisterReaction(
+        string id,
+        string name,
+        string kindKey,
+        int priority,
+        string tagA,
+        string tagB,
+        string duelRuleId,
+        string duelSummary,
+        int dpBonus = 30,
+        int repBonus = 8,
+        int prosperityBonus = 10) =>
+        _host?.RegisterDynamicReaction(id, name, kindKey, priority, tagA, tagB, duelRuleId, duelSummary, dpBonus, repBonus, prosperityBonus) ?? false;
+}
+
 /// <summary>
 /// 统一所有 <see cref="EraRuntime"/> 实例的编译期类型目录（<see cref="HostTypeCatalog"/>）与四性别角色符号表注册，
 /// 确保全工作区 <c>scripts/**/*.ers</c> 与 <c>scripts/**/*.erk</c> 在世界、卡店、迷宫、决斗特写与 VN 剧场中共享单一权威静态类型契约。
@@ -262,6 +356,7 @@ public static class EraScriptCatalogRegistrar
         EraShopApiModule.RegisterToCatalog(catalog);
         EraDungeonApiModule.RegisterToCatalog(catalog);
         EraDuelBridgeApiModule.RegisterToCatalog(catalog);
+        EraAlterSphereApiModule.RegisterToCatalog(catalog);
 
         if (catalog.NamedTypes.TryGetValue("Chara", out EraType? existingChara) &&
             existingChara is HostObjectType hostChara)
@@ -296,6 +391,12 @@ public static class EraScriptCatalogRegistrar
     {
         catalog.RegisterGlobal("player_name", EraType.String);
         catalog.RegisterGlobal("player_gender", EraType.Any);
+        catalog.RegisterGlobal("player_honorific", EraType.String);
+        catalog.RegisterGlobal("player_close_title", EraType.String);
+        catalog.RegisterGlobal("player_sibling_title", EraType.String);
+        catalog.RegisterGlobal("player_duelist_sibling", EraType.String);
+        catalog.RegisterGlobal("player_tease_title", EraType.String);
+        catalog.RegisterGlobal("player_pronoun", EraType.String);
         catalog.RegisterGlobal("dp", EraType.Int);
         catalog.RegisterGlobal("rep", EraType.Int);
         catalog.RegisterGlobal("reputation", EraType.Int);
@@ -333,6 +434,10 @@ public static class EraScriptCatalogRegistrar
         catalog.RegisterGlobal("also_say", EraType.Any);
         catalog.RegisterGlobal("wait", EraType.Any);
         catalog.RegisterGlobal("cue", EraType.Any);
+        catalog.RegisterGlobal("show_cg", EraType.Any);
+        catalog.RegisterGlobal("hide_cg", EraType.Any);
+        catalog.RegisterGlobal("unlock_cg", EraType.Any);
+        catalog.RegisterGlobal("has_cg", EraType.Any);
         catalog.RegisterGlobal("tr", EraType.Any);
         catalog.RegisterGlobal("t", EraType.Any);
         catalog.RegisterGlobal("current_locale", EraType.Any);
@@ -343,7 +448,8 @@ public static class EraScriptCatalogRegistrar
         EraRuntime rt,
         EraPlayerProfile? playerProfile = null,
         EraGameContentSnapshot? content = null,
-        HashSet<string>? registeredIds = null)
+        HashSet<string>? registeredIds = null,
+        IReadOnlyList<EraCharaDef>? extraCharacters = null)
     {
         registeredIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -355,6 +461,16 @@ public static class EraScriptCatalogRegistrar
             rt.SetCharacter("player", playerTbl);
             rt.SetCharacter("self", playerTbl);
             registeredIds.Add("self");
+        }
+
+        if (extraCharacters is { Count: > 0 })
+        {
+            foreach (EraCharaDef ch in extraCharacters)
+            {
+                if (string.IsNullOrWhiteSpace(ch.Id) || !IsValidEraIdentifier(ch.Id) || !registeredIds.Add(ch.Id))
+                    continue;
+                rt.SetCharacter(ch.Id, CreateCharaLuaTable(ch.Id, ch.Name, ch.Gender, ch.StartFavor * 5, ch.StartMood, ch.AccentHex));
+            }
         }
 
         EraGameContentSnapshot resolved = content ?? EraGameContentRegistry.GetOrLoadDefault();
@@ -381,7 +497,7 @@ public static class EraScriptCatalogRegistrar
 
         // Seed default primitive globals so top-level expressions never hit nil
         rt.SetGlobal("player_name", pName);
-        rt.SetGlobal("player_gender", profile.Gender.ToKey());
+        SyncPlayerGenderGlobals(rt, profile.Gender);
         rt.SetGlobal("dp", 0);
         rt.SetGlobal("rep", 0);
         rt.SetGlobal("reputation", 0);
@@ -410,6 +526,18 @@ public static class EraScriptCatalogRegistrar
         rt.SetGlobal("remaining_lp", 8000);
         rt.SetGlobal("is_self_side", true);
         rt.SetGlobal("spirit_arch", "energetic");
+    }
+
+    public static void SyncPlayerGenderGlobals(EraRuntime rt, EraGender gender)
+    {
+        EraGenderHonorifics h = gender.GetHonorifics();
+        rt.SetGlobal("player_gender", gender.ToKey());
+        rt.SetGlobal("player_honorific", h.Formal);
+        rt.SetGlobal("player_close_title", h.Close);
+        rt.SetGlobal("player_sibling_title", h.Sibling);
+        rt.SetGlobal("player_duelist_sibling", h.DuelistSibling);
+        rt.SetGlobal("player_tease_title", h.Tease);
+        rt.SetGlobal("player_pronoun", h.Pronoun);
     }
 
     public static LuaTable CreateCharaLuaTable(
@@ -546,6 +674,7 @@ public sealed class EraGameplayRulesEngine : IDisposable
     private readonly EraShopApiModule _shopApi;
     private readonly EraDungeonApiModule _dungeonApi;
     private readonly EraDuelBridgeApiModule _duelBridgeApi;
+    private readonly EraAlterSphereApiModule _alterSphereApi;
     private readonly List<string> _stagedLines = [];
 
     private EraRuntime _runtime;
@@ -559,11 +688,13 @@ public sealed class EraGameplayRulesEngine : IDisposable
         IEraShopScriptHost? shopHost = null,
         IEraDungeonScriptHost? dungeonHost = null,
         IEraDuelBridgeScriptHost? duelBridgeHost = null,
-        IReadOnlyList<string>? initialScriptPaths = null)
+        IReadOnlyList<string>? initialScriptPaths = null,
+        IEraAlterSphereScriptHost? alterSphereHost = null)
     {
         _shopApi = new EraShopApiModule(shopHost);
         _dungeonApi = new EraDungeonApiModule(dungeonHost);
         _duelBridgeApi = new EraDuelBridgeApiModule(duelBridgeHost);
+        _alterSphereApi = new EraAlterSphereApiModule(alterSphereHost);
         (_runtime, _guardResetChunk) = CreateSandboxedRuntime();
 
         IReadOnlyList<string> resolvedPaths = initialScriptPaths ?? EraScriptFileLocator.DiscoverScriptFiles();
@@ -831,6 +962,7 @@ public sealed class EraGameplayRulesEngine : IDisposable
         _shopApi.InstallToLua(rt.State);
         _dungeonApi.InstallToLua(rt.State);
         _duelBridgeApi.InstallToLua(rt.State);
+        _alterSphereApi.InstallToLua(rt.State);
 
         rt.UseSayHandler((req, _) =>
         {

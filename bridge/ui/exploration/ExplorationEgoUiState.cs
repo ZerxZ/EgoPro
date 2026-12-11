@@ -1,6 +1,7 @@
 using EgoGui.Core;
 using EgoGui.Widgets;
 using EgoPro.Backend;
+using EgoPro.Backend.AlterSphere;
 
 namespace EgoPro.GodotBridge.UI;
 
@@ -32,7 +33,17 @@ public enum ExplorationOverlayKind : byte
     WagerLaunch = 7,
     IncidentDetail = 8,
     ShortcutHelp = 9,
+    CgGallery = 10,
+    AlterSphereGrid = 11,
 }
+
+/// <summary>Pending confirmation dialog for AlterSphere retrieve/overwrite when unsettled pending yield exists.</summary>
+public sealed record PendingAlterSphereConfirm(
+    bool IsOverwrite,
+    string HandInstanceId,
+    int TargetX,
+    int TargetY,
+    string Prompt);
 
 /// <summary>Pending destructive-action confirmation for Save Overwrite or Save Deletion (H5 Error Prevention).</summary>
 public sealed record PendingSaveSlotConfirm(
@@ -64,7 +75,24 @@ public sealed class ExplorationEgoUiState
     public readonly EgoDialogueState VnDialogue = new();
     public bool VnTheaterActive;
     public string VnLastLineId = "";
+    public string VnActiveEventKey = "";
+    public string VnLastSpeakerNpcId = "";
+    public readonly List<string> VnStageCastIds = new(6);
     private int _lastVnSyncedLogSeq;
+    private readonly Queue<EgoDialogueLine> _pendingGalKojoBeats = new();
+
+    public bool HasPendingGalKojoBeats => _pendingGalKojoBeats.Count > 0;
+
+    public bool TryAdvancePendingGalKojoBeat()
+    {
+        if (_pendingGalKojoBeats.Count == 0)
+            return false;
+        EgoDialogueLine next = _pendingGalKojoBeats.Dequeue();
+        VnDialogue.SetLine(next, instant: false);
+        return true;
+    }
+
+    public void ClearPendingGalKojoBeats() => _pendingGalKojoBeats.Clear();
 
     public ExplorationUiSnapshot? Snapshot { get; private set; }
     public int AppliedRevision { get; private set; } = -1;
@@ -75,7 +103,7 @@ public sealed class ExplorationEgoUiState
     public string FullDateClockText { get; private set; } = "第 1 日 周一 08:30 · 清晨";
     public string DayWeatherText { get; private set; } = "周一 · 清晨 · 晴朗";
     public string LocationCoordText { get; private set; } = "星辉城区 · 星辉决斗大厅 (1,1)";
-    public string MasterHeaderText { get; private set; } = "MASTER · 玩家 (男性)";
+    public string MasterHeaderText { get; private set; } = "MASTER · 决斗者 (男性)";
     public string StaminaText { get; private set; } = "100/100";
     public float StaminaRatio { get; private set; } = 1f;
     public string SpiritText { get; private set; } = "100/100";
@@ -162,6 +190,7 @@ public sealed class ExplorationEgoUiState
     }
     public string ViewedOverworldCityId = "";
     public bool OverworldWorldAtlasMode;
+    public float OverworldLocatorScroll;
 
     public bool CharInfoOverlayOpen
     {
@@ -266,6 +295,60 @@ public sealed class ExplorationEgoUiState
         set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.ShortcutHelp, value);
     }
 
+    public bool CgGalleryOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.CgGallery);
+        set
+        {
+            if (!value) CgGalleryState.CloseViewerIfOpen();
+            SetOverlayOpen(ExplorationOverlayKind.CgGallery, value);
+        }
+    }
+    public float CgGalleryOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.CgGallery);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.CgGallery, value);
+    }
+    public readonly CgGalleryUiState CgGalleryState = new();
+    public CgGallerySnapshot? CgGallerySnapshot;
+
+    public bool AlterSphereOverlayOpen
+    {
+        get => OverlayStack.IsOpen(ExplorationOverlayKind.AlterSphereGrid);
+        set
+        {
+            if (!value)
+            {
+                AlterSpherePendingConfirm = null;
+                AlterSphereDragging = false;
+            }
+            SetOverlayOpen(ExplorationOverlayKind.AlterSphereGrid, value);
+        }
+    }
+    public float AlterSphereOverlayProgress
+    {
+        get => OverlayStack.GetProgress(ExplorationOverlayKind.AlterSphereGrid);
+        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.AlterSphereGrid, value);
+    }
+    public AlterSphereSnapshot? AlterSphereSnapshot;
+    public int AlterSphereSelectedX = 1;
+    public int AlterSphereSelectedY = 1;
+    public string AlterSphereSelectedHandInstanceId = "";
+    public bool AlterSphereMovingFromGrid;
+    public int AlterSphereMoveFromX = -1;
+    public int AlterSphereMoveFromY = -1;
+    public bool AlterSphereDragging;
+    public EgoVec2 AlterSphereDragStartPos;
+    public bool AlterSphereDragIsHand;
+    public string AlterSphereDragHandInstanceId = "";
+    public int AlterSphereDragFromX = -1;
+    public int AlterSphereDragFromY = -1;
+    public string AlterSphereLastPreviewKey = "";
+    public AlterSphereHoverPreview? AlterSphereCachedPreview;
+    public PendingAlterSphereConfirm? AlterSpherePendingConfirm;
+    public float AlterSphereInspectorScroll;
+    public float AlterSphereHandScroll;
+
     public bool OnboardingDismissed = true;
     public int OnboardingStep; // 0..2 (3-step light onboarding tour)
     public int SaveLoadModeTab; // 0 = 保存存档, 1 = 读取存档
@@ -344,6 +427,17 @@ public sealed class ExplorationEgoUiState
             restoreFocusId = default;
             return true;
         }
+        if (AlterSpherePendingConfirm is not null)
+        {
+            AlterSpherePendingConfirm = null;
+            restoreFocusId = default;
+            return true;
+        }
+        if (CgGalleryOverlayOpen && CgGalleryState.CloseViewerIfOpen())
+        {
+            restoreFocusId = default;
+            return true;
+        }
         if (PlayerPortraitPickerOpen)
         {
             PlayerPortraitPickerOpen = false;
@@ -382,6 +476,8 @@ public sealed class ExplorationEgoUiState
             PendingSaveConfirm = null;
         else if (top == ExplorationOverlayKind.PlayerSheet)
             PlayerPortraitPickerOpen = false;
+        else if (top == ExplorationOverlayKind.CgGallery)
+            CgGalleryState.CloseViewerIfOpen();
         return true;
     }
 
@@ -545,7 +641,10 @@ public sealed class ExplorationEgoUiState
         PortraitActionMenuNpcId = "";
         if (snapProgress) PortraitActionMenuProgress = 0f;
         PlayerPortraitPickerOpen = false;
+        CgGalleryState.CloseViewerIfOpen();
         PendingSaveConfirm = null;
+        AlterSpherePendingConfirm = null;
+        AlterSphereDragging = false;
         _pendingWagerLaunch = null;
         _activeIncidentModal = null;
         OverlayStack.Clear(snapProgress);
@@ -566,6 +665,7 @@ public sealed class ExplorationEgoUiState
             _lastRoomId = snap.RoomId;
             PortraitActionMenuNpcId = "";
             GalDialogueVisible = false;
+            _pendingGalKojoBeats.Clear();
             Motion.TriggerStaggerWave();
         }
         else if (!string.IsNullOrEmpty(PortraitActionMenuNpcId) &&
@@ -823,54 +923,141 @@ public sealed class ExplorationEgoUiState
             }
         }
 
-        ExplorationLogEntrySnapshot? latestMain = null;
+        // Find latest seq overall so we detect ALL newly appended kojo beats from an interaction
+        int maxLogSeq = -1;
+        for (int i = snap.NarrativeLogs.Count - 1; i >= 0; i--)
+        {
+            if (snap.NarrativeLogs[i].Seq > maxLogSeq)
+                maxLogSeq = snap.NarrativeLogs[i].Seq;
+        }
+        if (maxLogSeq < 0)
+            return;
+
+        if (!forceInstant && VnDialogue.CurrentLine is not null && maxLogSeq == _lastVnSyncedLogSeq)
+            return;
+
+        bool initialSeed = _lastVnSyncedLogSeq <= 0 || forceInstant;
+        int prevSeq = _lastVnSyncedLogSeq;
+        _lastVnSyncedLogSeq = maxLogSeq;
+
+        // Helper to build a single EgoDialogueLine from a narrative log entry (+ optional attached thought)
+        EgoDialogueLine BuildLineFromLog(ExplorationLogEntrySnapshot entry, string thoughtText)
+        {
+            bool isNarration = string.Equals(entry.Kind, "narration", StringComparison.OrdinalIgnoreCase);
+            bool isSystem = string.Equals(entry.Kind, "system", StringComparison.OrdinalIgnoreCase);
+            string speaker = !string.IsNullOrWhiteSpace(entry.SpeakerName)
+                ? entry.SpeakerName
+                : (isNarration
+                    ? $"{snap.DistrictName} · {snap.RoomName}"
+                    : (isSystem ? "星辉记录" : (snap.FocusedTarget?.Name ?? $"{snap.DistrictName} · {snap.RoomName}")));
+            string rawBody = !string.IsNullOrWhiteSpace(entry.Text) ? entry.Text : snap.RoomDescription;
+            if (isNarration && !string.IsNullOrWhiteSpace(entry.HighlightQuote) &&
+                !rawBody.Contains(entry.HighlightQuote, StringComparison.Ordinal))
+            {
+                rawBody = $"{rawBody}\n{entry.HighlightQuote}";
+            }
+            string accentHex = !string.IsNullOrWhiteSpace(entry.AccentHex) ? entry.AccentHex : snap.DistrictAccentHex;
+            string ts = entry.Timestamp ?? snap.ClockText;
+            string speakerKey = !string.IsNullOrWhiteSpace(entry.SpeakerName)
+                ? (entry.SpeakerId ?? "")
+                : (isNarration || isSystem ? "" : (snap.FocusedTarget?.Id ?? ""));
+
+            return EgoDialogueParser.ParseLine(
+                id: $"log_{entry.Seq}",
+                character: speaker,
+                rawText: rawBody,
+                accentHex: string.IsNullOrWhiteSpace(accentHex) ? "#38BDF8" : accentHex,
+                timestamp: ts,
+                thoughtText: thoughtText,
+                speakerKey: speakerKey);
+        }
+
+        // 1. Multi-beat kojo playback when new entries arrive after player interaction!
+        if (!initialSeed && maxLogSeq > prevSeq)
+        {
+            var storyBeats = new List<(ExplorationLogEntrySnapshot Entry, string Thought)>(8);
+            ExplorationLogEntrySnapshot? fallbackSystem = null;
+            for (int i = 0; i < snap.NarrativeLogs.Count; i++)
+            {
+                ExplorationLogEntrySnapshot e = snap.NarrativeLogs[i];
+                if (e.Seq <= prevSeq || string.IsNullOrWhiteSpace(e.Text))
+                    continue;
+                if (string.Equals(e.Kind, "divider", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.Equals(e.Kind, "thought", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (storyBeats.Count > 0)
+                    {
+                        var last = storyBeats[^1];
+                        storyBeats[^1] = (last.Entry, string.IsNullOrEmpty(last.Thought) ? e.Text : $"{last.Thought} / {e.Text}");
+                    }
+                    continue;
+                }
+                if (string.Equals(e.Kind, "system", StringComparison.OrdinalIgnoreCase))
+                {
+                    fallbackSystem = e;
+                    continue;
+                }
+                // narration / npc_speech / player_speech / incident -> play every kojo beat in order!
+                storyBeats.Add((e, ""));
+            }
+
+            if (storyBeats.Count > 0)
+            {
+                _pendingGalKojoBeats.Clear();
+                for (int i = 1; i < storyBeats.Count; i++)
+                    _pendingGalKojoBeats.Enqueue(BuildLineFromLog(storyBeats[i].Entry, storyBeats[i].Thought));
+
+                VnDialogue.SetLine(BuildLineFromLog(storyBeats[0].Entry, storyBeats[0].Thought), instant: false);
+                return;
+            }
+            if (fallbackSystem is not null)
+            {
+                _pendingGalKojoBeats.Clear();
+                VnDialogue.SetLine(BuildLineFromLog(fallbackSystem, ""), instant: false);
+                return;
+            }
+        }
+
+        // 2. Initial / forceInstant sync: prefer the latest real story/speech line over trailing system summary
+        ExplorationLogEntrySnapshot? latestStory = null;
+        ExplorationLogEntrySnapshot? latestAny = null;
         ExplorationLogEntrySnapshot? latestThought = null;
         for (int i = snap.NarrativeLogs.Count - 1; i >= 0; i--)
         {
             ExplorationLogEntrySnapshot e = snap.NarrativeLogs[i];
-            if (string.Equals(e.Kind, "divider", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(e.Kind, "divider", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(e.Text))
                 continue;
             if (string.Equals(e.Kind, "thought", StringComparison.OrdinalIgnoreCase))
             {
                 latestThought ??= e;
                 continue;
             }
-            latestMain = e;
-            break;
+            latestAny ??= e;
+            if (!string.Equals(e.Kind, "system", StringComparison.OrdinalIgnoreCase))
+            {
+                latestStory = e;
+                break;
+            }
         }
 
-        int latestSeq = latestMain?.Seq ?? -1;
-        if (!forceInstant && VnDialogue.CurrentLine is not null && latestSeq == _lastVnSyncedLogSeq)
-            return;
-
-        bool firstSync = _lastVnSyncedLogSeq == 0 || forceInstant;
-        _lastVnSyncedLogSeq = latestSeq;
-
-        string speaker = latestMain is not null && !string.IsNullOrWhiteSpace(latestMain.SpeakerName)
-            ? latestMain.SpeakerName
-            : (snap.FocusedTarget?.Name ?? $"{snap.DistrictName} · {snap.RoomName}");
-        string rawBody = latestMain is not null && !string.IsNullOrWhiteSpace(latestMain.Text)
-            ? latestMain.Text
-            : snap.RoomDescription;
-        string accentHex = latestMain is not null && !string.IsNullOrWhiteSpace(latestMain.AccentHex)
-            ? latestMain.AccentHex
-            : snap.DistrictAccentHex;
-        string ts = latestMain?.Timestamp ?? snap.ClockText;
-
-        string speakerKey = latestMain is not null && !string.IsNullOrWhiteSpace(latestMain.SpeakerName)
-            ? (latestMain.SpeakerId ?? "")
-            : (snap.FocusedTarget?.Id ?? "");
-
-        EgoDialogueLine line = EgoDialogueParser.ParseLine(
-            id: $"log_{latestSeq}",
-            character: speaker,
-            rawText: rawBody,
-            accentHex: string.IsNullOrWhiteSpace(accentHex) ? "#38BDF8" : accentHex,
-            timestamp: ts,
-            thoughtText: latestThought?.Text ?? "",
-            speakerKey: speakerKey);
-
-        VnDialogue.SetLine(line, instant: firstSync);
+        ExplorationLogEntrySnapshot? chosen = latestStory ?? latestAny;
+        if (chosen is not null)
+        {
+            VnDialogue.SetLine(BuildLineFromLog(chosen, latestThought?.Text ?? ""), instant: initialSeed);
+        }
+        else
+        {
+            EgoDialogueLine fallbackLine = EgoDialogueParser.ParseLine(
+                id: $"log_{maxLogSeq}",
+                character: snap.FocusedTarget?.Name ?? $"{snap.DistrictName} · {snap.RoomName}",
+                rawText: snap.RoomDescription,
+                accentHex: string.IsNullOrWhiteSpace(snap.DistrictAccentHex) ? "#38BDF8" : snap.DistrictAccentHex,
+                timestamp: snap.ClockText,
+                thoughtText: "",
+                speakerKey: snap.FocusedTarget?.Id ?? "");
+            VnDialogue.SetLine(fallbackLine, instant: initialSeed);
+        }
     }
 
     public static ulong ResolveIcon(string key, EgoColor tint)

@@ -310,7 +310,7 @@ public sealed class EgoDialogueSessionController : IDisposable
     {
         if (IsSessionActive && Backend is { IsActive: true })
         {
-            AddHistoryEntry(EgoDialogueLogEntryKind.Choice, response.Id, "玩家", $"选择分支: {response.Text} ({response.Id})");
+            AddHistoryEntry(EgoDialogueLogEntryKind.Choice, response.Id, "决斗者", $"选择分支: {response.Text} ({response.Id})");
             _ = Backend.SelectChoiceAsync(response.Id);
         }
     }

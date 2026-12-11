@@ -138,7 +138,7 @@ public sealed class CardShopEgoUiState
 	public bool VaultOnlyHotTrend;
 	public int SelectedTargetShelf = -1; // -1 = auto first empty
 
-	public string ShopName = "玩家星辉卡店";
+	public string ShopName = "决斗者星辉卡店";
 	public string TierTitle = "Lv.1 街角星辉卡摊";
 	public string TierPerk = "";
 	public bool IsOpen;
@@ -224,7 +224,7 @@ public sealed class CardShopEgoUiState
 		if (snap is null || snap.Count == 0)
 			return;
 
-		ShopName = ReadStr(snap, "shop_name", "玩家星辉卡店");
+		ShopName = ReadStr(snap, "shop_name", "决斗者星辉卡店");
 		TierTitle = ReadStr(snap, "tier_title", "Lv.1 街角星辉卡摊");
 		TierPerk = ReadStr(snap, "tier_perk", "");
 		IsOpen = ReadBool(snap, "is_open", false);

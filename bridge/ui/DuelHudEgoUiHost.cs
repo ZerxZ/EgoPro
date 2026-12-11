@@ -168,7 +168,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	private void ApplyEditorPreviewState()
 	{
 		if (!Engine.IsEditorHint()) return;
-		_state.SelfName = "玩家 (预览)";
+		_state.SelfName = "决斗者 (预览)";
 		_state.PlayerGender = "male";
 		_state.PlayerGenderLabel = "男性";
 		_state.OppName = "试作型决斗机 · 雷欧";

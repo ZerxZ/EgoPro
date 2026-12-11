@@ -8,9 +8,9 @@
 
 export function calc_duelist_rank_title(rep: int) {
     if (rep >= 300) { return "星辉传说大师" }
-    if (rep >= 180) { return "苍穹王座牌手" }
+    if (rep >= 180) { return "苍穹王座决斗者" }
     if (rep >= 100) { return "星轨精英决斗者" }
-    if (rep >= 50) { return "街区知名牌手" }
+    if (rep >= 50) { return "街区知名决斗者" }
     if (rep >= 20) { return "星辉正式决斗者" }
     return "星辉决斗新星"
 }
@@ -175,7 +175,7 @@ export function on_action_explore(room_id: string) {
         summary = "在【" + room_name + "】协助整理决斗终端，获赠 +" + found_coins + " DP。"
         const comp_note = party_bonus > 0 ? "在同行伙伴的热心协助下，" : ""
         Story.narrate_quote(
-            comp_note + "你在【" + room_name + "】巡视时，顺手替年轻牌手校正好了一副卡手严重的构筑。对方连声道谢，递上一份 DP 谢礼。",
+            comp_note + "你在【" + room_name + "】巡视时，顺手替年轻决斗者校正好了一副卡手严重的构筑。对方连声道谢，递上一份 DP 谢礼。",
             "+" + found_coins + " DP"
         )
         Story.thought("在星辉城里，只要懂构筑，走到哪儿都不愁赚 DP。")
@@ -254,7 +254,7 @@ export function on_action_sleep(room_id: string) {
     World.ensure_sleep_bedroom()
     const staff_coins = World.advance_next_morning(18, 65, 6)
     const now_day = World.get_day()
-    Story.thought("新的一天开始了——先去看看卡店货架，再约顺眼的牌手打几局「Ego」吧。")
+    Story.thought("新的一天开始了——先去看看卡店货架，再约顺眼的决斗者打几局「Ego」吧。")
     const staff_note = staff_coins > 0 ? "，店员创收 +" + staff_coins + " DP" : ""
     Story.set_status("晚安！已迎来第 " + now_day + " 天清晨（体力与精气全满" + staff_note + "）。")
     return true
@@ -291,7 +291,7 @@ export function on_cmd_exchange_notes(room_id: string, target_id: string) {
     Chara.add_duel_drive(target_id, 14)
     World.grant_reward(0, 4, 0, "R", "街区卡谱交流")
 
-    Story.narrate_quote("你与 " + t_name + " 并排翻阅彼此的备牌笔记，交换了多套展开链与手坑应对方案。", "📖 牌手间的深度共鸣")
+    Story.narrate_quote("你与 " + t_name + " 并排翻阅彼此的备牌笔记，交换了多套展开链与手坑应对方案。", "📖 决斗者间的深度共鸣")
     Story.say(target_id, "原来还能这样衔接额外卡组！" + p_name + " 的构筑直觉果然厉害，我记下来了！")
     Story.set_status("与「" + t_name + "」交换卡谱，好感 +16、口碑 +4！")
     return true
@@ -387,7 +387,7 @@ export function on_cmd_gather_intel(room_id: string) {
     World.advance_time(15)
     const npc_summary = World.reveal_district_intel("")
     Story.narrate_quote(
-        "你在【" + room_name + "】向路过的牌手打听了本区动向，已完整绘制本区 3×3 地图！当前在区牌手：" + npc_summary + "。",
+        "你在【" + room_name + "】向路过的决斗者打听了本区动向，已完整绘制本区 3×3 地图！当前在区决斗者：" + npc_summary + "。",
         "🗺 本区全图情报已探明"
     )
     Story.set_status("打听情报完成：已探明本区全部地点（" + npc_summary + "）。")
@@ -418,7 +418,7 @@ export function on_cmd_promote_shop(room_id: string) {
 export function on_cmd_foil_showcase(room_id: string) {
     World.advance_time(15)
     World.grant_reward(60, 6, 0, "R", "珍稀闪卡巡回展示")
-    Story.narrate_quote("你亮出精心装裱的星辉珍稀原画闪卡进行小型鉴赏会，引得周围牌手赞叹连连。", "✨ 闪卡鉴赏好评如潮")
+    Story.narrate_quote("你亮出精心装裱的星辉珍稀原画闪卡进行小型鉴赏会，引得周围决斗者赞叹连连。", "✨ 闪卡鉴赏好评如潮")
     Story.set_status("珍稀闪卡布展成功：口碑 +6、鉴赏收益 +60 DP！")
     return true
 }

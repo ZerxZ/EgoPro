@@ -283,31 +283,47 @@ public sealed class EraVnTheaterEngine : IDisposable
         CancellationToken ct = session.Cts.Token;
         try
         {
-            if (!string.IsNullOrWhiteSpace(session.EventName))
-                CuePassed?.Invoke(session.EventName);
+            string[] candidates = (session.EventName ?? "")
+                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (candidates.Length == 0)
+                candidates = ["vn_theater"];
 
-            int invoked = await rt.Hooks.InvokeAsync(
-                rt.State,
-                "Event",
-                args: [],
-                predicate: entry => entry.PositionalArgs.Count > 0 &&
-                                    entry.PositionalArgs[0].TryRead<string>(out string? ev) &&
-                                    string.Equals(ev, session.EventName, StringComparison.OrdinalIgnoreCase),
-                stopOnHandled: true,
-                ct: ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(candidates[0]))
+                CuePassed?.Invoke(candidates[0]);
 
-            // Fallback 1: direct @KOJO function name match (e.g. "vn_theater_start" or "start")
-            if (invoked == 0 &&
-                !string.IsNullOrWhiteSpace(session.EventName) &&
-                rt.State.Environment.TryGetValue(session.EventName, out LuaValue fnVal) &&
-                fnVal.TryRead<LuaFunction>(out LuaFunction? directFn) && directFn is not null)
+            int invoked = 0;
+            foreach (string candEvent in candidates)
             {
-                await rt.State.CallAsync(directFn, [], ct).ConfigureAwait(false);
-                invoked = 1;
+                invoked = await rt.Hooks.InvokeAsync(
+                    rt.State,
+                    "Event",
+                    args: [],
+                    predicate: entry => entry.PositionalArgs.Count > 0 &&
+                                        entry.PositionalArgs[0].TryRead<string>(out string? ev) &&
+                                        string.Equals(ev, candEvent, StringComparison.OrdinalIgnoreCase),
+                    stopOnHandled: true,
+                    ct: ct).ConfigureAwait(false);
+                if (invoked > 0)
+                    break;
             }
 
-            // Fallback 2: invoke first registered @EVENT hook if caller passed generic "start"
-            if (invoked == 0 && string.Equals(session.EventName, "start", StringComparison.OrdinalIgnoreCase))
+            // Fallback 1: direct @KOJO function name match (e.g. "vn_theater_start" or "start")
+            if (invoked == 0)
+            {
+                foreach (string candEvent in candidates)
+                {
+                    if (rt.State.Environment.TryGetValue(candEvent, out LuaValue fnVal) &&
+                        fnVal.TryRead<LuaFunction>(out LuaFunction? directFn) && directFn is not null)
+                    {
+                        await rt.State.CallAsync(directFn, [], ct).ConfigureAwait(false);
+                        invoked = 1;
+                        break;
+                    }
+                }
+            }
+
+            // Fallback 2: invoke first registered @EVENT hook if caller passed generic "start" or a custom character script
+            if (invoked == 0 && candidates.Any(static c => string.Equals(c, "start", StringComparison.OrdinalIgnoreCase)))
             {
                 await rt.Hooks.InvokeAsync(
                     rt.State,
@@ -432,6 +448,10 @@ public sealed class EraVnTheaterEngine : IDisposable
         rt.RegisterFunction("sfx", (ctx, ct) => HandleStageCue(session, "sfx", ctx));
         rt.RegisterFunction("se", (ctx, ct) => HandleStageCue(session, "se", ctx));
         rt.RegisterFunction("trans", (ctx, ct) => HandleStageCue(session, "trans", ctx));
+        rt.RegisterFunction("show_cg", (ctx, ct) => HandleShowCgCue(session, ctx));
+        rt.RegisterFunction("hide_cg", (ctx, ct) => HandleHideCgCue(session, ctx));
+        rt.RegisterFunction("unlock_cg", (ctx, ct) => HandleUnlockCgCue(ctx));
+        rt.RegisterFunction("has_cg", (ctx, ct) => HandleHasCgCue(ctx));
         rt.RegisterFunction("camera_zoom", (ctx, ct) => HandleCameraZoomCue(session, ctx));
         rt.RegisterFunction("tr", HandleTranslateLookup);
         rt.RegisterFunction("t", HandleTranslateLookup);
@@ -499,14 +519,20 @@ public sealed class EraVnTheaterEngine : IDisposable
         int stamina = snap?.Stamina ?? 100;
         int spirit = snap?.Spirit ?? 100;
         int day = _host.CurrentDay;
-        string room = snap?.RoomName ?? _host.CurrentRoomId;
+        string room = snap?.RoomId ?? _host.CurrentRoomId;
+        string roomName = snap?.RoomName ?? _host.CurrentRoomName;
         string district = snap?.DistrictName ?? _host.CurrentDistrictId;
         string city = snap?.CurrentCityName ?? _host.CurrentCityId;
         string slot = _host.CurrentTimeSlot;
-        int favor = snap?.FocusedTarget?.Favorability ?? _host.GetCharaFavor("aria");
+        string targetId = snap?.FocusedTarget?.Id ?? "aria";
+        string targetName = snap?.FocusedTarget?.Name ?? (_host.CharaExists(targetId) ? _host.GetCharaName(targetId) : targetId);
+        string targetShort = snap?.FocusedTarget?.ShortName ?? (_host.CharaExists(targetId) ? _host.GetCharaShortName(targetId) : targetName);
+        int favor = snap?.FocusedTarget?.Favorability ?? _host.GetCharaFavor(targetId);
+        int talkStage = _host.GetCharaTalkStage(targetId);
 
+        EraGender pGender = EraGenderRules.Parse(_host.PlayerGenderKey, EraGenderRules.DefaultPlayerGender);
         rt.SetGlobal("player_name", playerName);
-        rt.SetGlobal("player_gender", _host.PlayerGenderKey);
+        EraScriptCatalogRegistrar.SyncPlayerGenderGlobals(rt, pGender);
         rt.SetGlobal("dp", dp);
         rt.SetGlobal("rep", rep);
         rt.SetGlobal("reputation", rep);
@@ -514,10 +540,15 @@ public sealed class EraVnTheaterEngine : IDisposable
         rt.SetGlobal("spirit", spirit);
         rt.SetGlobal("day", day);
         rt.SetGlobal("room", room);
+        rt.SetGlobal("room_name", roomName);
         rt.SetGlobal("district", district);
         rt.SetGlobal("city", city);
         rt.SetGlobal("time_slot", slot);
+        rt.SetGlobal("target_id", targetId);
+        rt.SetGlobal("target_name", targetName);
+        rt.SetGlobal("target_short_name", targetShort);
         rt.SetGlobal("favor", favor);
+        rt.SetGlobal("talk_stage", talkStage);
         session.CurrentClockText = snap?.ClockText ?? "";
     }
 
@@ -594,9 +625,12 @@ public sealed class EraVnTheaterEngine : IDisposable
 
         if (!string.IsNullOrWhiteSpace(text))
         {
+            string resolvedText = session.Runtime is not null
+                ? EraScriptCatalogRegistrar.ExpandNamedPlaceholders(session.Runtime, text)
+                : text;
             lock (session.Sync)
             {
-                session.PendingConcurrentLines.Add(new EraVnConcurrentLine(speakerKey, speakerName, expr, text, accentHex));
+                session.PendingConcurrentLines.Add(new EraVnConcurrentLine(speakerKey, speakerName, expr, resolvedText, accentHex));
             }
         }
         return ValueTask.FromResult(ctx.Return(true));
@@ -682,8 +716,12 @@ public sealed class EraVnTheaterEngine : IDisposable
                     ? idStr
                     : $"choice_{i}";
                 string label = item["label"].TryRead<string>(out string? lblStr) ? lblStr : id;
+                if (session.Runtime is not null)
+                    label = EraScriptCatalogRegistrar.ExpandNamedPlaceholders(session.Runtime, label);
                 bool locked = item["lock"].TryRead<bool>(out bool lockVal) && lockVal;
                 string reason = item["reason"].TryRead<string>(out string? reasonStr) ? reasonStr : "";
+                if (session.Runtime is not null && !string.IsNullOrEmpty(reason))
+                    reason = EraScriptCatalogRegistrar.ExpandNamedPlaceholders(session.Runtime, reason);
                 string accent = item["accent"].TryRead<string>(out string? accStr) ? accStr : "";
 
                 bool allowed = !locked;
@@ -766,6 +804,36 @@ public sealed class EraVnTheaterEngine : IDisposable
         double scale = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<double>(out double d) ? d : 1.0;
         StageCueEmitted?.Invoke(new EraVnStageCue("camera_zoom", "", scale));
         return ValueTask.FromResult(ctx.Return(true));
+    }
+
+    private ValueTask<int> HandleShowCgCue(ActiveSession session, LuaFunctionExecutionContext ctx)
+    {
+        string cgId = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? id) ? id : "";
+        string caption = ctx.HasArgument(1) && ctx.GetArgument(1).TryRead<string>(out string? cap) ? cap : "";
+        bool ok = _host.ShowStoryCg(cgId, caption);
+        StageCueEmitted?.Invoke(new EraVnStageCue("show_cg", cgId));
+        return ValueTask.FromResult(ctx.Return(ok));
+    }
+
+    private ValueTask<int> HandleHideCgCue(ActiveSession session, LuaFunctionExecutionContext ctx)
+    {
+        _host.HideStoryCg();
+        StageCueEmitted?.Invoke(new EraVnStageCue("hide_cg", ""));
+        return ValueTask.FromResult(ctx.Return(true));
+    }
+
+    private ValueTask<int> HandleUnlockCgCue(LuaFunctionExecutionContext ctx)
+    {
+        string cgId = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? id) ? id : "";
+        bool ok = _host.UnlockStoryCg(cgId);
+        return ValueTask.FromResult(ctx.Return(ok));
+    }
+
+    private ValueTask<int> HandleHasCgCue(LuaFunctionExecutionContext ctx)
+    {
+        string cgId = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? id) ? id : "";
+        bool has = _host.HasStoryCg(cgId);
+        return ValueTask.FromResult(ctx.Return(has));
     }
 
     private ValueTask<int> HandleTranslateLookup(LuaFunctionExecutionContext context, CancellationToken ct)

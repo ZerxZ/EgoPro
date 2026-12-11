@@ -84,7 +84,7 @@ internal static class ExplorationPlayerSheetView
 		}
 
 		// Header Title
-		string hdr = $"✦ 玩家人物档案 (MASTER · [-1]) · {snap.PlayerName} [{snap.PlayerGenderLabel}]";
+		string hdr = $"✦ 决斗者人物档案 (MASTER · [-1]) · {snap.PlayerName} [{snap.PlayerGenderLabel}]";
 		float hdrFz = compact ? 13.8f : 15.8f;
 		float hdrH = MathF.Max(hdrFz + 3f, ui.MeasureText(hdr.AsSpan(), hdrFz, bold: true).Y);
 		EgoColor goldCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f);

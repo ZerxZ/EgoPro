@@ -1,0 +1,18 @@
+// ============================================================================
+// 《EgoAlterSphere（自我异界箱庭）》涂山三姐妹核心事件 CG 配置 (EraScript .erc)
+// 100% Original Illustrations · Generated via NovelAI V5 (Opus Free Tier)
+// ============================================================================
+
+cg("cg_tushan_first_meeting")
+    set_title("初遇 · 星辉登记台前的涂山三姐妹")
+    set_subtitle("开局初遇 · 新中式三姐妹同框宽屏事件 CG")
+    set_category("story")
+    set_character("")
+    set_character_label("涂山三姐妹")
+    set_image("assets/cg/cg_tushan_first_meeting.png")
+    set_desc("清晨的金色阳光穿透星辉决斗大厅的雕花木韵穹顶，落在契约登记台前。大姐涂山清芷手持朱砂契约印与玉算盘居中而立，二姐涂山绯樱抱臂挑眉立于左侧，三妹涂山若桃笑眯眯地把涂山公寓 204 室的门禁卡递到你眼前——2 亿 DP 的异界箱庭物语，就此拉开序幕。")
+    set_unlock_hint("开启新档并触发涂山三姐妹开局 Gal 初遇剧情自动解锁")
+    set_accent("#FBBF24")
+    set_unlocked_by_default(true)
+    set_safe_for_stream(true)
+    set_order(1)

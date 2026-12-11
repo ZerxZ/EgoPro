@@ -66,6 +66,11 @@ public interface IEraWorldScriptHost
     void SetFlag(string key, string value);
     bool HasFlag(string key);
 
+    string GetOnboardingStage() => "completed";
+    bool CompleteDuelistRegistration() => false;
+    string AdoptCrisisStarterDeck(string deckId) => "";
+    string ResolveMonthlyDebtBill(string reliefKey) => "";
+
     bool RegisterDynamicCity(EraCityDef city);
     bool RegisterDynamicDistrict(EraDistrictDef district);
     bool RegisterDynamicRoom(EraRoomDef room);
@@ -81,6 +86,7 @@ public interface IEraWorldScriptHost
     bool PushIncidentTemplate(string templateId);
 
     bool CharaExists(string charaId);
+    IReadOnlyList<EraCharaDef> GetAllCharacters();
     string GetCharaName(string charaId);
     string GetCharaShortName(string charaId);
     string GetCharaArchetype(string charaId);
@@ -114,6 +120,10 @@ public interface IEraWorldScriptHost
     void EmitStoryToast(string text);
     void SetStatusMessage(string statusMessage);
     bool QueueStoryDuel(string npcId, string deckId, string wagerKind);
+    bool ShowStoryCg(string cgId, string caption);
+    void HideStoryCg();
+    bool UnlockStoryCg(string cgId);
+    bool HasStoryCg(string cgId);
 
     bool GrantCardToPlayer(int cardCode, string rarity);
     string GetCardName(int cardCode);
@@ -182,6 +192,11 @@ public sealed partial class EraWorldApiModule
     public string GetFlag(string key) => _host.GetFlag(key);
     public void SetFlag(string key, string value) => _host.SetFlag(key, value);
     public bool HasFlag(string key) => _host.HasFlag(key);
+
+    public string GetOnboardingStage() => _host.GetOnboardingStage();
+    public bool CompleteDuelistRegistration() => _host.CompleteDuelistRegistration();
+    public string AdoptCrisisStarterDeck(string deckId) => _host.AdoptCrisisStarterDeck(deckId);
+    public string ResolveMonthlyDebtBill(string reliefKey = "rollover") => _host.ResolveMonthlyDebtBill(reliefKey);
 
     public bool RegisterCity(string id, string name, string subtitle, string region, string accentHex, int travelMinutes, string description) =>
         _host.RegisterDynamicCity(new EraCityDef(id, name, subtitle, region, accentHex, "compass", travelMinutes, description, 99, "<script>", 0.5f, 0.5f, []));
@@ -277,6 +292,10 @@ public sealed partial class EraStoryApiModule
     public void SetStatus(string statusMessage) => _host.SetStatusMessage(statusMessage);
     public bool TriggerDuel(string npcId, string deckId = "", string wagerKind = "friendly") =>
         _host.QueueStoryDuel(npcId, deckId, wagerKind);
+    public bool ShowCg(string cgId, string caption = "") => _host.ShowStoryCg(cgId, caption);
+    public void HideCg() => _host.HideStoryCg();
+    public bool UnlockCg(string cgId) => _host.UnlockStoryCg(cgId);
+    public bool HasCg(string cgId) => _host.HasStoryCg(cgId);
 
     public bool RegisterStoryteller(
         string id,
@@ -374,24 +393,31 @@ public sealed class EraWorldScriptEngine : IDisposable
             if (_disposed) return (false, 0, "Disposed");
             var (next, nextReset) = CreateSandboxedRuntime();
             var nextHooks = new Dictionary<string, List<LuaFunction>>(StringComparer.OrdinalIgnoreCase);
+            var errors = new List<string>();
             int count = 0;
-            try
+            foreach (string path in scriptPaths)
             {
-                foreach (string path in scriptPaths)
+                if (!File.Exists(path) || !EraScriptFileLocator.IsEraScriptOrKojo(path))
+                    continue;
+                try
                 {
-                    if (!File.Exists(path) || !EraScriptFileLocator.IsEraScriptOrKojo(path))
-                        continue;
                     string src = File.ReadAllText(path);
                     var (_, retVals) = next.ExecuteAsync(src, path, throwOnCompileErrors: true).GetAwaiter().GetResult();
                     CollectExportedFunctions(retVals, nextHooks);
                     count++;
                 }
+                catch (Exception ex)
+                {
+                    // Per-file fault isolation: one broken/outdated Mod script never kills core or other Mod kojos!
+                    errors.Add($"{Path.GetFileName(path)}: {ex.Message}");
+                }
             }
-            catch (Exception ex)
+
+            if (count == 0 && errors.Count > 0)
             {
                 next.Dispose();
-                _lastError = ex.Message;
-                return (false, _loadedScriptCount, ex.Message);
+                _lastError = string.Join(" | ", errors);
+                return (false, _loadedScriptCount, _lastError);
             }
 
             EraRuntime old = _runtime;
@@ -401,9 +427,9 @@ public sealed class EraWorldScriptEngine : IDisposable
             foreach (var kv in nextHooks)
                 _exportedHooks[kv.Key] = kv.Value;
             _loadedScriptCount = count;
-            _lastError = "";
+            _lastError = errors.Count > 0 ? string.Join(" | ", errors) : "";
             old.Dispose();
-            return (true, count, "");
+            return (errors.Count == 0, count, _lastError);
         }
     }
 
@@ -655,7 +681,7 @@ public sealed class EraWorldScriptEngine : IDisposable
         }
 
         _runtime.SetGlobal("player_name", pName);
-        _runtime.SetGlobal("player_gender", pGender.ToKey());
+        EraScriptCatalogRegistrar.SyncPlayerGenderGlobals(_runtime, pGender);
         _runtime.SetGlobal("dp", _host.PlayerDp);
         _runtime.SetGlobal("rep", _host.PlayerReputation);
         _runtime.SetGlobal("reputation", _host.PlayerReputation);
@@ -744,7 +770,7 @@ public sealed class EraWorldScriptEngine : IDisposable
 
         EraScriptCatalogRegistrar.ConfigureSharedCatalog(rt.Compiler.Catalog);
         EraPlayerProfile profile = new(_host.PlayerName, EraGenderRules.Parse(_host.PlayerGenderKey, EraGenderRules.DefaultPlayerGender));
-        EraScriptCatalogRegistrar.InstallDefaultCharacterCast(rt, profile);
+        EraScriptCatalogRegistrar.InstallDefaultCharacterCast(rt, profile, extraCharacters: _host.GetAllCharacters());
 
         _worldApi.InstallToLua(rt.State);
         _charaApi.InstallToLua(rt.State);
@@ -763,6 +789,27 @@ public sealed class EraWorldScriptEngine : IDisposable
             if (ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) && !string.IsNullOrWhiteSpace(s))
                 _host.EmitStoryToast(s);
             return ValueTask.FromResult(ctx.Return(true));
+        });
+        rt.RegisterFunction("show_cg", (ctx, _) =>
+        {
+            string id = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) ? s : "";
+            string cap = ctx.HasArgument(1) && ctx.GetArgument(1).TryRead<string>(out string? c) ? c : "";
+            return ValueTask.FromResult(ctx.Return(_host.ShowStoryCg(id, cap)));
+        });
+        rt.RegisterFunction("hide_cg", (ctx, _) =>
+        {
+            _host.HideStoryCg();
+            return ValueTask.FromResult(ctx.Return(true));
+        });
+        rt.RegisterFunction("unlock_cg", (ctx, _) =>
+        {
+            string id = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) ? s : "";
+            return ValueTask.FromResult(ctx.Return(_host.UnlockStoryCg(id)));
+        });
+        rt.RegisterFunction("has_cg", (ctx, _) =>
+        {
+            string id = ctx.HasArgument(0) && ctx.GetArgument(0).TryRead<string>(out string? s) ? s : "";
+            return ValueTask.FromResult(ctx.Return(_host.HasStoryCg(id)));
         });
 
         EraCompileResult resetChunk = rt.Compiler.Compile(

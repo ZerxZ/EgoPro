@@ -441,7 +441,7 @@ internal static class ExplorationThreeColumnChronicleView
 			EgoColor cardSurface = isLatest ? EgoOrbitalPalette.ObsidianElevated : EgoOrbitalPalette.ObsidianPill;
 			EgoColor rawSpkCol = isPlayer ? EgoOrbitalPalette.SoftCyan : accent;
 			EgoColor spkCol = rawSpkCol.EnsureReadableOn(cardSurface, minRatio: 4.5f);
-			string spkName = string.IsNullOrWhiteSpace(e.SpeakerName) ? (isPlayer ? "玩家" : "角色") : e.SpeakerName;
+			string spkName = string.IsNullOrWhiteSpace(e.SpeakerName) ? (isPlayer ? EraGenderRules.DefaultPlayerName : "角色") : e.SpeakerName;
 			string quote = $"「{e.Text}」";
 
 			ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -503,7 +503,7 @@ internal static class ExplorationThreeColumnChronicleView
 		if (string.Equals(e.Kind, "npc_speech", StringComparison.OrdinalIgnoreCase) || string.Equals(e.Kind, "npc", StringComparison.OrdinalIgnoreCase))
 			return string.IsNullOrWhiteSpace(e.SpeakerName) ? $"“{e.Text}”" : $"{e.SpeakerName}：「{e.Text}」";
 		if (string.Equals(e.Kind, "player_speech", StringComparison.OrdinalIgnoreCase))
-			return $"{(string.IsNullOrWhiteSpace(e.SpeakerName) ? "玩家" : e.SpeakerName)}：「{e.Text}」";
+			return $"{(string.IsNullOrWhiteSpace(e.SpeakerName) ? EraGenderRules.DefaultPlayerName : e.SpeakerName)}：「{e.Text}」";
 		if (string.Equals(e.Kind, "thought", StringComparison.OrdinalIgnoreCase))
 			return $"（{e.Text}）";
 		return e.Text;
@@ -680,7 +680,7 @@ internal static class ExplorationThreeColumnChronicleView
 			}
 			else if (slot == 14)
 			{
-				label = "玩家人物";
+				label = "决斗者人物";
 				subLabel = "状态切换";
 				enabled = true;
 				accent = EgoOrbitalPalette.SoftCyan;

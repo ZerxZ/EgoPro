@@ -5,15 +5,16 @@ using Godot;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// EgoPro 可复用「特别致谢、参考项目与开源软件许可证」赛博电竞风组件（<see cref="OpenSourceCreditsCatalog"/> 视图层）：
-/// 同时复用于主界面独立全屏「致谢与许可证」子页面（<see cref="MainLobbyViews"/>）与游戏设置第 5 分类页（<see cref="DuelSettingsModal"/>）。
-/// 支持分类筛选、复制链接/全文、安全打开上游主页，以及内置独立 <see cref="EgoClampedScroll"/> 的许可证全文检视弹窗（零滚轮穿透）。
+/// EgoPro / EgoAlterSphere 可复用「关于、版权归属、参考项目与开源许可证」赛博电竞风组件（<see cref="OpenSourceCreditsCatalog"/> 视图层）：
+/// 同时复用于主界面独立全屏「关于与许可」子页面（<see cref="MainLobbyViews"/>）与游戏设置第 5 分类页（<see cref="DuelSettingsModal"/>）。
+/// 支持分类筛选、复制声明/链接/全文、安全打开上游主页，以及内置独立 <see cref="EgoClampedScroll"/> 的许可证全文检视弹窗（零滚轮穿透）。
 /// </summary>
 public static class CyberCreditsPanel
 {
 	public static readonly (string Key, string Label)[] SectionTabs =
 	[
 		("all", "全部总览"),
+		("about", "关于与版权"),
 		("gratitude", "特别致谢"),
 		("references", $"参考与致敬 ({OpenSourceCreditsCatalog.ReferenceProjects.Count})"),
 		("licenses", $"开源许可证 ({OpenSourceCreditsCatalog.Licenses.Count})"),
@@ -21,7 +22,7 @@ public static class CyberCreditsPanel
 
 	public sealed class State
 	{
-		public int ActiveSectionIdx; // 0=全部总览, 1=特别致谢, 2=参考与致敬, 3=开源许可证
+		public int ActiveSectionIdx; // 0=全部总览, 1=关于与版权, 2=特别致谢, 3=参考与致敬, 4=开源许可证
 		public string ReferenceGroupFilter = "all";
 		public string LicenseCategoryFilter = "all";
 		public string SelectedLicenseId = "";
@@ -53,7 +54,7 @@ public static class CyberCreditsPanel
 	{
 		float innerW = MathF.Max(220f, width);
 
-		// 1. Radiant Gratitude Hero Banner
+		// 1. Radiant About & Gratitude Hero Banner
 		RenderHeroSummaryBanner(ui, $"{idPrefix}_hero", innerW);
 
 		// 2. Optional Inline Section Switcher Pills (used inside DuelSettingsModal right pane)
@@ -63,7 +64,7 @@ public static class CyberCreditsPanel
 			{
 				for (int i = 0; i < SectionTabs.Length; i++)
 				{
-					float btnW = i >= 2 ? 156f : 118f;
+					float btnW = i >= 3 ? 156f : 118f;
 					if (CyberPrimitives.OvalPillButton(
 						ui, $"{idPrefix}_st_{i}", SectionTabs[i].Label, btnW, 34f,
 						activeLime: state.ActiveSectionIdx == i, fontSize: 12.8f))
@@ -86,19 +87,24 @@ public static class CyberCreditsPanel
 			}
 		}
 
-		bool showGratitude = state.ActiveSectionIdx is 0 or 1;
-		bool showReferences = state.ActiveSectionIdx is 0 or 2;
-		bool showLicenses = state.ActiveSectionIdx is 0 or 3;
+		bool showAbout = state.ActiveSectionIdx is 0 or 1;
+		bool showGratitude = state.ActiveSectionIdx is 0 or 2;
+		bool showReferences = state.ActiveSectionIdx is 0 or 3;
+		bool showLicenses = state.ActiveSectionIdx is 0 or 4;
 
-		// 3. Heartfelt Gratitude Cards + Non-Commercial / BYOD Pledge
+		// 3. About / Original Work Attribution & EDOPro License Declaration
+		if (showAbout)
+			RenderAboutAttributionSection(ui, $"{idPrefix}_about", state, innerW);
+
+		// 4. Heartfelt Gratitude Cards + Non-Commercial / BYOD Pledge
 		if (showGratitude)
 			RenderGratitudeSection(ui, $"{idPrefix}_grat", innerW);
 
-		// 4. Categorized Reference & Inspiration Projects
+		// 5. Categorized Reference & Inspiration Projects
 		if (showReferences)
 			RenderReferenceProjectsSection(ui, $"{idPrefix}_refs", state, innerW, onResetParentScroll);
 
-		// 5. Open-Source Software & Inspectable Full Licenses
+		// 6. Open-Source Software & Inspectable Full Licenses
 		if (showLicenses)
 			RenderLicensesSection(ui, $"{idPrefix}_lics", state, innerW, onResetParentScroll);
 	}
@@ -122,7 +128,7 @@ public static class CyberCreditsPanel
 					.Border(2f, CyberTokens.LimeBright).Chamfer(13f, 13f, 13f, 13f)
 					.Shadow(0f, 0f, 14f, CyberTokens.LimeGlow))
 				{
-					CyberIcons.Render(ui, $"{id}_og", CyberIcon.Heart, 26f, CyberTokens.LimeBright);
+					CyberIcons.Render(ui, $"{id}_og", CyberIcon.Scale, 26f, CyberTokens.LimeBright);
 				}
 
 				using (ui.Column($"{id}_titles").Grow(1f).Gap(4f))
@@ -136,9 +142,69 @@ public static class CyberCreditsPanel
 
 			using (ui.Row($"{id}_stats").Width(width - 40f).Wrap().Gap(10f).Align(EgoAlign.Center))
 			{
-				RenderStatPill(ui, $"{id}_sp1", CyberIcon.Star, $"{OpenSourceCreditsCatalog.ReferenceProjects.Count} 个参考与致敬项目", CyberTokens.LimeBright);
-				RenderStatPill(ui, $"{id}_sp2", CyberIcon.BookOpen, $"{OpenSourceCreditsCatalog.Licenses.Count} 项开源软件许可证", CyberTokens.CyanBright);
-				RenderStatPill(ui, $"{id}_sp3", CyberIcon.Scale, "100% 免费学习 · 零第三方商业版权资产", CyberTokens.Gold);
+				RenderStatPill(ui, $"{id}_sp0", CyberIcon.Scale, "EDOPro License", CyberTokens.LimeBright);
+				RenderStatPill(ui, $"{id}_sp1", CyberIcon.Star, $"{OpenSourceCreditsCatalog.ReferenceProjects.Count} 个参考与致敬项目", CyberTokens.CyanBright);
+				RenderStatPill(ui, $"{id}_sp2", CyberIcon.BookOpen, $"{OpenSourceCreditsCatalog.Licenses.Count} 项开源组件许可", CyberTokens.Mint);
+				RenderStatPill(ui, $"{id}_sp3", CyberIcon.Shield, "非官方学习向 · 零官方版权素材", CyberTokens.Gold);
+			}
+		}
+	}
+
+	private static void RenderAboutAttributionSection(EgoUi ui, string id, State state, float width)
+	{
+		var about = OpenSourceCreditsCatalog.About;
+		EgoColor[] accents = [CyberTokens.Gold, CyberTokens.CyanBright, CyberTokens.LimeBright, CyberTokens.Mint];
+		float innerW = MathF.Max(160f, width - 36f);
+
+		RenderSectionHeading(ui, $"{id}_hdr", about.Title, about.Subtitle, width, CyberTokens.Gold, CyberIcon.Info);
+
+		using (ui.Column($"{id}_sum").Width(width).Shrink(0f).Pad(14f, 18f).Gap(10f)
+			.Bg(CyberTokens.BgSettingCard)
+			.Border(1.4f, CyberTokens.Gold)
+			.Chamfer(10f, 4f, 10f, 4f))
+		{
+			ui.Label($"{id}_sum_t", about.Summary).Width(innerW).FontSize(13.2f).Color(CyberTokens.TextPrimary);
+
+			using (ui.Row($"{id}_sum_act").Width(innerW).Wrap().Gap(8f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			{
+				ui.Label($"{id}_sum_note", "本声明可随时复制用于仓库与打包附注；代码与框架遵循 EDOPro License。")
+					.FontSize(11.8f).Color(CyberTokens.TextMuted);
+				if (CyberPrimitives.OvalPillButton(ui, $"{id}_cp_about", "复制完整关于声明", 136f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.8f))
+				{
+					CopyToClipboardSafe(about.PlainTextNotice);
+					state.ToastFeedback = "已复制「关于 / 原作标注与许可声明」文本";
+				}
+			}
+		}
+
+		for (int i = 0; i < about.Items.Count; i++)
+		{
+			var item = about.Items[i];
+			EgoColor acc = accents[i % accents.Length];
+			float textW = MathF.Max(160f, width - 52f);
+
+			using (ui.Row($"{id}_it_{i}").Width(width).Shrink(0f).Pad(13f, 16f).Gap(12f)
+				.Bg(CyberTokens.BgSettingCard)
+				.Border(1.2f, EgoColor.FromRgba(acc.R, acc.G, acc.B, 150))
+				.Chamfer(8f, 4f, 8f, 4f))
+			{
+				using (ui.Div($"{id}_bar_{i}").Width(4f).Shrink(0f).Bg(acc)) { }
+
+				using (ui.Column($"{id}_col_{i}").Grow(1f).Gap(5f))
+				{
+					using (ui.Row($"{id}_top_{i}").Wrap().Gap(10f).Align(EgoAlign.Center))
+					{
+						using (ui.Row($"{id}_bdg_{i}").Height(22f).Pad(0f, 8f).Align(EgoAlign.Center)
+							.Bg(EgoColor.FromRgba(acc.R, acc.G, acc.B, 34))
+							.Border(1f, acc).Radius(4f))
+						{
+							ui.Label($"{id}_bt_{i}", item.Badge).Bold().FontSize(11f).Color(acc);
+						}
+						ui.Label($"{id}_hd_{i}", item.Heading).Bold().FontSize(14.8f).Color(CyberTokens.TextPrimary);
+					}
+
+					ui.Label($"{id}_bd_{i}", item.Body).Width(textW).FontSize(13.1f).Color(CyberTokens.TextPrimary);
+				}
 			}
 		}
 	}
@@ -195,9 +261,9 @@ public static class CyberCreditsPanel
 			}
 		}
 
-		// Compliance & Non-Commercial Pledge Card
+		// Compliance & Non-Commercial Pledge Card (theme-adaptive!)
 		using (ui.Column($"{id}_pledge").Width(width).Shrink(0f).Pad(14f, 18f).Gap(6f)
-			.Bg(EgoColor.FromRgba(18, 16, 10, 238))
+			.Bg(CyberTokens.BgSettingCard)
 			.Border(1.4f, CyberTokens.Gold)
 			.Chamfer(8f, 8f, 8f, 8f))
 		{
@@ -216,7 +282,7 @@ public static class CyberCreditsPanel
 		RenderSectionHeading(
 			ui, $"{id}_hdr",
 			"参考与致敬项目名录",
-			"EgoPro 在规则兼容、3D 决斗盘交互、AI 对局、双核叙事与自研 UI 引擎上的架构灵感来源",
+			"EgoPro 在规则兼容、牌桌交互、AI 对局、双核叙事与自研 UI 引擎上的架构灵感来源",
 			width, CyberTokens.CyanBright, CyberIcon.Star);
 
 		// Group Filter Pills

@@ -46,7 +46,9 @@ public static class StudioShellViews
 		Action<string> OnPlaytestStoryLive,
 		Action<string> OnPlaytestInDuelLive,
 		Func<EgoPro.Backend.World.OpenWorldCatalog?> GetOpenWorldCatalog,
-		Action OnSaveWorldMapErc);
+		Action OnSaveWorldMapErc,
+		Action? OnImportModZip = null,
+		Func<string>? GetModsRootPath = null);
 
 	public static void RenderAll(
 		EgoUi ui,
@@ -515,9 +517,21 @@ public static class StudioShellViews
 				using (ui.Row("mod_lh").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
 					int enCnt = st.Mods.Count(static m => m.Enabled);
-					ui.Label("mod_lt", $"Mod 工坊 ({enCnt}/{st.Mods.Count} 启用)").Bold().FontSize(13.8f).Color(CyberTokens.CyanBright);
-					if (CyberPrimitives.OvalPillButton(ui, "mod_add", "+ 新建 Mod", 92f, 28f, activeLime: true, fontSize: 11.4f))
-						st.ShowNewModModal = true;
+					ui.Label("mod_lt", $"Mod 工坊 ({enCnt}/{st.Mods.Count})").Bold().FontSize(13.4f).Color(CyberTokens.CyanBright);
+					using (ui.Row("mod_lh_btns").Gap(5f).Align(EgoAlign.Center))
+					{
+						if (cb.OnImportModZip is not null &&
+							CyberPrimitives.OvalPillButton(ui, "mod_imp_zip", "导入 .zip", 74f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.0f))
+							cb.OnImportModZip();
+						if (CyberPrimitives.OvalPillButton(ui, "mod_add", "+ 新建", 64f, 28f, activeLime: true, fontSize: 11.0f))
+							st.ShowNewModModal = true;
+					}
+				}
+
+				string modsDirHint = cb.GetModsRootPath?.Invoke() ?? "mods/";
+				using (ui.Row("mod_dir_bar").Width(iw).Pad(4f, 7f).Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(5f))
+				{
+					ui.Label("mod_dir_lbl", $"目录：{modsDirHint}").FontSize(10.0f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
 				}
 
 				// Category Filter Pills
@@ -543,7 +557,7 @@ public static class StudioShellViews
 						cb.OnSwitchEditScope("core");
 				}
 
-				float scrH = MathF.Max(120f, height - 166f);
+				float scrH = MathF.Max(120f, height - 202f);
 				EgoClampedScroll.Render(ui, host, "mod_scr", st.ModListScroll, iw, scrH, (u, cw) =>
 				{
 					using (u.Column("mod_rows").Width(cw).Gap(6f))

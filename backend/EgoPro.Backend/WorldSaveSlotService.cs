@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EgoPro.Backend.AlterSphere;
 using EgoPro.Backend.Content;
 
 namespace EgoPro.Backend;
@@ -152,6 +153,7 @@ public sealed class WorldSaveSlotBundle
 	public EraRpgSaveData WorldState { get; set; } = new();
 	public PlayerCardShopSaveData ShopState { get; set; } = new();
 	public RoguelikeDungeonSaveData DungeonState { get; set; } = new();
+	public AlterSphereSaveData? AlterSphereState { get; set; }
 }
 
 /// <summary>
@@ -197,6 +199,7 @@ public sealed class WorldSaveSlotService
 	private readonly EraRpgWorldService _world;
 	private readonly PlayerCardShopService _cardShop;
 	private readonly RoguelikeDungeonService _dungeon;
+	private readonly AlterSphereService? _alterSphere;
 	private readonly Func<EraPlayerProfile> _getPlayerProfile;
 	private readonly Action<string, EraGender, string?> _setPlayerProfile;
 	private readonly Func<string> _getSelectedDeckId;
@@ -259,7 +262,8 @@ public sealed class WorldSaveSlotService
 		Func<string, IReadOnlyList<int>?>? resolveDeckCardCodes = null,
 		Action<string, EraGender, string?>? setPlayerProfileWithPortrait = null,
 		Action<string, string?>? onActiveCharacterChanged = null,
-		Func<string, string, (string StoryDeckId, string StoryDeckName)>? materializeStarterStoryDeck = null)
+		Func<string, string, (string StoryDeckId, string StoryDeckName)>? materializeStarterStoryDeck = null,
+		AlterSphereService? alterSphere = null)
 	{
 		_savesRootDir = Path.GetFullPath(savesRootDir);
 		_legacySlotsDir = Path.Combine(_savesRootDir, "world_slots");
@@ -267,6 +271,7 @@ public sealed class WorldSaveSlotService
 		_world = world;
 		_cardShop = cardShop;
 		_dungeon = dungeon;
+		_alterSphere = alterSphere;
 		_getPlayerProfile = getPlayerProfile;
 		_setPlayerProfile = setPlayerProfileWithPortrait ?? ((name, gender, _) => setPlayerProfile(name, gender));
 		_getSelectedDeckId = getSelectedDeckId;
@@ -484,6 +489,7 @@ public sealed class WorldSaveSlotService
 				_cardShop.SeedDeckCardsIntoInventory(starterCards);
 
 			_dungeon.ResetForNewGame();
+			_alterSphere?.ResetForNewGame();
 			_world.ResetForNewGame(options with
 			{
 				PlayerName = cleanName,
@@ -687,6 +693,7 @@ public sealed class WorldSaveSlotService
 
 			_cardShop.ImportSaveData(bundle.ShopState);
 			_dungeon.ImportSaveData(bundle.DungeonState);
+			_alterSphere?.ImportSaveData(bundle.AlterSphereState);
 			_world.ImportSaveData(bundle.WorldState);
 
 			if (!isAuto && slotId >= 1)
@@ -1004,6 +1011,7 @@ public sealed class WorldSaveSlotService
 			WorldState = worldData,
 			ShopState = shopData,
 			DungeonState = dungeonData,
+			AlterSphereState = _alterSphere?.ExportSaveData(),
 		};
 
 		try

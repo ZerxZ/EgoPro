@@ -70,7 +70,19 @@ internal static class ExplorationOverworldMapView
 		string hdrTxt = state.OverworldWorldAtlasMode
 			? $"开放世界都市正交星图 · {cities.Count} 座都市（支持 Studio / Mod 无限扩格）"
 			: $"肉鸽风格星区大地图 · {cityDisplay}（{regionDisplay} · {cityDistricts.Count} 格子区块 · 种子 #{snap.OverworldSeed}）";
-		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 14f, modal.Width - 504f, 24f), ui.TextArena.Alloc(hdrTxt), 14.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 304);
+		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 14f, modal.Width - 614f, 24f), ui.TextArena.Alloc(hdrTxt), 14.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 304);
+
+		// Jump straight into EgoAlterSphere Free-Edit Void Grid!
+		if (ExplorationEgoUiViews.DrawCompactPill(
+			ui, state, EgoId.Hash("tr_open_altersphere"),
+			new EgoRect(modal.Right - 596f, modal.Y + 10f, 102f, 30f),
+			"星域改图",
+			CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow),
+			EgoOrbitalPalette.EmeraldGlow, false, zIndex: 308))
+		{
+			cb.OpenAlterSphereGrid?.Invoke();
+			return;
+		}
 
 		// Jump straight into the Full-Screen 15-Sector Astral Star-Chart Stage!
 		if (ExplorationEgoUiViews.DrawCompactPill(
@@ -123,11 +135,13 @@ internal static class ExplorationOverworldMapView
 		const float cityBarH = 42f;
 		RenderCitySwitcherBar(ui, state, cities, viewCityId, activeCity, viewingCurrentCity, modal, cityBarY, cityBarH, p, in cb);
 
-		// Main Roguelike Grid Canvas + Bottom Telemetry & Legend Footer
+		// Main Roguelike Grid Canvas + Character Quick-Locator Strip + Bottom Telemetry & Legend Footer
 		float canvasY = cityBarY + cityBarH + 10f;
+		const float locatorH = 38f;
 		const float footerH = 46f;
-		var canvas = new EgoRect(modal.X + 20f, canvasY, modal.Width - 40f, modal.Bottom - canvasY - footerH - 18f);
-		var footer = new EgoRect(modal.X + 20f, canvas.Bottom + 8f, modal.Width - 40f, footerH);
+		var canvas = new EgoRect(modal.X + 20f, canvasY, modal.Width - 40f, MathF.Max(220f, modal.Bottom - canvasY - locatorH - footerH - 26f));
+		var locatorBar = new EgoRect(modal.X + 20f, canvas.Bottom + 7f, modal.Width - 40f, locatorH);
+		var footer = new EgoRect(modal.X + 20f, locatorBar.Bottom + 7f, modal.Width - 40f, footerH);
 
 		// Canvas Deep Dungeon Blueprint Frame
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -149,6 +163,19 @@ internal static class ExplorationOverworldMapView
 			RenderWorldCityRoguelikeGrid(ui, state, cities, canvas, p, out footerTitle, out footerDesc, out footerAccent);
 		else
 			RenderCityRoguelikeSectorGrid(ui, state, snap, activeCity, cityDistricts, viewingCurrentCity, canvas, p, in cb, out footerTitle, out footerDesc, out footerAccent);
+
+		// Quick Character Locator Strip (1-click travel + instant focus for any base/Mod character!)
+		if (RenderCharacterLocatorBar(ui, state, snap, viewCityId, state.OverworldWorldAtlasMode, locatorBar, p, in cb, out TargetNpcSnapshot? hoveredNpc))
+			return;
+		if (hoveredNpc is not null)
+		{
+			footerAccent = EgoColor.FromHex(hoveredNpc.AccentHex, EgoOrbitalPalette.EmeraldGlow);
+			bool inCurRoom = string.Equals(hoveredNpc.RoomId, snap.RoomId, StringComparison.OrdinalIgnoreCase);
+			footerTitle = $"✦ {hoveredNpc.Name}（{hoveredNpc.Title}） · 当前位于【{hoveredNpc.CityName} · {hoveredNpc.DistrictName} · {hoveredNpc.RoomName}】";
+			footerDesc = inCurRoom
+				? "该角色已在当前房间 — 点击立即切换舞台焦点与之互动（交谈期间不会擅自离开）"
+				: "点击立即直达该角色所在房间并自动聚焦（抵达期间角色已锁定留驻，不会跑掉）";
+		}
 
 		// Bottom Telemetry & Roguelike Icon Legend Footer
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -499,11 +526,24 @@ internal static class ExplorationOverworldMapView
 				ui.DrawBuffer.AddText(new EgoRect(bioR.X + 6f, bioR.Y + 2.5f, bioR.Width - 12f, 14f), ui.TextArena.Alloc(tagTxt), 8.9f, tagCol.WithAlpha(p), bold: d.IsDiscovered, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 308);
 			}
 
-			// Bottom Row: Exploration Progress (left) + Hop/Time Pill (right)
-			string leftMeta = d.IsDiscovered
-				? $"{d.NpcCount}人 · {d.VisitedRooms}/{d.TotalRooms}格"
-				: $"共 {d.TotalRooms} 格";
-			ui.DrawBuffer.AddText(new EgoRect(cr.X + 9f, cr.Bottom - 20f, MathF.Max(36f, cr.Width - 78f), 14f), ui.TextArena.Alloc(leftMeta), 9.1f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 307);
+			// Bottom Row: Concrete NPC Names (when present!) or Exploration Progress (left) + Hop/Time Pill (right)
+			List<TargetNpcSnapshot> distNpcs = CollectDistrictNpcs(snap, d);
+			string leftMeta;
+			EgoColor leftMetaCol;
+			if (distNpcs.Count > 0)
+			{
+				string namesJoined = string.Join("·", distNpcs.Take(2).Select(static n => n.ShortName));
+				leftMeta = distNpcs.Count > 2 ? $"✦ {namesJoined} +{distNpcs.Count - 2}" : $"✦ {namesJoined}";
+				leftMetaCol = EgoOrbitalPalette.EmeraldGlow.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.2f);
+			}
+			else
+			{
+				leftMeta = d.IsDiscovered
+					? $"0人 · {d.VisitedRooms}/{d.TotalRooms}格"
+					: $"共 {d.TotalRooms} 格";
+				leftMetaCol = EgoOrbitalPalette.TextMuted;
+			}
+			ui.DrawBuffer.AddText(new EgoRect(cr.X + 9f, cr.Bottom - 20f, MathF.Max(36f, cr.Width - 78f), 14f), ui.TextArena.Alloc(leftMeta), 9.1f, leftMetaCol.WithAlpha(p), bold: distNpcs.Count > 0, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 307);
 
 			string hopTxt = d.IsCurrent
 				? "@ 当前"
@@ -543,14 +583,227 @@ internal static class ExplorationOverworldMapView
 				? "当前所在星区"
 				: (viewingCurrentCity ? $"金色通道已标出最短路线（{hoveredNode.AStarHops} 格 · {hoveredNode.TransitMinutes} 分）" : $"跨城直达（{hoveredNode.TransitMinutes} 分）");
 			footerTitle = $"✦ {hoveredNode.Name}（{hoveredNode.GridX},{hoveredNode.GridY}） · {hoveredNode.BiomeTag} · {pathHint}";
-			footerDesc = $"{hoveredNode.Subtitle}  —  点击格子即刻沿正交通道前往（探索进度 {hoveredNode.VisitedRooms}/{hoveredNode.TotalRooms} 格）";
+			List<TargetNpcSnapshot> hovNpcs = CollectDistrictNpcs(snap, hoveredNode);
+			if (hovNpcs.Count > 0)
+			{
+				string npcList = string.Join("、", hovNpcs.Take(5).Select(static n => $"{n.ShortName}({n.RoomName})"));
+				string more = hovNpcs.Count > 5 ? $" 等共{hovNpcs.Count}人" : "";
+				footerDesc = $"在场角色：{npcList}{more}  —  点击下方寻人栏可直达具体角色房间";
+			}
+			else
+			{
+				footerDesc = $"{hoveredNode.Subtitle}  —  点击格子即刻沿正交通道前往（探索进度 {hoveredNode.VisitedRooms}/{hoveredNode.TotalRooms} 格）";
+			}
 		}
 		else
 		{
 			footerAccent = activeCity is not null ? EgoColor.FromHex(activeCity.AccentHex, EgoOrbitalPalette.ChampagneGold) : EgoOrbitalPalette.ChampagneGold;
 			footerTitle = $"✦ {activeCity?.Name ?? snap.CurrentCityName} · {cols}×{rows} 肉鸽正交格子地图（共 {districts.Count} 区块 · 悬停高亮金色最短路径）";
-			footerDesc = "图例：@ 当前所在  ·  ⚔ 决斗竞技  ·  ⌂ 卡店/休整  ·  ✦ 学院/圣殿  ·  ⚙ 工坊  ·  ◈ 港湾/浮空塔  ·  ! 突发事件  ·  ？ 未探明";
+			footerDesc = "提示：直接点击下方【寻人直达】角色标签即可一键前往并聚焦对应角色（包含全部已启用 Mod 角色）";
 		}
+	}
+
+	private static List<TargetNpcSnapshot> CollectDistrictNpcs(ExplorationUiSnapshot snap, TransitDistrictSnapshot d)
+	{
+		IReadOnlyList<TargetNpcSnapshot> source = snap.AllRosterNpcs is { Count: > 0 } ? snap.AllRosterNpcs : snap.PresentNpcs;
+		var list = new List<TargetNpcSnapshot>();
+		for (int i = 0; i < source.Count; i++)
+		{
+			TargetNpcSnapshot npc = source[i];
+			if (!npc.IsUnlocked || string.IsNullOrEmpty(npc.RoomId))
+				continue;
+			bool match = !string.IsNullOrEmpty(npc.DistrictId)
+				? string.Equals(npc.DistrictId, d.DistrictId, StringComparison.OrdinalIgnoreCase)
+				: (string.Equals(npc.CityId, d.CityId, StringComparison.OrdinalIgnoreCase) &&
+				   string.Equals(npc.DistrictName, d.Name, StringComparison.OrdinalIgnoreCase));
+			if (match)
+				list.Add(npc);
+		}
+		return list;
+	}
+
+	/// <summary>
+	/// Horizontal scrollable <b>Character Quick-Locator Strip</b> inside the Overworld Map:
+	/// displays every unlocked on-map character (base + Mod) with their current room and lets the player
+	/// click once to travel straight to that character's room and focus them immediately.
+	/// </summary>
+	private static bool RenderCharacterLocatorBar(
+		EgoUi ui,
+		ExplorationEgoUiState state,
+		ExplorationUiSnapshot snap,
+		string viewCityId,
+		bool showAllCities,
+		EgoRect bar,
+		float p,
+		in ExplorationEgoUiViews.Callbacks cb,
+		out TargetNpcSnapshot? hoveredNpc)
+	{
+		hoveredNpc = null;
+		ui.DrawBuffer.AddRect(new EgoDrawCmd
+		{
+			Kind = EgoDrawCmdKind.SdfRect,
+			Rect = bar,
+			FillColor = EgoOrbitalPalette.ObsidianPill.WithAlpha(0.88f * p),
+			BorderColor = EgoOrbitalPalette.ElectricCyan.WithAlpha(0.38f * p),
+			BorderWidth = 1f,
+			Radius = EgoCornerRadii.All(10f),
+			ZIndex = 304,
+		});
+
+		IReadOnlyList<TargetNpcSnapshot> source = snap.AllRosterNpcs is { Count: > 0 } ? snap.AllRosterNpcs : snap.PresentNpcs;
+		var targets = new List<TargetNpcSnapshot>(source.Count);
+		for (int i = 0; i < source.Count; i++)
+		{
+			TargetNpcSnapshot n = source[i];
+			if (!n.IsUnlocked || string.IsNullOrEmpty(n.RoomId))
+				continue;
+			if (!showAllCities && !string.IsNullOrEmpty(viewCityId) &&
+				!string.Equals(n.CityId, viewCityId, StringComparison.OrdinalIgnoreCase))
+				continue;
+			targets.Add(n);
+		}
+		// Fallback to all cities if viewed city has 0 active NPCs
+		bool showingFallbackAll = false;
+		if (targets.Count == 0 && !showAllCities)
+		{
+			showingFallbackAll = true;
+			for (int i = 0; i < source.Count; i++)
+			{
+				TargetNpcSnapshot n = source[i];
+				if (n.IsUnlocked && !string.IsNullOrEmpty(n.RoomId))
+					targets.Add(n);
+			}
+		}
+
+		// Left label pill
+		string prefix = showAllCities || showingFallbackAll
+			? $"寻人直达 ({targets.Count})"
+			: $"本城角色 ({targets.Count})";
+		float prefixW = MathF.Max(88f, ui.MeasureText(prefix.AsSpan(), 10.6f, bold: true).X + 24f);
+		ui.DrawBuffer.AddImage(
+			new EgoRect(bar.X + 10f, bar.Center.Y - 6f, 12f, 12f),
+			CyberIcons.PackTextureId(CyberIcon.Users, EgoOrbitalPalette.EmeraldGlow.WithAlpha(p)),
+			EgoColor.White, default, 306);
+		ui.DrawBuffer.AddText(
+			new EgoRect(bar.X + 26f, bar.Y + 11f, prefixW - 26f, 16f),
+			ui.TextArena.Alloc(prefix), 10.6f, EgoOrbitalPalette.EmeraldGlow.WithAlpha(p),
+			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 306);
+
+		if (targets.Count == 0)
+		{
+			ui.DrawBuffer.AddText(
+				new EgoRect(bar.X + prefixW + 8f, bar.Y + 11f, bar.Width - prefixW - 20f, 16f),
+				ui.TextArena.Alloc("当前暂无可定位的在场角色"), 10.2f, EgoOrbitalPalette.TextDim.WithAlpha(p),
+				bold: false, zIndex: 306);
+			return false;
+		}
+
+		const float arrowW = 24f;
+		const float chipH = 26f;
+		const float chipGap = 6f;
+		float chipY = bar.Y + (bar.Height - chipH) * 0.5f;
+
+		// Measure total chip strip width first
+		var chipWidths = new float[targets.Count];
+		var chipLabels = new string[targets.Count];
+		float totalW = 0f;
+		for (int i = 0; i < targets.Count; i++)
+		{
+			TargetNpcSnapshot npc = targets[i];
+			string locShort = string.IsNullOrEmpty(npc.RoomName) ? npc.DistrictName : npc.RoomName;
+			string lbl = $"{npc.ShortName} · {locShort}";
+			chipLabels[i] = lbl;
+			float w = Math.Clamp(ui.MeasureText(lbl.AsSpan(), 10.0f, bold: true).X + 26f, 94f, 210f);
+			chipWidths[i] = w;
+			totalW += w + (i > 0 ? chipGap : 0f);
+		}
+
+		float stripX = bar.X + prefixW + 6f;
+		float rawAvailW = bar.Right - 10f - stripX;
+		bool needsScroll = totalW > rawAvailW + 1f;
+		var leftArrowR = needsScroll ? new EgoRect(stripX, chipY, arrowW, chipH) : default;
+		var rightArrowR = needsScroll ? new EgoRect(bar.Right - 8f - arrowW, chipY, arrowW, chipH) : default;
+		float vpX = needsScroll ? leftArrowR.Right + 4f : stripX;
+		float vpW = MathF.Max(60f, (needsScroll ? rightArrowR.X - 4f : bar.Right - 10f) - vpX);
+		var stripVp = new EgoRect(vpX, bar.Y + 2f, vpW, bar.Height - 4f);
+
+		float maxScroll = MathF.Max(0f, totalW - vpW);
+		if (needsScroll)
+		{
+			if (ui.TryConsumeScrollWheel(bar, out EgoVec2 delta))
+				state.OverworldLocatorScroll -= (delta.Y + delta.X) * 72f;
+
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ow_loc_l"), leftArrowR, "<", 0UL, EgoOrbitalPalette.ElectricCyan, false, zIndex: 308))
+				state.OverworldLocatorScroll -= 220f;
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ow_loc_r"), rightArrowR, ">", 0UL, EgoOrbitalPalette.ElectricCyan, false, zIndex: 308))
+				state.OverworldLocatorScroll += 220f;
+		}
+		state.OverworldLocatorScroll = Math.Clamp(state.OverworldLocatorScroll, 0f, maxScroll);
+
+		var input = ui.Input;
+		bool inVp = stripVp.Contains(input.PointerPos);
+		ui.DrawBuffer.PushClip(stripVp);
+		float cx = stripVp.X - state.OverworldLocatorScroll;
+		for (int i = 0; i < targets.Count; i++)
+		{
+			TargetNpcSnapshot npc = targets[i];
+			float cw = chipWidths[i];
+			var cr = new EgoRect(cx, chipY, cw, chipH);
+			if (cr.Right >= stripVp.X - 4f && cr.X <= stripVp.Right + 4f)
+			{
+				bool inCurRoom = string.Equals(npc.RoomId, snap.RoomId, StringComparison.OrdinalIgnoreCase);
+				bool isSel = string.Equals(npc.Id, snap.SelectedTargetId, StringComparison.OrdinalIgnoreCase);
+				bool hov = inVp && cr.Contains(input.PointerPos);
+				if (hov)
+					hoveredNpc = npc;
+
+				EgoColor acc = EgoColor.FromHex(npc.AccentHex, EgoOrbitalPalette.ElectricCyan);
+				EgoColor fill = hov
+					? EgoOrbitalPalette.ObsidianSelected
+					: (inCurRoom ? EgoOrbitalPalette.EmeraldGlow.WithAlpha(0.14f) : EgoOrbitalPalette.ObsidianBot.WithAlpha(0.88f));
+				EgoColor brd = hov
+					? EgoOrbitalPalette.ChampagneGold
+					: (isSel ? EgoOrbitalPalette.ChampagneGold : (inCurRoom ? EgoOrbitalPalette.EmeraldGlow.WithAlpha(0.75f) : acc.WithAlpha(0.55f)));
+
+				ui.DrawBuffer.AddRect(new EgoDrawCmd
+				{
+					Kind = EgoDrawCmdKind.SdfRect,
+					Rect = cr,
+					FillColor = fill.WithAlpha(p),
+					BorderColor = brd.WithAlpha(p),
+					BorderWidth = hov || isSel ? 1.4f : 0.95f,
+					Radius = EgoCornerRadii.All(13f),
+					ZIndex = 306,
+				});
+				ui.DrawBuffer.AddRect(new EgoDrawCmd
+				{
+					Kind = EgoDrawCmdKind.SdfRect,
+					Rect = new EgoRect(cr.X + 8f, cr.Center.Y - 3.5f, 7f, 7f),
+					FillColor = (inCurRoom ? EgoOrbitalPalette.EmeraldGlow : acc).WithAlpha(p),
+					Radius = EgoCornerRadii.All(3.5f),
+					ZIndex = 307,
+				});
+				ui.DrawBuffer.AddText(
+					new EgoRect(cr.X + 19f, cr.Y + 5f, cw - 25f, 16f),
+					ui.TextArena.Alloc(chipLabels[i]), 10.0f,
+					(hov ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextBright).WithAlpha(p),
+					bold: hov || inCurRoom, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 307);
+
+				if (hov && ui.TryConsumePointerRelease())
+				{
+					state.TransitOverlayOpen = false;
+					if (cb.MoveToRoomAndFocus is not null)
+						cb.MoveToRoomAndFocus(npc.RoomId, npc.Id);
+					else
+						cb.MoveToRoom(npc.RoomId);
+					ui.DrawBuffer.PopClip();
+					return true;
+				}
+			}
+			cx += cw + chipGap;
+		}
+		ui.DrawBuffer.PopClip();
+		return false;
 	}
 
 	private static void RenderWorldCityRoguelikeGrid(

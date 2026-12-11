@@ -50,7 +50,7 @@ var _is_paused: bool = false
 var _speed_mult: float = 1.0
 var _chain_mode: String = "auto"
 
-var _self_name: String = "玩家"
+var _self_name: String = "决斗者"
 var _player_gender: String = "male"
 var _turn_timer_seconds: int = 0
 var _is_tag_mode: bool = false
@@ -949,7 +949,7 @@ func _load_catalog_and_decks() -> void:
 
 	var p_decks: Array = cat.get("player_decks", [])
 	var b_decks: Array = cat.get("bot_decks", [])
-	_self_name = String(cat.get("player_name", "玩家"))
+	_self_name = String(cat.get("player_name", "决斗者"))
 	_player_gender = String(cat.get("player_gender", "male"))
 	_turn_timer_seconds = int(cat.get("turn_timer_seconds", 0))
 	_is_tag_mode = bool(cat.get("is_tag", false))

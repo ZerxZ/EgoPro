@@ -101,7 +101,7 @@ public sealed class ShopStaffMember
 public sealed class PlayerCardShopSaveData
 {
 	public int Version { get; set; } = 3;
-	public string ShopName { get; set; } = "玩家星辉卡店";
+	public string ShopName { get; set; } = "决斗者星辉卡店";
 	public int Coins { get; set; } = 420;
 	public int Reputation { get; set; } = 10;
 	public int ShopLevel { get; set; } = 1;
@@ -312,7 +312,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		{
 			string json = JsonSerializer.Serialize(data, s_jsonOptions);
 			PlayerCardShopSaveData copy = JsonSerializer.Deserialize<PlayerCardShopSaveData>(json, s_jsonOptions) ?? new PlayerCardShopSaveData();
-			copy.ShopName = string.IsNullOrWhiteSpace(copy.ShopName) ? "玩家星辉卡店" : copy.ShopName.Trim();
+			copy.ShopName = string.IsNullOrWhiteSpace(copy.ShopName) ? "决斗者星辉卡店" : copy.ShopName.Trim();
 			copy.ShopLevel = Math.Clamp(copy.ShopLevel, 1, Math.Max(1, _tiers.Count));
 			copy.Inventory ??= [];
 			copy.Shelves ??= [];
@@ -328,7 +328,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		}
 	}
 
-	public void ResetForNewGame(int startingCoins, int startingReputation = 10, string shopName = "玩家星辉卡店")
+	public void ResetForNewGame(int startingCoins, int startingReputation = 10, string shopName = "决斗者星辉卡店")
 	{
 		lock (_sync)
 		{
@@ -338,7 +338,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			_state = new PlayerCardShopSaveData
 			{
 				Version = 3,
-				ShopName = string.IsNullOrWhiteSpace(shopName) ? "玩家星辉卡店" : shopName.Trim(),
+				ShopName = string.IsNullOrWhiteSpace(shopName) ? "决斗者星辉卡店" : shopName.Trim(),
 				Coins = Math.Max(0, startingCoins),
 				Reputation = Math.Max(0, startingReputation),
 				ShopLevel = 1,
@@ -387,7 +387,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 				if (parsed is not null)
 				{
 					_state = parsed;
-					_state.ShopName = string.IsNullOrWhiteSpace(_state.ShopName) ? "玩家星辉卡店" : _state.ShopName.Trim();
+					_state.ShopName = string.IsNullOrWhiteSpace(_state.ShopName) ? "决斗者星辉卡店" : _state.ShopName.Trim();
 					_state.ShopLevel = Math.Clamp(_state.ShopLevel, 1, Math.Max(1, _tiers.Count));
 					_state.Inventory ??= [];
 					_state.Shelves ??= [];
@@ -407,7 +407,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		{
 			_state = new PlayerCardShopSaveData
 			{
-				ShopName = "玩家星辉卡店",
+				ShopName = "决斗者星辉卡店",
 				Coins = 420,
 				Reputation = 10,
 				ShopLevel = 1,

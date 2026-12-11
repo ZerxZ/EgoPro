@@ -82,7 +82,8 @@ public sealed record TargetNpcSnapshot(
     IReadOnlyList<NpcTraitGroupSnapshot>? TraitGroups = null,
     IReadOnlyList<NpcAbilityRatingSnapshot>? Abilities = null,
     IReadOnlyList<NpcAbilityRatingSnapshot>? Specialties = null,
-    IReadOnlyList<NpcSecretNoteSnapshot>? SecretNotes = null);
+    IReadOnlyList<NpcSecretNoteSnapshot>? SecretNotes = null,
+    string DistrictId = "");
 
 /// <summary>
 /// Immutable snapshot of one Era-numbered exploration command pill (<c>[100]</c>–<c>[400]</c>).
@@ -302,7 +303,13 @@ public sealed record ExplorationUiSnapshot(
     int TotalRoomCount = 45,
     IReadOnlyList<string>? PlayerKeyItems = null,
     IReadOnlyList<string>? PlayerOutfitTags = null,
-    string PlayerPortraitId = "");
+    string PlayerPortraitId = "",
+    string ActiveCgId = "",
+    string ActiveCgTitle = "",
+    string ActiveCgCaption = "",
+    string ActiveCgImagePath = "",
+    int UnlockedCgCount = 0,
+    int TotalCgCount = 0);
 
 /// <summary>
 /// Pure C# duel handoff descriptor emitted when an exploration command launches a 1v1 or 2v2 YGOProSharp duel.

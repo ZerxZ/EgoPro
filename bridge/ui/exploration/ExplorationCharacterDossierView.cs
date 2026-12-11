@@ -21,7 +21,7 @@ internal static class ExplorationCharacterDossierView
 	private static readonly (string Label, int MinFav)[] s_favorLadder =
 	[
 		("E · 萍水相逢", 0),
-		("D · 初识牌手", 40),
+		("D · 初识决斗者", 40),
 		("C · 熟络常客", 120),
 		("B · 默契牌友", 240),
 		("A · 挚友羁绊", 400),
@@ -114,7 +114,7 @@ internal static class ExplorationCharacterDossierView
 			return;
 		}
 
-		string playerBtnLbl = compact ? "玩家档案" : $"玩家档案 · {snap.PlayerName}";
+		string playerBtnLbl = compact ? "决斗者档案" : $"决斗者档案 · {snap.PlayerName}";
 		float playerBtnW = MathF.Min(210f, ExplorationEgoUiViews.MeasureCompactPillWidth(ui, playerBtnLbl, hasIcon: true, btnH, minW: 106f));
 		rx -= (playerBtnW + 8f);
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ci_to_player"), new EgoRect(rx, hdrY, playerBtnW, btnH), playerBtnLbl, CyberIcons.PackTextureId(CyberIcon.UserRound, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, state.DossierPortraitZoomOpen, zIndex: 326))
@@ -1293,11 +1293,14 @@ internal static class ExplorationCharacterDossierView
 		{
 			if (ExplorationEgoUiViews.DrawCompactPill(
 				ui, state, EgoId.Hash("ci_ft_goto"), row,
-				"前往所在地点", CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan),
+				"前往并聚焦", CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan),
 				EgoOrbitalPalette.ElectricCyan, blocked, zIndex: 326))
 			{
 				state.CharInfoOverlayOpen = false;
-				cb.MoveToRoom(npc.RoomId);
+				if (cb.MoveToRoomAndFocus is not null)
+					cb.MoveToRoomAndFocus(npc.RoomId, npc.Id);
+				else
+					cb.MoveToRoom(npc.RoomId);
 			}
 		}
 	}
@@ -1403,7 +1406,7 @@ internal static class ExplorationCharacterDossierView
 		float dw = MathF.Max(140f, deckBox.Right - dx - 14f);
 		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 10f, dw, 16f), ui.TextArena.Alloc("主战卡组与决斗履历"), 11.2f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 32f, dw, 22f), ui.TextArena.Alloc($"{npc.PreferredDeckName}   (决斗评级 {npc.DuelRating})"), 13.6f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 58f, dw, 18f), ui.TextArena.Alloc($"累计交手：{npc.DuelsFought} 场  ·  {(npc.LinkedCardCode > 0 ? $"绑定王牌卡号 #{npc.LinkedCardCode}" : "独立牌手")}  ·  状态：{(npc.AssignedToShop ? "旗舰卡店值班中" : "街区活动")}"), 11.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 58f, dw, 18f), ui.TextArena.Alloc($"累计交手：{npc.DuelsFought} 场  ·  {(npc.LinkedCardCode > 0 ? $"绑定王牌卡号 #{npc.LinkedCardCode}" : "独立决斗者")}  ·  状态：{(npc.AssignedToShop ? "旗舰卡店值班中" : "街区活动")}"), 11.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 
 		y = deckBox.Bottom + 14f;
 		float remainH = MathF.Max(120f, pane.Bottom - y - pad);

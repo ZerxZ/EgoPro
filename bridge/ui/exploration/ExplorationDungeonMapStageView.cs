@@ -149,7 +149,7 @@ internal static class ExplorationDungeonMapStageView
 
 		if (vpW >= 1100f)
 		{
-			string pName = string.IsNullOrWhiteSpace(worldSnap.PlayerName) ? "玩家" : worldSnap.PlayerName;
+			string pName = string.IsNullOrWhiteSpace(worldSnap.PlayerName) ? EraGenderRules.DefaultPlayerName : worldSnap.PlayerName;
 			string dName = ds is { HasActiveRun: true } ? ds.SourceDeckName : worldSnap.ActiveDeckName;
 			ui.DrawBuffer.AddText(new EgoRect(x, cy - 17f, 128f, 18f), ui.TextArena.Alloc($"{pName} · 天穹登塔"), 13.0f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 343);
 			ui.DrawBuffer.AddText(new EgoRect(x, cy + 2f, 128f, 15f), ui.TextArena.Alloc(dName), 10.6f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 343);

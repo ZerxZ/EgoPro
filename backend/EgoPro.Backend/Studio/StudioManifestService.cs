@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -405,6 +406,158 @@ public static class StudioManifestService
         });
 
         return result;
+    }
+
+    /// <summary>
+    /// 从 <c>.zip</c> 压缩包一键安装 Mod 到 <paramref name="modsRoot"/>（纯 C# 零 Godot 依赖，兼容 Android / 桌面端）：
+    /// 自动识别「顶层单文件夹包含 mod.json」与「压缩包根目录即 mod.json / data / scripts」两种常见打包布局，
+    /// 严格校验 Zip-Slip 路径越界，并在解压后自动注册为启用状态。
+    /// </summary>
+    public static (bool Success, StudioModManifest? Mod, string Message) InstallModFromZip(
+        string zipFilePath,
+        string modsRoot)
+    {
+        if (string.IsNullOrWhiteSpace(zipFilePath) || !File.Exists(zipFilePath))
+            return (false, null, "未找到所选 Mod 压缩包文件。");
+        if (string.IsNullOrWhiteSpace(modsRoot))
+            return (false, null, "Mods 根目录不能为空。");
+
+        try
+        {
+            Directory.CreateDirectory(modsRoot);
+            using ZipArchive archive = ZipFile.OpenRead(zipFilePath);
+            var fileEntries = archive.Entries
+                .Where(static e => !string.IsNullOrWhiteSpace(e.Name))
+                .ToList();
+            if (fileEntries.Count == 0)
+                return (false, null, "压缩包为空，未包含任何 Mod 文件。");
+
+            static bool IsSafeRelativeArchivePath(string norm) =>
+                !string.IsNullOrWhiteSpace(norm) &&
+                !norm.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase) &&
+                !norm.StartsWith("../", StringComparison.Ordinal) &&
+                !norm.Equals("..", StringComparison.Ordinal) &&
+                !norm.Contains("/../", StringComparison.Ordinal) &&
+                !norm.EndsWith("/..", StringComparison.Ordinal);
+
+            // Detect whether all safe entries live under a single top-level directory (e.g. "ryugu_sisters/...")
+            var topDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool anyRootFile = false;
+            foreach (ZipArchiveEntry entry in fileEntries)
+            {
+                string norm = entry.FullName.Replace('\\', '/').TrimStart('/');
+                if (!IsSafeRelativeArchivePath(norm))
+                    continue;
+                int slash = norm.IndexOf('/');
+                if (slash <= 0)
+                    anyRootFile = true;
+                else
+                    topDirs.Add(norm[..slash]);
+            }
+
+            string stripPrefix = (!anyRootFile && topDirs.Count == 1) ? topDirs.First() + "/" : "";
+            string? manifestId = null;
+
+            // Peek mod.json if present to prefer its canonical id as folder name
+            ZipArchiveEntry? manifestEntry = fileEntries.FirstOrDefault(e =>
+            {
+                string norm = e.FullName.Replace('\\', '/').TrimStart('/');
+                string rel = !string.IsNullOrEmpty(stripPrefix) && norm.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase)
+                    ? norm[stripPrefix.Length..]
+                    : norm;
+                return string.Equals(rel, "mod.json", StringComparison.OrdinalIgnoreCase);
+            });
+            if (manifestEntry is not null)
+            {
+                try
+                {
+                    using Stream s = manifestEntry.Open();
+                    using var sr = new StreamReader(s, Encoding.UTF8);
+                    StudioModManifest? parsed = JsonSerializer.Deserialize<StudioModManifest>(sr.ReadToEnd(), s_json);
+                    if (!string.IsNullOrWhiteSpace(parsed?.Id))
+                        manifestId = parsed.Id;
+                }
+                catch { }
+            }
+
+            string rawFolder = !string.IsNullOrWhiteSpace(manifestId)
+                ? manifestId!
+                : (!string.IsNullOrEmpty(stripPrefix)
+                    ? stripPrefix.TrimEnd('/')
+                    : Path.GetFileNameWithoutExtension(zipFilePath));
+            string folderKey = SanitizeFolderKey(rawFolder);
+            if (string.IsNullOrWhiteSpace(folderKey))
+                folderKey = $"mod_{DateTime.UtcNow:yyyyMMddHHmmss}";
+
+            string modDir = Path.GetFullPath(Path.Combine(modsRoot, folderKey));
+            Directory.CreateDirectory(modDir);
+            string modDirPrefix = modDir.EndsWith(Path.DirectorySeparatorChar)
+                ? modDir
+                : modDir + Path.DirectorySeparatorChar;
+
+            int extracted = 0;
+            foreach (ZipArchiveEntry entry in fileEntries)
+            {
+                string norm = entry.FullName.Replace('\\', '/').TrimStart('/');
+                if (norm.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string rel = !string.IsNullOrEmpty(stripPrefix) && norm.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase)
+                    ? norm[stripPrefix.Length..]
+                    : norm;
+                if (string.IsNullOrWhiteSpace(rel))
+                    continue;
+
+                string destFull = Path.GetFullPath(Path.Combine(modDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+                if (!destFull.StartsWith(modDirPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue; // Strict Zip-Slip protection
+
+                string? parent = Path.GetDirectoryName(destFull);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+
+                using Stream inStream = entry.Open();
+                using FileStream outStream = File.Create(destFull);
+                inStream.CopyTo(outStream);
+                extracted++;
+            }
+
+            if (extracted == 0)
+                return (false, null, "未能从压缩包中提取有效文件。");
+
+            // Ensure mod.json exists so scanner recognizes it immediately
+            string modJsonPath = Path.Combine(modDir, "mod.json");
+            if (!File.Exists(modJsonPath))
+            {
+                var synth = new StudioModManifest
+                {
+                    Id = folderKey,
+                    Name = Path.GetFileNameWithoutExtension(zipFilePath),
+                    Version = "1.0.0",
+                    Author = "Community",
+                    Description = $"从 {Path.GetFileName(zipFilePath)} 导入的外部 Mod 包",
+                    Kind = "content",
+                    Enabled = true,
+                };
+                File.WriteAllText(modJsonPath, JsonSerializer.Serialize(synth, s_json), new UTF8Encoding(false));
+            }
+
+            // Ensure mod is enabled in mod_load_order.json
+            List<StudioModManifest> allMods = ScanMods(modsRoot);
+            StudioModManifest? installed = allMods.FirstOrDefault(m =>
+                string.Equals(m.FolderName, folderKey, StringComparison.OrdinalIgnoreCase));
+            if (installed is not null)
+            {
+                installed.Enabled = true;
+                SaveModOrderConfig(modsRoot, allMods);
+            }
+
+            string dispName = installed?.Name ?? folderKey;
+            return (true, installed, $"已成功安装 Mod「{dispName}」至 mods/{folderKey}（共 {extracted} 个文件）！");
+        }
+        catch (Exception ex)
+        {
+            return (false, null, $"导入 Mod 压缩包失败：{ex.Message}");
+        }
     }
 
     public static (bool Success, StudioModManifest? Mod, string Message) CreateModScaffold(

@@ -12,7 +12,7 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DuelSettingsModal
 {
-	private static readonly string[] CategoryTabs = ["常规与画面", "决斗规则", "卡组与头像", "素材与系统", "许可与致谢"];
+	private static readonly string[] CategoryTabs = ["常规与画面", "决斗规则", "卡组与头像", "素材与系统", "关于与许可"];
 
 	private static readonly CyberPrimitives.RadioOption[] GenderOptions =
 	[
@@ -486,7 +486,7 @@ public static class DuelSettingsModal
 
 			using (ui.Grid("sav_grid", EgoGridTemplate.RepeatFr(4)).Width(w - 36f).Gap(10f))
 			{
-				RenderAvatarCard(ui, "player", "我方 · 玩家", s.PlayerAvatarTexId, !string.IsNullOrWhiteSpace(s.PlayerAvatarPath), CyberTokens.CyanBright, in cb);
+				RenderAvatarCard(ui, "player", "我方 · 决斗者", s.PlayerAvatarTexId, !string.IsNullOrWhiteSpace(s.PlayerAvatarPath), CyberTokens.CyanBright, in cb);
 				RenderAvatarCard(ui, "partner", "2v2 搭档", s.PartnerAvatarTexId, !string.IsNullOrWhiteSpace(s.PartnerAvatarPath), CyberTokens.Mint, in cb);
 				RenderAvatarCard(ui, "opp1", "对手 1", s.Opp1AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp1AvatarPath), CyberTokens.CrimsonStripe, in cb);
 				RenderAvatarCard(ui, "opp2", "2v2 对手 2", s.Opp2AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp2AvatarPath), CyberTokens.Violet, in cb);
@@ -644,16 +644,17 @@ public static class DuelSettingsModal
 		using (ui.Column("set_notice_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(3f))
 		{
-			ui.Label("snc_h", "合规与架构说明").Bold().FontSize(15f).Color(CyberTokens.Gold);
+			ui.Label("snc_h", "关于 · 原作标注、许可与合规说明").Bold().FontSize(15f).Color(CyberTokens.Gold);
 			ui.Label("snc_e", "外部 EraScript 剧本状态：" + (s.HasExternalEraScript ? "已挂载外部项目" : "纯净启动器模式（无内置剧情）"))
 				.Width(innerW).FontSize(13f).Color(CyberTokens.CyanBright);
 			ui.Label("snc_b", s.LauncherNotice).Width(innerW).FontSize(12.5f).Color(CyberTokens.TextMuted);
 
 			if (CyberPrimitives.ChamferSlashButton(
-				ui, "snc_to_cred", "查看开源许可证、参考项目与特别致谢",
-				MathF.Min(346f, innerW), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Heart))
+				ui, "snc_to_cred", "打开「关于与许可」完整声明与致谢",
+				MathF.Min(346f, innerW), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Scale))
 			{
 				s.SettingsActiveTab = 4;
+				s.CreditsPanel.ActiveSectionIdx = 0;
 				s.SettingsRightScroll.ResetScroll();
 			}
 		}
@@ -799,7 +800,7 @@ public static class DuelSettingsModal
 					using (ui.Row("sdh_src_pills").Grow(1f).Height(34f).Gap(6f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 					{
 						(string Id, string Lbl)[] filterTabs = isPlayerList
-							? [("all", "全部卡组"), ("local", "★ 本地/玩家"), ("ai", "AI 预组"), ("builtin", "内置原创")]
+							? [("all", "全部卡组"), ("local", "★ 本地/决斗者"), ("ai", "AI 预组"), ("builtin", "内置原创")]
 							: [("all", "全部对手"), ("ai", "AI 预组"), ("builtin", "内置原创")];
 
 						foreach ((string fid, string flbl) in filterTabs)
@@ -969,7 +970,7 @@ public static class DuelSettingsModal
 				opts = CutinOptions;
 				break;
 			case "gender":
-				title = "玩家四性别设定";
+				title = "决斗者四性别设定";
 				currentKey = s.PlayerGender;
 				opts = GenderOptions;
 				break;

@@ -184,9 +184,9 @@ public static class MainLobbyWorldEntryViews
 
 					(string StepNum, string Title, string Detail, EgoColor Col)[] steps =
 					[
-						("01", "游玩模式", "故事模式（独立卡组盒 + 独立持有卡池）或 自由模式（全要素直通）", CyberTokens.LimeBright),
-						("02", "角色与立绘", "自由命名、默认男/女选择、内置 12 套玩家立绘（支持 Mod 与本地自定义）", CyberTokens.CyanBright),
-						("03", "初始卡组", "选择 100% 原创启程卡组并自动实体化至本角色独立卡盒", CyberTokens.Gold),
+						("01", "涂山清芷 · 契约模式", "Gal 对话引导选择「故事模式（独立卡盒与卡池）」或「自由模式（全要素直通）」", CyberTokens.LimeBright),
+						("02", "涂山若桃 · 旅者建档", "自由命名、默认男/女（支持四性别）、内置 12 套玩家立绘与 Mod/自定义导入", CyberTokens.CyanBright),
+						("03", "涂山绯樱 · 初遇与危机选卡", "签署 2 亿 DP 遗产契约（经营可选），进入初遇 CG 并在危机中三选一多变形态原创本家", CyberTokens.Gold),
 						("04", "无限角色存档", "角色存档无限 · 手动存档无限 · 自动存档最多 10 份（每 10 分钟一次）", CyberTokens.Mint),
 					];
 					using (ui.Column("we_n_steps").Width(cw).Gap(8f))
@@ -244,360 +244,378 @@ public static class MainLobbyWorldEntryViews
 		if (string.IsNullOrWhiteSpace(s.NewGamePlayerPortraitId))
 			s.NewGamePlayerPortraitId = PlayerPortraitCatalog.ResolveDefaultPortraitId(s.NewGamePlayerGender);
 		s.NewGamePortraitScroll.ResetScroll();
+		s.NewGameStarterDeckScroll.ResetScroll();
 		s.NewGameTargetSlot = 1;
 		s.NavigateTo(LobbyScreen.WorldNewGame);
 	}
 
 	// =========================================================================
-	// Screen B: Editorial 2-Column 4-Step New Character & Portrait Wizard
+	// Screen B: Galgame-Style Interactive Character Registration Stage
+	// Hosted live by Tushan Three Sisters (涂山清芷 -> 涂山若桃 -> 涂山绯樱)
 	// =========================================================================
 
 	public static void RenderWorldNewGame(EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, in MainLobbyViews.Callbacks cb)
 	{
 		s.NewGameNameInputRect = default;
+		s.NewGameStep = Math.Clamp(s.NewGameStep, 0, 2);
 
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		float padL = 26f + s.SafeLeft;
-		float padR = 26f + s.SafeRight;
-		float padT = 8f + s.SafeTop;
-		float padB = 18f + s.SafeBottom;
-		const float topBarH = 58f;
+		float padL = 20f + s.SafeLeft;
+		float padR = 20f + s.SafeRight;
+		float padT = 10f + s.SafeTop;
+		float padB = 12f + s.SafeBottom;
+		bool compact = vpH < 640f || vpW < 1040f;
+
+		string hostSpriteKey = s.NewGameStep switch
+		{
+			0 => "npc:tushan_qingzhi",
+			1 => "npc:tushan_ruotao",
+			_ => "npc:tushan_feiying",
+		};
+		string speakerName = s.NewGameStep switch
+		{
+			0 => "涂山清芷",
+			1 => "涂山若桃",
+			_ => "涂山绯樱",
+		};
+		string speakerRole = s.NewGameStep switch
+		{
+			0 => "契约掌柜 · 账房核销官",
+			1 => "公寓掌柜 · 资金与情报总管",
+			_ => "催收裁决 · 实战试炼官",
+		};
+		EgoColor speakerAccent = s.NewGameStep switch
+		{
+			0 => EgoColor.FromHex("#34D399"),
+			1 => EgoColor.FromHex("#FBBF24"),
+			_ => EgoColor.FromHex("#FB7185"),
+		};
+
+		string cleanName = string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim();
+		string galDialogueLine = s.NewGameStep switch
+		{
+			0 when s.NewGameMode == EraWorldGameMode.Story =>
+				"“核对一下建档意向。选择「故事模式」的话，你的卡盒与持有卡池将完全独立于大厅，靠开包、赏金与委托一步步变强——而且店面经营完全可选，按你喜欢的方式推进 2 亿 DP 债务就好。”",
+			0 =>
+				"“想直接走「自由模式」沙盒？没问题，账房这边会直接为你开放全部卡灵、全卡库构筑与 1200 DP 初始周转金，随时畅玩全剧情与 Mod 剧本。”",
+			1 =>
+				$"“轮到我登记旅者档案啦～目前记下的是「{cleanName}（{s.NewGamePlayerGender.ToDisplayName()}）」！右侧还能挑你喜欢的内置立绘、Mod 立绘或者导入本地图片，涂山公寓 204 室的门禁卡马上就印你的头像哦！”",
+			_ when s.NewGameMode == EraWorldGameMode.Story =>
+				$"“哼，红帽新人「{cleanName}」，看你这副穷酸样倒还挺有胆色！签下这份契约踏入星辉城后，别忘了立刻接住开局危机——你手里的「空白契约卡」会在现场三选一具现一套完整的多变形态原创本家卡组！”",
+			_ =>
+				$"“自由模式契约准备完毕，「{cleanName}」！想现在先挑一套预设卡组，还是进去后再在开局危机里三选一适配都可以——签完字咱们星辉大厅见！”",
+		};
 
 		using (ui.Div("world_newgame_root")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(72)
-			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
+			.Bg(EgoColor.FromHex("#0A1224"))
 			.CapturePointer())
 		{
-			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "ng_bg");
+			// 0. Full-Bleed 16:9 Starlight Registration Hall Backdrop (clean scenery across all 3 beats — zero double-character ghosting!)
+			var (bgTex, bgAsp) = cb.ResolveStaticArt is not null ? cb.ResolveStaticArt("bg:registration") : (0UL, 16f / 9f);
 
-			MainLobbyViews.RenderSubscreenHeader(ui, "ng", "开始新游戏 · 角色创建与立绘设定", vpW, padL, padT,
-				onBack: () => s.NavigateBack(),
-				rightExtra: () =>
-				{
-					RenderHeaderPill(ui, "ng_hp_step", $"步骤 {s.NewGameStep + 1} / 4", CyberTokens.LimeBright);
-					RenderHeaderPill(ui, "ng_hp_p", $"新角色：{s.NewGamePlayerName} [{s.NewGamePlayerGender.ToDisplayName()}]", CyberTokens.CyanBright);
-				});
-
-			float innerW = MathF.Min(1240f, vpW - padL - padR);
-			float innerX = (vpW - innerW) * 0.5f;
-			float stepBarY = padT + topBarH + 12f;
-
-			string[] stepTitles = ["① 游玩模式", "② 角色与立绘", "③ 初始卡组", "④ 创建角色启程"];
-			float stepW = MathF.Floor((innerW - 24f) / 4f);
-			using (ui.Row("ng_steps").Position(EgoPosition.Absolute).Inset(stepBarY, innerX).Size(innerW, 40f).Gap(8f))
+			if (bgTex != 0UL)
 			{
-				for (int i = 0; i < stepTitles.Length; i++)
+				float safeAsp = bgAsp > 0.2f ? bgAsp : (16f / 9f);
+				float vpAsp = vpH > 1f ? vpW / vpH : (16f / 9f);
+				float dw = vpAsp >= safeAsp ? vpW : vpH * safeAsp;
+				float dh = vpAsp >= safeAsp ? vpW / safeAsp : vpH;
+				using (ui.Div("ng_gal_bg_wrap")
+					.Position(EgoPosition.Absolute)
+					.Inset((vpH - dh) * 0.5f, (vpW - dw) * 0.5f)
+					.Size(dw, dh))
 				{
-					bool active = s.NewGameStep == i;
-					bool done = i < s.NewGameStep;
-					EgoColor brd = active ? CyberTokens.LimeBright : (done ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim);
-					EgoColor bg = active ? CyberTokens.LimeSelectedTint : (done ? CyberTokens.PanelGlass : CyberTokens.BgBlackBtn);
-					using (var pill = ui.Row($"ng_st_{i}").Size(stepW, 38f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(6f)
-						.Bg(bg).Border(active ? 1.8f : 1.0f, brd).Chamfer(10f, 4f, 10f, 4f)
-						.Shadow(0f, 0f, active ? 14f : 0f, active ? CyberTokens.LimeGlow.WithAlpha(0.35f) : EgoColor.Transparent)
-						.Interactive())
+					ui.Image("ng_gal_bg", bgTex)
+						.Size(dw, dh)
+						.Tint(EgoColor.FromFloats(0.74f, 0.78f, 0.86f, 1f));
+				}
+			}
+			else
+			{
+				CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "ng_bg");
+			}
+
+			// Soft top & atmospheric scrim so standing sprites & frosted panels pop crisply
+			using (ui.Div("ng_gal_atm")
+				.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(vpW, vpH)
+				.Bg(EgoColor.FromRgba(8, 14, 28, 86)).Grad(ui, EgoColor.FromRgba(6, 10, 22, 142), 135f)) { }
+
+			// 1. Standing Full-Height Transparent Tushan Sister Sprite on Left Stage!
+			float dlgH = compact ? 142f : 170f;
+			float topBarH = compact ? 40f : 46f;
+			float stageLeftW = Math.Clamp(vpW * (compact ? 0.30f : 0.33f), 220f, 440f);
+			var (npcTex, npcAsp) = cb.ResolveStaticArt is not null ? cb.ResolveStaticArt(hostSpriteKey) : (0UL, 0.684f);
+			if (npcTex != 0UL)
+			{
+				float safeNpcAsp = npcAsp > 0.2f ? Math.Clamp(npcAsp, 0.50f, 0.90f) : 0.684f;
+				float spriteH = MathF.Min(vpH - topBarH - 8f, compact ? 540f : 760f);
+				float spriteW = MathF.Round(spriteH * safeNpcAsp);
+				float maxSw = stageLeftW + 70f;
+				if (spriteW > maxSw)
+				{
+					spriteW = maxSw;
+					spriteH = MathF.Round(spriteW / safeNpcAsp);
+				}
+				float sx = MathF.Max(padL - 28f, padL + (stageLeftW - spriteW) * 0.42f);
+				float sy = MathF.Max(topBarH + padT - 4f, vpH - spriteH + (compact ? 24f : 36f));
+				using (ui.Div("ng_gal_host_wrap")
+					.Position(EgoPosition.Absolute)
+					.Inset(sy, sx)
+					.Size(spriteW, spriteH)
+					.ZIndex(4))
+				{
+					ui.Image("ng_gal_host_sprite", npcTex).Size(spriteW, spriteH);
+				}
+			}
+
+			// 2. Top Airy Galgame Header Bar (Back + Scene Label + 3 Interactive Beat Pills)
+			using (ui.Row("ng_gal_topbar")
+				.Position(EgoPosition.Absolute).Inset(padT, padL).Size(vpW - padL - padR, topBarH)
+				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).ZIndex(22))
+			{
+				using (ui.Row("ng_gal_tl").Gap(10f).Align(EgoAlign.Center))
+				{
+					if (CyberPrimitives.ChamferSlashButton(ui, "ng_gal_back", "← 返回", 88f, topBarH - 8f, primary: false, fontSize: 12.6f))
+						s.NavigateBack();
+
+					using (ui.Row("ng_gal_badge").Pad(6f, 14f).Gap(8f).Align(EgoAlign.Center)
+						.Bg(EgoColor.FromRgba(10, 18, 34, 214)).Border(1.1f, speakerAccent.WithAlpha(0.65f)).Chamfer(10f, 4f, 10f, 4f))
 					{
-						ui.Label($"ng_st_l_{i}", done ? $"✓ {stepTitles[i]}" : stepTitles[i]).Bold()
-							.FontSize(13.2f).Color(active ? CyberTokens.LimeBright : (done ? CyberTokens.CyanBright : CyberTokens.TextMuted));
+						CyberIcons.Render(ui, "ng_gal_bic", CyberIcon.Sparkles, 14f, speakerAccent);
+						ui.Label("ng_gal_bt", "自我异界箱庭 · 涂山契约建档").Bold().FontSize(12.8f).Color(EgoColor.White);
+					}
+				}
+
+				string[] beatLabels = ["① 契约模式", "② 旅者建档", "③ 签署启程"];
+				using (ui.Row("ng_gal_beats").Gap(8f).Align(EgoAlign.Center))
+				{
+					for (int i = 0; i < beatLabels.Length; i++)
+					{
+						bool active = s.NewGameStep == i;
+						bool done = i < s.NewGameStep;
+						EgoColor bCol = active ? speakerAccent : (done ? CyberTokens.CyanBright : EgoColor.FromRgba(200, 214, 236, 150));
+						using var pill = ui.Row($"ng_gb_{i}").Pad(6f, 13f).Align(EgoAlign.Center)
+							.Bg(active ? EgoColor.FromRgba(14, 28, 52, 238) : EgoColor.FromRgba(10, 18, 34, 196))
+							.Border(active ? 1.6f : 1.0f, active ? bCol : bCol.WithAlpha(0.45f))
+							.Chamfer(10f, 0f, 10f, 0f)
+							.Interactive();
+						ui.Label($"ng_gbl_{i}", done ? $"✓ {beatLabels[i]}" : beatLabels[i]).Bold()
+							.FontSize(compact ? 11.4f : 12.2f).Color(active ? bCol : (done ? CyberTokens.CyanBright : EgoColor.FromHex("#DCE8FA")));
 						if (pill.Clicked())
 							s.NewGameStep = i;
 					}
 				}
 			}
 
-			float stepBottom = stepBarY + 48f;
-			float footerH = 58f;
-			float maxAvailH = MathF.Max(340f, vpH - stepBottom - footerH - padB - 12f);
-			float bodyH = MathF.Min(580f, maxAvailH);
-			float bodyY = stepBottom + MathF.Max(0f, (maxAvailH - bodyH) * 0.30f);
-			float splitGap = 18f;
-			float rightW = Math.Clamp(MathF.Floor(innerW * 0.34f), 320f, 400f);
-			float leftW = innerW - rightW - splitGap;
+			// 3. Right Interactive Gal Choice / Registration Card Zone (Cleanly Clear of Left Portrait & Bottom Dialogue!)
+			float panelX = padL + stageLeftW + (compact ? 10f : 22f);
+			float panelW = MathF.Max(420f, vpW - panelX - padR - 4f);
+			float panelTop = padT + topBarH + (compact ? 8f : 14f);
+			float panelMaxH = MathF.Max(260f, vpH - dlgH - panelTop - (compact ? 14f : 24f));
 
-			using (ui.Row("ng_split").Position(EgoPosition.Absolute).Inset(bodyY, innerX).Size(innerW, bodyH).Gap(splitGap))
+			using (ui.Column("ng_gal_panel")
+				.Position(EgoPosition.Absolute).Inset(panelTop, panelX).Size(panelW, panelMaxH)
+				.Pad(compact ? 12f : 18f).Gap(compact ? 8f : 12f)
+				.Bg(EgoColor.FromRgba(10, 18, 34, 216)).Grad(ui, EgoColor.FromRgba(8, 14, 28, 228), 145f)
+				.Border(1.4f, speakerAccent.WithAlpha(0.62f))
+				.Chamfer(18f, 6f, 18f, 6f)
+				.Shadow(0f, 10f, 28f, EgoColor.FromRgba(2, 6, 16, 138))
+				.ZIndex(14))
 			{
-				using (ui.Column("ng_left")
-					.Size(leftW, bodyH).Pad(20f).Gap(12f)
-					.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 145f)
-					.Border(1.4f, CyberTokens.CyanHairline).Chamfer(18f, 6f, 18f, 6f))
+				CyberPrimitives.TechCornerBrackets(ui, "ng_gp_br", panelW, panelMaxH, speakerAccent);
+				float contentW = panelW - (compact ? 24f : 36f);
+				float contentH = panelMaxH - (compact ? 24f : 36f);
+
+				switch (s.NewGameStep)
 				{
-					CyberPrimitives.TechCornerBrackets(ui, "ng_l_br", leftW, bodyH, CyberTokens.CyanBright);
-					float contentW = leftW - 40f;
-					float contentH = bodyH - 40f;
-
-					switch (s.NewGameStep)
-					{
-						case 0:
-							RenderNewGameStep0Mode(ui, s, contentW, contentH);
-							break;
-						case 1:
-							RenderNewGameStep1ProfileAndPortrait(ui, host, s, contentW, contentH, in cb);
-							break;
-						case 2:
-							RenderNewGameStep2StarterDeck(ui, s, contentW, contentH);
-							break;
-						default:
-							RenderNewGameStep3ConfirmLaunch(ui, s, contentW, contentH, in cb);
-							break;
-					}
+					case 0:
+						RenderGalStep0ModeChoices(ui, s, contentW, contentH, compact);
+						break;
+					case 1:
+						RenderGalStep1ProfileAndPortrait(ui, host, s, contentW, contentH, compact, in cb);
+						break;
+					default:
+						RenderGalStep2ContractConfirm(ui, host, s, contentW, contentH, compact, in cb);
+						break;
 				}
-
-				RenderNewGameLiveDossierCard(ui, s, rightW, bodyH, in cb);
 			}
 
-			float footY = vpH - padB - footerH + 6f;
-			using (ui.Row("ng_footer")
-				.Position(EgoPosition.Absolute).Inset(footY, innerX).Size(innerW, 48f)
-				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			// 4. Bottom Classic Borderless Galgame Dialogue Scrim & Box (Matches Exploration Blue Archive / Gal Style!)
+			float fadeTopH = compact ? 42f : 56f;
+			float scrimTopY = vpH - dlgH;
+			using (ui.Div("ng_gal_fade")
+				.Position(EgoPosition.Absolute).Inset(scrimTopY - fadeTopH, 0f).Size(vpW, fadeTopH)
+				.Bg(EgoColor.FromRgba(6, 10, 22, 0)).Grad(ui, EgoColor.FromRgba(6, 10, 22, 192), 90f)
+				.ZIndex(20)) { }
+			using (ui.Div("ng_gal_scrim")
+				.Position(EgoPosition.Absolute).Inset(scrimTopY, 0f).Size(vpW, dlgH + 2f)
+				.Bg(EgoColor.FromRgba(6, 10, 22, 192)).Grad(ui, EgoColor.FromRgba(4, 8, 18, 246), 90f)
+				.ZIndex(20)) { }
+
+			float colW = MathF.Min(1160f, vpW - padL - padR - 24f);
+			float colX = (vpW - colW) * 0.5f;
+			using (ui.Column("ng_gal_dlg_col")
+				.Position(EgoPosition.Absolute).Inset(scrimTopY + (compact ? 8f : 14f), colX).Size(colW, dlgH - (compact ? 14f : 22f))
+				.Gap(compact ? 6f : 9f).Justify(EgoJustify.SpaceBetween).ZIndex(24))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", s.NewGameStep == 0 ? "← 返回大厅" : "← 上一步", 160f, 44f, primary: false, fontSize: 14f))
+				using (ui.Column("ng_gal_dlg_top").Width(colW).Gap(compact ? 5f : 7f))
 				{
-					if (s.NewGameStep == 0) s.NavigateBack();
-					else s.NewGameStep--;
-				}
-
-				ui.Label("ng_foot_hint", s.NewGameStep switch
-				{
-					0 => "提示：故事模式下卡组编辑器与持有卡池完全独立，绝不与大厅自由卡组混用。",
-					1 => "提示：支持内置 12 套男女立绘、Mod 扩展目录（mods/<id>/assets/portraits/player/）及本地自定义导入。",
-					2 => "提示：故事模式将自动把初始卡组复制到本角色专属卡盒，并写入本角色持有卡池。",
-					_ => "提示：每位新角色将创建独立的角色存档目录，支持无限个手动存档位 + 最多 10 份每 10 分钟自动存档。",
-				}).FontSize(11.8f).Color(CyberTokens.TextMuted);
-
-				if (s.NewGameStep < 3)
-				{
-					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_next", "下一步  ▸", 188f, 46f, 16f))
-						s.NewGameStep++;
-				}
-				else
-				{
-					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_launch", "✦  创建角色正式启程  ▸", 268f, 48f, 16.5f))
-						LaunchNewGameFromWizard(s, in cb);
-				}
-			}
-		}
-	}
-
-	private static void LaunchNewGameFromWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
-	{
-		DuelHudState.DeckItem? curDeck = MainLobbyViews.GetSelectedPlayerDeck(s);
-		WorldStarterDeckPreset? preset = WorldSaveSlotService.StarterDeckPresets
-			.FirstOrDefault(p => string.Equals(p.Id, s.NewGameStarterDeckId, StringComparison.OrdinalIgnoreCase));
-		string deckDisplay = string.Equals(s.NewGameStarterDeckId, "custom", StringComparison.OrdinalIgnoreCase)
-			? (curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : "当前主战卡组")
-			: (preset?.Title ?? "Ego · 自我共鸣构筑");
-
-		string portraitId = !string.IsNullOrWhiteSpace(s.NewGamePlayerPortraitId)
-			? s.NewGamePlayerPortraitId
-			: PlayerPortraitCatalog.ResolveDefaultPortraitId(s.NewGamePlayerGender);
-
-		var opts = new WorldNewGameOptions(
-			GameMode: s.NewGameMode,
-			PlayerName: string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim(),
-			PlayerGender: s.NewGamePlayerGender,
-			StarterDeckId: s.NewGameStarterDeckId,
-			StarterDeckDisplayName: deckDisplay,
-			AutoGenericKojo: s.NewGameAutoGenericKojo,
-			SafeStreamMode: s.NewGameSafeStreamMode,
-			TargetSaveSlot: 1,
-			PlayerPortraitId: portraitId,
-			CreateNewCharacter: true);
-		cb.StartNewWorldGame(opts);
-	}
-
-	private static void RenderNewGameLiveDossierCard(
-		EgoUi ui, MainLobbyState s, float width, float height, in MainLobbyViews.Callbacks cb)
-	{
-		WorldStarterDeckPreset? preset = WorldSaveSlotService.StarterDeckPresets
-			.FirstOrDefault(p => string.Equals(p.Id, s.NewGameStarterDeckId, StringComparison.OrdinalIgnoreCase));
-		DuelHudState.DeckItem? curDeck = MainLobbyViews.GetSelectedPlayerDeck(s);
-		string deckName = s.NewGameStarterDeckId == "custom"
-			? (curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : "当前主战卡组")
-			: (preset?.Title ?? "Ego · 自我共鸣构筑");
-		int startDp = (s.NewGameMode == EraWorldGameMode.Free ? 1200 : 420) + (preset?.BonusStartDp ?? 0);
-		int startRep = s.NewGameMode == EraWorldGameMode.Free ? 50 : 10;
-		string cleanName = string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim();
-
-		using (ui.Column("ng_dossier")
-			.Size(width, height).Pad(16f).Gap(10f).Justify(EgoJustify.SpaceBetween)
-			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgBlackBtn, 155f)
-			.Border(1.5f, CyberTokens.Gold.WithAlpha(0.72f)).Chamfer(18f, 6f, 18f, 6f)
-			.Shadow(0f, 0f, 18f, CyberTokens.Gold.WithAlpha(0.18f)))
-		{
-			CyberPrimitives.TechCornerBrackets(ui, "ng_dos_br", width, height, CyberTokens.Gold);
-			float cw = width - 32f;
-
-			using (ui.Column("ng_dos_top").Width(cw).Gap(8f))
-			{
-				using (ui.Row("ng_dos_h").Width(cw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-				{
-					ui.Label("ng_dos_ht", "✦ 旅者立绘与档案预览").Bold().FontSize(14.8f).Color(CyberTokens.Gold);
-					RenderTagBadge(ui, "ng_dos_md", s.NewGameMode == EraWorldGameMode.Free ? "自由模式" : "故事模式",
-						s.NewGameMode == EraWorldGameMode.Free ? CyberTokens.CyanBright : CyberTokens.LimeBright);
-				}
-				CyberPrimitives.CyanGlowDivider(ui, "ng_dos_div", cw);
-
-				// Tall Protagonist Standing Portrait Showcase!
-				float stageH = Math.Clamp(height - 255f, 160f, 276f);
-				using (ui.Row("ng_dos_stage").Size(cw, stageH).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.BgVoid).Border(1.2f, CyberTokens.CyanHairline).Chamfer(12f, 4f, 12f, 4f).Overflow(EgoOverflow.Hidden))
-				{
-					var (ptTex, ptAspect) = cb.ResolvePlayerPortrait is not null
-						? cb.ResolvePlayerPortrait(s.NewGamePlayerPortraitId, s.NewGamePlayerGender)
-						: (0UL, 0.68f);
-					if (ptTex != 0UL)
+					using (ui.Row("ng_gal_spk_row").Width(colW).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 					{
-						float drawH = stageH - 8f;
-						float drawW = MathF.Min(cw - 12f, drawH * Math.Clamp(ptAspect, 0.45f, 1.4f));
-						drawH = drawW / Math.Clamp(ptAspect, 0.45f, 1.4f);
-						ui.Image("ng_dos_pt_img", ptTex).Size(drawW, drawH);
-					}
-					else
-					{
-						using (ui.Column("ng_dos_pt_fb").Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(6f))
+						using (ui.Row("ng_gal_spk_l").Gap(12f).Align(EgoAlign.End))
 						{
-							CyberIcons.Render(ui, "ng_dos_fb_ic", CyberIcon.UserRound, 40f, CyberTokens.Gold);
-							ui.Label("ng_dos_fb_l", cleanName).Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
+							ui.Label("ng_gal_spk_nm", speakerName).Bold().FontSize(compact ? 18.5f : 22.5f).Color(EgoColor.White);
+							ui.Label("ng_gal_spk_rl", speakerRole).Bold().FontSize(compact ? 12.0f : 14.0f).Color(speakerAccent);
+						}
+
+						// Inline Gal Navigation Actions right in the dialogue header bar for instant effortless flow!
+						using (ui.Row("ng_gal_nav_r").Gap(10f).Align(EgoAlign.Center))
+						{
+							if (s.NewGameStep > 0)
+							{
+								if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", "← 上一步", 104f, compact ? 32f : 36f, primary: false, fontSize: 12.6f))
+									s.NewGameStep--;
+							}
+							if (s.NewGameStep < 2)
+							{
+								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_next", "继续建档  ▸", compact ? 132f : 156f, compact ? 34f : 38f, compact ? 13.5f : 14.5f))
+									s.NewGameStep++;
+							}
+							else
+							{
+								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_launch", "✦ 签下契约正式启程 ▸", compact ? 198f : 236f, compact ? 36f : 40f, compact ? 13.8f : 15.0f))
+									LaunchNewGameFromWizard(s, in cb);
+							}
 						}
 					}
+
+					// Signature 1px Gal Hairline Divider
+					using (ui.Div("ng_gal_rule").Size(colW, 1.2f).Bg(EgoColor.FromRgba(255, 255, 255, 86))) { }
+
+					ui.Label("ng_gal_body", galDialogueLine).Width(colW - 12f)
+						.FontSize(compact ? 13.4f : 15.8f).Color(EgoColor.FromHex("#F4F8FF"));
 				}
 
-				// Identity + Deck Line
-				using (ui.Row("ng_dos_idrow").Width(cw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				using (ui.Row("ng_gal_foot").Width(colW).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("ng_dos_nm", cleanName).Bold().FontSize(17.5f).Color(CyberTokens.TextPrimary).Ellipsis(1);
-					RenderTagBadge(ui, "ng_dos_g", s.NewGamePlayerGender.ToDisplayName(), CyberTokens.CyanBright);
-				}
-				ui.Label("ng_dos_dk", $"初始卡组：{deckName}").Width(cw).FontSize(11.6f).Color(CyberTokens.LimeBright).Ellipsis(1);
-
-				float halfW = MathF.Floor((cw - 8f) * 0.5f);
-				using (ui.Row("ng_dos_m1").Width(cw).Gap(8f))
-				{
-					RenderMiniMetricTile(ui, "ng_dm1", halfW, "初始启动资金", $"💰 {startDp} DP", CyberTokens.Gold);
-					RenderMiniMetricTile(ui, "ng_dm2", halfW, "卡店初始口碑", $"★ 口碑 {startRep}", CyberTokens.CyanBright);
-				}
-			}
-
-			using (ui.Column("ng_dos_bot").Width(cw).Pad(9f, 12f).Gap(4f)
-				.Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Chamfer(10f, 4f, 10f, 4f))
-			{
-				using (ui.Row("ng_dos_p1").Width(cw - 24f).Justify(EgoJustify.SpaceBetween))
-				{
-					ui.Label("ng_dp1_k", "卡组与卡池隔离").FontSize(11.2f).Color(CyberTokens.TextMuted);
-					ui.Label("ng_dp1_v", s.NewGameMode == EraWorldGameMode.Story ? "★ 故事独立" : "自由共享").Bold().FontSize(11.2f)
-						.Color(s.NewGameMode == EraWorldGameMode.Story ? CyberTokens.LimeBright : CyberTokens.CyanBright);
-				}
-				using (ui.Row("ng_dos_p2").Width(cw - 24f).Justify(EgoJustify.SpaceBetween))
-				{
-					ui.Label("ng_dp2_k", "角色/手动存档").FontSize(11.2f).Color(CyberTokens.TextMuted);
-					ui.Label("ng_dp2_v", "无限角色 · 无限槽位").Bold().FontSize(11.2f).Color(CyberTokens.Mint);
-				}
-				using (ui.Row("ng_dos_p3").Width(cw - 24f).Justify(EgoJustify.SpaceBetween))
-				{
-					ui.Label("ng_dp3_k", "定时自动存档").FontSize(11.2f).Color(CyberTokens.TextMuted);
-					ui.Label("ng_dp3_v", "每 10 分钟 · 最多 10 份").Bold().FontSize(11.2f).Color(CyberTokens.Gold);
+					ui.Label("ng_gal_f1", $"新角色：{cleanName} [{s.NewGamePlayerGender.ToDisplayName()}]  ·  {(s.NewGameMode == EraWorldGameMode.Story ? "故事模式（独立卡盒/卡池 · 经营可选）" : "自由模式（全要素直通）")}")
+						.FontSize(11.2f).Color(EgoColor.FromHex("#94B2D8")).Ellipsis(1);
+					ui.Label("ng_gal_f2", "无限角色存档 · 无限手动槽 · 自动存档每 10 分钟（最多 10 份）")
+						.FontSize(10.8f).Color(EgoColor.FromHex("#7D99BE"));
 				}
 			}
 		}
 	}
 
-	private static void RenderNewGameStep0Mode(EgoUi ui, MainLobbyState s, float contentW, float availH)
+	private static void RenderGalStep0ModeChoices(EgoUi ui, MainLobbyState s, float contentW, float contentH, bool compact)
 	{
-		ui.Label("ng0_h", "选择星辉城游玩模式").Bold().FontSize(19f).Color(CyberTokens.Gold);
-		ui.Label("ng0_s", "故事模式下拥有独立卡组盒与独立持有卡池（通过开包/赌约扩充）；自由模式直接开放全要素沙盒。")
-			.Width(contentW).FontSize(12.4f).Color(CyberTokens.TextMuted);
+		ui.Label("ng0_h", "请选择你的箱庭契约模式").Bold().FontSize(compact ? 16.5f : 19.0f).Color(EgoColor.FromHex("#FDE68A"));
+		ui.Label("ng0_s", "开局将由涂山三姐妹以 Gal 剧场引导建档并触发「初遇 CG」与「危机选卡」，卡店经营完全可选。")
+			.Width(contentW).FontSize(12.0f).Color(EgoColor.FromHex("#B8CCE6"));
 
-		float cardH = MathF.Min(166f, MathF.Max(130f, (availH - 86f) * 0.5f));
+		float previewBandH = compact ? 48f : 56f;
+		float cardH = MathF.Min(144f, MathF.Max(102f, (contentH - previewBandH - 76f) * 0.5f));
 
 		bool storySel = s.NewGameMode == EraWorldGameMode.Story;
-		using (var c0 = ui.Column("ng0_story").Size(contentW, cardH).Pad(16f, 18f).Gap(8f)
-			.Bg(storySel ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
-			.Border(storySel ? 2.0f : 1.1f, storySel ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
+		using (var c0 = ui.Column("ng0_story").Size(contentW, cardH).Pad(compact ? 12f : 15f).Gap(6f)
+			.Bg(storySel ? EgoColor.FromRgba(26, 72, 62, 212) : EgoColor.FromRgba(16, 26, 46, 206))
+			.Border(storySel ? 2.0f : 1.1f, storySel ? CyberTokens.LimeBright : EgoColor.FromRgba(148, 180, 224, 96))
 			.Chamfer(14f, 6f, 14f, 6f).Interactive())
 		{
-			using (ui.Row("ng0_s_hdr").Width(contentW - 36f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			using (ui.Row("ng0_s_hdr").Width(contentW - (compact ? 24f : 30f)).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("ng0_s_t", storySel ? "★ [0] 故事模式 · 独立构筑与卡池成长" : "[0] 故事模式 · 独立构筑与卡池成长").Bold().FontSize(16.2f)
-					.Color(storySel ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
+				ui.Label("ng0_s_t", storySel ? "★ 【故事模式】独立卡盒 · 沉浸式还债成长" : "【故事模式】独立卡盒 · 沉浸式还债成长").Bold().FontSize(compact ? 14.5f : 16.0f)
+					.Color(storySel ? CyberTokens.LimeBright : EgoColor.White);
 				RenderTagBadge(ui, "ng0_s_b", "推荐体验", CyberTokens.LimeBright);
 			}
-			ui.Label("ng0_s_d", "• 拥有完全独立的卡组编辑器与角色卡池（与大厅/自由模式完全隔离，不串档不污染）。\n• 从 420 DP 与 1 位引导卡灵起步（选原创预组再赠 +600 DP），靠经营卡店拆包与决斗逐步壮大牌组。")
-				.Width(contentW - 36f).FontSize(12.2f).Color(CyberTokens.TextMuted);
+			ui.Label("ng0_s_d", "• 拥有完全独立的卡组编辑器与角色持有卡池，绝不与大厅自由卡组串档。\n• 进入世界后立即开启涂山三姐妹初遇 CG 与开局危机，三选一适配原创多变形态本家卡组！")
+				.Width(contentW - (compact ? 24f : 30f)).FontSize(11.8f).Color(EgoColor.FromHex("#D6E4F7"));
 			if (c0.Clicked()) s.NewGameMode = EraWorldGameMode.Story;
 		}
 
 		bool freeSel = s.NewGameMode == EraWorldGameMode.Free;
-		using (var c1 = ui.Column("ng0_free").Size(contentW, cardH).Pad(16f, 18f).Gap(8f)
-			.Bg(freeSel ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
-			.Border(freeSel ? 2.0f : 1.1f, freeSel ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim)
+		using (var c1 = ui.Column("ng0_free").Size(contentW, cardH).Pad(compact ? 12f : 15f).Gap(6f)
+			.Bg(freeSel ? EgoColor.FromRgba(18, 60, 88, 212) : EgoColor.FromRgba(16, 26, 46, 206))
+			.Border(freeSel ? 2.0f : 1.1f, freeSel ? CyberTokens.CyanBright : EgoColor.FromRgba(148, 180, 224, 96))
 			.Chamfer(14f, 6f, 14f, 6f).Interactive())
 		{
-			using (ui.Row("ng0_f_hdr").Width(contentW - 36f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+			using (ui.Row("ng0_f_hdr").Width(contentW - (compact ? 24f : 30f)).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("ng0_f_t", freeSel ? "★ [1] 自由模式 · 全要素直通沙盒" : "[1] 自由模式 · 全要素直通沙盒").Bold().FontSize(16.2f)
-					.Color(freeSel ? CyberTokens.CyanBright : CyberTokens.TextPrimary);
+				ui.Label("ng0_f_t", freeSel ? "★ 【自由模式】全卡库沙盒 · 全要素直通" : "【自由模式】全卡库沙盒 · 全要素直通").Bold().FontSize(compact ? 14.5f : 16.0f)
+					.Color(freeSel ? CyberTokens.CyanBright : EgoColor.White);
 				RenderTagBadge(ui, "ng0_f_b", "沙盒畅玩", CyberTokens.CyanBright);
 			}
-			ui.Label("ng0_f_d", "• 开局直接唤醒全部 4 位卡灵、初始 1200 DP 与 50 店铺口碑（选原创预组最高 1800 DP）。\n• 卡组编辑器开放全卡库与 BYOD 外部牌组，适合立即体验全剧情、Mod 剧本与立绘换装。")
-				.Width(contentW - 36f).FontSize(12.2f).Color(CyberTokens.TextMuted);
+			ui.Label("ng0_f_d", "• 开局直接唤醒全部卡灵、初始 1200+ DP 与 50 店铺口碑，卡组编辑器开放全卡库与 BYOD 外部牌组。\n• 适合立即体验全城剧情、自由星域拼图、Mod 角色互动与全套立绘换装。")
+				.Width(contentW - (compact ? 24f : 30f)).FontSize(11.8f).Color(EgoColor.FromHex("#D6E4F7"));
 			if (c1.Clicked()) s.NewGameMode = EraWorldGameMode.Free;
+		}
+
+		// Preview strip of the 3 Multi-Form Original Archetypes waiting in the Opening Crisis!
+		using (ui.Row("ng0_triad_bar").Size(contentW, previewBandH).Pad(8f, 12f).Gap(10f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
+			.Bg(EgoColor.FromRgba(8, 16, 30, 198)).Border(1.0f, CyberTokens.Gold.WithAlpha(0.45f)).Chamfer(10f, 4f, 10f, 4f))
+		{
+			ui.Label("ng0_tr_lbl", "✦ 开局危机三选一原创本家").Bold().FontSize(11.8f).Color(CyberTokens.Gold);
+			using (ui.Row("ng0_tr_tags").Gap(8f).Align(EgoAlign.Center))
+			{
+				RenderTagBadge(ui, "ng0_tr1", "特摄机甲 · 星钢机神", EgoColor.FromHex("#38BDF8"));
+				RenderTagBadge(ui, "ng0_tr2", "魔法少女 · 星咏契约", EgoColor.FromHex("#F472B6"));
+				RenderTagBadge(ui, "ng0_tr3", "时空龙族 · 宙隙时龙", EgoColor.FromHex("#F59E0B"));
+			}
 		}
 	}
 
-	private static void RenderNewGameStep1ProfileAndPortrait(
-		EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, float contentW, float availH, in MainLobbyViews.Callbacks cb)
+	private static void RenderGalStep1ProfileAndPortrait(
+		EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, float contentW, float contentH, bool compact, in MainLobbyViews.Callbacks cb)
 	{
-		// Top Row: Name + Default 2-Gender Picker (男性 / 女性, with optional expandable 更多性别 for 4-gender compatibility!)
+		// Top Row: Name + Default 2-Gender Picker (+ expandable 4-gender support)
 		using (ui.Row("ng1_top").Width(contentW).Gap(10f).Align(EgoAlign.Stretch))
 		{
 			float nameColW = MathF.Floor(contentW * 0.46f);
 			float genColW = contentW - nameColW - 10f;
 
-			// Name Input Box
-			using (ui.Column("ng1_sec_nm").Width(nameColW).Pad(10f, 12f).Gap(6f)
-				.Bg(CyberTokens.BgBlackBtn).Border(1.1f, CyberTokens.SilverBorderDim).Chamfer(10f, 4f, 10f, 4f))
+			using (ui.Column("ng1_sec_nm").Width(nameColW).Pad(8f, 10f).Gap(5f)
+				.Bg(EgoColor.FromRgba(14, 24, 44, 212)).Border(1.1f, CyberTokens.CyanHairline).Chamfer(10f, 4f, 10f, 4f))
 			{
-				float sw = nameColW - 24f;
+				float sw = nameColW - 20f;
 				using (ui.Row("ng1_nm_h").Width(sw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("ng1_nm_lbl", "主角姓名").Bold().FontSize(12.6f).Color(CyberTokens.TextPrimary);
+					ui.Label("ng1_nm_lbl", "决斗者代号").Bold().FontSize(12.2f).Color(EgoColor.White);
 					using (ui.Row("ng1_nm_pre").Gap(4f))
 					{
-						string[] quickNames = ["玩家", "星辉旅人"];
+						string[] quickNames = ["决斗者", "红帽旅人"];
 						for (int i = 0; i < quickNames.Length; i++)
 						{
 							string qn = quickNames[i];
-							using var qb = ui.Row($"ng1_qn_{i}").Pad(2f, 7f).Bg(CyberTokens.PanelGlass)
-								.Border(1f, CyberTokens.SilverBorderDim).Radius(5f).Interactive();
-							ui.Label($"ng1_qnl_{i}", qn).FontSize(10.4f).Color(CyberTokens.CyanBright);
+							using var qb = ui.Row($"ng1_qn_{i}").Pad(2f, 7f).Bg(EgoColor.FromRgba(24, 40, 70, 210))
+								.Border(1f, CyberTokens.CyanHairline).Radius(5f).Interactive();
+							ui.Label($"ng1_qnl_{i}", qn).FontSize(10.2f).Color(CyberTokens.CyanBright);
 							if (qb.Clicked()) s.NewGamePlayerName = qn;
 						}
 					}
 				}
-				var nameSlot = ui.Div("ng1_nm_slot").Width(sw).Height(34f);
+				var nameSlot = ui.Div("ng1_nm_slot").Width(sw).Height(32f);
 				s.NewGameNameInputRect = ui.GetLastRect(nameSlot.Id);
 				nameSlot.Dispose();
 			}
 
-			// Default Male / Female Gender Box (+ optional 更多性别 toggle for full 4-gender support)
-			using (ui.Column("ng1_sec_g").Width(genColW).Pad(10f, 12f).Gap(6f)
-				.Bg(CyberTokens.BgBlackBtn).Border(1.1f, CyberTokens.SilverBorderDim).Chamfer(10f, 4f, 10f, 4f))
+			using (ui.Column("ng1_sec_g").Width(genColW).Pad(8f, 10f).Gap(5f)
+				.Bg(EgoColor.FromRgba(14, 24, 44, 212)).Border(1.1f, CyberTokens.CyanHairline).Chamfer(10f, 4f, 10f, 4f))
 			{
-				float sw = genColW - 24f;
+				float sw = genColW - 20f;
 				using (ui.Row("ng1_g_hdr").Width(sw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("ng1_g_lbl", "主角性别（默认男 / 女）").Bold().FontSize(12.6f).Color(CyberTokens.TextPrimary);
-					using var moreBtn = ui.Row("ng1_g_more").Pad(2f, 7f).Bg(CyberTokens.PanelGlass)
+					ui.Label("ng1_g_lbl", "主角性别（默认男 / 女）").Bold().FontSize(12.2f).Color(EgoColor.White);
+					using var moreBtn = ui.Row("ng1_g_more").Pad(2f, 7f).Bg(EgoColor.FromRgba(24, 40, 70, 210))
 						.Border(1f, s.NewGameShowMoreGenders ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim).Radius(5f).Interactive();
-					ui.Label("ng1_g_ml", s.NewGameShowMoreGenders ? "收起 ▴" : "更多性别 ▾").FontSize(10.2f).Color(CyberTokens.TextMuted);
+					ui.Label("ng1_g_ml", s.NewGameShowMoreGenders ? "收起 ▴" : "四性别 ▾").FontSize(10.0f).Color(EgoColor.FromHex("#B8CCE6"));
 					if (moreBtn.Clicked()) s.NewGameShowMoreGenders = !s.NewGameShowMoreGenders;
 				}
 
 				(EraGender Gender, string Label)[] visibleGenders = s.NewGameShowMoreGenders
 					? [(EraGender.Male, "男性"), (EraGender.Female, "女性"), (EraGender.Futanari, "扶她"), (EraGender.Genderless, "无性别")]
 					: [(EraGender.Male, "男性 · Male"), (EraGender.Female, "女性 · Female")];
-				float gGap = 8f;
+				float gGap = 6f;
 				float gw = MathF.Floor((sw - gGap * (visibleGenders.Length - 1)) / visibleGenders.Length);
 
 				using (ui.Row("ng1_g_row").Width(sw).Gap(gGap))
@@ -606,19 +624,18 @@ public static class MainLobbyWorldEntryViews
 					{
 						var (g, lbl) = visibleGenders[i];
 						bool sel = s.NewGamePlayerGender == g;
-						using var gb = ui.Row($"ng1_g_{i}").Size(gw, 34f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-							.Bg(sel ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
+						using var gb = ui.Row($"ng1_g_{i}").Size(gw, 32f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+							.Bg(sel ? EgoColor.FromRgba(26, 76, 66, 226) : EgoColor.FromRgba(20, 32, 56, 210))
 							.Border(sel ? 1.8f : 1.0f, sel ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
 							.Chamfer(8f, 4f, 8f, 4f).Interactive();
 						ui.Label($"ng1_gl_{i}", sel ? $"★ {lbl}" : lbl).Bold()
-							.FontSize(s.NewGameShowMoreGenders ? 11.6f : 12.8f)
-							.Color(sel ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
+							.FontSize(s.NewGameShowMoreGenders ? 11.2f : 12.2f)
+							.Color(sel ? CyberTokens.LimeBright : EgoColor.White);
 						if (gb.Clicked())
 						{
 							s.NewGamePlayerGender = g;
 							string targetFilter = g is EraGender.Female or EraGender.Futanari ? "female" : "male";
 							s.NewGamePortraitFilter = targetFilter;
-							// Auto-match built-in portrait when switching Male <-> Female if user hasn't picked a custom/mod portrait
 							if (s.NewGamePlayerPortraitId.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
 							{
 								bool isCurrentlyMale = s.NewGamePlayerPortraitId.Contains("male_", StringComparison.OrdinalIgnoreCase) && !s.NewGamePlayerPortraitId.Contains("female_", StringComparison.OrdinalIgnoreCase);
@@ -631,249 +648,311 @@ public static class MainLobbyWorldEntryViews
 			}
 		}
 
-		// Middle Section: Built-in 12 / Mod / Custom Player Portrait Gallery
-		float botTogglesH = 44f;
-		float galleryBoxH = MathF.Max(180f, availH - 88f - botTogglesH - 20f);
-		using (ui.Column("ng1_pt_box").Size(contentW, galleryBoxH).Pad(10f, 12f).Gap(8f)
-			.Bg(CyberTokens.BgBlackBtn).Border(1.2f, CyberTokens.CyanHairline).Chamfer(12f, 4f, 12f, 4f))
+		// Middle Row: Live Protagonist Standing Preview (Left) + Built-in 12 / Mod / Custom Portrait Picker (Right)
+		float botTogglesH = compact ? 34f : 38f;
+		float midH = MathF.Max(148f, contentH - 76f - botTogglesH - (compact ? 16f : 24f));
+		float previewColW = compact ? 112f : 142f;
+		float galleryColW = MathF.Max(220f, contentW - previewColW - 10f);
+
+		using (ui.Row("ng1_mid").Size(contentW, midH).Gap(10f))
 		{
-			float gw = contentW - 24f;
-			using (ui.Row("ng1_pt_hdr").Width(gw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(6f))
+			// Protagonist Live Portrait Showcase
+			using (ui.Column("ng1_prev_box").Size(previewColW, midH).Pad(6f).Gap(4f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
+				.Bg(EgoColor.FromRgba(8, 14, 28, 224)).Border(1.3f, CyberTokens.Gold.WithAlpha(0.70f)).Chamfer(12f, 4f, 12f, 4f))
 			{
-				using (ui.Row("ng1_pt_tabs").Gap(6f).Align(EgoAlign.Center))
+				ui.Label("ng1_prev_t", "✦ 主角立绘预览").Bold().FontSize(10.6f).Color(CyberTokens.Gold);
+				float pImgW = previewColW - 14f;
+				float pImgH = MathF.Max(80f, midH - 44f);
+				using (ui.Row("ng1_prev_imgbox").Size(pImgW, pImgH).Justify(EgoJustify.Center).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 				{
-					ui.Label("ng1_pt_t", "主角立绘").Bold().FontSize(12.8f).Color(CyberTokens.Gold);
-					(string Key, string Lbl)[] filters =
-					[
-						("male", "男主角"),
-						("female", "女主角"),
-						("all", "全部内置"),
-						("custom", "自定义 / Mod"),
-					];
-					for (int i = 0; i < filters.Length; i++)
+					var (ptTex, ptAsp) = cb.ResolvePlayerPortrait is not null
+						? cb.ResolvePlayerPortrait(s.NewGamePlayerPortraitId, s.NewGamePlayerGender)
+						: (0UL, 0.68f);
+					if (ptTex != 0UL)
 					{
-						var (fk, fl) = filters[i];
-						bool act = string.Equals(s.NewGamePortraitFilter, fk, StringComparison.OrdinalIgnoreCase);
-						using var fb = ui.Row($"ng1_pf_{i}").Pad(4f, 10f).Align(EgoAlign.Center)
-							.Bg(act ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
-							.Border(act ? 1.4f : 1f, act ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim).Radius(6f).Interactive();
-						ui.Label($"ng1_pfl_{i}", fl).Bold().FontSize(11.2f).Color(act ? CyberTokens.CyanBright : CyberTokens.TextMuted);
-						if (fb.Clicked())
-						{
-							s.NewGamePortraitFilter = fk;
-							s.NewGamePortraitScroll.ResetScroll();
-						}
+						float safeA = Math.Clamp(ptAsp, 0.45f, 1.35f);
+						float dh = pImgH;
+						float dw = dh * safeA;
+						if (dw > pImgW) { dw = pImgW; dh = dw / safeA; }
+						ui.Image("ng1_prev_im", ptTex).Size(dw, dh);
+					}
+					else
+					{
+						CyberIcons.Render(ui, "ng1_prev_fb", CyberIcon.UserRound, 34f, CyberTokens.Gold);
 					}
 				}
-
-				if (CyberPrimitives.ChamferSlashButton(ui, "ng1_pt_imp", "导入自定义立绘", 142f, 28f, primary: false, fontSize: 11.4f, icon: CyberIcon.Plus))
-				{
-					string gTag = s.NewGamePlayerGender == EraGender.Female ? "female" : "male";
-					cb.ImportCustomPlayerPortrait?.Invoke(gTag);
-				}
+				string cleanNm = string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim();
+				ui.Label("ng1_prev_nm", $"{cleanNm} · {s.NewGamePlayerGender.ToDisplayName()}").Bold().FontSize(10.4f).Color(EgoColor.White).Ellipsis(1);
 			}
 
-			IReadOnlyList<PlayerPortraitOption> portraits = cb.ListPlayerPortraits is not null
-				? cb.ListPlayerPortraits(s.NewGamePortraitFilter)
-				: PlayerPortraitCatalog.BuiltInPortraits.Where(p => p.MatchesGenderFilter(s.NewGamePortraitFilter)).ToList();
-
-			float scrollH = MathF.Max(110f, galleryBoxH - 52f);
-			var cbCopy = cb;
-			EgoClampedScroll.Render(ui, host, "ng1_pt_scr", s.NewGamePortraitScroll, gw, scrollH, (u, cw) =>
+			// Portrait Picker Gallery
+			using (ui.Column("ng1_pt_box").Size(galleryColW, midH).Pad(8f, 10f).Gap(6f)
+				.Bg(EgoColor.FromRgba(14, 24, 44, 212)).Border(1.2f, CyberTokens.CyanHairline).Chamfer(12f, 4f, 12f, 4f))
 			{
-				if (portraits.Count == 0)
+				float gw = galleryColW - 20f;
+				using (ui.Row("ng1_pt_hdr").Width(gw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(4f))
 				{
-					using (u.Column("ng1_pt_empty").Size(cw, scrollH - 12f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(6f))
+					using (ui.Row("ng1_pt_tabs").Gap(5f).Align(EgoAlign.Center))
 					{
-						CyberIcons.Render(u, "ng1_pe_ic", CyberIcon.Sparkles, 28f, CyberTokens.TextMuted);
-						u.Label("ng1_pe_t", "当前分类暂无自定义或 Mod 立绘").Bold().FontSize(13f).Color(CyberTokens.TextPrimary);
-						u.Label("ng1_pe_s", "点击右上角「导入自定义立绘」选择本地 PNG/JPG/WebP，或放入 mods/<id>/assets/portraits/player/ 自动识别。")
-							.FontSize(11.2f).Color(CyberTokens.TextMuted);
-					}
-					return;
-				}
-
-				int cols = cw >= 620f ? 4 : 3;
-				const float cardGap = 7f;
-				float cardW = MathF.Floor((cw - cardGap * (cols - 1) - 4f) / cols);
-				float idealTwoRowH = MathF.Floor((scrollH - cardGap - 4f) * 0.5f);
-				float cardH = Math.Clamp(MathF.Min(cardW * 1.05f, idealTwoRowH), 114f, 152f);
-				int rows = (portraits.Count + cols - 1) / cols;
-
-				using (u.Column("ng1_pt_grid").Width(cw - 4f).Gap(cardGap))
-				{
-					for (int r = 0; r < rows; r++)
-					{
-						using (u.Row($"ng1_ptr_{r}").Width(cw - 4f).Gap(cardGap))
+						(string Key, string Lbl)[] filters = [("male", "男"), ("female", "女"), ("all", "全部"), ("custom", "自定义/Mod")];
+						for (int i = 0; i < filters.Length; i++)
 						{
-							for (int c = 0; c < cols; c++)
+							var (fk, fl) = filters[i];
+							bool act = string.Equals(s.NewGamePortraitFilter, fk, StringComparison.OrdinalIgnoreCase);
+							using var fb = ui.Row($"ng1_pf_{i}").Pad(3f, 9f).Align(EgoAlign.Center)
+								.Bg(act ? EgoColor.FromRgba(26, 76, 66, 226) : EgoColor.FromRgba(20, 32, 56, 210))
+								.Border(act ? 1.4f : 1f, act ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim).Radius(6f).Interactive();
+							ui.Label($"ng1_pfl_{i}", fl).Bold().FontSize(10.8f).Color(act ? CyberTokens.CyanBright : EgoColor.FromHex("#C5D6EE"));
+							if (fb.Clicked())
 							{
-								int idx = r * cols + c;
-								if (idx >= portraits.Count) break;
-								PlayerPortraitOption opt = portraits[idx];
-								bool isSel = string.Equals(s.NewGamePlayerPortraitId, opt.Id, StringComparison.OrdinalIgnoreCase);
-								EgoColor brd = isSel ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim;
-
-								using var pCard = u.Column($"ng1_ptc_{idx}").Size(cardW, cardH).Pad(5f).Gap(4f).Align(EgoAlign.Center)
-									.Bg(isSel ? CyberTokens.LimeSelectedTint : CyberTokens.PanelGlass)
-									.Border(isSel ? 2.0f : 1.0f, brd).Chamfer(10f, 4f, 10f, 4f).Interactive();
-
-								float imgBoxW = cardW - 10f;
-								float imgBoxH = cardH - 34f;
-								using (u.Row($"ng1_pti_{idx}").Size(imgBoxW, imgBoxH).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-									.Bg(CyberTokens.BgVoid).Radius(6f).Overflow(EgoOverflow.Hidden))
-								{
-									var (texId, aspect) = cbCopy.ResolvePlayerPortrait is not null
-										? cbCopy.ResolvePlayerPortrait(opt.Id, s.NewGamePlayerGender)
-										: (0UL, 0.68f);
-									if (texId != 0UL)
-									{
-										float safeAsp = Math.Clamp(aspect, 0.45f, 1.4f);
-										float dw = imgBoxW;
-										float dh = dw / safeAsp;
-										if (dh > imgBoxH)
-										{
-											dh = imgBoxH;
-											dw = dh * safeAsp;
-										}
-										u.Image($"ng1_ptim_{idx}", texId).Size(dw, dh);
-									}
-									else
-									{
-										CyberIcons.Render(u, $"ng1_ptfb_{idx}", CyberIcon.UserRound, 24f, CyberTokens.TextMuted);
-									}
-								}
-
-								string badgePrefix = opt.SourceKind switch { "custom" => "[自] ", "mod" => "[Mod] ", _ => "" };
-								u.Label($"ng1_ptl_{idx}", isSel ? $"★ {badgePrefix}{opt.Label}" : $"{badgePrefix}{opt.Label}")
-									.Bold().FontSize(10.8f).Color(isSel ? CyberTokens.LimeBright : CyberTokens.TextPrimary).Ellipsis(1);
-
-								if (pCard.Clicked())
-									s.NewGamePlayerPortraitId = opt.Id;
+								s.NewGamePortraitFilter = fk;
+								s.NewGamePortraitScroll.ResetScroll();
 							}
 						}
 					}
+
+					if (CyberPrimitives.ChamferSlashButton(ui, "ng1_pt_imp", "导入立绘", 96f, 26f, primary: false, fontSize: 10.8f, icon: CyberIcon.Plus))
+					{
+						string gTag = s.NewGamePlayerGender == EraGender.Female ? "female" : "male";
+						cb.ImportCustomPlayerPortrait?.Invoke(gTag);
+					}
 				}
-			}, wheelStepPx: 46f, allowScroll: !s.HasAnyModalOverlay);
+
+				IReadOnlyList<PlayerPortraitOption> portraits = cb.ListPlayerPortraits is not null
+					? cb.ListPlayerPortraits(s.NewGamePortraitFilter)
+					: PlayerPortraitCatalog.BuiltInPortraits.Where(p => p.MatchesGenderFilter(s.NewGamePortraitFilter)).ToList();
+
+				float scrollH = MathF.Max(92f, midH - 46f);
+				var cbCopy = cb;
+				EgoClampedScroll.Render(ui, host, "ng1_pt_scr", s.NewGamePortraitScroll, gw, scrollH, (u, cw) =>
+				{
+					if (portraits.Count == 0)
+					{
+						using (u.Column("ng1_pt_empty").Size(cw, scrollH - 8f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(4f))
+						{
+							u.Label("ng1_pe_t", "当前分类暂无自定义或 Mod 立绘").Bold().FontSize(12.2f).Color(EgoColor.White);
+							u.Label("ng1_pe_s", "点击右上角「导入立绘」或放入 mods/<id>/assets/portraits/player/ 自动识别。")
+								.FontSize(10.6f).Color(EgoColor.FromHex("#9AB4D6"));
+						}
+						return;
+					}
+
+					int cols = cw >= 480f ? 4 : 3;
+					const float cardGap = 6f;
+					float cardW = MathF.Floor((cw - cardGap * (cols - 1) - 4f) / cols);
+					float cardH = Math.Clamp(MathF.Floor(cardW * 1.12f), 96f, 134f);
+					int rows = (portraits.Count + cols - 1) / cols;
+
+					using (u.Column("ng1_pt_grid").Width(cw - 4f).Gap(cardGap))
+					{
+						for (int r = 0; r < rows; r++)
+						{
+							using (u.Row($"ng1_ptr_{r}").Width(cw - 4f).Gap(cardGap))
+							{
+								for (int c = 0; c < cols; c++)
+								{
+									int idx = r * cols + c;
+									if (idx >= portraits.Count) break;
+									PlayerPortraitOption opt = portraits[idx];
+									bool isSel = string.Equals(s.NewGamePlayerPortraitId, opt.Id, StringComparison.OrdinalIgnoreCase);
+
+									using var pCard = u.Column($"ng1_ptc_{idx}").Size(cardW, cardH).Pad(4f).Gap(3f).Align(EgoAlign.Center)
+										.Bg(isSel ? EgoColor.FromRgba(26, 76, 66, 220) : EgoColor.FromRgba(18, 28, 50, 206))
+										.Border(isSel ? 1.8f : 1.0f, isSel ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim)
+										.Chamfer(8f, 4f, 8f, 4f).Interactive();
+
+									float imgBoxW = cardW - 8f;
+									float imgBoxH = cardH - 28f;
+									using (u.Row($"ng1_pti_{idx}").Size(imgBoxW, imgBoxH).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+										.Bg(EgoColor.FromRgba(8, 12, 24, 210)).Radius(5f).Overflow(EgoOverflow.Hidden))
+									{
+										var (texId, aspect) = cbCopy.ResolvePlayerPortrait is not null
+											? cbCopy.ResolvePlayerPortrait(opt.Id, s.NewGamePlayerGender)
+											: (0UL, 0.68f);
+										if (texId != 0UL)
+										{
+											float safeAsp = Math.Clamp(aspect, 0.45f, 1.4f);
+											float dw = imgBoxW;
+											float dh = dw / safeAsp;
+											if (dh > imgBoxH) { dh = imgBoxH; dw = dh * safeAsp; }
+											u.Image($"ng1_ptim_{idx}", texId).Size(dw, dh);
+										}
+									}
+
+									string badgePrefix = opt.SourceKind switch { "custom" => "[自] ", "mod" => "[Mod] ", _ => "" };
+									u.Label($"ng1_ptl_{idx}", isSel ? $"★ {badgePrefix}{opt.Label}" : $"{badgePrefix}{opt.Label}")
+										.Bold().FontSize(10.0f).Color(isSel ? CyberTokens.LimeBright : EgoColor.White).Ellipsis(1);
+
+									if (pCard.Clicked())
+										s.NewGamePlayerPortraitId = opt.Id;
+								}
+							}
+						}
+					}
+				}, wheelStepPx: 44f, allowScroll: !s.HasAnyModalOverlay);
+			}
 		}
 
-		// Bottom Compact Preference Toggles
+		// Bottom Preference Toggle Chips
 		float tw = MathF.Floor((contentW - 10f) * 0.5f);
 		using (ui.Row("ng1_tog_row").Width(contentW).Gap(10f))
 		{
-			using (var t1 = ui.Row("ng1_kojo").Size(tw, botTogglesH).Pad(6f, 12f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
-				.Bg(s.NewGameAutoGenericKojo ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
-				.Border(1.2f, s.NewGameAutoGenericKojo ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim)
-				.Chamfer(9f, 4f, 9f, 4f).Interactive())
+			using (var t1 = ui.Row("ng1_kojo").Size(tw, botTogglesH).Pad(5f, 10f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
+				.Bg(s.NewGameAutoGenericKojo ? EgoColor.FromRgba(20, 62, 80, 210) : EgoColor.FromRgba(14, 24, 44, 200))
+				.Border(1.1f, s.NewGameAutoGenericKojo ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim)
+				.Chamfer(8f, 4f, 8f, 4f).Interactive())
 			{
-				ui.Label("ng1_kj_t", s.NewGameAutoGenericKojo ? "✓ 通用口上自动补全：开" : "○ 通用口上自动补全：关").Bold().FontSize(12.0f).Color(CyberTokens.CyanBright);
+				ui.Label("ng1_kj_t", s.NewGameAutoGenericKojo ? "✓ 通用口上自动补全：开" : "○ 通用口上自动补全：关").Bold().FontSize(11.4f).Color(CyberTokens.CyanBright);
 				if (t1.Clicked()) s.NewGameAutoGenericKojo = !s.NewGameAutoGenericKojo;
 			}
 
-			using (var t2 = ui.Row("ng1_safe").Size(tw, botTogglesH).Pad(6f, 12f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
-				.Bg(s.NewGameSafeStreamMode ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
-				.Border(1.2f, s.NewGameSafeStreamMode ? CyberTokens.Mint : CyberTokens.SilverBorderDim)
-				.Chamfer(9f, 4f, 9f, 4f).Interactive())
+			using (var t2 = ui.Row("ng1_safe").Size(tw, botTogglesH).Pad(5f, 10f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
+				.Bg(s.NewGameSafeStreamMode ? EgoColor.FromRgba(20, 66, 56, 210) : EgoColor.FromRgba(14, 24, 44, 200))
+				.Border(1.1f, s.NewGameSafeStreamMode ? CyberTokens.Mint : CyberTokens.SilverBorderDim)
+				.Chamfer(8f, 4f, 8f, 4f).Interactive())
 			{
-				ui.Label("ng1_sf_t", s.NewGameSafeStreamMode ? "✓ 安心模式（日常差分）：开" : "○ 安心模式：全服装差分").Bold().FontSize(12.0f).Color(CyberTokens.Mint);
+				ui.Label("ng1_sf_t", s.NewGameSafeStreamMode ? "✓ 安心模式（日常/换装差分）：开" : "○ 安心模式：全外部服装").Bold().FontSize(11.4f).Color(CyberTokens.Mint);
 				if (t2.Clicked()) s.NewGameSafeStreamMode = !s.NewGameSafeStreamMode;
 			}
 		}
 	}
 
-	private static void RenderNewGameStep2StarterDeck(EgoUi ui, MainLobbyState s, float contentW, float availH)
+	private static void RenderGalStep2ContractConfirm(
+		EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, float contentW, float contentH, bool compact, in MainLobbyViews.Callbacks cb)
 	{
-		ui.Label("ng2_h", "选择初始携带卡组").Bold().FontSize(19f).Color(CyberTokens.Gold);
-		DuelHudState.DeckItem? curDeck = MainLobbyViews.GetSelectedPlayerDeck(s);
-		string curDeckLabel = curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : "默认原创卡组";
-		string modeNote = s.NewGameMode == EraWorldGameMode.Story
-			? "故事模式将自动把所选初始卡组复制进该角色独立卡盒，并将所含卡片全部解锁入该角色的独立卡池。"
-			: $"选用 100% 原创预组额外获赠 +600 DP；或直接沿用你当前主战卡组「{curDeckLabel}」。";
-		ui.Label("ng2_s", modeNote).Width(contentW).FontSize(12.2f).Color(CyberTokens.TextMuted);
+		int existingCharCount = s.WorldSaveCatalog?.Characters?.Count ?? 0;
+		string cleanName = string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim();
 
-		IReadOnlyList<WorldStarterDeckPreset> presets = WorldSaveSlotService.StarterDeckPresets;
-		float cardW = MathF.Floor((contentW - 12f) * 0.5f);
-		float cardH = MathF.Min(150f, MathF.Max(118f, (availH - 86f) * 0.5f));
-
-		for (int row = 0; row < 2; row++)
+		using (ui.Row("ng2_hdr").Width(contentW).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 		{
-			using (ui.Row($"ng2_r_{row}").Width(contentW).Gap(12f))
-			{
-				for (int col = 0; col < 2; col++)
-				{
-					int idx = row * 2 + col;
-					if (idx >= presets.Count) break;
-					WorldStarterDeckPreset p = presets[idx];
-					bool sel = string.Equals(s.NewGameStarterDeckId, p.Id, StringComparison.OrdinalIgnoreCase);
-					EgoColor ac = CyberTokens.ReadableAccent(EgoColor.FromHex(p.AccentHex, CyberTokens.CyanBright));
+			ui.Label("ng2_h", "✦ 涂山遗产与特异点注册契约").Bold().FontSize(compact ? 16.0f : 18.5f).Color(CyberTokens.Gold);
+			RenderTagBadge(ui, "ng2_char_no", $"新建第 {existingCharCount + 1} 个独立角色存档", CyberTokens.LimeBright);
+		}
 
-					using (var box = ui.Column($"ng2_c_{idx}").Size(cardW, cardH).Pad(14f).Gap(7f)
-						.Bg(sel ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
-						.Border(sel ? 2.0f : 1.1f, sel ? ac : CyberTokens.SilverBorderDim)
-						.Chamfer(12f, 4f, 12f, 4f).Interactive())
+		// Compact Protagonist Contract Summary Card
+		using (ui.Row("ng2_id_card").Width(contentW).Pad(10f, 12f).Gap(12f).Align(EgoAlign.Center)
+			.Bg(EgoColor.FromRgba(14, 24, 44, 224)).Border(1.3f, CyberTokens.Gold.WithAlpha(0.68f)).Chamfer(12f, 4f, 12f, 4f))
+		{
+			RenderPortraitThumb(ui, "ng2_pt", 54f, 76f, s.NewGamePlayerPortraitId, s.NewGamePlayerGender, CyberTokens.Gold, in cb);
+			using (ui.Column("ng2_id_inf").Grow(1f).MinWidth(0f).Gap(4f))
+			{
+				using (ui.Row("ng2_id_r1").Width(contentW - 92f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
+				{
+					ui.Label("ng2_id_nm", $"{cleanName}  [{s.NewGamePlayerGender.ToDisplayName()}]").Bold().FontSize(15.5f).Color(EgoColor.White);
+					RenderTagBadge(ui, "ng2_id_md", s.NewGameMode == EraWorldGameMode.Story ? "故事模式 · 独立卡盒" : "自由模式 · 全卡库",
+						s.NewGameMode == EraWorldGameMode.Story ? CyberTokens.LimeBright : CyberTokens.CyanBright);
+				}
+				ui.Label("ng2_id_s1", "承接资产：星辉街角遗产卡店 + 涂山公寓 204 室 ｜ 初始债务：200,000,000 DP（经营可选 · 月度催债可滚息/三姐妹抵息）")
+					.Width(contentW - 92f).FontSize(11.2f).Color(EgoColor.FromHex("#D6E4F7"));
+				ui.Label("ng2_id_s2", "存档结构：无限角色目录 → 无限手动存档位 + 自动存档每 10 分钟轮转（最多 10 份，绝不覆盖旧角色）")
+					.Width(contentW - 92f).FontSize(10.8f).Color(EgoColor.FromHex("#9AB4D6"));
+			}
+		}
+
+		// Story Mode: NO redundant pre-deck selection — cleanly preview the Opening Crisis 3-Archetype Selection!
+		// Free Mode: Optional compact preset deck selector for instant sandbox play!
+		if (s.NewGameMode == EraWorldGameMode.Story)
+		{
+			(string Title, string Tag, string Desc, EgoColor Col)[] crisisDecks =
+			[
+				("星钢机神 · 特摄多变形态", "突击/重炮/疾风 + 合体巨神", "武装形态自由切换、场地/手牌/卡组调动素体 Ego 觉醒，含黑钢过载同源王牌。", EgoColor.FromHex("#38BDF8")),
+				("星咏契约 · 魔法少女本家", "晨光/绯月/苍穹 + 魔力连锁", "灵动三形态契约切换与抽滤连锁变招，附带高危蚀月异变同源清场终端。", EgoColor.FromHex("#F472B6")),
+				("宙隙时龙 · 时空龙族本家", "过去/现世/未来 + 法则干涉", "三相位时序跃迁与高爆发龙族突破，内含敌我同源零时悖论黑暗龙王。", EgoColor.FromHex("#F59E0B")),
+			];
+
+			using (ui.Column("ng2_crisis_box").Width(contentW).Pad(10f, 12f).Gap(7f)
+				.Bg(EgoColor.FromRgba(10, 18, 34, 214)).Border(1.2f, CyberTokens.CyanHairline).Chamfer(12f, 4f, 12f, 4f))
+			{
+				ui.Label("ng2_cr_h", "✦ 初始卡组将在「开局初遇 CG → 危机事件」中由空白契约卡现场三选一适配：").Bold().FontSize(12.2f).Color(CyberTokens.CyanBright);
+				float cw = MathF.Floor((contentW - 40f) / 3f);
+				using (ui.Row("ng2_cr_row").Width(contentW - 24f).Gap(8f))
+				{
+					for (int i = 0; i < crisisDecks.Length; i++)
 					{
-						using (ui.Row($"ng2_ch_{idx}").Width(cardW - 28f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(6f))
+						var d = crisisDecks[i];
+						using (ui.Column($"ng2_crd_{i}").Width(cw).Pad(8f, 10f).Gap(4f)
+							.Bg(EgoColor.FromRgba(16, 26, 48, 216)).Border(1.1f, d.Col.WithAlpha(0.65f)).Chamfer(9f, 4f, 9f, 4f))
 						{
-							string title = p.Id == "custom" ? "[999] 沿用当前主战卡组" : $"[{100 + idx}] {p.Title}";
-							ui.Label($"ng2_ct_{idx}", sel ? $"★ {title}" : title).Bold().FontSize(12.4f).Color(sel ? ac : CyberTokens.TextPrimary);
-							RenderTagBadge(ui, $"ng2_cb_{idx}", p.ShortTag, ac);
+							ui.Label($"ng2_crt_{i}", d.Title).Bold().FontSize(11.8f).Color(d.Col).Ellipsis(1);
+							ui.Label($"ng2_crg_{i}", d.Tag).FontSize(10.0f).Color(EgoColor.White).Ellipsis(1);
+							if (!compact)
+								ui.Label($"ng2_crb_{i}", d.Desc).Width(cw - 20f).FontSize(10.2f).Color(EgoColor.FromHex("#B5CAE6"));
 						}
-						string desc = p.Id == "custom"
-							? $"当前已选：「{curDeckLabel}」\n将该卡组卡表复制为本角色启程牌组（不另领新手补贴）。"
-							: p.Description;
-						ui.Label($"ng2_cd_{idx}", desc).Width(cardW - 28f).FontSize(11.4f).Color(CyberTokens.TextMuted);
-						if (box.Clicked())
-							s.NewGameStarterDeckId = p.Id;
 					}
 				}
 			}
 		}
+		else
+		{
+			ui.Label("ng2_free_h", "自由模式可选初始预设卡组（进入世界后仍可随时在危机事件或编辑器切换）：")
+				.Bold().FontSize(11.8f).Color(CyberTokens.CyanBright);
+			IReadOnlyList<WorldStarterDeckPreset> presets = WorldSaveSlotService.StarterDeckPresets;
+			float scrollH = MathF.Max(92f, contentH - 220f);
+			EgoClampedScroll.Render(ui, host, "ng2_deck_scroll", s.NewGameStarterDeckScroll, contentW, scrollH, (u, cw) =>
+			{
+				float innerW = cw - 4f;
+				float cardW = MathF.Floor((innerW - 8f) * 0.5f);
+				int rowCount = (presets.Count + 1) / 2;
+				using (u.Column("ng2_grid").Width(innerW).Gap(6f))
+				{
+					for (int row = 0; row < rowCount; row++)
+					{
+						using (u.Row($"ng2_r_{row}").Width(innerW).Gap(8f))
+						{
+							for (int col = 0; col < 2; col++)
+							{
+								int idx = row * 2 + col;
+								if (idx >= presets.Count) break;
+								WorldStarterDeckPreset p = presets[idx];
+								bool sel = string.Equals(s.NewGameStarterDeckId, p.Id, StringComparison.OrdinalIgnoreCase);
+								EgoColor ac = CyberTokens.ReadableAccent(EgoColor.FromHex(p.AccentHex, CyberTokens.CyanBright));
+								using var box = u.Column($"ng2_c_{idx}").Size(cardW, 64f).Pad(8f, 10f).Gap(3f)
+									.Bg(sel ? EgoColor.FromRgba(24, 72, 62, 220) : EgoColor.FromRgba(16, 26, 48, 210))
+									.Border(sel ? 1.8f : 1.0f, sel ? ac : CyberTokens.SilverBorderDim)
+									.Chamfer(9f, 4f, 9f, 4f).Interactive();
+								u.Label($"ng2_ct_{idx}", sel ? $"★ {p.Title}" : p.Title).Bold().FontSize(11.6f).Color(sel ? ac : EgoColor.White).Ellipsis(1);
+								u.Label($"ng2_cd_{idx}", p.ShortTag).FontSize(10.0f).Color(EgoColor.FromHex("#B5CAE6")).Ellipsis(1);
+								if (box.Clicked()) s.NewGameStarterDeckId = p.Id;
+							}
+						}
+					}
+				}
+			}, wheelStepPx: 44f, allowScroll: !s.HasAnyModalOverlay);
+		}
+
+		// Big Gal Hero Choice Button inside the contract panel!
+		if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng2_gal_sign_cta", "✦  签下涂山契约，正式踏入自我异界箱庭  ▸", contentW, compact ? 42f : 48f, compact ? 14.5f : 16.0f))
+			LaunchNewGameFromWizard(s, in cb);
 	}
 
-	private static void RenderNewGameStep3ConfirmLaunch(
-		EgoUi ui, MainLobbyState s, float contentW, float availH, in MainLobbyViews.Callbacks cb)
+	private static void LaunchNewGameFromWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
 	{
-		_ = availH;
-		int existingCharCount = s.WorldSaveCatalog?.Characters?.Count ?? 0;
-		ui.Label("ng3_h", "创建独立角色存档并确认启程").Bold().FontSize(19f).Color(CyberTokens.LimeBright);
-		ui.Label("ng3_s", $"本次开局将新建第 {existingCharCount + 1} 个独立角色存档目录（不会覆盖任何现有角色或存档），确认无误后点击右下角启程！")
-			.Width(contentW).FontSize(12.4f).Color(CyberTokens.TextMuted);
+		DuelHudState.DeckItem? curDeck = MainLobbyViews.GetSelectedPlayerDeck(s);
+		string effectiveDeckId = s.NewGameMode == EraWorldGameMode.Story
+			? "builtin:astral_mecha"
+			: s.NewGameStarterDeckId;
+		WorldStarterDeckPreset? preset = WorldSaveSlotService.StarterDeckPresets
+			.FirstOrDefault(p => string.Equals(p.Id, effectiveDeckId, StringComparison.OrdinalIgnoreCase));
+		string deckDisplay = string.Equals(effectiveDeckId, "custom", StringComparison.OrdinalIgnoreCase)
+			? (curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : "当前主战卡组")
+			: (preset?.Title ?? "星钢机神 · 特摄多变形态");
 
-		(string Icon, string Title, string Body, EgoColor Col)[] specs =
-		[
-			("★ 角色存档层（无限）", "独立角色档案文件夹",
-				$"将在 saves/characters/ 下为「{s.NewGamePlayerName} [{s.NewGamePlayerGender.ToDisplayName()}]」建立专属目录，已有的 {existingCharCount} 个角色完整保留。",
-				CyberTokens.LimeBright),
-			("💾 手动存档位（无限）", "首发写入 #01，随时无限扩充",
-				"进入世界后打开【存档】即可随时点击「+ 新建存档位置」保存新节点，数量不设上限，也可随时覆盖或删除任意旧档。",
-				CyberTokens.CyanBright),
-			("⏱ 自动存档（上限 10 份）", "每 10 分钟自动轮转备份",
-				"游戏内每隔 10 分钟自动在当前角色目录下轮转保存（#AUTO + A01–A09，严格最多保留 10 份，避免磁盘膨胀）。",
-				CyberTokens.Gold),
-			("🃏 故事模式独立卡盒", s.NewGameMode == EraWorldGameMode.Story ? "卡组与持有卡池完全独立" : "自由模式全卡库沙盒",
-				s.NewGameMode == EraWorldGameMode.Story
-					? "故事模式下的卡组编辑器仅管理本角色专属卡组与本角色已持有卡牌，绝不与主大厅或其他角色卡组混用。"
-					: "自由模式允许使用全部卡库与外部 BYOD 卡组自由构筑测试。",
-				CyberTokens.Mint),
-		];
+		string portraitId = !string.IsNullOrWhiteSpace(s.NewGamePlayerPortraitId)
+			? s.NewGamePlayerPortraitId
+			: PlayerPortraitCatalog.ResolveDefaultPortraitId(s.NewGamePlayerGender);
 
-		using (ui.Column("ng3_cards").Width(contentW).Gap(10f))
-		{
-			for (int i = 0; i < specs.Length; i++)
-			{
-				var sp = specs[i];
-				using (ui.Column($"ng3_c_{i}").Width(contentW).Pad(12f, 16f).Gap(4f)
-					.Bg(CyberTokens.BgBlackBtn).Border(1.2f, sp.Col.WithAlpha(0.55f)).Chamfer(12f, 4f, 12f, 4f))
-				{
-					using (ui.Row($"ng3_ch_{i}").Width(contentW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-					{
-						ui.Label($"ng3_ct_{i}", sp.Icon).Bold().FontSize(13.6f).Color(sp.Col);
-						RenderTagBadge(ui, $"ng3_cb_{i}", sp.Title, sp.Col);
-					}
-					ui.Label($"ng3_cd_{i}", sp.Body).Width(contentW - 32f).FontSize(11.6f).Color(CyberTokens.TextMuted);
-				}
-			}
-		}
+		var opts = new WorldNewGameOptions(
+			GameMode: s.NewGameMode,
+			PlayerName: string.IsNullOrWhiteSpace(s.NewGamePlayerName) ? EraGenderRules.DefaultPlayerName : s.NewGamePlayerName.Trim(),
+			PlayerGender: s.NewGamePlayerGender,
+			StarterDeckId: effectiveDeckId,
+			StarterDeckDisplayName: deckDisplay,
+			AutoGenericKojo: s.NewGameAutoGenericKojo,
+			SafeStreamMode: s.NewGameSafeStreamMode,
+			TargetSaveSlot: 1,
+			PlayerPortraitId: portraitId,
+			CreateNewCharacter: true);
+		cb.StartNewWorldGame(opts);
 	}
 
 	// =========================================================================

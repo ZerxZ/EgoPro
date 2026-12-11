@@ -549,13 +549,17 @@ public sealed class EgoProWorkspaceLocator
         {
             File.WriteAllText(commonCsv,
                 "keys,zh-CN,en-US,ja-JP\r\n" +
-                "role.player,玩家,Player,プレイヤー\r\n" +
+                "role.player,决斗者,Duelist,デュエリスト\r\n" +
                 "gender.male,男性,Male,男性\r\n" +
                 "gender.female,女性,Female,女性\r\n" +
                 "gender.futanari,扶她,Futanari,ふたなり\r\n" +
                 "gender.genderless,无性别,Genderless,無性別\r\n" +
                 "rule.monster_default_gender,默认所有怪兽均为无性别,All monsters default to Genderless,デフォルトではすべてのモンスターが無性別です\r\n" +
-                "notice.free_learning_only,仅供个人学习与免费游玩，零科乐美素材,For personal learning & free play only (Zero Konami assets),個人学習および無料プレイ専用（コナミ公式素材不使用）\r\n",
+                "notice.free_learning_only,仅供个人学习与免费体验，零官方版权素材，严禁商用,For personal learning and free non-commercial use only (Zero copyrighted official assets),個人学習・無料体験専用（公式素材不使用・商用厳禁）\r\n" +
+                "about.original_work,\"灵感源自《游戏王》系列。漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。\",\"Inspired by the Yu-Gi-Oh! series. Original manga by Kazuki Takahashi; all original works and IP belong to Kazuki Takahashi / Studio Dice, Shueisha, KONAMI, and their respective rights holders.\",\"『遊☆戯☆王』シリーズに着想を得た非公式シミュレーターです。原作漫画は高橋和希氏によるものであり、原作および知的財産権は高橋和希／スタジオ・ダイス、集英社、KONAMI等の各権利者に帰属します。\"\r\n" +
+                "about.non_affiliated,\"本项目与原作者、原版权方及关联公司无任何官方关联、背书或授权关系。\",\"This project has no official affiliation with, endorsement by, or license from the original author, rights holders, or affiliated companies.\",\"本プロジェクトは原作者・各権利者および関連企業とは一切の公式な関係・提携・許諾を有しません。\"\r\n" +
+                "about.license,\"本项目不作个人归属宣示，代码与框架采用 EDOPro License 开放与复用；上游依赖（如 EraScript、YGOProSharp 等）请分别遵守其各自许可。\",\"This project makes no personal proprietary ownership claim; its code and framework are made available under the EDOPro License. Upstream dependencies (such as EraScript and YGOProSharp) remain subject to their respective licenses.\",\"本プロジェクトは個人による独占的帰属を主張せず、コードとフレームワークには EDOPro License を適用します。EraScript・YGOProSharp などの上流依存は各ライセンスに従ってください。\"\r\n" +
+                "about.assets_and_noncommercial,\"本仓库及打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本；仅供个人学习与免费体验，严禁用于任何商业用途。\",\"This repository and its packaged releases neither include nor distribute any third-party copyrighted card artwork, audio, character illustrations, or official text. Strictly for personal study and free non-commercial use.\",\"本リポジトリおよび配布パッケージには、第三者の著作権で保護されたカード画像・音声・立ち絵・公式テキストは一切含まれておらず再配布も行いません。個人の学習および無料体験専用であり商用利用は厳禁です。\"\r\n",
                 Encoding.UTF8);
         }
 
@@ -567,6 +571,8 @@ public sealed class EgoProWorkspaceLocator
                 "  \"ui.start_duel\": \"开始决斗\",\r\n" +
                 "  \"ui.hot_reload\": \"热重载\",\r\n" +
                 "  \"ui.settings\": \"设置\",\r\n" +
+                "  \"ui.about\": \"关于与许可\",\r\n" +
+                "  \"about.title\": \"关于 EgoPro / EgoAlterSphere\",\r\n" +
                 "  \"duel.welcome\": \"外部项目脚本已载入！祝决斗顺利！\",\r\n" +
                 "  \"duel.turn_banner\": \"我方回合\"\r\n" +
                 "}\r\n",
@@ -582,6 +588,8 @@ public sealed class EgoProWorkspaceLocator
                 "  { \"key\": \"ui.start_duel\", \"original\": \"开始决斗\", \"translation\": \"Start Duel\", \"stage\": 1 },\r\n" +
                 "  { \"key\": \"ui.hot_reload\", \"original\": \"热重载\", \"translation\": \"Hot Reload\", \"stage\": 1 },\r\n" +
                 "  { \"key\": \"ui.settings\", \"original\": \"设置\", \"translation\": \"Settings\", \"stage\": 1 },\r\n" +
+                "  { \"key\": \"ui.about\", \"original\": \"关于与许可\", \"translation\": \"About & Licenses\", \"stage\": 1 },\r\n" +
+                "  { \"key\": \"about.title\", \"original\": \"关于 EgoPro / EgoAlterSphere\", \"translation\": \"About EgoPro / EgoAlterSphere\", \"stage\": 1 },\r\n" +
                 "  { \"key\": \"duel.welcome\", \"original\": \"外部项目脚本已载入！祝决斗顺利！\", \"translation\": \"External project scripts loaded! Have a great duel!\", \"stage\": 1 },\r\n" +
                 "  { \"key\": \"duel.turn_banner\", \"original\": \"我方回合\", \"translation\": \"YOUR TURN\", \"stage\": 1 }\r\n" +
                 "]\r\n",
@@ -606,6 +614,12 @@ public sealed class EgoProWorkspaceLocator
                 "msgctxt \"ui.settings\"\r\n" +
                 "msgid \"设置\"\r\n" +
                 "msgstr \"設定\"\r\n\r\n" +
+                "msgctxt \"ui.about\"\r\n" +
+                "msgid \"关于与许可\"\r\n" +
+                "msgstr \"このアプリについて・ライセンス\"\r\n\r\n" +
+                "msgctxt \"about.title\"\r\n" +
+                "msgid \"关于 EgoPro / EgoAlterSphere\"\r\n" +
+                "msgstr \"EgoPro / EgoAlterSphere について\"\r\n\r\n" +
                 "msgctxt \"duel.welcome\"\r\n" +
                 "msgid \"外部项目脚本已载入！祝决斗顺利！\"\r\n" +
                 "msgstr \"外部プロジェクトのスクリプトを読み込みました！良いデュエルを！\"\r\n\r\n" +
@@ -617,11 +631,20 @@ public sealed class EgoProWorkspaceLocator
     }
 
     /// <summary>
-    /// 移动端（Android / iOS）应用专属开放目录初始化：
-    /// 在可写用户数据目录中创建标准目录骨架（<c>scripts/</c>、<c>data/</c>、<c>localization/</c>、<c>package/</c>、
-    /// <c>mods/</c>、<c>saves/</c>、<c>external_data/</c>、<c>avatars/</c>），用户可通过文件管理器或设置页自由导入 BYOD 卡库与头像。
+    /// Android 共享存储根目录下对用户完全可见的标准外置开放目录（与 <c>/storage/emulated/0/YGOMobile</c> 同级）：
+    /// 安卓玩家可直接在文件管理器中将 Mod 文件夹放入 <c>/storage/emulated/0/EgoProMobile/mods/&lt;mod_id&gt;/</c>。
     /// </summary>
-    public static EgoProWorkspaceLocator EnsureMobileOpenDataLayout(string writableDataRoot)
+    public const string AndroidPublicRootPath = "/storage/emulated/0/EgoProMobile";
+
+    /// <summary>
+    /// 移动端（Android / iOS）开放目录初始化：
+    /// 在可写用户数据目录（优先 Android 共享目录 <c>/storage/emulated/0/EgoProMobile</c>，未授权时回退应用专属目录）
+    /// 创建标准目录骨架（<c>scripts/</c>、<c>data/</c>、<c>localization/</c>、<c>package/</c>、
+    /// <c>mods/</c>、<c>saves/</c>、<c>decks/</c>、<c>external_data/</c>、<c>avatars/</c>）。
+    /// </summary>
+    public static EgoProWorkspaceLocator EnsureMobileOpenDataLayout(
+        string writableDataRoot,
+        string resolutionSource = "android_userdata")
     {
         string root = Path.GetFullPath(writableDataRoot);
         Directory.CreateDirectory(root);
@@ -634,28 +657,113 @@ public sealed class EgoProWorkspaceLocator
             "package",
             "mods",
             "saves",
+            "decks",
             "external_data",
             "avatars",
         ];
         foreach (string sub in subdirs)
             Directory.CreateDirectory(Path.Combine(root, sub));
 
-        string readmePath = Path.Combine(root, "README_ANDROID_BYOD.txt");
-        if (!File.Exists(readmePath))
-        {
-            File.WriteAllText(readmePath,
-                "=== EgoPro Android 开放目录（零第三方版权素材 · BYOD 挂载）===\n" +
-                "1. external_data/ : 放入你自备的 MDPro3 / YGOPro 卡库（cards.cdb、pics/、script/、deck/ 或 .ypk）\n" +
-                "2. avatars/       : 放入自定义决斗者头像 player.png / partner.png / opp1.png / opp2.png\n" +
-                "3. scripts/       : 放入外部 EraScript 剧本（.ers / .erk）\n" +
-                "4. localization/  : 放入多语种散文件或 .zip 语言包\n" +
-                "5. mods/          : 放入开放模组文件夹\n" +
-                "6. saves/         : 本地设置与存档（launcher_settings.json）\n",
-                Encoding.UTF8);
-        }
+        const string guideText =
+            "=== EgoProMobile 安卓外置目录使用指南（与 YGOMobile 同级）===\n" +
+            "路径：内部存储/EgoProMobile/（/storage/emulated/0/EgoProMobile/）\n\n" +
+            "【如何安装 Mod（两种方式）】\n" +
+            "方式 1（手动解压，推荐）：\n" +
+            "  将 Mod 文件夹直接放入本目录的 mods/ 下，例如：\n" +
+            "  /storage/emulated/0/EgoProMobile/mods/ryugu_sisters/mod.json\n" +
+            "  /storage/emulated/0/EgoProMobile/mods/ryugu_sisters/data/...\n" +
+            "  /storage/emulated/0/EgoProMobile/mods/ryugu_sisters/scripts/...\n" +
+            "  /storage/emulated/0/EgoProMobile/mods/ryugu_sisters/portraits/...\n" +
+            "  /storage/emulated/0/EgoProMobile/mods/ryugu_sisters/cg/...\n" +
+            "  放好后重启游戏，或在工作台「Mod 工坊」点击热重载即可生效！\n\n" +
+            "方式 2（游戏内一键导入 .zip）：\n" +
+            "  打开大厅「创作工坊 / 角色与Mod」→「Mod 工坊」→ 点击「导入 .zip」选择 Mod 压缩包即可自动解压安装。\n\n" +
+            "【全部子目录说明】\n" +
+            "1. mods/          : 放入开放模组文件夹（支持角色、立绘、口上、CG、本地化热重载）\n" +
+            "2. scripts/       : 放入外部 EraScript 剧本（.ers / .erk）\n" +
+            "3. data/          : 放入外部游戏静态数据（.erc / .json）\n" +
+            "4. localization/  : 放入多语种散文件或 .zip 语言包\n" +
+            "5. package/       : 放入可选 Godot .pck 资源包\n" +
+            "6. decks/         : 决斗卡组（.ydk）\n" +
+            "7. avatars/       : 自定义决斗者头像 player.png / partner.png / opp1.png / opp2.png\n" +
+            "8. external_data/ : 自备 BYOD 卡库目录（也支持自动只读挂载 /storage/emulated/0/YGOMobile）\n" +
+            "9. saves/         : 存档与个人设置\n";
+
+        string readmeModsPath = Path.Combine(root, "README_ANDROID_MODS.txt");
+        if (!File.Exists(readmeModsPath))
+            File.WriteAllText(readmeModsPath, guideText, Encoding.UTF8);
+
+        string readmeByodPath = Path.Combine(root, "README_ANDROID_BYOD.txt");
+        if (!File.Exists(readmeByodPath))
+            File.WriteAllText(readmeByodPath, guideText, Encoding.UTF8);
 
         EgoProProjectManifest manifest = LoadManifestOrDefault(root);
-        return new EgoProWorkspaceLocator(root, manifest, "android_userdata");
+        return new EgoProWorkspaceLocator(root, manifest, resolutionSource);
+    }
+
+    /// <summary>
+    /// 尝试初始化 Android 共享存储公共目录 <c>/storage/emulated/0/EgoProMobile</c>（或自定义测试根目录）：
+    /// 仅当目录可创建且实际可写时返回就绪工作区，并将此前应用沙箱中的首次存档/模组/卡组无损增量迁入（绝不覆盖已有文件）。
+    /// 未授予所有文件访问权限时安全返回 <c>null</c>。
+    /// </summary>
+    public static EgoProWorkspaceLocator? TryEnsureAndroidPublicWorkspace(
+        string? sandboxFallbackRoot = null,
+        string publicRoot = AndroidPublicRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(publicRoot))
+            return null;
+
+        try
+        {
+            string fullPublic = Path.GetFullPath(publicRoot);
+            Directory.CreateDirectory(fullPublic);
+            if (!IsDirectoryWritable(fullPublic))
+                return null;
+
+            EgoProWorkspaceLocator ws = EnsureMobileOpenDataLayout(fullPublic, "android_egopromobile");
+
+            if (!string.IsNullOrWhiteSpace(sandboxFallbackRoot))
+            {
+                string fullSandbox = Path.GetFullPath(sandboxFallbackRoot);
+                if (!string.Equals(fullSandbox, fullPublic, StringComparison.OrdinalIgnoreCase) &&
+                    Directory.Exists(fullSandbox))
+                {
+                    foreach (string sub in new[] { "saves", "mods", "decks", "avatars" })
+                        CopyDirectoryMissingFilesOnly(Path.Combine(fullSandbox, sub), Path.Combine(fullPublic, sub));
+                }
+            }
+
+            return ws;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void CopyDirectoryMissingFilesOnly(string sourceDir, string destDir)
+    {
+        if (!Directory.Exists(sourceDir))
+            return;
+        try
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(sourceDir, file);
+                string dst = Path.Combine(destDir, rel);
+                if (File.Exists(dst))
+                    continue;
+                string? parent = Path.GetDirectoryName(dst);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+                File.Copy(file, dst, overwrite: false);
+            }
+        }
+        catch
+        {
+            // Non-fatal best-effort migration
+        }
     }
 
     public static EgoProWorkspaceLocator Resolve(

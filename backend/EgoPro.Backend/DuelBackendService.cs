@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using EgoPro.Backend.AlterSphere;
 using EgoPro.Backend.Content;
 using EgoPro.Backend.Scripting;
 using WindBot;
@@ -52,7 +53,8 @@ public sealed record StartDuelRequest(
 	int StartLp = 0,
 	bool SolitaireGoFirst = true,
 	YdkDeckData? InlinePlayerDeck = null,
-	bool IsMatch = false);
+	bool IsMatch = false,
+	AlterSphereDuelModifierBundle? AlterSphereModifiers = null);
 
 /// <summary>
 /// 纯 C# 决斗后端编排服务（零 Godot 依赖）：
@@ -81,9 +83,11 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	private readonly ErcCharacterWorkspaceService _characterWorkspace;
 	private readonly PlayerCardShopService _cardShop;
 	private readonly EgoDuelStorytellerService _storyteller;
+	private readonly EraCgGalleryService _cgGallery;
 	private readonly EraRpgWorldService _rpgWorld;
 	private readonly EraVnTheaterEngine _vnTheater;
 	private readonly RoguelikeDungeonService _dungeon;
+	private readonly AlterSphereService _alterSphere;
 	private readonly WorldSaveSlotService _worldSaves;
 	private readonly LobbyProgressionService _lobbyProgression;
 	private readonly ExternalLocalizationManager _localization;
@@ -223,12 +227,17 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			initialContent: _eraContent,
 			initialScripts: gameplayScripts);
 		_storyteller = new EgoDuelStorytellerService(_cardShop, content: _eraContent);
+		_cgGallery = new EraCgGalleryService(
+			Path.Combine(savesDir, "cg_gallery.json"),
+			initialContent: _eraContent,
+			workspace: workspace);
 		_rpgWorld = new EraRpgWorldService(
 			Path.Combine(savesDir, "era_rpg_world.json"),
 			_cardShop,
 			_storyteller,
 			() => _playerProfile,
 			initialContent: _eraContent);
+		_rpgWorld.AttachCgGallery(_cgGallery);
 		_rpgWorld.BindExternalResolvers(
 			activeDeckNameProvider: ResolveActiveWorldDeckDisplayName,
 			cardNameResolver: code => _namedCards.TryGetCard(code, out NamedCard nc) ? nc.Name : $"Card #{code}",
@@ -245,6 +254,22 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			_cardShop,
 			initialContent: _eraContent,
 			initialScripts: gameplayScripts);
+		_alterSphere = new AlterSphereService(
+			initialContent: _eraContent,
+			initialScripts: gameplayScripts);
+		_alterSphere.BindWorldCallbacks(
+			addWorldDp: (dp, reason) => ((IEraWorldScriptHost)_rpgWorld).AddDp(dp, reason),
+			trySpendWorldDp: (cost, reason) => ((IEraWorldScriptHost)_rpgWorld).TrySpendDp(cost, reason),
+			addWorldRep: (rep, reason) => ((IEraWorldScriptHost)_rpgWorld).AddReputation(rep, reason),
+			addNpcFavor: (npcId, delta) => ((IEraWorldScriptHost)_rpgWorld).AddCharaFavor(npcId, delta),
+			getWorldDp: () => ((IEraWorldScriptHost)_rpgWorld).PlayerDp,
+			emitWorldLog: (title, text, accent) => ((IEraWorldScriptHost)_rpgWorld).EmitStoryIncidentLog(title, text, accent));
+		_rpgWorld.OnWorldClockChanged = (day, slotLabel) =>
+			_alterSphere.SyncWorldClock(day, AlterSphereFormatters.ParseTimeSlot(slotLabel));
+		_rpgWorld.OnCrisisStarterDeckAdopted = AdoptCrisisStarterDeckForActiveSave;
+		_rpgWorld.OnMissionProgressRecorded = (missionId, delta) => _lobbyProgression?.RecordMissionProgress(missionId, delta);
+		_rpgWorld.OnMonthlyDebtBillResolved = reliefKey =>
+			_alterSphere.ResolveMonthlyCollection(AlterSphereFormatters.ParseDebtRelief(reliefKey)).Message;
 		_storyDeckWorkspace = CreateStoryDeckWorkspace(Path.Combine(savesDir, "characters", WorldSaveSlotService.DefaultCharacterId, "decks"));
 		_worldSaves = new WorldSaveSlotService(
 			savesDir,
@@ -258,12 +283,18 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			resolveDeckCardCodes: ResolveDeckCardCodesForInventory,
 			setPlayerProfileWithPortrait: (name, gender, portraitId) => SetPlayerProfile(name, gender, portraitId),
 			onActiveCharacterChanged: (charId, _) => RebindStoryDeckWorkspaceForCharacter(charId),
-			materializeStarterStoryDeck: MaterializeStarterStoryDeckForCharacter);
+			materializeStarterStoryDeck: MaterializeStarterStoryDeckForCharacter,
+			alterSphere: _alterSphere);
 		RebindStoryDeckWorkspaceForCharacter(_worldSaves.ActiveCharacterId);
 		_lobbyProgression = new LobbyProgressionService(
 			Path.Combine(savesDir, "lobby_progression.json"),
 			_cardShop,
 			initialContent: _eraContent);
+		_alterSphere.SnapshotChanged += snap =>
+		{
+			if (snap.DebtLedger is { TotalPaidDp: > 0 })
+				_lobbyProgression.RecordMissionProgress("tushan_first_debt_payment", 1);
+		};
 		if (_mount.HasExternalData || _cutinEngine.HasExternalScriptLoaded)
 			_lobbyProgression.RecordMissionProgress("byod_mount", 1);
 
@@ -295,19 +326,33 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 	public ErcCharacterWorkspaceService CharacterWorkspace => _characterWorkspace;
 	public PlayerCardShopService CardShop => _cardShop;
 	public EgoDuelStorytellerService Storyteller => _storyteller;
+	public EraCgGalleryService CgGallery => _cgGallery;
 	public EraRpgWorldService RpgWorld => _rpgWorld;
 	public EraVnTheaterEngine VnTheater => _vnTheater;
 	public EraGameContentSnapshot EraContent => _eraContent;
 
 	public string? ResolveVnTheaterScriptPath(string relativePath = "scripts/kojo/starlight_vn_theater.erk")
 	{
-		string normalized = (relativePath ?? "scripts/kojo/starlight_vn_theater.erk").Trim().TrimStart('/', '\\')
-			.Replace('/', Path.DirectorySeparatorChar);
-		if (_workspace is not null && !string.IsNullOrWhiteSpace(_workspace.GameRoot))
+		string raw = (relativePath ?? "scripts/kojo/starlight_vn_theater.erk").Trim();
+		if (Path.IsPathRooted(raw) && File.Exists(raw))
+			return raw;
+
+		string normalized = raw.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+		if (_workspace is not null)
 		{
-			string wsPath = Path.Combine(_workspace.GameRoot, normalized);
-			if (File.Exists(wsPath))
-				return wsPath;
+			if (!string.IsNullOrWhiteSpace(_workspace.GameRoot))
+			{
+				string wsPath = Path.Combine(_workspace.GameRoot, normalized);
+				if (File.Exists(wsPath))
+					return wsPath;
+			}
+			// Also check enabled Mod roots (supports both "mods/<id>/scripts/..." and Mod-relative "scripts/kojo/...")
+			foreach (string modDir in _workspace.EnumerateOrderedEnabledModDirectories().Reverse())
+			{
+				string modCandidate = Path.Combine(modDir, normalized);
+				if (File.Exists(modCandidate))
+					return modCandidate;
+			}
 		}
 		string cwdPath = Path.Combine(Directory.GetCurrentDirectory(), normalized);
 		if (File.Exists(cwdPath))
@@ -323,6 +368,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		return Path.Combine(dataDir, "world", "open_world.erc");
 	}
 	public RoguelikeDungeonService Dungeon => _dungeon;
+	public AlterSphereService AlterSphere => _alterSphere;
 	public WorldSaveSlotService WorldSaves => _worldSaves;
 	public LobbyProgressionService LobbyProgression => _lobbyProgression;
 	public EraDuelBridgeService DuelBridge => _duelBridge;
@@ -396,6 +442,32 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_worldSaves.SetActiveStoryDeck(matId, matName);
 		EnsureSelectedDeckSeededForStoryMode(matId);
 		return matId;
+	}
+
+	/// <summary>
+	/// 在开局危机选卡事件中将玩家选定的原创多变形态三本家卡组（星钢机神 / 星咏契约 / 宙隙时龙）
+	/// 正式适配到当前角色：故事模式复制到独立卡盒并全量写入持有卡池，自由模式直接切换主战卡组。
+	/// </summary>
+	public string AdoptCrisisStarterDeckForActiveSave(string deckId)
+	{
+		string resolvedId = string.IsNullOrWhiteSpace(deckId)
+			? EgoOriginalTriadCatalog.DeckIdAstralMecha
+			: deckId.Trim();
+
+		IReadOnlyList<int>? codes = ResolveDeckCardCodesForInventory(resolvedId);
+		if (codes is { Count: > 0 })
+			_cardShop.SeedDeckCardsIntoInventory(codes);
+
+		if (IsStoryModeOwnedCardPoolActive)
+		{
+			(string matId, string matName) = MaterializeStarterStoryDeckForCharacter(_worldSaves.ActiveCharacterId, resolvedId);
+			_worldSaves.SetActiveStoryDeck(matId, matName);
+			return matName;
+		}
+
+		SetSelectedPlayerDeckId(resolvedId);
+		return WorldSaveSlotService.StarterDeckPresets.FirstOrDefault(d =>
+			string.Equals(d.Id, resolvedId, StringComparison.OrdinalIgnoreCase))?.Title ?? resolvedId;
 	}
 
 	private string ResolveActiveWorldDeckDisplayName()
@@ -532,7 +604,9 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		_cosmetics.ReloadFromContent(_eraContent, _mount);
 		_cardShop.ReloadFromContent(_eraContent);
 		_dungeon.ReloadFromContent(_eraContent);
+		_alterSphere.ReloadFromContent(_eraContent);
 		_lobbyProgression.ReloadFromContent(_eraContent);
+		_cgGallery.ReloadFromContent(_eraContent, ws);
 		_rpgWorld.ReloadOpenWorldFromContent(_eraContent);
 		LocalizationSnapshot locSnap = _localization.ReloadFromFiles(locFiles, ws.GameRoot);
 
@@ -550,6 +624,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 				_duelBridge.ReloadScripts(gameplayScripts);
 				_cardShop.ReloadScripts(gameplayScripts);
 				_dungeon.ReloadScripts(gameplayScripts);
+				_alterSphere.ReloadScripts(gameplayScripts);
 				_rpgWorld.AttachWorldScripts(gameplayScripts);
 			}
 		}
@@ -977,8 +1052,28 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			bool isSolitaire = request.SolitaireHandTest;
 			bool isTag = !isSolitaire && request.IsTag;
 			bool isMatch = !isSolitaire && !isTag && request.IsMatch;
-			int startLp = request.StartLp > 0 ? Math.Clamp(request.StartLp, 500, 99999) : (isTag ? 16000 : 8000);
-			int startHand = Math.Clamp(request.StartHand, 1, 15);
+			AlterSphereDuelModifierBundle? alterMods = request.AlterSphereModifiers ?? _duelBridge.ActiveAlterSphereModifiers;
+			_duelBridge.SetActiveAlterSphereModifiers(alterMods);
+			int baseStartLp = request.StartLp > 0 ? Math.Clamp(request.StartLp, 500, 99999) : (isTag ? 16000 : 8000);
+			int startLp = Math.Clamp(baseStartLp + (alterMods?.BonusStartLp ?? 0), 500, 99999);
+			int startHand = Math.Clamp(request.StartHand + (alterMods?.BonusStartHand ?? 0), 1, 15);
+			if (alterMods is not null)
+			{
+				EnqueueSystem("altersphere_duel_modifiers_applied", new Dictionary<string, object?>
+				{
+					["x"] = alterMods.X,
+					["y"] = alterMods.Y,
+					["tile_id"] = alterMods.TileDefId,
+					["tile_name"] = alterMods.TileName,
+					["resonance_tier"] = alterMods.ResonanceTier.ToString(),
+					["attribute_atk_bonus"] = alterMods.AttributeAtkBonus,
+					["reaction_count"] = alterMods.ActiveReactions.Count,
+					["rule_hooks"] = alterMods.RuleHookIds.Cast<object?>().ToList(),
+					["summary"] = alterMods.BuildCompactSummary(),
+					["bonus_start_lp"] = alterMods.BonusStartLp,
+					["bonus_start_hand"] = alterMods.BonusStartHand,
+				});
+			}
 			_isTagMode = isTag;
 			_isMatchMode = isMatch;
 
@@ -1109,7 +1204,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 					InMemoryNetworkTransport bot1Transport = host.CreateLocalTransport();
 					windBotService.StartBot(new WindBotInfo
 					{
-						Name = string.IsNullOrWhiteSpace(request.PlayerName) ? "玩家 (AI托管)" : request.PlayerName.Trim(),
+						Name = string.IsNullOrWhiteSpace(request.PlayerName) ? "决斗者 (AI托管)" : request.PlayerName.Trim(),
 						Deck = GuessExecutorHint(request.PlayerDeckId, playerYdk.Name),
 						DeckFile = p1YdkPath,
 						Dialog = "default",
@@ -1710,6 +1805,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		}
 		_cutinEngine.VnEventEmitted -= EnqueueEraView;
 		_vnTheater.Dispose();
+		_alterSphere.Dispose();
 
 		bool acquired = false;
 		try { acquired = _sessionGate.Wait(TimeSpan.FromSeconds(1.5)); } catch { }
@@ -1749,6 +1845,7 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 		}
 		_cutinEngine.VnEventEmitted -= EnqueueEraView;
 		_vnTheater.Dispose();
+		_alterSphere.Dispose();
 
 		bool acquired = false;
 		try { acquired = await _sessionGate.WaitAsync(TimeSpan.FromSeconds(1.5)).ConfigureAwait(false); } catch { }

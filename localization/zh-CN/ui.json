@@ -2,6 +2,12 @@
   "ui.start_duel": "开始决斗",
   "ui.hot_reload": "热重载",
   "ui.settings": "设置",
+  "ui.about": "关于与许可",
+  "about.title": "关于 EgoPro / EgoAlterSphere",
+  "about.subtitle": "纯 2D 规则模拟器 · 外部 EraScript 项目启动器 · EDOPro License",
+  "about.original_work_heading": "原作灵感与权利归属",
+  "about.license_heading": "开放许可（EDOPro License）",
+  "about.compliance_heading": "零第三方版权素材与非商用声明",
   "duel.welcome": "外部项目脚本已载入！祝决斗顺利！",
   "duel.turn_banner": "我方回合"
 }

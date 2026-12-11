@@ -2,6 +2,12 @@
   { "key": "ui.start_duel", "original": "开始决斗", "translation": "Start Duel", "stage": 1 },
   { "key": "ui.hot_reload", "original": "热重载", "translation": "Hot Reload", "stage": 1 },
   { "key": "ui.settings", "original": "设置", "translation": "Settings", "stage": 1 },
+  { "key": "ui.about", "original": "关于与许可", "translation": "About & Licenses", "stage": 1 },
+  { "key": "about.title", "original": "关于 EgoPro / EgoAlterSphere", "translation": "About EgoPro / EgoAlterSphere", "stage": 1 },
+  { "key": "about.subtitle", "original": "纯 2D 规则模拟器 · 外部 EraScript 项目启动器 · EDOPro License", "translation": "Pure 2D Rule Simulator · External EraScript Launcher · EDOPro License", "stage": 1 },
+  { "key": "about.original_work_heading", "original": "原作灵感与权利归属", "translation": "Original Work & Rights Attribution", "stage": 1 },
+  { "key": "about.license_heading", "original": "开放许可（EDOPro License）", "translation": "Open Licensing (EDOPro License)", "stage": 1 },
+  { "key": "about.compliance_heading", "original": "零第三方版权素材与非商用声明", "translation": "Zero Copyrighted Assets & Non-Commercial Notice", "stage": 1 },
   { "key": "duel.welcome", "original": "外部项目脚本已载入！祝决斗顺利！", "translation": "External project scripts loaded! Have a great duel!", "stage": 1 },
   { "key": "duel.turn_banner", "original": "我方回合", "translation": "YOUR TURN", "stage": 1 }
 ]

@@ -44,30 +44,81 @@ public static class OpenSourceCreditsCatalog
         string FullLicenseText,
         bool IsBundledRuntime = true);
 
+    public sealed record AboutAttributionItem(
+        string Badge,
+        string Heading,
+        string Body);
+
+    public sealed record AboutAttributionBanner(
+        string Title,
+        string Subtitle,
+        string Summary,
+        IReadOnlyList<AboutAttributionItem> Items,
+        string PlainTextNotice);
+
+    public static AboutAttributionBanner About { get; } = new(
+        Title: "关于 EgoPro / EgoAlterSphere · 原作标注与许可声明",
+        Subtitle: "纯 2D 视图规则模拟器 · 外部 EraScript 项目启动器 · EDOPro License",
+        Summary:
+            "EgoPro（世界观代号 EgoAlterSphere / 自我异界箱庭）基于 Godot 4.7.2 (.NET) + 2D/EgoGui 视图 + 纯 C# 14 / .NET 10 后端构建，" +
+            "定位为中立规则模拟器、外部 EraScript（.ers / .erc / .erk）项目启动器与开放绿包打包外壳。",
+        Items:
+        [
+            new(
+                Badge: "原作归属",
+                Heading: "《游戏王》系列灵感来源与原作权利归属",
+                Body:
+                    "本项目的卡牌决斗规则与玩法体验受《游戏王》系列启发。漫画原作为高桥和希，" +
+                    "相关原作、商标与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。"),
+            new(
+                Badge: "非官方声明",
+                Heading: "无官方关联与授权",
+                Body:
+                    "本项目为独立学习与技术研究工程，与原作者、原版权方及关联公司无任何官方关联、背书或授权关系。"),
+            new(
+                Badge: "开放许可",
+                Heading: "EDOPro License（不作个人排他归属宣示）",
+                Body:
+                    "本项目不作个人排他性归属宣示；代码与框架的开放与复用采用 EDOPro License。" +
+                    "上游依赖仓库与第三方组件（如 EraScript [MIT]、YGOProSharp [AGPL-3.0-or-later]、Godot Engine [MIT] 等）各自遵循其自身许可协议。"),
+            new(
+                Badge: "素材与非商用",
+                Heading: "零第三方版权素材 · 仅供学习与免费体验",
+                Body:
+                    "本仓库及任何打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本，" +
+                    "外部数据均由用户通过 BYOD 只读目录或独立外置项目自行挂载；仅供个人学习与免费体验，严禁用于任何商业用途。"),
+        ],
+        PlainTextNotice:
+            "EgoPro / EgoAlterSphere — 关于、原作标注与许可声明\n" +
+            "------------------------------------------------------------\n" +
+            "1. 原作归属：本项目灵感源自《游戏王》系列，漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。\n" +
+            "2. 非官方声明：本项目与原作者、原版权方及关联公司无任何官方关联或授权关系。\n" +
+            "3. 开放许可：本项目不作个人排他归属宣示，代码与框架的开放与复用采用 EDOPro License；上游依赖（EraScript、YGOProSharp 等）分别遵守各自开源许可。\n" +
+            "4. 合规底线：本仓库及打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本；仅供个人学习与免费体验，严禁用于任何商业用途。");
+
     public static GratitudeBanner Gratitude { get; } = new(
-        Title: "致敬每一位开源先行者与社区创作者",
-        Subtitle: "站在无数热爱者的肩膀上 · 谨以此页铭记每一份跨越十余年的无私付出",
+        Title: "关于 EgoPro / EgoAlterSphere · 版权、许可与致谢",
+        Subtitle: "原作致敬 · EDOPro License 开放复用 · 向跨越十余年的开源社区贡献者致敬",
         Paragraphs:
         [
             new(
                 Badge: "01 · 规则与底层引擎",
                 Heading: "感谢规则内核、渲染引擎与编译器守护者",
-                Body: "从 C++/Lua 决斗状态机对上万种连锁时点与伤判边角判例的逐条打磨，到 Godot 4 跨平台渲染管线、物理引擎、.NET 运行时与 Roslyn 编译器的持续演进——无数开源维护者在漫长的岁月里默默修补缺陷、沉淀标准，才让精准、自由的数字卡牌规则模拟成为现实。"),
+                Body: "从 C++/Lua 决斗状态机对上万种连锁时点与伤判边角判例的逐条打磨，到 Godot 4 跨平台渲染管线、.NET 运行时与 Roslyn 编译器的持续演进——无数开源维护者在漫长的岁月里默默修补缺陷、沉淀标准，才让精准、自由的数字卡牌规则模拟成为现实。"),
             new(
                 Badge: "02 · 客户端、AI 与工具链",
                 Heading: "感谢历代客户端、AI 决策器与移动端拓荒者",
-                Body: "感谢历代开源决斗客户端在 3D 场面编排、抛物线发牌节奏、区域检视交互上的大胆探索；感谢 WindBot 社区志愿者编写的大量离线 AI 决策器，以及移动端与 DIY 工具链维护者建立的便携目录与扩展包标准，让玩家在桌面与移动设备皆可流畅推演构筑。"),
+                Body: "感谢历代开源决斗客户端在牌桌交互、卡片状态流转与区域检视上的持续探索；感谢 WindBot 社区志愿者编写的大量离线 AI 决策器，以及移动端与 DIY 工具链维护者建立的便携目录与扩展包标准，让玩家在桌面与移动设备皆可流畅推演构筑。"),
             new(
                 Badge: "03 · 互动叙事与多语种社区",
                 Heading: "感谢 Era 模拟先驱、剧本口上作者与开源译者",
                 Body: "感谢文字养成引擎先驱与 eraOCG2 等社区创作者们天马行空的想象力——是你们证明了硬核卡牌博弈与高自由度角色羁绊、日常模拟及实时口上演出能够碰撞出独一无二的火花；也感谢本地化工具链与译者群体让多语种无损协作成为可能。"),
         ],
-        ComplianceTitle: "非商业学习承诺与 BYOD 中立架构声明",
+        ComplianceTitle: "原作归属、EDOPro License 与非商用合规声明",
         ComplianceBody:
-            "EgoPro 怀着对全体上游开源作者与社区前辈最诚挚的敬意构建，定位为中立启动器与通用规则模拟器外壳。" +
-            "本项目 100% 仅供个人学习、技术研究与免费游玩，严禁用于任何商业用途、付费分发或盈利活动；" +
-            "仓库与发行包绝不内置任何第三方商业版权卡库、卡图、音频或特定剧情资产，一切外部数据均由用户通过 BYOD 只读目录或独立外置项目自行挂载。" +
-            "本页所列上游与参考项目名称仅用于来源署名与诚挚致谢，不代表原项目作者对本实验性工程的官方背书。");
+            "本项目灵感源自《游戏王》系列（漫画原作：高桥和希；原权利方：高桥和希 / Studio Dice、集英社、KONAMI 等），与原作者、原版权方及关联公司无任何官方关联或授权关系。" +
+            "本项目不作个人归属宣示，代码与框架的开放与复用采用 EDOPro License（上游依赖如 EraScript、YGOProSharp 等各自遵循其自身许可）。" +
+            "本仓库与发行包绝不内置或分发任何第三方受版权保护的卡图、音频、立绘或官方文本，外部数据均由用户通过 BYOD 只读目录或独立外置项目自行挂载；仅供个人学习与免费体验，严禁用于任何商业用途。");
 
     public static IReadOnlyList<CategoryFilter> ReferenceGroups { get; } =
     [
@@ -260,7 +311,7 @@ public static class OpenSourceCreditsCatalog
             CopyrightHolder: "Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur",
             SpdxIdentifier: "MIT",
             UpstreamUrl: "https://github.com/godotengine/godot",
-            UsageInEgoPro: "跨平台 Forward+ 3D/HD-2D 渲染宿主、场景树调度、音频混音、输入采集与桌面/移动端导出管线。",
+            UsageInEgoPro: "跨平台 Forward+ 2D 视图与渲染宿主、场景树调度、音频混音、输入采集与桌面/移动端导出管线。",
             FullLicenseText: BuildMitLicense(
                 "Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).\n" +
                 "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.")),
@@ -332,17 +383,32 @@ public static class OpenSourceCreditsCatalog
             Id: "lic_egopro",
             CategoryKey: "core",
             CategoryLabel: "同源核心引擎栈",
-            Name: "EgoPro Launcher & Simulator Shell",
+            Name: "EgoPro / EgoAlterSphere（启动器与规则模拟器框架）",
             VersionOrScope: "v0.9.0 (EgoPro / EgoPro.Backend / EgoPro.GodotBridge)",
-            CopyrightHolder: "Copyright (c) 2026 ZerxZ & EgoPro Contributors",
-            SpdxIdentifier: "MIT (Non-Commercial Learning Notice)",
+            CopyrightHolder: "不作个人排他归属宣示 · 代码与框架遵循 EDOPro License 开放与复用",
+            SpdxIdentifier: "EDOPro License",
             UpstreamUrl: "https://github.com/ZerxZ/EgoPro",
-            UsageInEgoPro: "中立启动器、3D/HD-2D 决斗表现层、Era↔Duel 双核联动桥、三态存档与 BYOD 外部素材只读挂载外壳。",
+            UsageInEgoPro: "纯 2D 视图规则模拟器、外部 EraScript（.ers/.erc/.erk）项目启动器、自由改图网格引擎与开放绿包打包外壳。",
             FullLicenseText:
-                BuildMitLicense("Copyright (c) 2026 ZerxZ & EgoPro Contributors") +
-                "\n\nNon-Commercial & Asset Neutrality Notice:\n" +
-                "EgoPro is provided strictly for personal learning, technical research, and free non-commercial play. " +
-                "No third-party copyrighted card databases, scripts, images, audio, or proprietary lore are bundled."),
+                "EgoPro / EgoAlterSphere — Licensing & Original Work Notice\n" +
+                "------------------------------------------------------------\n" +
+                "License: EDOPro License\n" +
+                "This project makes no personal proprietary ownership claim over its code, world-building\n" +
+                "framework, tooling, or original placeholder assets. Code and framework reuse is governed\n" +
+                "by the EDOPro License.\n\n" +
+                "License Text File Note:\n" +
+                "The repository root does not fabricate or paraphrase an external license text. Please refer\n" +
+                "to the official EDOPro License file placed at the repository root (LICENSE) or published by\n" +
+                "the upstream EDOPro repository (https://github.com/ProjectIgnis/EDOPro).\n\n" +
+                "Original Work Attribution:\n" +
+                "Inspired by the Yu-Gi-Oh! series (original manga by Kazuki Takahashi; original rights held\n" +
+                "by Kazuki Takahashi / Studio Dice, Shueisha, KONAMI, and their respective rights holders).\n" +
+                "No official affiliation, endorsement, or authorization exists.\n\n" +
+                "Upstream Dependencies & Non-Commercial Asset Neutrality:\n" +
+                "Upstream dependencies such as EraScript (MIT) and YGOProSharp (AGPL-3.0-or-later) remain\n" +
+                "subject to their respective licenses. No third-party copyrighted card artwork, audio,\n" +
+                "portraits, or official text are included or distributed. Provided strictly for personal\n" +
+                "learning and free non-commercial use."),
 
         new(
             Id: "lic_egogui",
@@ -350,11 +416,11 @@ public static class OpenSourceCreditsCatalog
             CategoryLabel: "同源核心引擎栈",
             Name: "EgoGui",
             VersionOrScope: "EgoGui.Core / Markup / Widgets / Generator",
-            CopyrightHolder: "Copyright (c) 2026 ZerxZ & EgoGui Contributors",
-            SpdxIdentifier: "MIT",
+            CopyrightHolder: "EgoGui Contributors",
+            SpdxIdentifier: "EDOPro License / MIT",
             UpstreamUrl: "https://github.com/ZerxZ/EgoGui",
             UsageInEgoPro: "纯 C# 零 GC 竞技场内存分配即时模式 UI 引擎、Flexbox/Grid 布局求解器与硬件渐变图元渲染器。",
-            FullLicenseText: BuildMitLicense("Copyright (c) 2026 ZerxZ & EgoGui Contributors")),
+            FullLicenseText: BuildMitLicense("Copyright (c) 2026 EgoGui Contributors")),
 
         new(
             Id: "lic_ygoprosharp",
@@ -362,11 +428,18 @@ public static class OpenSourceCreditsCatalog
             CategoryLabel: "同源核心引擎栈",
             Name: "YGOProSharp",
             VersionOrScope: "Abstractions / Core / Protocol / NativeApi / Server / WindBot / AgentBridge / EgoOcg",
-            CopyrightHolder: "Copyright (c) 2026 ZerxZ",
-            SpdxIdentifier: "MIT",
+            CopyrightHolder: "Copyright (C) 2026 ZerxZ (详见上游 YGOProSharp/LICENSE)",
+            SpdxIdentifier: "AGPL-3.0-or-later",
             UpstreamUrl: "https://github.com/ZerxZ/YGOProSharp",
-            UsageInEgoPro: "现代化 .NET 10 决斗服务端、内存网络传输、战争迷雾客户端会话（1v1 / Match Bo3 / 2v2 Tag Force）、.ypk 审计加载与实验性纯 C# EgoOcg 引擎。",
-            FullLicenseText: BuildMitLicense("Copyright (c) 2026 ZerxZ")),
+            UsageInEgoPro: "现代化 .NET 10 决斗服务端、内存网络传输、战争迷雾客户端会话（1v1 / Match Bo3 / 2v2 Tag Force）、.ypk 审计加载与纯 C# EgoOcg 引擎；请遵守上游 YGOProSharp 许可证条款。",
+            FullLicenseText:
+                "YGOProSharp — Upstream License Notice\n" +
+                "-------------------------------------\n" +
+                "Copyright (C) 2026 ZerxZ\n" +
+                "SPDX-License-Identifier: AGPL-3.0-or-later\n\n" +
+                "YGOProSharp is licensed under the GNU Affero General Public License v3.0 or later\n" +
+                "(AGPL-3.0-or-later). Please refer to the LICENSE file in the upstream YGOProSharp\n" +
+                "repository (https://github.com/ZerxZ/YGOProSharp) and <https://www.gnu.org/licenses/>."),
 
         new(
             Id: "lic_erascript",

@@ -26,7 +26,10 @@ internal static class ExplorationRoguelikeMinimapHelper
 		in ExplorationEgoUiViews.Callbacks cb,
 		out string hoveredFooterText)
 	{
-		hoveredFooterText = snap.RoomName;
+		string curRoomNpcs = FormatRoomNpcNames(snap, snap.RoomId, maxNames: 2);
+		hoveredFooterText = string.IsNullOrEmpty(curRoomNpcs)
+			? snap.RoomName
+			: $"{snap.RoomName} · {curRoomNpcs}";
 		var rooms = snap.MinimapCells;
 		var valid = new List<MinimapCellSnapshot>(rooms.Count);
 		for (int i = 0; i < rooms.Count; i++)
@@ -190,10 +193,15 @@ internal static class ExplorationRoguelikeMinimapHelper
 			bool hov = !inputBlocked && cr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
 			if (hov)
 			{
+				string roomNpcNames = cell.IsRevealed && cell.NpcCount > 0
+					? FormatRoomNpcNames(snap, cell.RoomId, maxNames: 3)
+					: "";
 				hoveredFooterText = cell.IsCurrent
-					? $"当前：{cell.RoomName}"
+					? (string.IsNullOrEmpty(roomNpcNames) ? $"当前：{cell.RoomName}" : $"当前：{cell.RoomName} · {roomNpcNames}")
 					: (cell.IsRevealed
-						? $"前往：{cell.RoomName}{(cell.NpcCount > 0 ? $" · {cell.NpcCount}人" : "")}"
+						? (string.IsNullOrEmpty(roomNpcNames)
+							? $"前往：{cell.RoomName}"
+							: $"前往：{cell.RoomName} · {roomNpcNames}")
 						: "前往：未探明区域（点击探索）");
 			}
 
@@ -326,6 +334,29 @@ internal static class ExplorationRoguelikeMinimapHelper
 			if (hov && clickable && ui.TryConsumePointerRelease())
 				cb.MoveToRoom(cell.RoomId);
 		}
+	}
+
+	private static string FormatRoomNpcNames(ExplorationUiSnapshot snap, string roomId, int maxNames)
+	{
+		if (string.IsNullOrEmpty(roomId))
+			return "";
+		IReadOnlyList<TargetNpcSnapshot> source = snap.AllRosterNpcs is { Count: > 0 } ? snap.AllRosterNpcs : snap.PresentNpcs;
+		List<string>? names = null;
+		int total = 0;
+		for (int i = 0; i < source.Count; i++)
+		{
+			TargetNpcSnapshot npc = source[i];
+			if (!npc.IsUnlocked || !string.Equals(npc.RoomId, roomId, StringComparison.OrdinalIgnoreCase))
+				continue;
+			total++;
+			names ??= new List<string>(maxNames);
+			if (names.Count < maxNames)
+				names.Add(npc.ShortName);
+		}
+		if (total == 0 || names is null)
+			return "";
+		string joined = string.Join("、", names);
+		return total > names.Count ? $"{joined} 等{total}人" : joined;
 	}
 
 	private static bool TryResolvePoiIcon(string raw, out CyberIcon icon)

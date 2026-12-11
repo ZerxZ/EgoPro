@@ -72,6 +72,9 @@ public static class EraGameContentRegistry
         EgoTalentErcConfig.RegisterToCatalog(catalog);
         EgoAbilitySchemaErcConfig.RegisterToCatalog(catalog);
         EgoStatSchemaErcConfig.RegisterToCatalog(catalog);
+        EgoCgErcConfig.RegisterToCatalog(catalog);
+        EgoFieldTileErcConfig.RegisterToCatalog(catalog);
+        EgoFieldReactionErcConfig.RegisterToCatalog(catalog);
         catalog.RegisterConfigKind("mod");
         return catalog;
     }
@@ -328,6 +331,9 @@ public static class EraGameContentRegistry
         public readonly Dictionary<string, (EgoTalentErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Talents = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoAbilitySchemaErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Abilities = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoStatSchemaErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Stats = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoCgErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Cgs = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoFieldTileErcConfig Cfg, List<ConfigEntry> Raw, int Order)> FieldTiles = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoFieldReactionErcConfig Cfg, List<ConfigEntry> Raw)> FieldReactions = new(StringComparer.OrdinalIgnoreCase);
 
         public readonly List<string> LoadedFiles = [];
         public readonly List<string> Diagnostics = [];
@@ -347,6 +353,12 @@ public static class EraGameContentRegistry
             Cards = Cards.Values.Select(static x => x.Cfg.ToDef()).OfType<EraCardDef>().OrderBy(static c => c.Id).ToList(),
             StarterDecks = Decks.Values.Select(static x => x.Cfg.ToDef()).OfType<EraStarterDeckDef>().ToList(),
             StoryEvents = Stories.Values.Select(static x => x.Cfg.ToDef()).OfType<EraStoryEventDef>().ToList(),
+            Cgs = Cgs.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCgDef>()
+                .OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal).ToList(),
+            FieldTiles = FieldTiles.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraFieldTileDef>()
+                .OrderBy(static t => t.SortOrder).ThenBy(static t => t.Id, StringComparer.Ordinal).ToList(),
+            FieldReactions = FieldReactions.Values.Select(static x => x.Cfg.ToDef()).OfType<EraFieldReactionDef>()
+                .OrderByDescending(static r => r.Priority).ThenBy(static r => r.Id, StringComparer.Ordinal).ToList(),
             CommandCategories = CmdCategories.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCommandCategoryDef>()
                 .OrderBy(static c => c.SortOrder).ThenBy(static c => c.Id, StringComparer.Ordinal).ToList(),
             Commands = Commands.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraCommandDef>()
@@ -550,6 +562,10 @@ public static class EraGameContentRegistry
                     break;
                 case "chara":
                     Upsert(s.Charas, EgoCharaErcConfig.FromConfigDecl, static k => new EgoCharaErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "cg":
+                    UpsertOrdered(s.Cgs, EgoCgErcConfig.FromConfigDecl, static k => new EgoCgErcConfig { Key = k },
                         static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
                 case "card":
@@ -759,6 +775,14 @@ public static class EraGameContentRegistry
                 case "chara_stat":
                     UpsertOrdered(s.Stats, EgoStatSchemaErcConfig.FromConfigDecl, static k => new EgoStatSchemaErcConfig { Key = k },
                         static (c, e) => c.ApplyConfigEntries(e), static c => string.IsNullOrWhiteSpace(c.Key) ? "" : $"{c.Domain}:{c.Key}", static (c, f) => c.SourceFile = f);
+                    break;
+                case "field_tile":
+                    UpsertOrdered(s.FieldTiles, EgoFieldTileErcConfig.FromConfigDecl, static k => new EgoFieldTileErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "field_reaction":
+                    Upsert(s.FieldReactions, EgoFieldReactionErcConfig.FromConfigDecl, static k => new EgoFieldReactionErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
                     break;
             }
         }

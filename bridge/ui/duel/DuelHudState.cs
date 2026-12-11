@@ -1,5 +1,6 @@
 using EgoGui.Core;
 using EgoGui.Spine;
+using EgoPro.Backend;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -57,11 +58,11 @@ public sealed class DuelHudState
 		("Battle", "BP"), ("Main2", "M2"), ("End", "EP"),
 	];
 
-	public string SelfName = "玩家";
+	public string SelfName = EgoPro.Backend.EraGenderRules.DefaultPlayerName;
 	public string PlayerGender = "male";
 	public string PlayerGenderLabel = "男性";
 	public bool HasExternalEraScript;
-	public string LauncherNotice = "仅供学习与免费游玩（严禁商用）· 零科乐美素材 · EraScript 剧本外置于外部项目";
+	public string LauncherNotice = EraGenderRules.LauncherComplianceNotice;
 	public string OppName = "试作型决斗机 · 雷欧";
 	public string PartnerName = "搭档 · 艾莉娅";
 	public string Opp2Name = "凯尔 (WindBot)";

@@ -1679,13 +1679,19 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			EgoBlueprintRunner.Render(_ui, _loadedBlueprint, BlueprintBindings, OnBlueprintEvent);
 
 		if (!isEditor && IsTopMostVisibleToastHost())
-			EgoToastHost.Render(_ui, EgoProThemes.GlobalToasts, EgoPlacement.Top, width: 380f, zIndex: 1200, edgeOffset: 68f);
+			EgoToastHost.Render(_ui, EgoProThemes.GlobalToasts, ToastPlacement, width: 360f, zIndex: 1200, edgeOffset: ToastEdgeOffset);
 
 		_ui.EndFrame();
 		if (!isEditor && EnableAutoFocusNavigation && !HasAnyNativeLineEditFocus())
 			_focusNavigator.Update(_ui);
 		_hasFrameData = true;
 	}
+
+	/// <summary>Toast overlay anchor placement; TopEnd keeps notifications clear of center character portraits.</summary>
+	protected virtual EgoPlacement ToastPlacement => EgoPlacement.TopEnd;
+
+	/// <summary>Vertical distance from top/bottom safe area to the toast stack.</summary>
+	protected virtual float ToastEdgeOffset => 60f;
 
 	/// <summary>
 	/// Returns true when another visible, input-blocking <see cref="EgoGuiCanvasHost"/> in the same viewport paints strictly above this host.

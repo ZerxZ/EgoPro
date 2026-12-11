@@ -13,6 +13,57 @@ public static class EgoVnDialogueHostBridge
     public const string DefaultVnErkRelativePath = "scripts/kojo/starlight_vn_theater.erk";
 
     /// <summary>
+    /// 根据当前聚焦角色解析最匹配的 EraScript <c>.erk</c> 口上/剧场剧本与候选事件列表：
+    /// 优先加载角色专属 <c>KojoScript</c>（如 Mod 角色 <c>mods/ryugu_sisters/scripts/kojo/ryugu_sisters.erk</c>），
+    /// 并按 <c>vn_theater_&lt;id&gt; | world_talk_&lt;id&gt; | vn_theater | start</c> 顺序查找入口事件。
+    /// </summary>
+    public static (string SourceOrPath, bool IsFilePath) ResolveVnErkSourceForTarget(
+        BackendBridge? bridge,
+        EgoPro.Backend.TargetNpcSnapshot? focusedTarget,
+        out string preferredEvents)
+    {
+        preferredEvents = "vn_theater";
+        if (focusedTarget is not null && !string.IsNullOrWhiteSpace(focusedTarget.Id))
+        {
+            string id = focusedTarget.Id.Trim();
+            // 1. Character explicitly binds a custom .erk script (e.g. Mod characters like ryugu_aori/aone/aoya)
+            if (!string.IsNullOrWhiteSpace(focusedTarget.KojoScript) &&
+                !(string.Equals(id, "aria", StringComparison.OrdinalIgnoreCase) &&
+                  focusedTarget.KojoScript.EndsWith("starlight_world.erk", StringComparison.OrdinalIgnoreCase)))
+            {
+                string? kojoPath = bridge?.Service?.ResolveVnTheaterScriptPath(focusedTarget.KojoScript);
+                if (!string.IsNullOrWhiteSpace(kojoPath))
+                {
+                    preferredEvents = $"vn_theater_{id}|world_talk_{id}|vn_theater|start";
+                    return (kojoPath, true);
+                }
+            }
+
+            // 2. Base character (non-aria) with dedicated world_talk_<id> kojo in scripts/kojo/starlight_world.erk
+            if (!string.Equals(id, "aria", StringComparison.OrdinalIgnoreCase))
+            {
+                string? worldKojoPath = bridge?.Service?.ResolveVnTheaterScriptPath("scripts/kojo/starlight_world.erk");
+                if (!string.IsNullOrWhiteSpace(worldKojoPath) && System.IO.File.Exists(worldKojoPath))
+                {
+                    try
+                    {
+                        string text = System.IO.File.ReadAllText(worldKojoPath);
+                        if (text.Contains($"\"world_talk_{id}\"", StringComparison.OrdinalIgnoreCase) ||
+                            text.Contains($"\"vn_theater_{id}\"", StringComparison.OrdinalIgnoreCase))
+                        {
+                            preferredEvents = $"vn_theater_{id}|world_talk_{id}|world_talk_default";
+                            return (worldKojoPath, true);
+                        }
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        return ResolveVnErkSource(bridge, DefaultVnErkRelativePath);
+    }
+
+    /// <summary>
     /// 按外置项目目录（BYOD / Mod 覆盖）→ 仓库/工作目录 → Godot <c>res://</c> → 内置原创兜底的优先级
     /// 解析 EraScript <c>.erk</c> 剧场剧本。
     /// </summary>
@@ -153,8 +204,14 @@ public static class EgoVnDialogueHostBridge
     {
         if (string.IsNullOrWhiteSpace(speaker))
             return "#38E1FF";
-        if (speaker.Contains("玩家", StringComparison.Ordinal))
+        if (speaker.Contains("决斗者", StringComparison.Ordinal) || speaker.Contains("玩家", StringComparison.Ordinal))
             return "#67E8F9";
+        if (speaker.Contains("涂山清芷", StringComparison.Ordinal) || speaker.Contains("清芷", StringComparison.Ordinal))
+            return "#34D399";
+        if (speaker.Contains("涂山绯樱", StringComparison.Ordinal) || speaker.Contains("绯樱", StringComparison.Ordinal))
+            return "#FB7185";
+        if (speaker.Contains("涂山若桃", StringComparison.Ordinal) || speaker.Contains("若桃", StringComparison.Ordinal))
+            return "#FBBF24";
         if (speaker.Contains("艾莉亚", StringComparison.Ordinal) || speaker.Contains("星辉", StringComparison.Ordinal))
             return "#F5C451";
         if (speaker.Contains("莲", StringComparison.Ordinal))

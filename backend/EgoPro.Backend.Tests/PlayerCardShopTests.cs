@@ -35,7 +35,7 @@ public sealed class PlayerCardShopTests
 			var shop = new PlayerCardShopService(savePath, CreateOriginalCardPool(), deterministicSeed: 42);
 			var snap = shop.GetSnapshot();
 
-			Assert.Equal("玩家星辉卡店", snap["shop_name"]);
+			Assert.Equal("决斗者星辉卡店", snap["shop_name"]);
 			Assert.Equal(420, (int)snap["coins"]!);
 			Assert.Equal(1, (int)snap["shop_level"]!);
 			Assert.Equal(6, (int)snap["playable_card_pool_count"]!); // Token excluded!

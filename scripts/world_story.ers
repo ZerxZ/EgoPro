@@ -76,7 +76,7 @@ export function on_cmd_photo_memory(code: int, room_id: string, target_id: strin
 export function on_cmd_street_commentary(code: int, room_id: string, target_id: string) {
     World.add_dp(35, "street_commentary")
     World.add_reputation(4, "street_commentary")
-    Story.narrate("你对着全息大屏精彩拆解了刚才的连锁逆转思路，引得周围围观牌手纷纷鼓掌称赞！")
+    Story.narrate("你对着全息大屏精彩拆解了刚才的连锁逆转思路，引得周围围观决斗者纷纷鼓掌称赞！")
     Story.toast("✦ 街头赛评大获好评 · +35 DP、口碑 +4")
 }
 

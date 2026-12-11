@@ -20,10 +20,26 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 	private Func<string>? _activeDeckNameProvider;
 	private Func<int, string>? _cardNameResolver;
 	private EraMonsterGenderRegistry? _monsterGenderRegistry;
+	private EraCgGalleryService? _cgGallery;
 	private PendingExplorationDuelLaunch? _queuedScriptDuel;
 
 	public OpenWorldCatalog OpenWorld => _openWorld;
 	public EraWorldScriptEngine? WorldScriptEngine => _worldScriptEngine;
+	public EraCgGalleryService? CgGallery => _cgGallery;
+
+	public void AttachCgGallery(EraCgGalleryService gallery)
+	{
+		if (_cgGallery is not null)
+			_cgGallery.GalleryChanged -= OnCgGalleryChanged;
+		_cgGallery = gallery;
+		_cgGallery.GalleryChanged += OnCgGalleryChanged;
+		Interlocked.Increment(ref _snapshotRevision);
+	}
+
+	private void OnCgGalleryChanged(CgGallerySnapshot _)
+	{
+		Interlocked.Increment(ref _snapshotRevision);
+	}
 	public IReadOnlyList<RpgRoomDef> GetLoadedRooms()
 	{
 		lock (_sync)
@@ -90,8 +106,11 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			_openWorld.LoadFromContent(content);
 			LoadEraCommandsAndStorytellersLocked(content);
 			SyncDynamicWorldTablesLocked();
-			MergeMissingCharactersFromCatalogLocked();
+			bool migrated = MigrateLegacyRenamedNpcIdsLocked();
+			bool merged = MergeMissingCharactersFromCatalogLocked();
 			RebuildOverworldLayoutInternal();
+			if (migrated || merged)
+				SaveStateSafe();
 			_snapshotRevision++;
 		}
 	}
@@ -330,6 +349,12 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			}
 		}
 
+		if (!string.IsNullOrWhiteSpace(targetId))
+		{
+			lock (_sync)
+				AnchorRoomNpcsLocked(roomId, 180);
+		}
+
 		bool hookInvoked = !string.IsNullOrWhiteSpace(cmd.ScriptHook) &&
 						   _worldScriptEngine is not null &&
 						   _worldScriptEngine.TryInvokeHook(cmd.ScriptHook, cmd.Code, roomId, targetId);
@@ -455,22 +480,108 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		};
 	}
 
-	private void MergeMissingCharactersFromCatalogLocked()
+	private static readonly IReadOnlyDictionary<string, string> s_legacyNpcIdMigrations =
+		new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+		{
+			["longgong_aori"] = "ryugu_aori",
+			["longgong_aone"] = "ryugu_aone",
+			["longgong_aoya"] = "ryugu_aoya",
+		};
+
+	private bool MigrateLegacyRenamedNpcIdsLocked()
+	{
+		if (_state.Npcs.Count == 0)
+			return false;
+
+		bool changed = false;
+		foreach ((string oldId, string newId) in s_legacyNpcIdMigrations)
+		{
+			RpgNpcState? legacy = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, oldId, StringComparison.OrdinalIgnoreCase));
+			if (legacy is null)
+				continue;
+
+			RpgNpcState? modern = _state.Npcs.FirstOrDefault(n => string.Equals(n.Id, newId, StringComparison.OrdinalIgnoreCase));
+			if (modern is null)
+			{
+				legacy.Id = newId;
+				if (string.Equals(legacy.AvatarKey, oldId, StringComparison.OrdinalIgnoreCase))
+					legacy.AvatarKey = newId;
+			}
+			else
+			{
+				modern.Favorability = Math.Max(modern.Favorability, legacy.Favorability);
+				modern.TalkStage = Math.Max(modern.TalkStage, legacy.TalkStage);
+				modern.DuelsFought = Math.Max(modern.DuelsFought, legacy.DuelsFought);
+				modern.IsFavorite |= legacy.IsFavorite;
+				if (modern.FavoriteSlot == 0 && legacy.FavoriteSlot > 0)
+					modern.FavoriteSlot = legacy.FavoriteSlot;
+				_state.Npcs.Remove(legacy);
+			}
+
+			if (string.Equals(_state.SelectedTargetNpcId, oldId, StringComparison.OrdinalIgnoreCase))
+				_state.SelectedTargetNpcId = newId;
+			changed = true;
+		}
+		return changed;
+	}
+
+	private bool MergeMissingCharactersFromCatalogLocked()
 	{
 		IReadOnlyList<EraCharaDef> eraChars = _openWorld.GetCharacters();
 		if (eraChars.Count == 0)
-			return;
+			return false;
 
-		var existingIds = _state.Npcs.Select(static n => n.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		bool changed = false;
+		var existingById = new Dictionary<string, RpgNpcState>(StringComparer.OrdinalIgnoreCase);
+		foreach (RpgNpcState n in _state.Npcs)
+		{
+			if (!string.IsNullOrWhiteSpace(n.Id))
+				existingById.TryAdd(n.Id, n);
+		}
+
 		foreach (EraCharaDef ch in eraChars)
 		{
-			if (existingIds.Contains(ch.Id))
-				continue;
-
 			string homeRoom = _roomsById.ContainsKey(ch.HomeRoomId)
 				? ch.HomeRoomId
 				: _openWorld.ResolveEntryRoomForCity(ch.HomeCityId);
+			if (!_roomsById.ContainsKey(homeRoom))
+				homeRoom = _dynamicRooms.Count > 0 ? _dynamicRooms[0].Id : "city_hall";
 
+			string homeDistrict = !string.IsNullOrWhiteSpace(ch.HomeDistrictId) && _districtsById.ContainsKey(ch.HomeDistrictId)
+				? ch.HomeDistrictId
+				: (_roomsById.TryGetValue(homeRoom, out RpgRoomDef? hr) ? hr.DistrictId : "dist_starlight_city");
+
+			if (existingById.TryGetValue(ch.Id, out RpgNpcState? existing))
+			{
+				if (!existing.IsCardSpirit && (string.IsNullOrWhiteSpace(existing.CurrentRoomId) || !_roomsById.ContainsKey(existing.CurrentRoomId)))
+				{
+					existing.CurrentRoomId = homeRoom;
+					changed = true;
+				}
+				if (!_districtsById.ContainsKey(existing.HomeDistrictId))
+				{
+					existing.HomeDistrictId = homeDistrict;
+					changed = true;
+				}
+				if (string.IsNullOrWhiteSpace(existing.AvatarKey) && !string.IsNullOrWhiteSpace(ch.AvatarKey))
+				{
+					existing.AvatarKey = ch.AvatarKey;
+					changed = true;
+				}
+				if (string.IsNullOrWhiteSpace(existing.Name) && !string.IsNullOrWhiteSpace(ch.Name))
+				{
+					existing.Name = ch.Name;
+					changed = true;
+				}
+				if (_state.GameMode == EraWorldGameMode.Free && existing.IsCardSpirit && !existing.IsUnlocked)
+				{
+					existing.IsUnlocked = true;
+					changed = true;
+				}
+				continue;
+			}
+
+			bool unlocked = !ch.IsCardSpirit || ch.Id == "spirit_amber" || _state.GameMode == EraWorldGameMode.Free;
 			_state.Npcs.Add(new RpgNpcState
 			{
 				Id = ch.Id,
@@ -480,19 +591,25 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 				AvatarKey = ch.AvatarKey,
 				AccentHex = ch.AccentHex,
 				PreferredDeckId = ch.PreferredDeckId,
-				HomeDistrictId = ch.HomeDistrictId,
+				HomeDistrictId = homeDistrict,
 				CurrentRoomId = ch.IsCardSpirit ? "" : homeRoom,
 				Favorability = Math.Clamp(ch.StartFavor * 5, 0, 600),
+				DuelDrive = 48f,
+				ShopCuriosity = 40f,
+				Rest = 88f,
 				Mood = ch.StartMood,
 				ThoughtTag = ch.IsCardSpirit ? ch.UnlockHint : $"✦ {ch.Personality}",
 				IsCardSpirit = ch.IsCardSpirit,
-				IsUnlocked = !ch.IsCardSpirit || ch.Id == "spirit_amber",
+				IsUnlocked = unlocked,
 				IsFavorite = ch.Id == "spirit_amber",
 				LinkedCardCode = ch.LinkedCardCode,
 				PersonalityArchetype = ch.Personality,
 			});
-			existingIds.Add(ch.Id);
+			AnchorNpcInCurrentRoomLocked(ch.Id, 180);
+			existingById[ch.Id] = _state.Npcs[^1];
+			changed = true;
 		}
+		return changed;
 	}
 
 	/// <summary>
@@ -520,6 +637,8 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 				return new ExplorationActionOutcome(false, $"城市【{city.Name}】尚未配置可抵达的入口房间。", BuildExplorationSnapshotInternal());
 
 			int travelMin = Math.Clamp(city.TravelMinutes > 0 ? city.TravelMinutes : 30, 10, 120);
+			// Lock destination room occupants BEFORE advancing time so nobody vanishes while you are on the way!
+			AnchorRoomNpcsLocked(targetRoom.Id, 150);
 			AdvanceTimeInternal(travelMin);
 			_state.CurrentRoomId = targetRoom.Id;
 			if (!_state.VisitedRoomIds.Contains(targetRoom.Id))
@@ -835,11 +954,20 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			foreach (RpgNpcState npc in _state.Npcs)
 			{
 				npc.Rest = 92f;
-				npc.DuelDrive = 45f + _rng.Next(32);
-				npc.ShopCuriosity = 40f + _rng.Next(30);
+				npc.DuelDrive = 42f + _rng.Next(28);
+				npc.ShopCuriosity = 36f + _rng.Next(26);
 				npc.Mood = MathF.Max(74f, npc.Mood);
 				if (npc.IsFollowingPlayer)
+				{
 					npc.CurrentRoomId = _state.CurrentRoomId;
+				}
+				else if (!npc.IsCardSpirit && !npc.AssignedToShop && npc.IsUnlocked && _rng.Next(100) < 65)
+				{
+					string? preferredHome = ResolveCanonicalHomeRoomLocked(npc);
+					if (!string.IsNullOrEmpty(preferredHome))
+						npc.CurrentRoomId = preferredHome;
+				}
+				AnchorNpcInCurrentRoomLocked(npc.Id, 120 + _rng.Next(60));
 			}
 
 			var restockRes = _cardShop.RestockAllBoxes(isDailyAutoRestock: true);
@@ -850,7 +978,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 					npc.Favorability = Math.Clamp(npc.Favorability + staffFavorBonus, 0, 999);
 			}
 
-			TickNpcRoomRoutines(minutesElapsed: 60, emitPlayerRoomLogs: false);
+			TickNpcRoomRoutines(minutesElapsed: 30, emitPlayerRoomLogs: false);
 			EnsureValidTargetInCurrentRoom();
 
 			string restockNote = restockRes.TryGetValue("restocked_packs", out var rp) && rp is int rpi && rpi > 0
@@ -858,8 +986,9 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 				: "";
 			AppendIncidentEntry(
 				$"第 {_state.Day} 天（{GetWeekdayLabel()}）· {GetWeatherLabel()}",
-				$"一夜好眠，体力与精气已完全回满！晨光洒进店长卧室，星辉城区的牌手们开始了新一天的决斗日常。{restockNote}",
+				$"一夜好眠，体力与精气已完全回满！晨光洒进店长卧室，星辉城区的决斗者们开始了新一天的决斗日常。{restockNote}",
 				"#E6C682");
+			OnWorldClockChanged?.Invoke(_state.Day, GetTimeSlotLabel());
 			if (!string.IsNullOrWhiteSpace(staffSummary))
 				AppendSystemEntry(staffSummary);
 			_snapshotRevision++;
@@ -950,6 +1079,11 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		lock (_sync)
 			return _state.ScriptFlags.TryGetValue(key, out string? v) && !string.IsNullOrEmpty(v) && v != "0" && !v.Equals("false", StringComparison.OrdinalIgnoreCase);
 	}
+
+	string IEraWorldScriptHost.GetOnboardingStage() => GetTushanOnboardingStage();
+	bool IEraWorldScriptHost.CompleteDuelistRegistration() => CompleteTushanDuelistRegistration();
+	string IEraWorldScriptHost.AdoptCrisisStarterDeck(string deckId) => AdoptCrisisStarterDeck(deckId);
+	string IEraWorldScriptHost.ResolveMonthlyDebtBill(string reliefKey) => ResolveMonthlyDebtBill(reliefKey);
 
 	bool IEraWorldScriptHost.RegisterDynamicCity(EraCityDef city)
 	{
@@ -1076,6 +1210,9 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		lock (_sync)
 			return _state.Npcs.Any(n => n.Id.Equals(charaId, StringComparison.OrdinalIgnoreCase));
 	}
+
+	IReadOnlyList<EraCharaDef> IEraWorldScriptHost.GetAllCharacters() =>
+		_openWorld.GetCharacters();
 
 	string IEraWorldScriptHost.GetCharaName(string charaId)
 	{
@@ -1404,6 +1541,62 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			return true;
 		}
 	}
+
+	bool IEraWorldScriptHost.ShowStoryCg(string cgId, string caption)
+	{
+		EraCgGalleryService? gallery = _cgGallery;
+		if (gallery is null || string.IsNullOrWhiteSpace(cgId))
+			return false;
+
+		(bool shown, bool newlyUnlocked, EraCgViewEntry? entry) = gallery.ShowEventCg(cgId, caption);
+		if (!shown || entry is null)
+			return false;
+
+		lock (_sync)
+		{
+			if (newlyUnlocked)
+			{
+				AppendSystemEntry($"✦ 解锁新事件 CG：「{entry.Title}」（已收录至 CG 鉴赏室）");
+				_lastStatusMessage = $"✦ 解锁事件 CG：{entry.Title}";
+			}
+			_snapshotRevision++;
+		}
+		return true;
+	}
+
+	void IEraWorldScriptHost.HideStoryCg()
+	{
+		EraCgGalleryService? gallery = _cgGallery;
+		if (gallery is null)
+			return;
+		if (gallery.HideEventCg())
+			Interlocked.Increment(ref _snapshotRevision);
+	}
+
+	bool IEraWorldScriptHost.UnlockStoryCg(string cgId)
+	{
+		EraCgGalleryService? gallery = _cgGallery;
+		if (gallery is null || string.IsNullOrWhiteSpace(cgId))
+			return false;
+
+		(bool found, bool newlyUnlocked, EraCgViewEntry? entry) = gallery.UnlockCg(cgId);
+		if (!found)
+			return false;
+
+		if (newlyUnlocked && entry is not null)
+		{
+			lock (_sync)
+			{
+				AppendSystemEntry($"✦ 解锁新 CG：「{entry.Title}」（已收录至 CG 鉴赏室）");
+				_lastStatusMessage = $"✦ 已收录 CG：{entry.Title}";
+				_snapshotRevision++;
+			}
+		}
+		return true;
+	}
+
+	bool IEraWorldScriptHost.HasStoryCg(string cgId) =>
+		_cgGallery?.IsUnlocked(cgId) ?? false;
 
 	private static CardShopRarity ParseScriptCardRarity(string? rarity) => (rarity ?? "").Trim().ToUpperInvariant() switch
 	{

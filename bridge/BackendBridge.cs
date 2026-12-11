@@ -1,4 +1,5 @@
 using EgoPro.Backend;
+using EgoPro.Backend.AlterSphere;
 using Godot;
 
 /// <summary>
@@ -107,10 +108,22 @@ public partial class BackendBridge : Node
 					{
 						MountWorkspacePackages(_workspace);
 						_service.Mount.ScanAdditionalSpineRoot(_workspace.GameRoot);
+						ExplorationSnapshotChanged?.Invoke(_service.RpgWorld.GetExplorationSnapshot());
+						AlterSphereSnapshotChanged?.Invoke(_service.AlterSphere.GetSnapshot());
 					}
 					EmitSignal(SignalName.SystemEventEmitted, ev.EventType, gdPayload);
 					break;
 			}
+		}
+	}
+
+	public override void _Notification(int what)
+	{
+		base._Notification(what);
+		if (what == (int)NotificationApplicationResumed || what == (int)NotificationApplicationFocusIn)
+		{
+			if (IsAndroidPlatform() && HasAndroidAllFilesAccess())
+				TryPromoteAndroidWorkspaceToPublicRoot();
 		}
 	}
 
@@ -204,6 +217,53 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return _service!.PlayerPortraits;
+	}
+
+	public CgGallerySnapshot GetCgGallerySnapshot()
+	{
+		EnsureBackendInitialized();
+		return _service!.CgGallery.GetSnapshot();
+	}
+
+	public (bool Found, bool NewlyUnlocked, EraCgViewEntry? Entry) UnlockCg(string cgId)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.CgGallery.UnlockCg(cgId);
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public int UnlockAllCgs()
+	{
+		EnsureBackendInitialized();
+		int unlocked = _service!.CgGallery.UnlockAll();
+		PushExplorationSnapshotIfReady();
+		return unlocked;
+	}
+
+	public (bool Found, bool IsFavorite) ToggleCgFavorite(string cgId)
+	{
+		EnsureBackendInitialized();
+		var res = _service!.CgGallery.ToggleFavorite(cgId);
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public (bool Shown, bool NewlyUnlocked, EraCgViewEntry? Entry) ShowEventCg(string cgId, string caption = "")
+	{
+		EnsureBackendInitialized();
+		var res = _service!.CgGallery.ShowEventCg(cgId, caption);
+		PushExplorationSnapshotIfReady();
+		return res;
+	}
+
+	public bool HideEventCg()
+	{
+		EnsureBackendInitialized();
+		bool hidden = _service!.CgGallery.HideEventCg();
+		if (hidden)
+			PushExplorationSnapshotIfReady();
+		return hidden;
 	}
 
 	public void SetPlayerPortrait(string portraitId)
@@ -919,6 +979,187 @@ public partial class BackendBridge : Node
 	[Signal]
 	public delegate void ExplorationSnapshotPushedEventHandler(int revision, string statusMessage);
 
+	public event Action<AlterSphereSnapshot>? AlterSphereSnapshotChanged;
+
+	[Signal]
+	public delegate void AlterSphereUpdatedEventHandler(int revision, string statusMessage);
+
+	public AlterSphereSnapshot GetAlterSphereSnapshot()
+	{
+		EnsureBackendInitialized();
+		return _service!.AlterSphere.GetSnapshot();
+	}
+
+	public AlterSphereHoverPreview AlterSpherePreviewOperation(string? handInstanceId, int? fromX, int? fromY, int targetX, int targetY)
+	{
+		EnsureBackendInitialized();
+		return _service!.AlterSphere.PreviewOperation(handInstanceId, fromX, fromY, targetX, targetY);
+	}
+
+	public AlterSphereActionOutcome AlterSpherePlaceFromHand(string handInstanceId, int x, int y)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.PlaceFromHand(handInstanceId, x, y));
+	}
+
+	public AlterSphereActionOutcome AlterSphereMoveOrSwap(int fromX, int fromY, int toX, int toY)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.MoveOrSwap(fromX, fromY, toX, toY));
+	}
+
+	public AlterSphereActionOutcome AlterSphereRetrieveToStash(int x, int y, bool confirmForfeitPendingYield = false)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.RetrieveToStash(x, y, confirmForfeitPendingYield));
+	}
+
+	public AlterSphereActionOutcome AlterSphereOverwriteWithCard(string handInstanceId, int x, int y, bool confirmForfeitPendingYield = false)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.OverwriteWithCard(handInstanceId, x, y, confirmForfeitPendingYield));
+	}
+
+	public AlterSphereActionOutcome AlterSphereSetTileLock(int x, int y, bool isLocked, string reason = "关键剧情/首领战进行中")
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.SetTileLock(x, y, isLocked, reason));
+	}
+
+	public AlterSphereActionOutcome AlterSphereSetHandCardPinned(string handInstanceId, bool isPinned)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.SetHandCardPinned(handInstanceId, isPinned));
+	}
+
+	public AlterSphereActionOutcome AlterSphereAdvanceCycle()
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.AdvanceCycle());
+	}
+
+	public AlterSphereActionOutcome AlterSphereCollectPendingYield(int x, int y)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.CollectPendingYield(x, y));
+	}
+
+	public AlterSphereActionOutcome AlterSphereCollectAllPendingYields()
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.CollectAllPendingYields());
+	}
+
+	public AlterSphereActionOutcome AlterSphereHandDestructionMulligan()
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.HandDestructionMulligan());
+	}
+
+	public AlterSphereActionOutcome AlterSphereTryDimensionalMerge(int x, int y)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.TryDimensionalMerge(x, y));
+	}
+
+	public AlterSphereActionOutcome AlterSphereLowCostReforgeTile(string handInstanceId, AlterSphereAttribute? desiredAttribute = null)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.LowCostReforgeTile(handInstanceId, desiredAttribute));
+	}
+
+	public AlterSphereActionOutcome AlterSphereBanishRecycleTile(int x, int y)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.BanishRecycleTile(x, y));
+	}
+
+	public AlterSphereActionOutcome AlterSphereClaimEmergencySupplyRescue()
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.ClaimEmergencySupplyRescue());
+	}
+
+	public AlterSphereActionOutcome AlterSphereInteractWithCharacter(int x, int y, string npcId, AlterSphereGalActionKind action)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.InteractWithCharacterOnTile(x, y, npcId, action));
+	}
+
+	public AlterSphereActionOutcome AlterSphereExploreTileNode(int x, int y, string? partnerNpcId = null)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.ExploreTileNode(x, y, partnerNpcId));
+	}
+
+	public AlterSphereActionOutcome AlterSphereSetManagementMode(AlterSphereManagementMode mode)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.SetManagementMode(mode));
+	}
+
+	public AlterSphereActionOutcome AlterSphereCompleteBondCommission(int x, int y, string npcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.CompleteBondCommission(x, y, npcId));
+	}
+
+	public AlterSphereActionOutcome AlterSphereSubmitDuelBounty(long bountyDp, string sourceLabel = "决斗悬赏委托")
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.SubmitDuelBountyForDebt(bountyDp, sourceLabel));
+	}
+
+	public AlterSphereActionOutcome AlterSphereRepayDebtFromWallet(long amountDp = 0)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.RepayDebtFromWallet(amountDp));
+	}
+
+	public AlterSphereActionOutcome AlterSphereResolveMonthlyCollection(AlterSphereDebtReliefKind reliefKind)
+	{
+		EnsureBackendInitialized();
+		return DispatchAlterSphereOutcome(_service!.AlterSphere.ResolveMonthlyCollection(reliefKind));
+	}
+
+	public string GetTushanOnboardingStage()
+	{
+		EnsureBackendInitialized();
+		return _service!.RpgWorld.GetTushanOnboardingStage();
+	}
+
+	public string AdoptCrisisStarterDeck(string deckId)
+	{
+		EnsureBackendInitialized();
+		string adopted = _service!.RpgWorld.AdoptCrisisStarterDeck(deckId);
+		ExplorationSnapshotChanged?.Invoke(_service.RpgWorld.GetExplorationSnapshot());
+		return adopted;
+	}
+
+	public AlterSphereDuelModifierBundle AlterSpherePrepareDuelModifiers(int x, int y, string partnerNpcId = "")
+	{
+		EnsureBackendInitialized();
+		AlterSphereDuelModifierBundle bundle = _service!.AlterSphere.BuildDuelModifierBundle(x, y, partnerNpcId);
+		_service.DuelBridge.SetActiveAlterSphereModifiers(bundle);
+		return bundle;
+	}
+
+	public AlterSphereActionOutcome AlterSphereRecordDuelOutcome(int x, int y, bool playerWon, string? partnerNpcId = null)
+	{
+		EnsureBackendInitialized();
+		_service!.DuelBridge.SetActiveAlterSphereModifiers(null);
+		return DispatchAlterSphereOutcome(_service.AlterSphere.RecordTileDuelOutcome(x, y, playerWon, partnerNpcId));
+	}
+
+	private AlterSphereActionOutcome DispatchAlterSphereOutcome(AlterSphereActionOutcome outcome)
+	{
+		AlterSphereSnapshotChanged?.Invoke(outcome.Snapshot);
+		EmitSignal(SignalName.AlterSphereUpdated, outcome.Snapshot.Revision, outcome.Message);
+		if (outcome.GrantedDp != 0 || outcome.GrantedRep != 0 || outcome.GrantedFavor != 0)
+			ExplorationSnapshotChanged?.Invoke(_service!.RpgWorld.GetExplorationSnapshot());
+		return outcome;
+	}
+
 	public bool GetLowEffectsMode()
 	{
 		EnsureBackendInitialized();
@@ -961,6 +1202,12 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return DispatchExplorationOutcome(_service!.RpgWorld.MoveToRoomTyped(roomId));
+	}
+
+	public ExplorationActionOutcome ExplorationMoveToRoomAndFocus(string roomId, string focusNpcId)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.MoveToRoomAndFocusTyped(roomId, focusNpcId));
 	}
 
 	public ExplorationActionOutcome ExplorationTravelToDistrict(string districtId)
@@ -1058,8 +1305,25 @@ public partial class BackendBridge : Node
 		string wagerKind = "friendly")
 	{
 		EnsureBackendInitialized();
+		TrySettleAlterSphereIncident(incidentId, playerWon, partnerNpcId);
 		return DispatchExplorationOutcome(_service!.RpgWorld.RecordDuelOutcomeTyped(
 			playerWon, isDraw, turns, npcId, partnerNpcId, isTagDuel, incidentId, shopCustomerId, wagerKind));
+	}
+
+	private void TrySettleAlterSphereIncident(string? incidentId, bool playerWon, string? partnerNpcId)
+	{
+		if (_service is null)
+			return;
+		_service.DuelBridge.SetActiveAlterSphereModifiers(null);
+		if (string.IsNullOrWhiteSpace(incidentId) || !incidentId.StartsWith("altersphere:", StringComparison.OrdinalIgnoreCase))
+			return;
+		string[] coords = incidentId["altersphere:".Length..].Split(',');
+		if (coords.Length == 2 &&
+		    int.TryParse(coords[0].Trim(), out int ax) &&
+		    int.TryParse(coords[1].Trim(), out int ay))
+		{
+			DispatchAlterSphereOutcome(_service.AlterSphere.RecordTileDuelOutcome(ax, ay, playerWon, partnerNpcId));
+		}
 	}
 
 	public ExplorationActionOutcome ExplorationSummonSpirit(string npcId)
@@ -1337,6 +1601,7 @@ public partial class BackendBridge : Node
 		bool isTagDuel = false)
 	{
 		EnsureBackendInitialized();
+		TrySettleAlterSphereIncident(incidentId, playerWon, partnerNpcId);
 		if (isTagDuel || !string.IsNullOrWhiteSpace(partnerNpcId))
 		{
 			var outcome = DispatchExplorationOutcome(_service!.RpgWorld.RecordDuelOutcomeTyped(
@@ -1662,7 +1927,7 @@ public partial class BackendBridge : Node
 			"partner" => "搭档头像",
 			"opp1" => "对手1头像",
 			"opp2" => "对手2头像",
-			_ => "玩家头像",
+			_ => "决斗者头像",
 		};
 		string[] filters = ["*.png,*.jpg,*.jpeg,*.webp ; 头像图片 (*.png, *.jpg, *.webp)"];
 		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
@@ -1980,6 +2245,7 @@ public partial class BackendBridge : Node
 		bool granted = RequestAndroidStoragePermissionCore(reason);
 		if (granted)
 		{
+			bool promoted = TryPromoteAndroidWorkspaceToPublicRoot();
 			// 权限已具备，立刻在后台触发一次扫描
 			reload_external_data();
 			return new Godot.Collections.Dictionary
@@ -1987,11 +2253,12 @@ public partial class BackendBridge : Node
 				["requested"] = false,
 				["already_granted"] = true,
 				["needs_permission"] = false,
-				["message"] = "已获得「所有文件访问权限」，正在后台加载 /storage/emulated/0/YGOMobile...",
+				["egopromobile_ready"] = promoted || IsUsingAndroidPublicWorkspace(),
+				["message"] = "已获得「所有文件访问权限」，已自动创建 /storage/emulated/0/EgoProMobile/mods/ 并开始后台加载卡库与 Mod...",
 			};
 		}
 
-		const string msg = "请在弹出的系统页开启「允许管理所有文件」（若未自动跳转：设置 → 应用 → EgoPro → 权限 → 所有文件访问），开启后返回本应用将自动加载 YGOMobile！";
+		const string msg = "请在弹出的系统页开启「允许管理所有文件」（设置 → 应用 → EgoPro → 权限 → 所有文件访问），开启后返回将自动创建 /storage/emulated/0/EgoProMobile/mods/ 并加载 YGOMobile！";
 		var payload = new Godot.Collections.Dictionary
 		{
 			["requested"] = true,
@@ -2462,6 +2729,80 @@ public partial class BackendBridge : Node
 			FileDialog.FileModeEnum.OpenDir,
 			[],
 			path => OnPickedExternalDataFolder(path));
+	}
+
+	public (bool Success, string Message) InstallModZipAndHotReload(string zipPath)
+	{
+		EnsureBackendInitialized();
+		if (IsAndroidPlatform() && HasAndroidAllFilesAccess())
+			TryPromoteAndroidWorkspaceToPublicRoot();
+		if (_workspace is null)
+			return (false, "工作区尚未就绪。");
+
+		var (ok, _, msg) = EgoPro.Backend.Studio.StudioManifestService.InstallModFromZip(zipPath, _workspace.ModsRoot);
+		if (ok && _service is not null)
+		{
+			MountWorkspacePackages(_workspace);
+			_service.TriggerHotReloadNow();
+			ExplorationSnapshotChanged?.Invoke(_service.RpgWorld.GetExplorationSnapshot());
+		}
+		return (ok, msg);
+	}
+
+	public void pick_mod_zip_file_async()
+	{
+		EnsureBackendInitialized();
+		if (IsAndroidPlatform() && !HasAndroidAllFilesAccess())
+		{
+			RequestAndroidStoragePermissionWithPayload("mod_zip_import");
+			return;
+		}
+		if (IsAndroidPlatform() && HasAndroidAllFilesAccess())
+			TryPromoteAndroidWorkspaceToPublicRoot();
+
+		string startDir = IsAndroidPlatform()
+			? (System.IO.Directory.Exists("/storage/emulated/0/Download")
+				? "/storage/emulated/0/Download"
+				: (System.IO.Directory.Exists(EgoProWorkspaceLocator.AndroidPublicRootPath) ? EgoProWorkspaceLocator.AndroidPublicRootPath : "/storage/emulated/0"))
+			: (_workspace?.ModsRoot ?? _workspace?.GameRoot ?? "");
+
+		string[] filters = ["*.zip ; EgoPro Mod 压缩包 (*.zip)"];
+		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
+		{
+			DisplayServer.FileDialogShow(
+				"导入 EgoPro Mod 压缩包 (*.zip) — 将自动解压至 mods/ 并热重载",
+				startDir,
+				"",
+				false,
+				DisplayServer.FileDialogMode.OpenFile,
+				filters,
+				Callable.From<bool, string[], int>((status, selectedPaths, _) =>
+				{
+					if (!status || selectedPaths.Length == 0 || string.IsNullOrWhiteSpace(selectedPaths[0]))
+						return;
+					CallDeferred(MethodName.OnPickedModZipFile, selectedPaths[0]);
+				}));
+			return;
+		}
+
+		ShowFallbackFileDialog(
+			"导入 EgoPro Mod 压缩包 (*.zip)",
+			startDir,
+			FileDialog.FileModeEnum.OpenFile,
+			filters,
+			path => OnPickedModZipFile(path));
+	}
+
+	private void OnPickedModZipFile(string filePath)
+	{
+		var (ok, msg) = InstallModZipAndHotReload(filePath);
+		var payload = new Godot.Collections.Dictionary
+		{
+			["success"] = ok,
+			["message"] = msg,
+			["mods_root"] = _workspace?.ModsRoot ?? "",
+		};
+		EmitSignal(SignalName.SystemEventEmitted, "mod_zip_imported", payload);
 	}
 
 	public void pick_external_archive_file_async()
@@ -2970,6 +3311,45 @@ public partial class BackendBridge : Node
 		};
 	}
 
+	private bool IsUsingAndroidPublicWorkspace() =>
+		_workspace is not null &&
+		string.Equals(_workspace.ResolutionSource, "android_egopromobile", StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>
+	/// Android 授予所有文件访问权限后，自动在共享存储创建并切换至 <c>/storage/emulated/0/EgoProMobile</c>
+	/// （与 <c>/storage/emulated/0/YGOMobile</c> 同级，方便用户用文件管理器直接投放 Mod 文件夹至 <c>EgoProMobile/mods/</c>）。
+	/// </summary>
+	public bool TryPromoteAndroidWorkspaceToPublicRoot()
+	{
+		if (!IsAndroidPlatform() || !HasAndroidAllFilesAccess())
+			return false;
+		if (IsUsingAndroidPublicWorkspace())
+			return false;
+
+		string? sandboxRoot = OS.GetUserDataDir();
+		EgoProWorkspaceLocator? publicWs = EgoProWorkspaceLocator.TryEnsureAndroidPublicWorkspace(sandboxRoot);
+		if (publicWs is null)
+			return false;
+
+		_workspace = publicWs;
+		if (_service is not null)
+		{
+			DuelBackendService oldSvc = _service;
+			_service = null;
+			try { oldSvc.Dispose(); } catch { }
+			InitializeServiceFromWorkspace(_workspace, deferExternalMountOnAndroid: false);
+			ExplorationSnapshotChanged?.Invoke(_service!.RpgWorld.GetExplorationSnapshot());
+			EmitSignal(SignalName.SystemEventEmitted, "android_egopromobile_ready", new Godot.Collections.Dictionary
+			{
+				["game_root"] = _workspace.GameRoot,
+				["mods_root"] = _workspace.ModsRoot,
+				["mods_count"] = _workspace.EnumerateModDirectories().Count,
+				["message"] = $"已挂载安卓公共目录 {_workspace.GameRoot}（可直接将 Mod 放入 mods/）！",
+			});
+		}
+		return true;
+	}
+
 	private void EnsureBackendInitialized()
 	{
 		if (_service is not null)
@@ -2980,20 +3360,31 @@ public partial class BackendBridge : Node
 			|| string.Equals(OS.GetName(), "iOS", StringComparison.OrdinalIgnoreCase);
 
 		string? userDataDir = OS.GetUserDataDir();
-		string? mobileDataRoot = isMobile ? userDataDir : null;
-		string exeDir = isMobile
-			? (mobileDataRoot ?? AppContext.BaseDirectory)
-			: (System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory);
-		string? godotRoot = (!isMobile && OS.HasFeature("editor")) ? ProjectSettings.GlobalizePath("res://") : null;
-		string[] allArgs = OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()).ToArray();
+		EgoProWorkspaceLocator? androidPublicWs = (IsAndroidPlatform() && HasAndroidAllFilesAccess())
+			? EgoProWorkspaceLocator.TryEnsureAndroidPublicWorkspace(userDataDir)
+			: null;
 
-		_workspace = EgoProWorkspaceLocator.Resolve(
-			explicitProjectRoot: null,
-			executableDir: exeDir,
-			godotProjectRoot: godotRoot,
-			commandLineArgs: allArgs,
-			mobileUserDataRoot: mobileDataRoot,
-			desktopFallbackUserDataRoot: isMobile ? null : userDataDir);
+		if (androidPublicWs is not null)
+		{
+			_workspace = androidPublicWs;
+		}
+		else
+		{
+			string? mobileDataRoot = isMobile ? userDataDir : null;
+			string exeDir = isMobile
+				? (mobileDataRoot ?? AppContext.BaseDirectory)
+				: (System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory);
+			string? godotRoot = (!isMobile && OS.HasFeature("editor")) ? ProjectSettings.GlobalizePath("res://") : null;
+			string[] allArgs = OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()).ToArray();
+
+			_workspace = EgoProWorkspaceLocator.Resolve(
+				explicitProjectRoot: null,
+				executableDir: exeDir,
+				godotProjectRoot: godotRoot,
+				commandLineArgs: allArgs,
+				mobileUserDataRoot: mobileDataRoot,
+				desktopFallbackUserDataRoot: isMobile ? null : userDataDir);
+		}
 
 		InitializeServiceFromWorkspace(_workspace, deferExternalMountOnAndroid: IsAndroidPlatform());
 	}
@@ -3182,6 +3573,7 @@ public partial class BackendBridge : Node
 		ExtractResDirectoryIfMissing("res://data", ws.DataRoot);
 		ExtractResDirectoryIfMissing("res://scripts", ws.ScriptsRoot);
 		ExtractResDirectoryIfMissing("res://localization", ws.LocalizationRoot);
+		ExtractResDirectoryIfMissing("res://mods", ws.ModsRoot);
 	}
 
 	private static void ExtractResDirectoryIfMissing(string resRoot, string destRoot)

@@ -1,0 +1,144 @@
+// ============================================================================
+// EgoAlterSphere EraScript Gameplay & Duel Modifier Hooks (.ers)
+// Zero JSON Config · Hot-Reloadable · Runs in Zero-Stdlib LuaCSharp Sandbox
+// Uses Roslyn-generated AlterSphere.* host module!
+// ============================================================================
+
+export function calc_altersphere_tile_dp_bonus(
+    tile_id: string,
+    tile_level: int,
+    resonance_tier: string,
+    active_reaction_count: int
+) {
+    let bonus = 0
+    if (resonance_tier == "domain") {
+        bonus += 15 + tile_level * 3
+    } else if (resonance_tier == "initial") {
+        bonus += 6 + tile_level * 2
+    }
+    if (active_reaction_count >= 2) {
+        bonus += 12 * active_reaction_count
+    }
+    return bonus
+}
+
+export function on_altersphere_duel_modifiers(
+    tile_id: string,
+    resonance_tier: string,
+    top_reaction_id: string,
+    support_grace: int
+) {
+    if (top_reaction_id == "rx_graveyard_collapse") {
+        return "脚本律令：墓地苏生受限 · 除外代偿启用"
+    }
+    if (top_reaction_id == "rx_nether_crucible") {
+        return "脚本律令：冥界异变炼成 · 融合爆发增强"
+    }
+    if (top_reaction_id == "rx_twilight_threshold") {
+        return "脚本律令：光暗阈限极性反转"
+    }
+    if (top_reaction_id == "rx_abyssal_trench") {
+        return "脚本律令：深海海渊水压降耗"
+    }
+    if (top_reaction_id == "rx_storm_eye") {
+        const cycle = AlterSphere.get_cycle()
+        return cycle % 2 == 0 ? "脚本律令：风暴海眼 · 涡流爆发" : "脚本律令：风暴海眼 · 晴空疾驰"
+    }
+    if (top_reaction_id == "rx_fusion_sanctum" || top_reaction_id == "rx_fusion_sanctum_water") {
+        return "脚本律令：融合神殿合成加速"
+    }
+    if (resonance_tier == "domain") {
+        return "脚本律令：同属性领域共鸣压制"
+    }
+    return ""
+}
+
+export function on_altersphere_recalc(
+    placed_count: int,
+    resonance_count: int,
+    reaction_count: int,
+    total_prosperity: int
+) {
+    // Extensible Mod hook: react to layout recalculation without mutating core rules in C#
+    return false
+}
+
+export function on_altersphere_cycle(day: int, time_slot: string, cycle_index: int) {
+    // Extensible Mod hook: periodic cycle evolution callback
+    return false
+}
+
+export function on_altersphere_rescue(day: int, supply_dp: int, card_count: int) {
+    // Extensible Mod hook: anti-softlock supply callback
+    return false
+}
+
+// ============================================================================
+// Multi-Route 200M DP Debt Repayment Scaling (Optional Management Design!)
+// Routes: "management" | "duel_bounty" | "exploration" | "bond_commission" | "direct_wallet"
+// Returns total debt reduction DP for this action (allows Mods to rebalance debt pacing!)
+// ============================================================================
+export function calc_altersphere_debt_repayment(
+    route_key: string,
+    base_dp: int,
+    prosperity: int,
+    recon_level: int,
+    management_mode: string
+) {
+    if (base_dp <= 0) {
+        return 0
+    }
+    let scale = 1
+    if (route_key == "duel_bounty") {
+        // Pure Duelists can pay down 200M DP steadily via high-stakes bounties & arena payouts!
+        return base_dp * 25 + recon_level * 1500
+    }
+    if (route_key == "exploration") {
+        // RPG Explorers liquidate recovered reconstruction shards & relics directly against debt!
+        return base_dp * 20 + recon_level * 1200
+    }
+    if (route_key == "bond_commission") {
+        // Gal / Character route: character commissions & partner credit relief!
+        return base_dp * 18 + recon_level * 1800
+    }
+    if (route_key == "management") {
+        // Optional SLG Management: ActiveTycoon earns +35% synergy bonus + prosperity dividend;
+        // HandsOffAuto / OptionalStandard still steadily amortizes with zero pressure!
+        let mult_pct = management_mode == "active_tycoon" ? 135 : 100
+        let dividend = management_mode == "active_tycoon" ? prosperity * 120 : prosperity * 45
+        return (base_dp * 15 * mult_pct) / 100 + dividend
+    }
+    return base_dp * scale
+}
+
+export function on_altersphere_debt_milestone(stage: int, remaining_dp: int, route_key: string) {
+    // Extensible Mod hook: trigger custom story scenes or card grants when debt hits 1%/10%/25%/50%/100%
+    return false
+}
+
+// ============================================================================
+// Tushan Three Sisters Monthly Debt Collection & Interest Rollover Hooks
+// remaining_wan = remaining debt in 10,000 DP units (avoids 32-bit int overflow!)
+// Returns monthly minimum due DP (capped softly so rollover never softlocks)
+// ============================================================================
+export function calc_monthly_debt_bill(remaining_wan: int, rollover_count: int, month_index: int) {
+    if (remaining_wan <= 0) {
+        return 0
+    }
+    // 1.5% monthly baseline = remaining_wan * 150 DP, gentle rollover step +5% per rollover (capped)
+    let raw_bill = remaining_wan * 150
+    let step_mult = 100 + (rollover_count > 4 ? 20 : rollover_count * 5)
+    let adjusted = (raw_bill * step_mult) / 100
+    if (adjusted < 50000) {
+        return 50000
+    }
+    if (adjusted > 3000000) {
+        return 3000000
+    }
+    return adjusted
+}
+
+export function on_monthly_debt_collection(month_index: int, remaining_dp: int, relief_key: string) {
+    // Extensible Mod hook: react when Tushan Sisters settle, offset, or roll over monthly debt
+    return false
+}

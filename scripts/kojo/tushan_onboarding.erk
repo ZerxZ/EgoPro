@@ -1,0 +1,224 @@
+// ============================================================================
+// 《EgoAlterSphere（自我异界箱庭）》涂山三姐妹开局 Gal 引导、危机选卡与月度催债剧本
+// 100% 原生 EraScript (.erk) · 零第三方对话库 · 零官方版权素材
+// 涂山清芷（低马尾斜刘海/高挑纤秾/清冷账房）
+// 涂山绯樱（高马尾碎发/紧致健美/明艳实战催收）
+// 涂山若桃（双马尾齐刘海/娇小玲珑/甜美俏皮情报流转）
+// 注：遵循 EraScript/Lua 词法顺序，被 @JUMP 跳转的目标 @KOJO 块定义在调用者上方。
+// ============================================================================
+
+@KOJO onboarding_crisis_aftermath
+    tushan_qingzhi.normal: 危机总算稳住了。那么 [b]{player}[/b]，从今天起这座[color=#38E1FF]自我异界箱庭[/color]就向你彻底敞开了。记住：卡店经营完全可选，不管是靠打牌赢赏金、出门探索淘金、接若桃的委托，还是跟我们姐妹打好关系，都能推进你的 2 亿 DP 还债进度。
+    tushan_ruotao.happy: 顺带提醒一句，第 30 日起我们姐妹会准时上门做月度催收哦～真一时周转不开也不用慌，既可以申请[color=#FBBF24]利息滚动[/color]，也能找大姐重组杂务抵息、找二姐打牌赢球抵息，或者来找我接委托折算利息！
+    tushan_feiying.confident: 行了行了，废话少说——想立刻跟本小姐来场热身实战检验新卡组，还是先自己去城里逛逛？
+    @CHOICE "trial_duel" 立刻与涂山绯樱切磋一场，实战检验新适配的多变形态卡组！
+        tushan_feiying.happy: 这才像个决斗者嘛！来吧 [b]{player}[/b]，让我看看红帽特异点的真本事！
+        @DO Story.trigger_duel("tushan_feiying", "", "friendly")
+        @RETURN true
+    @CHOICE "free_explore" 先在星辉城与遗产卡店自由熟悉环境（结束开局引导）
+        tushan_qingzhi.smile: 稳妥行事也好。随时可以到遗产卡店、涂山公寓 204 室或星辉决斗大厅来找我们。
+        @RETURN true
+
+@KOJO crisis_adapt_mecha
+    @DO World.adopt_crisis_starter_deck("builtin:astral_mecha")
+    @DO Chara.add_favor("tushan_feiying", 10)
+    [flash]掌心的「空白契约卡」骤然迸发出银蓝机甲鸣响——星钢装甲模块从空气中层层拼合，三套武装形态与合体巨神的蓝图瞬间写入你的卡盒！
+    tushan_feiying.excited: 哟！挑了正面火力最冲的[color=#38BDF8]「星钢机神」[/color]啊！突击、重炮、疾风随时换装，还能从场地、手牌甚至卡组叠合素体觉醒合体巨神——[b]算你小子有眼光！[/b]
+    tushan_qingzhi.thinking: 不过卡盒底层还连带析出了一张过载黑化的[color=#C084FC]「失控黑钢 · 噬星暴走体」[/color]……高危的黑暗卡牌与本家敌我同源，用之前务必算好基本分代价。
+    tushan_ruotao.smile: 恭喜适配完成！那张「空白契约卡」也一并收进你的持有卡池啦，另外还附赠了 300 DP 应急启动金，别乱花光了哦？
+    @TOAST "危机平息！已适配「星钢机神 · 特摄多变形态」原创本家卡组（+300 DP · 空白契约卡）"
+    @JUMP onboarding_crisis_aftermath
+
+@KOJO crisis_adapt_magica
+    @DO World.adopt_crisis_starter_deck("builtin:lyra_magica")
+    @DO Chara.add_favor("tushan_ruotao", 10)
+    [flash]掌心的「空白契约卡」化作一道绯粉与星辉交织的魔力五线谱——晨光、绯月、苍穹三套契约形态环绕对战桌旋转展开，瞬间平复了失控的裂隙！
+    tushan_ruotao.happy: 哇哦！居然共鸣出了灵动变招最棘手的[color=#F472B6]「星咏契约」[/color]魔法少女本家！魔力连锁抽滤加三形态切换，打起来肯定花样百出——哼哼，看来你这红帽路人藏着不少巧思嘛！
+    tushan_qingzhi.serious: 契约记录已同步建档。请留意额外析出的[color=#C084FC]「蚀月堕咏 · 镜面反噬体」[/color]——这是高危异变同源形态，虽然一击清场极强，但会伴随沉重反噬。
+    tushan_feiying.smile: 切，别光顾着花哨连招啊，下回在星辉大厅撞见我，我亲自检验你这套魔法少女卡组的实战抗压能力！
+    @TOAST "危机平息！已适配「星咏契约 · 魔法少女多变形态」原创本家卡组（+300 DP · 空白契约卡）"
+    @JUMP onboarding_crisis_aftermath
+
+@KOJO crisis_adapt_dragon
+    @DO World.adopt_crisis_starter_deck("builtin:chrono_dragon")
+    @DO Chara.add_favor("tushan_qingzhi", 10)
+    [flash]掌心的「空白契约卡」泛起金色时序沙漏波纹——过去、现世、未来三相位龙影交错掠过营业厅，将暴走的黑暗残响硬生生斩断在零时裂隙之外！
+    tushan_qingzhi.surprised: 居然是[color=#F59E0B]「宙隙时龙」[/color]……能在过去、现世与未来三相位自由切换并直接从卡组调动时序素体觉醒主宰。上一任决斗者留下的笔记里，好像也提过类似的时间法则。
+    tushan_feiying.confident: 哈，不愧是能把裂隙一口气镇住的高爆发龙族轴！就是里面混着那张[color=#C084FC]「崩坏悖论龙 · 零时噬界体」[/color]，敌我同源的黑暗力量可得悠着点用。
+    tushan_ruotao.smile: 适配成功！你的独立卡盒、持有卡池和 300 DP 启程补贴全都登记完毕——涂山公寓 204 室的钥匙也正式生效啦。
+    @TOAST "危机平息！已适配「宙隙时龙 · 时空龙多变形态」原创本家卡组（+300 DP · 空白契约卡）"
+    @JUMP onboarding_crisis_aftermath
+
+@KOJO onboarding_crisis_trigger
+    [shake]轰——！！[/shake]
+    遗产卡店旧保险箱里封存的[color=#C084FC]黑暗残响[/color]突然失控外溢！一道漆黑裂隙在试牌桌上方撕开，失控的幻影卡牌裹挟着高压气流席卷而来！
+    tushan_feiying.surprised: 糟了！是上一任封在店里的黑暗卡牌残响暴走——喂，我刚才指的去卡店的路……咦，怎么好像把左右指反了？！不管了先冲进去挡住！
+    tushan_ruotao.worry: {player}，快看你口袋里！上一任留下的那张[color=#38E1FF]「空白契约卡」[/color]正在发烫，它居然在呼应你的特异点波长，准备临场具现成一套完整的原创多变形态本家卡组！
+    tushan_qingzhi.serious: 机会只有一瞬间！这三套未定原胚都支持[color=#38E1FF]多变形态切换[/color]、结合同调对齐与超量素体叠加的[color=#FBBF24] Ego 觉醒召唤[/color]（可从场地/手牌/卡组调动素材），并自带与黑暗同源的王牌变招——[b]{player}，立刻做出你的选择！[/b]
+
+    @CHOICE "mecha" 【特摄机甲原创本家】启动「星钢机神」——多变武装形态切换、合体巨神与黑钢过载同源！
+        @JUMP crisis_adapt_mecha
+    @CHOICE "magica" 【原创魔法少女本家】缔结「星咏契约」——多变契约形态、魔力连锁变招与蚀月异变同源！
+        @JUMP crisis_adapt_magica
+    @CHOICE "dragon" 【原创时空龙族本家】铭刻「宙隙时龙」——过去/现世/未来相位切换、法则干涉与零时悖论同源！
+        @JUMP crisis_adapt_dragon
+
+// ============================================================================
+// 1. 新档创建 -> 涂山三姐妹 Gal 引导 -> 建档任务 -> 开局危机选卡主流程
+// ============================================================================
+
+@EVENT("tushan_newgame_onboarding", PRIORITY: 240)
+@KOJO tushan_newgame_onboarding_start
+    @DO Story.show_cg("cg_tushan_first_meeting", "初遇 · 星辉登记台前的涂山三姐妹")
+    清晨的天光斜斜落在星辉决斗大厅的新中式契约登记台前。你扶了扶头上那顶略显寒酸的红帽——表面上，你只是这座箱庭都市里最不起眼的穷酸路人决斗者。
+    然而站在柜台后的三位涂山姐妹，却把一叠厚得惊人的账本、一把卡店黄铜钥匙和一张公寓门禁卡“啪”地拍在了你面前。
+
+    tushan_qingzhi.normal: 核对一下身份信息。你就是签收上一任失踪决斗者遗产店面的 [b]{player}[/b] 吧？[-]我是掌管账本与契约核销的[color=#34D399]涂山清芷[/color]。
+    @DO Story.hide_cg()
+    高挑纤秾、留着知性低马尾与斜刘海、身着竹青黛墨新中式长衫的清芷推开清冷账本，举起朱红契约章重重一落——却因为太较真按偏了角度，一不小心把印章倒盖在了空白页边，还顺手把案头玉算盘珠子拨飞出去两颗。
+    tushan_qingzhi.blush: ……咳！刚才那个不算数，属于契约防伪暗记！总之公事公办：上一任决斗者留下了一间街角遗产卡店，连带[color=#FB7185] 200,000,000 DP（2 亿决斗信用点）[/color]的未结债务，由继承者你一并承接。
+
+    tushan_feiying.fierce: 喂，红帽穷小子，别听见 2 亿就腿软啊！[-]我叫[color=#FB7185]涂山绯樱[/color]，负责每月上门催收、危机评估和新人实战试炼。
+    扎着利落高马尾与碎发、身形紧致健美、穿着明艳催收夹克的绯樱抱臂审视着你，嘴角带着几分挑衅，眼底却藏着怕你真被吓跑的关切。
+    tushan_feiying.normal: 丑话说在前头，这间旧店和那位前任留下的烂摊子可不简单。每逢满月第 30 日我们准时上门核账——不过你要是真还不上，我也不会把你扔进暗巷，敢在牌桌上赢我或者替街区清掉麻烦，就能直接拿胜场抵息！
+
+    tushan_ruotao.smile: 哎呀二姐别老凶人家嘛，吓跑了谁替咱们还债呀？[-]你好呀 [b]{player}[/b]，我是负责公寓住宿、资金流转和委托情报的[color=#FBBF24]涂山若桃[/color]～
+    梳着双马尾与齐刘海、娇小玲珑的若桃笑眯眯地把[color=#FBBF24]「涂山公寓 204 室」[/color]的门禁卡塞进你掌心，指尖还顺带多夹了两张员工餐券和一份高薪委托单。
+    tushan_ruotao.happy: 店面经营完全是[color=#38E1FF]可选玩法[/color]哦！喜欢种田算账就开卡店拼星域，不想盯盘也能直接靠打牌赢赏金、出门探索淘金、跑我的委托，或者找我们姐妹帮忙抵扣利息——实在周转不开还能申请[color=#FBBF24]利息滚动[/color]延期，绝不会把你逼进死胡同的！
+
+    tushan_qingzhi.thinking: 不过……上一任决斗者失踪前只在旧账本扉页留下了一句莫名其妙的批注——“唯有能自由改写箱庭拼图的特异点，才配接手这张空白契约”。[b]{player}[/b]，先把决斗者注册单签了吧。
+
+    @CHOICE "sign_register" 签下决斗者注册契约，正式接手遗产卡店、204 公寓与 2 亿 DP 债务！
+        @DO World.complete_duelist_registration()
+        player.confident: 2 亿 DP 听着夸张，但既然路子这么多、又不用被迫绑死在柜台后——这笔契约我接下了！
+        tushan_qingzhi.smile: 建档完成，开局任务已写入你的决斗终端。至于公寓和遗产卡店……[shake]等等，店里方向怎么突然传出异界共鸣警报？！[/shake]
+        @JUMP onboarding_crisis_trigger
+
+// ============================================================================
+// 2. 涂山三姐妹 · 每月上门催债 & 利息滚动 / 特色抵息 Gal 事件
+// ============================================================================
+
+@EVENT("tushan_monthly_collection", PRIORITY: 230)
+@KOJO tushan_monthly_collection_start
+    门外传来干脆利落的叩门声。算盘声、靴跟声与银铃般的笑声同时响起——满月周期已到，涂山三姐妹准时上门核对本月的 2 亿 DP 账单！
+    tushan_qingzhi.normal: [b]{player}[/b]，本月核账周期已到。照契约惯例，你可以直接付清本期账单；若是手头紧，也可以走利息滚动，或者按我们姐妹各自的渠道抵扣。
+    tushan_feiying.confident: 哼，别摆出一副要被扫地出门的表情！真缺钱就拿实战决斗战绩来找我抵息，本小姐最认牌桌上的硬实力！
+    tushan_ruotao.smile: 也可以把这段时间积攒的街区委托和日常跑腿交给我结算哦～保证帮你把利息折得漂漂亮亮的！
+
+    @CHOICE "pay_qingzhi" 找涂山清芷申请「利息重组 + 账房杂务抵扣」（减免滚存息 + 清芷好感）
+        @DO World.resolve_monthly_debt_bill("qingzhi")
+        tushan_qingzhi.blush: ……下、下不为例！帮我把这摞旧档案按日期归好类，这个月的利息就给你重组减免四成五。哎呀——章又盖反了，别盯着看！
+        @RETURN true
+    @CHOICE "pay_feiying" 找涂山绯樱申请「实战决斗胜场抵息」（大额核销利息 + 绯樱好感）
+        @DO World.resolve_monthly_debt_bill("feiying")
+        tushan_feiying.blush: 哼、算你最近打牌还挺争气，这期利息我直接用战绩给你划掉一多半！干嘛突然夸我飒爽……笨蛋，别在账本面前说这种话啊！
+        @RETURN true
+    @CHOICE "pay_ruotao" 找涂山若桃申请「委托与公寓日常折息」（折免利息 + 获赠 120 DP + 若桃好感）
+        @DO World.resolve_monthly_debt_bill("ruotao")
+        tushan_ruotao.shy: 嘻嘻，委托折算完成——顺便这 120 DP 是给你的应急补贴，不准告诉大姐哦！……呜、呜哇，你突然凑这么近道谢干嘛啦，结、结巴了都怪你！
+        @RETURN true
+    @CHOICE "pay_wallet" 直接动用当前钱包可用 DP 偿还本期账单
+        @DO World.resolve_monthly_debt_bill("wallet")
+        tushan_qingzhi.smile: 款项已登记入账，感谢配合。继续按你自己的节奏推进吧。
+        @RETURN true
+    @CHOICE "rollover" 暂缓支付，申请「利息滚动延期 30 日」（零破产风险，下月再结）
+        @DO World.resolve_monthly_debt_bill("rollover")
+        tushan_ruotao.smile: 已经办好利息滚动顺延 30 天啦～慢慢攒实力就好，涂山公寓 204 室永远给你留着门。
+        @RETURN true
+
+// ============================================================================
+// 3. 涂山三姐妹日常对话 & 可攻略互动剧场口上（严格独立人设，笨拙萌点）
+// ============================================================================
+
+@EVENT("world_talk_tushan_qingzhi", PRIORITY: 160)
+@KOJO kojo_world_talk_tushan_qingzhi
+    @IF talk_stage % 2 == 0
+        @DO Story.narrate_quote("在【" + room_name + "】一角，身形高挑纤秾、低马尾斜刘海垂落肩侧的 " + target_name + " 正伏在案头噼啪拨动玉算盘——用力过猛，“啪嗒”一声把两颗算盘珠拨飞进了茶杯。", "“账要算清，活路也得留着”")
+        tushan_qingzhi.blush: 咳……刚才那两颗珠子是算利息复利时故意弹出去做标记的！{player}，最近还债别把自己逼太狠，实在周转不过来就来找我办杂务抵扣，听见没有？
+        @DO Story.thought("嘴上公事公办地念叨契约条款，其实暗地里早就帮我备好了利息重组审批单。")
+        player.smile: 谢谢清芷姐，对了——刚才那份凭证的红章好像又盖倒了。
+    @ELSE
+        @DO Story.narrate_quote("午后微风吹过案几，" + target_name + " 翻阅上一任决斗者的旧档案翻得太久，竟然枕着契约册微微打起了盹，嘴里还轻声嘟囔着“2 亿本金绝不能多算他一分”。", "“铁面账房私下其实比谁都护着你”")
+        tushan_qingzhi.surprised: 唔……？！{player}，你什么时候站在旁边的？！我、我只是在闭目核对十年前的旧卡店交接记录，绝对没有睡着！
+        @DO Story.thought("高挑清冷的大姐被撞破查旧档打瞌睡时，耳尖红得比她的朱砂印泥还显眼。")
+        player.normal: 辛苦了，我刚泡了热茶，顺便也帮我看看那位前任留下的星域笔记吧。
+    @RETURN true
+
+@EVENT("world_talk_tushan_feiying", PRIORITY: 160)
+@KOJO kojo_world_talk_tushan_feiying
+    @IF talk_stage % 2 == 0
+        @DO Story.narrate_quote("扎着利落高马尾与碎发、腰身紧致健美的 " + target_name + " 抱着催收板站在【" + room_name + "】路口，正眉头紧锁地把城区地图倒着拿。", "“嘴上最凶，护短最快”")
+        tushan_feiying.fierce: 喂，{player}！别傻笑，本小姐只是顺路巡查你的还债进度——顺便问一句，去遗产卡店到底往左拐还是往右拐啊？这破地图印反了吧！
+        @DO Story.thought("明明负责全城催收裁决和危机评估，结果在自己管辖的街区都能迷路……反差也太大了。")
+        player.smile: 往右走两个路口就是，绯樱今天这身战术夹克也很飒爽啊。
+    @ELSE
+        @DO Story.narrate_quote("听见你毫不掩饰的直球夸奖，平日明艳飒爽的 " + target_name + " 瞬间像被踩到尾巴的猫一样炸起毛来，耳根一路红到颈侧。", "“实战满级，直球抗性零”")
+        tushan_feiying.blush: 哈、哈啊？！谁要你莫名其妙夸我飒爽啊笨蛋！少扯开话题——有闲心油嘴滑舌不如赶紧掏出卡组跟我切磋一局，赢了本小姐就给你记一笔实战抵息！
+        @DO Story.thought("嘴硬得要命，可每次嘴硬完都会顺手塞给我最丰厚的决斗抵息额度。")
+        player.confident: 成交！正好拿新调好的多变形态本家领教绯樱的「星钢机神」。
+    @RETURN true
+
+@EVENT("world_talk_tushan_ruotao", PRIORITY: 160)
+@KOJO kojo_world_talk_tushan_ruotao
+    @IF talk_stage % 2 == 0
+        @DO Story.narrate_quote("梳着俏皮双马尾与齐刘海、娇小玲珑的 " + target_name + " 蹦蹦跳跳地穿过【" + room_name + "】，一边拨弄掌上计算器一边笑眯眯地递来一张折得方方正正的高薪委托纸条。", "“算计里藏着偏心”")
+        tushan_ruotao.smile: 抓住你啦 {player}～涂山公寓 204 室的水电费可一分都不会少算你的哦？……不过作为补偿，我把城里报酬最肥的那单情报委托偷偷留给你了，顺便还附带半价晚餐券！
+        @DO Story.thought("嘴上把算盘打得叮当响，结果每回偷偷帮衬我的折价都比她收的房租还高。")
+        player.smile: 若桃嘴上说着精明算计，其实最照顾人了。
+    @ELSE
+        @DO Story.narrate_quote("你顺手接过委托单时稍微凑近了半步，刚才还侃侃而谈的 " + target_name + " 瞬间僵住，小计算器差点掉在地上。", "“小算盘失手，遇直球立刻结巴”")
+        tushan_ruotao.blush: 诶、诶诶？！{player}你你你突然凑这么近干嘛啦！才、才不是专门照顾你，只是怕你饿晕在 204 室里没人还那 2 亿 DP……唔，刚才算到哪一行来着，全被你打乱了！
+        @DO Story.thought("把精明小老板逗到结巴的成就感，比赢一场高额赏金赛还要解压。")
+        player.smile: 好好，那等我跑完这单委托，回来请你喝街角的新品桃子苏打。
+    @RETURN true
+
+@EVENT("vn_theater_tushan_qingzhi", PRIORITY: 200)
+@KOJO kojo_vn_theater_tushan_qingzhi
+    tushan_qingzhi.normal: [b]{player}[/b]，刚好来得及时。桌上有上一任留下的遗产契约副本，还有你这个月的利息备忘录——想先看哪一份？
+    @CHOICE "qz_restructure" 帮清芷整理旧账本，顺便预审下月的利息重组优惠
+        @DO Chara.add_favor("tushan_qingzhi", 18)
+        tushan_qingzhi.smile: 难得你主动搭把手……那这份利息重组预批单我就先替你留着。哎呀——手一滑又把红章盖在自己袖口上了，不准笑！
+        @TOAST "涂山清芷好感 +18"
+        @RETURN true
+    @CHOICE "qz_legacy" 追问上一任失踪决斗者与「特异点」的伏笔线索
+        @DO Chara.add_favor("tushan_qingzhi", 14)
+        tushan_qingzhi.thinking: 那位前任失踪前，曾用空白卡牌强行拼接过自我异界箱庭的边缘地块。我们涂山家守着 2 亿契约，其实也是为了等真正能驾驭特异点而不被黑暗卡牌吞噬的人出现。
+        player.serious: 难怪你们嘴上催债，却一直在用各种办法护着我成长……
+        @RETURN true
+    @CHOICE "qz_onboarding" 重温开局建档与危机选卡剧情
+        @JUMP tushan_newgame_onboarding_start
+    @CHOICE "qz_bye" 稍后再聊
+        tushan_qingzhi.smile: 嗯，注意别熬夜改图，按时回 204 室休息。
+        @RETURN true
+
+@EVENT("vn_theater_tushan_feiying", PRIORITY: 200)
+@KOJO kojo_vn_theater_tushan_feiying
+    tushan_feiying.confident: 哟，[b]{player}[/b]！专门来找催收官报到，是准备好打一局实战抵息，还是想听我评估最近的危机等级？
+    @CHOICE "fy_praise" 正面夸奖绯樱干练又护短，顺便帮她把拿倒的地图转正
+        @DO Chara.add_favor("tushan_feiying", 18)
+        tushan_feiying.blush: [shake]喂、喂！！[/shake]谁拿倒地图了啊，我是从南边往北边反推视角！……还有别突然一脸认真夸我护短，笨蛋红帽！
+        @TOAST "涂山绯樱好感 +18"
+        @RETURN true
+    @CHOICE "fy_spar" 来一场实战切磋，检验多变形态本家配合
+        @DO Chara.add_favor("tushan_feiying", 12)
+        tushan_feiying.excited: 痛快！亮出你的决斗盘，让本小姐看看你的 Ego 觉醒召唤练到什么火候了！
+        @DO Story.trigger_duel("tushan_feiying", "", "friendly")
+        @RETURN true
+    @CHOICE "fy_bye" 下次再切磋
+        tushan_feiying.normal: 切，记得别迷路……啊不对，迷路的那句话当我没说！
+        @RETURN true
+
+@EVENT("vn_theater_tushan_ruotao", PRIORITY: 200)
+@KOJO kojo_vn_theater_tushan_ruotao
+    tushan_ruotao.smile: 欢迎光临涂山公寓情报站～[b]{player}[/b]，今天是来领委托单、核对 204 室账单，还是单纯想找我聊天呀？
+    @CHOICE "rt_tease" 凑近一点道谢，夸奖若桃暗中帮衬很贴心
+        @DO Chara.add_favor("tushan_ruotao", 18)
+        tushan_ruotao.blush: 呜、呜哇！你这人怎么老不按套路出牌呀……本、本小姐只是做长线投资，才不是偏心你呢！……好啦，这笔 100 DP 情报红利先提前支给你！
+        @DO World.add_dp(100, "涂山若桃偷偷塞来的情报红利")
+        @TOAST "涂山若桃好感 +18 · +100 DP"
+        @RETURN true
+    @CHOICE "rt_bill" 提前查看或处置月度催债账单
+        @JUMP tushan_monthly_collection_start
+    @CHOICE "rt_bye" 稍后再来找你
+        tushan_ruotao.happy: 拜拜～回 204 室记得看门缝里有没有新塞进去的委托纸条哦！
+        @RETURN true

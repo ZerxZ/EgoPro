@@ -148,7 +148,7 @@ dungeon_mystery("mys_abandoned_vault")
 
 dungeon_enemy("norm_guard_alpha")
     set_tier("normal")
-    set_name("星轨防卫牌手 · 阿尔法")
+    set_name("星轨防卫决斗者 · 阿尔法")
     set_title("实战决斗区")
     set_deck("builtin:vanguard_leon")
 
