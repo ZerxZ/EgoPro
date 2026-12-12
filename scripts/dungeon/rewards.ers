@@ -1,0 +1,34 @@
+// 新远征的起始 LP。进行中的存档保留自己的上限和当前值。
+export function dungeon_initial_lp() { return 8000 }
+
+export function dungeon_reward(kind: string) {
+    if (kind == "loss_rep") { return 4 }
+    if (kind == "treasure_dp") { return 240 }
+    if (kind == "treasure_rep") { return 6 }
+    if (kind == "mystery_dp") { return 120 }
+    if (kind == "mystery_rep") { return 3 }
+    return 0
+}
+
+export function dungeon_bonus_card(kind: string) {
+    if (kind == "BossDuel") { return 90000208 }
+    if (kind == "EliteDuel") { return 90000207 }
+    return 0
+}
+
+export function dungeon_bonus_rarity(kind: string) {
+    return kind == "BossDuel" ? "SER" : "UR"
+}
+
+// 只在远征主卡组为空时调用。返回 0 代表组牌结束。
+export function dungeon_fallback_card(index: int) {
+    if (index >= 24) { return 0 }
+    return 90000201 + index % 12
+}
+
+export function dungeon_random_card(roll: int) {
+    const index = roll % 7
+    if (index == 6) { return 90000215 }
+    if (index == 5) { return 90000212 }
+    return 90000206 + index
+}

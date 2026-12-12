@@ -1,0 +1,131 @@
+ui_text("duel.launch.workbench")
+    set_text("✦ 工作台 3D 决斗实测 · 触发 @EVENT(\"{event}\")")
+
+ui_text("duel.launch.practice")
+    set_text("✦ 单人展开试手（{shuffle} · {order} · 起手{count}张）")
+
+ui_text("duel.launch.reload_failed")
+    set_text("热载失败（已回滚旧脚本）：{error}")
+
+ui_text("duel.launch.match")
+    set_text("⚔ Match Bo3 · {player}  VS  {opponent}{engine}")
+
+ui_text("duel.launch.versus")
+    set_text("{player}  VS  {opponent}{engine}")
+
+ui_text("duel.launch.side_ready")
+    set_text("✦ 已提交第 {game} 局换备卡组，准备开局...")
+
+ui_text("duel.launch.notice")
+    set_text("提示：{message}")
+
+ui_text("duel.launch.error")
+    set_text("异常：{message}")
+
+ui_text("duel.launch.start_help")
+    set_text("决斗启动失败：{error}（可点右上角设置切换规则核心或重试）")
+
+ui_text("duel.launch.start_failed")
+    set_text("决斗启动失败：{error}")
+
+ui_text("duel.launch.hot_reload_failed")
+    set_text("热重载失败（旧脚本继续运行）：{error}")
+
+ui_text("duel.launch.locale_changed")
+    set_text("✦ 语言已切换为：{locale}")
+
+ui_text("duel.launch.manual_reload")
+    set_text("✦ 手动热载完成：脚本 {scripts} · 数据 {data} · 本地化 {translations}({zips} zip) · 模组 {mods}")
+
+ui_text("duel.launch.hot_reload")
+    set_text("✦ 热重载 #{revision}：脚本 {scripts} · 数据 {data} · 本地化 {translations}({zips} zip) · Mod {mods}")
+
+ui_text("duel.launch.tag")
+    set_text("✦ 2v2 双打{engine} ({lp} LP) · {player} & {partner} VS {opponent} & {opponent_partner}")
+
+ui_text("duel.launch.import_notice")
+    set_text("导入提示：{message}")
+
+ui_text("duel.launch.mounted_root")
+    set_text("目录：{path}（共 {count} 张卡）")
+
+ui_text("duel.launch.internal_deck")
+    set_text("内置 100% 原创星光卡组（{count} 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro")
+
+ui_text("duel.launch.script_both")
+    set_text("脚本目录 {directories} + 扩展包 {archives}")
+
+ui_text("duel.launch.script_directories")
+    set_text("散装脚本目录 {count}")
+
+ui_text("duel.launch.script_archives")
+    set_text("扩展/脚本包 {count}")
+
+ui_text("duel.launch.art")
+    set_text("卡图目录 {count}{extra}")
+
+ui_text("duel.launch.pack_art")
+    set_text(" (包内卡图 {count})")
+
+ui_text("duel.launch.audio")
+    set_text(" · 音效 {effects} / BGM {music}")
+
+ui_text("duel.launch.stats")
+    set_text("卡库 {databases} · {scripts} · {art}{audio}")
+
+ui_text("duel.launch.granted")
+    set_text("✦ 已获得所有文件访问权限，正在后台加载 YGOMobile 卡库与卡图...")
+
+ui_text("duel.launch.permission_prompt")
+    set_text("尚未检测到权限开启：请点击下方【立即授予文件权限】打开系统开关，开启后返回即可自动读取 YGOMobile。")
+
+ui_text("duel.launch.unshuffled")
+    set_text("不洗牌")
+
+ui_text("duel.launch.shuffled")
+    set_text("随机洗牌")
+
+ui_text("duel.launch.first")
+    set_text("先攻")
+
+ui_text("duel.launch.second")
+    set_text("后攻")
+
+ui_text("duel.launch.side_done")
+    set_text("✦ 换备已完成，正在进入 Match 下一局...")
+
+ui_text("duel.launch.builtin")
+    set_text("内置原创星光卡包")
+
+ui_text("duel.launch.field_art")
+    set_text(" (含场地背景)")
+
+ui_text("duel.launch.permission_settings")
+    set_text("已发起系统权限跳转；若系统未自动打开设置页，请手动前往：设置 → 应用 → EgoPro → 权限 → 所有文件访问。")
+
+ui_text("duel.launch.permission_missing")
+    set_text("检测结果：尚未获得「所有文件访问权限」，请点左侧【立即授予文件权限】前往开启。")
+
+ui_text("duel.launch.no_project")
+    set_text("纯净启动器模式：请通过 --project 挂载外部 EraScript 项目以启用剧情")
+
+ui_text("duel.launch.experimental")
+    set_text(" [EgoOCG · 实验性]")
+
+ui_text("duel.launch.avatar_changed")
+    set_text("✦ 决斗者头像已更新")
+
+ui_text("duel.launch.avatar_reset")
+    set_text("✦ 已恢复默认原创头像")
+
+ui_text("duel.launch.unknown_error")
+    set_text("未知错误")
+
+ui_text("duel.launch.loading")
+    set_text("正在后台加载外部素材...")
+
+ui_text("duel.launch.mounted")
+    set_text("外部素材挂载已更新")
+
+ui_text("duel.launch.invalid")
+    set_text("外部目录无效")

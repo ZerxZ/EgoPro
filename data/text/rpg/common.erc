@@ -1,0 +1,23 @@
+ui_text("rpg.common.close")
+    set_text("关闭")
+
+ui_text("rpg.common.previous")
+    set_text("上一页")
+
+ui_text("rpg.common.next")
+    set_text("下一页")
+
+ui_text("rpg.common.page")
+    set_text("{page} / {total}")
+
+ui_text("rpg.common.back")
+    set_text("返回")
+
+ui_text("rpg.common.confirm")
+    set_text("确认")
+
+ui_text("rpg.common.cancel")
+    set_text("取消")
+
+ui_text("rpg.common.balance")
+    set_text("{amount} DP")

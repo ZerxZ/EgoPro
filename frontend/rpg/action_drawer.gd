@@ -34,6 +34,8 @@ func bind(host: Control) -> void:
 	hide()
 	_host.connect("ActionViewChanged", _receive)
 	resized.connect(_schedule)
+	BackendBridge.SystemEventEmitted.connect(func(event: String, _payload: Dictionary):
+		if event in ["locale_changed", "project_hot_reloaded"]: _schedule())
 
 
 func _receive(view: Dictionary) -> void:
@@ -169,19 +171,19 @@ func _header(stack: Control, w: float, h: int) -> void:
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var line := _row(margin, 12)
 	_image(line, _view.symbols.header, clampi(h / 2, 24, 34), _colors.sky)
-	var title := _text(line, "多人互动" if _view.picking else _view.title, 22, Color.WHITE, true)
+	var title := _text(line, BackendBridge.ui_text("rpg.actions.group") if _view.picking else _view.title, 22, Color.WHITE, true)
 	title.custom_minimum_size.x = cut - 76
 	title.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var space := Control.new()
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(space)
-	var context: String = "已选 %d 人" % _chosen.size() if _view.picking else _view.target
+	var context: String = BackendBridge.format_ui_text("rpg.actions.selected", {"count": _chosen.size()}) if _view.picking else _view.target
 	if w - cut > 165 + 82 * _scale:
 		_image(line, _view.symbols.target, 22, _colors.primary)
 		var target := _text(line, context, 16, _colors.ink, true)
 		target.size_flags_horizontal = SIZE_SHRINK_END
 		target.custom_minimum_size.x = minf(w - cut - 180, _bold.get_string_size(context, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(16 * _scale)).x + 5)
-	_icon_button(line, "close", "关闭", _send.bind(-1))
+	_icon_button(line, "close", BackendBridge.ui_text("rpg.common.close"), _send.bind(-1))
 
 
 func _categories(parent: Control, side: bool, width: int, h: int) -> void:
@@ -259,7 +261,7 @@ func _tile(grid: GridContainer, i: int, width: float, height: float) -> void:
 		key.add_theme_stylebox_override("normal", StageSkin.box(_colors.surface, _colors.line, 1, 4))
 	if selected:
 		btn.draw.connect(_draw_check.bind(btn))
-	_text(copy, item.detail if item.enabled or not item.detail.is_empty() else "当前不可用", 13, _colors.muted)
+	_text(copy, item.detail if item.enabled or not item.detail.is_empty() else BackendBridge.ui_text("rpg.actions.unavailable"), 13, _colors.muted)
 
 
 func _draw_check(btn: Button) -> void:
@@ -271,8 +273,8 @@ func _pager(parent: Control, compact: bool) -> void:
 	var line := _row(parent, 10)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.size_flags_horizontal = SIZE_EXPAND_FILL
-	_icon_button(line, "prev", "上一页", _move.bind(-1))
-	var page := _text(line, "%d / %d" % [_page + 1, _pages], 14, _colors.ink, true)
+	_icon_button(line, "prev", BackendBridge.ui_text("rpg.common.previous"), _move.bind(-1))
+	var page := _text(line, BackendBridge.format_ui_text("rpg.common.page", {"page": _page + 1, "total": _pages}), 14, _colors.ink, true)
 	page.size_flags_horizontal = SIZE_SHRINK_CENTER
 	page.custom_minimum_size.x = 68 * _scale
 	page.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -284,7 +286,7 @@ func _pager(parent: Control, compact: bool) -> void:
 			dot.custom_minimum_size = Vector2(26 if _page == i else 8, 6)
 			dot.size_flags_vertical = SIZE_SHRINK_CENTER
 			line.add_child(dot)
-	_icon_button(line, "next", "下一页", _move.bind(1))
+	_icon_button(line, "next", BackendBridge.ui_text("rpg.common.next"), _move.bind(1))
 
 
 func _layout() -> void:
@@ -367,15 +369,15 @@ func _layout() -> void:
 	for i in _shown.size():
 		_tile(grid, i, floorf((grid_w - (cols - 1) * _gap - 4) / cols), tile_h)
 	if _shown.is_empty():
-		_text(grid, "当前没有可用行动", 16, _colors.muted)
+		_text(grid, BackendBridge.ui_text("rpg.actions.empty"), 16, _colors.muted)
 	if _pages > 1 and separate_pager:
 		_pager(body, compact)
 	if _view.picking:
 		var footer := _row(body, _gap)
 		if _pages > 1 and not separate_pager: _pager(footer, true)
-		_button(footer, "全选" if _chosen.size() < items.size() else "清空", _toggle_all)
-		_button(footer, "切回单人", _single)
-		var apply := _button(footer, "确认 %d 人" % _chosen.size(), _apply_group, true)
+		_button(footer, BackendBridge.ui_text("rpg.actions.select_all") if _chosen.size() < items.size() else BackendBridge.ui_text("rpg.actions.clear"), _toggle_all)
+		_button(footer, BackendBridge.ui_text("rpg.actions.single"), _single)
+		var apply := _button(footer, BackendBridge.format_ui_text("rpg.actions.confirm", {"count": _chosen.size()}), _apply_group, true)
 		apply.disabled = _chosen.size() < 2
 	_panel.size = Vector2(w, _panel.get_combined_minimum_size().y)
 	_panel.position = (safe.get_center() - _panel.size * 0.5).round()

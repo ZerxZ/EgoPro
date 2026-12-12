@@ -1,0 +1,50 @@
+ui_text("duel.card.attack")
+    set_text("ATK {attack}")
+
+ui_text("duel.card.stats")
+    set_text("ATK {attack} / DEF {defense}")
+
+ui_text("duel.card.materials")
+    set_text(" · ✦超量素材×{count}")
+
+ui_text("duel.card.attack_unknown")
+    set_text("ATK {attack} (原?)")
+
+ui_text("duel.card.attack_up")
+    set_text("ATK {attack} (↑{amount})")
+
+ui_text("duel.card.attack_down")
+    set_text("ATK {attack} (↓{amount})")
+
+ui_text("duel.card.defense_unknown")
+    set_text("DEF {defense} (原?)")
+
+ui_text("duel.card.defense_up")
+    set_text("DEF {defense} (↑{amount})")
+
+ui_text("duel.card.defense_down")
+    set_text("DEF {defense} (↓{amount})")
+
+ui_text("duel.card.defense")
+    set_text("DEF {defense}")
+
+ui_text("duel.card.counters")
+    set_text("指示物 ×{count}")
+
+ui_text("duel.card.card")
+    set_text("卡片")
+
+ui_text("duel.card.spell")
+    set_text("魔法卡")
+
+ui_text("duel.card.trap")
+    set_text("陷阱卡")
+
+ui_text("duel.card.hidden")
+    set_text("里侧表示卡片")
+
+ui_text("duel.card.unrevealed")
+    set_text("未公开情报（战争迷雾保护）")
+
+ui_text("duel.card.hidden_help")
+    set_text("对手里侧盖放或未公开的手牌/场上卡片。")

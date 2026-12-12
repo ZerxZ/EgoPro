@@ -374,7 +374,7 @@ public static class CyberLobbyWidgets
 				using (ui.Row($"{id}_rw_h").Size(rewardW, 23f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 					.Bg(claimable ? CyberTokens.Accent : CyberTokens.BgTabInactive))
 				{
-					ui.Label($"{id}_rw_ht", claimed ? "已达成" : (claimable ? "可领取" : $"{target}"))
+					ui.Label($"{id}_rw_ht", claimed ? ViewText.Get("ui.components.cyber_lobby_widgets.progress_milestone_row") : (claimable ? ViewText.Get("ui.components.cyber_lobby_widgets.progress_milestone_row.2") : $"{target}"))
 						.Bold().FontSize(10.5f).Color(claimable ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
 				}
 				using (ui.Row($"{id}_rw_b").Grow(1f).Gap(6f).Justify(EgoJustify.Center).Align(EgoAlign.Center))

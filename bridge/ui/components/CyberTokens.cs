@@ -159,19 +159,19 @@ public static class CyberTokens
 	public static (string Glyph, EgoColor Bg, EgoColor Rim) ResolveAttributeVisual(int cardType, int attribute)
 	{
 		if ((cardType & (int)CardType.Spell) != 0)
-			return ("魔", EgoColor.FromHex("#127A66"), EgoColor.FromHex("#6FF2CE"));
+			return (ViewText.Get("ui.components.cyber_tokens.attribute_visual"), EgoColor.FromHex("#127A66"), EgoColor.FromHex("#6FF2CE"));
 		if ((cardType & (int)CardType.Trap) != 0)
-			return ("陷", EgoColor.FromHex("#8A2464"), EgoColor.FromHex("#F48CD4"));
+			return (ViewText.Get("ui.components.cyber_tokens.attribute_visual.2"), EgoColor.FromHex("#8A2464"), EgoColor.FromHex("#F48CD4"));
 
 		return attribute switch
 		{
-			(int)CardAttribute.Light => ("光", EgoColor.FromHex("#9A781A"), EgoColor.FromHex("#FFE882")),
-			(int)CardAttribute.Dark => ("暗", EgoColor.FromHex("#582880"), EgoColor.FromHex("#D69EFF")),
-			(int)CardAttribute.Earth => ("地", EgoColor.FromHex("#7B5324"), EgoColor.FromHex("#E6B87A")),
-			(int)CardAttribute.Water => ("水", EgoColor.FromHex("#1A669E"), EgoColor.FromHex("#7AD4FF")),
-			(int)CardAttribute.Fire => ("炎", EgoColor.FromHex("#A83022"), EgoColor.FromHex("#FF8A74")),
-			(int)CardAttribute.Wind => ("风", EgoColor.FromHex("#1E7A48"), EgoColor.FromHex("#7AEFA8")),
-			(int)CardAttribute.Divine => ("神", EgoColor.FromHex("#A47818"), EgoColor.FromHex("#FFF099")),
+			(int)CardAttribute.Light => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.3"), EgoColor.FromHex("#9A781A"), EgoColor.FromHex("#FFE882")),
+			(int)CardAttribute.Dark => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.4"), EgoColor.FromHex("#582880"), EgoColor.FromHex("#D69EFF")),
+			(int)CardAttribute.Earth => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.5"), EgoColor.FromHex("#7B5324"), EgoColor.FromHex("#E6B87A")),
+			(int)CardAttribute.Water => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.6"), EgoColor.FromHex("#1A669E"), EgoColor.FromHex("#7AD4FF")),
+			(int)CardAttribute.Fire => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.7"), EgoColor.FromHex("#A83022"), EgoColor.FromHex("#FF8A74")),
+			(int)CardAttribute.Wind => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.8"), EgoColor.FromHex("#1E7A48"), EgoColor.FromHex("#7AEFA8")),
+			(int)CardAttribute.Divine => (ViewText.Get("ui.components.cyber_tokens.attribute_visual.9"), EgoColor.FromHex("#A47818"), EgoColor.FromHex("#FFF099")),
 			_ => ("?", EgoColor.FromHex("#3A4C66"), SilverBorder),
 		};
 	}
@@ -231,18 +231,18 @@ public static class CyberTokens
 	{
 		if ((cardType & (int)CardType.Spell) != 0)
 		{
-			if ((cardType & (int)CardType.QuickPlay) != 0) return "【速攻魔法】";
-			if ((cardType & (int)CardType.Continuous) != 0) return "【永续魔法】";
-			if ((cardType & (int)CardType.Equip) != 0) return "【装备魔法】";
-			if ((cardType & (int)CardType.Field) != 0) return "【场地魔法】";
-			if ((cardType & (int)CardType.Ritual) != 0) return "【仪式魔法】";
-			return "【通常魔法】";
+			if ((cardType & (int)CardType.QuickPlay) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket");
+			if ((cardType & (int)CardType.Continuous) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.2");
+			if ((cardType & (int)CardType.Equip) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.3");
+			if ((cardType & (int)CardType.Field) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.4");
+			if ((cardType & (int)CardType.Ritual) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.5");
+			return ViewText.Get("ui.components.cyber_tokens.race_bracket.6");
 		}
 		if ((cardType & (int)CardType.Trap) != 0)
 		{
-			if ((cardType & (int)CardType.Continuous) != 0) return "【永续陷阱】";
-			if ((cardType & (int)CardType.Counter) != 0) return "【反击陷阱】";
-			return "【通常陷阱】";
+			if ((cardType & (int)CardType.Continuous) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.7");
+			if ((cardType & (int)CardType.Counter) != 0) return ViewText.Get("ui.components.cyber_tokens.race_bracket.8");
+			return ViewText.Get("ui.components.cyber_tokens.race_bracket.9");
 		}
 		if ((cardType & (int)CardType.Monster) == 0)
 			return "";
@@ -251,52 +251,52 @@ public static class CyberTokens
 		string raceName = DecodeRaceName(race);
 		if (!string.IsNullOrEmpty(raceName)) parts.Add(raceName);
 
-		if ((cardType & (int)CardType.Fusion) != 0) parts.Add("融合");
-		if ((cardType & (int)CardType.Synchro) != 0) parts.Add("同调");
-		if ((cardType & (int)CardType.Xyz) != 0) parts.Add("超量");
-		if ((cardType & (int)CardType.Link) != 0) parts.Add("连接");
-		if ((cardType & (int)CardType.Ritual) != 0) parts.Add("仪式");
-		if ((cardType & (int)CardType.Pendulum) != 0) parts.Add("灵摆");
-		if ((cardType & (int)CardType.Tuner) != 0) parts.Add("调整");
-		if ((cardType & (int)CardType.Flip) != 0) parts.Add("反转");
-		if ((cardType & (int)CardType.Spirit) != 0) parts.Add("灵魂");
-		if ((cardType & (int)CardType.Union) != 0) parts.Add("同盟");
-		if ((cardType & (int)CardType.Dual) != 0) parts.Add("二重");
-		if ((cardType & (int)CardType.Toon) != 0) parts.Add("卡通");
-		if ((cardType & (int)CardType.Effect) != 0) parts.Add("效果");
-		else if ((cardType & (int)CardType.Normal) != 0) parts.Add("通常");
+		if ((cardType & (int)CardType.Fusion) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.10"));
+		if ((cardType & (int)CardType.Synchro) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.11"));
+		if ((cardType & (int)CardType.Xyz) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.12"));
+		if ((cardType & (int)CardType.Link) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.13"));
+		if ((cardType & (int)CardType.Ritual) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.14"));
+		if ((cardType & (int)CardType.Pendulum) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.15"));
+		if ((cardType & (int)CardType.Tuner) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.16"));
+		if ((cardType & (int)CardType.Flip) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.17"));
+		if ((cardType & (int)CardType.Spirit) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.18"));
+		if ((cardType & (int)CardType.Union) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.19"));
+		if ((cardType & (int)CardType.Dual) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.20"));
+		if ((cardType & (int)CardType.Toon) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.21"));
+		if ((cardType & (int)CardType.Effect) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.22"));
+		else if ((cardType & (int)CardType.Normal) != 0) parts.Add(ViewText.Get("ui.components.cyber_tokens.race_bracket.23"));
 
-		return parts.Count > 0 ? $"【{string.Join("/", parts)}】" : "【怪兽】";
+		return parts.Count > 0 ? $"【{string.Join("/", parts)}】" : ViewText.Get("ui.components.cyber_tokens.race_bracket.24");
 	}
 
 	public static string DecodeRaceName(int race) => race switch
 	{
-		0x1 => "战士族",
-		0x2 => "魔法师族",
-		0x4 => "天使族",
-		0x8 => "恶魔族",
-		0x10 => "不死族",
-		0x20 => "机械族",
-		0x40 => "水族",
-		0x80 => "炎族",
-		0x100 => "岩石族",
-		0x200 => "鸟兽族",
-		0x400 => "植物族",
-		0x800 => "昆虫族",
-		0x1000 => "雷族",
-		0x2000 => "龙族",
-		0x4000 => "兽族",
-		0x8000 => "兽战士族",
-		0x10000 => "恐龙族",
-		0x20000 => "鱼族",
-		0x40000 => "海龙族",
-		0x80000 => "爬虫类族",
-		0x100000 => "念动力族",
-		0x200000 => "幻神兽族",
-		0x400000 => "创造神族",
-		0x800000 => "幻龙族",
-		0x1000000 => "电子界族",
-		0x2000000 => "幻想魔族",
+		0x1 => ViewText.Get("ui.components.cyber_tokens.decode_race_name"),
+		0x2 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.2"),
+		0x4 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.3"),
+		0x8 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.4"),
+		0x10 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.5"),
+		0x20 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.6"),
+		0x40 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.7"),
+		0x80 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.8"),
+		0x100 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.9"),
+		0x200 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.10"),
+		0x400 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.11"),
+		0x800 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.12"),
+		0x1000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.13"),
+		0x2000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.14"),
+		0x4000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.15"),
+		0x8000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.16"),
+		0x10000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.17"),
+		0x20000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.18"),
+		0x40000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.19"),
+		0x80000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.20"),
+		0x100000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.21"),
+		0x200000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.22"),
+		0x400000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.23"),
+		0x800000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.24"),
+		0x1000000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.25"),
+		0x2000000 => ViewText.Get("ui.components.cyber_tokens.decode_race_name.26"),
 		_ => "",
 	};
 

@@ -192,12 +192,12 @@ internal static class ExplorationRoguelikeMinimapHelper
 					? FormatRoomNpcNames(snap, cell.RoomId, maxNames: 3)
 					: "";
 				hoveredFooterText = cell.IsCurrent
-					? (string.IsNullOrEmpty(roomNpcNames) ? $"当前：{cell.RoomName}" : $"当前：{cell.RoomName} · {roomNpcNames}")
+					? (string.IsNullOrEmpty(roomNpcNames) ? ViewText.Format("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid", ("room_name", cell.RoomName)) : ViewText.Format("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.2", ("room_name", cell.RoomName), ("room_npc_names", roomNpcNames)))
 					: (cell.IsRevealed
 						? (string.IsNullOrEmpty(roomNpcNames)
-							? $"前往：{cell.RoomName}"
-							: $"前往：{cell.RoomName} · {roomNpcNames}")
-						: "前往：未探明区域（点击探索）");
+							? ViewText.Format("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.3", ("room_name", cell.RoomName))
+							: ViewText.Format("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.4", ("room_name", cell.RoomName), ("room_npc_names", roomNpcNames)))
+						: ViewText.Get("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.5"));
 			}
 
 			state.Motion.Step(
@@ -351,7 +351,7 @@ internal static class ExplorationRoguelikeMinimapHelper
 		if (total == 0 || names is null)
 			return "";
 		string joined = string.Join("、", names);
-		return total > names.Count ? $"{joined} 等{total}人" : joined;
+		return total > names.Count ? ViewText.Format("ui.exploration.exploration_roguelike_minimap_helper.room_npc_names", ("joined", joined), ("total", total)) : joined;
 	}
 
 	private static bool TryResolvePoiIcon(string raw, out CyberIcon icon)

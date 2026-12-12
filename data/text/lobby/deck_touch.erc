@@ -1,0 +1,4 @@
+ui_text("deck_editor.banlist.button")
+    set_text("禁限表 · {name} ▾")
+ui_text("deck_editor.mobile_drop")
+    set_text("从右侧拖入卡片，或轻触卡片选择加入区域")

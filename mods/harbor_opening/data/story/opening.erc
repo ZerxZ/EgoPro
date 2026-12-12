@@ -1,0 +1,4 @@
+vn_scene("story.opening")
+    set_script("mods/harbor_opening/scripts/arrival.erk")
+    set_entry("harbor_arrival")
+    set_cast("tushan_feiying")

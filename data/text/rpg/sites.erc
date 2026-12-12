@@ -1,0 +1,98 @@
+ui_text("rpg.sites.move_target")
+    set_text("选择搬迁目的地")
+
+ui_text("rpg.sites.confirm_move")
+    set_text("确认移动或交换")
+
+ui_text("rpg.sites.cancel_move")
+    set_text("取消搬迁")
+
+ui_text("rpg.sites.go_home")
+    set_text("回到住家")
+
+ui_text("rpg.sites.at_home")
+    set_text("已在家中")
+
+ui_text("rpg.sites.manage")
+    set_text("公寓管理 · 入住与装修")
+
+ui_text("rpg.sites.hint")
+    set_text("沿连线选择建筑探索，选择空地建设新建筑。")
+
+ui_text("rpg.sites.cycle")
+    set_text("推进经营周期")
+
+ui_text("rpg.sites.swap")
+    set_text("重新抽取建筑卡")
+
+ui_text("rpg.sites.rescue")
+    set_text("应急补助")
+
+ui_text("rpg.sites.bill")
+    set_text("查看账单")
+
+ui_text("rpg.sites.explore")
+    set_text("出发探索")
+
+ui_text("rpg.sites.disconnected")
+    set_text("需连通住家")
+
+ui_text("rpg.sites.duel")
+    set_text("场地决斗")
+
+ui_text("rpg.sites.unlock")
+    set_text("解锁")
+
+ui_text("rpg.sites.lock")
+    set_text("保护建筑")
+
+ui_text("rpg.sites.move")
+    set_text("移动或交换")
+
+ui_text("rpg.sites.merge")
+    set_text("合并升级")
+
+ui_text("rpg.sites.retrieve")
+    set_text("回收建筑")
+
+ui_text("rpg.sites.pick")
+    set_text("请选择建筑")
+
+ui_text("rpg.sites.build")
+    set_text("确认建设")
+
+ui_text("rpg.sites.unpin")
+    set_text("取消保留")
+
+ui_text("rpg.sites.pin")
+    set_text("换牌时保留")
+
+ui_text("rpg.sites.empty")
+    set_text("暂无建筑卡，可回到住家重新抽取。")
+
+ui_text("rpg.sites.ask_retrieve")
+    set_text("回收会放弃尚未领取的收益。确认回收？")
+
+ui_text("rpg.sites.confirm_retrieve")
+    set_text("确认回收")
+
+ui_text("rpg.sites.project")
+    set_text("建设 · {name}")
+
+ui_text("rpg.sites.collect")
+    set_text("收取收益 · {amount} DP")
+
+ui_text("rpg.sites.mode")
+    set_text("{mode} · 切换")
+
+ui_text("rpg.sites.debt")
+    set_text("待还 {amount} DP")
+
+ui_text("rpg.sites.repay")
+    set_text("偿还 {amount} DP")
+
+ui_text("rpg.sites.cost")
+    set_text("{name} · {cost} DP")
+
+ui_text("rpg.sites.reforge")
+    set_text("重铸 · {cost} DP")

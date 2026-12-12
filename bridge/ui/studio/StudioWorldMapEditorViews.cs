@@ -9,7 +9,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// Decoupled EgoPro Studio「肉鸽格子大地图编辑器」视图（unified <see cref="CyberTokens"/> styling，无限正交格子，无 3×3 限制，无杂乱斜线）：
 /// <list type="bullet">
-///   <item><b>左栏</b>：开放都市列表 + 当前都市全部片区格子列表 + <c>保存 open_world.erc</c>；</item>
+///   <item><b>左栏</b>：开放都市列表 + 当前都市全部片区格子列表 + <c>保存世界地图</c>；</item>
 ///   <item><b>中栏</b>：三层可无限扩格的 <b>正交肉鸽格子画布</b>（① 都市格子图 / ② 片区格子图 / ③ 房间格子图），
 ///     点击任意空格位 <c>+ (x,y)</c> 即刻落位新格子并自动接通正交通道；支持「通道连线」「移动地块」「一键肉鸽生成」「+ 扩格」与「删除地块」；</item>
 ///   <item><b>右栏</b>：城市 / 片区 / 房间属性检视器（精确 <c>ui.GetLastRect</c> 原生 IME 输入、主题色盘、16:9 背景原画、功能开关与已连通正交边管理）。</item>
@@ -66,7 +66,7 @@ public static class StudioWorldMapEditorViews
 		if (catalog is null)
 		{
 			using (ui.Column("wm_empty").Size(bodyW, bodyH).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-				ui.Label("wm_e_txt", "开放世界肉鸽格子地图目录加载中……").FontSize(14f).Color(CyberTokens.TextMuted);
+				ui.Label("wm_e_txt", ViewText.Get("ui.studio.studio_world_map_editor.world_map_editor_module.wm_e_txt")).FontSize(14f).Color(CyberTokens.TextMuted);
 			return;
 		}
 		if (string.IsNullOrEmpty(wm.CityName) && catalog.GetCities().Count > 0)
@@ -112,8 +112,8 @@ public static class StudioWorldMapEditorViews
 		{
 			using (ui.Row("wm_lhdr").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("wm_lt", $"开放都市 ({cities.Count})").FontSize(12.2f).Bold().Color(CyberTokens.LimeBright);
-				if (CyberPrimitives.OvalPillButton(ui, "wm_add_city", "+ 新建都市", 78f, 24f, activeLime: false, fontSize: 10.4f))
+				ui.Label("wm_lt", ViewText.Format("ui.studio.studio_world_map_editor.left_city_and_district_pane.wm_lt", ("count", cities.Count))).FontSize(12.2f).Bold().Color(CyberTokens.LimeBright);
+				if (CyberPrimitives.OvalPillButton(ui, "wm_add_city", ViewText.Get("ui.studio.studio_world_map_editor.left_city_and_district_pane.wm_add_city"), 78f, 24f, activeLime: false, fontSize: 10.4f))
 					CreateNewCityAtNextFreeCell(st, wm, catalog);
 			}
 
@@ -132,7 +132,7 @@ public static class StudioWorldMapEditorViews
 						.Radius(7f).Interactive())
 					{
 						ui.Label($"wm_cn_{i}", sel ? $"★ {c.Name}" : c.Name).FontSize(11.6f).Bold().Color(sel ? ac : CyberTokens.TextPrimary).MaxLines(1);
-						ui.Label($"wm_cs_{i}", $"({c.GridX},{c.GridY}) · {dCnt} 区块").FontSize(9.6f).Color(CyberTokens.TextMuted).MaxLines(1);
+						ui.Label($"wm_cs_{i}", ViewText.Format("ui.studio.studio_world_map_editor.left_city_and_district_pane", ("grid_x", c.GridX), ("grid_y", c.GridY), ("d_cnt", dCnt))).FontSize(9.6f).Color(CyberTokens.TextMuted).MaxLines(1);
 						if (row.Clicked())
 						{
 							wm.SelectedCityId = c.CityId;
@@ -150,8 +150,8 @@ public static class StudioWorldMapEditorViews
 
 			using (ui.Row("wm_dhdr").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("wm_dt", $"片区格子 ({dists.Count})").FontSize(11.4f).Bold().Color(CyberTokens.TextPrimary);
-				ui.Label("wm_dt_sub", "点空格新建").FontSize(9.2f).Color(CyberTokens.TextMuted);
+				ui.Label("wm_dt", ViewText.Format("ui.studio.studio_world_map_editor.left_city_and_district_pane.wm_dt", ("count", dists.Count))).FontSize(11.4f).Bold().Color(CyberTokens.TextPrimary);
+				ui.Label("wm_dt_sub", ViewText.Get("ui.studio.studio_world_map_editor.left_city_and_district_pane.wm_dt_sub")).FontSize(9.2f).Color(CyberTokens.TextMuted);
 			}
 
 			float listH = MathF.Max(110f, h - 122f - cities.Count * 46f);
@@ -172,7 +172,7 @@ public static class StudioWorldMapEditorViews
 							.Radius(6f).Interactive())
 						{
 							u.Label($"wm_dn_{i}", d.Name).FontSize(10.8f).Bold(sel).Color(sel ? dac : CyberTokens.TextPrimary).MaxLines(1);
-							u.Label($"wm_dc_{i}", $"({d.GridX},{d.GridY})·{rCnt}格").FontSize(9.0f).Color(CyberTokens.TextMuted);
+							u.Label($"wm_dc_{i}", ViewText.Format("ui.studio.studio_world_map_editor.left_city_and_district_pane.wm_dlist", ("grid_x", d.GridX), ("grid_y", d.GridY), ("r_cnt", rCnt))).FontSize(9.0f).Color(CyberTokens.TextMuted);
 							if (dr.Clicked())
 							{
 								wm.SelectedDistrictId = d.DistrictId;
@@ -189,7 +189,7 @@ public static class StudioWorldMapEditorViews
 
 			using (ui.Div("wm_lsp").Grow(1f)) { }
 
-			string saveLabel = wm.IsDirty ? "● 保存 open_world.erc" : "保存 open_world.erc";
+			string saveLabel = wm.IsDirty ? ViewText.Get("ui.studio.studio_world_map_editor.left_city_and_district_pane.save_label") : ViewText.Get("ui.studio.studio_world_map_editor.left_city_and_district_pane.save_label.2");
 			if (CyberPrimitives.OvalPillButton(ui, "wm_save_erc", saveLabel, iw, 34f, activeLime: true, fontSize: 12.0f))
 				cb.OnSaveWorldMapErc?.Invoke();
 		}
@@ -267,45 +267,45 @@ public static class StudioWorldMapEditorViews
 			{
 				using (ui.Row("wm_ltabs").Gap(5f).Align(EgoAlign.Center))
 				{
-					DrawLayerTab(ui, "wm_gl0", "① 都市格子", wm.GraphLayer == 0, () => { wm.GraphLayer = 0; wm.InspectorTab = 0; wm.LinkSourceNodeId = ""; });
-					DrawLayerTab(ui, "wm_gl1", $"② 片区格子 ({activeCity?.Name ?? "城市"})", wm.GraphLayer == 1, () => { wm.GraphLayer = 1; wm.InspectorTab = 1; wm.LinkSourceNodeId = ""; });
-					DrawLayerTab(ui, "wm_gl2", $"③ 房间格子 ({activeDist?.Name ?? "片区"})", wm.GraphLayer == 2, () => { wm.GraphLayer = 2; wm.InspectorTab = 2; wm.LinkSourceNodeId = ""; });
+					DrawLayerTab(ui, "wm_gl0", ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_gl0"), wm.GraphLayer == 0, () => { wm.GraphLayer = 0; wm.InspectorTab = 0; wm.LinkSourceNodeId = ""; });
+					DrawLayerTab(ui, "wm_gl1", ViewText.Format("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_gl1", ("value", activeCity?.Name ?? "城市")), wm.GraphLayer == 1, () => { wm.GraphLayer = 1; wm.InspectorTab = 1; wm.LinkSourceNodeId = ""; });
+					DrawLayerTab(ui, "wm_gl2", ViewText.Format("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_gl2", ("value", activeDist?.Name ?? "片区")), wm.GraphLayer == 2, () => { wm.GraphLayer = 2; wm.InspectorTab = 2; wm.LinkSourceNodeId = ""; });
 				}
 
 				using (ui.Row("wm_gacts").Gap(4f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_link", wm.EditTool == 1 ? "★ 通道中" : "开关通道", 72f, 25f, activeLime: wm.EditTool == 1, fontSize: 10.0f))
+					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_link", wm.EditTool == 1 ? ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_link") : ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_link.2"), 72f, 25f, activeLime: wm.EditTool == 1, fontSize: 10.0f))
 					{
 						wm.EditTool = wm.EditTool == 1 ? 0 : 1;
 						wm.LinkSourceNodeId = "";
-						st.ShowToast(wm.EditTool == 1 ? "通道连线模式：依次点击两个相邻格子即可开启或关闭正交通道。" : "已返回选格/落位模式：点击空格即可放置新格子。");
+						st.ShowToast(wm.EditTool == 1 ? ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane") : ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.2"));
 					}
 
-					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_move", wm.EditTool == 2 ? "★ 移动中" : "移动地块", 72f, 25f, activeLime: wm.EditTool == 2, fontSize: 10.0f))
+					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_move", wm.EditTool == 2 ? ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_move") : ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_move.2"), 72f, 25f, activeLime: wm.EditTool == 2, fontSize: 10.0f))
 					{
 						wm.EditTool = wm.EditTool == 2 ? 0 : 2;
 						wm.LinkSourceNodeId = "";
-						st.ShowToast(wm.EditTool == 2 ? "移动地块模式：先选中一个格子，再点击任意空格即可整齐平移。" : "已退出移动模式。");
+						st.ShowToast(wm.EditTool == 2 ? ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.3") : ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.4"));
 					}
 
-					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_rl", "肉鸽生成", 68f, 25f, activeLime: false, fontSize: 10.0f))
+					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_rl", ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_rl"), 68f, 25f, activeLime: false, fontSize: 10.0f))
 					{
 						wm.RoguelikeSeedCounter += 17;
 						if (catalog.GenerateProceduralRoguelikeGridForLayer(wm.GraphLayer, wm.SelectedCityId, wm.SelectedDistrictId, wm.RoguelikeSeedCounter))
 						{
 							wm.IsDirty = true;
 							wm.SyncDraftsFromCatalog(catalog);
-							st.ShowToast($"✦ 已按种子 #{wm.RoguelikeSeedCounter} 重新生成有机正交肉鸽格子布局！");
+							st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.5", ("roguelike_seed_counter", wm.RoguelikeSeedCounter)));
 						}
 					}
 
-					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_exp", "+ 扩格", 56f, 25f, activeLime: false, fontSize: 10.0f))
+					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_exp", ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_exp"), 56f, 25f, activeLime: false, fontSize: 10.0f))
 					{
 						wm.GridExpandBonus = (wm.GridExpandBonus + 1) % 3;
-						st.ShowToast($"画布网格已扩展（当前额外边距 +{wm.GridExpandBonus + 1} 格，突破九宫格限制）");
+						st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.6", ("value", wm.GridExpandBonus + 1)));
 					}
 
-					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_del", "删除", 52f, 25f, activeLime: false, fontSize: 10.0f))
+					if (CyberPrimitives.OvalPillButton(ui, "wm_btn_del", ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.wm_btn_del"), 52f, 25f, activeLime: false, fontSize: 10.0f))
 					{
 						DeleteSelectedTile(st, wm, catalog);
 					}
@@ -316,10 +316,10 @@ public static class StudioWorldMapEditorViews
 			string guideTxt = wm.EditTool switch
 			{
 				1 => string.IsNullOrEmpty(wm.LinkSourceNodeId)
-					? "⚡ [开关通道模式] 点击起点格子，再点击上下左右相邻格子即可开关 90° 正交通道。"
-					: $"⚡ [开关通道模式] 已选起点「{wm.LinkSourceNodeId}」— 请点击相邻目标格子完成通道切换。",
-				2 => "⚡ [移动地块模式] 当前选中地块将直接落位到你点击的任意空白格位（保持整齐对齐）。",
-				_ => "✦ [肉鸽格子编辑] 点击已有格子在右栏编辑 · 点击任意空白「+」格位直接新增区块并自动接通相邻通道（无九宫格限制）",
+					? ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.guide_txt")
+					: ViewText.Format("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.guide_txt.2", ("link_source_node_id", wm.LinkSourceNodeId)),
+				2 => ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.guide_txt.3"),
+				_ => ViewText.Get("ui.studio.studio_world_map_editor.center_roguelike_grid_canvas_pane.guide_txt.4"),
 			};
 			ui.Label("wm_guide", guideTxt).Width(iw).FontSize(10.0f).Color(wm.EditTool != 0 ? CyberTokens.LimeBright : CyberTokens.TextMuted).MaxLines(1);
 
@@ -349,7 +349,7 @@ public static class StudioWorldMapEditorViews
 			{
 				int dCnt = catalog.GetDistrictsInCity(c.CityId).Count;
 				items.Add(new GridTileItem(
-					c.CityId, c.Name, $"({c.GridX},{c.GridY}) · {dCnt}区块 · {c.TravelMinutes}分", "",
+					c.CityId, c.Name, ViewText.Format("ui.studio.studio_world_map_editor.interactive_roguelike_grid", ("grid_x", c.GridX), ("grid_y", c.GridY), ("d_cnt", dCnt), ("travel_minutes", c.TravelMinutes)), "",
 					CyberTokens.ReadableAccent(EgoColor.FromHex(c.AccentHex, CyberTokens.CyanBright)),
 					c.GridX, c.GridY, c.ResolvedLinks));
 			}
@@ -361,7 +361,7 @@ public static class StudioWorldMapEditorViews
 			{
 				int rCnt = catalog.GetRoomsInDistrict(d.DistrictId).Count;
 				items.Add(new GridTileItem(
-					d.DistrictId, d.Name, $"({d.GridX},{d.GridY}) · {rCnt}房 · {d.ResolvedLinks.Count}通道", "",
+					d.DistrictId, d.Name, ViewText.Format("ui.studio.studio_world_map_editor.interactive_roguelike_grid.2", ("grid_x", d.GridX), ("grid_y", d.GridY), ("r_cnt", rCnt), ("count", d.ResolvedLinks.Count)), "",
 					CyberTokens.ReadableAccent(EgoColor.FromHex(d.AccentHex, CyberTokens.CyanBright)),
 					d.GridX, d.GridY, d.ResolvedLinks));
 			}
@@ -374,7 +374,7 @@ public static class StudioWorldMapEditorViews
 				EgoColor rc = r.CanSleep ? CyberTokens.Violet : (r.HasShop ? CyberTokens.Gold : (r.IsTransitHub ? CyberTokens.Mint : CyberTokens.CyanBright));
 				string flags = $"{(r.CanSleep ? "就寝 " : "")}{(r.HasShop ? "卡店 " : "")}{(r.IsTransitHub ? "磁浮 " : "")}".Trim();
 				items.Add(new GridTileItem(
-					r.RoomId, r.Name, string.IsNullOrEmpty(flags) ? $"({r.GridX},{r.GridY}) · {r.ResolvedLinks.Count}通道" : $"({r.GridX},{r.GridY}) · {flags}", $"[{r.MarkerGlyph}]",
+					r.RoomId, r.Name, string.IsNullOrEmpty(flags) ? ViewText.Format("ui.studio.studio_world_map_editor.interactive_roguelike_grid.3", ("grid_x", r.GridX), ("grid_y", r.GridY), ("count", r.ResolvedLinks.Count)) : $"({r.GridX},{r.GridY}) · {flags}", $"[{r.MarkerGlyph}]",
 					rc, r.GridX, r.GridY, r.ResolvedLinks));
 			}
 		}
@@ -516,7 +516,7 @@ public static class StudioWorldMapEditorViews
 						.Border(1f, moveTarget ? CyberTokens.LimeBright.WithAlpha(0.55f) : CyberTokens.SilverBorderDim.WithAlpha(0.28f))
 						.Radius(9f).Interactive())
 					{
-						ui.Label($"wm_ge_p_{rx}_{ry}", moveTarget ? "↘ 移至此处" : "+ 落位").FontSize(9.8f).Bold(moveTarget).Color(moveTarget ? CyberTokens.LimeBright : CyberTokens.TextDim);
+						ui.Label($"wm_ge_p_{rx}_{ry}", moveTarget ? ViewText.Get("ui.studio.studio_world_map_editor.interactive_roguelike_grid.4") : ViewText.Get("ui.studio.studio_world_map_editor.interactive_roguelike_grid.5")).FontSize(9.8f).Bold(moveTarget).Color(moveTarget ? CyberTokens.LimeBright : CyberTokens.TextDim);
 						ui.Label($"wm_ge_c_{rx}_{ry}", $"({gx},{gy})").FontSize(8.4f).Color(CyberTokens.TextDim.WithAlpha(0.75f));
 
 						if (slot.Clicked())
@@ -546,7 +546,7 @@ public static class StudioWorldMapEditorViews
 			(int sx, int sy) = GetTileGridPos(wm, catalog, wm.LinkSourceNodeId);
 			if (Math.Abs(sx - tile.GridX) + Math.Abs(sy - tile.GridY) != 1)
 			{
-				st.ShowToast("肉鸽格子地图仅支持上下左右相邻格子开关正交通道（杜绝斜线杂乱）！");
+				st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.handle_occupied_tile_click"));
 				wm.LinkSourceNodeId = tile.Id;
 				return;
 			}
@@ -558,7 +558,7 @@ public static class StudioWorldMapEditorViews
 				_ => catalog.ToggleRoomLink(wm.LinkSourceNodeId, tile.Id),
 			};
 			wm.IsDirty = true;
-			st.ShowToast(added ? $"✓ 已打通正交通道：{wm.LinkSourceNodeId} ══ {tile.Id}" : $"✦ 已封闭正交通道：{wm.LinkSourceNodeId} × {tile.Id}");
+			st.ShowToast(added ? ViewText.Format("ui.studio.studio_world_map_editor.handle_occupied_tile_click.2", ("link_source_node_id", wm.LinkSourceNodeId), ("id", tile.Id)) : ViewText.Format("ui.studio.studio_world_map_editor.handle_occupied_tile_click.3", ("link_source_node_id", wm.LinkSourceNodeId), ("id", tile.Id)));
 			wm.LinkSourceNodeId = "";
 			return;
 		}
@@ -580,7 +580,7 @@ public static class StudioWorldMapEditorViews
 			{
 				wm.IsDirty = true;
 				wm.SyncDraftsFromCatalog(catalog);
-				st.ShowToast($"✓ 已将地块整齐移至格位 ({gx},{gy})");
+				st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.handle_empty_cell_click", ("gx", gx), ("gy", gy)));
 			}
 			return;
 		}
@@ -638,9 +638,9 @@ public static class StudioWorldMapEditorViews
 			float tabW = (iw - 10f) / 3f;
 			using (ui.Row("wm_itabs").Width(iw).Gap(5f))
 			{
-				DrawInspTab(ui, "wm_it0", "城市属性", wm.InspectorTab == 0, tabW, () => { wm.InspectorTab = 0; wm.GraphLayer = 0; });
-				DrawInspTab(ui, "wm_it1", "片区属性", wm.InspectorTab == 1, tabW, () => { wm.InspectorTab = 1; wm.GraphLayer = 1; });
-				DrawInspTab(ui, "wm_it2", "房间属性", wm.InspectorTab == 2, tabW, () => { wm.InspectorTab = 2; wm.GraphLayer = 2; });
+				DrawInspTab(ui, "wm_it0", ViewText.Get("ui.studio.studio_world_map_editor.right_inspector_pane.wm_it0"), wm.InspectorTab == 0, tabW, () => { wm.InspectorTab = 0; wm.GraphLayer = 0; });
+				DrawInspTab(ui, "wm_it1", ViewText.Get("ui.studio.studio_world_map_editor.right_inspector_pane.wm_it1"), wm.InspectorTab == 1, tabW, () => { wm.InspectorTab = 1; wm.GraphLayer = 1; });
+				DrawInspTab(ui, "wm_it2", ViewText.Get("ui.studio.studio_world_map_editor.right_inspector_pane.wm_it2"), wm.InspectorTab == 2, tabW, () => { wm.InspectorTab = 2; wm.GraphLayer = 2; });
 			}
 
 			using (ui.Div("wm_idiv").Width(iw).Height(1f).Bg(CyberTokens.CyanHairline)) { }
@@ -651,33 +651,33 @@ public static class StudioWorldMapEditorViews
 
 			using (ui.Div("wm_sp").Grow(1f)) { }
 
-			ui.Label("wm_hint", "格位坐标与正交通道实时同步，点左侧保存 open_world.erc。").Width(iw).FontSize(9.8f).Color(CyberTokens.TextDim).MaxLines(2);
+			ui.Label("wm_hint", ViewText.Get("ui.studio.studio_world_map_editor.right_inspector_pane.wm_hint")).Width(iw).FontSize(9.8f).Color(CyberTokens.TextDim).MaxLines(2);
 		}
 	}
 
 	private static void RenderCityInspector(EgoUi ui, StudioWorkbenchState st, StudioWorldMapEditorState wm, OpenWorldCatalog catalog, float iw)
 	{
 		EraCityDef? cur = catalog.FindCity(wm.SelectedCityId);
-		ui.Label("wm_ci_id", $"都市 ID：{wm.SelectedCityId}  ·  格位 ({wm.CityGridX}, {wm.CityGridY})").FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
-		wm.CityNameRect = DrawNativeInputSlot(ui, "wm_ci_nm", "都市名称", iw);
-		wm.CitySubtitleRect = DrawNativeInputSlot(ui, "wm_ci_sub", "副标题", iw);
-		wm.CityRegionRect = DrawNativeInputSlot(ui, "wm_ci_reg", "所属星域 / 区域标签", iw);
-		wm.CityDescRect = DrawNativeInputSlot(ui, "wm_ci_dsc", "都市风貌描述", iw, 38f);
+		ui.Label("wm_ci_id", ViewText.Format("ui.studio.studio_world_map_editor.city_inspector.wm_ci_id", ("selected_city_id", wm.SelectedCityId), ("city_grid_x", wm.CityGridX), ("city_grid_y", wm.CityGridY))).FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
+		wm.CityNameRect = DrawNativeInputSlot(ui, "wm_ci_nm", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_nm"), iw);
+		wm.CitySubtitleRect = DrawNativeInputSlot(ui, "wm_ci_sub", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_sub"), iw);
+		wm.CityRegionRect = DrawNativeInputSlot(ui, "wm_ci_reg", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_reg"), iw);
+		wm.CityDescRect = DrawNativeInputSlot(ui, "wm_ci_dsc", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_dsc"), iw, 38f);
 
-		ui.Label("wm_ci_col_l", "都市主题强调色：").FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
+		ui.Label("wm_ci_col_l", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_col_l")).FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
 		DrawColorSwatches(ui, "wm_ci_sw", wm.CityAccent, iw, c => { wm.CityAccent = c; wm.IsDirty = true; });
 
-		RenderInspectorLinksSection(ui, st, "正交直连都市：", cur?.ResolvedLinks ?? [], id => catalog.FindCity(id)?.Name ?? id,
+		RenderInspectorLinksSection(ui, st, ViewText.Get("ui.studio.studio_world_map_editor.city_inspector"), cur?.ResolvedLinks ?? [], id => catalog.FindCity(id)?.Name ?? id,
 			targetId => { catalog.ToggleCityLink(wm.SelectedCityId, targetId); wm.IsDirty = true; }, iw);
 
-		if (CyberPrimitives.OvalPillButton(ui, "wm_ci_apply", "应用都市修改", iw, 32f, activeLime: true, fontSize: 11.4f))
+		if (CyberPrimitives.OvalPillButton(ui, "wm_ci_apply", ViewText.Get("ui.studio.studio_world_map_editor.city_inspector.wm_ci_apply"), iw, 32f, activeLime: true, fontSize: 11.4f))
 		{
 			catalog.UpsertCity(new EraCityDef(
 				wm.SelectedCityId, wm.CityName, wm.CitySubtitle, wm.CityRegion, wm.CityAccent,
 				cur?.IconKey ?? "compass", wm.CityTravelMinutes, wm.CityDesc, cur?.SortOrder ?? 0, "",
 				cur?.ResolvedNodeX ?? 0.5f, cur?.ResolvedNodeY ?? 0.5f, cur?.ResolvedLinks ?? [], wm.CityGridX, wm.CityGridY));
 			wm.IsDirty = true;
-			st.ShowToast($"✓ 已更新都市格子「{wm.CityName}」");
+			st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.city_inspector.2", ("city_name", wm.CityName)));
 		}
 	}
 
@@ -686,17 +686,17 @@ public static class StudioWorldMapEditorViews
 		EraDistrictDef? cur = catalog.FindDistrict(wm.SelectedDistrictId);
 		if (cur is null)
 		{
-			ui.Label("wm_di_none", "请点击画布中任意片区格子，或点击空格「+ 落位」创建。").Width(iw).FontSize(11.2f).Color(CyberTokens.TextMuted).MaxLines(2);
+			ui.Label("wm_di_none", ViewText.Get("ui.studio.studio_world_map_editor.district_inspector.wm_di_none")).Width(iw).FontSize(11.2f).Color(CyberTokens.TextMuted).MaxLines(2);
 			return;
 		}
-		ui.Label("wm_di_id", $"片区 ID：{cur.DistrictId}  ·  格位 ({cur.GridX}, {cur.GridY})").FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
-		wm.DistNameRect = DrawNativeInputSlot(ui, "wm_di_nm", "片区名称", iw);
-		wm.DistSubtitleRect = DrawNativeInputSlot(ui, "wm_di_sub", "片区简介副标题", iw);
+		ui.Label("wm_di_id", ViewText.Format("ui.studio.studio_world_map_editor.district_inspector.wm_di_id", ("district_id", cur.DistrictId), ("grid_x", cur.GridX), ("grid_y", cur.GridY))).FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
+		wm.DistNameRect = DrawNativeInputSlot(ui, "wm_di_nm", ViewText.Get("ui.studio.studio_world_map_editor.district_inspector.wm_di_nm"), iw);
+		wm.DistSubtitleRect = DrawNativeInputSlot(ui, "wm_di_sub", ViewText.Get("ui.studio.studio_world_map_editor.district_inspector.wm_di_sub"), iw);
 
-		ui.Label("wm_di_col_l", "片区格子主题色：").FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
+		ui.Label("wm_di_col_l", ViewText.Get("ui.studio.studio_world_map_editor.district_inspector.wm_di_col_l")).FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
 		DrawColorSwatches(ui, "wm_di_sw", wm.DistAccent, iw, c => { wm.DistAccent = c; wm.IsDirty = true; });
 
-		ui.Label("wm_di_bg_l", $"16:9 场景原画 ({wm.DistBgKey})：").FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
+		ui.Label("wm_di_bg_l", ViewText.Format("ui.studio.studio_world_map_editor.district_inspector.wm_di_bg_l", ("dist_bg_key", wm.DistBgKey))).FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
 		float bw = (iw - 12f) / 3f;
 		for (int row = 0; row < 3; row++)
 		{
@@ -712,17 +712,17 @@ public static class StudioWorldMapEditorViews
 			}
 		}
 
-		RenderInspectorLinksSection(ui, st, "已打通正交通道（点击封闭）：", cur.ResolvedLinks, id => catalog.FindDistrict(id)?.Name ?? id,
+		RenderInspectorLinksSection(ui, st, ViewText.Get("ui.studio.studio_world_map_editor.district_inspector"), cur.ResolvedLinks, id => catalog.FindDistrict(id)?.Name ?? id,
 			targetId => { catalog.ToggleDistrictLink(cur.DistrictId, targetId); wm.IsDirty = true; }, iw);
 
-		if (CyberPrimitives.OvalPillButton(ui, "wm_di_apply", "应用片区修改", iw, 32f, activeLime: true, fontSize: 11.4f))
+		if (CyberPrimitives.OvalPillButton(ui, "wm_di_apply", ViewText.Get("ui.studio.studio_world_map_editor.district_inspector.wm_di_apply"), iw, 32f, activeLime: true, fontSize: 11.4f))
 		{
 			catalog.UpsertDistrict(new EraDistrictDef(
 				cur.DistrictId, cur.CityId, wm.DistName, wm.DistSubtitle, wm.DistAccent,
 				wm.DistBgKey, cur.GridX, cur.GridY, cur.EntryRoomId, cur.SortOrder, "",
 				cur.ResolvedNodeX, cur.ResolvedNodeY, cur.ResolvedLinks));
 			wm.IsDirty = true;
-			st.ShowToast($"✓ 已更新片区格子「{wm.DistName}」");
+			st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.district_inspector.2", ("dist_name", wm.DistName)));
 		}
 	}
 
@@ -731,15 +731,15 @@ public static class StudioWorldMapEditorViews
 		EraRoomDef? cur = catalog.FindRoom(wm.SelectedRoomId);
 		if (cur is null)
 		{
-			ui.Label("wm_ri_none", "请切换到「③ 房间格子」并点击任意房间格子。").Width(iw).FontSize(11.2f).Color(CyberTokens.TextMuted).MaxLines(2);
+			ui.Label("wm_ri_none", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_none")).Width(iw).FontSize(11.2f).Color(CyberTokens.TextMuted).MaxLines(2);
 			return;
 		}
 
-		ui.Label("wm_ri_id", $"房间 ID：{cur.RoomId}  ·  格位 ({cur.GridX}, {cur.GridY})").FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
-		wm.RoomNameRect = DrawNativeInputSlot(ui, "wm_ri_nm", "房间名称", iw);
-		wm.RoomDescRect = DrawNativeInputSlot(ui, "wm_ri_dsc", "Era 叙事场景描写", iw, 46f);
+		ui.Label("wm_ri_id", ViewText.Format("ui.studio.studio_world_map_editor.room_inspector.wm_ri_id", ("room_id", cur.RoomId), ("grid_x", cur.GridX), ("grid_y", cur.GridY))).FontSize(10.2f).Color(CyberTokens.CyanBright).MaxLines(1);
+		wm.RoomNameRect = DrawNativeInputSlot(ui, "wm_ri_nm", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_nm"), iw);
+		wm.RoomDescRect = DrawNativeInputSlot(ui, "wm_ri_dsc", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_dsc"), iw, 46f);
 
-		ui.Label("wm_ri_mk_l", "房间图标标记：").FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
+		ui.Label("wm_ri_mk_l", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_mk_l")).FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
 		float mw = (iw - 12f) / 3f;
 		for (int row = 0; row < 2; row++)
 		{
@@ -755,26 +755,26 @@ public static class StudioWorldMapEditorViews
 			}
 		}
 
-		ui.Label("wm_ri_fl_l", "房间功能标记：").FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
+		ui.Label("wm_ri_fl_l", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_fl_l")).FontSize(10.4f).Bold().Color(CyberTokens.TextMuted);
 		float fw = (iw - 12f) / 3f;
 		using (ui.Row("wm_fl_row").Width(iw).Gap(6f))
 		{
-			if (DrawMiniChip(ui, "wm_fl_slp", wm.RoomCanSleep ? "✓ 可就寝" : "可就寝", wm.RoomCanSleep, fw)) { wm.RoomCanSleep = !wm.RoomCanSleep; wm.IsDirty = true; }
-			if (DrawMiniChip(ui, "wm_fl_shp", wm.RoomHasShop ? "✓ 有卡店" : "有卡店", wm.RoomHasShop, fw)) { wm.RoomHasShop = !wm.RoomHasShop; wm.IsDirty = true; }
-			if (DrawMiniChip(ui, "wm_fl_trn", wm.RoomIsTransit ? "✓ 磁浮站" : "磁浮站", wm.RoomIsTransit, fw)) { wm.RoomIsTransit = !wm.RoomIsTransit; wm.IsDirty = true; }
+			if (DrawMiniChip(ui, "wm_fl_slp", wm.RoomCanSleep ? ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_slp") : ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_slp.2"), wm.RoomCanSleep, fw)) { wm.RoomCanSleep = !wm.RoomCanSleep; wm.IsDirty = true; }
+			if (DrawMiniChip(ui, "wm_fl_shp", wm.RoomHasShop ? ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_shp") : ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_shp.2"), wm.RoomHasShop, fw)) { wm.RoomHasShop = !wm.RoomHasShop; wm.IsDirty = true; }
+			if (DrawMiniChip(ui, "wm_fl_trn", wm.RoomIsTransit ? ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_trn") : ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_fl_trn.2"), wm.RoomIsTransit, fw)) { wm.RoomIsTransit = !wm.RoomIsTransit; wm.IsDirty = true; }
 		}
 
-		RenderInspectorLinksSection(ui, st, "已连通房间（点击封闭）：", cur.ResolvedLinks, id => catalog.FindRoom(id)?.Name ?? id,
+		RenderInspectorLinksSection(ui, st, ViewText.Get("ui.studio.studio_world_map_editor.room_inspector"), cur.ResolvedLinks, id => catalog.FindRoom(id)?.Name ?? id,
 			targetId => { catalog.ToggleRoomLink(cur.RoomId, targetId); wm.IsDirty = true; }, iw);
 
-		if (CyberPrimitives.OvalPillButton(ui, "wm_ri_apply", "应用房间修改", iw, 32f, activeLime: true, fontSize: 11.4f))
+		if (CyberPrimitives.OvalPillButton(ui, "wm_ri_apply", ViewText.Get("ui.studio.studio_world_map_editor.room_inspector.wm_ri_apply"), iw, 32f, activeLime: true, fontSize: 11.4f))
 		{
 			catalog.UpsertRoom(new EraRoomDef(
 				cur.RoomId, cur.DistrictId, wm.RoomName, wm.RoomDesc, cur.GridX, cur.GridY,
 				wm.RoomMarker, wm.RoomCanSleep, wm.RoomHasShop, wm.RoomIsTransit, "",
 				cur.ResolvedNodeX, cur.ResolvedNodeY, cur.ResolvedLinks));
 			wm.IsDirty = true;
-			st.ShowToast($"✓ 已更新房间格子「{wm.RoomName}」");
+			st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.room_inspector.2", ("room_name", wm.RoomName)));
 		}
 	}
 
@@ -790,7 +790,7 @@ public static class StudioWorldMapEditorViews
 		ui.Label("wm_lk_h", $"{title} ({links.Count})").FontSize(10.2f).Bold().Color(CyberTokens.TextMuted);
 		if (links.Count == 0)
 		{
-			ui.Label("wm_lk_e", "暂无正交通道（用画布「开关通道」连接相邻格）。").Width(iw).FontSize(9.6f).Color(CyberTokens.TextDim).MaxLines(1);
+			ui.Label("wm_lk_e", ViewText.Get("ui.studio.studio_world_map_editor.inspector_links_section.wm_lk_e")).Width(iw).FontSize(9.6f).Color(CyberTokens.TextDim).MaxLines(1);
 			return;
 		}
 
@@ -806,7 +806,7 @@ public static class StudioWorldMapEditorViews
 					if (DrawMiniChip(ui, $"wm_lk_{i + c}", $"═ {labelOf(tid)} ×", false, chipW))
 					{
 						onRemove(tid);
-						st.ShowToast($"已封闭正交通道 → {labelOf(tid)}");
+						st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.inspector_links_section", ("label_of", labelOf(tid))));
 					}
 				}
 			}
@@ -837,21 +837,21 @@ public static class StudioWorldMapEditorViews
 	{
 		int n = catalog.GetCities().Count + 1;
 		string newId = $"city_custom_{n}";
-		catalog.UpsertCity(new EraCityDef(newId, $"新开放都市 #{n}", "由格子编辑器创建的开放都市", "自由新星域", "#38E1FF", "compass", 30, "玩家或 Mod 作者新建的自由开放都市。", n - 1, "", 0.5f, 0.5f, [], gx, gy));
+		catalog.UpsertCity(new EraCityDef(newId, ViewText.Format("ui.studio.studio_world_map_editor.create_new_city_at", ("n", n)), ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.2"), ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.3"), "#38E1FF", "compass", 30, ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.4"), n - 1, "", 0.5f, 0.5f, [], gx, gy));
 		foreach (EraCityDef nb in catalog.GetCities().Where(c => c.CityId != newId && Math.Abs(c.GridX - gx) + Math.Abs(c.GridY - gy) == 1))
 			catalog.ToggleCityLink(newId, nb.CityId);
 
 		string dId = $"dist_{newId}_hub";
 		string rId = $"room_{newId}_plaza";
-		catalog.UpsertDistrict(new EraDistrictDef(dId, newId, $"都市 #{n} 中央区", "城市枢纽格子", "#38BDF8", "dist_starlight_city", 1, 1, rId, 0, "", 0.5f, 0.5f, []));
-		catalog.UpsertRoom(new EraRoomDef(rId, dId, "中央星轨广场", "新都市的中央汇合广场与决斗大厅。", 1, 1, "T", false, true, true, "", 0.5f, 0.5f, []));
+		catalog.UpsertDistrict(new EraDistrictDef(dId, newId, ViewText.Format("ui.studio.studio_world_map_editor.create_new_city_at.5", ("n", n)), ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.6"), "#38BDF8", "dist_starlight_city", 1, 1, rId, 0, "", 0.5f, 0.5f, []));
+		catalog.UpsertRoom(new EraRoomDef(rId, dId, ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.7"), ViewText.Get("ui.studio.studio_world_map_editor.create_new_city_at.8"), 1, 1, "T", false, true, true, "", 0.5f, 0.5f, []));
 
 		wm.SelectedCityId = newId;
 		wm.SelectedDistrictId = dId;
 		wm.SelectedRoomId = rId;
 		wm.IsDirty = true;
 		wm.SyncDraftsFromCatalog(catalog);
-		st.ShowToast($"✦ 已在格位 ({gx},{gy}) 创建开放都市「新开放都市 #{n}」");
+		st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.create_new_city_at.9", ("gx", gx), ("gy", gy), ("n", n)));
 	}
 
 	private static void CreateNewDistrictAt(StudioWorkbenchState st, StudioWorldMapEditorState wm, OpenWorldCatalog catalog, int gx, int gy)
@@ -860,8 +860,8 @@ public static class StudioWorldMapEditorViews
 		int n = existing.Count + 1;
 		string newId = $"dist_{wm.SelectedCityId}_g{gx}_{gy}_{n}";
 		string rId = $"room_{newId}_entry";
-		catalog.UpsertDistrict(new EraDistrictDef(newId, wm.SelectedCityId, $"新片区 #{n}", "肉鸽格子拓展片区", s_accentSwatches[n % s_accentSwatches.Length], "dist_starlight_city", gx, gy, rId, n - 1, "", 0.5f, 0.5f, []));
-		catalog.UpsertRoom(new EraRoomDef(rId, newId, $"片区 #{n} 中央大厅", "在此补充该地点的 Era 叙事场景描写。", 1, 1, "D", false, false, true, "", 0.5f, 0.5f, []));
+		catalog.UpsertDistrict(new EraDistrictDef(newId, wm.SelectedCityId, ViewText.Format("ui.studio.studio_world_map_editor.create_new_district_at", ("n", n)), ViewText.Get("ui.studio.studio_world_map_editor.create_new_district_at.2"), s_accentSwatches[n % s_accentSwatches.Length], "dist_starlight_city", gx, gy, rId, n - 1, "", 0.5f, 0.5f, []));
+		catalog.UpsertRoom(new EraRoomDef(rId, newId, ViewText.Format("ui.studio.studio_world_map_editor.create_new_district_at.3", ("n", n)), ViewText.Get("ui.studio.studio_world_map_editor.create_new_district_at.4"), 1, 1, "D", false, false, true, "", 0.5f, 0.5f, []));
 
 		foreach (EraDistrictDef nb in existing.Where(d => Math.Abs(d.GridX - gx) + Math.Abs(d.GridY - gy) == 1))
 			catalog.ToggleDistrictLink(newId, nb.DistrictId);
@@ -871,7 +871,7 @@ public static class StudioWorldMapEditorViews
 		wm.InspectorTab = 1;
 		wm.IsDirty = true;
 		wm.SyncDraftsFromCatalog(catalog);
-		st.ShowToast($"✦ 已在格位 ({gx},{gy}) 落位新片区 #{n} 并自动接通相邻通道！");
+		st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.create_new_district_at.5", ("gx", gx), ("gy", gy), ("n", n)));
 	}
 
 	private static void CreateNewRoomAt(StudioWorkbenchState st, StudioWorldMapEditorState wm, OpenWorldCatalog catalog, int gx, int gy)
@@ -880,7 +880,7 @@ public static class StudioWorldMapEditorViews
 		var existing = catalog.GetRoomsInDistrict(wm.SelectedDistrictId);
 		int n = existing.Count + 1;
 		string newId = $"room_{wm.SelectedDistrictId}_g{gx}_{gy}_{n}";
-		catalog.UpsertRoom(new EraRoomDef(newId, wm.SelectedDistrictId, $"新房间 #{n}", "在此补充该房间的 Era 叙事场景描写。", gx, gy, ".", false, false, false, "", 0.5f, 0.5f, []));
+		catalog.UpsertRoom(new EraRoomDef(newId, wm.SelectedDistrictId, ViewText.Format("ui.studio.studio_world_map_editor.create_new_room_at", ("n", n)), ViewText.Get("ui.studio.studio_world_map_editor.create_new_room_at.2"), gx, gy, ".", false, false, false, "", 0.5f, 0.5f, []));
 
 		foreach (EraRoomDef nb in existing.Where(r => Math.Abs(r.GridX - gx) + Math.Abs(r.GridY - gy) == 1))
 			catalog.ToggleRoomLink(newId, nb.RoomId);
@@ -889,42 +889,42 @@ public static class StudioWorldMapEditorViews
 		wm.InspectorTab = 2;
 		wm.IsDirty = true;
 		wm.SyncDraftsFromCatalog(catalog);
-		st.ShowToast($"✦ 已在格位 ({gx},{gy}) 落位新房间 #{n} 并自动接通相邻通道！");
+		st.ShowToast(ViewText.Format("ui.studio.studio_world_map_editor.create_new_room_at.3", ("gx", gx), ("gy", gy), ("n", n)));
 	}
 
 	private static void DeleteSelectedTile(StudioWorkbenchState st, StudioWorldMapEditorState wm, OpenWorldCatalog catalog)
 	{
 		if (wm.GraphLayer == 0)
 		{
-			if (catalog.GetCities().Count <= 1) { st.ShowToast("至少需保留一座开放都市！"); return; }
+			if (catalog.GetCities().Count <= 1) { st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile")); return; }
 			if (catalog.DeleteCity(wm.SelectedCityId))
 			{
 				wm.IsDirty = true;
 				wm.SelectedCityId = "";
 				wm.SyncDraftsFromCatalog(catalog);
-				st.ShowToast("已删除选中都市及其下属片区。");
+				st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile.2"));
 			}
 		}
 		else if (wm.GraphLayer == 1)
 		{
-			if (catalog.GetDistrictsInCity(wm.SelectedCityId).Count <= 1) { st.ShowToast("每座都市至少需保留一个片区格子！"); return; }
+			if (catalog.GetDistrictsInCity(wm.SelectedCityId).Count <= 1) { st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile.3")); return; }
 			if (catalog.DeleteDistrict(wm.SelectedDistrictId))
 			{
 				wm.IsDirty = true;
 				wm.SelectedDistrictId = "";
 				wm.SyncDraftsFromCatalog(catalog);
-				st.ShowToast("已删除选中片区格子并清理通道。");
+				st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile.4"));
 			}
 		}
 		else
 		{
-			if (catalog.GetRoomsInDistrict(wm.SelectedDistrictId).Count <= 1) { st.ShowToast("每个片区至少需保留一个房间格子！"); return; }
+			if (catalog.GetRoomsInDistrict(wm.SelectedDistrictId).Count <= 1) { st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile.5")); return; }
 			if (catalog.DeleteRoom(wm.SelectedRoomId))
 			{
 				wm.IsDirty = true;
 				wm.SelectedRoomId = "";
 				wm.SyncDraftsFromCatalog(catalog);
-				st.ShowToast("已删除选中房间格子。");
+				st.ShowToast(ViewText.Get("ui.studio.studio_world_map_editor.delete_selected_tile.6"));
 			}
 		}
 	}

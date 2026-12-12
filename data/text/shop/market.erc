@@ -1,0 +1,86 @@
+ui_text("shop.market.rarity_n")
+    set_text("N 普通")
+
+ui_text("shop.market.rarity_r")
+    set_text("R 稀有")
+
+ui_text("shop.market.rarity_sr")
+    set_text("SR 精罕")
+
+ui_text("shop.market.rarity_ur")
+    set_text("UR 极罕")
+
+ui_text("shop.market.rarity_ser")
+    set_text("SER 传说闪")
+
+ui_text("shop.market.trend_0")
+    set_text("光属性与星辉构筑热潮")
+
+ui_text("shop.market.detail_0")
+    set_text("光属性单卡市价 +28%")
+
+ui_text("shop.market.trend_1")
+    set_text("额外卡组王牌争霸赛")
+
+ui_text("shop.market.detail_1")
+    set_text("额外卡组怪兽市价 +30%")
+
+ui_text("shop.market.trend_2")
+    set_text("速攻与魔法展开潮")
+
+ui_text("shop.market.detail_2")
+    set_text("魔法卡市价 +26%")
+
+ui_text("shop.market.trend_3")
+    set_text("高攻重装怪兽抢购潮")
+
+ui_text("shop.market.detail_3")
+    set_text("ATK ≥ 2400 怪兽市价 +28%")
+
+ui_text("shop.market.trend_4")
+    set_text("暗属性与箱庭战术热潮")
+
+ui_text("shop.market.detail_4")
+    set_text("暗属性单卡市价 +28%")
+
+ui_text("shop.market.trend_5")
+    set_text("反击结界与陷阱防线热潮")
+
+ui_text("shop.market.detail_5")
+    set_text("陷阱卡市价 +26%")
+
+ui_text("shop.market.unknown_card")
+    set_text("原创卡牌 #{code}")
+
+ui_text("shop.market.pack")
+    set_text("卡包")
+
+ui_text("shop.market.deck")
+    set_text("卡组")
+
+ui_text("shop.market.invalid")
+    set_text("商品已失效，请重新选择。")
+
+ui_text("shop.market.sold_out")
+    set_text("本批次已售罄。")
+
+ui_text("shop.market.insufficient")
+    set_text("可用 DP 不足。")
+
+ui_text("shop.market.buy")
+    set_text("入库「{name}」 −{cost} DP")
+
+ui_text("shop.market.out")
+    set_text("库存不足。")
+
+ui_text("shop.market.full")
+    set_text("展柜已满，请先下架商品或扩建。")
+
+ui_text("shop.market.list")
+    set_text("「{name}」已放入 {slot} 号展柜。")
+
+ui_text("shop.market.unpack")
+    set_text("拆解「{name}」 · {count} 张单卡已入库。")
+
+ui_text("shop.market.invalid_action")
+    set_text("无法执行此操作。")

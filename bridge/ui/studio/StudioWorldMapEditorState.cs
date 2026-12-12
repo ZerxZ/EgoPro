@@ -7,7 +7,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// Isolated state container for EgoPro Studio's <b>Unbounded Roguelike Orthogonal Grid-Tile Map Editor</b>
 /// (<c>StudioTopModule.WorldMapEditor</c>). Zero 3×3 cap: click any empty grid cell to place a tile,
-/// toggle orthogonal doorway corridors, snap-move tiles, roll organic roguelike clusters, and save <c>open_world.erc</c>.
+/// toggle orthogonal doorway corridors, snap-move tiles, roll organic roguelike clusters, and save the project map modules.
 /// </summary>
 public sealed class StudioWorldMapEditorState
 {

@@ -1,0 +1,16 @@
+// 驻店编制、代售与每日结算。
+export function shop_staff_capacity(level: int) { return Math.min(4, level + 1) }
+export function shop_staff_delay_seconds() { return 3 }
+
+export function shop_staff_minimum_percent() {
+    return 85
+}
+
+export function calc_daily_staff_member_coins(favorability: int, shop_level: int) {
+    const fav_bonus = Math.round(Math.clamp(Math.floor(favorability / 10.0), 0.0, 75.0))
+    return 55 + fav_bonus
+}
+
+export function calc_daily_staff_member_rep(favorability: int, shop_level: int) {
+    return 4
+}

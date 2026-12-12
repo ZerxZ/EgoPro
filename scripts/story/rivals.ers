@@ -1,0 +1,24 @@
+// 两个席位也决定世界约战的宿敌名单。实际战后通过 World.get_flag("角色ID.result")
+// 读取决斗者视角的 win、lose、draw，角色ID.matches 为累计场次，未交手时均为空串。
+export function world_intro_rival(key: string) {
+    if (key == "first") { return "rival_hayate" }
+    if (key == "second") { return "rival_shiori" }
+    if (key == "meeting") { return "city_hall" }
+    return ""
+}
+
+export function world_intro_rival_stay() {
+    return 240
+}
+
+// 只在故事开局确认卡组时分配。角色、地点或任意一副牌缺失时，保留两份原档案。
+// 三副预组按顺序轮选。沿用自建卡组或别的预组时，两人分别选星钢与星咏。
+export function world_intro_rival_deck(selected: string, seat: string) {
+    if (selected == "builtin:astral_mecha") {
+        return seat == "first" ? "builtin:lyra_magica" : "builtin:chrono_dragon"
+    }
+    if (selected == "builtin:lyra_magica") {
+        return seat == "first" ? "builtin:chrono_dragon" : "builtin:astral_mecha"
+    }
+    return seat == "first" ? "builtin:astral_mecha" : "builtin:lyra_magica"
+}

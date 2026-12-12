@@ -65,8 +65,8 @@ public static class StudioScriptMapAssetViews
 				float iw = chListW - 16f;
 				using (ui.Row("sc_ch_h").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("sc_ch_t", $"剧本 ({st.Scripts.Count})").Bold().FontSize(13f).Color(CyberTokens.CyanBright);
-					if (CyberPrimitives.OvalPillButton(ui, "sc_new", "+ 新建", 58f, 24f, activeLime: true, fontSize: 10.6f))
+					ui.Label("sc_ch_t", ViewText.Format("ui.studio.studio_script_map_asset.script_editor_module.sc_ch_t", ("count", st.Scripts.Count))).Bold().FontSize(13f).Color(CyberTokens.CyanBright);
+					if (CyberPrimitives.OvalPillButton(ui, "sc_new", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_new"), 58f, 24f, activeLime: true, fontSize: 10.6f))
 						st.ShowNewScriptModal = true;
 				}
 
@@ -77,7 +77,7 @@ public static class StudioScriptMapAssetViews
 					{
 						if (st.Scripts.Count == 0)
 						{
-							u.Label("sc_emp", "scripts/ 目录暂无剧本。点右上「+ 新建」快速生成首个章节。")
+							u.Label("sc_emp", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_emp"))
 								.FontSize(11.4f).Color(CyberTokens.TextMuted);
 							return;
 						}
@@ -101,7 +101,7 @@ public static class StudioScriptMapAssetViews
 
 								using (u.Row("__cm").Gap(5f).Align(EgoAlign.Center))
 								{
-									u.Label("__cb", $"{doc.Blocks.Count} 块").FontSize(10.2f).Color(CyberTokens.TextMuted);
+									u.Label("__cb", ViewText.Format("ui.studio.studio_script_map_asset.script_editor_module.sc_ch_scr", ("count", doc.Blocks.Count))).FontSize(10.2f).Color(CyberTokens.TextMuted);
 									if (doc.BranchCount > 0)
 										u.Label("__cbr", $"⑂ {doc.BranchCount}").Bold().FontSize(10.2f).Color(CyberTokens.Violet);
 									if (doc.OwnerScope != "core")
@@ -145,7 +145,7 @@ public static class StudioScriptMapAssetViews
 						{
 							if (vm == 1 && st.ScriptViewMode == 0)
 							{
-								doc.RawSource = StudioScriptAndAssetService.SerializeBlocks(doc.Blocks);
+								doc.RawSource = StudioScriptAndAssetService.SourceFromBlocks(doc);
 								st.ScriptCodeEditor.ScrollY = st.ScriptCodeEditor.TargetScrollY = 0f;
 							}
 							else if (vm == 0 && st.ScriptViewMode == 1)
@@ -164,14 +164,14 @@ public static class StudioScriptMapAssetViews
 						{
 							ui.Label("sc_fn", doc.RelativePath).Grow(1f).MinWidth(0f).FontSize(10.8f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
 							if (st.ScriptViewMode == 1 &&
-								CyberPrimitives.OvalPillButton(ui, "sc_sync_blk", "同步积木", 76f, 28f, borderOverride: CyberTokens.LimeBright, fontSize: 10.8f))
+								CyberPrimitives.OvalPillButton(ui, "sc_sync_blk", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_sync_blk"), 76f, 28f, borderOverride: CyberTokens.LimeBright, fontSize: 10.8f))
 							{
 								doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
 								st.SelectedBlockIdx = doc.Blocks.Count > 0 ? Math.Clamp(st.SelectedBlockIdx, 0, doc.Blocks.Count - 1) : 0;
 								cb.OnRebuildFlowcharts();
-								st.Characters.ShowToast($"✓ 已从代码同步 {doc.Blocks.Count} 个剧本积木并刷新流程图");
+								st.Characters.ShowToast(ViewText.Format("ui.studio.studio_script_map_asset.script_editor_module", ("count", doc.Blocks.Count)));
 							}
-							if (CyberPrimitives.OvalPillButton(ui, "sc_to_flow", "流程图", 72f, 28f, borderOverride: CyberTokens.Violet, fontSize: 11f, icon: CyberIcon.Sparkles))
+							if (CyberPrimitives.OvalPillButton(ui, "sc_to_flow", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_to_flow"), 72f, 28f, borderOverride: CyberTokens.Violet, fontSize: 11f, icon: CyberIcon.Sparkles))
 							{
 								if (st.ScriptViewMode == 1)
 									doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
@@ -180,7 +180,7 @@ public static class StudioScriptMapAssetViews
 								cb.OnRebuildFlowcharts();
 								st.ActiveModule = StudioTopModule.NarrativeMap;
 							}
-							if (CyberPrimitives.OvalPillButton(ui, "sc_save_doc", "保存剧本", 92f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.2f, icon: CyberIcon.Save))
+							if (CyberPrimitives.OvalPillButton(ui, "sc_save_doc", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_save_doc"), 92f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.2f, icon: CyberIcon.Save))
 								cb.OnSaveCurrentScript();
 						}
 					}
@@ -192,23 +192,23 @@ public static class StudioScriptMapAssetViews
 					using (ui.Row("sc_ins_bar").Width(iw).Wrap().Gap(5f).Align(EgoAlign.Center)
 						.Pad(5f, 7f).Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(5f))
 					{
-						ui.Label("sc_ins_l", "+ 插入:").Bold().FontSize(10.8f).Color(CyberTokens.TextMuted);
-						RenderInsertBlockChip(ui, "in_dlg", "对话", CyberTokens.CyanBright, () => InsertBlockAfterSelected(st, StudioBlockKind.Dialogue, cbLocal));
+						ui.Label("sc_ins_l", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_ins_l")).Bold().FontSize(10.8f).Color(CyberTokens.TextMuted);
+						RenderInsertBlockChip(ui, "in_dlg", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_dlg"), CyberTokens.CyanBright, () => InsertBlockAfterSelected(st, StudioBlockKind.Dialogue, cbLocal));
 						RenderInsertBlockChip(ui, "in_sp", "Spine", CyberTokens.LimeBright, () => InsertBlockAfterSelected(st, StudioBlockKind.SpineCue, cbLocal));
-						RenderInsertBlockChip(ui, "in_bg", "场景", CyberTokens.Mint, () => InsertBlockAfterSelected(st, StudioBlockKind.SceneBg, cbLocal));
-						RenderInsertBlockChip(ui, "in_bgm", "音乐", EgoColor.FromHex("#FF85B3"), () => InsertBlockAfterSelected(st, StudioBlockKind.Audio, cbLocal));
-						RenderInsertBlockChip(ui, "in_if", "条件", EgoColor.FromHex("#F59E0B"), () => InsertBlockAfterSelected(st, StudioBlockKind.Condition, cbLocal));
-						RenderInsertBlockChip(ui, "in_ch", "分支", CyberTokens.Violet, () => InsertBlockAfterSelected(st, StudioBlockKind.Choice, cbLocal));
-						RenderInsertBlockChip(ui, "in_dl", "决斗", CyberTokens.Gold, () => InsertBlockAfterSelected(st, StudioBlockKind.DuelTrigger, cbLocal));
-						RenderInsertBlockChip(ui, "in_vr", "变量", CyberTokens.CyanRule, () => InsertBlockAfterSelected(st, StudioBlockKind.Variable, cbLocal));
-						RenderInsertBlockChip(ui, "in_fl", "返回/跳转", EgoColor.FromHex("#14B8A6"), () => InsertBlockAfterSelected(st, StudioBlockKind.FlowControl, cbLocal));
+						RenderInsertBlockChip(ui, "in_bg", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_bg"), CyberTokens.Mint, () => InsertBlockAfterSelected(st, StudioBlockKind.SceneBg, cbLocal));
+						RenderInsertBlockChip(ui, "in_bgm", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_bgm"), EgoColor.FromHex("#FF85B3"), () => InsertBlockAfterSelected(st, StudioBlockKind.Audio, cbLocal));
+						RenderInsertBlockChip(ui, "in_if", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_if"), EgoColor.FromHex("#F59E0B"), () => InsertBlockAfterSelected(st, StudioBlockKind.Condition, cbLocal));
+						RenderInsertBlockChip(ui, "in_ch", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_ch"), CyberTokens.Violet, () => InsertBlockAfterSelected(st, StudioBlockKind.Choice, cbLocal));
+						RenderInsertBlockChip(ui, "in_dl", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_dl"), CyberTokens.Gold, () => InsertBlockAfterSelected(st, StudioBlockKind.DuelTrigger, cbLocal));
+						RenderInsertBlockChip(ui, "in_vr", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_vr"), CyberTokens.CyanRule, () => InsertBlockAfterSelected(st, StudioBlockKind.Variable, cbLocal));
+						RenderInsertBlockChip(ui, "in_fl", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.in_fl"), EgoColor.FromHex("#14B8A6"), () => InsertBlockAfterSelected(st, StudioBlockKind.FlowControl, cbLocal));
 					}
 				}
 
 				float listH = MathF.Max(140f, height - (st.ScriptViewMode == 0 ? 104f : 62f));
 				if (doc is null)
 				{
-					ui.Label("sc_nodoc", "请先在左侧新建或选择一个 .erk / .ers 剧本文件。").FontSize(13f).Color(CyberTokens.TextMuted);
+					ui.Label("sc_nodoc", ViewText.Get("ui.studio.studio_script_map_asset.script_editor_module.sc_nodoc")).FontSize(13f).Color(CyberTokens.TextMuted);
 				}
 				else if (st.ScriptViewMode == 1)
 				{
@@ -335,7 +335,7 @@ public static class StudioScriptMapAssetViews
 			// Transport Controls Header: Play/Pause + Replay + Prev/Next
 			using (ui.Row("sc_pv_hdr").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("sc_pv_t", st.PreviewPlaying ? "● 正在播放剧情" : "实时舞台预览")
+				ui.Label("sc_pv_t", st.PreviewPlaying ? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.sc_pv_t") : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.sc_pv_t.2"))
 					.Bold().FontSize(12.2f)
 					.Color(st.PreviewPlaying ? CyberTokens.LimeBright : CyberTokens.CyanBright).NoWrap();
 
@@ -343,7 +343,7 @@ public static class StudioScriptMapAssetViews
 				{
 					if (doc is not null)
 					{
-						string playLbl = st.PreviewPlaying ? "⏸ 暂停" : "▶ 播放";
+						string playLbl = st.PreviewPlaying ? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.play_lbl") : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.play_lbl.2");
 						if (CyberPrimitives.OvalPillButton(ui, "pv_play_tog", playLbl, 68f, 24f, activeLime: st.PreviewPlaying,
 							borderOverride: st.PreviewPlaying ? CyberTokens.LimeBright : CyberTokens.CyanBright, fontSize: 10.6f))
 						{
@@ -371,8 +371,8 @@ public static class StudioScriptMapAssetViews
 			}
 
 			// Live Playable 16:10 Mini VN Stage
-			string activeScene = FindLatestParamUpTo(doc, st.SelectedBlockIdx, StudioBlockKind.SceneBg, "星光决斗大厅");
-			string activeBgm = FindLatestParamUpTo(doc, st.SelectedBlockIdx, StudioBlockKind.Audio, "未设定 BGM");
+			string activeScene = FindLatestParamUpTo(doc, st.SelectedBlockIdx, StudioBlockKind.SceneBg, ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.active_scene"));
+			string activeBgm = FindLatestParamUpTo(doc, st.SelectedBlockIdx, StudioBlockKind.Audio, ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.active_bgm"));
 			string activeSpeaker = FindLatestSpeakerUpTo(doc, st.SelectedBlockIdx, "player");
 			string activeExpr = FindLatestExpressionUpTo(doc, st.SelectedBlockIdx, "normal");
 			ulong portraitTex = cb.ResolveSpeakerPortrait(activeSpeaker, activeExpr);
@@ -387,7 +387,7 @@ public static class StudioScriptMapAssetViews
 					.MaxWidth(iw - 14f).Height(20f).Pad(0f, 8f).Align(EgoAlign.Center)
 					.Bg(MainLobbyViews.Navy).Border(1f, stageAccent.WithAlpha(0.55f)).Radius(4f).Overflow(EgoOverflow.Hidden))
 				{
-					ui.Label("pv_sc_tt", $"场景：{activeScene}").FontSize(9.8f).Color(stageMint).Ellipsis().MaxLines(1);
+					ui.Label("pv_sc_tt", ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_sc_tt", ("active_scene", activeScene))).FontSize(9.8f).Color(stageMint).Ellipsis().MaxLines(1);
 				}
 
 				// Character Expression Portrait / Stylized Actor Badge on Stage Center-Right
@@ -418,7 +418,7 @@ public static class StudioScriptMapAssetViews
 							using (ui.Column("pv_act_tx").Gap(1f))
 							{
 								ui.Label("pv_act_nm", activeSpeaker).Bold().FontSize(11f).Color(stageText).NoWrap();
-								ui.Label("pv_act_ex", $"表情 · {activeExpr}").FontSize(9.4f).Color(stageGold).NoWrap();
+								ui.Label("pv_act_ex", ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_act_ex", ("active_expr", activeExpr))).FontSize(9.4f).Color(stageGold).NoWrap();
 							}
 						}
 					}
@@ -443,7 +443,7 @@ public static class StudioScriptMapAssetViews
 						.Size(iw - 24f, stageH - 42f).Gap(5f).Overflow(EgoOverflow.Hidden))
 					{
 						string prompt = string.Equals(blk.Param2, "era", StringComparison.OrdinalIgnoreCase)
-							? "请选择剧情分支（点击立即试播）："
+							? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.prompt")
 							: TruncateSingleLine(InterpolatePreviewVars(blk.Text, st), 30);
 						ui.Label("pv_op_p", prompt).Width(iw - 24f).Bold().FontSize(10.8f).Color(stageGold).Ellipsis().MaxLines(1);
 
@@ -465,7 +465,7 @@ public static class StudioScriptMapAssetViews
 									st.PreviewLastBlockIdx = st.SelectedBlockIdx;
 									st.PreviewTypewriterChars = 0f;
 									st.PreviewAutoAdvanceTimer = 0f;
-									st.PreviewLastActionNote = $"选:{opt.Id}";
+									st.PreviewLastActionNote = ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane", ("id", opt.Id));
 									st.PreviewPlaying = true;
 									ApplyPreviewBlockSideEffect(st, st.CurrentBlock);
 								}
@@ -479,9 +479,9 @@ public static class StudioScriptMapAssetViews
 						.Width(iw - 24f).Align(EgoAlign.Center).Gap(6f))
 					{
 						ui.Label("pv_dl_t", "⚔ DUEL START ⚔").Bold().FontSize(16f).Color(stageGold);
-						ui.Label("pv_dl_s", $"对手：{blk.Param1} · 卡组：{blk.Param2}")
+						ui.Label("pv_dl_s", ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_dl_s", ("param1", blk.Param1), ("param2", blk.Param2)))
 							.Width(iw - 24f).FontSize(10.8f).Color(stageAccent).Ellipsis().MaxLines(1);
-						ui.Label("pv_dl_h", "点击舞台继续演练后续剧情").FontSize(9.8f).Color(stageText.WithAlpha(0.75f));
+						ui.Label("pv_dl_h", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_dl_h")).FontSize(9.8f).Color(stageText.WithAlpha(0.75f));
 					}
 				}
 				else
@@ -490,8 +490,8 @@ public static class StudioScriptMapAssetViews
 					string fullLine = blk?.Kind == StudioBlockKind.Dialogue
 						? InterpolatePreviewVars(blk.Text, st)
 						: (blk?.Kind == StudioBlockKind.FlowControl
-							? FindLatestDialogueTextUpTo(doc, st.SelectedBlockIdx, st, "✓ 本段演出已到达终点（点击下方按钮进入实机体验）")
-							: (blk is not null ? $"[{DescribeBlock(blk).Tag}] {DescribeBlock(blk).Summary}" : "点击上方「▶ 播放」或下方按钮进入实机剧情/决斗体验。"));
+							? FindLatestDialogueTextUpTo(doc, st.SelectedBlockIdx, st, ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.full_line"))
+							: (blk is not null ? $"[{DescribeBlock(blk).Tag}] {DescribeBlock(blk).Summary}" : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.full_line.2")));
 
 					int showChars = st.PreviewPlaying && blk?.Kind == StudioBlockKind.Dialogue
 						? Math.Clamp((int)st.PreviewTypewriterChars, 0, fullLine.Length)
@@ -507,8 +507,8 @@ public static class StudioScriptMapAssetViews
 						{
 							ui.Label("pv_sp", activeSpeaker).Bold().FontSize(11f).Color(stageSpeakerCol).NoWrap();
 							string rightHint = blk?.Kind == StudioBlockKind.Dialogue
-								? $"表情：{blk.Expression}"
-								: (blk?.Kind == StudioBlockKind.FlowControl ? "✓ 本段结束" : (st.PreviewPlaying ? "点击快进 ▶" : "点击舞台步进"));
+								? ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane.right_hint", ("expression", blk.Expression))
+								: (blk?.Kind == StudioBlockKind.FlowControl ? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.right_hint.2") : (st.PreviewPlaying ? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.right_hint.3") : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.right_hint.4")));
 							ui.Label("pv_ex", rightHint).FontSize(9.6f)
 								.Color(blk?.Kind == StudioBlockKind.FlowControl ? stageMint : stageGold).NoWrap();
 						}
@@ -538,15 +538,15 @@ public static class StudioScriptMapAssetViews
 			using (ui.Column("pv_live_bar").Width(iw).Pad(7f, 8f).Gap(5f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.LimeBright.WithAlpha(0.55f)).Radius(6f))
 			{
-				ui.Label("pv_live_lbl", $"实机效果直测 · @EVENT(\"{activeEvent}\")")
+				ui.Label("pv_live_lbl", ViewText.Format("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_live_lbl", ("active_event", activeEvent)))
 					.Width(iw - 16f).Bold().FontSize(10.6f).Color(CyberTokens.LimeBright).Ellipsis().MaxLines(1);
 
 				float halfBtnW = MathF.Max(100f, (iw - 22f) * 0.5f);
 				using (ui.Row("pv_live_btns").Width(iw - 16f).Gap(6f))
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "pv_real_vn", "剧情模式实机", halfBtnW, 30f, primary: true, fontSize: 11f, icon: CyberIcon.Play))
+					if (CyberPrimitives.ChamferSlashButton(ui, "pv_real_vn", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_real_vn"), halfBtnW, 30f, primary: true, fontSize: 11f, icon: CyberIcon.Play))
 						cb.OnPlaytestStoryLive(activeEvent);
-					if (CyberPrimitives.OvalPillButton(ui, "pv_real_dl", "决斗盘实测", halfBtnW, 30f, borderOverride: CyberTokens.Gold, fontSize: 11f, icon: CyberIcon.Swords))
+					if (CyberPrimitives.OvalPillButton(ui, "pv_real_dl", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_real_dl"), halfBtnW, 30f, borderOverride: CyberTokens.Gold, fontSize: 11f, icon: CyberIcon.Swords))
 						cb.OnPlaytestInDuelLive(activeEvent);
 				}
 			}
@@ -563,12 +563,12 @@ public static class StudioScriptMapAssetViews
 				{
 					var rows = new EgoKeyValueTable.RowItem[]
 					{
-						new("章节", doc?.Title ?? "无", CyberTokens.CyanBright),
-						new("定位块", doc is not null ? $"{st.SelectedBlockIdx + 1} / {doc.Blocks.Count}" : "0 / 0", CyberTokens.LimeBright),
-						new("出场角色", doc is not null && doc.Speakers.Count > 0 ? string.Join("、", doc.Speakers) : "未指定", CyberTokens.Gold),
-						new("交互分支", (doc?.BranchCount ?? 0).ToString(), CyberTokens.Violet),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows"), doc?.Title ?? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows.2"), CyberTokens.CyanBright),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows.3"), doc is not null ? $"{st.SelectedBlockIdx + 1} / {doc.Blocks.Count}" : "0 / 0", CyberTokens.LimeBright),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows.4"), doc is not null && doc.Speakers.Count > 0 ? string.Join("、", doc.Speakers) : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows.5"), CyberTokens.Gold),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.rows.6"), (doc?.BranchCount ?? 0).ToString(), CyberTokens.Violet),
 					};
-					EgoKeyValueTable.Render(ui, "pv_ov_tbl", "项", "状态", rows, iw - 20f, maxBodyHeight: 150f, minVisibleRows: 4);
+					EgoKeyValueTable.Render(ui, "pv_ov_tbl", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_ov_tbl"), ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_ov_tbl.2"), rows, iw - 20f, maxBodyHeight: 150f, minVisibleRows: 4);
 				}
 				else if (st.PreviewTabIdx == 1)
 				{
@@ -576,27 +576,27 @@ public static class StudioScriptMapAssetViews
 					double curLp = st.PreviewSimVars.GetValueOrDefault("duel.self_lp", 4200);
 					using (ui.Row("pv_lp_test").Width(iw - 20f).Gap(6f).Align(EgoAlign.Center))
 					{
-						if (CyberPrimitives.OvalPillButton(ui, "pv_lp_hi", "满血 LP 8000", (iw - 26f) * 0.5f, 24f, activeLime: curLp > 3500, fontSize: 10.2f))
+						if (CyberPrimitives.OvalPillButton(ui, "pv_lp_hi", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_lp_hi"), (iw - 26f) * 0.5f, 24f, activeLime: curLp > 3500, fontSize: 10.2f))
 							st.PreviewSimVars["duel.self_lp"] = 8000;
-						if (CyberPrimitives.OvalPillButton(ui, "pv_lp_lo", "危机 LP 2800", (iw - 26f) * 0.5f, 24f, activeLime: curLp <= 3500, fontSize: 10.2f))
+						if (CyberPrimitives.OvalPillButton(ui, "pv_lp_lo", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_lp_lo"), (iw - 26f) * 0.5f, 24f, activeLime: curLp <= 3500, fontSize: 10.2f))
 							st.PreviewSimVars["duel.self_lp"] = 2800;
 					}
 
 					var vRows = st.PreviewSimVars.Take(6)
 						.Select(static kv => new EgoKeyValueTable.RowItem(kv.Key, kv.Value.ToString("0.#"), CyberTokens.CyanBright))
 						.ToArray();
-					EgoKeyValueTable.Render(ui, "pv_v_tbl", "试播变量", "当前值", vRows, iw - 20f, maxBodyHeight: 140f, minVisibleRows: 4);
+					EgoKeyValueTable.Render(ui, "pv_v_tbl", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_v_tbl"), ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_v_tbl.2"), vRows, iw - 20f, maxBodyHeight: 140f, minVisibleRows: 4);
 				}
 				else
 				{
 					var sRows = new EgoKeyValueTable.RowItem[]
 					{
-						new("当前场景", activeScene, CyberTokens.Mint),
-						new("当前 BGM", activeBgm, EgoColor.FromHex("#FF85B3")),
-						new("活跃角色", $"{activeSpeaker} ({activeExpr})", CyberTokens.LimeBright),
-						new("立绘图像", portraitTex != 0UL ? "已绑定表情立绘" : "占位立绘 (可去角色库绑定)", CyberTokens.CyanBright),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows"), activeScene, CyberTokens.Mint),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows.2"), activeBgm, EgoColor.FromHex("#FF85B3")),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows.3"), $"{activeSpeaker} ({activeExpr})", CyberTokens.LimeBright),
+						new(ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows.4"), portraitTex != 0UL ? ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows.5") : ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.s_rows.6"), CyberTokens.CyanBright),
 					};
-					EgoKeyValueTable.Render(ui, "pv_st_tbl", "轨道", "演出状态", sRows, iw - 20f, maxBodyHeight: 150f, minVisibleRows: 4);
+					EgoKeyValueTable.Render(ui, "pv_st_tbl", ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_st_tbl"), ViewText.Get("ui.studio.studio_script_map_asset.script_live_preview_pane.pv_st_tbl.2"), sRows, iw - 20f, maxBodyHeight: 150f, minVisibleRows: 4);
 				}
 			}
 		}
@@ -611,7 +611,7 @@ public static class StudioScriptMapAssetViews
 		using (ui.Column("sc_insp_col").Size(width, height).Pad(10f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(7f))
 		{
-			ui.Label("sc_in_h", "检查器 · 属性面板").Bold().FontSize(13f).Color(CyberTokens.CyanBright);
+			ui.Label("sc_in_h", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.sc_in_h")).Bold().FontSize(13f).Color(CyberTokens.CyanBright);
 			using (ui.Div("sc_in_sep").Width(iw).Height(1f).Bg(CyberTokens.CyanHairline)) { }
 
 			EgoClampedScroll.Render(ui, host, "sc_insp_scr", st.InspectorScroll, iw, height - 52f, (u, cw) =>
@@ -619,7 +619,7 @@ public static class StudioScriptMapAssetViews
 				float inW = MathF.Max(160f, cw - 6f);
 				if (doc is null || blk is null)
 				{
-					u.Label("sc_in_none", "选中中间时间轴上的任意积木块，即可在此直观修改其参数与台词。").FontSize(12f).Color(CyberTokens.TextMuted);
+					u.Label("sc_in_none", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.sc_in_none")).FontSize(12f).Color(CyberTokens.TextMuted);
 					return;
 				}
 
@@ -629,14 +629,14 @@ public static class StudioScriptMapAssetViews
 					using (u.Row("sc_in_badge").Width(inW).Height(28f).Pad(0f, 10f).Align(EgoAlign.Center)
 						.Bg(col.WithAlpha(0.18f)).Border(1f, col).Radius(5f))
 					{
-						u.Label("sc_in_bt", $"当前积木：{tag}").Bold().FontSize(12f).Color(col);
+						u.Label("sc_in_bt", ViewText.Format("ui.studio.studio_script_map_asset.script_block_inspector_pane.sc_in_bt", ("tag", tag))).Bold().FontSize(12f).Color(col);
 					}
 
 					switch (blk.Kind)
 					{
 						case StudioBlockKind.Dialogue:
-							st.InspSpeakerRect = StudioShellViews.RenderStudioInputSlot(u, "in_spk", "说话角色 Key (speaker)", blk.Speaker, inW);
-							u.Label("in_exl", "表情差分 (expr)").Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
+							st.InspSpeakerRect = StudioShellViews.RenderStudioInputSlot(u, "in_spk", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_spk"), blk.Speaker, inW);
+							u.Label("in_exl", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_exl")).Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
 							using (u.Row("in_exs").Width(inW).Wrap().Gap(4f))
 							{
 								foreach (string ex in QuickExpressions)
@@ -648,11 +648,11 @@ public static class StudioScriptMapAssetViews
 									}
 								}
 							}
-							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_txt", "对白内容（支持 **加粗** / [color=gold]）", blk.Text, inW);
+							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_txt", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_txt"), blk.Text, inW);
 							break;
 
 						case StudioBlockKind.SpineCue:
-							u.Label("in_sdl", "舞台位置 (side)").Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
+							u.Label("in_sdl", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sdl")).Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
 							using (u.Row("in_sds").Width(inW).Gap(6f))
 							{
 								foreach (string sd in new[] { "left", "right", "side" })
@@ -664,38 +664,38 @@ public static class StudioScriptMapAssetViews
 									}
 								}
 							}
-							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_k", "Spine 素材 Key（留空自动按角色）", blk.Param2, inW);
-							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_b", "Track 0 基础待机动作", blk.Text, inW);
-							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_g", "Track 2 一次性手势动作（可选）", blk.Param3, inW);
+							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_k", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sp_k"), blk.Param2, inW);
+							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_b", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sp_b"), blk.Text, inW);
+							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sp_g", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sp_g"), blk.Param3, inW);
 							break;
 
 						case StudioBlockKind.SceneBg:
-							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_n", "场景 / 背景名称", blk.Param1, inW);
-							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_t", "转场效果 (fade / cut / slide)", blk.Param2, inW);
-							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_m", "时长 (ms)", blk.Param3, inW);
+							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_n", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sc_n"), blk.Param1, inW);
+							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_t", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sc_t"), blk.Param2, inW);
+							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_sc_m", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_sc_m"), blk.Param3, inW);
 							break;
 
 						case StudioBlockKind.Audio:
-							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_f", "音频文件路径 (bgm/*.ogg)", blk.Param1, inW);
-							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_v", "音量 (0–100)", blk.Param2, inW);
-							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_l", "循环播放 (true / false)", blk.Param3, inW);
+							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_f", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_au_f"), blk.Param1, inW);
+							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_v", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_au_v"), blk.Param2, inW);
+							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_au_l", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_au_l"), blk.Param3, inW);
 							break;
 
 						case StudioBlockKind.Choice:
 							if (string.Equals(blk.Param2, "era", StringComparison.OrdinalIgnoreCase))
 							{
-								st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_id", "分支选项标识 (id，如 encourage)", blk.Param1, inW);
-								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_lb", "玩家看到的选项台词", blk.Text, inW);
+								st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_id", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_ch_id"), blk.Param1, inW);
+								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_lb", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_ch_lb"), blk.Text, inW);
 							}
 							else
 							{
-								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_p", "选项提示标题", blk.Text, inW);
-								st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_o", "选项列表（用 | 分隔，如 接受|拒绝）", blk.Param1, inW);
+								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_p", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_ch_p"), blk.Text, inW);
+								st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_ch_o", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_ch_o"), blk.Param1, inW);
 							}
 							break;
 
 						case StudioBlockKind.Condition:
-							u.Label("in_cnd_l", "条件类型").Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
+							u.Label("in_cnd_l", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_cnd_l")).Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
 							using (u.Row("in_cnd_ops").Width(inW).Gap(6f))
 							{
 								foreach (string op in new[] { "IF", "ELIF", "ELSE" })
@@ -708,11 +708,11 @@ public static class StudioScriptMapAssetViews
 								}
 							}
 							if (!string.Equals(blk.Param1, "ELSE", StringComparison.OrdinalIgnoreCase))
-								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_cnd_e", "条件表达式 (如 duel.self_lp <= 3500)", blk.Text, inW);
+								st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_cnd_e", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_cnd_e"), blk.Text, inW);
 							break;
 
 						case StudioBlockKind.FlowControl:
-							u.Label("in_flw_l", "流控指令").Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
+							u.Label("in_flw_l", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_flw_l")).Bold().FontSize(11.2f).Color(CyberTokens.TextMuted);
 							using (u.Row("in_flw_ops").Width(inW).Gap(6f))
 							{
 								foreach (string fk in new[] { "RETURN", "GOTO", "CALL" })
@@ -724,32 +724,32 @@ public static class StudioScriptMapAssetViews
 									}
 								}
 							}
-							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_flw_a", "返回值或跳转目标事件名", blk.Text, inW);
+							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_flw_a", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_flw_a"), blk.Text, inW);
 							break;
 
 						case StudioBlockKind.DuelTrigger:
-							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_o", "对手角色 Key", blk.Param1, inW);
-							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_d", "对手卡组 ID", blk.Param2, inW);
-							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_m", "决斗模式 (single_1v1 / tag_2v2)", blk.Param3, inW);
+							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_o", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_dl_o"), blk.Param1, inW);
+							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_d", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_dl_d"), blk.Param2, inW);
+							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_dl_m", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_dl_m"), blk.Param3, inW);
 							break;
 
 						case StudioBlockKind.Variable:
-							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_k", "变量名 (如 aria.favor)", blk.Param1, inW);
-							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_o", "运算符 (= / += / -=)", blk.Param2, inW);
-							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_v", "目标值", blk.Param3, inW);
+							st.InspParam1Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_k", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_vr_k"), blk.Param1, inW);
+							st.InspParam2Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_o", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_vr_o"), blk.Param2, inW);
+							st.InspParam3Rect = StudioShellViews.RenderStudioInputSlot(u, "in_vr_v", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_vr_v"), blk.Param3, inW);
 							break;
 
 						case StudioBlockKind.EventHeader:
-							st.InspTitleRect = StudioShellViews.RenderStudioInputSlot(u, "in_ev_t", "事件 / 口上入口标识", blk.Title, inW);
+							st.InspTitleRect = StudioShellViews.RenderStudioInputSlot(u, "in_ev_t", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_ev_t"), blk.Title, inW);
 							break;
 
 						default:
-							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_raw_t", "文本 / EraScript 原文", blk.Text, inW);
+							st.InspTextRect = StudioShellViews.RenderStudioInputSlot(u, "in_raw_t", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_raw_t"), blk.Text, inW);
 							break;
 					}
 
 					// Duplicate block helper
-					if (CyberPrimitives.OvalPillButton(u, "in_dup_b", "复制此积木到下方", inW, 30f, borderOverride: CyberTokens.CyanHairline, fontSize: 11.4f))
+					if (CyberPrimitives.OvalPillButton(u, "in_dup_b", ViewText.Get("ui.studio.studio_script_map_asset.script_block_inspector_pane.in_dup_b"), inW, 30f, borderOverride: CyberTokens.CyanHairline, fontSize: 11.4f))
 					{
 						doc.Blocks.Insert(st.SelectedBlockIdx + 1, blk.Clone());
 						st.SelectedBlockIdx++;
@@ -783,18 +783,18 @@ public static class StudioScriptMapAssetViews
 			using (ui.Column("as_rail").Size(subRailW, height).Pad(8f, 8f).Gap(6f)
 				.Bg(CyberTokens.BgSteelDeep).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("as_rt1", "游戏数据").Bold().FontSize(11.4f).Color(CyberTokens.TextMuted);
-				StudioShellViews.RenderCategoryRailBtn(ui, "as_t0", "角色数据库", st.Characters.Roster.Count,
+				ui.Label("as_rt1", ViewText.Get("ui.studio.studio_script_map_asset.assets_and_characters_module.as_rt1")).Bold().FontSize(11.4f).Color(CyberTokens.TextMuted);
+				StudioShellViews.RenderCategoryRailBtn(ui, "as_t0", ViewText.Get("ui.studio.studio_script_map_asset.assets_and_characters_module.as_t0"), st.Characters.Roster.Count,
 					st.AssetsSubTab == 0, CyberTokens.LimeBright, subRailW - 18f, () => st.AssetsSubTab = 0);
 
 				using (ui.Div("as_sep").Width(subRailW - 18f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
-				ui.Label("as_rt2", "资源管理").Bold().FontSize(11.4f).Color(CyberTokens.TextMuted);
+				ui.Label("as_rt2", ViewText.Get("ui.studio.studio_script_map_asset.assets_and_characters_module.as_rt2")).Bold().FontSize(11.4f).Color(CyberTokens.TextMuted);
 
-				StudioShellViews.RenderCategoryRailBtn(ui, "as_t1", "资产总览", st.AssetReport.TotalFiles,
+				StudioShellViews.RenderCategoryRailBtn(ui, "as_t1", ViewText.Get("ui.studio.studio_script_map_asset.assets_and_characters_module.as_t1"), st.AssetReport.TotalFiles,
 					st.AssetsSubTab == 1, CyberTokens.CyanBright, subRailW - 18f, () => st.AssetsSubTab = 1);
 
 				int spineCnt = cb.GetSpineCatalog().Count;
-				StudioShellViews.RenderCategoryRailBtn(ui, "as_t2", "Spine 动态图", spineCnt,
+				StudioShellViews.RenderCategoryRailBtn(ui, "as_t2", ViewText.Get("ui.studio.studio_script_map_asset.assets_and_characters_module.as_t2"), spineCnt,
 					st.AssetsSubTab == 2, CyberTokens.Violet, subRailW - 18f, () => st.AssetsSubTab = 2);
 			}
 
@@ -832,42 +832,42 @@ public static class StudioScriptMapAssetViews
 					float thirdW = (cardW - 20f) / 3f;
 					using (u.Row("aov_top3").Width(cardW).Gap(10f).Align(EgoAlign.Stretch))
 					{
-						using (EgoPropertyCard.Begin(u, "aov_kpi", "项目资源总览", thirdW, CyberTokens.CyanBright))
+						using (EgoPropertyCard.Begin(u, "aov_kpi", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_kpi"), thirdW, CyberTokens.CyanBright))
 						{
 							u.Label("aov_sz", StudioScriptAndAssetService.FormatBytes(rep.TotalBytes)).Bold().FontSize(22f).Color(CyberTokens.CyanBright);
-							u.Label("aov_cnt", $"共 {rep.TotalFiles} 项资源 · 已引用 {rep.ReferencedFiles} · 游离 {rep.OrphanFiles}")
+							u.Label("aov_cnt", ViewText.Format("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_cnt", ("total_files", rep.TotalFiles), ("referenced_files", rep.ReferencedFiles), ("orphan_files", rep.OrphanFiles)))
 								.FontSize(11.4f).Color(rep.OrphanFiles > 0 ? CyberTokens.Gold : CyberTokens.LimeBright);
 						}
 
-						using (EgoPropertyCard.Begin(u, "aov_cat", "按类型分布", thirdW, CyberTokens.Mint))
+						using (EgoPropertyCard.Begin(u, "aov_cat", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_cat"), thirdW, CyberTokens.Mint))
 						{
 							var cRows = rep.CategoryStats
 								.OrderByDescending(static kv => kv.Value.Bytes)
 								.Take(5)
 								.Select(static kv => new EgoKeyValueTable.RowItem(
-									kv.Key, $"{kv.Value.Count} 项 · {StudioScriptAndAssetService.FormatBytes(kv.Value.Bytes)}", CyberTokens.CyanBright))
+									kv.Key, ViewText.Format("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_scr", ("count", kv.Value.Count), ("format_bytes", StudioScriptAndAssetService.FormatBytes(kv.Value.Bytes))), CyberTokens.CyanBright))
 								.ToArray();
-							EgoKeyValueTable.Render(u, "aov_ctbl", "分类", "数量 / 体积", cRows, thirdW - 28f, maxBodyHeight: 136f, minVisibleRows: 4);
+							EgoKeyValueTable.Render(u, "aov_ctbl", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ctbl"), ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ctbl.2"), cRows, thirdW - 28f, maxBodyHeight: 136f, minVisibleRows: 4);
 						}
 
-						using (EgoPropertyCard.Begin(u, "aov_top5", "Top 5 体积排行", thirdW, CyberTokens.Gold))
+						using (EgoPropertyCard.Begin(u, "aov_top5", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_top5"), thirdW, CyberTokens.Gold))
 						{
 							var tRows = rep.TopLargest
 								.Select(static x => new EgoKeyValueTable.RowItem(
 									x.FileName, StudioScriptAndAssetService.FormatBytes(x.SizeBytes), CyberTokens.Gold))
 								.ToArray();
-							EgoKeyValueTable.Render(u, "aov_ttbl", "文件", "大小", tRows, thirdW - 28f, maxBodyHeight: 136f, minVisibleRows: 4);
+							EgoKeyValueTable.Render(u, "aov_ttbl", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ttbl"), ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ttbl.2"), tRows, thirdW - 28f, maxBodyHeight: 136f, minVisibleRows: 4);
 						}
 					}
 
 					// Filter Ribbon (All / Referenced / Orphan + Asset Category)
 					using (u.Row("aov_flt").Width(cardW).Wrap().Gap(6f).Align(EgoAlign.Center))
 					{
-						if (CyberPrimitives.OvalPillButton(u, "af_all", $"全部 ({rep.TotalFiles})", 86f, 26f, activeLime: st.AssetRefFilter == "all", fontSize: 11f))
+						if (CyberPrimitives.OvalPillButton(u, "af_all", ViewText.Format("ui.studio.studio_script_map_asset.asset_overview_dashboard.af_all", ("total_files", rep.TotalFiles)), 86f, 26f, activeLime: st.AssetRefFilter == "all", fontSize: 11f))
 							st.AssetRefFilter = "all";
-						if (CyberPrimitives.OvalPillButton(u, "af_ref", $"已引用 ({rep.ReferencedFiles})", 94f, 26f, activeLime: st.AssetRefFilter == "ref", fontSize: 11f))
+						if (CyberPrimitives.OvalPillButton(u, "af_ref", ViewText.Format("ui.studio.studio_script_map_asset.asset_overview_dashboard.af_ref", ("referenced_files", rep.ReferencedFiles)), 94f, 26f, activeLime: st.AssetRefFilter == "ref", fontSize: 11f))
 							st.AssetRefFilter = "ref";
-						if (CyberPrimitives.OvalPillButton(u, "af_orp", $"游离文件 ({rep.OrphanFiles})", 102f, 26f, activeLime: st.AssetRefFilter == "orphan", fontSize: 11f))
+						if (CyberPrimitives.OvalPillButton(u, "af_orp", ViewText.Format("ui.studio.studio_script_map_asset.asset_overview_dashboard.af_orp", ("orphan_files", rep.OrphanFiles)), 102f, 26f, activeLime: st.AssetRefFilter == "orphan", fontSize: 11f))
 							st.AssetRefFilter = "orphan";
 					}
 
@@ -880,9 +880,9 @@ public static class StudioScriptMapAssetViews
 							x.ReferenceCount > 0 ? CyberTokens.CyanBright : CyberTokens.Gold))
 						.ToArray();
 
-					using (EgoPropertyCard.Begin(u, "aov_list", "资源清单与引用审计", cardW, CyberTokens.CyanBright))
+					using (EgoPropertyCard.Begin(u, "aov_list", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_list"), cardW, CyberTokens.CyanBright))
 					{
-						EgoKeyValueTable.Render(u, "aov_ltbl", "资源名", "相对路径 / 体积 / 引用状态", shown, cardW - 28f, maxBodyHeight: 340f, minVisibleRows: 6);
+						EgoKeyValueTable.Render(u, "aov_ltbl", ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ltbl"), ViewText.Get("ui.studio.studio_script_map_asset.asset_overview_dashboard.aov_ltbl.2"), shown, cardW - 28f, maxBodyHeight: 340f, minVisibleRows: 6);
 					}
 				}
 			}, allowScroll: !st.HasAnyStudioModalOpen);
@@ -907,7 +907,7 @@ public static class StudioScriptMapAssetViews
 			using (ui.Column("spb_l").Size(listW, height).Pad(10f).Gap(8f)
 				.Bg(CyberTokens.BgSteelTop).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("spb_lt", $"已索引 Spine 素材 ({catalog.Count})").Bold().FontSize(13.2f).Color(CyberTokens.Violet);
+				ui.Label("spb_lt", ViewText.Format("ui.studio.studio_script_map_asset.spine_asset_browser.spb_lt", ("count", catalog.Count))).Bold().FontSize(13.2f).Color(CyberTokens.Violet);
 				EgoClampedScroll.Render(ui, host, "spb_scr", st.SpineBrowserScroll, listW - 20f, height - 54f, (u, cw) =>
 				{
 					using (u.Column("spb_rows").Width(cw).Gap(4f))
@@ -935,14 +935,14 @@ public static class StudioScriptMapAssetViews
 			using (ui.Column("spb_r").Size(prevW, height).Pad(14f).Gap(10f).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.Violet).Radius(7f))
 			{
-				ui.Label("spb_rt", string.IsNullOrEmpty(st.SelectedSpineBrowserKey) ? "Spine 实时动态预览" : $"实时预览 · {st.SelectedSpineBrowserKey}")
+				ui.Label("spb_rt", string.IsNullOrEmpty(st.SelectedSpineBrowserKey) ? ViewText.Get("ui.studio.studio_script_map_asset.spine_asset_browser.spb_rt") : ViewText.Format("ui.studio.studio_script_map_asset.spine_asset_browser.spb_rt.2", ("selected_spine_browser_key", st.SelectedSpineBrowserKey)))
 					.Bold().FontSize(14f).Color(CyberTokens.Violet);
 
 				float slotS = MathF.Min(prevW - 36f, height - 96f);
 				EgoAssetPreviewSlot.Render(
 					ui, "spb_slot", "", 0UL, slotS, slotS,
 					emptyGlyph: "✦",
-					badgeText: st.SpineBrowserInstance is not null ? "SPINE LIVE" : "点击左侧选择",
+					badgeText: st.SpineBrowserInstance is not null ? "SPINE LIVE" : ViewText.Get("ui.studio.studio_script_map_asset.spine_asset_browser.spb_slot"),
 					accentOverride: CyberTokens.Violet,
 					customContentDrawer: st.SpineBrowserInstance is not null ? st.SpineBrowserDrawer : null);
 			}
@@ -972,18 +972,18 @@ public static class StudioScriptMapAssetViews
 			using (ui.Column("nm_rail").Size(railW, height).Pad(8f).Gap(6f)
 				.Bg(CyberTokens.BgSteelDeep).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("nm_rt", "剧情与逻辑").Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
-				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t0", "剧情流程图", activeMap.Nodes.Count,
+				ui.Label("nm_rt", ViewText.Get("ui.studio.studio_script_map_asset.narrative_map_module.nm_rt")).Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
+				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t0", ViewText.Get("ui.studio.studio_script_map_asset.narrative_map_module.nm_t0"), activeMap.Nodes.Count,
 					st.NarrativeSubTab == 0, CyberTokens.CyanBright, railW - 18f, () => st.NarrativeSubTab = 0);
-				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t1", "变量管理", st.Variables.Count,
+				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t1", ViewText.Get("ui.studio.studio_script_map_asset.narrative_map_module.nm_t1"), st.Variables.Count,
 					st.NarrativeSubTab == 1, CyberTokens.LimeBright, railW - 18f, () => st.NarrativeSubTab = 1);
-				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t2", "分支索引", activeMap.BranchIndex.Count,
+				StudioShellViews.RenderCategoryRailBtn(ui, "nm_t2", ViewText.Get("ui.studio.studio_script_map_asset.narrative_map_module.nm_t2"), activeMap.BranchIndex.Count,
 					st.NarrativeSubTab == 2, CyberTokens.Violet, railW - 18f, () => st.NarrativeSubTab = 2);
 
 				if (st.NarrativeSubTab == 0 && st.Scripts.Count > 0)
 				{
 					using (ui.Div("nm_sp").Width(railW - 18f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
-					ui.Label("nm_scl", "快速切换剧本").Bold().FontSize(10.8f).Color(CyberTokens.TextMuted);
+					ui.Label("nm_scl", ViewText.Get("ui.studio.studio_script_map_asset.narrative_map_module.nm_scl")).Bold().FontSize(10.8f).Color(CyberTokens.TextMuted);
 					for (int i = 0; i < Math.Min(st.Scripts.Count, 8); i++)
 					{
 						var doc = st.Scripts[i];
@@ -1154,7 +1154,7 @@ public static class StudioScriptMapAssetViews
 						cb.OnRebuildFlowcharts();
 					}
 
-					string dirLbl = st.FlowchartHorizontal ? "排版：横向 →" : "排版：纵向 ↓";
+					string dirLbl = st.FlowchartHorizontal ? ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.dir_lbl") : ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.dir_lbl.2");
 					if (CyberPrimitives.OvalPillButton(ui, "ng_dir", dirLbl, 104f, 26f, borderOverride: CyberTokens.Mint, fontSize: 10.8f))
 					{
 						st.FlowchartHorizontal = !st.FlowchartHorizontal;
@@ -1163,7 +1163,7 @@ public static class StudioScriptMapAssetViews
 						cb.OnRebuildFlowcharts();
 					}
 
-					ui.Label("ng_cnt", $"{map.Nodes.Count} 节点 · {map.Edges.Count} 连线 · {map.BranchIndex.Count} 分支")
+					ui.Label("ng_cnt", ViewText.Format("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_cnt", ("count", map.Nodes.Count), ("count2", map.Edges.Count), ("count3", map.BranchIndex.Count)))
 						.FontSize(11f).Color(CyberTokens.TextMuted).NoWrap();
 				}
 
@@ -1172,7 +1172,7 @@ public static class StudioScriptMapAssetViews
 					if (StudioShellViews.SmallGlyphBtn(ui, "ng_zm_m", "−", 24f, 24f)) st.MapZoom = Math.Clamp(st.MapZoom - 0.12f, 0.45f, 1.55f);
 					ui.Label("ng_zm_v", $"{(int)MathF.Round(st.MapZoom * 100f)}%").Bold().FontSize(11f).Color(CyberTokens.CyanBright).NoWrap();
 					if (StudioShellViews.SmallGlyphBtn(ui, "ng_zm_p", "+", 24f, 24f)) st.MapZoom = Math.Clamp(st.MapZoom + 0.12f, 0.45f, 1.55f);
-					if (CyberPrimitives.OvalPillButton(ui, "ng_fit", "全览适配", 76f, 24f, borderOverride: CyberTokens.CyanRule, fontSize: 10.6f))
+					if (CyberPrimitives.OvalPillButton(ui, "ng_fit", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_fit"), 76f, 24f, borderOverride: CyberTokens.CyanRule, fontSize: 10.6f))
 						FitFlowchartToViewport(st, map, canvasW, MathF.Max(180f, height - 44f));
 				}
 			}
@@ -1268,12 +1268,12 @@ public static class StudioScriptMapAssetViews
 						.Width(136f).Pad(7f, 9f).Gap(3f)
 						.Bg(CyberTokens.BgHeaderBar.WithAlpha(0.92f)).Border(1f, CyberTokens.CyanHairline).Radius(6f))
 					{
-						ui.Label("ng_lt", "流程图图例").Bold().FontSize(10.2f).Color(CyberTokens.TextMuted);
-						ui.Label("ng_l0", "● 入口 / 章节").FontSize(9.8f).Color(EgoColor.FromHex("#F43F5E"));
-						ui.Label("ng_l1", "● 对话 / 演出").FontSize(9.8f).Color(EgoColor.FromHex("#0EA5E9"));
-						ui.Label("ng_l2", "◇ 条件 @IF/@ELSE").FontSize(9.8f).Color(EgoColor.FromHex("#F59E0B"));
-						ui.Label("ng_l3", "⑂ 互动分支 @CHOICE").FontSize(9.8f).Color(EgoColor.FromHex("#8B5CF6"));
-						ui.Label("ng_l4", "⚔ 立体决斗 / 结束").FontSize(9.8f).Color(EgoColor.FromHex("#14B8A6"));
+						ui.Label("ng_lt", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_lt")).Bold().FontSize(10.2f).Color(CyberTokens.TextMuted);
+						ui.Label("ng_l0", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_l0")).FontSize(9.8f).Color(EgoColor.FromHex("#F43F5E"));
+						ui.Label("ng_l1", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_l1")).FontSize(9.8f).Color(EgoColor.FromHex("#0EA5E9"));
+						ui.Label("ng_l2", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_l2")).FontSize(9.8f).Color(EgoColor.FromHex("#F59E0B"));
+						ui.Label("ng_l3", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_l3")).FontSize(9.8f).Color(EgoColor.FromHex("#8B5CF6"));
+						ui.Label("ng_l4", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_l4")).FontSize(9.8f).Color(EgoColor.FromHex("#14B8A6"));
 					}
 				}
 
@@ -1284,12 +1284,12 @@ public static class StudioScriptMapAssetViews
 					using (ui.Column("ng_insp").Size(inspW, canvasH).Pad(10f).Gap(8f)
 						.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(7f))
 					{
-						ui.Label("ng_in_t", "节点详情检查器").Bold().FontSize(13f).Color(CyberTokens.CyanBright);
+						ui.Label("ng_in_t", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_t")).Bold().FontSize(13f).Color(CyberTokens.CyanBright);
 						using (ui.Div("ng_in_sep").Width(inspW - 20f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
 
 						if (selNode is null)
 						{
-							ui.Label("ng_in_emp", "当前剧本尚无流程节点。可在「剧本」页添加事件、对话与分支后查看。").Width(inspW - 20f).FontSize(11.6f).Color(CyberTokens.TextMuted);
+							ui.Label("ng_in_emp", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_emp")).Width(inspW - 20f).FontSize(11.6f).Color(CyberTokens.TextMuted);
 						}
 						else
 						{
@@ -1313,28 +1313,28 @@ public static class StudioScriptMapAssetViews
 
 									var metaRows = new EgoKeyValueTable.RowItem[]
 									{
-										new("定位块", $"第 {selNode.BlockIndex + 1} 块 (含 {selNode.BlockCount} 项)", CyberTokens.CyanBright),
-										new("出场角色", selNode.Speakers.Count > 0 ? string.Join("、", selNode.Speakers) : "—", CyberTokens.LimeBright),
-										new("下游分支", $"{outEdges.Count} 条连线", CyberTokens.Violet),
+										new(ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_scr"), ViewText.Format("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_scr.2", ("value", selNode.BlockIndex + 1), ("block_count", selNode.BlockCount)), CyberTokens.CyanBright),
+										new(ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_scr.3"), selNode.Speakers.Count > 0 ? string.Join("、", selNode.Speakers) : "—", CyberTokens.LimeBright),
+										new(ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_scr.4"), ViewText.Format("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_scr.5", ("count", outEdges.Count)), CyberTokens.Violet),
 									};
-									EgoKeyValueTable.Render(u, "ng_in_mt", "属性", "值", metaRows, fw, maxBodyHeight: 130f, minVisibleRows: 3);
+									EgoKeyValueTable.Render(u, "ng_in_mt", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_mt"), ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_in_mt.2"), metaRows, fw, maxBodyHeight: 130f, minVisibleRows: 3);
 
-									if (CyberPrimitives.ChamferSlashButton(u, "ng_go_ed", "✎ 定位到剧本编辑", fw, 34f, primary: true, fontSize: 12f))
+									if (CyberPrimitives.ChamferSlashButton(u, "ng_go_ed", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_go_ed"), fw, 34f, primary: true, fontSize: 12f))
 										JumpToScriptBlock(st, selNode.ScriptPath, selNode.BlockIndex, startPlaying: false);
 
-									if (CyberPrimitives.OvalPillButton(u, "ng_go_pl", "▶ 编辑器小窗试播", fw, 30f, borderOverride: CyberTokens.CyanBright, fontSize: 11.4f))
+									if (CyberPrimitives.OvalPillButton(u, "ng_go_pl", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_go_pl"), fw, 30f, borderOverride: CyberTokens.CyanBright, fontSize: 11.4f))
 										JumpToScriptBlock(st, selNode.ScriptPath, selNode.BlockIndex, startPlaying: true);
 
 									var nodeDoc = st.Scripts.FirstOrDefault(d => string.Equals(d.FilePath, selNode.ScriptPath, StringComparison.OrdinalIgnoreCase));
 									string nodeEv = FindActiveEventName(nodeDoc, selNode.BlockIndex);
-									if (CyberPrimitives.OvalPillButton(u, "ng_go_rvn", $"🎭 实机剧情模式 ({nodeEv})", fw, 32f, activeLime: true, fontSize: 11.2f))
+									if (CyberPrimitives.OvalPillButton(u, "ng_go_rvn", ViewText.Format("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_go_rvn", ("node_ev", nodeEv)), fw, 32f, activeLime: true, fontSize: 11.2f))
 										cbLocal.OnPlaytestStoryLive(nodeEv);
-									if (CyberPrimitives.OvalPillButton(u, "ng_go_rdl", "⚔ 进 3D 决斗盘实测", fw, 32f, borderOverride: CyberTokens.Gold, fontSize: 11.2f, icon: CyberIcon.Swords))
+									if (CyberPrimitives.OvalPillButton(u, "ng_go_rdl", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_go_rdl"), fw, 32f, borderOverride: CyberTokens.Gold, fontSize: 11.2f, icon: CyberIcon.Swords))
 										cbLocal.OnPlaytestInDuelLive(nodeEv);
 
 									if (outEdges.Count > 0)
 									{
-										u.Label("ng_out_h", "下游连接节点（点击跳转聚焦）：").Bold().FontSize(11f).Color(CyberTokens.TextMuted);
+										u.Label("ng_out_h", ViewText.Get("ui.studio.studio_script_map_asset.interactive_narrative_graph.ng_out_h")).Bold().FontSize(11f).Color(CyberTokens.TextMuted);
 										for (int oe = 0; oe < outEdges.Count; oe++)
 										{
 											var ed = outEdges[oe];
@@ -1362,12 +1362,12 @@ public static class StudioScriptMapAssetViews
 		{
 			using (ui.Row("vm_hdr").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("vm_t", "变量管理 · 集中管理脚本、角色与系统变量").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
+				ui.Label("vm_t", ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.vm_t")).Bold().FontSize(14f).Color(CyberTokens.LimeBright);
 				using (ui.Row("vm_flts").Gap(5f))
 				{
-					foreach (string sc in new[] { "all", "系统变量", "角色变量", "项目变量" })
+					foreach (string sc in new[] { "all", ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view"), ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.2"), ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.3") })
 					{
-						string lbl = sc == "all" ? "全部" : sc;
+						string lbl = sc == "all" ? ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.lbl") : sc;
 						if (CyberPrimitives.OvalPillButton(ui, $"vf_{sc}", lbl, 74f, 26f, activeLime: st.VariableScopeFilter == sc, fontSize: 11f))
 							st.VariableScopeFilter = sc;
 					}
@@ -1378,13 +1378,13 @@ public static class StudioScriptMapAssetViews
 				.Where(v => st.VariableScopeFilter == "all" || v.Scope == st.VariableScopeFilter)
 				.Select(static v => new EgoKeyValueTable.RowItem(
 					$"{v.DisplayName} ({v.Key})",
-					$"[{v.ValueType}] · {v.Scope} · {v.Retention} · 默认：{v.DefaultValue} · 引用 {v.ReferenceCount}",
+					ViewText.Format("ui.studio.studio_script_map_asset.variable_manager_view.rows", ("value_type", v.ValueType), ("scope", v.Scope), ("retention", v.Retention), ("default_value", v.DefaultValue), ("reference_count", v.ReferenceCount)),
 					v.Scope == "系统变量" ? CyberTokens.CyanBright : (v.Scope == "角色变量" ? CyberTokens.Gold : CyberTokens.LimeBright)))
 				.ToArray();
 
 			EgoClampedScroll.Render(ui, host, "vm_scr", st.VariableTableScroll, iw, height - 66f, (u, cw) =>
 			{
-				EgoKeyValueTable.Render(u, "vm_tbl", "变量名 / Key", "类型 · 作用域 · 保留范围 · 默认值", rows, cw - 6f, maxBodyHeight: 520f, minVisibleRows: 8);
+				EgoKeyValueTable.Render(u, "vm_tbl", ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.vm_tbl"), ViewText.Get("ui.studio.studio_script_map_asset.variable_manager_view.vm_tbl.2"), rows, cw - 6f, maxBodyHeight: 520f, minVisibleRows: 8);
 			}, allowScroll: !st.HasAnyStudioModalOpen);
 		}
 	}
@@ -1395,7 +1395,7 @@ public static class StudioScriptMapAssetViews
 		using (ui.Column("bi_col").Size(width, height).Pad(12f).Gap(10f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(7f))
 		{
-			ui.Label("bi_t", $"分支索引 · 共 {st.NarrativeMap.BranchIndex.Count} 处互动分支（点击立即跳转至对应剧本积木）")
+			ui.Label("bi_t", ViewText.Format("ui.studio.studio_script_map_asset.branch_index_view.bi_t", ("count", st.NarrativeMap.BranchIndex.Count)))
 				.Bold().FontSize(14f).Color(CyberTokens.Violet);
 
 			EgoClampedScroll.Render(ui, host, "bi_scr", st.BranchIndexScroll, iw, height - 58f, (u, cw) =>
@@ -1404,7 +1404,7 @@ public static class StudioScriptMapAssetViews
 				{
 					if (st.NarrativeMap.BranchIndex.Count == 0)
 					{
-						u.Label("bi_emp", "当前剧本中尚无 @CHOICE 分支积木。可在「剧本」标签中点击「+ 分支选项」插入。")
+						u.Label("bi_emp", ViewText.Get("ui.studio.studio_script_map_asset.branch_index_view.bi_emp"))
 							.FontSize(12.2f).Color(CyberTokens.TextMuted);
 						return;
 					}
@@ -1420,7 +1420,7 @@ public static class StudioScriptMapAssetViews
 							using (u.Row("__brh").Width(cw - 30f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 							{
 								u.Label("__brt", $"CH  {br.ChapterTitle}  ▸  BR  {br.PromptText}").Bold().FontSize(12.6f).Color(CyberTokens.TextPrimary);
-								u.Label("__brc", $"{br.OptionLabels.Count} 选项 ↗").Bold().FontSize(11.2f).Color(CyberTokens.Violet);
+								u.Label("__brc", ViewText.Format("ui.studio.studio_script_map_asset.branch_index_view.bi_scr", ("count", br.OptionLabels.Count))).Bold().FontSize(11.2f).Color(CyberTokens.Violet);
 							}
 							u.Label("__bro", string.Join("   |   ", br.OptionLabels.Select((o, idx) => $"{(char)('A' + idx)}. {o}")))
 								.FontSize(11.4f).Color(CyberTokens.CyanBright);
@@ -1522,7 +1522,7 @@ public static class StudioScriptMapAssetViews
 			else if (cur.Kind == StudioBlockKind.Condition && string.Equals(cur.Param1, "IF", StringComparison.OrdinalIgnoreCase))
 			{
 				bool condTrue = EvaluateSimplePreviewCondition(cur.Text, st);
-				st.PreviewLastActionNote = condTrue ? "IF:成立" : "IF:跳过";
+				st.PreviewLastActionNote = condTrue ? ViewText.Get("ui.studio.studio_script_map_asset.advance_preview_step") : ViewText.Get("ui.studio.studio_script_map_asset.advance_preview_step.2");
 				if (!condTrue)
 				{
 					int ifIndent = CountIndent(cur.Indent);
@@ -1549,7 +1549,7 @@ public static class StudioScriptMapAssetViews
 			string.Equals(cur.Param1, "RETURN", StringComparison.OrdinalIgnoreCase))
 		{
 			st.PreviewPlaying = false;
-			st.PreviewLastActionNote = "本段剧情播放完毕";
+			st.PreviewLastActionNote = ViewText.Get("ui.studio.studio_script_map_asset.advance_preview_step.3");
 			return;
 		}
 
@@ -1560,7 +1560,7 @@ public static class StudioScriptMapAssetViews
 		if (next >= doc.Blocks.Count)
 		{
 			st.PreviewPlaying = false;
-			st.PreviewLastActionNote = "已到达剧本末尾";
+			st.PreviewLastActionNote = ViewText.Get("ui.studio.studio_script_map_asset.advance_preview_step.4");
 			return;
 		}
 
@@ -1587,7 +1587,7 @@ public static class StudioScriptMapAssetViews
 		st.PreviewTypewriterChars = 0f;
 		st.PreviewAutoAdvanceTimer = 0f;
 		st.PreviewFadeAlpha = 0.85f;
-		st.PreviewLastActionNote = "重新播放本段";
+		st.PreviewLastActionNote = ViewText.Get("ui.studio.studio_script_map_asset.restart_current_event_preview");
 		st.PreviewPlaying = true;
 		ApplyPreviewBlockSideEffect(st, doc.Blocks[idx]);
 	}
@@ -1679,14 +1679,14 @@ public static class StudioScriptMapAssetViews
 
 	private static (string Label, EgoColor Color) DescribeFlowNodeKind(string kind) => kind switch
 	{
-		"chapter" => ("CHAPTER · 章节", EgoColor.FromHex("#F43F5E")),
-		"event" => ("⚡ EVENT · 入口", EgoColor.FromHex("#F43F5E")),
-		"dialogue" => ("💬 剧情演出", EgoColor.FromHex("#0EA5E9")),
-		"condition" => ("◇ 条件分支", EgoColor.FromHex("#F59E0B")),
-		"branch" => ("⑂ 互动选项", EgoColor.FromHex("#8B5CF6")),
-		"duel" => ("⚔ 立体决斗", EgoColor.FromHex("#EAB308")),
-		"variable" => ("⚙ 变量变更", EgoColor.FromHex("#10B981")),
-		_ => ("⏹ 节点终点", EgoColor.FromHex("#14B8A6")),
+		"chapter" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind"), EgoColor.FromHex("#F43F5E")),
+		"event" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.2"), EgoColor.FromHex("#F43F5E")),
+		"dialogue" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.3"), EgoColor.FromHex("#0EA5E9")),
+		"condition" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.4"), EgoColor.FromHex("#F59E0B")),
+		"branch" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.5"), EgoColor.FromHex("#8B5CF6")),
+		"duel" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.6"), EgoColor.FromHex("#EAB308")),
+		"variable" => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.7"), EgoColor.FromHex("#10B981")),
+		_ => (ViewText.Get("ui.studio.studio_script_map_asset.describe_flow_node_kind.8"), EgoColor.FromHex("#14B8A6")),
 	};
 
 	// =========================================================================
@@ -1710,16 +1710,16 @@ public static class StudioScriptMapAssetViews
 
 		var blk = kind switch
 		{
-			StudioBlockKind.Dialogue => new StudioScriptBlock { Kind = kind, Speaker = "aria", Expression = "smile", Text = "新的一句台词……", Param1 = "dot", Indent = "\t" },
-			StudioBlockKind.SpineCue => new StudioScriptBlock { Kind = kind, Title = "Spine 动态立绘", Param1 = "left", Param2 = "", Text = "idle", Expression = "happy", Param3 = "", Indent = "\t" },
-			StudioBlockKind.SceneBg => new StudioScriptBlock { Kind = kind, Title = "场景切换", Param1 = "星光咖啡馆", Param2 = "fade", Param3 = "600", Indent = "\t" },
-			StudioBlockKind.Audio => new StudioScriptBlock { Kind = kind, Title = "背景音乐 BGM", Param1 = "bgm/theme.ogg", Param2 = "80", Param3 = "true", Indent = "\t" },
-			StudioBlockKind.Condition => new StudioScriptBlock { Kind = kind, Title = "条件分支", Param1 = "IF", Text = "duel.self_lp <= 3500", Indent = "\t" },
-			StudioBlockKind.Choice => new StudioScriptBlock { Kind = kind, Title = "交互选项", Param1 = "opt_a", Text = "「相信你的卡组，继续前进！」", Param2 = "era", Indent = "\t" },
-			StudioBlockKind.DuelTrigger => new StudioScriptBlock { Kind = kind, Title = "触发立体决斗", Param1 = "leon", Param2 = "builtin:vanguard_leon", Param3 = "single_1v1", Indent = "\t" },
+			StudioBlockKind.Dialogue => new StudioScriptBlock { Kind = kind, Speaker = "aria", Expression = "smile", Text = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk"), Param1 = "dot", Indent = "\t" },
+			StudioBlockKind.SpineCue => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.2"), Param1 = "left", Param2 = "", Text = "idle", Expression = "happy", Param3 = "", Indent = "\t" },
+			StudioBlockKind.SceneBg => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.3"), Param1 = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.4"), Param2 = "fade", Param3 = "600", Indent = "\t" },
+			StudioBlockKind.Audio => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.5"), Param1 = "bgm/theme.ogg", Param2 = "80", Param3 = "true", Indent = "\t" },
+			StudioBlockKind.Condition => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.6"), Param1 = "IF", Text = "duel.self_lp <= 3500", Indent = "\t" },
+			StudioBlockKind.Choice => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.7"), Param1 = "opt_a", Text = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.8"), Param2 = "era", Indent = "\t" },
+			StudioBlockKind.DuelTrigger => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.9"), Param1 = "", Param2 = MainLobbyViews.BotDeck, Param3 = "single_1v1", Indent = "\t" },
 			StudioBlockKind.Variable => new StudioScriptBlock { Kind = kind, Title = "DO", Param1 = "aria.favor", Param2 = "+=", Param3 = "5", Indent = "\t" },
-			StudioBlockKind.FlowControl => new StudioScriptBlock { Kind = kind, Title = "结束返回", Param1 = "RETURN", Text = "true", Indent = "\t" },
-			_ => new StudioScriptBlock { Kind = kind, Title = "注释", Text = "新增备注" },
+			StudioBlockKind.FlowControl => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.10"), Param1 = "RETURN", Text = "true", Indent = "\t" },
+			_ => new StudioScriptBlock { Kind = kind, Title = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.11"), Text = ViewText.Get("ui.studio.studio_script_map_asset.insert_block_after_selected.blk.12") },
 		};
 
 		int insertAt = doc.Blocks.Count == 0 ? 0 : Math.Clamp(st.SelectedBlockIdx + 1, 0, doc.Blocks.Count);
@@ -1731,19 +1731,19 @@ public static class StudioScriptMapAssetViews
 
 	private static (string Tag, EgoColor Color, string Summary, string RightMeta) DescribeBlock(StudioScriptBlock b) => b.Kind switch
 	{
-		StudioBlockKind.EventHeader => ("入口", EgoColor.FromHex("#F43F5E"), $"@{b.Param1} \"{b.Title}\"", b.Param1),
-		StudioBlockKind.SceneBg => ("场景", CyberTokens.Mint, b.Param1, $"{b.Param2} {b.Param3}ms"),
-		StudioBlockKind.Audio => ("音乐", EgoColor.FromHex("#FF85B3"), b.Param1, $"Vol {b.Param2}%"),
-		StudioBlockKind.Dialogue => ("对话", CyberTokens.CyanBright, $"{b.Speaker}：{b.Text}", b.Expression),
-		StudioBlockKind.SpineCue => ("Spine", CyberTokens.LimeBright, $"{b.Param1} 槽位 · {(string.IsNullOrEmpty(b.Param2) ? "角色默认" : b.Param2)} · {b.Text}", b.Expression),
-		StudioBlockKind.Choice when string.Equals(b.Param2, "era", StringComparison.OrdinalIgnoreCase) => ("分支", CyberTokens.Violet, $"{b.Text}  ({b.Param1})", "CHOICE"),
-		StudioBlockKind.Choice => ("选项", CyberTokens.Violet, $"{b.Text}  [{b.Param1}]", "BRANCH"),
-		StudioBlockKind.Condition => ("条件", EgoColor.FromHex("#F59E0B"), string.Equals(b.Param1, "ELSE", StringComparison.OrdinalIgnoreCase) ? "@ELSE" : $"@{b.Param1} {b.Text}", b.Param1),
-		StudioBlockKind.FlowControl => ("流控", EgoColor.FromHex("#14B8A6"), $"@{b.Param1} {b.Text}", b.Param1),
-		StudioBlockKind.DuelTrigger => ("决斗", CyberTokens.Gold, $"vs {b.Param1}  ({b.Param2})", b.Param3),
-		StudioBlockKind.Variable => ("变量", CyberTokens.CyanRule, $"{b.Param1} {b.Param2} {b.Param3}", string.IsNullOrWhiteSpace(b.Title) ? "SET" : b.Title),
-		StudioBlockKind.Comment => ("笔记", CyberTokens.TextMuted, b.Text, ""),
-		_ => ("代码", CyberTokens.SilverBorder, b.Text, "ERS"),
+		StudioBlockKind.EventHeader => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block"), EgoColor.FromHex("#F43F5E"), $"@{b.Param1} \"{b.Title}\"", b.Param1),
+		StudioBlockKind.SceneBg => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.2"), CyberTokens.Mint, b.Param1, $"{b.Param2} {b.Param3}ms"),
+		StudioBlockKind.Audio => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.3"), EgoColor.FromHex("#FF85B3"), b.Param1, $"Vol {b.Param2}%"),
+		StudioBlockKind.Dialogue => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.4"), CyberTokens.CyanBright, $"{b.Speaker}：{b.Text}", b.Expression),
+		StudioBlockKind.SpineCue => ("Spine", CyberTokens.LimeBright, ViewText.Format("ui.studio.studio_script_map_asset.describe_block.5", ("param1", b.Param1), ("value", $"{(string.IsNullOrEmpty(b.Param2) ? "角色默认" : b.Param2)}"), ("text", b.Text)), b.Expression),
+		StudioBlockKind.Choice when string.Equals(b.Param2, "era", StringComparison.OrdinalIgnoreCase) => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.6"), CyberTokens.Violet, $"{b.Text}  ({b.Param1})", "CHOICE"),
+		StudioBlockKind.Choice => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.7"), CyberTokens.Violet, $"{b.Text}  [{b.Param1}]", "BRANCH"),
+		StudioBlockKind.Condition => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.8"), EgoColor.FromHex("#F59E0B"), string.Equals(b.Param1, "ELSE", StringComparison.OrdinalIgnoreCase) ? "@ELSE" : $"@{b.Param1} {b.Text}", b.Param1),
+		StudioBlockKind.FlowControl => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.9"), EgoColor.FromHex("#14B8A6"), $"@{b.Param1} {b.Text}", b.Param1),
+		StudioBlockKind.DuelTrigger => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.10"), CyberTokens.Gold, $"vs {b.Param1}  ({b.Param2})", b.Param3),
+		StudioBlockKind.Variable => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.11"), CyberTokens.CyanRule, $"{b.Param1} {b.Param2} {b.Param3}", string.IsNullOrWhiteSpace(b.Title) ? "SET" : b.Title),
+		StudioBlockKind.Comment => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.12"), CyberTokens.TextMuted, b.Text, ""),
+		_ => (ViewText.Get("ui.studio.studio_script_map_asset.describe_block.13"), CyberTokens.SilverBorder, b.Text, "ERS"),
 	};
 
 	private static string FindLatestParamUpTo(StudioScriptDocument? doc, int maxIdx, StudioBlockKind kind, string fallback)

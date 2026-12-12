@@ -21,7 +21,7 @@ public partial class ExplorationEgoUiHost
 			list.Add(new GDict { ["id"] = entry.Tag, ["label"] = entry.DisplayLabel });
 		string tag = variants.FirstOrDefault(v => v.Tag == npc.OutfitTag)?.Tag ?? variants[0].Tag;
 		return new GDict { ["safe"] = SafeAreaInsets, ["scale"] = UiFontScale, ["colors"] = StageColors(),
-			["options"] = list, ["chosen"] = new[] { tag }, ["limit"] = 1, ["title"] = npc.ShortName + " · 立绘" };
+			["options"] = list, ["chosen"] = new[] { tag }, ["limit"] = 1, ["title"] = npc.ShortName + ViewText.Get("ui.exploration.exploration_portrait_bridge.portrait_options") };
 	}
 
 	// 预览图仅由当前窗口持有，永不注册到剧场的长期纹理表。

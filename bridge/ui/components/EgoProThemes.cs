@@ -306,7 +306,8 @@ public static class EgoProThemes
 				theme.Colors.TryGetValue(key, out string? value) ? EgoColor.FromHex(value, fallback) : fallback;
 
 			presets.Add(new EgoProThemePalette(
-				theme.Id, theme.Name, theme.Subtitle, theme.IsLight,
+				theme.Id, content.UiText($"ui.theme.{theme.Id}.name", theme.Name),
+				content.UiText($"ui.theme.{theme.Id}.subtitle", theme.Subtitle), theme.IsLight,
 				BgVoid: Read("BgVoid", Fallback.BgVoid),
 				BgCyberTop: Read("BgCyberTop", Fallback.BgCyberTop),
 				BgCyberBot: Read("BgCyberBot", Fallback.BgCyberBot),

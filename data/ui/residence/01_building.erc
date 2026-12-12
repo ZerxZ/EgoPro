@@ -1,0 +1,14 @@
+// action 绑定已有的楼上住宅和一层店面。装修项目用稳定 ID 存档，art 复用地图背景键。
+ui_entry("residence_home")
+    set_kind("property")
+    set_label("店长公寓")
+    set_detail("二楼 201 是你的家，楼下就是卡店。")
+    set_action("home_bedroom")
+    set_art("residence_loft")
+
+ui_entry("residence_shop")
+    set_kind("property")
+    set_label("街角卡店")
+    set_detail("一层营业厅。新店面与总部共享展柜、仓库和店员。")
+    set_action("home_shop_floor")
+    set_art("dist_home_shop")

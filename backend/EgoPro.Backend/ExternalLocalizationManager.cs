@@ -79,29 +79,32 @@ public sealed class ExternalLocalizationManager
         LocalizationSnapshot snap = _snapshot;
         string target = NormalizeLocale(explicitLocale ?? _activeLocale);
 
-        // 1. 精确匹配当前语种
-        if (TryLookup(snap, target, key, out string val))
-            return val;
-
-        // 2. 同语言前缀回退（例如 ja-JP <-> ja / en-US <-> en）
-        string langPrefix = target.Split('-')[0];
-        foreach (KeyValuePair<string, IReadOnlyDictionary<string, string>> kv in snap.TablesByLocale)
-        {
-            if (kv.Key.Equals(langPrefix, StringComparison.OrdinalIgnoreCase) ||
-                kv.Key.StartsWith(langPrefix + "-", StringComparison.OrdinalIgnoreCase))
-            {
-                if (kv.Value.TryGetValue(key, out string? found) && !string.IsNullOrEmpty(found))
-                    return found;
-            }
-        }
+        if (LookupLanguage(snap, target, key) is { } translated) return translated;
 
         // 3. 标准回退链：en-US -> zh-CN
-        if (!target.Equals("en-US", StringComparison.OrdinalIgnoreCase) && TryLookup(snap, "en-US", key, out val))
+        if (!target.Equals("en-US", StringComparison.OrdinalIgnoreCase) && TryLookup(snap, "en-US", key, out string val))
             return val;
         if (!target.Equals("zh-CN", StringComparison.OrdinalIgnoreCase) && TryLookup(snap, "zh-CN", key, out val))
             return val;
 
         return !string.IsNullOrEmpty(fallback) ? fallback! : key;
+    }
+
+    // .erc 已经提供原文，缺译时不应误用另一种语言的译文。
+    internal string? LookupCurrentLanguage(string key) => LookupLanguage(_snapshot, _activeLocale, key);
+
+    private static string? LookupLanguage(LocalizationSnapshot snap, string target, string key)
+    {
+        if (TryLookup(snap, target, key, out var exact)) return exact;
+        int separator = target.IndexOf('-');
+        ReadOnlySpan<char> prefix = separator < 0 ? target : target.AsSpan(0, separator);
+        foreach (var (locale, table) in snap.TablesByLocale)
+        {
+            if (locale.Length < prefix.Length || (locale.Length > prefix.Length && locale[prefix.Length] != '-')) continue;
+            if (locale.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && table.TryGetValue(key, out string? value) && !string.IsNullOrEmpty(value)) return value;
+        }
+        return null;
     }
 
     public IReadOnlyDictionary<string, string> GetEntriesForLocale(string? locale = null)

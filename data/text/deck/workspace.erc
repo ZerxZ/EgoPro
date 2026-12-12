@@ -1,0 +1,202 @@
+// 卡组编辑、检查与本地文件操作。分类名称只参与显示，卡组 ID 及 YDK 协议保持独立。
+
+ui_text("deck.workspace.edit.read_only")
+    set_text("当前卡组为只读外部/预组卡组，请先点击「克隆到本地」再编辑。")
+
+ui_text("deck.workspace.edit.invalid_card")
+    set_text("无效卡密。")
+
+ui_text("deck.workspace.edit.token")
+    set_text("衍生物（Token）不能加入卡组。")
+
+ui_text("deck.workspace.limit.forbidden")
+    set_text("该卡在当前禁限表中为【禁止卡】，可切换至 N/A 解除限制。")
+
+ui_text("deck.workspace.limit.limited")
+    set_text("该卡为【限制卡】，最多投入 1 张。")
+
+ui_text("deck.workspace.limit.semi_limited")
+    set_text("该卡为【准限制卡】，最多投入 2 张。")
+
+ui_text("deck.workspace.limit.copies")
+    set_text("同名/异画卡最多投入 3 张。")
+
+ui_text("deck.workspace.limit.not_owned")
+    set_text("故事模式尚未持有该卡（可通过卡店拆包、街区决斗或单人试炼获取新卡）。")
+
+ui_text("deck.workspace.limit.owned")
+    set_text("故事模式仅持有 {count} 张该卡，已全部投入当前卡组。")
+
+ui_text("deck.workspace.edit.clone_first")
+    set_text("只读卡组请先克隆到本地。")
+
+ui_text("deck.workspace.edit.out_of_range")
+    set_text("索引越界。")
+
+ui_text("deck.workspace.edit.invalid_source")
+    set_text("源位置无效。")
+
+ui_text("deck.workspace.limit.full")
+    set_text("{zone}已达上限（{limit} 张）。")
+
+ui_text("deck.workspace.edit.sorted")
+    set_text("已按 OCG 规范排序。")
+
+ui_text("deck.workspace.edit.too_few")
+    set_text("主卡组不足 2 张。")
+
+ui_text("deck.workspace.edit.shuffled")
+    set_text("已打乱主卡组顺序。")
+
+ui_text("deck.workspace.edit.empty")
+    set_text("卡组已为空。")
+
+ui_text("deck.workspace.edit.cleared")
+    set_text("已清空卡组（可按 Ctrl+Z 撤销）。")
+
+ui_text("deck.workspace.import.invalid")
+    set_text("未识别到有效的 YDKE / Omega / .ydk 卡组内容。")
+
+ui_text("deck.workspace.import.skipped")
+    set_text("（已自动略过 {count} 张故事模式尚未持有的卡片）")
+
+ui_text("deck.workspace.import.success")
+    set_text("已导入 主{main} / 额{extra} / 副{side} 张卡{note}（可 Ctrl+Z 撤销）。")
+
+ui_text("deck.workspace.cover.clone_first")
+    set_text("只读卡组请先克隆到本地再设置封面卡。")
+
+ui_text("deck.workspace.cover.removed")
+    set_text("已取消封面卡标记。")
+
+ui_text("deck.workspace.cover.added")
+    set_text("已设为封面卡（{count}/3，保存后写入 #pickup）。")
+
+ui_text("deck.workspace.appearance.clone_first")
+    set_text("只读卡组请先克隆到本地再修改外观。")
+
+ui_text("deck.workspace.appearance.updated")
+    set_text("已更新卡组外观绑定（保存卡组将写入 #case/#protector/#field/#mate）。")
+
+ui_text("deck.workspace.validation.main")
+    set_text("主卡组张数需为 {min}~{max} 张（当前 {current}）")
+
+ui_text("deck.workspace.validation.extra")
+    set_text("额外卡组最多 {max} 张（当前 {current}）")
+
+ui_text("deck.workspace.validation.side")
+    set_text("副卡组最多 {max} 张（当前 {current}）")
+
+ui_text("deck.workspace.validation.banlist")
+    set_text("「{name}」超过禁限上限（当前 {current} / 限 {max}）")
+
+ui_text("deck.workspace.validation.copies")
+    set_text("「{name}」同名卡超过上限（当前 {current} / 限 {max}）")
+
+ui_text("deck.workspace.validation.unknown_card")
+    set_text("卡库中未找到卡密 #{id}")
+
+ui_text("deck.workspace.validation.forbidden_type")
+    set_text("「{name}」类型不可投入卡组")
+
+ui_text("deck.workspace.validation.invalid")
+    set_text("卡组校验错误：{kind}")
+
+ui_text("deck.workspace.zone.main")
+    set_text("主卡组")
+
+ui_text("deck.workspace.zone.extra")
+    set_text("额外卡组")
+
+ui_text("deck.workspace.zone.side")
+    set_text("副卡组")
+
+ui_text("deck.workspace.group.builtin")
+    set_text("内置原创")
+
+ui_text("deck.workspace.group.external")
+    set_text("外部BYOD(只读)")
+
+ui_text("deck.workspace.group.bot")
+    set_text("AI预组(只读)")
+
+ui_text("deck.workspace.group.other")
+    set_text("其他")
+
+ui_text("deck.workspace.file.story_label")
+    set_text("故事")
+
+ui_text("deck.workspace.file.story_default")
+    set_text("故事初始卡组")
+
+ui_text("deck.workspace.file.default")
+    set_text("我的卡组")
+
+ui_text("deck.workspace.file.story")
+    set_text("故事卡组")
+
+ui_text("deck.workspace.file.new")
+    set_text("新卡组_{time}")
+
+ui_text("deck.workspace.file.local")
+    set_text("本地卡组")
+
+ui_text("deck.workspace.file.read_only")
+    set_text("当前卡组为只读，请先克隆到本地再保存。")
+
+ui_text("deck.workspace.file.invalid_name")
+    set_text("卡组名称不能为空或包含非法路径字符。")
+
+ui_text("deck.workspace.file.duplicate")
+    set_text("已存在同名卡组「{name}」，请更换名称。")
+
+ui_text("deck.workspace.file.saved")
+    set_text("已保存卡组「{name}」")
+
+ui_text("deck.workspace.file.save_failed")
+    set_text("保存失败：{reason}")
+
+ui_text("deck.workspace.file.local_only")
+    set_text("只能删除本地可写卡组（不会删除外部 BYOD 原文件）。")
+
+ui_text("deck.workspace.file.missing")
+    set_text("未找到目标卡组文件。")
+
+ui_text("deck.workspace.file.deleted")
+    set_text("已删除本地卡组。")
+
+ui_text("deck.workspace.file.delete_failed")
+    set_text("删除失败：{reason}")
+
+ui_text("deck.workspace.file.copy_name")
+    set_text("{name} - 副本")
+
+ui_text("deck.workspace.file.copied")
+    set_text("已复制为「{name}」")
+
+ui_text("deck.workspace.batch.deleted")
+    set_text("已批量删除 {count} 套本地卡组。")
+
+ui_text("deck.workspace.batch.delete_skipped")
+    set_text("已删除 {count} 套本地卡组（跳过 {skipped} 套只读/无效项）。")
+
+ui_text("deck.workspace.group.ungrouped")
+    set_text("未分组根目录")
+
+ui_text("deck.workspace.group.named")
+    set_text("分组「{group}」")
+
+ui_text("deck.workspace.batch.moved")
+    set_text("已移动 {count} 套卡组到{group}。")
+
+ui_text("deck.workspace.batch.move_skipped")
+    set_text("已移动 {count} 套到{group}（跳过 {skipped} 套只读/失败项）。")
+
+ui_text("deck.workspace.import.empty")
+    set_text("输入内容为空。")
+
+ui_text("deck.workspace.import.ydke_invalid")
+    set_text("YDKE 代码格式无效。")
+
+ui_text("deck.workspace.import.unrecognized")
+    set_text("无法解析输入内容：请粘贴 ydke:// 链接、Omega 分享码或 .ydk 文本。")

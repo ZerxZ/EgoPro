@@ -1,0 +1,53 @@
+ui_text("dungeon.merchant.enter")
+    set_text("造访第 {floor} 层【迷宫行商】：可使用星辉币采购补强单卡、星轨遗物或精简卡组。")
+
+ui_text("dungeon.merchant.log")
+    set_text("造访第 {floor} 层迷宫行商。")
+
+ui_text("dungeon.merchant.absent")
+    set_text("当前不在迷宫行商摊位中。")
+
+ui_text("dungeon.merchant.card_sold")
+    set_text("该单卡已售罄。")
+
+ui_text("dungeon.merchant.card_bill")
+    set_text("迷宫行商购入「{card}」")
+
+ui_text("dungeon.merchant.poor")
+    set_text("星辉币不足（需要 {price} DP）。")
+
+ui_text("dungeon.merchant.card_bought")
+    set_text("从迷宫行商处花费 {price} DP 购入「{card}」，已加入本次远征{deck}卡组！")
+
+ui_text("dungeon.merchant.relic_sold")
+    set_text("该遗物已售罄。")
+
+ui_text("dungeon.merchant.relic_missing")
+    set_text("未找到该遗物定义。")
+
+ui_text("dungeon.merchant.relic_bill")
+    set_text("迷宫行商购入遗物「{relic}」")
+
+ui_text("dungeon.merchant.relic_bought")
+    set_text("花费 {price} DP 购得遗物【{relic}】：{detail}")
+
+ui_text("dungeon.merchant.purge_used")
+    set_text("本层行商的删卡服务已使用过一次。")
+
+ui_text("dungeon.merchant.min")
+    set_text("远征主卡组最少需保留 {size} 张卡片。")
+
+ui_text("dungeon.merchant.missing")
+    set_text("远征主卡组中未找到该卡片。")
+
+ui_text("dungeon.merchant.purge_bill")
+    set_text("迷宫行商精简删卡「{card}」")
+
+ui_text("dungeon.merchant.purge_poor")
+    set_text("星辉币不足（删卡服务需要 {price} DP）。")
+
+ui_text("dungeon.merchant.purged")
+    set_text("花费 {price} DP 委托行商移除「{card}」×1（主卡组剩余 {count} 张）。")
+
+ui_text("dungeon.merchant.leave")
+    set_text("告别迷宫行商，继续向星轨塔顶进发。")

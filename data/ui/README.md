@@ -1,6 +1,21 @@
 # 界面与主题 Mod
 
-在外部项目的 `mods/<id>/data/ui/` 下创建 UTF-8 的 `.erc` 文件。启用该 Mod，修改文件后等待自动重载，或点工坊的「热载」。相同 ID 合并，后加载的 Mod 覆盖同名字段。新主题会加入主题列表，修改正在使用的主题时无需切走再切回。
+在外部项目的 `mods/<id>/data/ui/` 下创建 UTF-8 的 `.erc` 文件并启用 Mod。本文采用默认目录名，以下路径均以项目根目录为起点。
+
+| 需要修改 | 对应文件 |
+| --- | --- |
+| 主题与色值 | [基础与派生配色](themes/)、[默认浅空蓝](themes/05_skyline.erc) |
+| 首页、立绘与剧场底栏 | [首页配置](lobby/)、[stage.erc](stage.erc) |
+| 地图背景与公寓目录 | [地图配图](map/)、[公寓及店面](residence/) |
+| 行动、图标与脚本入口 | [行动分类与定义](../actions/commands/)、[commands.ers](../../scripts/story/commands.ers) |
+| 剧场面板、世界叙事、经营反馈原文 | [text/rpg](../text/rpg/)、[text/world](../text/world/)、[text/shop](../text/shop/) |
+| 语言包与散文件 | [localization](../../localization/README_LOCALIZATION.md) |
+
+## 加载与热更新
+
+先读取能探测到的默认 `data/`，再读取工作区 `data/`，最后加载已启用 Mod 的 `data/`。各目录递归扫描 `.erc` 并按路径排序，重复的绝对路径只读一次。相同类型、相同 ID 的后续声明可增量覆盖已加载字段。Mod 的启停与顺序由 `mods/mod_load_order.json` 和各自的 `mod.json` 共同决定。
+
+桌面工作区开启 `hot_reload_enabled` 后会监听已有目录。保存脚本、配置、语言文件后等待自动重载，或从工坊手动热载。Android 和 iOS 使用手动热载。新增根目录、更改图片后可手动刷新并核对资源索引，图片本身不在脚本监听扩展名中。修改项目清单里的根路径后重新打开项目。
 
 ## 在游戏中选色
 
@@ -11,7 +26,7 @@
 | 浅色 | 浅空蓝 `skyline`（默认）、晴空蓝 `azure`（原白底）、海盐青 `lagoon`、鸢尾蓝 `iris` |
 | 深色 | 深夜蓝 `midnight`、暮影紫 `dusk`、松夜青 `pine` |
 
-浅空蓝以 `#ADD8E6` 为主色，背景用 `#B8D0E1`，卡片用 `#9FBFDC`，主按钮用 `#69A5D3` 搭配深色文字。已有四套基础配色的外部项目可将 `themes_palette.erc` 放在原 `themes.erc` 旁边，热载后即可选用。原先选用 `skyline` 的玩家会看到新版浅空蓝，喜欢原白底时可切换到晴空蓝。
+浅空蓝以 `#ADD8E6` 为主色，背景用 `#B8D0E1`，卡片用 `#9FBFDC`，主按钮用 `#69A5D3` 搭配深色文字。迁移旧版配色时，用整个 `data/ui/themes/` 目录替换原来的两份汇总文件，再执行热载。原先选用 `skyline` 的玩家会看到新版浅空蓝，喜欢原白底时可切换到晴空蓝。
 
 ## 从现有主题派生
 
@@ -33,11 +48,35 @@ ui_theme("ice")
     })
 ```
 
-基类需要先加载。颜色按键继承，支持 `#RRGGBB` 和 `#RRGGBBAA`。如果只想改当前预设，直接使用原主题 ID 并省略 `extends`。通用颜色键见同目录的 `themes.erc`。建议先改共享颜色。主按钮使用 `Accent` 搭配 `TextOnAccent`，面板正文用 `TextPrimary`、`TextMuted`，导航选中底色用 `AccentSelectedTint`。主面板和按钮使用 `BgModalTop`、`BgModalBot`、`BgSubmenuRow`、`BgBlackBtn`。保留文字和背景至少 4.5:1 的对比度。
+基类需要先加载。颜色按键继承，支持 `#RRGGBB` 和 `#RRGGBBAA`。如果只想改当前预设，直接使用原主题 ID 并省略 `extends`。通用颜色键见 [基础配色](themes/00_skyline_base.erc)。[晴空蓝](themes/04_azure.erc) 先继承原有白底，再由[浅空蓝](themes/05_skyline.erc) 更新 `skyline`。后续修改父项不会重新计算已经派生的配色。建议先改共享颜色。主按钮使用 `Accent` 搭配 `TextOnAccent`，面板正文用 `TextPrimary`、`TextMuted`，导航选中底色用 `AccentSelectedTint`。主面板和按钮使用 `BgModalTop`、`BgModalBot`、`BgSubmenuRow`、`BgBlackBtn`。保留文字和背景至少 4.5:1 的对比度。
 
 `LobbySky` 负责青色装饰，`LobbyNavy` 负责深蓝标题和字幕底色，`Highlight` 负责黄色提示，`LobbyShade` 负责阴影。可选的 `LobbyInk`、`LobbyOcean`、`LobbyGlass`、`LobbyHoverIce` 分别回退到 `TextPrimary`、`Accent`、`PanelGlass`、`PanelGlassHover`。这些字段供首页、剧场及原生面板共用。
 
 深色配色可以继承 `midnight`、`dusk` 或 `pine` 并显式声明 `set_is_light(false)`。使用 `CyanBright` 标注价格和选中项。主按钮的渐变两端 `Accent` 和 `AccentDark` 都要能衬托 `TextOnAccent`。如果 `AccentBright` 与按钮文字对比度不足，界面会自动从 `Accent` 派生悬停色。切换配色时，剧情分支保留当前同台角色，通知会避开选项。
+
+## 为界面和剧情添加翻译
+
+把原文放到项目或 Mod 的 `data/text/` 下。键使用稳定 ID。下面的例子修改卡店的更名结果。
+
+```text
+ui_text("shop.counter.rename")
+    set_text("店铺已更名为「{name}」。")
+```
+
+对应的 `localization/en-US/shop.json` 可以这样写。
+
+```json
+{
+    "shop.counter.rename": "Shop renamed to {name}.",
+    "ui.theme.ice.name": "Ice Lake",
+    "ui.entry.venue_studio.label": "Craft Studio"
+}
+```
+
+- 文本查询依次使用当前语言、同语种变体、`ui_text` 原文，再使用调用方给出的默认值或键名。翻译时保留 `{name}`、`{count}` 等命名占位符，顺序可以调整。
+- 主题名和副标题用 `ui.theme.<id>.name` 与 `ui.theme.<id>.subtitle`。首页、住宅、装修和公共店面的名称与详情用 `ui.entry.<id>.label`、`ui.entry.<id>.detail`。没有译文时保留目录原值。
+- 卡店目录支持 `shop.pack.<id>.name`、`shop.tier.<level>.title`、`shop.facility.<id>.name`、`shop.customer.<id>.line.<index>` 等键。顾客名称和候选台词的索引从 0 开始。避免重排已有的台词条目，以免对应译文错位。
+- 世界脚本使用 `Story.text("键")`，例如 [world_journey.erk](../../scripts/kojo/world_journey.erk) 中的开局与同行事件。添加可翻译的自定义行动见 [脚本目录说明](../../scripts/README_SCRIPTS.txt)。
 
 ## 调整剧场与首页
 
@@ -59,9 +98,9 @@ ui_entry("dock_talk")
     set_order(25)
 ```
 
-- 剧场快捷栏见 `stage.erc`。底部从左依次是「探索、人物、地图」。`player_sheet` 和 `transit` 分别直接打开人物和地图，其他入口的 `action` 匹配 `data/actions/commands.erc` 中已经注册的 `action_key`，图标、颜色、启用状态和指令编号取自后端快照。未注册的入口跳过。宽度不足时，后面的操作仍可在行动总览中找到。
-- 首页轮播、引导和立绘键见 `lobby.erc`。轮播 `kind` 为 `banner`，可用动作有 `world`、`duo`、`solo`、`deck`、`credits`。图片键使用启动器已注册的图像。
-- 改动作名称与图标用 `.erc`。改行为和数值用 `.ers`。按钮只传递选择，C# 根据最新快照验证，GDScript 处理布局、分页和切场。现有 EgoGui 画布及部分窗口仍由 C# 绘制。
+- 剧场快捷栏见 `stage.erc`。底部从左依次是「探索、人物、地图」。`player_sheet` 和 `transit` 分别直接打开人物和地图，其他入口的 `action` 匹配 `data/actions/` 中已经注册的 `action_key`，图标、颜色、启用状态和指令编号取自后端快照。未注册的入口跳过。宽度不足时，后面的操作仍可在行动总览中找到。
+- 首页轮播、引导和立绘键见 `lobby/`。轮播 `kind` 为 `banner`，可用动作有 `world`、`duo`、`practice`、`deck`、`credits`。图片键使用启动器已注册的图像。试手在大厅直接启动，任务、关卡和 CG 由故事剧场打开。
+- 改动作名称与图标用 `.erc`。行为与数值规则写入 `.ers`，口上事件写入 `.erk`。新增行动时在 `command` 里指定 `set_script_hook`，由对应的导出函数处理。避免与已有动作使用相同编号。
 
 ## 行动总览与多人互动
 
@@ -81,7 +120,7 @@ ui_entry("dock_talk")
 
 旧脚本的 `Chara.get_room_npc_*` 仍查询整个房间。需要支持部分成员时，请改用以上接口。自定义礼物单价使用 `calc_gift_cost()`，界面预览和结算共用此值。
 
-## 操作与回归
+## 快捷键与验证
 
 M 和 P 都打开探索地图。对话中空格或回车补全当前台词，再次按下继续。手柄方向键切换分支，确认键选择。决斗中 P 打开阶段选择。
 
@@ -90,6 +129,8 @@ M 和 P 都打开探索地图。对话中空格或回车补全当前台词，再
 ## 建筑背景与寻人
 
 探索地图默认显示以住家为中心的建设路线。选择相邻空地，再选一张建筑卡并确认建设。空地不会把路线继续向外延伸，旧存档的孤立建筑可移动或回收。选择「附近」或「当前」可查看玩家所在建筑。「街区」和「世界」用于远距离出行。
+
+建设地块和访客规则位于 `data/altersphere/`。`fields/` 声明可建地块，`economy.erc` 控制费用和奖励，`visitors/` 与 `visitor_rules.erc` 分别定义指定访客和通用匹配条件。访客赠礼使用 `field_economy` 的 `gift_cost`，多人赠礼使用 `calc_gift_cost()`。
 
 建筑卡片上显示头像，空间不足时以「+人数」汇总。点建筑看全员，点「找人」按角色查看所在建筑，再确认前往并聚焦。真实在场名单来自世界快照。住家建设中的「建筑访客」来自地块吸引名单，可以交谈、委托、联合值班或组队。
 
@@ -101,14 +142,24 @@ ui_entry("map_city_atelier")
     set_art("my_workshop")
 ```
 
-同名房间图片优先，其次按映射键加载图片。没有单独指定时，已揭示房间复用街区图片，建设地块按建筑类型匹配。默认示例见 [map.erc](map.erc)。缺头像时节点显示姓名首字。
+同名房间图片优先，其次按映射键加载图片。没有单独指定时，已揭示房间复用街区图片，建设地块按建筑类型匹配。默认示例见 [地图配图](map/)。缺头像时节点显示姓名首字。
 
 ## 卡店的库存与委托
 
 - 「采购回收」可以整件购入卡包和卡组，也能收购每日限量单卡。「商品库存」支持市价上架、拆封或选择收礼人。已付款的密封库存拆开时不会再次扣款。批量开包是单独的即买即拆操作。
 - 「营业柜台」可以调价、下架、手动接单、议价或决斗。成交后相关卡牌或卡组的热度上升，影响报价和之后进店的顾客构筑。跨日更新供货与热度，反复开关店不会刷新回收报价。
-- 「店员伙伴」先安排驻店，再委托代售并开门营业。游戏时间推进时店员也会接单。基础报价、赠礼好感和代售阈值分别由 `scripts/shop_rules.ers` 中的 `calc_shop_quote`、`calc_trade_gift`、`shop_staff_minimum_percent` 控制，代售阈值默认是市价的 85%。
+- 「店员伙伴」先安排驻店，再委托代售并开门营业。游戏时间推进时店员也会接单。基础报价由 [market.ers](../../scripts/shop/market.ers) 的 `calc_shop_quote` 控制，赠礼好感由 [promotion.ers](../../scripts/shop/promotion.ers) 的 `calc_trade_gift` 控制。[staff.ers](../../scripts/shop/staff.ers) 的 `shop_staff_minimum_percent` 默认将代售阈值设为市价的 85%。
 - 赠礼从库存扣除一件，记录到收礼人名下。更换 NPC 的决斗卡组需在「店员伙伴」另行确认，可使用卡组编辑器保存的本地构筑。保留对应的本地卡组文件供后续决斗读取。
+
+[卡店目录](../shop/) 按卡包、顾客、设施和等级分文件。抽包和主题卡池见 [shop_rules.ers](../../scripts/shop_rules.ers)，开局资金、配额和回收见 [stock.ers](../../scripts/shop/stock.ers)，议价逻辑见 [customer.ers](../../scripts/shop/customer.ers)，单卡报价和趋势见 [pricing.ers](../../scripts/shop/pricing.ers)。修改开局参数只影响新游戏。改价时请同时核对 `data/text/shop/market.erc` 中的趋势说明。
+
+例如，想把每次调价的步长改为 5 DP，在 `mods/<id>/scripts/pricing.ers` 中只放下列导出函数即可。
+
+```text
+export function shop_ask_step() { return 5 }
+```
+
+热载后打开已上架的商品，确认报价按钮按新步长变化。后端的 `shop_market_view` 返回 `heat_limit`、`price_min` 和 `price_step`，有商品的货架还会返回 `price_down` 和 `price_up`。视图直接使用这些值，成交时仍由后端检查库存、资金和报价。
 
 ## 首页换人和游戏内换立绘
 
@@ -119,9 +170,9 @@ ui_entry("map_city_atelier")
 
 ## 公寓与一楼公共区
 
-地图 → 公寓。初始卡店位于一楼，自住的 201 室位于楼上，202 至 209 可安排入住。每层八间可分配住房，默认升级到 32、96、224、512 户。空房不生成 NPC。一个角色只有一个住址，迁居自动腾出原房，值班或同行时保留当前行程。人物的实际位置会反映在附近地图上。
+地图 → 公寓。初始卡店位于一楼，自住的 201 室位于楼上，202 至 209 可安排入住。默认每层八间可分配住房，升级后容量依次为 32、96、224、512 户。空房不生成 NPC。一个角色只有一个住址，迁居自动腾出原房，值班或同行时保留当前行程。人物的实际位置会反映在附近地图上。
 
-在「装修」预览并确认方案。同一栋楼已购买的方案可免费切换。「扩建」可新增公寓或共享卡店库存的分店。「公共区」提供餐厅、咖啡厅、游戏厅、超市和漫展。每个公共店面 ID 可建一次，所有新增楼宇和公共店面合计最多 20 个。建成后可以从附近地图进店。每日结算包含租金、零售分红和公共店面收益。公共区客流取决于入住人数及现场访客。
+在「装修」预览并确认方案。同一栋楼已购买的方案可免费切换。「扩建」可新增公寓或共享卡店库存的分店。「公共区」提供餐厅、咖啡厅、游戏厅、超市和漫展。每个公共店面 ID 可建一次，默认配置下，所有新增楼宇和公共店面合计最多 20 个。建成后可以从附近地图进店。每日结算包含租金、零售分红和公共店面收益。公共区客流取决于入住人数及现场访客。
 
 Mod 可在 `mods/<模组 ID>/data/ui/residence.erc` 加入下列配置。图片可放在外部项目的 `backgrounds/my_studio.webp`。
 
@@ -135,4 +186,14 @@ ui_entry("venue_studio")
     set_order(60)
 ```
 
-`action` 使用 `rest`、`arena`、`shop` 或 `plaza` 作为地点类型。沿用现有公共区的出行、人物和结算逻辑。新店默认需 600 DP。编辑或覆盖 [shop_rules.ers](../../scripts/shop_rules.ers) 的 `public_venue_value(id, operation, level, visitors)` 可定制 `build` 造价及 `daily` 净收入。住宅与分店使用 `property_value(kind, level, count)`。新增装修沿用 [residence.erc](residence.erc) 的 `interior` 示例。已建店面卸载配置后保留公共空间，停止分红，重新加载同 ID 配置后恢复。
+`action` 使用 `rest`、`arena`、`shop` 或 `plaza` 作为地点类型。沿用现有公共区的出行、人物和结算逻辑。新店默认需 600 DP。在 [venues.ers](../../scripts/housing/venues.ers) 中，`public_venue_value(id, operation, level, visitors)` 分别按 `build` 和 `daily` 返回造价与每日净收入。Mod 若导出同名函数，需要同时保留希望沿用的其他店面规则。
+
+[住宅规则](../../scripts/housing/property.ers) 中的 `property_value(kind, level, count)` 管理住宅和分店的容量、造价、装修、租金与零售分红。`housing_units_per_floor()`、`housing_first_floor()`、`housing_level_limit()` 和 `housing_annex_limit()` 分别控制每层户数、起始楼层、最高等级与扩建上限。界面读取 `housing_view` 的 `first_floor` 和逐层房间数据。调低上限时保留已经购买的楼宇、等级和现有租约。
+
+新增装修沿用 [装修目录](residence/02_interiors.erc) 的 `interior` 示例。已建店面卸载配置后保留公共空间并停止分红，重新加载同 ID 配置后恢复。
+
+## 给界面开发者
+
+- C# 后端装载 `EraGameContentSnapshot`，负责规则调用、状态校验、交易与存档。桥接层同步内容和语言，转发视图快照及玩家指令。
+- GDScript 用 `BackendBridge.ui_text(key)` 读取纯文本，用 `BackendBridge.format_ui_text(key, arguments)` 传递命名参数。现有 EgoGui 窗口使用 `ViewText.Get`、`ViewText.Format`。新页面复用 [stage_skin.gd](../../frontend/rpg/stage_skin.gd) 与 [stage_panel.gd](../../frontend/rpg/stage_panel.gd)。
+- 面板在收到 `locale_changed` 或 `project_hot_reloaded` 后重新取值。使用角色、商品和房间的稳定 ID 保存选择，避免根据翻译后的标题找回选中项。除输入、布局与演出状态外，角色位置、报价、好感和扣款结果均从后端读取。

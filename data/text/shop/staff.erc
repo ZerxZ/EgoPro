@@ -1,0 +1,32 @@
+ui_text("shop.staff.invalid")
+    set_text("无效的店员角色。")
+
+ui_text("shop.staff.leave")
+    set_text("已将「{name}」调离卡店驻店岗位（当前店员 {count}/{max}）。")
+
+ui_text("shop.staff.full")
+    set_text("当前店铺规模最多派遣 {max} 名驻店伙伴（扩建店铺可提升编制）。")
+
+ui_text("shop.staff.arrive")
+    set_text("已派遣「{name}」驻守卡店，参与待客和每日代班分红！")
+
+ui_text("shop.staff.income")
+    set_text("驻店店员（{names}）昨日代班结算：创收 +{coins} DP、口碑 +{reputation}！")
+
+ui_text("shop.staff.active")
+    set_text("驻店 {count}/{max} 人 · 提升客流与顾客报价")
+
+ui_text("shop.staff.idle")
+    set_text("暂未派遣店员（0/{max} · 可在角色情报中委派伙伴或卡灵驻店）")
+
+ui_text("shop.staff.sold")
+    set_text("店员代售「{product}」 +{amount} DP")
+
+ui_text("shop.staff.needed")
+    set_text("请先安排一位店员。")
+
+ui_text("shop.staff.delegate")
+    set_text("店员开始代售，报价达到市价的 {percent}% 即可成交。")
+
+ui_text("shop.staff.manual")
+    set_text("已恢复手动收银。")

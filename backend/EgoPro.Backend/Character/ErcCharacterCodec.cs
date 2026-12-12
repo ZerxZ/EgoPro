@@ -36,10 +36,9 @@ public static partial class ErcCharacterCodec
         }
 
         string k = key.Trim();
-        if (string.Equals(k, "player", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(k, "self", StringComparison.OrdinalIgnoreCase))
+        if (Content.EraCharaDef.IsReservedId(k))
         {
-            error = "角色标识不能使用保留字 'player' 或 'self'（玩家永远是独立身份「玩家」，不可绑定为固定 NPC）。";
+            error = "角色标识不能使用保留字 'player'、'self' 或 'target'（决斗者拥有独立档案，不可绑定为固定 NPC）。";
             return false;
         }
 
@@ -216,8 +215,7 @@ public static partial class ErcCharacterCodec
                 .Select(static kv => $"{FormatIdentifierOrQuoted(kv.Key)}: {kv.Value.ToString(CultureInfo.InvariantCulture)}");
             sb.Append("    set_base({ ").Append(string.Join(", ", basePairs)).AppendLine(" })");
         }
-        if (c.InitialFavor != 0)
-            sb.Append("    set_favor(").Append(c.InitialFavor.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
+        sb.Append("    set_favor(").Append(c.InitialFavor.ToString(CultureInfo.InvariantCulture)).AppendLine(")");
 
         var talentLines = BuildFormattedTalentEntries(c);
         if (talentLines.Count > 0)
@@ -373,6 +371,8 @@ public static partial class ErcCharacterCodec
             IsReadOnlyModSource = isReadOnlyMod,
             IsSharedMultiBlockFile = isSharedFile,
             Key = key,
+            Id = 0,
+            InitialFavor = 20,
             Category = fallbackCategory,
             Name = key,
             Includes = [.. includes],
@@ -395,7 +395,7 @@ public static partial class ErcCharacterCodec
                 case "name" when TryReadString(e.Value, out string nm):
                     rec.Name = nm;
                     break;
-                case "call_name" when TryReadString(e.Value, out string cn):
+                case "call_name" or "short_name" when TryReadString(e.Value, out string cn):
                     rec.CallName = cn;
                     break;
                 case "nickname" when TryReadString(e.Value, out string nn):
@@ -414,10 +414,10 @@ public static partial class ErcCharacterCodec
                 case "origin" or "work" when TryReadString(e.Value, out string orig):
                     rec.Origin = orig;
                     break;
-                case "color" when TryReadString(e.Value, out string col):
+                case "color" or "accent" when TryReadString(e.Value, out string col):
                     rec.ColorHex = col;
                     break;
-                case "bio" or "desc" when TryReadString(e.Value, out string bio):
+                case "bio" or "desc" or "description" when TryReadString(e.Value, out string bio):
                     rec.Bio = bio;
                     break;
 

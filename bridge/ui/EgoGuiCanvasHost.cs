@@ -127,8 +127,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private Vector2 _prevMousePos = new(-9999f, -9999f);
 	private Vector2 _scrollDelta;
 	private Vector2 _smoothScrollRemaining;
-	private Vector2 _touchScrollVelocity;
-	private ulong _lastTouchDragMs;
+	private readonly EgoTouchScroll _touchScroll = new();
+	private List<EgoRect> _lastScrollAreas = new(6);
+	private List<EgoRect> _currentScrollAreas = new(6);
+	private bool _directTouchDrag;
+	private bool _touchScrollFrame;
+	private const float TouchWheelUnit = 44f;
 	private bool _leftDown;
 	private bool _leftPressed;
 	private bool _leftReleased;
@@ -249,7 +253,32 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public bool NavMenuThisFrame { get; private set; }
 	public sbyte NavPageDeltaThisFrame { get; private set; }
 	public bool IsTouchActive => _activeTouchIndex >= 0;
+	internal bool IsTouchScrolling => _touchScroll.Active;
+	internal ulong RenderSerial { get; private set; }
 	public static bool IsMobilePlatform => s_isMobilePlatform;
+
+	/// <summary>同一帧只允许一个列表响应。触摸位移使用画布像素，滚轮按列表的步长换算。</summary>
+	public float ConsumeVerticalScroll(EgoRect viewport, float wheelStepPx, bool acceptGlobalWheel = false)
+	{
+		if (!viewport.IsEmpty) _currentScrollAreas.Add(viewport);
+		if (ScrollConsumedThisFrame || _ui.WheelConsumedThisFrame || RawScrollDeltaYThisFrame == 0f)
+			return 0f;
+		if (viewport.IsEmpty || !viewport.Contains(PointerPosCanvas))
+		{
+			if (_touchScrollFrame || !acceptGlobalWheel) return 0f;
+			// 左侧详情先于右侧卡池绘制。只有指针不在其他列表内时才转发全局滚轮。
+			foreach (EgoRect area in _lastScrollAreas)
+				if (area.Contains(PointerPosCanvas)) return 0f;
+		}
+		ScrollConsumedThisFrame = true;
+		_ui.ConsumeScrollWheel();
+		return RawScrollDeltaYThisFrame * (_touchScrollFrame ? TouchWheelUnit : wheelStepPx);
+	}
+
+	internal void CaptureScrollbarThumb()
+	{
+		if (IsTouchActive) _directTouchDrag = true;
+	}
 
 	public bool IsRightClicked(in EgoWidgetResult r) => r.Hovered && RightReleasedThisFrame;
 	public bool IsMiddleClicked(in EgoWidgetResult r) => r.Hovered && MiddleReleasedThisFrame;
@@ -322,7 +351,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_nativeMouseDown = false;
 		_activeTouchIndex = -1;
 		_touchCapturedByHud = false;
-		_touchIsScrolling = false;
+		_suppressSyntheticRelease = false;
+		_directTouchDrag = false;
+		_touchScrollFrame = false;
 		_clearTouchHoverNextFrame = false;
 		_typedChar = '\0';
 		_leftDown = false;
@@ -339,8 +370,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		_pendingTouchRelease = false;
 		_scrollDelta = Vector2.Zero;
 		_smoothScrollRemaining = Vector2.Zero;
-		_touchScrollVelocity = Vector2.Zero;
-		_lastTouchDragMs = 0UL;
+		_touchScroll.Cancel();
 		_pressedKey = EgoKey.None;
 		_rawKeyPressed = Key.None;
 		_navDir = EgoNavDir.None;
@@ -381,12 +411,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	// Native touch tracking (guaranteed 2-frame tap state machine + smooth drag-to-scroll + stale-hover cleanup)
 	private int _activeTouchIndex = -1;
 	private Vector2 _touchStartPos;
-	private bool _touchIsScrolling;
 	private bool _touchPressedThisFrame;
 	private bool _pendingTouchRelease;
 	private Vector2 _pendingTouchReleasePos;
 	private bool _clearTouchHoverNextFrame;
 	private bool _touchCapturedByHud;
+	private bool _suppressSyntheticRelease;
 
 	/// <summary>Safe-area insets in canvas coordinates (X=Left, Y=Top, Z=Right, W=Bottom) for notched mobile displays.</summary>
 	public Vector4 SafeAreaInsets { get; private set; } = Vector4.Zero;
@@ -538,6 +568,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		EgoProThemes.ReducedMotionChanged -= OnGlobalReducedMotionChanged;
 		s_activeHosts.Remove(this);
 		_drawer.DisposeCachedResources();
+		ClearDynamicLruTextures();
 		_measureCacheBuckets.Clear();
 		_measureCacheTotalCount = 0;
 		_activeHostCount = Math.Max(0, _activeHostCount - 1);
@@ -549,6 +580,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public override void _Notification(int what)
 	{
 		base._Notification(what);
+		if (what is (int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusOut ||
+			(what == (int)NotificationResized && (IsTouchActive || _touchScroll.Active)))
+			ClearPendingPointerInput();
 		if (what is (int)NotificationResized or (int)NotificationVisibilityChanged)
 		{
 			if (what == (int)NotificationVisibilityChanged && !IsVisibleInTree())
@@ -594,8 +628,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	}
 
 	/// <summary>
-	/// Register a dynamically streamed texture (e.g. card catalog thumbnails) under a bounded LRU eviction policy
-	/// so scrolling through 15,000+ cards never leaks GPU VRAM while keeping persistent textures untouched.
+	/// Transfers ownership of a streamed texture to the LRU. Shared assets use RegisterTexture instead.
 	/// </summary>
 	public ulong RegisterTextureLru(string key, Texture2D? tex, int maxDynamicEntries = 512)
 	{
@@ -621,8 +654,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			string evictKey = oldest.Value;
 			_dynamicLruOrder.RemoveFirst();
 			_dynamicLruNodes.Remove(evictKey);
-			if (_textureKeyToId.Remove(evictKey, out ulong evictId))
-				_textures.Remove(evictId);
+			ReleaseDynamicTexture(evictKey);
 		}
 
 		return id;
@@ -643,12 +675,15 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public void ClearDynamicLruTextures()
 	{
 		foreach (string key in _dynamicLruOrder)
-		{
-			if (_textureKeyToId.Remove(key, out ulong id))
-				_textures.Remove(id);
-		}
+			ReleaseDynamicTexture(key);
 		_dynamicLruOrder.Clear();
 		_dynamicLruNodes.Clear();
+	}
+
+	private void ReleaseDynamicTexture(string key)
+	{
+		if (_textureKeyToId.Remove(key, out ulong id) && _textures.Remove(id, out var texture))
+			texture.Dispose();
 	}
 
 	/// <summary>
@@ -975,6 +1010,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		return null;
 	}
 
+	// 可拖放的宿主可以在滚动接管前认领当前手势。默认保持普通列表的滚动行为。
+	protected virtual bool CaptureTouchDrag(Vector2 offset) => false;
+
 	public override void _Input(InputEvent @event)
 	{
 		if (Engine.IsEditorHint() || !IsVisibleInTree())
@@ -984,7 +1022,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		// strictly block pointer, keyboard, and gamepad input from leaking into background stages!
 		if (IsInputBlockedByHigherHost())
 		{
-			if (_nativeMouseDown || _activeTouchIndex >= 0 || _leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None)
+			if (_nativeMouseDown || IsTouchActive || _touchScroll.Active || _smoothScrollRemaining != Vector2.Zero ||
+				_pendingTouchRelease || _leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None)
 				ClearPendingPointerInput();
 			if (HasAnyNativeLineEditFocus())
 				ReleaseAllNativeLineEditFocus();
@@ -1003,17 +1042,33 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		switch (@event)
 		{
+			case InputEventScreenTouch { Canceled: true } canceled:
+				// 系统收回触点时没有点击或投放，其他手指的取消不能中断主手势。
+				if (_activeTouchIndex == canceled.Index)
+				{
+					bool captured = _touchCapturedByHud;
+					ClearPendingPointerInput();
+					if (captured) GetViewport()?.SetInputAsHandled();
+				}
+				return;
 			case InputEventScreenTouch st:
 			{
+				if (IsTouchActive && _activeTouchIndex != st.Index)
+				{
+					if (_touchCapturedByHud) GetViewport()?.SetInputAsHandled();
+					return;
+				}
 				_activeModality = EgoInputModality.Touch;
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * st.Position;
 				if (st.Pressed)
 				{
+					_suppressSyntheticRelease = false;
 					// _Input 先于 Godot GUI。原生输入框独占本次触摸，不创建 EgoGui 点击或滚动。
 					// 没有模拟鼠标事件的设备也需要进入编辑态，单独 GrabFocus 不会开始输入。
 					if (HitNativeEdit(pos) is { } edit)
 					{
-						_touchScrollVelocity = _smoothScrollRemaining = Vector2.Zero;
+						_touchScroll.Cancel();
+						_smoothScrollRemaining = _scrollDelta = Vector2.Zero;
 						_ui.FocusRingVisible = false;
 						if (!edit.IsEditing())
 							edit.Edit();
@@ -1024,10 +1079,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 						ReleaseAllNativeLineEditFocus();
 						_activeTouchIndex = st.Index;
 						_touchStartPos = pos;
-						_touchIsScrolling = false;
-						_touchScrollVelocity = Vector2.Zero;
-						_smoothScrollRemaining = Vector2.Zero;
-						_lastTouchDragMs = Time.GetTicksMsec();
+						_directTouchDrag = false;
+						_touchScroll.Begin(new EgoVec2(pos.X, pos.Y), Time.GetTicksMsec());
+						_smoothScrollRemaining = _scrollDelta = Vector2.Zero;
 						_mousePos = pos;
 						_leftDown = true;
 						_leftPressed = true;
@@ -1041,7 +1095,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				}
 				else if (_activeTouchIndex == st.Index)
 				{
-					if (!_touchIsScrolling)
+					if (!_touchScroll.Dragging)
 					{
 						if (_touchPressedThisFrame)
 						{
@@ -1062,15 +1116,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					{
 						_leftDown = false;
 						_clearTouchHoverNextFrame = true;
-						// If the user paused their finger before lifting (>90ms idle), stop cleanly without inertial drift
-						if (Time.GetTicksMsec() - _lastTouchDragMs > 90UL)
-							_touchScrollVelocity = Vector2.Zero;
+						_touchScroll.End(Time.GetTicksMsec());
 					}
 
 					if (_touchCapturedByHud)
 						GetViewport()?.SetInputAsHandled();
 					_activeTouchIndex = -1;
-					_touchIsScrolling = false;
+					_directTouchDrag = false;
+					_suppressSyntheticRelease = _touchCapturedByHud;
 					_touchCapturedByHud = false;
 				}
 				break;
@@ -1079,46 +1132,48 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			{
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * sd.Position;
 				_mousePos = pos;
-				// 14px deadzone protects taps while eliminating the old sticky 28px jump before scroll starts
-				if (!_touchIsScrolling && pos.DistanceTo(_touchStartPos) > 14f)
+				if (!_directTouchDrag && !_touchScroll.Dragging && pos.DistanceSquaredTo(_touchStartPos) >= 14f * 14f)
 				{
-					_touchIsScrolling = true;
-					_leftDown = false;
-					_touchScrollVelocity = Vector2.Zero;
+					_directTouchDrag = CaptureTouchDrag(pos - _touchStartPos);
+					if (!_directTouchDrag)
+					{
+						// 同帧按下再滑动也不能先激活卡片或按钮。
+						_leftDown = _leftPressed = _leftReleased = _touchPressedThisFrame = false;
+					}
 				}
-				if (_touchIsScrolling)
-				{
-					// Natural 1:1 physical touch tracking (matches ~44px scroll unit so 100px finger drag ≈ 100px content glide!)
-					Vector2 dragUnits = sd.Relative / 44f;
-					_scrollDelta += dragUnits;
-
-					ulong nowMs = Time.GetTicksMsec();
-					float dragDt = Math.Clamp((nowMs - _lastTouchDragMs) / 1000f, 0.008f, 0.08f);
-					_lastTouchDragMs = nowMs;
-					Vector2 instVel = new(
-						Math.Clamp(dragUnits.X / dragDt, -16f, 16f),
-						Math.Clamp(dragUnits.Y / dragDt, -16f, 16f));
-					_touchScrollVelocity = _touchScrollVelocity.Lerp(instVel, 0.45f);
-				}
+				if (!_directTouchDrag && !_leftDown)
+					_touchScroll.Move(new EgoVec2(pos.X, pos.Y), Time.GetTicksMsec());
 				if (_touchCapturedByHud)
 					GetViewport()?.SetInputAsHandled();
 				break;
 			}
+			case InputEventScreenDrag when _touchCapturedByHud:
+				GetViewport()?.SetInputAsHandled();
+				break;
 			case InputEventPanGesture pan:
 			{
+				if (IsTouchActive)
+				{
+					if (_touchCapturedByHud) GetViewport()?.SetInputAsHandled();
+					return;
+				}
 				_activeModality = EgoInputModality.MouseKeyboard;
 				_clearTouchHoverNextFrame = false;
 				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * pan.Position;
 				// Native precision touchpad two-finger smooth pan (1:1 controlled speed)
 				_smoothScrollRemaining = Vector2.Zero;
-				_touchScrollVelocity = Vector2.Zero;
+				_touchScroll.Cancel();
 				_scrollDelta += new Vector2(-pan.Delta.X, -pan.Delta.Y) * 0.45f;
 				break;
 			}
 			case InputEventMouseMotion mm:
 			{
 				// Ignore synthetic mouse events emulated from touch (Device == -1) since we handle ScreenTouch/ScreenDrag natively
-				if (mm.Device == -1) break;
+				if (mm.Device == -1)
+				{
+					if (_touchCapturedByHud) GetViewport()?.SetInputAsHandled();
+					break;
+				}
 				Vector2 nextMousePos = GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
 				// Prevent desk micro-vibrations (< 4px) from stealing Gamepad focus modality
 				if (_activeModality == EgoInputModality.Gamepad)
@@ -1152,10 +1207,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				if (mb.Device == -1)
 				{
 					// 当触摸命中 HUD 时同步吞掉系统模拟的鼠标事件，避免穿透到 3D 棋盘或误关闭操作菜单
-					if (_touchCapturedByHud || IsPointOverHud(mpos))
+					if (_touchCapturedByHud || (!mb.Pressed && _suppressSyntheticRelease) || IsPointOverHud(mpos))
 						GetViewport()?.SetInputAsHandled();
+					if (!mb.Pressed) _suppressSyntheticRelease = false;
 					break;
 				}
+				if (IsTouchActive) return;
+				_activeModality = EgoInputModality.MouseKeyboard;
+				_touchScroll.Cancel();
 				_clearTouchHoverNextFrame = false;
 				_mousePos = mpos;
 				if (mb.ButtonIndex == MouseButton.Left)
@@ -1290,7 +1349,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		float sx = dx * WheelImpulseScale;
 		float sy = dy * WheelImpulseScale;
-		_touchScrollVelocity = Vector2.Zero;
+		_touchScroll.Cancel();
 
 		if (sx != 0f)
 		{
@@ -1332,15 +1391,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			frame += slice;
 		}
 
-		if (!_touchIsScrolling && _touchScrollVelocity != Vector2.Zero)
+		_touchScrollFrame = _touchScroll.Active;
+		if (_touchScrollFrame)
 		{
-			frame += _touchScrollVelocity * safeDt;
-			float decay = MathF.Exp((ReducedMotion ? -9.5f : -6.5f) * safeDt);
-			_touchScrollVelocity *= decay;
-			if (MathF.Abs(_touchScrollVelocity.X) < 0.04f)
-				_touchScrollVelocity.X = 0f;
-			if (MathF.Abs(_touchScrollVelocity.Y) < 0.04f)
-				_touchScrollVelocity.Y = 0f;
+			EgoVec2 pixels = _touchScroll.Consume(safeDt, ReducedMotion);
+			frame += new Vector2(pixels.X, pixels.Y) / TouchWheelUnit;
 		}
 
 		return frame;
@@ -1435,7 +1490,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		if (IsInputBlockedByHigherHost())
 		{
-			if (_leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None ||
+			if (IsTouchActive || _touchScroll.Active || _smoothScrollRemaining != Vector2.Zero ||
+				_pendingTouchRelease || _leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None ||
 			    RawKeyPressedThisFrame != Key.None || NavCancelThisFrame || NavAcceptThisFrame || NavPageDeltaThisFrame != 0)
 			{
 				ClearPendingPointerInput();
@@ -1490,7 +1546,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 		bool hasActiveScrollGlide =
 			_smoothScrollRemaining != Vector2.Zero ||
-			(!_touchIsScrolling && _touchScrollVelocity != Vector2.Zero);
+			_touchScroll.Active;
 
 		if (!_dirtyGate.ShouldRenderFrame(
 			hasExternalEvent: hasExternalEvent,
@@ -1649,7 +1705,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				_clearTouchHoverNextFrame = true;
 			}
 			else if (_clearTouchHoverNextFrame && !_leftDown && !_leftPressed && !_leftReleased && !_pendingTouchRelease
-				&& _touchScrollVelocity == Vector2.Zero && _smoothScrollRemaining == Vector2.Zero)
+				&& !_touchScroll.Active && _smoothScrollRemaining == Vector2.Zero)
 			{
 				// 触摸抬起并结束惯性滑行后立即归零悬停点，防止 WantCaptureMouse 永久锁死导致 3D 棋盘点不到
 				_mousePos = new Vector2(-9999f, -9999f);
@@ -1658,9 +1714,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			}
 		}
 
-		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : _mousePos - _prevMousePos;
-		if (!isEditor) _prevMousePos = _mousePos;
 		Vector2 emittedScroll = isEditor ? Vector2.Zero : ConsumeSmoothScrollForFrame(dt);
+		// 列表跟随最初按下的区域。跨栏和松手后的惯性均不能驱动相邻区域。
+		Vector2 pointer = _touchScrollFrame ? _touchStartPos : _mousePos;
+		Vector2 mouseDelta = isEditor || _prevMousePos.X < -9000f ? Vector2.Zero : pointer - _prevMousePos;
+		if (!isEditor) _prevMousePos = pointer;
+		PointerPosCanvas = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(pointer.X, pointer.Y);
 
 		var input = new EgoInputFrame
 		{
@@ -1669,7 +1728,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			DpiScale = _cachedDpiScale,
 			SafeArea = new EgoEdges(SafeAreaInsets.Y, SafeAreaInsets.Z, SafeAreaInsets.W, SafeAreaInsets.X),
 			Modality = _activeModality,
-			PointerPos = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y),
+			PointerPos = PointerPosCanvas,
 			PointerDelta = new EgoVec2(mouseDelta.X, mouseDelta.Y),
 			ScrollDelta = new EgoVec2(emittedScroll.X, emittedScroll.Y),
 			PointerDown = !isEditor && _leftDown,
@@ -1699,7 +1758,6 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		LeftDownThisFrame = !isEditor && _leftDown;
 		LeftPressedThisFrame = !isEditor && _leftPressed;
 		LeftReleasedThisFrame = !isEditor && _leftReleased;
-		PointerPosCanvas = isEditor ? new EgoVec2(-9999f, -9999f) : new EgoVec2(_mousePos.X, _mousePos.Y);
 		RawScrollDeltaYThisFrame = emittedScroll.Y;
 		ScrollConsumedThisFrame = false;
 		RawKeyPressedThisFrame = isEditor ? Key.None : _rawKeyPressed;
@@ -1736,6 +1794,9 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (_appliedThemeRevision != EgoProThemes.Revision)
 			SyncThemeToUi();
 
+		(_lastScrollAreas, _currentScrollAreas) = (_currentScrollAreas, _lastScrollAreas);
+		_currentScrollAreas.Clear();
+		RenderSerial++;
 		_ui.BeginFrame(input);
 		if (RenderCallback is not null)
 			RenderCallback(_ui);

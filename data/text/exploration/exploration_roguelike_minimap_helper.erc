@@ -1,0 +1,13 @@
+// ExplorationRoguelikeMinimapHelper 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid")
+    set_text("当前：{room_name}")
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.2")
+    set_text("当前：{room_name} · {room_npc_names}")
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.3")
+    set_text("前往：{room_name}")
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.4")
+    set_text("前往：{room_name} · {room_npc_names}")
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.district_room_grid.5")
+    set_text("前往：未探明区域（点击探索）")
+ui_text("ui.exploration.exploration_roguelike_minimap_helper.room_npc_names")
+    set_text("{joined} 等{total}人")

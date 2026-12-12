@@ -1,0 +1,38 @@
+ui_text("duel.zone.player_short")
+    set_text("我{zone}")
+
+ui_text("duel.zone.opponent_short")
+    set_text("敌{zone}")
+
+ui_text("duel.zone.badge")
+    set_text("{side}·{location}")
+
+ui_text("duel.zone.activate")
+    set_text("{location} · 发动")
+
+ui_text("duel.zone.hand")
+    set_text("手牌")
+
+ui_text("duel.zone.extra_left")
+    set_text("额外左")
+
+ui_text("duel.zone.extra_right")
+    set_text("额外右")
+
+ui_text("duel.zone.monster")
+    set_text("怪兽区")
+
+ui_text("duel.zone.spell")
+    set_text("魔陷区")
+
+ui_text("duel.zone.grave")
+    set_text("墓地")
+
+ui_text("duel.zone.removed")
+    set_text("除外区")
+
+ui_text("duel.zone.extra")
+    set_text("额外卡组")
+
+ui_text("duel.zone.deck")
+    set_text("卡组")

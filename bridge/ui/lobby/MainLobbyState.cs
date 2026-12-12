@@ -20,7 +20,6 @@ public enum LobbyScreen
 	Title = 0,
 	Home = 1,
 	DuelModeHub = 2,
-	MissionBoard = 3,
 	SoloHub = 4,
 	SoloGateList = 5,
 	SoloGateDetail = 6,
@@ -30,7 +29,6 @@ public enum LobbyScreen
 	WorldEntry = 10,
 	WorldNewGame = 11,
 	WorldLoadGame = 12,
-	CgGallery = 13,
 }
 
 /// <summary>
@@ -66,22 +64,6 @@ public sealed class MainLobbyState
 		IReadOnlyList<SoloNodeItem> Nodes,
 		string ModeKey = "single_1v1");
 
-	public sealed class MissionItem
-	{
-		public required string Id;
-		public required string Category; // "daily" | "milestone" | "deck" | "guide"
-		public required string Title;
-		public int Current;
-		public int Target;
-		public required string RewardGlyph;
-		public required string RewardText;
-		public required string RightMeta;
-		public bool Claimed;
-
-		public bool IsCompleted => Current >= Target && Target > 0;
-		public bool IsClaimable => IsCompleted && !Claimed;
-	}
-
 	public LobbyScreen CurrentScreen = LobbyScreen.Title;
 	public readonly Stack<LobbyScreen> History = new();
 	public readonly Stack<EgoId> HistoryReturnFocus = new();
@@ -105,7 +87,6 @@ public sealed class MainLobbyState
 	// Player & Catalog Snapshot (Synced from BackendBridge)
 	public string PlayerName = EraGenderRules.DefaultPlayerName;
 	public string PlayerGenderLabel = "男性";
-	public ulong PlayerAvatarTexId;
 	public int TotalCardCount;
 	public bool HasExternalData;
 	public string ExternalClientKind = "内置原创星光卡包";
@@ -139,11 +120,6 @@ public sealed class MainLobbyState
 	public string DeckPickerSearch = "";
 	public EgoRect DeckPickerSearchRect;
 
-	// Missions (Image 3 — hydrated from data/missions/missions.erc & LobbyProgressionService)
-	public int MissionCategoryIdx; // 0=全部, 1=日常, 2=决斗里程碑, 3=构筑探索, 4=系统指引
-	public readonly EgoClampedScrollState MissionScroll = new();
-	public readonly List<MissionItem> Missions = [];
-
 	// Solo Mode & EraScript Gates (Images 5–9)
 	public readonly List<SoloGateItem> SoloGates = [];
 	public int SelectedSoloGateIdx;
@@ -170,11 +146,6 @@ public sealed class MainLobbyState
 	// Interactive BYOD Spine Cut-In & Portrait Preview Gallery
 	public readonly MainLobbySpineGalleryViews.GalleryState SpineGallery = new();
 
-	// CG Appreciation Room & Event Illustration Gallery
-	public readonly CgGalleryUiState CgGallery = new();
-	public readonly CyberCgGalleryView.CustomDrawer CgGalleryDrawer = new();
-	public CgGallerySnapshot? CgGallerySnapshot;
-
 	// Two-Tier Unlimited Character -> Save Slot & Portrait Picker State
 	public WorldSaveSlotCatalog? WorldSaveCatalog;
 	public int NewGameStep; // 0=模式, 1=主角档案与立绘, 2=签约启程
@@ -186,7 +157,7 @@ public sealed class MainLobbyState
 	public bool NewGameShowMoreGenders; // Default false -> Male / Female; toggle reveals Futanari / Genderless
 	public readonly EgoClampedScrollState NewGamePortraitScroll = new();
 	public readonly EgoClampedScrollState NewGameStarterDeckScroll = new();
-	public string NewGameStarterDeckId = "builtin:astral_mecha";
+	public string NewGameStarterDeckId = "";
 	public bool NewGameAutoGenericKojo = true;
 	public bool NewGameSafeStreamMode = true;
 	public int NewGameTargetSlot = 1;
@@ -203,11 +174,6 @@ public sealed class MainLobbyState
 	public string PendingDeleteWorldCharacterName = "";
 	public readonly EgoClampedScrollState CharacterListScroll = new();
 	public readonly EgoClampedScrollState WorldSaveListScroll = new();
-
-	// Session telemetry (updates Missions organically)
-	public int SessionDuelsPlayed;
-	public int SessionPracticeRuns;
-	public int SessionDeckEdits;
 
 	public bool HasAnyModalOverlay =>
 		SubmenuOpen || NoticeDialogOpen || PendingDeleteWorldSaveSlotId > 0 || !string.IsNullOrEmpty(PendingDeleteWorldCharacterId)
@@ -251,8 +217,6 @@ public sealed class MainLobbyState
 		CreditsPanel.CloseOverlayIfOpen();
 		OverlayStack.Clear(snap: true);
 		LastCapturedFocusId = default;
-		if (next == LobbyScreen.MissionBoard)
-			MarkMissionProgress("visit_mission", 1);
 	}
 
 	public bool NavigateBack() => NavigateBack(out _);
@@ -277,8 +241,6 @@ public sealed class MainLobbyState
 			return true;
 		}
 		if (CreditsPanel.CloseOverlayIfOpen())
-			return true;
-		if (CurrentScreen == LobbyScreen.CgGallery && CgGallery.CloseViewerIfOpen())
 			return true;
 		if (InspectedFeaturedCardCode > 0)
 		{
@@ -342,21 +304,6 @@ public sealed class MainLobbyState
 			}
 		}
 		OverlayStack.Close(kind, snap: true);
-	}
-
-	public int CountOpenMissions() => Missions.Count(static m => !m.Claimed);
-	public int CountClaimableMissions() => Missions.Count(static m => m.IsClaimable);
-
-	public void MarkMissionProgress(string id, int newValue)
-	{
-		for (int i = 0; i < Missions.Count; i++)
-		{
-			if (Missions[i].Id == id)
-			{
-				Missions[i].Current = Math.Max(Missions[i].Current, newValue);
-				break;
-			}
-		}
 	}
 
 	public void Tick(float dt, bool rotateBanner)

@@ -289,7 +289,7 @@ public sealed class EgoArchetypeAndStorytellerTests
             Assert.True(snap.PresentNpcs.Count >= 3, "city_hall should initially host multiple characters.");
             Assert.Equal(7, snap.MinimapCells.Count);
             Assert.All(snap.MinimapCells, static c => Assert.True(c.Exists && c.ConnectedRoomIds is { Count: >= 1 }));
-            Assert.Equal(15, snap.Commands.Count);
+            Assert.Equal(16, snap.Commands.Count);
             int[] cmdCodes = snap.Commands.Select(static c => c.Code).ToArray();
             Assert.Contains(100, cmdCodes);
             Assert.Contains(101, cmdCodes);

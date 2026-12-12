@@ -1,0 +1,29 @@
+// 月度账单仅在到期时结算一次。可把各路线联系人替换为当前项目的角色。
+export function field_bill_contact(option: string) {
+    if (option == "PayFromWallet" || option == "QingzhiInterestRestructure") { return "tushan_qingzhi" }
+    if (option == "FeiyingDuelOffset") { return "tushan_feiying" }
+    if (option == "RuotaoCommissionOffset") { return "tushan_ruotao" }
+    return ""
+}
+
+export function field_bill_relief(option: string, key: string) {
+    if (key == "favor") { return option == "PayFromWallet" ? 8 : 10 }
+    if (option == "QingzhiInterestRestructure") {
+        if (key == "minimum_waiver") { return 150000 }
+        if (key == "waive_percent") { return 45 }
+        if (key == "credit") { return 450 }
+    }
+    if (option == "FeiyingDuelOffset") {
+        if (key == "minimum_waiver") { return 200000 }
+        if (key == "waive_percent") { return 55 }
+        if (key == "credit") { return 520 }
+    }
+    if (option == "RuotaoCommissionOffset") {
+        if (key == "minimum_waiver") { return 180000 }
+        if (key == "waive_percent") { return 50 }
+        if (key == "credit") { return 480 }
+        if (key == "allowance") { return 120 }
+        if (key == "reputation") { return 4 }
+    }
+    return 0
+}

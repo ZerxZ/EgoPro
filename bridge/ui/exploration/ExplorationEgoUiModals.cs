@@ -7,114 +7,12 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// Modular pure-<see cref="EgoGui"/> modal overlays for EgoPro's Exploration stage:
 /// <list type="bullet">
-///   <item><b>Pre-Duel Wager Selector</b> (Feature B — 5 wager tiers with clear reward/risk breakdown);</item>
 ///   <item><b>Starlight Branching Dungeon Duel Tower</b> (Feature C — 10-floor × 3-column DAG + Rest/Treasure/Mystery);</item>
 ///   <item><b>Card Spirit Summoning &amp; Shop Staff Tab</b> (Feature D — summon/dismiss spirits, batch favorites, assign staff).</item>
 /// </list>
 /// </summary>
 internal static class ExplorationEgoUiModals
 {
-	// =========================================================================
-	// 1. Pre-Duel Wager Selector Modal (Feature B)
-	// =========================================================================
-
-	public static void RenderWagerLaunchModal(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		float vpW,
-		float vpH,
-		in ExplorationEgoUiViews.Callbacks cb)
-	{
-		PendingExplorationDuelLaunch? launch = state.PendingWagerLaunch;
-		if (launch is null)
-			return;
-
-		float p = state.WagerModalProgress;
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(0f, 0f, vpW, vpH),
-			FillColor = EgoOrbitalPalette.BackdropScrim.WithAlpha(0.74f * p),
-			ZIndex = 350,
-		});
-
-		IReadOnlyList<DuelWagerDefinition> wagers = EraDuelBridgeService.WagerCatalog;
-		float rowH = vpH < 560f ? 44f : 50f;
-		float rowGap = vpH < 560f ? 5f : 6f;
-		float mw = MathF.Min(640f, vpW - 48f);
-		float mh = MathF.Min(78f + wagers.Count * (rowH + rowGap) + 56f, vpH - 36f);
-		var modal = new EgoRect((vpW - mw) * 0.5f, (vpH - mh) * 0.5f, mw, mh);
-
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, modal, 22f,
-			EgoOrbitalPalette.ObsidianTop, EgoOrbitalPalette.ObsidianBot,
-			EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.ElectricCyan,
-			1.4f, 0.20f, opacity: p, zIndex: 352);
-
-		bool isTag = string.Equals(launch.ModeKey, "tag_2v2", StringComparison.OrdinalIgnoreCase);
-		string header = isTag
-			? $"2v2 搭档双打 · 联手 {launch.PartnerName} VS {launch.OpponentName}"
-			: $"1v1 决斗筹备 · 挑战「{launch.OpponentName}」";
-		var hSlice = ui.TextArena.Alloc(header);
-		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 18f, modal.Width - 110f, 24f), hSlice, 16.0f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 354);
-
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("wg_close"), new EgoRect(modal.Right - 88f, modal.Y + 14f, 68f, 28f), "取消", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false))
-		{
-			state.PendingWagerLaunch = null;
-			return;
-		}
-
-		var subSlice = ui.TextArena.Alloc("选择本场对局赌约（可随时保持「切磋对局」零风险开打，或加注博取高额 DP / 罕贵闪卡 / 卡灵唤醒）：");
-		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 48f, modal.Width - 44f, 18f), subSlice, 11.2f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 354);
-
-		float y = modal.Y + 74f;
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-
-		for (int i = 0; i < wagers.Count; i++)
-		{
-			DuelWagerDefinition w = wagers[i];
-			bool selected = string.Equals(state.SelectedWagerKind, w.Key, StringComparison.OrdinalIgnoreCase);
-			EgoColor col = EgoColor.FromHex(w.AccentHex, EgoOrbitalPalette.ElectricCyan);
-			var rr = new EgoRect(modal.X + 22f, y, modal.Width - 44f, rowH);
-			bool hov = rr.Contains(input.PointerPos);
-			ref EgoOrbitalElemState st = ref state.Motion.Step(EgoId.Hash("wg_opt").Combine(i), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt, forceSelectedSpin: selected);
-
-			EgoOrbitalPrimitives.DrawRoundedPanel(
-				ui, rr, 14f,
-				selected ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill,
-				selected ? col.WithAlpha(0.24f) : EgoOrbitalPalette.ObsidianTop,
-				selected || hov ? col : col.WithAlpha(0.36f),
-				col, selected ? 1.7f : 1.0f, 0f, st.HoverProgress, st.PressProgress, st.RippleProgress, opacity: p, zIndex: 353);
-
-			var nmSlice = ui.TextArena.Alloc(selected ? $"★ {w.Label}" : w.Label);
-			ui.DrawBuffer.AddText(new EgoRect(rr.X + 14f, rr.Y + 6f, 168f, 18f), nmSlice, 13.0f, (selected ? col : EgoOrbitalPalette.TextBright).WithAlpha(p), bold: true, zIndex: 354);
-
-			var bdSlice = ui.TextArena.Alloc(w.ShortBadge);
-			ui.DrawBuffer.AddText(new EgoRect(rr.X + 14f, rr.Y + rowH - 20f, 140f, 15f), bdSlice, 10.2f, col.WithAlpha(0.88f * p), bold: true, zIndex: 354);
-
-			var rwSlice = ui.TextArena.Alloc($"胜：{w.RewardSummary}");
-			ui.DrawBuffer.AddText(new EgoRect(rr.X + 186f, rr.Y + 6f, rr.Width - 202f, 18f), rwSlice, 11.4f, EgoOrbitalPalette.EmeraldGlow.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 354);
-
-			var rkSlice = ui.TextArena.Alloc($"负：{w.RiskSummary}");
-			ui.DrawBuffer.AddText(new EgoRect(rr.X + 186f, rr.Y + rowH - 20f, rr.Width - 202f, 16f), rkSlice, 10.8f, (w.Kind == DuelWagerKind.Friendly ? EgoOrbitalPalette.TextMuted : EgoOrbitalPalette.AlertCrimson).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 354);
-
-			if (hov && input.PointerReleased)
-				state.SelectedWagerKind = w.Key;
-
-			y += rowH + rowGap;
-		}
-
-		// Bottom Confirm CTA
-		DuelWagerDefinition activeW = EraDuelBridgeService.GetWagerDefinition(state.SelectedWagerKind);
-		float btnY = modal.Bottom - 50f;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("wg_go"), new EgoRect(modal.Right - 206f, btnY, 184f, 36f), $"⚔ 展开决斗 ({activeW.ShortBadge})", CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, false))
-			cb.ConfirmWagerLaunch(state.SelectedWagerKind);
-
-		if (ui.TryConsumePointerRelease(!modal.Contains(ui.Input.PointerPos)))
-			state.PendingWagerLaunch = null;
-	}
-
 	// =========================================================================
 	// 2. Roguelike Branching Dungeon Duel Tower Overlay (Feature C)
 	// =========================================================================
@@ -146,10 +44,10 @@ internal static class ExplorationEgoUiModals
 			1.4f, 0.22f, opacity: p, zIndex: 332);
 
 		DungeonRunSnapshot? ds = state.DungeonSnapshot;
-		var titleSlice = ui.TextArena.Alloc("✦ 星轨分支迷宫塔 · 10 层 Roguelike 远征（LP 与遗物跨战继承）");
+		var titleSlice = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_tower_overlay.title_slice"));
 		ui.DrawBuffer.AddText(new EgoRect(modal.X + 22f, modal.Y + 16f, modal.Width - 120f, 24f), titleSlice, 16.0f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 334);
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_close"), new EgoRect(modal.Right - 90f, modal.Y + 12f, 70f, 30f), "关闭", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_close"), new EgoRect(modal.Right - 90f, modal.Y + 12f, 70f, 30f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_tower_overlay.false"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false))
 		{
 			state.DungeonOverlayOpen = false;
 			return;
@@ -171,9 +69,9 @@ internal static class ExplorationEgoUiModals
 
 		if (ds is null || ds.Nodes.Count == 0)
 		{
-			var emptyT = ui.TextArena.Alloc("尚未开启迷宫远征");
+			var emptyT = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_tower_overlay.empty_t"));
 			ui.DrawBuffer.AddText(new EgoRect(mapPane.X + 20f, mapPane.Center.Y - 34f, mapPane.Width - 40f, 24f), emptyT, 16.0f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textAlign: EgoAlign.Center, zIndex: 335);
-			var emptySub = ui.TextArena.Alloc("点击右侧「开启迷宫塔远征」，携带当前主卡组克隆体踏上 10 层星轨分支高塔！");
+			var emptySub = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_tower_overlay.empty_sub"));
 			ui.DrawBuffer.AddText(new EgoRect(mapPane.X + 28f, mapPane.Center.Y - 2f, mapPane.Width - 56f, 44f), emptySub, 12.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 335);
 		}
 		else
@@ -298,7 +196,7 @@ internal static class ExplorationEgoUiModals
 		}
 
 		// Bottom Legend Strip
-		var leg = ui.TextArena.Alloc("⚔普通战   ★精锐(遗物)   ⛺休整(回血/删卡)   🎁密匣   ?奇遇   👑塔主   · 点击发光节点推进");
+		var leg = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_dag_graph.leg"));
 		ui.DrawBuffer.AddText(new EgoRect(pane.X + 10f, pane.Bottom - 20f, pane.Width - 20f, 15f), leg, 9.6f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 336);
 	}
 
@@ -317,16 +215,16 @@ internal static class ExplorationEgoUiModals
 		int clears = ds?.TotalClears ?? 0;
 		int bestF = ds?.BestFloorReached ?? 0;
 		int runs = ds?.TotalRunsStarted ?? 0;
-		var careerS = ui.TextArena.Alloc($"生涯战绩：登顶 {clears} 次 · 最高第 {bestF} 层 · 总远征 {runs} 次");
+		var careerS = ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.career_s", ("clears", clears), ("best_f", bestF), ("runs", runs)));
 		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f), careerS, 10.6f, EgoOrbitalPalette.SoftCyan.WithAlpha(p), bold: true, zIndex: 335);
 		y += 22f;
 
 		if (ds is null || (!ds.HasActiveRun && !ds.IsCompleted && !ds.IsFailed))
 		{
-			var descS = ui.TextArena.Alloc("携当前所选卡组的克隆体挑战 10 层星轨高塔：\n• 基本分 (LP) 跨战斗继承，休整营地可回血或精简移除卡组单卡；\n• 击败精锐或开启密匣可拾取星轨遗物（+LP / 起手+1 / 增援王牌）；\n• 登顶击败塔主获丰厚 DP、口碑与 SER 传说闪卡，并触发卡灵共鸣！");
+			var descS = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.desc_s"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 128f), descS, 11.6f, EgoOrbitalPalette.TextBody.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 6, zIndex: 335);
 
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_start_new"), new EgoRect(x, pane.Bottom - 50f, w, 38f), "✦ 开启星轨迷宫塔远征", CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, false))
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_start_new"), new EgoRect(x, pane.Bottom - 50f, w, 38f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.false"), CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, false))
 				cb.DungeonStartRun();
 			return;
 		}
@@ -334,7 +232,7 @@ internal static class ExplorationEgoUiModals
 		// Active / Completed / Failed Run Telemetry (explicitly Tower Run LP inside the Tower modal!)
 		float lpRatio = ds.MaxLp > 0 ? Math.Clamp(ds.CurrentLp / (float)ds.MaxLp, 0f, 1f) : 0f;
 		EgoColor lpCol = lpRatio > 0.45f ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.AlertCrimson;
-		var lpLbl = ui.TextArena.Alloc($"远征 LP：{ds.CurrentLp} / {ds.MaxLp}   ·   第 {ds.CurrentFloor}/{ds.TotalFloors} 层   ·   起手 {ds.StartHand} 张");
+		var lpLbl = ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.lp_lbl", ("current_lp", ds.CurrentLp), ("max_lp", ds.MaxLp), ("current_floor", ds.CurrentFloor), ("total_floors", ds.TotalFloors), ("start_hand", ds.StartHand)));
 		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f), lpLbl, 11.2f, lpCol.WithAlpha(p), bold: true, monospace: true, zIndex: 335);
 		y += 20f;
 
@@ -359,14 +257,14 @@ internal static class ExplorationEgoUiModals
 		}
 		y += 14f;
 
-		var deckMeta = ui.TextArena.Alloc($"卡组：{ds.SourceDeckName}（主 {ds.MainDeckCount} / 额外 {ds.ExtraDeckCount}） · 赏金 +{ds.EarnedDp} DP");
+		var deckMeta = ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.deck_meta", ("source_deck_name", ds.SourceDeckName), ("main_deck_count", ds.MainDeckCount), ("extra_deck_count", ds.ExtraDeckCount), ("earned_dp", ds.EarnedDp)));
 		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f), deckMeta, 10.6f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 335);
 		y += 22f;
 
 		// Owned Relics Strip
 		if (ds.OwnedRelics.Count > 0)
 		{
-			string relTxt = "持有遗物：" + string.Join(" · ", ds.OwnedRelics.Select(static r => $"{r.Name}({r.ShortTag})"));
+			string relTxt = ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.rel_txt") + string.Join(" · ", ds.OwnedRelics.Select(static r => $"{r.Name}({r.ShortTag})"));
 			var relS = ui.TextArena.Alloc(relTxt);
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 30f), relS, 10.4f, EgoOrbitalPalette.ElectricCyan.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 335);
 			y += 34f;
@@ -375,15 +273,15 @@ internal static class ExplorationEgoUiModals
 		// Inline Sub-Event Panels (Rest Site / Treasure Relic Pick / Mystery Event)
 		if (ds.HasActiveRun && string.Equals(ds.PendingEventKind, "rest", StringComparison.Ordinal))
 		{
-			var rh = ui.TextArena.Alloc("⛺ 星轨休整营地：恢复 LP 或移除 1 张主卡组卡片");
+			var rh = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.rh"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), rh, 12.2f, EgoOrbitalPalette.EmeraldGlow.WithAlpha(p), bold: true, zIndex: 335);
 			y += 24f;
 
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_rest_heal"), new EgoRect(x, y, w, 32f), "💚 扎营休整：回复 +2200 LP", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, false))
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_rest_heal"), new EgoRect(x, y, w, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.false.2"), CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, false))
 				cb.DungeonRestHeal();
 			y += 40f;
 
-			var purgeH = ui.TextArena.Alloc("✂ 或点击下方任意卡片从本次远征卡组精简移除 1 张：");
+			var purgeH = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.purge_h"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f), purgeH, 10.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, zIndex: 335);
 			y += 20f;
 
@@ -392,14 +290,14 @@ internal static class ExplorationEgoUiModals
 			{
 				if (y + 28f > pane.Bottom - 54f) break;
 				DungeonDeckCardSummary card = ds.PurgeableDeckCards[i];
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_purge").Combine(card.CardCode), new EgoRect(x, y, w, 26f), $"移除「{card.CardName}」(当前 ×{card.Quantity})", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, false))
+				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_purge").Combine(card.CardCode), new EgoRect(x, y, w, 26f), ViewText.Format("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.false.3", ("card_name", card.CardName), ("quantity", card.Quantity)), CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, false))
 					cb.DungeonRestPurgeCard(card.CardCode);
 				y += 30f;
 			}
 		}
 		else if (ds.HasActiveRun && string.Equals(ds.PendingEventKind, "treasure", StringComparison.Ordinal))
 		{
-			var th = ui.TextArena.Alloc("🎁 星辉遗物密匣：请选择 1 件星轨遗物加入远征！");
+			var th = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.th"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), th, 12.4f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, zIndex: 335);
 			y += 26f;
 
@@ -423,7 +321,7 @@ internal static class ExplorationEgoUiModals
 		}
 		else if (ds.HasActiveRun && string.Equals(ds.PendingEventKind, "mystery", StringComparison.Ordinal) && ds.PendingMystery is { } mys)
 		{
-			var mhS = ui.TextArena.Alloc($"❓ 奇遇 · {mys.Title}");
+			var mhS = ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.mh_s", ("title", mys.Title)));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 20f), mhS, 13.0f, EgoColor.FromHex("#C4B5FD").WithAlpha(p), bold: true, zIndex: 335);
 			y += 24f;
 
@@ -441,15 +339,15 @@ internal static class ExplorationEgoUiModals
 		{
 			// Run Status & Recent Log
 			string banner = ds.IsCompleted
-				? "🏆 远征登顶凯旋！可随时开启新一轮更高效率的爬塔挑战。"
+				? ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.banner")
 				: (ds.IsFailed
-					? "✖ 本次远征已结束。可点击下方按钮重新构筑整装再出发！"
-					: "✦ 请点击左侧发光的下一层可达节点，进入决斗、休整或遗物密匣！");
+					? ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.banner.2")
+					: ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.banner.3"));
 			var bnS = ui.TextArena.Alloc(banner);
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 38f), bnS, 11.4f, (ds.IsCompleted ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextBright).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 335);
 			y += 44f;
 
-			var logHdr = ui.TextArena.Alloc("远征日志");
+			var logHdr = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.log_hdr"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f), logHdr, 10.6f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: true, zIndex: 335);
 			y += 20f;
 
@@ -467,12 +365,12 @@ internal static class ExplorationEgoUiModals
 		float botY = pane.Bottom - 44f;
 		if (!ds.HasActiveRun)
 		{
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_restart"), new EgoRect(x, botY, w, 34f), "✦ 开启新一轮迷宫远征", CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, false))
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_restart"), new EgoRect(x, botY, w, 34f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.false.4"), CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, false))
 				cb.DungeonStartRun();
 		}
 		else
 		{
-			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_abandon"), new EgoRect(x, botY, 128f, 32f), "撤离本次远征", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, false))
+			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("dg_abandon"), new EgoRect(x, botY, 128f, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.dungeon_right_info_pane.false.5"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, false))
 				cb.DungeonAbandonRun();
 		}
 	}
@@ -494,10 +392,10 @@ internal static class ExplorationEgoUiModals
 		float w = modal.Width - 48f;
 		float y = startY;
 
-		var hdr = ui.TextArena.Alloc($"卡灵召唤名册（已唤醒 {snap.UnlockedSpiritCount}/{snap.TotalSpiritCount}） · 驻店店员 {snap.ShopStaffCount} 人");
+		var hdr = ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.hdr", ("unlocked_spirit_count", snap.UnlockedSpiritCount), ("total_spirit_count", snap.TotalSpiritCount), ("shop_staff_count", snap.ShopStaffCount)));
 		ui.DrawBuffer.AddText(new EgoRect(x, y + 4f, w - 166f, 18f), hdr, 12.2f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, zIndex: 324);
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_batch"), new EgoRect(modal.Right - 178f, y - 2f, 154f, 28f), "✦ 一键召唤收藏卡灵", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, false))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_batch"), new EgoRect(modal.Right - 178f, y - 2f, 154f, 28f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false"), CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, false))
 			cb.BatchSummonFavorites();
 		y += 34f;
 
@@ -518,12 +416,12 @@ internal static class ExplorationEgoUiModals
 				sp.IsUnlocked ? col.WithAlpha(0.55f) : EgoOrbitalPalette.BorderDim.WithAlpha(0.35f),
 				col, 1f, 0f, opacity: p, zIndex: 323);
 
-			var nm = ui.TextArena.Alloc(sp.IsUnlocked ? sp.Name : $"🔒 {sp.Name}（未唤醒）");
+			var nm = ui.TextArena.Alloc(sp.IsUnlocked ? sp.Name : ViewText.Format("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.nm", ("name", sp.Name)));
 			ui.DrawBuffer.AddText(new EgoRect(rr.X + 14f, rr.Y + 8f, 240f, 18f), nm, 12.6f, (sp.IsUnlocked ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextDim).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 324);
 
 			string subText = sp.IsUnlocked
-				? (!string.IsNullOrEmpty(sp.RoomName) ? $"当前位置：{sp.RoomName}{(sp.AssignedToShop ? " · 🏪 驻店中" : "")}" : "当前在卡片中静候召唤")
-				: $"唤醒方式：{sp.StatusText}";
+				? (!string.IsNullOrEmpty(sp.RoomName) ? ViewText.Format("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.sub_text", ("room_name", sp.RoomName), ("value", $"{(sp.AssignedToShop ? " · 🏪 驻店中" : "")}")) : ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.sub_text.2"))
+				: ViewText.Format("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.sub_text.3", ("status_text", sp.StatusText));
 			var stS = ui.TextArena.Alloc(subText);
 			ui.DrawBuffer.AddText(new EgoRect(rr.X + 14f, rr.Y + 29f, 280f, 15f), stS, 10.2f, (sp.IsUnlocked ? col : EgoOrbitalPalette.TextMuted).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 324);
 
@@ -535,19 +433,19 @@ internal static class ExplorationEgoUiModals
 				// [驻店 / 调离]
 				bx -= 84f;
 				EgoColor stCol = sp.AssignedToShop ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.EmeraldGlow;
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_staff").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 84f, 26f), sp.AssignedToShop ? "🏪 撤回店员" : "🏪 派驻卡店", CyberIcons.PackTextureId(CyberIcon.Crown, stCol), stCol, false))
+				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_staff").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 84f, 26f), sp.AssignedToShop ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.2") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.3"), CyberIcons.PackTextureId(CyberIcon.Crown, stCol), stCol, false))
 					cb.ToggleShopStaff(sp.Id);
 
 				// [召唤到房间 / 收回卡片]
 				bx -= 92f;
 				if (inCurRoom)
 				{
-					if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_dismiss").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 86f, 26f), "↩ 收回卡中", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextMuted), EgoOrbitalPalette.BorderDim, false))
+					if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_dismiss").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 86f, 26f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.4"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextMuted), EgoOrbitalPalette.BorderDim, false))
 						cb.DismissSpirit(sp.Id);
 				}
 				else
 				{
-					if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_summon").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 86f, 26f), "✦ 召唤现身", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, false))
+					if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_summon").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 86f, 26f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.5"), CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, false))
 					{
 						cb.SummonSpirit(sp.Id);
 						state.CharInfoOverlayOpen = false;
@@ -557,7 +455,7 @@ internal static class ExplorationEgoUiModals
 				// [★ 收藏]
 				bx -= 66f;
 				EgoColor fCol = sp.IsFavorite ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted;
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_fav").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 60f, 26f), sp.IsFavorite ? "★已藏" : "☆收藏", 0UL, fCol, false))
+				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sp_fav").Combine(i), new EgoRect(bx, rr.Center.Y - 13f, 60f, 26f), sp.IsFavorite ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.6") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.false.7"), 0UL, fCol, false))
 					cb.ToggleFavoriteNpc(sp.Id);
 			}
 
@@ -568,7 +466,7 @@ internal static class ExplorationEgoUiModals
 		IReadOnlyList<TargetNpcSnapshot> allUnlocked = snap.AllRosterNpcs ?? [];
 		if (y + 30f < modal.Bottom - 16f && allUnlocked.Count > 0)
 		{
-			var sh = ui.TextArena.Alloc("街区伙伴卡店派遣（派遣后自动驻守旗舰卡店、提升客流与出价，次日自动创收 DP）：");
+			var sh = ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.spirit_chamber_dossier_tab.sh"));
 			ui.DrawBuffer.AddText(new EgoRect(x, y + 2f, w, 16f), sh, 10.6f, EgoOrbitalPalette.SoftCyan.WithAlpha(p), bold: true, zIndex: 324);
 			y += 22f;
 
@@ -652,15 +550,15 @@ internal static class ExplorationEgoUiModals
 
 		float pad = compact ? 12f : 18f;
 		string header = isSaveMode
-			? $"✦ 保存世界进度 · 角色存档 {characters.Count} 个（无限） · 手动 {usedManual} 个（无限） · 自动上限 10 份"
-			: $"✦ 读取世界存档 · 角色存档 {characters.Count} 个（无限） · 手动 {usedManual} 个 · 自动 {usedAuto}/10";
+			? ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.header", ("count", characters.Count), ("used_manual", usedManual))
+			: ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.header.2", ("count", characters.Count), ("used_manual", usedManual), ("used_auto", usedAuto));
 		ui.DrawBuffer.AddText(
 			new EgoRect(modal.X + pad, modal.Y + 14f, modal.Width - pad * 2f - 84f, 24f),
 			ui.TextArena.Alloc(header), compact ? 13.4f : 15.2f,
 			EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p),
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 364);
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_close"), new EgoRect(modal.Right - pad - 72f, modal.Y + 10f, 72f, 30f), "关闭", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_close"), new EgoRect(modal.Right - pad - 72f, modal.Y + 10f, 72f, 30f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadOverlayOpen = false;
 			return;
@@ -669,7 +567,7 @@ internal static class ExplorationEgoUiModals
 		// Top Mode Strip + 10-Min Auto-Save Countdown + Quick Auto-Save
 		float tabY = modal.Y + 46f;
 		float tx = modal.X + pad;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_save"), new EgoRect(tx, tabY, 118f, 30f), isSaveMode ? "★ 保存存档" : "保存存档", CyberIcons.PackTextureId(CyberIcon.Save, isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted), isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_save"), new EgoRect(tx, tabY, 118f, 30f), isSaveMode ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.2") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.3"), CyberIcons.PackTextureId(CyberIcon.Save, isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted), isSaveMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadModeTab = 0;
 			state.SaveLoadAreaTab = 0;
@@ -679,7 +577,7 @@ internal static class ExplorationEgoUiModals
 		}
 		tx += 126f;
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_load"), new EgoRect(tx, tabY, 118f, 30f), !isSaveMode ? "★ 读取存档" : "读取存档", CyberIcons.PackTextureId(CyberIcon.BookOpen, !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextMuted), !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_tab_load"), new EgoRect(tx, tabY, 118f, 30f), !isSaveMode ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.4") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.5"), CyberIcons.PackTextureId(CyberIcon.BookOpen, !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextMuted), !isSaveMode ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 		{
 			state.SaveLoadModeTab = 1;
 			state.SaveLoadSlotScroll = 0f;
@@ -689,11 +587,11 @@ internal static class ExplorationEgoUiModals
 		// Quick Auto-Save button on right + 10-minute periodic countdown badge
 		float autoNowW = 142f;
 		float autoNowX = modal.Right - pad - autoNowW;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_auto_now"), new EgoRect(autoNowX, tabY, autoNowW, 30f), "立即自动存档", CyberIcons.PackTextureId(CyberIcon.Zap, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_auto_now"), new EgoRect(autoNowX, tabY, autoNowW, 30f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.6"), CyberIcons.PackTextureId(CyberIcon.Zap, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
 			cb.QuickAutoSaveWorld();
 
 		int remSecs = Math.Max(0, catalog?.SecondsUntilNextAutoSave ?? (int)WorldSaveSlotService.PeriodicAutoSaveIntervalSeconds);
-		string cdText = $"⏱ 每10分钟自动存档 · 下次 {remSecs / 60:D2}:{remSecs % 60:D2}（上限10份）";
+		string cdText = ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.cd_text", ("value", $"{remSecs / 60:D2}"), ("value2", $"{remSecs % 60:D2}"));
 		float cdAvailW = autoNowX - tx - 10f;
 		if (cdAvailW >= 150f)
 		{
@@ -732,7 +630,7 @@ internal static class ExplorationEgoUiModals
 
 		ui.DrawBuffer.AddText(
 			new EgoRect(charPanel.X + 12f, charPanel.Y + 10f, charPanel.Width - 24f, 18f),
-			ui.TextArena.Alloc($"① 角色存档 ({characters.Count} · 无限)"),
+			ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true", ("count", characters.Count))),
 			12.2f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f).WithAlpha(p),
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
@@ -783,29 +681,29 @@ internal static class ExplorationEgoUiModals
 			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 8f, MathF.Max(60f, infoW - 44f), 17f), ui.TextArena.Alloc(nameLine), 12.2f, (isViewed ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
 			// Short Mode Badge
-			string modeShort = ch.GameMode == EraWorldGameMode.Story ? "故事" : "自由";
+			string modeShort = ch.GameMode == EraWorldGameMode.Story ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.mode_short") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.mode_short.2");
 			EgoColor modeCol = ch.GameMode == EraWorldGameMode.Story ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.ElectricCyan;
 			var mbR = new EgoRect(cr.Right - 46f, cr.Y + 7f, 38f, 18f);
 			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = mbR, FillColor = modeCol.WithAlpha(0.16f * p), BorderColor = modeCol.WithAlpha(0.65f * p), BorderWidth = 0.9f, Radius = EgoCornerRadii.All(5f), ZIndex = 365 });
 			ui.DrawBuffer.AddText(new EgoRect(mbR.X + 2f, mbR.Y + 2f, mbR.Width - 4f, 14f), ui.TextArena.Alloc(modeShort), 9.4f, modeCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: true, textAlign: EgoAlign.Center, zIndex: 366);
 
-			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 28f, infoW, 15f), ui.TextArena.Alloc($"[{ch.PlayerGenderLabel}] · 第{ch.Day}日 · {ch.DpCoins} DP"), 10.2f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 28f, infoW, 15f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.false", ("player_gender_label", ch.PlayerGenderLabel), ("day", ch.Day), ("dp_coins", ch.DpCoins))), 10.2f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
 			float subW = canDelChar ? MathF.Max(60f, infoW - 56f) : infoW;
-			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 47f, subW, 15f), ui.TextArena.Alloc($"手动 {ch.ManualSaveCount} · 自动 {ch.AutoSaveCount}/10"), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
+			ui.DrawBuffer.AddText(new EgoRect(infoX, cr.Y + 47f, subW, 15f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.false.2", ("manual_save_count", ch.ManualSaveCount), ("auto_save_count", ch.AutoSaveCount))), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
 			bool clickedDelete = false;
 			if (canDelChar)
 			{
 				var delBtn = new EgoRect(cr.Right - 56f, cr.Bottom - 28f, 48f, 22f);
-				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_ch_del").Combine(i), delBtn, "删除", 0UL, EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
+				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_ch_del").Combine(i), delBtn, ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.7"), 0UL, EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
 				{
 					clickedDelete = true;
 					state.PendingSaveConfirm = new PendingSaveSlotConfirm(
 						SlotId: 0,
 						IsDelete: true,
-						SlotLabel: $"角色档案：{ch.PlayerName} [{ch.PlayerGenderLabel}]",
-						DetailSummary: $"包含手动存档 {ch.ManualSaveCount} 个 · 自动存档 {ch.AutoSaveCount}/10 份 · {ch.LocationLabel}",
+						SlotLabel: ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.8", ("player_name", ch.PlayerName), ("player_gender_label", ch.PlayerGenderLabel)),
+						DetailSummary: ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.9", ("manual_save_count", ch.ManualSaveCount), ("auto_save_count", ch.AutoSaveCount), ("location_label", ch.LocationLabel)),
 						IsAutoSlot: false,
 						CharacterId: ch.CharacterId,
 						IsDeleteCharacter: true);
@@ -836,8 +734,8 @@ internal static class ExplorationEgoUiModals
 		float sy = slotPanel.Y + 10f;
 
 		string rightTitle = selectedChar is not null
-			? $"② 「{selectedChar.PlayerName}」的存档位置  ·  {selectedChar.GameModeLabel}  ·  {selectedChar.LocationLabel}"
-			: "② 存档位置";
+			? ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.right_title", ("player_name", selectedChar.PlayerName), ("game_mode_label", selectedChar.GameModeLabel), ("location_label", selectedChar.LocationLabel))
+			: ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.right_title.2");
 		ui.DrawBuffer.AddText(
 			new EgoRect(sx, sy, sw, 18f),
 			ui.TextArena.Alloc(rightTitle), 12.2f,
@@ -849,7 +747,7 @@ internal static class ExplorationEgoUiModals
 		{
 			// Prominent "新建手动存档位置 (#N) · 无限" button!
 			int nextSlotId = Math.Max(1, catalog?.NextManualSlotId ?? (existingManual.Count + 1));
-			string newLbl = $"新建手动存档位置（#{nextSlotId:D2} · 无限扩充）";
+			string newLbl = ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.new_lbl", ("next_slot_id", $"{nextSlotId:D2}"));
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_new_manual"), new EgoRect(sx, sy, sw, 38f), newLbl, CyberIcons.PackTextureId(CyberIcon.Plus, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, confirmOpen, zIndex: 365))
 			{
 				if (cb.CreateNewManualSaveSlot is not null)
@@ -862,8 +760,8 @@ internal static class ExplorationEgoUiModals
 		else
 		{
 			bool manualArea = state.SaveLoadAreaTab == 0;
-			string manLbl = manualArea ? $"★ 手动存档位置 ({usedManual} · 无限)" : $"手动存档位置 ({usedManual} · 无限)";
-			string autoLbl = !manualArea ? $"★ 自动存档 ({usedAuto}/10 · 每10分钟)" : $"自动存档 ({usedAuto}/10 · 每10分钟)";
+			string manLbl = manualArea ? ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.man_lbl", ("used_manual", usedManual)) : ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.man_lbl.2", ("used_manual", usedManual));
+			string autoLbl = !manualArea ? ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.auto_lbl", ("used_auto", usedAuto)) : ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.auto_lbl.2", ("used_auto", usedAuto));
 			float tabBtnW = MathF.Min(232f, (sw - 8f) * 0.5f);
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_area_man"), new EgoRect(sx, sy, tabBtnW, 30f), manLbl, 0UL, manualArea ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, confirmOpen, zIndex: 365))
 			{
@@ -893,8 +791,8 @@ internal static class ExplorationEgoUiModals
 		if (displaySlots.Count == 0)
 		{
 			string emptyMsg = isSaveMode
-				? "该角色尚无手动存档，点击上方「＋ 新建手动存档位置」即可无限创建新存档。"
-				: "该角色当前尚无手动存档，可切换至「自动存档」载入或回到游戏保存。";
+				? ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.empty_msg")
+				: ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.empty_msg.2");
 			ui.DrawBuffer.AddText(
 				new EgoRect(slotVp.X + 16f, slotVp.Center.Y - 18f, slotVp.Width - 32f, 36f),
 				ui.TextArena.Alloc(emptyMsg), 11.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p),
@@ -945,44 +843,44 @@ internal static class ExplorationEgoUiModals
 				ui.DrawBuffer.AddText(new EgoRect(codeBox.X + 2f, codeBox.Y + 15f, codeBox.Width - 4f, 18f), ui.TextArena.Alloc(codeTxt), 13.0f, (slot.Exists ? accent : EgoOrbitalPalette.TextMuted).EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f).WithAlpha(p), bold: true, textAlign: EgoAlign.Center, monospace: true, zIndex: 366);
 
 				float midX = codeBox.Right + 10f;
-				float delBtnW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "删除", hasIcon: true, 32f, minW: 74f);
+				float delBtnW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.7"), hasIcon: true, 32f, minW: 74f);
 				float priBtnW = isSaveMode
-					? ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "覆盖保存", hasIcon: true, 32f, minW: 104f)
-					: ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "读取", hasIcon: true, 32f, minW: 84f);
+					? ExplorationEgoUiViews.MeasureCompactPillWidth(ui, ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true.2"), hasIcon: true, 32f, minW: 104f)
+					: ExplorationEgoUiViews.MeasureCompactPillWidth(ui, ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true.3"), hasIcon: true, 32f, minW: 84f);
 				float rightActionW = slot.Exists ? (priBtnW + delBtnW + 18f) : 12f;
 				float midW = MathF.Max(120f, cr.Right - midX - rightActionW - 10f);
 
 				if (slot.Exists)
 				{
 					string line1 = isCurrentSlot
-						? $"{slot.Label} (当前) · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}"
-						: $"{slot.Label} · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}";
+						? ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.line1", ("label", slot.Label), ("day", slot.Day), ("weekday", slot.Weekday), ("clock_text", slot.ClockText), ("location_label", slot.LocationLabel))
+						: ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.line1.2", ("label", slot.Label), ("day", slot.Day), ("weekday", slot.Weekday), ("clock_text", slot.ClockText), ("location_label", slot.LocationLabel));
 					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 8f, midW, 18f), ui.TextArena.Alloc(line1), 11.8f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
-					string line2 = $"{slot.DpCoins} DP · 口碑 {slot.Reputation} · 卡灵 {slot.UnlockedSpiritCount}/{slot.TotalSpiritCount} · 迷宫 F{slot.TowerBestFloor}";
+					string line2 = ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.line2", ("dp_coins", slot.DpCoins), ("reputation", slot.Reputation), ("unlocked_spirit_count", slot.UnlockedSpiritCount), ("total_spirit_count", slot.TotalSpiritCount), ("tower_best_floor", slot.TowerBestFloor));
 					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 30f, midW, 16f), ui.TextArena.Alloc(line2), 10.6f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
-					string line3 = $"卡组：{slot.StarterDeckName} · {slot.SavedAtText}";
+					string line3 = ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.line3", ("starter_deck_name", slot.StarterDeckName), ("saved_at_text", slot.SavedAtText));
 					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 50f, midW, 15f), ui.TextArena.Alloc(line3), 9.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 365);
 
 					float btnY = cr.Center.Y - 16f;
 					float delX = cr.Right - delBtnW - 10f;
 					float priX = delX - priBtnW - 8f;
 					string targetChar = string.IsNullOrEmpty(slot.CharacterId) ? viewedCharId : slot.CharacterId;
-					string summary = $"{slot.PlayerName} · {slot.Label} · 第 {slot.Day} 日 ({slot.Weekday}) {slot.ClockText} · {slot.LocationLabel}";
+					string summary = ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.summary", ("player_name", slot.PlayerName), ("label", slot.Label), ("day", slot.Day), ("weekday", slot.Weekday), ("clock_text", slot.ClockText), ("location_label", slot.LocationLabel));
 
 					if (isSaveMode)
 					{
-						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_ovw").Combine(slot.SlotId), new EgoRect(priX, btnY, priBtnW, 32f), "覆盖保存", CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, confirmOpen, zIndex: 366))
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_ovw").Combine(slot.SlotId), new EgoRect(priX, btnY, priBtnW, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true.2"), CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, confirmOpen, zIndex: 366))
 							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: false, slot.Label, summary, IsAutoSlot: false, CharacterId: targetChar);
 
-						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_del_s").Combine(slot.SlotId), new EgoRect(delX, btnY, delBtnW, 32f), "删除", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_do_del_s").Combine(slot.SlotId), new EgoRect(delX, btnY, delBtnW, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.7"), CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
 							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: true, slot.Label, summary, IsAutoSlot: false, CharacterId: targetChar);
 					}
 					else
 					{
 						EgoId loadId = EgoId.Hash(slot.IsAutoSlot ? "sl_ld_a" : "sl_ld_m").Combine(slot.SlotId);
-						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, loadId, new EgoRect(priX, btnY, priBtnW, 32f), "读取", CyberIcons.PackTextureId(CyberIcon.Play, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 366))
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, loadId, new EgoRect(priX, btnY, priBtnW, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true.3"), CyberIcons.PackTextureId(CyberIcon.Play, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, confirmOpen, zIndex: 366))
 						{
 							if (cb.LoadFromCharacterSlot is not null)
 								cb.LoadFromCharacterSlot(targetChar, slot.SlotId, slot.IsAutoSlot);
@@ -991,14 +889,14 @@ internal static class ExplorationEgoUiModals
 						}
 
 						EgoId delId = EgoId.Hash(slot.IsAutoSlot ? "sl_dl_a" : "sl_dl_m").Combine(slot.SlotId);
-						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, delId, new EgoRect(delX, btnY, delBtnW, 32f), "删除", CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
+						if (ExplorationEgoUiViews.DrawCompactPill(ui, state, delId, new EgoRect(delX, btnY, delBtnW, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.7"), CyberIcons.PackTextureId(CyberIcon.Trash2, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, confirmOpen, zIndex: 366))
 							state.PendingSaveConfirm = new PendingSaveSlotConfirm(slot.SlotId, IsDelete: true, slot.Label, summary, IsAutoSlot: slot.IsAutoSlot, CharacterId: targetChar);
 					}
 				}
 				else
 				{
-					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 18f, midW, 18f), ui.TextArena.Alloc($"{slot.Label} · 尚无自动存档"), 11.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: true, zIndex: 365);
-					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 40f, midW, 16f), ui.TextArena.Alloc("探索期间每 10 分钟自动轮转写入，最多保留 10 份自动档。"), 10.0f, EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false, zIndex: 365);
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 18f, midW, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.true.4", ("label", slot.Label))), 11.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: true, zIndex: 365);
+					ui.DrawBuffer.AddText(new EgoRect(midX, cr.Y + 40f, midW, 16f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.world_save_load_modal.false.3")), 10.0f, EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false, zIndex: 365);
 				}
 			}
 		}
@@ -1109,8 +1007,8 @@ internal static class ExplorationEgoUiModals
 			accent, accent, 1.6f, 0.22f, zIndex: zBase + 2);
 
 		string title = confirm.IsDeleteCharacter
-			? "⚠ 确认永久删除角色存档？"
-			: (confirm.IsDelete ? "⚠ 确认永久删除存档位置？" : "✦ 确认覆盖已有存档？");
+			? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.title")
+			: (confirm.IsDelete ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.title.2") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.title.3"));
 		ui.DrawBuffer.AddText(
 			new EgoRect(dlg.X + 22f, dlg.Y + 18f, dlg.Width - 44f, 24f),
 			ui.TextArena.Alloc(title), 16.0f, accent.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f), bold: true, zIndex: zBase + 4);
@@ -1135,10 +1033,10 @@ internal static class ExplorationEgoUiModals
 			ui.TextArena.Alloc(confirm.DetailSummary), 11.4f, EgoOrbitalPalette.TextBody, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
 		string warn = confirm.IsDeleteCharacter
-			? "删除后无法撤销！该角色下所有手动存档、自动存档及故事模式独立卡盒都将被永久清除。"
+			? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.warn")
 			: (confirm.IsDelete
-				? "删除后无法撤销，该存档位的世界进度、持有卡池与关系记录将被永久清除。"
-				: "确认后将使用当前世界进度替换原存档记录，原存档位内容将被覆盖。");
+				? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.warn.2")
+				: ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.warn.3"));
 		ui.DrawBuffer.AddText(
 			new EgoRect(dlg.X + 22f, dlg.Y + 138f, dlg.Width - 44f, 36f),
 			ui.TextArena.Alloc(warn), 11.4f, confirm.IsDelete ? EgoOrbitalPalette.AlertCrimson.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f) : EgoOrbitalPalette.TextMuted,
@@ -1150,13 +1048,13 @@ internal static class ExplorationEgoUiModals
 		float cancelW = 136f;
 		float confirmW = 156f;
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_cfm_cancel"), new EgoRect(dlg.Right - cancelW - confirmW - 34f, btnY, cancelW, btnH), "取消 (Esc)", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_cfm_cancel"), new EgoRect(dlg.Right - cancelW - confirmW - 34f, btnY, cancelW, btnH), ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.false"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
 		{
 			state.PendingSaveConfirm = null;
 			return;
 		}
 
-		string confirmLbl = confirm.IsDeleteCharacter ? "永久删除角色" : (confirm.IsDelete ? "永久删除" : "确认覆盖");
+		string confirmLbl = confirm.IsDeleteCharacter ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.confirm_lbl") : (confirm.IsDelete ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.confirm_lbl.2") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.save_slot_confirm_overlay.confirm_lbl.3"));
 		CyberIcon confirmIcon = confirm.IsDelete ? CyberIcon.Trash2 : CyberIcon.Save;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("sl_cfm_ok"), new EgoRect(dlg.Right - confirmW - 22f, btnY, confirmW, btnH), confirmLbl, CyberIcons.PackTextureId(confirmIcon, accent), accent, false, zIndex: zBase + 5))
 		{
@@ -1230,10 +1128,10 @@ internal static class ExplorationEgoUiModals
 		float pad = 22f;
 		ui.DrawBuffer.AddText(
 			new EgoRect(modal.X + pad, modal.Y + 16f, modal.Width - 130f, 24f),
-			ui.TextArena.Alloc("✦ 快捷键总览与操作指南  [F1 / ?]"),
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.true")),
 			16.0f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("hlp_close"), new EgoRect(modal.Right - 92f, modal.Y + 12f, 70f, 30f), "关闭", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("hlp_close"), new EgoRect(modal.Right - 92f, modal.Y + 12f, 70f, 30f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.false"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
 		{
 			state.ShortcutHelpOverlayOpen = false;
 			return;
@@ -1256,31 +1154,31 @@ internal static class ExplorationEgoUiModals
 
 		ReadOnlySpan<(string Key, string Desc)> exploreKeys =
 		[
-			("W A S D / ↑↓←→", "在当前街区房间网格中自由移动"),
-			("M", "打开 / 关闭 肉鸽大区星图与跨城航线"),
-			("K", "进入星辉卡店（拆包进货 / 上架 / 接待牌客）"),
-			("I / C", "打开角色情报档案 / 卡灵召唤与驻店管理"),
-			("T", "开启或继续 10 层星轨迷宫爬塔远征"),
-			("G / P", "选择多人互动对象 / 打开星域"),
-			("A", "展开或关闭行动总览"),
-			("鼠标右键", "呼出星环快捷指令轮盘"),
+			("W A S D / ↑↓←→", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys")),
+			("M", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.2")),
+			("K", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.3")),
+			("I / C", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.4")),
+			("T", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.5")),
+			("G / P", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.6")),
+			("A", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.7")),
+			(ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.8"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.explore_keys.9")),
 		];
 
 		ReadOnlySpan<(string Key, string Desc)> modeAndUxKeys =
 		[
 
-			("Q / E", "切换行动分类，PageUp / PageDown 翻页"),
-			("1–9", "执行当前页面对应的行动"),
-			("Space / Enter", "显示完整台词或继续对话"),
-			("H", "对话中隐藏或恢复界面"),
-			("Tab / 鼠标右键", "打开快捷行动轮盘"),
-			("Esc / 返回键", "逐层关闭当前浮层、菜单或确认弹窗"),
-			("F1 / ?", "随时呼出本快捷键与操作总览"),
+			("Q / E", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys")),
+			("1–9", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.2")),
+			("Space / Enter", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.3")),
+			("H", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.4")),
+			(ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.5"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.6")),
+			(ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.7"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.8")),
+			("F1 / ?", ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.mode_and_ux_keys.9")),
 		];
 
-		DrawShortcutGroup(ui, leftX, topY, colW, "探索、卡店与迷宫", EgoOrbitalPalette.ElectricCyan, exploreKeys, p, zBase + 4);
+		DrawShortcutGroup(ui, leftX, topY, colW, ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal"), EgoOrbitalPalette.ElectricCyan, exploreKeys, p, zBase + 4);
 		if (twoCol)
-			DrawShortcutGroup(ui, rightX, topY, colW, "对话与无障碍", EgoOrbitalPalette.ChampagneGold, modeAndUxKeys, p, zBase + 4);
+			DrawShortcutGroup(ui, rightX, topY, colW, ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.2"), EgoOrbitalPalette.ChampagneGold, modeAndUxKeys, p, zBase + 4);
 
 		// Bottom Footer Bar: Replay 3-Step Onboarding CTA + Tip
 		float footY = modal.Bottom - 50f;
@@ -1294,10 +1192,10 @@ internal static class ExplorationEgoUiModals
 
 		ui.DrawBuffer.AddText(
 			new EgoRect(modal.X + pad, footY + 8f, MathF.Max(140f, modal.Width - pad * 2f - 210f), 20f),
-			ui.TextArena.Alloc("提示：右上角「系统」菜单支持随时热切换 明暗主题与减弱动态效果。"),
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.false.2")),
 			11.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-		string tourLbl = "重播 3 步新手引导";
+		string tourLbl = ViewText.Get("ui.exploration.exploration_ego_ui_modals.shortcut_help_modal.tour_lbl");
 		float tourW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, tourLbl, hasIcon: true, 34f, minW: 156f);
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("hlp_replay_tour"), new EgoRect(modal.Right - pad - tourW, footY + 2f, tourW, 34f), tourLbl, CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, false, zIndex: zBase + 5))
 		{
@@ -1379,15 +1277,15 @@ internal static class ExplorationEgoUiModals
 		int step = Math.Clamp(state.OnboardingStep, 0, 2);
 		(string Title, string Body) = step switch
 		{
-			0 => ("欢迎来到星辉城 · 1/3：探索与互动", "点在场角色或底部行动格聊天、同行与决斗；点顶栏地图预览路线。"),
-			1 => ("2/3：星辉卡店与卡组构筑", "按 [K] 或点顶栏「卡店」拆包上架、接待牌客；点「卡组构筑」随时调整出战卡组。"),
-			_ => ("3/3：快捷键、主题与无障碍", "随时按 [F1] 查看全部快捷键；点右上角「系统」一键切换 明暗主题与减弱动效。"),
+			0 => (ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.2")),
+			1 => (ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.3"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.4")),
+			_ => (ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.5"), ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.6")),
 		};
 
 		float bw = MathF.Min(780f, anchorBar.Width - 24f);
-		string nextLbl = step < 2 ? "下一步 ›" : "完成引导";
+		string nextLbl = step < 2 ? ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.next_lbl") : ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.next_lbl.2");
 		float nextW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, nextLbl, false, 32f, 88f);
-		float skipW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "跳过", false, 32f, 60f);
+		float skipW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.false"), false, 32f, 60f);
 		float estTw = MathF.Max(160f, bw - 34f - nextW - skipW - 20f);
 		float titH = MathF.Max(17f, ui.MeasureText(Title.AsSpan(), 12.4f, bold: true).Y);
 		float bodyH = MathF.Max(16f, ui.MeasureText(Body.AsSpan(), 11.0f, bold: false, maxWidth: estTw).Y);
@@ -1430,7 +1328,7 @@ internal static class ExplorationEgoUiModals
 			}
 		}
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("onb_skip"), new EgoRect(skipX, btnY, skipW, 32f), "跳过", 0UL, EgoOrbitalPalette.BorderDim, false, zIndex: z + 2))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("onb_skip"), new EgoRect(skipX, btnY, skipW, 32f), ViewText.Get("ui.exploration.exploration_ego_ui_modals.onboarding_banner.false"), 0UL, EgoOrbitalPalette.BorderDim, false, zIndex: z + 2))
 		{
 			state.OnboardingDismissed = true;
 			cb.SetOnboardingDismissed?.Invoke(true);

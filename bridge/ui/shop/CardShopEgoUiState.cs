@@ -17,6 +17,8 @@ public sealed class CardShopEgoUiState
 		string Rarity,
 		string RarityLabel,
 		int AskPrice,
+		int PriceDown,
+		int PriceUp,
 		int MarketPrice,
 		bool IsHotTrend,
 		int CardType,
@@ -57,6 +59,9 @@ public sealed class CardShopEgoUiState
 		string MinRarity,
 		string AccentHex,
 		int BoxStock,
+		bool CanOpen,
+		int BatchCount,
+		int BatchCost,
 		int RestockQuota);
 
 	public sealed record InventoryItemVm(
@@ -66,6 +71,8 @@ public sealed class CardShopEgoUiState
 		string RarityLabel,
 		int Quantity,
 		int MarketPrice,
+		int ListingPrice,
+		int PremiumPrice,
 		bool IsHotTrend,
 		int CardType,
 		int Attribute,
@@ -138,27 +145,27 @@ public sealed class CardShopEgoUiState
 	public bool VaultOnlyHotTrend;
 	public int SelectedTargetShelf = -1; // -1 = auto first empty
 
-	public string ShopName = "决斗者星辉卡店";
-	public string TierTitle = "Lv.1 街角星辉卡摊";
+	public string ShopName = "";
+	public string TierTitle = "";
 	public string TierPerk = "";
 	public bool IsOpen;
 	public int Coins;
 	public int Reputation;
 	public int ShopLevel = 1;
-	public int MaxShopLevel = 5;
-	public int ShelfCapacity = 4;
-	public int MaxCustomers = 3;
+	public int MaxShopLevel;
+	public int ShelfCapacity;
+	public int MaxCustomers;
 	public int TotalSales;
 	public int TotalRevenue;
 	public int TodayRevenue;
 	public int PacksOpened;
 	public int ShopDuelsWon;
 	public int MarketDay = 1;
-	public string MarketTrendTitle = "光属性与星辉构筑热潮";
-	public string MarketTrendDetail = "光属性单卡市价 +28%";
+	public string MarketTrendTitle = "";
+	public string MarketTrendDetail = "";
 	public int RecyclableSurplusCount;
 	public int AssignedStaffCount;
-	public int MaxStaff = 2;
+	public int MaxStaff;
 	public int PlayableCardPoolCount;
 	public string StaffSummaryText = "";
 
@@ -224,27 +231,27 @@ public sealed class CardShopEgoUiState
 		if (snap is null || snap.Count == 0)
 			return;
 
-		ShopName = ReadStr(snap, "shop_name", "决斗者星辉卡店");
-		TierTitle = ReadStr(snap, "tier_title", "Lv.1 街角星辉卡摊");
+		ShopName = ReadStr(snap, "shop_name", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.shop_name"));
+		TierTitle = ReadStr(snap, "tier_title", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.tier_title"));
 		TierPerk = ReadStr(snap, "tier_perk", "");
 		IsOpen = ReadBool(snap, "is_open", false);
 		Coins = ReadInt(snap, "coins", 0);
 		Reputation = ReadInt(snap, "reputation", 0);
 		ShopLevel = ReadInt(snap, "shop_level", 1);
-		MaxShopLevel = ReadInt(snap, "max_shop_level", 5);
-		ShelfCapacity = ReadInt(snap, "shelf_capacity", 4);
-		MaxCustomers = ReadInt(snap, "max_customers", 3);
+		MaxShopLevel = ReadInt(snap, "max_shop_level", 0);
+		ShelfCapacity = ReadInt(snap, "shelf_capacity", 0);
+		MaxCustomers = ReadInt(snap, "max_customers", 0);
 		TotalSales = ReadInt(snap, "total_sales", 0);
 		TotalRevenue = ReadInt(snap, "total_revenue", 0);
 		TodayRevenue = ReadInt(snap, "today_revenue", 0);
 		PacksOpened = ReadInt(snap, "packs_opened", 0);
 		ShopDuelsWon = ReadInt(snap, "shop_duels_won", 0);
 		MarketDay = ReadInt(snap, "market_day", 1);
-		MarketTrendTitle = ReadStr(snap, "market_trend_title", "星辉市场平稳");
-		MarketTrendDetail = ReadStr(snap, "market_trend_detail", "常规波动");
+		MarketTrendTitle = ReadStr(snap, "market_trend_title", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.market_trend_title"));
+		MarketTrendDetail = ReadStr(snap, "market_trend_detail", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.market_trend_detail"));
 		RecyclableSurplusCount = ReadInt(snap, "recyclable_surplus_count", 0);
 		AssignedStaffCount = ReadInt(snap, "assigned_staff_count", 0);
-		MaxStaff = ReadInt(snap, "max_staff", 2);
+		MaxStaff = ReadInt(snap, "max_staff", 0);
 		PlayableCardPoolCount = ReadInt(snap, "playable_card_pool_count", 0);
 
 		HasNextTier = ReadBool(snap, "has_next_tier", false);
@@ -271,10 +278,12 @@ public sealed class CardShopEgoUiState
 					SlotIndex: ReadInt(d, "slot_index", 0),
 					Occupied: ReadBool(d, "occupied", false),
 					CardCode: ReadInt(d, "code", 0),
-					Name: ReadStr(d, "name", "卡牌"),
+					Name: ReadStr(d, "name", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.name")),
 					Rarity: ReadStr(d, "rarity", "N"),
 					RarityLabel: ReadStr(d, "rarity_label", "N"),
 					AskPrice: ReadInt(d, "ask_price", 0),
+					PriceDown: ReadInt(d, "price_down", 0),
+					PriceUp: ReadInt(d, "price_up", 0),
 					MarketPrice: ReadInt(d, "market_price", 0),
 					IsHotTrend: ReadBool(d, "is_hot_trend", false),
 					CardType: ReadInt(d, "card_type", 0),
@@ -296,9 +305,9 @@ public sealed class CardShopEgoUiState
 				if (item is not IReadOnlyDictionary<string, object?> d) continue;
 				Customers.Add(new CustomerVm(
 					CustomerId: ReadStr(d, "customer_id", ""),
-					Name: ReadStr(d, "name", "访客"),
+					Name: ReadStr(d, "name", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.name.2")),
 					ArchetypeLabel: ReadStr(d, "archetype_label", ""),
-					BotDeckId: ReadStr(d, "bot_deck_id", "builtin:vanguard_leon"),
+					BotDeckId: ReadStr(d, "bot_deck_id", MainLobbyViews.BotDeck),
 					AccentHex: ReadStr(d, "accent_hex", "#38BDF8"),
 					TargetSlotIndex: ReadInt(d, "slot_index", 0),
 					CardCode: ReadInt(d, "card_code", 0),
@@ -325,17 +334,20 @@ public sealed class CardShopEgoUiState
 			foreach (object? item in pList)
 			{
 				if (item is not IReadOnlyDictionary<string, object?> d) continue;
-				int cost = ReadInt(d, "cost", 80);
+				int cost = ReadInt(d, "cost", 0);
 				Packs.Add(new PackVm(
 					Id: ReadStr(d, "id", ""),
-					Name: ReadStr(d, "name", "卡包"),
+					Name: ReadStr(d, "name", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.name.3")),
 					Subtitle: ReadStr(d, "subtitle", ""),
 					Cost: cost,
 					BaseCost: ReadInt(d, "base_cost", cost),
 					MinRarity: ReadStr(d, "min_rarity", "R"),
 					AccentHex: ReadStr(d, "accent_hex", "#38BDF8"),
 					BoxStock: ReadInt(d, "box_stock", 0),
-					RestockQuota: ReadInt(d, "restock_quota", 8)));
+					CanOpen: ReadBool(d, "can_open", false),
+					BatchCount: ReadInt(d, "batch_count", 0),
+					BatchCost: ReadInt(d, "batch_cost", 0),
+					RestockQuota: ReadInt(d, "restock_quota", 0)));
 			}
 		}
 
@@ -347,11 +359,13 @@ public sealed class CardShopEgoUiState
 				if (item is not IReadOnlyDictionary<string, object?> d) continue;
 				Inventory.Add(new InventoryItemVm(
 					CardCode: ReadInt(d, "code", 0),
-					Name: ReadStr(d, "name", "卡牌"),
+					Name: ReadStr(d, "name", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.name")),
 					Rarity: ReadStr(d, "rarity", "N"),
 					RarityLabel: ReadStr(d, "rarity_label", "N"),
 					Quantity: ReadInt(d, "quantity", 1),
-					MarketPrice: ReadInt(d, "market_price", 30),
+					MarketPrice: ReadInt(d, "market_price", 0),
+					ListingPrice: ReadInt(d, "listing_price", 0),
+					PremiumPrice: ReadInt(d, "premium_price", 0),
 					IsHotTrend: ReadBool(d, "is_hot_trend", false),
 					CardType: ReadInt(d, "card_type", 0),
 					Attribute: ReadInt(d, "attribute", 0),
@@ -397,7 +411,7 @@ public sealed class CardShopEgoUiState
 					Level: ReadInt(d, "level", 0),
 					MaxLevel: ReadInt(d, "max_level", 3),
 					NextCost: ReadInt(d, "next_cost", 0),
-					CurrentBonusLabel: ReadStr(d, "current_bonus_label", "尚未建造"),
+					CurrentBonusLabel: ReadStr(d, "current_bonus_label", ViewText.Get("ui.shop.card_shop_ego_ui_state.apply_snapshot.current_bonus_label")),
 					NextBonusLabel: ReadStr(d, "next_bonus_label", ""),
 					UnlockShopLevel: ReadInt(d, "unlock_shop_level", 1),
 					IsUnlocked: ReadBool(d, "is_unlocked", true)));
@@ -473,7 +487,7 @@ public sealed class CardShopEgoUiState
 		{
 			var names = spList.Select(static s => s?.ToString() ?? "").Where(static s => !string.IsNullOrWhiteSpace(s)).ToList();
 			if (names.Count > 0)
-				LastPullSpiritBanner = $"灵魂共鸣！拆包唤醒了卡灵：{string.Join("、", names)}";
+				LastPullSpiritBanner = ViewText.Format("ui.shop.card_shop_ego_ui_state.apply_pulled_cards", ("join", string.Join("、", names)));
 		}
 	}
 

@@ -1,0 +1,12 @@
+// 默认搭档对话。项目或 Mod 可以用优先级更高的 duel_talk 事件替换。
+@EVENT("duel_talk", PRIORITY: 1)
+@KOJO duel_partner_check_in
+    @IF duel.self_lp < duel.opp_lp
+        aria.normal: 我一直在看着你呢。落后时最容易忘记呼吸，先和我一起缓口气吧。
+    @ELSE
+        aria.smile: 听得到。场上那么吵，我还是一下就听见你叫我了。
+    @CHOICE "steady" 「和我一起数三拍。」
+        aria.smile: 一、二、三。好，肩膀放松些。接下来的节奏交给你了。
+    @CHOICE "listen" 「想听你给我加油。」
+        aria.excited: 加油！不管这局结果如何，散场后我都等你一起复盘。
+    @RETURN true

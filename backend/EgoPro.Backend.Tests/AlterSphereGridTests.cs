@@ -399,7 +399,7 @@ public sealed class AlterSphereGridTests
 	[Fact]
 	public void EraScriptErcAndErsHooks_ZeroJsonConfig_AndSlgGalRpgIntegration()
 	{
-		// 1. Verify external data/altersphere/field_tiles.erc parses with 0 errors and hydrates all 12 tiles + 7 reactions
+		// 1. Verify external data/altersphere/fields/ parses with 0 errors and hydrates all 12 tiles + 7 reactions
 		EraGameContentSnapshot content = EraGameContentRegistry.LoadFromWorkspace(null);
 		Assert.True(content.FieldTiles.Count >= 12, $"Expected >=12 .erc field_tiles, got {content.FieldTiles.Count}");
 		Assert.True(content.FieldReactions.Count >= 6, $"Expected >=6 .erc field_reactions, got {content.FieldReactions.Count}");

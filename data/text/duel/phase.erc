@@ -1,0 +1,26 @@
+ui_text("duel.phase.draw")
+    set_text("抽卡阶段")
+
+ui_text("duel.phase.standby")
+    set_text("准备阶段")
+
+ui_text("duel.phase.main_one")
+    set_text("主要阶段 1")
+
+ui_text("duel.phase.battle")
+    set_text("战斗阶段")
+
+ui_text("duel.phase.battle_step")
+    set_text("战斗步骤")
+
+ui_text("duel.phase.damage")
+    set_text("伤害步骤 (DMG STEP)")
+
+ui_text("duel.phase.calculation")
+    set_text("伤害计算 (DMG CALC)")
+
+ui_text("duel.phase.main_two")
+    set_text("主要阶段 2")
+
+ui_text("duel.phase.end")
+    set_text("结束阶段")

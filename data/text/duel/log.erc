@@ -1,0 +1,119 @@
+ui_text("duel.log.counter")
+    set_text("◈ {zone} {action}指示物 ×{count} (现 {total})")
+
+ui_text("duel.log.result")
+    set_text("=== {result}（共 {turns} 回合）===")
+
+ui_text("duel.log.rps_round")
+    set_text("第{round}轮猜拳：{reason}")
+
+ui_text("duel.log.teammate_turn")
+    set_text("搭档回合 ({actor})")
+
+ui_text("duel.log.named_opponent_turn")
+    set_text("对手回合 ({actor})")
+
+ui_text("duel.log.turn")
+    set_text("TURN {number} · {label}")
+
+ui_text("duel.log.teammate_acting")
+    set_text("搭档 {actor} 行动中...")
+
+ui_text("duel.log.battle_phase")
+    set_text("⚔ TURN {turn} · 战斗阶段")
+
+ui_text("duel.log.die")
+    set_text("{value} 点")
+
+ui_text("duel.log.chain")
+    set_text("⚡ 连锁 {index} · {name}")
+
+ui_text("duel.log.hit_power")
+    set_text("{name} · ATK {attack}")
+
+ui_text("duel.log.declaration")
+    set_text("⚔ 宣言攻击：{name}")
+
+ui_text("duel.log.lp_delta")
+    set_text("{kind} {sign}{amount}")
+
+ui_text("duel.log.draw_cards")
+    set_text("抽卡 x {count}")
+
+ui_text("duel.log.coin")
+    set_text("🪙 投掷硬币：{results}")
+
+ui_text("duel.log.dice")
+    set_text("🎲 投掷骰子：{results}")
+
+ui_text("duel.log.activation")
+    set_text("发动: {hint}")
+
+ui_text("duel.log.ended")
+    set_text("对局结束")
+
+ui_text("duel.log.scissors")
+    set_text("剪刀")
+
+ui_text("duel.log.rps_result")
+    set_text("猜拳结果")
+
+ui_text("duel.log.your_turn")
+    set_text("我方回合")
+
+ui_text("duel.log.opponent_turn")
+    set_text("对手回合")
+
+ui_text("duel.log.thinking")
+    set_text("对手思考中...")
+
+ui_text("duel.log.ready")
+    set_text("我方回合 · 准备操作")
+
+ui_text("duel.log.heads")
+    set_text("表(正)")
+
+ui_text("duel.log.tails")
+    set_text("里(反)")
+
+ui_text("duel.log.counter_add")
+    set_text("放置")
+
+ui_text("duel.log.counter_remove")
+    set_text("取除")
+
+ui_text("duel.log.effect")
+    set_text("效果")
+
+ui_text("duel.log.reveal")
+    set_text("公开卡片确认")
+
+ui_text("duel.log.final_hit")
+    set_text("决胜一击")
+
+ui_text("duel.log.fatal")
+    set_text("致命直接攻击！")
+
+ui_text("duel.log.final_callout")
+    set_text("✦ FINAL BLOW · 终结一击！")
+
+ui_text("duel.log.direct")
+    set_text("直接攻击")
+
+ui_text("duel.log.direct_callout")
+    set_text("⚔ DIRECT ATTACK · 直接攻击！")
+
+ui_text("duel.log.final")
+    set_text("终结一击")
+
+ui_text("duel.log.attack")
+    set_text("宣言攻击")
+
+ui_text("duel.log.recover")
+    set_text("回复 LP")
+
+ui_text("duel.log.life")
+    set_text("LP 变动")
+
+ui_text("duel.log.draw")
+    set_text("抽卡")

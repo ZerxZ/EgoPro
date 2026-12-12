@@ -1,0 +1,21 @@
+// 同名 ui_entry 可由 Mod 覆盖。action 使用 + 串联按顺序完成的目标。
+ui_entry("dispatch_intro")
+    set_kind("commission")
+    set_label("街区采访")
+    set_detail("为卡店的留言墙收集一段日常。单独聊聊，或邀请对方参与群聊。")
+    set_action("talk")
+    set_order(10)
+
+ui_entry("dispatch_scrim")
+    set_kind("commission")
+    set_label("约一场练习赛")
+    set_detail("先与对方聊聊今天想练习的卡组，再向同一人发起一场决斗。胜负不限。")
+    set_action("talk+duel")
+    set_order(20)
+
+ui_entry("dispatch_review")
+    set_kind("commission")
+    set_label("赛后复盘")
+    set_detail("与对方打完一场决斗，再见面聊聊最想重来的那个回合。胜负不限。")
+    set_action("duel+talk")
+    set_order(30)

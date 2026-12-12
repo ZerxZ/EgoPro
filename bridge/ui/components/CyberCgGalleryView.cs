@@ -247,7 +247,7 @@ public sealed class CgGalleryUiState
 /// <summary>
 /// 统一零 GC 立即模式「CG 鉴赏室 · 事件插画画廊与全屏灯箱检视器」：
 /// <list type="bullet">
-///   <item>可直接在 <see cref="ExplorationEgoUiViews"/>（探索舞台覆盖层）与 <see cref="MainLobbyViews"/>（主大厅 <see cref="LobbyScreen.CgGallery"/>）中 100% 复用；</item>
+///   <item>在 <see cref="ExplorationEgoUiViews"/> 的故事模式覆盖层中展示插画。</item>
 ///   <item>支持按分类（全部 / 角色剧情 / 合影群像 / 我的收藏）与角色双维度筛选、收集度进度条、未解锁线索提示；</item>
 ///   <item>支持全屏灯箱检视（1.0x~2.5x 滚轮/按钮缩放、左右切换已解锁 CG、收藏星标、纯净欣赏 <c>[H]</c> 键与探索舞台投影）。</item>
 /// </list>
@@ -395,7 +395,7 @@ public static class CyberCgGalleryView
 		// Optional "Unlock All Preview" button when locked CGs remain
 		if (totalCount > 0 && unlockedCount < totalCount)
 		{
-			string unlockLbl = compact ? "全解锁" : "全部预览解锁";
+			string unlockLbl = compact ? ViewText.Get("ui.components.cyber_cg_gallery_view.render.unlock_lbl") : ViewText.Get("ui.components.cyber_cg_gallery_view.render.unlock_lbl.2");
 			float unlockW = MeasurePillWidth(ui, unlockLbl, hasIcon: true, 32f, minW: compact ? 74f : 124f);
 			var unlockR = new EgoRect(rightEdge - unlockW, curY + (headerH - 32f) * 0.5f, unlockW, 32f);
 			if (DrawPillButton(ui, unlockR, unlockLbl, CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold, active: false, baseZIndex + 4))
@@ -407,7 +407,7 @@ public static class CyberCgGalleryView
 		}
 
 		// Collection Progress Pill
-		string progText = $"已收集 {unlockedCount} / {totalCount} ({pct}%)";
+		string progText = ViewText.Format("ui.components.cyber_cg_gallery_view.render.prog_text", ("unlocked_count", unlockedCount), ("total_count", totalCount), ("pct", pct));
 		float progW = MathF.Max(134f, ui.MeasureText(progText.AsSpan(), 12.0f, bold: true, monospace: true).X + 34f);
 		if (rightEdge - (backR.Right + 160f) >= progW)
 		{
@@ -444,7 +444,7 @@ public static class CyberCgGalleryView
 
 		float titleX = backR.Right + 12f;
 		float titleW = MathF.Max(120f, rightEdge - titleX);
-		string titleStr = compact ? "CG 鉴赏室" : "CG 鉴赏室 · 事件插画图鉴";
+		string titleStr = compact ? ViewText.Get("ui.components.cyber_cg_gallery_view.render.title_str") : ViewText.Get("ui.components.cyber_cg_gallery_view.render.title_str.2");
 		ui.DrawBuffer.AddText(
 			new EgoRect(titleX, curY + 3f, titleW, 24f),
 			ui.TextArena.Alloc(titleStr), compact ? 16.5f : 19.5f, EgoOrbitalPalette.TextBright,
@@ -453,7 +453,7 @@ public static class CyberCgGalleryView
 		{
 			ui.DrawBuffer.AddText(
 				new EgoRect(titleX, curY + 27f, titleW, 18f),
-				ui.TextArena.Alloc("点击已解锁 CG 进入全屏高清灯箱鉴赏 · 支持滚轮缩放、收藏与 [H] 纯净欣赏"),
+				ui.TextArena.Alloc(ViewText.Get("ui.components.cyber_cg_gallery_view.render")),
 				11.8f, EgoOrbitalPalette.TextMuted,
 				textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: baseZIndex + 4);
 		}
@@ -503,8 +503,8 @@ public static class CyberCgGalleryView
 		{
 			float cx = contentX;
 			float chH = 26f;
-			float allW = MeasurePillWidth(ui, "全部角色", hasIcon: false, chH, minW: 72f);
-			if (DrawPillButton(ui, new EgoRect(cx, curY, allW, chH), "全部角色", CyberIcon.None, EgoOrbitalPalette.SoftCyan, string.IsNullOrEmpty(state.ActiveCharacterId), baseZIndex + 4))
+			float allW = MeasurePillWidth(ui, ViewText.Get("ui.components.cyber_cg_gallery_view.render.false"), hasIcon: false, chH, minW: 72f);
+			if (DrawPillButton(ui, new EgoRect(cx, curY, allW, chH), ViewText.Get("ui.components.cyber_cg_gallery_view.render.false"), CyberIcon.None, EgoOrbitalPalette.SoftCyan, string.IsNullOrEmpty(state.ActiveCharacterId), baseZIndex + 4))
 			{
 				state.ActiveCharacterId = "";
 				state.GridScrollY = 0f;
@@ -670,11 +670,11 @@ public static class CyberCgGalleryView
 			// Category micro-badge top-left
 			string catBadge = entry.Category switch
 			{
-				"character" => "角色剧情",
-				"group" => "合影群像",
-				"duel" => "决斗名场面",
-				"special" => "特别收藏",
-				_ => "事件 CG",
+				"character" => ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.cat_badge"),
+				"group" => ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.cat_badge.2"),
+				"duel" => ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.cat_badge.3"),
+				"special" => ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.cat_badge.4"),
+				_ => ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.cat_badge.5"),
 			};
 			float badgeW = MathF.Max(52f, ui.MeasureText(catBadge.AsSpan(), 10.0f, bold: true).X + 14f);
 			ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -733,7 +733,7 @@ public static class CyberCgGalleryView
 				CyberIcons.PackTextureId(CyberIcon.Lock, EgoOrbitalPalette.TextMuted), EgoColor.White, default, z + 3);
 			ui.DrawBuffer.AddText(
 				new EgoRect(imgR.X + 12f, imgR.Center.Y + 12f, imgR.Width - 24f, 18f),
-				ui.TextArena.Alloc("尚未解锁"), 12.2f, EgoOrbitalPalette.TextMuted,
+				ui.TextArena.Alloc(ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.true")), 12.2f, EgoOrbitalPalette.TextMuted,
 				bold: true, textAlign: EgoAlign.Center, zIndex: z + 3);
 		}
 
@@ -742,7 +742,7 @@ public static class CyberCgGalleryView
 		string title = entry.IsUnlocked ? entry.Title : $"？？？ · {entry.CharacterLabel}";
 		string sub = entry.IsUnlocked
 			? (!string.IsNullOrWhiteSpace(entry.Subtitle) ? $"{entry.CharacterLabel} · {entry.Subtitle}" : entry.CharacterLabel)
-			: (string.IsNullOrWhiteSpace(entry.UnlockHint) ? "推进角色剧情或对话即可解锁" : entry.UnlockHint);
+			: (string.IsNullOrWhiteSpace(entry.UnlockHint) ? ViewText.Get("ui.components.cyber_cg_gallery_view.cg_card.sub") : entry.UnlockHint);
 
 		ui.DrawBuffer.AddText(
 			new EgoRect(cardR.X + 10f, fy, cardR.Width - 20f, 20f),
@@ -810,7 +810,7 @@ public static class CyberCgGalleryView
 		// Pure Appreciation Mode ([H] Hide HUD)
 		if (state.HideViewerHud)
 		{
-			string restLbl = "恢复界面 [H]";
+			string restLbl = ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.rest_lbl");
 			float restW = MeasurePillWidth(ui, restLbl, hasIcon: true, 32f, minW: 112f);
 			var restR = new EgoRect(safeRight - restW, safeY, restW, 32f);
 			bool restClicked = DrawPillButton(ui, restR, restLbl, CyberIcon.Eye, EgoOrbitalPalette.ElectricCyan, active: false, z + 10);
@@ -841,8 +841,8 @@ public static class CyberCgGalleryView
 		float btnY = topBar.Y + 6f;
 		const float btnH = 32f;
 
-		float backW = MeasurePillWidth(ui, "返回图鉴", hasIcon: true, btnH, minW: 92f);
-		if (DrawPillButton(ui, new EgoRect(lx, btnY, backW, btnH), "返回图鉴", CyberIcon.ArrowLeft, EgoOrbitalPalette.ElectricCyan, false, z + 6))
+		float backW = MeasurePillWidth(ui, ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true"), hasIcon: true, btnH, minW: 92f);
+		if (DrawPillButton(ui, new EgoRect(lx, btnY, backW, btnH), ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true"), CyberIcon.ArrowLeft, EgoOrbitalPalette.ElectricCyan, false, z + 6))
 		{
 			state.CloseViewerIfOpen();
 			cb.OnPlaySfx?.Invoke("cancel");
@@ -852,9 +852,9 @@ public static class CyberCgGalleryView
 
 		// Right-side viewer controls (Hide HUD, Stage Project, Favorite, Zoom)
 		float rx = topBar.Right - 8f;
-		float hideW = MeasurePillWidth(ui, "纯净 [H]", hasIcon: true, btnH, minW: 86f);
+		float hideW = MeasurePillWidth(ui, ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true.2"), hasIcon: true, btnH, minW: 86f);
 		rx -= hideW;
-		if (DrawPillButton(ui, new EgoRect(rx, btnY, hideW, btnH), "纯净 [H]", CyberIcon.Eye, EgoOrbitalPalette.SoftCyan, false, z + 6))
+		if (DrawPillButton(ui, new EgoRect(rx, btnY, hideW, btnH), ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true.2"), CyberIcon.Eye, EgoOrbitalPalette.SoftCyan, false, z + 6))
 		{
 			state.HideViewerHud = true;
 			cb.OnPlaySfx?.Invoke("button");
@@ -864,9 +864,9 @@ public static class CyberCgGalleryView
 
 		if (cb.OnShowOnStage is not null)
 		{
-			float stageW = MeasurePillWidth(ui, "舞台投影", hasIcon: true, btnH, minW: 92f);
+			float stageW = MeasurePillWidth(ui, ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true.3"), hasIcon: true, btnH, minW: 92f);
 			rx -= stageW;
-			if (DrawPillButton(ui, new EgoRect(rx, btnY, stageW, btnH), "舞台投影", CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold, false, z + 6))
+			if (DrawPillButton(ui, new EgoRect(rx, btnY, stageW, btnH), ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.true.3"), CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold, false, z + 6))
 			{
 				cb.OnShowOnStage(entry.Id);
 				state.CloseViewerIfOpen();
@@ -877,7 +877,7 @@ public static class CyberCgGalleryView
 			rx -= 8f;
 		}
 
-		string favLbl = entry.IsFavorite ? "已收藏" : "收藏";
+		string favLbl = entry.IsFavorite ? ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.fav_lbl") : ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.fav_lbl.2");
 		float favW = MeasurePillWidth(ui, favLbl, hasIcon: true, btnH, minW: 78f);
 		rx -= favW;
 		if (DrawPillButton(ui, new EgoRect(rx, btnY, favW, btnH), favLbl, CyberIcon.Star, EgoOrbitalPalette.ChampagneGold, entry.IsFavorite, z + 6))
@@ -975,14 +975,14 @@ public static class CyberCgGalleryView
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 6);
 
 		string metaRight = !string.IsNullOrWhiteSpace(entry.UnlockedAtUtc)
-			? $"解锁于 {entry.UnlockedAtUtc}"
-			: (!string.IsNullOrWhiteSpace(entry.ModId) ? $"Mod: {entry.ModId}" : "默认收录");
+			? ViewText.Format("ui.components.cyber_cg_gallery_view.fullscreen_viewer.meta_right", ("unlocked_at_utc", entry.UnlockedAtUtc))
+			: (!string.IsNullOrWhiteSpace(entry.ModId) ? $"Mod: {entry.ModId}" : ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.meta_right.2"));
 		ui.DrawBuffer.AddText(
 			new EgoRect(botBar.Right - 184f, botBar.Y + 12f, 168f, 18f),
 			ui.TextArena.Alloc(metaRight), 11.0f, EgoOrbitalPalette.TextMuted,
 			textAlign: EgoAlign.End, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 6);
 
-		string desc = string.IsNullOrWhiteSpace(entry.Description) ? "在星辉城冒险途中珍藏的瞬间记忆。" : entry.Description;
+		string desc = string.IsNullOrWhiteSpace(entry.Description) ? ViewText.Get("ui.components.cyber_cg_gallery_view.fullscreen_viewer.desc") : entry.Description;
 		ui.DrawBuffer.AddText(
 			new EgoRect(botBar.X + 16f, botBar.Y + 36f, botBar.Width - 32f, 38f),
 			ui.TextArena.Alloc(desc), 12.6f, EgoColor.FromHex("#EAF4FF"),
@@ -993,10 +993,10 @@ public static class CyberCgGalleryView
 
 	private static void RenderEmptyState(EgoUi ui, EgoRect area, bool isFavoritesTab, int z)
 	{
-		string title = isFavoritesTab ? "暂无收藏的 CG 插画" : "当前筛选条件下暂无已收录的 CG";
+		string title = isFavoritesTab ? ViewText.Get("ui.components.cyber_cg_gallery_view.empty_state.title") : ViewText.Get("ui.components.cyber_cg_gallery_view.empty_state.title.2");
 		string hint = isFavoritesTab
-			? "在全部 CG 中点击卡片右上角星标，即可将喜爱的事件 CG 加入个人收藏夹。"
-			: "游玩角色对话与支线剧情，或将外部 Mod 放入 mods/<id>/data/cg/*.erc 即可自动收录！";
+			? ViewText.Get("ui.components.cyber_cg_gallery_view.empty_state.hint")
+			: ViewText.Get("ui.components.cyber_cg_gallery_view.empty_state.hint.2");
 
 		float boxW = MathF.Min(480f, area.Width - 32f);
 		float boxH = 128f;

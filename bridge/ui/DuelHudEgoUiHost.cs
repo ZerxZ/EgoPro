@@ -95,7 +95,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 					(ok, msg) =>
 					{
 						EgoProThemes.NotifyToast(
-							ok ? "保存卡图" : "保存失败",
+							ok ? ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.callbacks") : ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.callbacks.2"),
 							msg,
 							ok ? EgoStatusIntent.Success : EgoStatusIntent.Danger,
 							3.2f);
@@ -108,13 +108,13 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				EgoPro.Backend.CardFoilRarity next = _bridge.Service.Rarities.ToggleRarity(code, targetRarity);
 				string label = next switch
 				{
-					EgoPro.Backend.CardFoilRarity.Shine => "R · 面闪箔膜",
-					EgoPro.Backend.CardFoilRarity.Royal => "UR · 钻碎折射箔膜",
-					EgoPro.Backend.CardFoilRarity.Gold => "GR · 黄金浮雕箔膜",
-					EgoPro.Backend.CardFoilRarity.Millennium => "MR · 千年虹彩箔膜",
-					_ => "普通卡面",
+					EgoPro.Backend.CardFoilRarity.Shine => ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.label"),
+					EgoPro.Backend.CardFoilRarity.Royal => ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.label.2"),
+					EgoPro.Backend.CardFoilRarity.Gold => ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.label.3"),
+					EgoPro.Backend.CardFoilRarity.Millennium => ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.label.4"),
+					_ => ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.label.5"),
 				};
-				EgoProThemes.NotifyToast("卡牌罕贵度", label, EgoStatusIntent.Info, 2.0f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.duel_hud_ego_ui.ready.callbacks.3"), label, EgoStatusIntent.Info, 2.0f);
 			});
 
 		RenderCallback = ui => DuelHudViews.RenderAll(ui, this, _state, in callbacks);
@@ -168,10 +168,10 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	private void ApplyEditorPreviewState()
 	{
 		if (!Engine.IsEditorHint()) return;
-		_state.SelfName = "决斗者 (预览)";
+		_state.SelfName = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state");
 		_state.PlayerGender = "male";
-		_state.PlayerGenderLabel = "男性";
-		_state.OppName = "试作型决斗机 · 雷欧";
+		_state.PlayerGenderLabel = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.2");
+		_state.OppName = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.3");
 		_state.SelfLpTarget = 8000;
 		_state.SelfLpDisplay = 8000f;
 		_state.OppLpTarget = 8000;
@@ -179,7 +179,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.TurnCount = 2;
 		_state.Phase = "Main1";
 		_state.IsSelfTurn = true;
-		_state.ActionHintText = "编辑器实时预览 · EgoGui 纯 _Draw() 底层渲染";
+		_state.ActionHintText = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.4");
 		_state.SelfDeckCount = 35;
 		_state.SelfExtraCount = 15;
 		_state.SelfGraveCount = 2;
@@ -193,7 +193,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		if (_editorPreviewInspector)
 		{
 			_state.CardCode = 90000001;
-			_state.CardTitle = "星光咏叹 · 艾莉娅";
+			_state.CardTitle = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.5");
 			_state.CardArtType = 0x21; // Effect Monster
 			_state.CardAttribute = 0x10; // Light
 			_state.CardRace = 0x2; // Spellcaster
@@ -201,14 +201,23 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			_state.CardBaseLevel = 7;
 			_state.CardAtkText = "2600";
 			_state.CardDefText = "2100";
-			_state.CardGenderLabel = "无性别";
-			_state.CardLocationBadge = "我方·怪兽区";
+			_state.CardGenderLabel = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.6");
+			_state.CardLocationBadge = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.7");
 			_state.CardIsFaceDownOnField = false;
-			_state.CardMeta = "光 · 魔法师族 · 效果 · ★7";
+			_state.CardMeta = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.8");
 			_state.CardStatBadge = "ATK 2600 / DEF 2100";
-			_state.CardDesc = "（编辑器预览样本）①：展示 EgoGui 统一赛博组件库的怪兽详情排版与自动换行效果。";
+			_state.CardDesc = ViewText.Get("ui.hosts.duel_hud_ego_ui.apply_editor_preview_state.9");
 		}
 		RequestEditorPreviewRefresh();
+	}
+
+	public override void _Input(InputEvent @event)
+	{
+		// 无输入框焦点时，舞台已在 _unhandled_input 分发 Escape。不能再排队到下一帧，
+		// 否则仅按一次返回会先撤回选择再取消整个询问。手柄 B 仍由宿主处理。
+		if (@event is InputEventKey { Keycode: Key.Escape } && !HasAnyNativeLineEditFocus())
+			return;
+		base._Input(@event);
 	}
 
 	public override void _Process(double delta)
@@ -234,7 +243,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 		if (!Engine.IsEditorHint())
 		{
-			if (ConsumeCancelAction(allowWhenLineEditFocused: true))
+			if (ConsumeCancelAction(allowWhenLineEditFocused: true) && !IsInputBlockedByHigherHost())
 				handle_back_action();
 			SyncAllNativeLineEdits();
 		}
@@ -244,14 +253,14 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	{
 		BeginNativeLineEditSync();
 
-		bool showAnnounce = _state.ModalOpen && !_state.ModalPeeking && _state.ModalSearchActive && _state.ModalSearchBoxRect.Width > 20f;
+		bool showAnnounce = _state.DecisionIsTopmost && _state.ModalSearchActive && _state.ModalSearchBoxRect.Width > 20f;
 		if (showAnnounce)
 		{
 			SyncNativeLineEdit(
 				"announce_card_search",
 				_state.ModalSearchBoxRect,
 				_state.ModalSearchQuery,
-				"输入卡名关键词或卡密 ID 搜索全卡库...",
+				ViewText.Get("ui.hosts.duel_hud_ego_ui.sync_all_native_line_edits.announce_card_search"),
 				onChanged: txt =>
 				{
 					_state.ModalSearchQuery = txt ?? "";
@@ -260,7 +269,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				},
 				onSubmitted: _ =>
 				{
-					if (can_confirm_current_modal())
+					if (_state.ModalSearchActive && _state.ModalSinglePickedIdx >= 0)
 						trigger_modal_confirm();
 				},
 				visible: true,
@@ -276,7 +285,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				"settings_deck_search",
 				_state.SettingsDeckSearchRect,
 				_state.SettingsDeckSearch,
-				"输入卡组名关键词筛选...",
+				ViewText.Get("ui.hosts.duel_hud_ego_ui.sync_all_native_line_edits.settings_deck_search"),
 				onChanged: txt =>
 				{
 					_state.SettingsDeckSearch = txt;
@@ -306,7 +315,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void request_surrender_confirm()
 	{
-		_state.RequestConfirm("surrender", "确认投降？", "投降将立即结束当前决斗并判负。确定要认输吗？", "确认投降", danger: true);
+		_state.RequestConfirm("surrender", ViewText.Get("ui.hosts.duel_hud_ego_ui.request_surrender_confirm.surrender"), ViewText.Get("ui.hosts.duel_hud_ego_ui.request_surrender_confirm.surrender.2"), ViewText.Get("ui.hosts.duel_hud_ego_ui.request_surrender_confirm.surrender.3"), danger: true);
 		MarkDirty(2);
 	}
 
@@ -378,7 +387,12 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			MarkDirty(2);
 			return true;
 		}
-		if (_state.ModalOpen && _state.ModalCancelIdx != -999)
+		if (_state.DecisionIsTopmost && DuelModalSelection.Undo(_state))
+		{
+			MarkDirty(2);
+			return true;
+		}
+		if (_state.DecisionIsTopmost && _state.ModalCancelIdx != -999)
 		{
 			int pid = _state.ModalPromptId;
 			int cidx = _state.ModalCancelIdx;
@@ -387,13 +401,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				EmitSignal(SignalName.PromptActionSubmitted, pid, cidx);
 			return true;
 		}
-		if (_state.BoardPromptVisible && _state.BoardPromptCancelIdx != -999)
-		{
-			if (!Engine.IsEditorHint())
-				EmitSignal(SignalName.PromptActionSubmitted, _state.BoardPromptId, _state.BoardPromptCancelIdx);
-			MarkDirty(2);
+		if (_state.ModalOpen)
 			return true;
-		}
 		if (_state.PileModalOpen)
 		{
 			_state.PileModalOpen = false;
@@ -406,7 +415,26 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			MarkDirty(2);
 			return true;
 		}
-		if (_state.InspectorOpen)
+		if (_state.BoardPromptVisible && _state.BoardUndoAvailable)
+		{
+			if (!Engine.IsEditorHint())
+				EmitSignal(SignalName.HudActionRequested, "board_undo");
+			return true;
+		}
+		if (_state.BoardPromptVisible && _state.BoardPromptCancelIdx != -999)
+		{
+			if (!Engine.IsEditorHint())
+				EmitSignal(SignalName.PromptActionSubmitted, _state.BoardPromptId, _state.BoardPromptCancelIdx);
+			MarkDirty(2);
+			return true;
+		}
+		if (FlatDocked && _state.InspectorOverviewMode)
+		{
+			_state.InspectorOverviewMode = false;
+			MarkDirty(2);
+			return true;
+		}
+		if (_state.InspectorOpen && !FlatDocked)
 		{
 			_state.InspectorOpen = false;
 			MarkDirty(2);
@@ -415,7 +443,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		return false;
 	}
 	public bool is_point_over_hud(Vector2 canvasPos) => IsPointOverHud(canvasPos);
-	public bool is_inspector_visible() => _state.InspectorOpen;
+	private bool FlatDocked => _state.Is2DView && DuelFlatLayout.Calculate(Size, SafeAreaInsets).Docked;
+	public bool is_inspector_visible() => FlatDocked || _state.InspectorOpen;
+	public Rect2 get_flat_play_rect() => DuelFlatLayout.Calculate(Size, SafeAreaInsets).Table;
+	public Rect2 get_flat_action_rect() => _state.Is2DView && _state.ContextVisible ? _state.FlatActionRect : default;
+	public bool is_context_open() => _state.ContextVisible;
 	public bool is_card_detail_open() => _state.CardDetailLightboxOpen;
 	public bool is_pile_modal_open() => _state.PileModalOpen;
 	public bool is_settings_open() => _state.SettingsOpen;
@@ -470,6 +502,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public void clear_inspect_history()
 	{
 		_state.InspectHistory.Clear();
+		update_inspected_card("", "", "");
 		_state.InspectHistoryIndex = -1;
 		_state.RevealToastHold = false;
 		_state.RevealToastTimer = 0f;
@@ -545,8 +578,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			int code = ReadInt(d, "code", 0);
 			bool hidden = (d.ContainsKey("is_hidden") && d["is_hidden"].AsBool()) || code <= 0;
 			int ctype = ReadInt(d, "type", 0);
-			string name = hidden ? "里侧卡" : ReadStr(d, "name", $"#{code}");
-			string meta = isExposed ? ReadStr(d, "source_note", "公开") : "";
+			string name = hidden ? ViewText.Get("ui.hosts.duel_hud_ego_ui.populate_overview_list.name") : ReadStr(d, "name", $"#{code}");
+			string meta = isExposed ? ReadStr(d, "source_note", ViewText.Get("ui.hosts.duel_hud_ego_ui.populate_overview_list.source_note")) : "";
 			ulong tid = hidden
 				? ResolveSleeveTextureId()
 				: ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ctype, ReadInt(d, "attribute", 0));
@@ -556,19 +589,13 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public bool can_confirm_current_modal()
 	{
-		if (!_state.ModalOpen || _state.ModalPeeking) return false;
-		if (_state.ModalSortActive)
-			return _state.ModalChoices.Count > 0 && _state.ModalSelectedOrder.Count == _state.ModalChoices.Count;
-		if (_state.ModalMulti)
-			return _state.ModalSumActive
-				? DuelHudPrompts.IsCurrentSumSelectionValid(_state)
-				: (_state.ModalSelected.Count >= _state.ModalMinSel && _state.ModalSelected.Count <= _state.ModalMaxSel);
-		if (_state.ModalMode == "option_list" &&
-			string.Equals(_state.ModalPromptType, "select_option", StringComparison.Ordinal) &&
-			_state.ModalChoices.Count > 0)
-			return true;
-		return _state.ModalFinishIdx != -999;
+		// 右键只提交有明确结果的多选、选项标签或“完成”，不得默认发动单卡连锁。
+		if (!CanUseDecision() || HasAnyNativeLineEditFocus()) return false;
+		if (_state.ModalMulti) return DuelModalSelection.CanConfirmMulti(_state);
+		return _state.IsTabbedOption || _state.ModalFinishIdx != -999;
 	}
+
+	private bool CanUseDecision() => _state.DecisionIsTopmost && !IsInputBlockedByHigherHost();
 	public bool is_android_permission_modal_open() => _state.AndroidPermissionModalOpen;
 	public void set_android_storage_status(bool isAndroid, bool hasPermission)
 	{
@@ -592,7 +619,14 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public bool is_context_or_phase_open() => _state.ContextVisible || _state.PhaseModalOpen;
 	public string get_active_pile_key() => _state.ActivePileKey;
 	public bool is_any_modal_open() => _state.IsAnyModalOpen;
-	public void set_view_mode_2d(bool is2d) => _state.Is2DView = is2d;
+	public void set_view_mode_2d(bool is2d)
+	{
+		_state.Is2DView = is2d;
+		_state.ContextVisible = false;
+		_state.FlatActionRect = default;
+		_state.InspectorOverviewMode = false;
+		MarkDirty(2);
+	}
 	public void set_inspector_visible(bool visible) { _state.InspectorOpen = visible; MarkDirty(2); }
 	public void open_card_detail_lightbox() { _state.CardDetailLightboxOpen = true; MarkDirty(2); }
 	public void close_card_detail_lightbox() { _state.CardDetailLightboxOpen = false; MarkDirty(2); }
@@ -602,7 +636,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public void set_player_gender_ui(string genderKey, string genderLabel)
 	{
 		_state.PlayerGender = string.IsNullOrWhiteSpace(genderKey) ? "male" : genderKey;
-		_state.PlayerGenderLabel = string.IsNullOrWhiteSpace(genderLabel) ? "男性" : genderLabel;
+		_state.PlayerGenderLabel = string.IsNullOrWhiteSpace(genderLabel) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.set_player_gender_ui") : genderLabel;
 		RefreshAvatarTexture("player");
 	}
 	public void set_duel_mode_setting(bool isTag)
@@ -684,8 +718,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		string text = ReadStr(payload, "text", "");
 		if (string.IsNullOrWhiteSpace(text))
 			return;
-		_state.SpiritCalloutSpeaker = ReadStr(payload, "speaker_name", "卡灵共鸣");
-		_state.SpiritCalloutBadge = ReadStr(payload, "badge_text", "✦ 卡灵共鸣");
+		_state.SpiritCalloutSpeaker = ReadStr(payload, "speaker_name", ViewText.Get("ui.hosts.duel_hud_ego_ui.show_spirit_callout.speaker_name"));
+		_state.SpiritCalloutBadge = ReadStr(payload, "badge_text", ViewText.Get("ui.hosts.duel_hud_ego_ui.show_spirit_callout.badge_text"));
 		_state.SpiritCalloutText = text;
 		_state.SpiritCalloutAccentHex = ReadStr(payload, "accent_hex", "#38E1FF");
 		_state.SpiritCalloutCardCode = ReadInt(payload, "card_code", 0);
@@ -801,7 +835,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public void set_external_mount_meta(bool hasExternal, string clientKind, string statsLine, string feedback = "")
 	{
 		_state.HasExternalData = hasExternal;
-		_state.ExternalClientKind = string.IsNullOrWhiteSpace(clientKind) ? "内置原创星光卡包" : clientKind;
+		_state.ExternalClientKind = string.IsNullOrWhiteSpace(clientKind) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.set_external_mount_meta") : clientKind;
 		_state.ExternalMountStats = statsLine ?? "";
 		if (!string.IsNullOrWhiteSpace(feedback))
 			_state.ExternalMountFeedback = feedback;
@@ -896,112 +930,86 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public bool trigger_modal_quick_pick(int zeroBasedIndex)
 	{
-		if (!_state.ModalOpen || _state.ModalPeeking) return false;
+		if (!CanUseDecision() || HasAnyNativeLineEditFocus() || _state.ModalSearchActive) return false;
 		if (_state.ModalMode is "effect_yn" or "yes_no")
-		{
-			if (zeroBasedIndex == 0 && _state.ModalChoices.Count > 0)
+			return zeroBasedIndex switch
 			{
-				int idx = _state.ModalChoices[0].ActionIndex;
-				_state.ModalOpen = false;
-				EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, idx);
-				return true;
-			}
-			if (zeroBasedIndex == 1 && _state.ModalCancelIdx != -999)
-				return trigger_modal_cancel();
-			return false;
-		}
-		if (_state.ModalMulti) return false;
-		if (zeroBasedIndex < 0 || zeroBasedIndex >= _state.ModalChoices.Count) return false;
-		if (_state.ModalMode == "option_list" &&
-			string.Equals(_state.ModalPromptType, "select_option", StringComparison.Ordinal) &&
-			_state.ModalChoices.Count is >= 1 and <= 6)
-		{
-			if (_state.ModalOptionTabIdx != zeroBasedIndex)
-			{
-				_state.ModalOptionTabIdx = zeroBasedIndex;
-				return true;
-			}
-		}
+				0 => trigger_modal_confirm(),
+				1 => trigger_modal_cancel(),
+				_ => false,
+			};
+		if ((uint)zeroBasedIndex >= (uint)_state.ModalChoices.Count) return false;
 		var item = _state.ModalChoices[zeroBasedIndex];
-		_state.ModalOpen = false;
-		EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, item.ActionIndex);
-		return true;
+		if (_state.ModalMulti)
+		{
+			if (!DuelModalSelection.Toggle(_state, item.ActionIndex)) return false;
+			MarkDirty(2);
+			return true;
+		}
+		if (_state.IsTabbedOption && _state.ModalOptionTabIdx != zeroBasedIndex)
+		{
+			_state.ModalOptionTabIdx = zeroBasedIndex;
+			MarkDirty(2);
+			return true;
+		}
+		if (_state.ModalCounterActive && _state.ModalSinglePickedIdx != item.ActionIndex)
+		{
+			DuelModalSelection.PreviewSingle(_state, zeroBasedIndex);
+			MarkDirty(2);
+			return true;
+		}
+		return SubmitDecision(item.ActionIndex);
+	}
+
+	public void seed_modal_selection(Godot.Collections.Array actionIndices)
+	{
+		if (!_state.ModalOpen || !_state.ModalMulti) return;
+		DuelModalSelection.Clear(_state);
+		foreach (Variant entry in actionIndices)
+		{
+			if (entry.VariantType != Variant.Type.Int) continue;
+			int index = entry.AsInt32();
+			if (!_state.ModalSelected.Contains(index) && _state.ModalChoices.Exists(c => c.ActionIndex == index))
+				DuelModalSelection.Toggle(_state, index);
+		}
+		MarkDirty(2);
 	}
 
 	public bool trigger_modal_confirm()
 	{
-		if (!_state.ModalOpen || _state.ModalPeeking) return false;
+		if (!CanUseDecision()) return false;
 		if (_state.ModalMode is "effect_yn" or "yes_no")
-		{
-			if (_state.ModalChoices.Count == 0) return false;
-			int idx = _state.ModalChoices[0].ActionIndex;
-			_state.ModalOpen = false;
-			EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, idx);
-			return true;
-		}
-		if (_state.ModalMode == "option_list" &&
-			string.Equals(_state.ModalPromptType, "select_option", StringComparison.Ordinal) &&
-			!_state.ModalMulti && _state.ModalChoices.Count > 0)
-		{
-			int pick = Math.Clamp(_state.ModalOptionTabIdx, 0, _state.ModalChoices.Count - 1);
-			int idx = _state.ModalChoices[pick].ActionIndex;
-			_state.ModalOpen = false;
-			EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, idx);
-			return true;
-		}
-		if (_state.ModalSortActive)
-		{
-			bool sortReady = _state.ModalChoices.Count > 0 && _state.ModalSelectedOrder.Count == _state.ModalChoices.Count;
-			if (!sortReady) return false;
-			var arr = new Godot.Collections.Array();
-			foreach (int i in _state.ModalSelectedOrder) arr.Add(i);
-			_state.ModalOpen = false;
-			EmitSignal(SignalName.PromptMultiSubmitted, _state.ModalPromptId, arr);
-			return true;
-		}
+			return _state.ModalChoices.Count > 0 && SubmitDecision(_state.ModalChoices[0].ActionIndex);
+		if (_state.IsTabbedOption)
+			return SubmitDecision(_state.ModalChoices[_state.ModalOptionTabIdx].ActionIndex);
 		if (_state.ModalMulti)
 		{
-			bool ready = _state.ModalSumActive
-				? DuelHudPrompts.IsCurrentSumSelectionValid(_state)
-				: (_state.ModalSelected.Count >= _state.ModalMinSel && _state.ModalSelected.Count <= _state.ModalMaxSel);
-			if (!ready) return false;
+			if (!DuelModalSelection.CanConfirmMulti(_state)) return false;
 			var arr = new Godot.Collections.Array();
-			foreach (int i in _state.ModalSelectedOrder) arr.Add(i);
-			_state.ModalOpen = false;
+			foreach (int i in DuelModalSelection.Response(_state)) arr.Add(i);
+			close_decision_modal();
 			EmitSignal(SignalName.PromptMultiSubmitted, _state.ModalPromptId, arr);
 			return true;
 		}
 		if (_state.ModalSinglePickedIdx >= 0)
-		{
-			int idx = _state.ModalSinglePickedIdx;
-			_state.ModalOpen = false;
-			EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, idx);
-			return true;
-		}
-		if (_state.ModalFinishIdx != -999)
-		{
-			int fidx = _state.ModalFinishIdx;
-			_state.ModalOpen = false;
-			EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, fidx);
-			return true;
-		}
-		return false;
+			return SubmitDecision(_state.ModalSinglePickedIdx);
+		return _state.ModalFinishIdx != -999 && SubmitDecision(_state.ModalFinishIdx);
 	}
 
-	public bool trigger_modal_cancel()
+	public bool trigger_modal_cancel() =>
+		CanUseDecision() && _state.ModalCancelIdx != -999 && SubmitDecision(_state.ModalCancelIdx);
+
+	private bool SubmitDecision(int actionIndex)
 	{
-		if (!_state.ModalOpen || _state.ModalCancelIdx == -999) return false;
-		int pid = _state.ModalPromptId;
-		int cancelIdx = _state.ModalCancelIdx;
-		_state.ModalOpen = false;
-		EmitSignal(SignalName.PromptActionSubmitted, pid, cancelIdx);
+		close_decision_modal();
+		EmitSignal(SignalName.PromptActionSubmitted, _state.ModalPromptId, actionIndex);
 		return true;
 	}
 
 	public void show_summon_cutin(string category, string badgeTitle, string cardName, string statsText, Texture2D? tex = null, float duration = 0.95f)
 	{
 		_state.SummonCutInCategory = category ?? "special";
-		_state.SummonCutInBadge = badgeTitle ?? "特殊召唤";
+		_state.SummonCutInBadge = badgeTitle ?? ViewText.Get("ui.hosts.duel_hud_ego_ui.show_summon_cutin");
 		_state.SummonCutInName = cardName ?? "";
 		_state.SummonCutInStats = statsText ?? "";
 		_state.SummonCutInTexId = tex is not null ? RegisterTexture($"tex:{tex.GetInstanceId()}", tex) : 0UL;
@@ -1078,7 +1086,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void show_reveal_cards(string title, Godot.Collections.Array cards, float duration = 2.6f, bool holdUntilAck = false)
 	{
-		_state.RevealToastTitle = string.IsNullOrWhiteSpace(title) ? "公开卡片确认" : title;
+		_state.RevealToastTitle = string.IsNullOrWhiteSpace(title) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.show_reveal_cards") : title;
 		_state.RevealCards.Clear();
 		foreach (Variant v in cards)
 		{
@@ -1086,7 +1094,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			var d = v.AsGodotDictionary();
 			int code = ReadInt(d, "code", 0);
 			int ctype = ReadInt(d, "type", 0);
-			string name = ReadStr(d, "name", code > 0 ? $"Card #{code}" : "公开卡片");
+			string name = ReadStr(d, "name", code > 0 ? $"Card #{code}" : ViewText.Get("ui.hosts.duel_hud_ego_ui.show_reveal_cards.name"));
 			ulong texId = ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ctype, ReadInt(d, "attribute", 0));
 			_state.RevealCards.Add(new DuelHudState.PileItem(name, "", texId, GetTextureAspect(texId), false, d, ctype));
 		}
@@ -1146,8 +1154,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		if (isDungeonDuel)
 		{
 			_state.IsWorldStakesDuel = true;
-			_state.WorldWagerLabel = "星轨天穹塔远征";
-			_state.WorldForfeitRiskNote = "中途撤离将直接判定本次天穹塔远征失败";
+			_state.WorldWagerLabel = ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_world_duel_context");
+			_state.WorldForfeitRiskNote = ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_world_duel_context.2");
 			MarkDirty(2);
 			return;
 		}
@@ -1162,15 +1170,25 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		else if (hasIncidentOrCustomer)
 		{
 			_state.IsWorldStakesDuel = true;
-			_state.WorldWagerLabel = "事件 / 卡店迎战";
-			_state.WorldForfeitRiskNote = "中途离开将按迎战失利结算并消耗 14 体力";
+			_state.WorldWagerLabel = ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_world_duel_context.3");
+			_state.WorldForfeitRiskNote = ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_world_duel_context.4");
 		}
 		else
 		{
 			_state.IsWorldStakesDuel = false;
-			_state.WorldWagerLabel = "友好切磋";
+			_state.WorldWagerLabel = ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_world_duel_context.5");
 			_state.WorldForfeitRiskNote = "";
 		}
+		MarkDirty(2);
+	}
+
+	public void show_world_duel_interruption(string message)
+	{
+		configure_world_duel_context(true, false, "friendly");
+		var detail = ViewText.Format("duel.launch.world_interrupted", ("message", message));
+		set_action_hint(detail);
+		_state.RequestConfirm("open_main_lobby", ViewText.Get("duel.launch.world_interrupted_title"),
+			detail, ViewText.Get("ui.duel.duel_settings_modal.render.return_label"), danger: false);
 		MarkDirty(2);
 	}
 
@@ -1232,7 +1250,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			_state.ActiveChains.Add(new DuelHudState.ChainLinkItem(
 				ReadInt(d, "chain_index", 1),
 				ReadStr(d, "side", "self"),
-				ReadStr(d, "card_name", code > 0 ? $"Card #{code}" : "发动效果"),
+				ReadStr(d, "card_name", code > 0 ? $"Card #{code}" : ViewText.Get("ui.hosts.duel_hud_ego_ui.sync_chain_stack.card_name")),
 				texId,
 				GetTextureAspect(texId),
 				ctype));
@@ -1277,21 +1295,35 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	}
 
 	public void close_phase_modal() { _state.PhaseModalOpen = false; MarkDirty(2); }
-	public void hide_board_prompt_bar() { _state.BoardPromptVisible = false; MarkDirty(2); }
-	public void close_decision_modal() { _state.ModalOpen = false; _state.ModalPeeking = false; _state.ModalSelected.Clear(); _state.ModalSelectedOrder.Clear(); _state.ModalSinglePickedIdx = -1; _state.InvalidateSelectSumCache(); MarkDirty(2); }
+	public void hide_board_prompt_bar()
+	{
+		_state.BoardPromptVisible = false;
+		_state.BoardUndoAvailable = false;
+		MarkDirty(2);
+	}
+
+	public void set_board_undo_available(bool available)
+	{
+		_state.BoardUndoAvailable = _state.BoardPromptVisible && available;
+		MarkDirty(2);
+	}
+
+	public void close_decision_modal()
+	{
+		_state.ModalOpen = false;
+		_state.ModalPeeking = false;
+		_state.ModalLastHoveredZone = "";
+		DuelModalSelection.Clear(_state);
+		MarkDirty(2);
+	}
 	public void clear_all_prompts()
 	{
 		_state.ContextVisible = false;
 		_state.ContextActions.Clear();
 		_state.PhaseModalOpen = false;
 		_state.PhaseTransitions.Clear();
-		_state.BoardPromptVisible = false;
-		_state.ModalOpen = false;
-		_state.ModalPeeking = false;
-		_state.ModalSelected.Clear();
-		_state.ModalSelectedOrder.Clear();
-		_state.ModalSinglePickedIdx = -1;
-		_state.ModalLastHoveredZone = "";
+		hide_board_prompt_bar();
+		close_decision_modal();
 		_state.PileActionsByZoneSeq.Clear();
 		_state.PileActionsByZoneCode.Clear();
 		_state.SelfExtraActionable = false;
@@ -1307,7 +1339,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		int turnCount, string phase, bool isSelfTurn, string chainMode, bool isPaused, bool isFast)
 	{
 		_state.SelfName = string.IsNullOrWhiteSpace(selfName) ? EgoPro.Backend.EraGenderRules.DefaultPlayerName : selfName;
-		_state.OppName = string.IsNullOrWhiteSpace(oppName) ? "对手" : oppName;
+		_state.OppName = string.IsNullOrWhiteSpace(oppName) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.sync_hud_state") : oppName;
 		_state.SelfLpTarget = Math.Max(0, selfLp);
 		_state.OppLpTarget = Math.Max(0, oppLp);
 		_state.AriaFavor = ariaFavor;
@@ -1429,10 +1461,10 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	}
 
 	public string get_selected_player_deck_id() =>
-		_state.SelectedPlayerDeckIdx < _state.PlayerDecks.Count ? _state.PlayerDecks[_state.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
+		_state.SelectedPlayerDeckIdx < _state.PlayerDecks.Count ? _state.PlayerDecks[_state.SelectedPlayerDeckIdx].Id : MainLobbyViews.PlayerDeck;
 
 	public string get_selected_bot_deck_id() =>
-		_state.SelectedBotDeckIdx < _state.BotDecks.Count ? _state.BotDecks[_state.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
+		_state.SelectedBotDeckIdx < _state.BotDecks.Count ? _state.BotDecks[_state.SelectedBotDeckIdx].Id : MainLobbyViews.BotDeck;
 
 	public string get_selected_partner_deck_id() =>
 		_state.SelectedPartnerDeckIdx < _state.PlayerDecks.Count ? _state.PlayerDecks[_state.SelectedPartnerDeckIdx].Id : get_selected_player_deck_id();
@@ -1473,6 +1505,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void show_board_prompt_bar(int promptId, string text, bool showConfirm, bool confirmEnabled, int cancelActionIdx, bool canSwitchList = false, string confirmLabel = "确认选择")
 	{
+		if (_state.BoardPromptId != promptId) _state.BoardUndoAvailable = false;
 		_state.BoardPromptVisible = true;
 		_state.BoardPromptId = promptId;
 		_state.BoardPromptText = text;
@@ -1480,7 +1513,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.BoardPromptConfirmEnabled = confirmEnabled;
 		_state.BoardPromptCancelIdx = cancelActionIdx;
 		_state.BoardPromptCanSwitchList = canSwitchList;
-		_state.BoardPromptConfirmLabel = string.IsNullOrWhiteSpace(confirmLabel) ? "确认选择" : confirmLabel;
+		_state.BoardPromptConfirmLabel = string.IsNullOrWhiteSpace(confirmLabel) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.show_board_prompt_bar") : confirmLabel;
 		MarkDirty(2);
 	}
 
@@ -1518,6 +1551,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			}
 		}
 		_state.ContextVisible = _state.ContextActions.Count > 0;
+		_state.FlatActionRect = default;
+		MarkDirty(2);
 	}
 
 	private static string SanitizeCompactOrbVerb(string kind, string rawVerb, int activateSeq, int activateTotal)
@@ -1525,31 +1560,31 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		string k = (kind ?? "").Trim().ToLowerInvariant();
 		switch (k)
 		{
-			case "summon": return "通常召唤";
-			case "spsummon": return "特殊召唤";
-			case "flipsummon": return "反转召唤";
-			case "pendulum_summon": return "灵摆召唤";
+			case "summon": return ViewText.Get("duel.summon.normal");
+			case "spsummon": return ViewText.Get("duel.summon.special");
+			case "flipsummon": return ViewText.Get("duel.summon.flip");
+			case "pendulum_summon": return ViewText.Get("duel.summon.pendulum");
 			case "set_monster":
 			case "mset":
-				return "里侧盖放";
+				return ViewText.Get("duel.verb.set_monster");
 			case "set_spell":
 			case "sset":
 			case "set":
-				return "盖放魔陷";
+				return ViewText.Get("duel.verb.set_spell");
 			case "repos":
 			case "reposition":
-				return "变更表示";
-			case "to_attack": return "转为攻击";
-			case "to_defense": return "转为守备";
-			case "attack": return "宣言攻击";
+				return ViewText.Get("duel.verb.repos");
+			case "to_attack": return ViewText.Get("duel.verb.to_attack");
+			case "to_defense": return ViewText.Get("duel.verb.to_defense");
+			case "attack": return ViewText.Get("duel.log.attack");
 			case "activate":
 				if (activateTotal > 1)
 				{
 					string[] circled = ["①", "②", "③", "④", "⑤", "⑥"];
 					string tag = activateSeq >= 0 && activateSeq < circled.Length ? circled[activateSeq] : $"#{activateSeq + 1}";
-					return $"发动效果{tag}";
+					return ViewText.Format("duel.verb.numbered_effect", ("number", tag));
 				}
-				return "发动效果";
+				return ViewText.Get("duel.verb.activate");
 			default:
 			{
 				string clean = (rawVerb ?? "").Trim();
@@ -1557,8 +1592,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				if (dash > 0) clean = clean[..dash].Trim();
 				int paren = clean.IndexOf('(');
 				if (paren > 0) clean = clean[..paren].Trim();
-				if (clean.Length > 6) clean = clean[..6];
-				return string.IsNullOrEmpty(clean) ? "执行操作" : clean;
+				return string.IsNullOrEmpty(clean) ? ViewText.Get("duel.verb.execute") : clean;
 			}
 		}
 	}
@@ -1570,7 +1604,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		open_decision_modal_v2(
 			promptId, cardGallery ? "card_strip" : "option_list", "",
 			title, sub, contextText, cardGallery, multiSelect, minSel, maxSel,
-			cancelActionIdx, "取消 / 跳过", -999, "完成选择", choices);
+			cancelActionIdx, ViewText.Get("ui.hosts.duel_hud_ego_ui.open_decision_modal"), -999, ViewText.Get("ui.hosts.duel_hud_ego_ui.open_decision_modal.2"), choices);
 
 	public void open_decision_modal_v2(
 		int promptId, string modalMode, string promptType,
@@ -1579,6 +1613,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		int cancelActionIdx, string cancelLabel, int finishActionIdx, string finishLabel,
 		Godot.Collections.Array choices)
 	{
+		_state.ModalRevision++;
 		_state.ModalPromptId = promptId;
 		_state.ModalMode = string.IsNullOrWhiteSpace(modalMode) ? (cardGallery ? "card_strip" : "option_list") : modalMode;
 		_state.ModalPromptType = promptType ?? "";
@@ -1589,17 +1624,16 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.ModalCardGallery = cardGallery;
 		_state.ModalMulti = multiSelect;
 		_state.ModalMinSel = Math.Max(0, minSel);
-		_state.ModalMaxSel = Math.Max(1, Math.Max(_state.ModalMinSel, maxSel));
+		_state.ModalMaxSel = Math.Max(1, promptType == "select_tribute" ? maxSel : Math.Max(_state.ModalMinSel, maxSel));
 		_state.ModalCancelIdx = cancelActionIdx;
-		_state.ModalCancelLabel = string.IsNullOrWhiteSpace(cancelLabel) ? "取消 / 跳过" : cancelLabel;
+		_state.ModalCancelLabel = string.IsNullOrWhiteSpace(cancelLabel) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.open_decision_modal_v2") : cancelLabel;
 		_state.ModalFinishIdx = finishActionIdx;
-		_state.ModalFinishLabel = string.IsNullOrWhiteSpace(finishLabel) ? "完成选择" : finishLabel;
-		_state.ModalSinglePickedIdx = -1;
+		_state.ModalFinishLabel = string.IsNullOrWhiteSpace(finishLabel) ? ViewText.Get("ui.hosts.duel_hud_ego_ui.open_decision_modal_v2.2") : finishLabel;
 		_state.ModalOptionTabIdx = 0;
 		_state.ModalLastHoveredZone = "";
+		_state.ModalInspectedAction = -1;
 		_state.ModalChoices.Clear();
-		_state.ModalSelected.Clear();
-		_state.ModalSelectedOrder.Clear();
+		DuelModalSelection.Clear(_state);
 		_state.ModalSumActive = false;
 		_state.ModalSumExact = true;
 		_state.ModalSumTarget = 0;
@@ -1613,7 +1647,6 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.ModalSearchActive = false;
 		_state.ModalSearchQuery = "";
 		_state.ModalSearchBoxRect = default;
-		_state.InvalidateSelectSumCache();
 
 		PopulateModalChoices(choices);
 
@@ -1638,7 +1671,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				_state.InspectorOpen = true;
 		}
 
-		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no";
+		_state.ModalOpen = _state.ModalChoices.Count > 0 || _state.ModalMode == "yes_no" ||
+			finishActionIdx != -999 || cancelActionIdx != -999 || (multiSelect && _state.ModalMinSel == 0);
 		_state.ModalPeeking = false;
 		MarkDirty(2);
 	}
@@ -1659,7 +1693,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 					if (mv.VariantType != Variant.Type.Dictionary) continue;
 					var md = mv.AsGodotDictionary();
 					_state.ModalSumMustCards.Add(new DuelHudState.SumMustItem(
-						ReadStr(md, "name", "必选卡"),
+						ReadStr(md, "name", ViewText.Get("ui.hosts.duel_hud_ego_ui.configure_modal_extras.name")),
 						ReadInt(md, "val1", 0),
 						ReadInt(md, "val2", 0),
 						ReadStr(md, "zone", "")));
@@ -1673,7 +1707,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			var srt = extras["sort_meta"].AsGodotDictionary();
 			_state.ModalSortActive = true;
 			_state.ModalSortIsChain = srt.ContainsKey("is_chain_sort") && srt["is_chain_sort"].AsBool();
-			_state.ModalSortKeepDefaultIdx = ReadInt(extras, "sort_keep_default_idx", 0);
+			_state.ModalSortKeepDefaultIdx = ReadInt(extras, "sort_keep_default_idx", -999);
 			_state.ModalMulti = true;
 		}
 
@@ -1683,6 +1717,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			_state.ModalCounterActive = true;
 			_state.ModalCounterType = ReadInt(cm, "counter_type", 0);
 			_state.ModalCounterRequired = ReadInt(cm, "required_quantity", 1);
+			if (_state.ModalChoices.Count == 1)
+			{
+				if (_state.ModalMulti) DuelModalSelection.FillCounters(_state);
+				else DuelModalSelection.PreviewSingle(_state, 0);
+			}
 		}
 
 		if (extras.ContainsKey("supports_card_search") && extras["supports_card_search"].AsBool())
@@ -1695,9 +1734,11 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void update_modal_choices(Godot.Collections.Array choices)
 	{
+		if (!_state.ModalOpen || !_state.ModalSearchActive) return;
+		_state.ModalResultsRevision++;
 		_state.ModalChoices.Clear();
-		_state.ModalSinglePickedIdx = -1;
-		_state.InvalidateSelectSumCache();
+		_state.ModalInspectedAction = -1;
+		DuelModalSelection.Clear(_state);
 		PopulateModalChoices(choices);
 		if (_state.ModalChoices.Count == 1 && !_state.ModalMulti)
 			_state.ModalSinglePickedIdx = _state.ModalChoices[0].ActionIndex;
@@ -1747,7 +1788,9 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 				SumVal1: ReadInt(d, "sum_val1", 0),
 				SumVal2: ReadInt(d, "sum_val2", 0),
 				MaxCounters: ReadInt(d, "max_counters", 0),
-				ShortEffect: ReadStr(d, "short_effect", "")));
+				ShortEffect: ReadStr(d, "short_effect", ""),
+				Position: ReadStr(d, "position", ""),
+				TributeWeight: Math.Clamp(ReadInt(d, "tribute_weight", 1), 1, 255)));
 		}
 	}
 
@@ -1852,7 +1895,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			if (v.VariantType != Variant.Type.Dictionary) continue;
 			var d = v.AsGodotDictionary();
 			int code = ReadInt(d, "code", 0);
-			string name = ReadStr(d, "name", code > 0 ? $"Card #{code}" : "素材");
+			string name = ReadStr(d, "name", code > 0 ? $"Card #{code}" : ViewText.Get("ui.hosts.duel_hud_ego_ui.update_inspected_card_tactical.name"));
 			int ctype = ReadInt(d, "type", 0);
 			ulong tid = ResolveCardTextureId(code, ReadStr(d, "art_path", ""), ctype, ReadInt(d, "attribute", 0));
 			_state.CardOverlays.Add(new DuelHudState.PileItem(name, "", tid, GetTextureAspect(tid), false, d, ctype));
@@ -1872,7 +1915,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		int race = ReadInt(cardData, "race", 0);
 		int lvl = ReadInt(cardData, "level", 0);
 		_state.CardCode = code;
-		_state.CardTitle = ReadStr(cardData, "name", code > 0 ? $"Card #{code}" : "未知卡片");
+		_state.CardTitle = ReadStr(cardData, "name", code > 0 ? $"Card #{code}" : ViewText.Get("ui.hosts.duel_hud_ego_ui.show_card_inspector.name"));
 		_state.CardArtType = ctype;
 		_state.CardAttribute = attr;
 		_state.CardRace = race;
@@ -1882,7 +1925,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardLScale = ReadInt(cardData, "l_scale", 0);
 		_state.CardRScale = ReadInt(cardData, "r_scale", 0);
 		_state.CardOverlayCount = ReadInt(cardData, "overlay_count", 0);
-		_state.CardGenderLabel = ReadStr(cardData, "gender_label", (ctype & 0x1) != 0 ? "无性别" : "");
+		_state.CardGenderLabel = ReadStr(cardData, "gender_label", (ctype & 0x1) != 0 ? ViewText.Get("ui.hosts.duel_hud_ego_ui.show_card_inspector.gender_label") : "");
 		_state.CardLocationBadge = ReadStr(cardData, "location_badge", "");
 		_state.CardIsFaceDownOnField = false;
 		_state.CardTreatedAsName = ReadStr(cardData, "treated_as_name", "");
@@ -1892,8 +1935,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		_state.CardDefTrend = def >= 0 && baseDef >= 0 ? Math.Sign(def - baseDef) : 0;
 		_state.CardMeta = (ctype & 0x1) != 0
 			? $"LV {lvl} · ATK {FormatStat(atk)} / DEF {FormatStat(def)}"
-			: ReadStr(cardData, "type_label", "魔法 / 陷阱");
-		_state.CardDesc = ReadStr(cardData, "desc", "（暂无效果文本）");
+			: ReadStr(cardData, "type_label", ViewText.Get("ui.hosts.duel_hud_ego_ui.show_card_inspector.type_label"));
+		_state.CardDesc = ReadStr(cardData, "desc", ViewText.Get("ui.hosts.duel_hud_ego_ui.show_card_inspector.desc"));
 		_state.CardArtTextureId = ResolveCardTextureId(code, ReadStr(cardData, "art_path", ""), ctype, attr);
 		_state.CardArtAspect = GetTextureAspect(_state.CardArtTextureId);
 		if (forceOpen) _state.InspectorOpen = true;
@@ -1930,19 +1973,19 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 			int code = ReadInt(d, "code", 0);
 			if (code <= 0) hidden = true;
 
-			string name = hidden ? "里侧表示卡片" : ReadStr(d, "name", $"Card #{code}");
+			string name = hidden ? ViewText.Get("ui.hosts.duel_hud_ego_ui.open_pile_viewer.name") : ReadStr(d, "name", $"Card #{code}");
 			int ctype = ReadInt(d, "type", 0);
 			string meta;
 			if (hidden)
-				meta = "未公开";
+				meta = ViewText.Get("ui.hosts.duel_hud_ego_ui.open_pile_viewer");
 			else if ((ctype & 0x1) != 0)
 				meta = (ctype & 0x4000000) != 0
 					? $"LINK · {FormatStat(ReadInt(d, "attack", 0))}"
 					: $"{FormatStat(ReadInt(d, "attack", 0))} / {FormatStat(ReadInt(d, "defense", 0))}";
 			else if ((ctype & 0x2) != 0)
-				meta = "魔法卡";
+				meta = ViewText.Get("ui.hosts.duel_hud_ego_ui.open_pile_viewer.2");
 			else if ((ctype & 0x4) != 0)
-				meta = "陷阱卡";
+				meta = ViewText.Get("ui.hosts.duel_hud_ego_ui.open_pile_viewer.3");
 			else
 				meta = "";
 

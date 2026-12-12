@@ -1,0 +1,4 @@
+ui_text("duel.tribute.progress")
+    set_text("解放值 {value} / {min}   ·   已选 {count} / {max} 张")
+ui_text("duel.sort.default")
+    set_text("保持默认顺序")

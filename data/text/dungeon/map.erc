@@ -1,0 +1,71 @@
+ui_text("dungeon.node.missing")
+    set_text("未找到迷宫节点：{id}")
+
+ui_text("dungeon.node.blocked")
+    set_text("该节点尚未与当前路线连通，请选择虚线高亮的下一层可达节点。")
+
+ui_text("dungeon.node.normal")
+    set_text("实战决斗区")
+
+ui_text("dungeon.node.elite")
+    set_text("王牌强敌区")
+
+ui_text("dungeon.node.rest")
+    set_text("星轨调律舱")
+
+ui_text("dungeon.node.treasure")
+    set_text("共鸣核心秘匣")
+
+ui_text("dungeon.node.mystery")
+    set_text("次元相位异象")
+
+ui_text("dungeon.node.merchant")
+    set_text("星轨巡游牌商")
+
+ui_text("dungeon.node.boss")
+    set_text("星轨天穹王座")
+
+ui_text("dungeon.node.default")
+    set_text("星轨扇区")
+
+ui_text("dungeon.glyph.normal")
+    set_text("战")
+
+ui_text("dungeon.glyph.elite")
+    set_text("王")
+
+ui_text("dungeon.glyph.rest")
+    set_text("调")
+
+ui_text("dungeon.glyph.treasure")
+    set_text("匣")
+
+ui_text("dungeon.glyph.mystery")
+    set_text("异")
+
+ui_text("dungeon.glyph.merchant")
+    set_text("商")
+
+ui_text("dungeon.glyph.boss")
+    set_text("枢")
+
+ui_text("dungeon.glyph.default")
+    set_text("·")
+
+ui_text("dungeon.enemy.normal")
+    set_text("星轨守卫")
+
+ui_text("dungeon.enemy.normal_node")
+    set_text("常规决斗室")
+
+ui_text("dungeon.enemy.elite")
+    set_text("塔层精锐")
+
+ui_text("dungeon.enemy.elite_node")
+    set_text("精锐强敌室")
+
+ui_text("dungeon.enemy.boss")
+    set_text("星轨塔主")
+
+ui_text("dungeon.enemy.boss_node")
+    set_text("星轨塔顶王座")

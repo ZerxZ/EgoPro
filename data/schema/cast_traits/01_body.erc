@@ -1,0 +1,14 @@
+// 供角色工作台校验和勾选 角色档案中已有的布尔特质。默认不选中。
+
+talent("低马尾斜刘海")
+    set_category("body")
+talent("高挑纤秾")
+    set_category("body")
+talent("高马尾利落碎发")
+    set_category("body")
+talent("紧致健美")
+    set_category("body")
+talent("双马尾齐刘海")
+    set_category("body")
+talent("娇小玲珑")
+    set_category("body")

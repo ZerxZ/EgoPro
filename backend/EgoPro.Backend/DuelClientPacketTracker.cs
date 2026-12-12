@@ -18,6 +18,7 @@ public sealed class DuelClientPacketTracker
 {
 	private readonly object _sync = new();
 	private bool _isFirst = true;
+	private readonly DuelTagRotation _tagRotation = new();
 
 	private readonly List<TrackedChainLink> _chain = [];
 	private readonly List<TrackedCardLink> _links = [];
@@ -27,6 +28,7 @@ public sealed class DuelClientPacketTracker
 	private int _zoneStateVersion;
 
 	private SelectSumMeta? _latestSelectSum;
+	private IReadOnlyList<int> _tributeWeights = [];
 	private SortCardMeta? _latestSortCard;
 	private SelectCounterMeta? _latestSelectCounter;
 	private AnnounceCardMeta? _latestAnnounceCard;
@@ -242,6 +244,8 @@ public sealed class DuelClientPacketTracker
 		}
 	}
 
+	public IReadOnlyList<int> GetTributeWeights() { lock (_sync) { return _tributeWeights; } }
+	public int GetTagSeat(int turn, bool self) { lock (_sync) { return _tagRotation.Seat(turn, self ? 0 : 1); } }
 	public SelectSumMeta? GetLatestSelectSum() { lock (_sync) { return _latestSelectSum; } }
 	public SortCardMeta? GetLatestSortCard() { lock (_sync) { return _latestSortCard; } }
 	public SelectCounterMeta? GetLatestSelectCounter() { lock (_sync) { return _latestSelectCounter; } }
@@ -274,6 +278,7 @@ public sealed class DuelClientPacketTracker
 					{
 						int type = body[0];
 						_isFirst = (type & 0xF) == 0;
+						_tagRotation.Reset(_isFirst);
 						_chain.Clear();
 						_links.Clear();
 						_oppoExposed.Clear();
@@ -281,12 +286,25 @@ public sealed class DuelClientPacketTracker
 						_pileAliases.Clear();
 						Interlocked.Increment(ref _zoneStateVersion);
 						_latestSelectSum = null;
+						_tributeWeights = [];
 						_latestSortCard = null;
 						_latestSelectCounter = null;
 						_latestAnnounceCard = null;
 					}
 					break;
 				}
+
+				case GameMessage.NewTurn:
+					if (!body.IsEmpty && body[0] <= 1) _tagRotation.StartTurn(ToLocalPlayer(body[0]));
+					break;
+
+				case GameMessage.TagSwap:
+					if (body.Length >= 9 && body[0] <= 1)
+					{
+						_tagRotation.Swap(ToLocalPlayer(body[0]));
+						Interlocked.Increment(ref _zoneStateVersion);
+					}
+					break;
 
 				case GameMessage.Win:
 				{
@@ -814,6 +832,18 @@ public sealed class DuelClientPacketTracker
 					break;
 				}
 
+				case GameMessage.SelectTribute:
+				{
+					// player / cancel / min / max / count，随后每张 8 字节的最后一字节为权重。
+					_tributeWeights = [];
+					if (body.Length < 5 || body.Length < 5 + body[4] * 8) break;
+					int[] weights = new int[body[4]];
+					for (int i = 0; i < weights.Length; ++i)
+						weights[i] = Math.Max(1, (int)body[5 + i * 8 + 7]);
+					_tributeWeights = Array.AsReadOnly(weights);
+					break;
+				}
+
 				case GameMessage.SelectSum:
 				{
 					ParseSelectSumMetaLocked(body);
@@ -1195,6 +1225,7 @@ public sealed class DuelClientPacketTracker
 
 	private void ParseSortCardMetaLocked(ReadOnlySpan<byte> body, bool isChainSort)
 	{
+		_latestSortCard = null;
 		if (body.Length < 2) return;
 		// byte player = body[0];
 		int count = body[1];
@@ -1216,10 +1247,11 @@ public sealed class DuelClientPacketTracker
 
 	private void ParseSelectCounterMetaLocked(ReadOnlySpan<byte> body)
 	{
+		_latestSelectCounter = null;
 		if (body.Length < 6) return;
 		// byte player = body[0];
-		int counterType = BinaryPrimitives.ReadInt16LittleEndian(body[1..3]);
-		int quantity = BinaryPrimitives.ReadInt16LittleEndian(body[3..5]);
+		int counterType = BinaryPrimitives.ReadUInt16LittleEndian(body[1..3]);
+		int quantity = BinaryPrimitives.ReadUInt16LittleEndian(body[3..5]);
 		int count = body[5];
 		if (body.Length < 6 + count * 9) return;
 		var cards = new List<CounterCardMeta>(count);
@@ -1230,7 +1262,7 @@ public sealed class DuelClientPacketTracker
 			int con = ToLocalPlayer(body[off + 4]);
 			int loc = body[off + 5];
 			int seq = unchecked((sbyte)body[off + 6]);
-			int num = BinaryPrimitives.ReadInt16LittleEndian(body[(off + 7)..(off + 9)]);
+			int num = BinaryPrimitives.ReadUInt16LittleEndian(body[(off + 7)..(off + 9)]);
 			off += 9;
 			string side = con == 0 ? "self" : "oppo";
 			cards.Add(new CounterCardMeta(i, code, side, loc & 0x7F, seq, ResolveFullZoneKey(side, loc, seq), FormatZoneText(side, loc, seq), num));

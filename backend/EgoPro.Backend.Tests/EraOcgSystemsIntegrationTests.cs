@@ -642,12 +642,12 @@ public sealed class EraOcgSystemsIntegrationTests
 			Assert.True(travelSpire.Success);
 			Assert.Equal("dist_star_spire", travelSpire.Snapshot.DistrictId);
 
-			// 2. Categorized 3-Row × 5-Col Action Command Matrix (5 tabs × 15 real EraScript-merged actions)
+			// 2. The drawer paginates without dropping commands beyond the first fifteen.
 			Assert.NotNull(snap.CommandCategories);
 			Assert.Equal(5, snap.CommandCategories!.Count);
 			foreach (CommandCategorySnapshot cat in snap.CommandCategories)
-				Assert.InRange(cat.Commands.Count, 12, 15);
-			Assert.InRange(snap.Commands.Count, 12, 15);
+				Assert.Equal(cat.Key is "all" or "explore" ? 16 : 15, cat.Commands.Count);
+			Assert.Equal(16, snap.Commands.Count);
 
 			// Execute real actions across Social / Duel / Explore / Manage tabs
 			Assert.True(world.ExecuteCommandByCode(124).Success); // 牌技特训

@@ -1,0 +1,182 @@
+ui_text("rpg.housing.rooms")
+    set_text("房间")
+
+ui_text("rpg.housing.decor")
+    set_text("装修")
+
+ui_text("rpg.housing.expand")
+    set_text("扩建")
+
+ui_text("rpg.housing.residents")
+    set_text("住户")
+
+ui_text("rpg.housing.public")
+    set_text("公共区")
+
+ui_text("rpg.housing.title")
+    set_text("公寓管理")
+
+ui_text("rpg.housing.hint")
+    set_text("一层卡店与楼上住家相连。选择楼宇后，可以查看房间、装修或升级。")
+
+ui_text("rpg.housing.here")
+    set_text("已在这里")
+
+ui_text("rpg.housing.visit")
+    set_text("前往这栋楼")
+
+ui_text("rpg.housing.public_hint")
+    set_text("公共区域对所有角色开放。入住人数和到访人数会影响次日净收入。")
+
+ui_text("rpg.housing.to_shop")
+    set_text("回到一楼卡店")
+
+ui_text("rpg.housing.store_hint")
+    set_text("店面与总部共用仓库、顾客和展柜。装修、升级与增开分店都能提高实际销售的次日分红。")
+
+ui_text("rpg.housing.to_home")
+    set_text("上楼回家")
+
+ui_text("rpg.housing.downstairs")
+    set_text("{number}  ·  我的住家      /      下楼到卡店")
+
+ui_text("rpg.housing.floor_up")
+    set_text("上一层")
+
+ui_text("rpg.housing.floor_down")
+    set_text("下一层")
+
+ui_text("rpg.housing.no_candidates")
+    set_text("暂无候选人")
+
+ui_text("rpg.housing.no_tenants")
+    set_text("在房间页选择一间空房安排入住。")
+
+ui_text("rpg.housing.unassigned")
+    set_text("未入住")
+
+ui_text("rpg.housing.finish_hint")
+    set_text("点选预览，确认后才扣款。已购方案可在本楼免费换装。")
+
+ui_text("rpg.housing.applied")
+    set_text("已应用")
+
+ui_text("rpg.housing.purchased")
+    set_text("已购")
+
+ui_text("rpg.housing.reset")
+    set_text("恢复原装")
+
+ui_text("rpg.housing.confirm_reset")
+    set_text("恢复默认装潢？")
+
+ui_text("rpg.housing.upgrade_store")
+    set_text("提升店面分红上限")
+
+ui_text("rpg.housing.max_level")
+    set_text("本楼已满级")
+
+ui_text("rpg.housing.add")
+    set_text("新增楼宇")
+
+ui_text("rpg.housing.confirm_apartment")
+    set_text("在住家附近新建独立公寓？")
+
+ui_text("rpg.housing.confirm_outlet")
+    set_text("开设共享库存的分店？")
+
+ui_text("rpg.housing.no_space")
+    set_text("当前街区没有可用地块。")
+
+ui_text("rpg.housing.public_title")
+    set_text("1F   /   公共区域")
+
+ui_text("rpg.housing.no_venues")
+    set_text("暂无公共店面配置。")
+
+ui_text("rpg.housing.move_out")
+    set_text("退租后，{name} 将恢复原有住址。确认腾出 {room}？")
+
+ui_text("rpg.housing.balance")
+    set_text("上次结算  +{amount} DP       持有  {balance} DP")
+
+ui_text("rpg.housing.buildings")
+    set_text("我的楼宇   /   {count}")
+
+ui_text("rpg.housing.building_level")
+    set_text("{name}   Lv.{level}")
+
+ui_text("rpg.housing.floor_home")
+    set_text("{floor}F   {title}")
+
+ui_text("rpg.housing.floor_shop")
+    set_text("1F   {title}")
+
+ui_text("rpg.housing.dividend")
+    set_text("今日预计分红  +{income} DP")
+
+ui_text("rpg.housing.rent")
+    set_text("入住  {used} / {capacity} 户     每日租金  +{income} DP")
+
+ui_text("rpg.housing.unavailable")
+    set_text("当前无法获取报价，请重新选择。")
+
+ui_text("rpg.housing.shortfall")
+    set_text("余额不足，还差 {amount} DP")
+
+ui_text("rpg.housing.charge")
+    set_text("确认  −{cost} DP")
+
+ui_text("rpg.housing.floor")
+    set_text("{floor} F")
+
+ui_text("rpg.housing.unit")
+    set_text("{room}   ·   {name}")
+
+ui_text("rpg.housing.assign")
+    set_text("选择入住 {room} 的角色")
+
+ui_text("rpg.housing.tenants")
+    set_text("全部楼宇   ·   {count} 位住户")
+
+ui_text("rpg.housing.move_in")
+    set_text("安排 {name} 入住 {room}？")
+
+ui_text("rpg.housing.change_room")
+    set_text("将 {name} 从 {address} 搬到 {room}？")
+
+ui_text("rpg.housing.keep_schedule")
+    set_text("{prompt} 值班或同行期间保留当前行程。")
+
+ui_text("rpg.housing.address")
+    set_text("{name}    ·    {address}")
+
+ui_text("rpg.housing.finish")
+    set_text("{name}    ·    {price}")
+
+ui_text("rpg.housing.finish_preview")
+    set_text("{name}   /   {detail}")
+
+ui_text("rpg.housing.upgrade_housing")
+    set_text("扩容到 {capacity} 户，原房号保留")
+
+ui_text("rpg.housing.upgrade")
+    set_text("升级本楼   ·   {cost} DP")
+
+ui_text("rpg.housing.confirm_upgrade")
+    set_text("{goal}？")
+
+ui_text("rpg.housing.apartment")
+    set_text("新建公寓   ·   {cost} DP")
+
+ui_text("rpg.housing.outlet")
+    set_text("新开店面   ·   {cost} DP")
+
+ui_text("rpg.housing.view_venue")
+    set_text("{name}    ·    查看")
+
+ui_text("rpg.housing.venue")
+    set_text("{name}    ·    {cost} DP")
+
+ui_text("rpg.housing.confirm_venue")
+    set_text("开设{name}？\n{detail}")

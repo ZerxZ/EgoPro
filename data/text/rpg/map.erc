@@ -1,0 +1,122 @@
+ui_text("rpg.map.title")
+    set_text("探索地图")
+
+ui_text("rpg.map.home")
+    set_text("住家")
+
+ui_text("rpg.map.room")
+    set_text("附近")
+
+ui_text("rpg.map.district")
+    set_text("街区")
+
+ui_text("rpg.map.world")
+    set_text("世界")
+
+ui_text("rpg.map.apartment")
+    set_text("公寓")
+
+ui_text("rpg.map.dungeon")
+    set_text("迷宫")
+
+ui_text("rpg.map.reroll")
+    set_text("重排")
+
+ui_text("rpg.map.locate")
+    set_text("找人")
+
+ui_text("rpg.map.confirm_travel")
+    set_text("确认前往")
+
+ui_text("rpg.map.current")
+    set_text("当前位置")
+
+ui_text("rpg.map.locate_hint")
+    set_text("选择角色定位")
+
+ui_text("rpg.map.roster")
+    set_text("角色所在建筑")
+
+ui_text("rpg.map.no_positions")
+    set_text("暂无已知位置")
+
+ui_text("rpg.map.reroll_ask")
+    set_text("重新生成地图？")
+
+ui_text("rpg.map.reroll_effect")
+    set_text("街区位置与连接会改变。")
+
+ui_text("rpg.map.reroll_confirm")
+    set_text("确认重排")
+
+ui_text("rpg.map.no_places")
+    set_text("当前没有可用地点")
+
+ui_text("rpg.map.visit_tip")
+    set_text("访客互动")
+
+ui_text("rpg.map.visit")
+    set_text("交谈")
+
+ui_text("rpg.map.work")
+    set_text("好感委托")
+
+ui_text("rpg.map.duty")
+    set_text("联合值班")
+
+ui_text("rpg.map.team")
+    set_text("组队同步")
+
+ui_text("rpg.map.arrived")
+    set_text("已在此处")
+
+ui_text("rpg.map.travel")
+    set_text("前往建筑")
+
+ui_text("rpg.map.view_district")
+    set_text("查看街区")
+
+ui_text("rpg.map.location")
+    set_text("当前 · {location}")
+
+ui_text("rpg.map.location_tip")
+    set_text("查看当前建筑 · {location}")
+
+ui_text("rpg.map.minutes")
+    set_text("{minutes} 分钟")
+
+ui_text("rpg.map.caption_events")
+    set_text("{caption} · {count} 事件")
+
+ui_text("rpg.map.person_place")
+    set_text("{name}  ·  {room}")
+
+ui_text("rpg.map.person_tip")
+    set_text("{name}  /  {district}  /  {room}")
+
+ui_text("rpg.map.visitors")
+    set_text("建筑访客  ·  {count} 人")
+
+ui_text("rpg.map.present")
+    set_text("在场  ·  {count} 人")
+
+ui_text("rpg.map.go_room")
+    set_text("前往 {room}")
+
+ui_text("rpg.map.gift")
+    set_text("赠礼 · {cost} DP")
+
+ui_text("rpg.map.events")
+    set_text("{count} 个事件")
+
+ui_text("rpg.map.summary")
+    set_text("{minutes} 分钟   ·   {people} 人   ·   {events} 事件")
+
+ui_text("rpg.map.progress")
+    set_text("探索进度   {visited} / {total}")
+
+ui_text("rpg.map.route")
+    set_text("途经 {count} 段路线")
+
+ui_text("rpg.map.to_person")
+    set_text("前往 {name} 身边")

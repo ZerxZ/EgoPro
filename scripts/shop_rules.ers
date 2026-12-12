@@ -1,10 +1,4 @@
-// ============================================================================
-// EgoPro Flagship Card Shop Economy & Pack Rarity Formulas (.ers)
-// 100% Externalized EraScript Gameplay Rules (Zero Hardcoded C# Formulas)
-// Runs inside zero-stdlib LuaCSharp sandbox via CoreStd Math.* & Roslyn Shop.*
-// Mods may override any exported economy / rarity function by loading later!
-// ============================================================================
-
+// 卡包抽取。其他经营规则在 shop/ 下，覆盖同名 export 即可更换抽取策略。
 export function roll_pack_rarity(pack_id: string, min_rarity: string, guaranteed: bool, roll_100: int) {
     let rolled = "N"
     if (pack_id == "legend_box") {
@@ -31,128 +25,21 @@ function rarity_rank(rarity: string) {
     return 0
 }
 
-// 新增公共店面可按稳定 ID 覆盖开设成本和每日净收入。
-export function public_venue_value(id: string, operation: string, level: int, visitors: int) {
-    if (operation == "build") {
-        if (id == "venue_cafe") { return 280 }
-        if (id == "venue_restaurant") { return 500 }
-        if (id == "venue_arcade") { return 700 }
-        if (id == "venue_market") { return 650 }
-        if (id == "venue_expo") { return 950 }
-        return 600
+// 主题卡池可从当前项目的数据表或已挂载卡库选牌。返回 0 时使用通用卡池。
+export function shop_pool_card(pool: string, rarity: string, roll: int) {
+    if (pool != "ego") { return 0 }
+    if (rarity == "UR" || rarity == "SER") {
+        const picks = [90000208, 90000207, 90000209, 90000212, 90000215]
+        return picks[roll % 5]
     }
-    const daily = 18 + Math.min(visitors, 60) * 3
-    return Math.round(daily * level)
+    return 90000201 + roll % 15
 }
 
-export function calc_shelf_smart_price(market_price: int, showcase_lv: int) {
-    const premium_ratio = 1.10 + showcase_lv * 0.04
-    const stepped = Math.round((market_price * premium_ratio) / 5.0) * 5
-    return Math.round(Math.max(15.0, stepped))
-}
-
-export function calc_customer_max_willing(
-    market_price: int,
-    max_mult: double,
-    tier_bonus: double,
-    reputation: int,
-    staff_count: int,
-    showcase_lv: int
-) {
-    const rep_bonus = Math.min(0.16, reputation * 0.0008)
-    const staff_bonus = staff_count * 0.06
-    const showcase_bonus = showcase_lv * 0.06
-    const ratio = max_mult + tier_bonus + rep_bonus + staff_bonus + showcase_bonus
-    const stepped = Math.round((market_price * ratio) / 5.0) * 5
-    return Math.round(Math.max(15.0, stepped))
-}
-
-export function calc_customer_initial_offer(
-    market_price: int,
-    ask_price: int,
-    max_willing: int,
-    base_mult: double,
-    tier_bonus: double,
-    staff_count: int,
-    showcase_lv: int
-) {
-    const base_ratio = base_mult + tier_bonus * 0.5 + staff_count * 0.03 + showcase_lv * 0.03
-    const base_offer = Math.round(Math.max(15.0, Math.round((market_price * base_ratio) / 5.0) * 5))
-    if (ask_price <= base_offer) {
-        return ask_price
-    }
-    const floor_offer = Math.round((market_price * 0.86) / 5.0) * 5
-    const mid_offer = Math.floor((base_offer + ask_price) / 2.0)
-    const capped_mid = Math.min(max_willing, mid_offer)
-    const chosen = Math.min(ask_price, Math.max(floor_offer, capped_mid))
-    return Math.round(chosen)
-}
-
-export function calc_haggle_raise_price(current_offer: int) {
-    const raised = Math.round((current_offer * 1.15) / 5.0) * 5
-    return Math.round(Math.max(10.0, raised))
-}
-
-export function calc_sale_rep_gain(rarity: string) {
-    if (rarity == "SER") { return 18 }
-    if (rarity == "UR") { return 12 }
-    if (rarity == "SR") { return 8 }
-    if (rarity == "R") { return 5 }
-    return 3
-}
-
-export function calc_daily_staff_member_coins(favorability: int, shop_level: int) {
-    const fav_bonus = Math.round(Math.clamp(Math.floor(favorability / 10.0), 0.0, 75.0))
-    return 55 + fav_bonus
-}
-
-export function calc_daily_staff_member_rep(favorability: int, shop_level: int) {
-    return 4
-}
-
-export function calc_recycle_unit_price(market_price: int, logistics_lv: int) {
-    const buyback_ratio = 0.55 + logistics_lv * 0.08
-    const stepped = Math.round((market_price * buyback_ratio) / 5.0) * 5
-    return Math.round(Math.max(8.0, stepped))
-}
-
-export function calc_shop_duel_bounty(shop_level: int, vip_table_lv: int) {
-    return 120 + shop_level * 35 + vip_table_lv * 55
-}
-
-// 回收价、整副进价、零售价和赠礼关系值。流通热度由交易账本结算。
-export function calc_shop_quote(kind: string, basis: int, heat: int) {
-    if (kind == "buyback") { return Math.round(basis * 0.72) }
-    if (kind == "deck") { return Math.round(basis * 0.70) }
-    return Math.round(basis * (1.24 + heat * 0.025))
-}
-
-export function calc_trade_gift(kind: string, market: int) {
-    const bonus = Math.floor(market / 40.0)
-    if (kind == "deck") { return Math.round(Math.min(45.0, bonus + 8.0)) }
-    if (kind == "pack") { return Math.round(Math.min(30.0, bonus + 5.0)) }
-    return Math.round(Math.min(25.0, bonus + 3.0))
-}
-
-// 委托代售接受的最低报价，占当前市价的百分比。
-export function shop_staff_minimum_percent() {
-    return 85
-}
-
-// 住房按楼层扩容，房号永不重新排列。分店在有实际营业额时参与结算。
-export function property_value(kind: string, level: int, count: int) {
-    if (kind == "capacity") {
-        if (level == 1) { return 8 }
-        if (level == 2) { return 32 }
-        if (level == 3) { return 96 }
-        if (level == 4) { return 224 }
-        return 512
-    }
-    if (kind == "upgrade") { return level * level * 300 }
-    if (kind == "apartment") { return 1200 + count * 500 }
-    if (kind == "outlet") { return 900 + count * 450 }
-    if (kind == "finish") { return 100 + level * 50 }
-    if (kind == "rent") { return 12 + level * 3 + count * 5 }
-    if (kind == "retail") { return Math.round(Math.min(level * 90, count * 0.1)) }
+export function shop_pool_attempts(rarity: string, size: int) {
+    if (size > 8 && (rarity == "UR" || rarity == "SER")) { return 8 }
     return 0
+}
+
+export function shop_preferred_card(extra: bool, attack: int, level: int) {
+    return extra || attack >= 2200 || level >= 6 ? 1 : 0
 }

@@ -38,11 +38,11 @@ public static class CyberDeckBoxCard
 
 	public static (string Label, EgoColor Color) ResolveSourceBadge(string sourceKind) => (sourceKind ?? "").Trim().ToLowerInvariant() switch
 	{
-		"local" => ("★ 本地", CyberTokens.LimeBright),
-		"external_user" => ("决斗者", CyberTokens.CyanBright),
-		"external_ai" => ("AI 预组", CyberTokens.Violet),
-		"builtin" => ("原创", CyberTokens.Gold),
-		_ => ("牌组", CyberTokens.SilverBorder),
+		"local" => (ViewText.Get("ui.components.cyber_deck_box_card.source_badge"), CyberTokens.LimeBright),
+		"external_user" => (ViewText.Get("ui.components.cyber_deck_box_card.source_badge.2"), CyberTokens.CyanBright),
+		"external_ai" => (ViewText.Get("ui.components.cyber_deck_box_card.source_badge.3"), CyberTokens.Violet),
+		"builtin" => (ViewText.Get("ui.components.cyber_deck_box_card.source_badge.4"), CyberTokens.Gold),
+		_ => (ViewText.Get("ui.components.cyber_deck_box_card.source_badge.5"), CyberTokens.SilverBorder),
 	};
 
 	/// <summary>
@@ -92,7 +92,7 @@ public static class CyberDeckBoxCard
 		using (ui.Row($"{id}_top").Width(cw - 20f).Height(22f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 		{
-			string? leftText = !string.IsNullOrEmpty(topLeftTag) ? topLeftTag : (isSelected ? "◆ 已选" : null);
+			string? leftText = !string.IsNullOrEmpty(topLeftTag) ? topLeftTag : (isSelected ? ViewText.Get("ui.components.cyber_deck_box_card.tile.left_text") : null);
 			if (!string.IsNullOrEmpty(leftText))
 				ui.Label($"{id}_cur", leftText).Bold().FontSize(11.5f).Color(CyberTokens.LimeBright);
 			else
@@ -120,8 +120,8 @@ public static class CyberDeckBoxCard
 				.Color(CyberTokens.TextPrimary);
 
 			string cntStr = (mainCount + extraCount + sideCount) > 0
-				? $"主{mainCount} · 额{extraCount} · 副{sideCount}"
-				: "点击立即选用";
+				? ViewText.Format("ui.components.cyber_deck_box_card.tile.cnt_str", ("main_count", mainCount), ("extra_count", extraCount), ("side_count", sideCount))
+				: ViewText.Get("ui.components.cyber_deck_box_card.tile.cnt_str.2");
 			ui.Label($"{id}_cnt", cntStr)
 				.FontSize(11f).MaxWidth(cw - 20f).Ellipsis(1).Color(activeGlow ? CyberTokens.LimeBright : CyberTokens.TextMuted);
 		}
@@ -247,6 +247,6 @@ public static class CyberDeckBoxCard
 			s = s[2..].Trim();
 		if (s.StartsWith('[') && s.IndexOf(']') is int end && end > 0 && end < s.Length - 1)
 			s = s[(end + 1)..].Trim();
-		return string.IsNullOrEmpty(s) ? (raw ?? "未命名牌组") : s;
+		return string.IsNullOrEmpty(s) ? (raw ?? ViewText.Get("ui.components.cyber_deck_box_card.clean_deck_label")) : s;
 	}
 }

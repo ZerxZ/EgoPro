@@ -1,84 +1,75 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back;
+render_mode diffuse_lambert, specular_disabled, cull_back, depth_draw_opaque;
+
+#include "res://frontend/duel/shaders/duel_arena_finish.gdshaderinc"
 
 instance uniform vec4 zone_tint : source_color = vec4(0.36, 0.35, 0.28, 1.0);
-instance uniform int highlight_mode = 0; // 0=idle, 1=action(cyan), 2=select(electric cyan), 3=attack(crimson)
-instance uniform int emblem_kind = 0;    // 0=monster, 1=spell, 2=pendulum, 3=emz, 4=field_spell
+instance uniform int highlight_mode = 0; // 0 空闲，1 可行动，2 可选，3 攻击或已选
+instance uniform int emblem_kind = 0;    // 0 怪兽，1 魔陷，2 灵摆，3 共享，4 场地
+
+varying float near_side;
+varying vec2 board;
+
+void vertex() {
+	near_side = smoothstep(-0.15, 0.15, MODEL_MATRIX[3].z);
+	board = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
 
 void fragment() {
-	vec2 uv = UV;
-	vec2 p = abs(uv - vec2(0.5)) * 2.0; // 0..1
-	float sq_edge = max(p.x, p.y);
+	vec2 uv = UV * 2.0 - 1.0;
+	vec2 p = abs(uv);
+	float aa = max(fwidth(uv.x), fwidth(uv.y)) * 0.58;
+	float edge = max(max(p.x, p.y), (p.x + p.y) * 0.542);
+	float diag = p.x + p.y;
 
-	// Master Duel tactile recessed dark-stone square plate with crisp metallic bevel border
-	float outer_border = 1.0 - smoothstep(0.92, 0.96, sq_edge);
-	float inner_bevel = smoothstep(0.82, 0.91, sq_edge) * outer_border;
-	float inner_well = 1.0 - smoothstep(0.80, 0.84, sq_edge);
+	// 卡位浅刻在石面上。外沿保留底纹，避免牌格之间出现黑色方缝。
+	vec3 tint = mix(vec3(0.52, 0.32, 0.41), vec3(0.12, 0.47, 0.64), near_side);
+	if (emblem_kind == 3) tint = vec3(0.55, 0.42, 0.20);
+	if (emblem_kind == 4) tint = vec3(0.10, 0.48, 0.37);
+	vec3 col = stone_at(board, grain_at(board));
+	float bevel = max(max(p.x, p.y), diag * 0.613);
+	float inside = 1.0 - smoothstep(0.86, 0.96, bevel);
+	float facing = (uv.x * 0.45 + uv.y) * 0.68;
+	col += (zone_tint.rgb * 0.045 + tint * (0.074 + 0.025 * facing)) * inside;
+	col *= 1.0 - stroke(bevel - 0.937, 0.022, aa) * 0.58;
+	col += tint * (0.14 - 0.13 * facing) * stroke(bevel - 0.897, 0.015, aa);
+	float corners = smoothstep(0.50, 0.67, min(p.x, p.y));
+	col += tint * 0.29 * corners * stroke(bevel - 0.791, 0.017, aa);
 
-	vec3 frame_dark = vec3(0.08, 0.09, 0.08);
-	vec3 rim_metal = mix(vec3(0.32, 0.30, 0.24), zone_tint.rgb * 0.92, 0.32);
-	vec3 plate_fill = mix(vec3(0.21, 0.20, 0.16), zone_tint.rgb * 0.68, 0.36);
-
-	// Subtle procedural stone grain
-	float grain = fract(sin(dot(floor(uv * 96.0), vec2(12.9898, 78.233))) * 43758.5453);
-	plate_fill += (grain - 0.5) * 0.028;
-
-	vec3 col = mix(frame_dark, plate_fill, outer_border);
-	col = mix(col, rim_metal, inner_bevel * 0.72);
-
-	// Inner thin recessed border line
-	float inner_line = smoothstep(0.75, 0.78, sq_edge) * (1.0 - smoothstep(0.79, 0.82, sq_edge));
-	col = mix(col, frame_dark * 0.85, inner_line * 0.75);
-
-	// Subtle central 3-slot architectural relief (like Master Duel carved stone pads)
-	float slot_y = step(p.y, 0.24);
-	float slot_c = (1.0 - smoothstep(0.032, 0.050, p.x)) * slot_y;
-	float slot_s = (1.0 - smoothstep(0.030, 0.048, abs(p.x - 0.20))) * slot_y;
-	float relief_mask = clamp(slot_c + slot_s, 0.0, 1.0) * inner_well;
-
-	vec3 emit = vec3(0.0);
-	if (emblem_kind == 0 || emblem_kind == 1) {
-		col = mix(col, frame_dark * 0.82, relief_mask * 0.55);
+	// 中心徽记区分怪兽、普通后场、灵摆、额外和场地槽。
+	float symbol;
+	if (emblem_kind == 0) {
+		float crest = max(p.x, p.y * 0.72 + p.x * 0.47);
+		symbol = stroke(crest - 0.181, 0.016, aa) + stroke(crest, 0.055, aa);
+	} else if (emblem_kind == 1) {
+		symbol = stroke(diag - 0.229, 0.021, aa) + stroke(diag, 0.086, aa);
 	} else if (emblem_kind == 2) {
-		col = mix(col, frame_dark * 0.82, relief_mask * 0.45);
-		float d = p.x + p.y;
-		float pend = smoothstep(0.34, 0.37, d) * (1.0 - smoothstep(0.40, 0.43, d));
-		vec3 p_col = vec3(0.24, 0.82, 0.96);
-		col = mix(col, p_col, pend * 0.55);
-		emit += p_col * pend * 0.28;
+		symbol = stroke(diag - 0.315, 0.022, aa) + stroke(diag - 0.187, 0.018, aa);
 	} else if (emblem_kind == 3) {
-		// EMZ subtle twin-chevron & crosshair engraving
-		float cross_line = (1.0 - smoothstep(0.022, 0.045, min(p.x, p.y))) * step(sq_edge, 0.56);
-		col = mix(col, rim_metal * 0.62, cross_line * 0.65);
-		col = mix(col, frame_dark * 0.85, relief_mask * 0.35);
-	} else if (emblem_kind == 4) {
-		// Field Spell zone subtle emerald compass sigil
-		float d = p.x + p.y;
-		float outer_dia = smoothstep(0.46, 0.50, d) * (1.0 - smoothstep(0.54, 0.58, d));
-		float inner_ring = smoothstep(0.20, 0.23, length(p)) * (1.0 - smoothstep(0.26, 0.29, length(p)));
-		float f_mask = clamp(outer_dia + inner_ring, 0.0, 1.0) * inner_well;
-		vec3 field_col = vec3(0.26, 0.86, 0.60);
-		col = mix(col, field_col, f_mask * 0.55);
-		emit += field_col * f_mask * 0.38;
+		float split = stroke(p.y + p.x * 0.65 - 0.224, 0.021, aa);
+		symbol = split * (1.0 - smoothstep(0.21, 0.25, p.x)) + stroke(diag, 0.077, aa);
+	} else {
+		symbol = stroke(diag - 0.443, 0.024, aa) + stroke(length(p) - 0.185, 0.018, aa);
 	}
+	col += tint * symbol * 0.30;
 
-	// Crisp Master Duel interactive highlight glow (action cyan / select_place electric blue / attack crimson)
+	vec3 signal_light = vec3(0.0);
 	if (highlight_mode > 0) {
-		float pulse = 0.74 + 0.26 * sin(TIME * 5.2);
-		vec3 hl_col = vec3(0.14, 0.84, 1.0);
+		float pulse = 0.81 + 0.19 * sin(TIME * 4.5);
+		vec3 light = vec3(0.055, 0.78, 1.0);
+		float contour = stroke(edge - 0.927, 0.041, aa);
 		if (highlight_mode == 2) {
-			hl_col = vec3(0.08, 0.76, 1.0);
+			light = vec3(1.0, 0.70, 0.095);
+			contour += corners * stroke(edge - 0.79, 0.03, aa);
 		} else if (highlight_mode == 3) {
-			hl_col = vec3(1.0, 0.24, 0.30);
+			light = vec3(1.0, 0.11, 0.18);
+			contour += stroke(edge - 0.80, 0.016, aa);
 		}
-		float rim = smoothstep(0.56, 0.92, sq_edge) * outer_border;
-		vec3 inner_tint = mix(col * 0.72, hl_col * 0.52, 0.42);
-		col = mix(inner_tint, hl_col, rim * 0.90);
-		emit += hl_col * (rim * 1.50 * pulse + inner_well * 0.32 * pulse);
+		float bloom = smoothstep(0.45, 0.94, edge) * (1.0 - smoothstep(0.94, 1.0, edge));
+		signal_light = light * pulse * (0.076 + 0.18 * bloom + contour * 0.94);
 	}
 
-	ALBEDO = col;
-	EMISSION = emit;
-	ROUGHNESS = 0.74;
-	METALLIC = 0.14;
+	vec3 stone = surface_color(col, OUTPUT_IS_SRGB);
+	ALBEDO = stone * 0.64;
+	EMISSION = stone * 0.29 + surface_color(signal_light, OUTPUT_IS_SRGB);
 }

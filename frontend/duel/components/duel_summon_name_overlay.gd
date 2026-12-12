@@ -240,7 +240,7 @@ func show_summon_nameplate(
 	if is_link:
 		var link_lbl := Label.new()
 		link_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		link_lbl.text = "◈  LINK - %d  ◈" % maxi(1, lvl)
+		link_lbl.text = BackendBridge.format_ui_text("duel.cutin.link_level", {"level": maxi(1, lvl)})
 		link_lbl.add_theme_font_override("font", CardTextureCache.get_ui_font(true))
 		link_lbl.add_theme_font_size_override("font_size", 20)
 		link_lbl.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0, 1.0))
@@ -302,9 +302,10 @@ func show_summon_nameplate(
 	cat_lbl.add_theme_color_override("font_color", col_accent)
 	cat_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.06, 0.98))
 	cat_lbl.add_theme_constant_override("outline_size", 4)
-	var attr_cn := _attribute_cn(attr)
-	var side_tag := "我方召唤" if is_self else "对手召唤"
-	cat_lbl.text = "✦ %s · %s%s" % [side_tag, _summon_title_cn(summon_category), (" · " + attr_cn + "属性") if attr_cn != "" else ""]
+	var attribute: String = BackendBridge.card_attribute_label(attr) if attr != 0 else ""
+	var side_tag: String = BackendBridge.ui_text("duel.cutin.self") if is_self else BackendBridge.ui_text("duel.cutin.other")
+	var suffix: String = BackendBridge.format_ui_text("duel.cutin.attribute", {"name": attribute}) if attribute != "" else ""
+	cat_lbl.text = BackendBridge.format_ui_text("duel.cutin.header", {"side": side_tag, "summon": _summon_title(summon_category), "attribute": suffix})
 	content.add_child(cat_lbl)
 
 	var name_lbl := Label.new()
@@ -319,7 +320,7 @@ func show_summon_nameplate(
 	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.96, 1.0))
 	name_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.08, 0.98))
 	name_lbl.add_theme_constant_override("outline_size", 10)
-	name_lbl.text = String(card_data.get("name", "怪兽登场"))
+	name_lbl.text = String(card_data.get("name", BackendBridge.ui_text("duel.cutin.title")))
 	content.add_child(name_lbl)
 
 	# 4c. tex_StatusBg Bar right beneath Name Ribbon (ATK / DEF — exact SummonMonster_Name_near hierarchy!)
@@ -334,7 +335,7 @@ func show_summon_nameplate(
 
 	var atk_txt := "?" if atk < 0 else str(atk)
 	var def_txt := "?" if def_v < 0 else str(def_v)
-	var atk_str := ("ATK  %s" % atk_txt) if is_link else ("ATK  %s     DEF  %s" % [atk_txt, def_txt])
+	var atk_str: String = (BackendBridge.format_ui_text("duel.cutin.attack", {"attack": atk_txt})) if is_link else (BackendBridge.format_ui_text("duel.cutin.stats", {"attack": atk_txt, "defense": def_txt}))
 	var stat_lbl := Label.new()
 	stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -423,29 +424,18 @@ func _attribute_kind_index(attr: int) -> int:
 	return 0
 
 
-func _summon_title_cn(cat: String) -> String:
+func _summon_title(cat: String) -> String:
 	match cat:
-		"fusion": return "融合召唤 · FUSION SUMMON"
-		"synchro": return "同调召唤 · SYNCHRO SUMMON"
-		"xyz": return "超量召唤 · XYZ SUMMON"
-		"link": return "连接召唤 · LINK SUMMON"
-		"ritual": return "仪式召唤 · RITUAL SUMMON"
-		"pendulum": return "灵摆召唤 · PENDULUM SUMMON"
-		"tribute_high", "tribute_mid": return "上级召唤 · TRIBUTE SUMMON"
-		"flip": return "反转召唤 · FLIP SUMMON"
-		"special", "special_high": return "特殊召唤 · SPECIAL SUMMON"
-		_: return "通常召唤 · NORMAL SUMMON"
-
-
-func _attribute_cn(attr: int) -> String:
-	if (attr & 0x10) != 0: return "光"
-	if (attr & 0x20) != 0: return "暗"
-	if (attr & 0x02) != 0: return "水"
-	if (attr & 0x04) != 0: return "炎"
-	if (attr & 0x01) != 0: return "地"
-	if (attr & 0x08) != 0: return "风"
-	if (attr & 0x40) != 0: return "神"
-	return ""
+		"fusion": return BackendBridge.ui_text("duel.cutin.fusion")
+		"synchro": return BackendBridge.ui_text("duel.cutin.synchro")
+		"xyz": return BackendBridge.ui_text("duel.cutin.xyz")
+		"link": return BackendBridge.ui_text("duel.cutin.link")
+		"ritual": return BackendBridge.ui_text("duel.cutin.ritual")
+		"pendulum": return BackendBridge.ui_text("duel.cutin.pendulum")
+		"tribute_high", "tribute_mid": return BackendBridge.ui_text("duel.cutin.tribute")
+		"flip": return BackendBridge.ui_text("duel.cutin.flip")
+		"special", "special_high": return BackendBridge.ui_text("duel.cutin.special")
+		_: return BackendBridge.ui_text("duel.cutin.normal")
 
 
 func _summon_colors(cat: String, attr: int) -> Array[Color]:

@@ -1,0 +1,17 @@
+// board 依次为住家周边左上、右上、左下、右下。hand 从零开始，空字符串结束。
+export function field_initial_tile(destination: string, index: int) {
+    if (destination == "board") {
+        if (index == 0) { return "tile_light_sanctum" }
+        if (index == 1) { return "tile_azure_ocean" }
+        if (index == 2) { return "tile_starlight_plaza" }
+    }
+    if (destination == "hand") {
+        if (index == 0) { return "tile_sunken_metropolis" }
+        if (index == 1) { return "tile_dark_corridor" }
+        if (index == 2) { return "tile_fusion_gate" }
+        if (index == 3) { return "tile_undead_domain" }
+        if (index == 4) { return "tile_grave_seal_valley" }
+        if (index == 5) { return "tile_sky_sanctuary" }
+    }
+    return ""
+}

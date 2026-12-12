@@ -1,0 +1,35 @@
+// ============================================================================
+// 行动总览分类。其他行动按功能定义在同目录的独立文件中。
+// 扩展行动时沿用分类 ID。Mod 可通过行动 ID 覆盖字段。
+// 相同类别内的排序使用 set_order。
+// ============================================================================
+
+command_category("all")
+    set_label("常用行动")
+    set_icon("star")
+    set_accent("#FBBF24")
+    set_order(0)
+
+command_category("social")
+    set_label("日常互动")
+    set_icon("heart")
+    set_accent("#F472B6")
+    set_order(1)
+
+command_category("duel")
+    set_label("决斗竞技")
+    set_icon("swords")
+    set_accent("#E6C682")
+    set_order(2)
+
+command_category("explore")
+    set_label("探索移动")
+    set_icon("compass")
+    set_accent("#38E1FF")
+    set_order(3)
+
+command_category("manage")
+    set_label("卡店与卡灵")
+    set_icon("crown")
+    set_accent("#C084FC")
+    set_order(4)

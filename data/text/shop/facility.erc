@@ -1,0 +1,44 @@
+ui_text("shop.facility.max_shop")
+    set_text("你的卡店已经达到最高星级！")
+
+ui_text("shop.facility.tier_cost")
+    set_text("星辉币不足（扩建需要 {cost} DP，当前 {coins} DP）。")
+
+ui_text("shop.facility.reputation")
+    set_text("店铺口碑不足（扩建需要 {required} 声望，当前 {reputation}）。多成交单卡或以牌促单即可快速积累口碑！")
+
+ui_text("shop.facility.tier_up")
+    set_text("恭喜店铺成功扩建为【{title}】！{perk}")
+
+ui_text("shop.facility.unknown")
+    set_text("未知的店内设施：{id}")
+
+ui_text("shop.facility.locked")
+    set_text("「{name}」需店铺达到 Lv.{level} 后解锁施工。")
+
+ui_text("shop.facility.max")
+    set_text("「{name}」已升至满级 Lv.{level}！")
+
+ui_text("shop.facility.cost")
+    set_text("星辉币不足（升级「{name}」需要 {cost} DP，当前 {coins} DP）。")
+
+ui_text("shop.facility.level_up")
+    set_text("店内设施【{name}】已升级至 Lv.{level}（当前总加成：+{bonus}{unit}）！")
+
+ui_text("shop.facility.current")
+    set_text("+{bonus}{unit}")
+
+ui_text("shop.facility.not_built")
+    set_text("尚未建造")
+
+ui_text("shop.facility.next")
+    set_text("下一级：+{bonus}{unit}")
+
+ui_text("shop.facility.completed")
+    set_text("已达满级")
+
+ui_text("shop.facility.highest")
+    set_text("已达最高星级")
+
+ui_text("shop.facility.all")
+    set_text("展柜与贵宾溢价均已全部解锁！")

@@ -1,0 +1,24 @@
+// 可将扩建上限调低，已有楼宇与住户仍随存档保留。
+export function housing_units_per_floor() { return 8 }
+export function housing_first_floor() { return 2 }
+export function housing_level_limit() { return 5 }
+export function housing_annex_limit() { return 20 }
+export function housing_stay_minutes(moving_in: bool) { return moving_in ? 180 : 120 }
+
+// capacity 决定总户数。rent 按户计费，retail 按实际营业额计提。
+export function property_value(kind: string, level: int, count: int) {
+    if (kind == "capacity") {
+        if (level == 1) { return 8 }
+        if (level == 2) { return 32 }
+        if (level == 3) { return 96 }
+        if (level == 4) { return 224 }
+        return 512
+    }
+    if (kind == "upgrade") { return level * level * 300 }
+    if (kind == "apartment") { return 1200 + count * 500 }
+    if (kind == "outlet") { return 900 + count * 450 }
+    if (kind == "finish") { return 100 + level * 50 }
+    if (kind == "rent") { return 12 + level * 3 + count * 5 }
+    if (kind == "retail") { return Math.round(Math.min(level * 90, count * 0.1)) }
+    return 0
+}

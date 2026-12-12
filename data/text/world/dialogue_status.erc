@@ -1,0 +1,8 @@
+ui_text("vn.script_missing")
+    set_text("当前项目或已启用的 Mod 中找不到剧本，已返回探索。")
+ui_text("vn.visited")
+    set_text("✓ {choice}")
+ui_text("vn.quick_save")
+    set_text("快存")
+ui_text("vn.save_slots")
+    set_text("存读档")

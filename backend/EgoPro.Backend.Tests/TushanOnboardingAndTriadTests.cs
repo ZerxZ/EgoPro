@@ -14,7 +14,7 @@ public sealed class TushanOnboardingAndTriadTests
 	{
 		EraGameContentSnapshot content = EraGameContentRegistry.LoadFromWorkspace(null);
 
-		// 1. Verify all 3 Multi-Form Original Archetype Starter Decks are loaded from data/cards/ego_triad_archetypes.erc
+		// 1. Verify all 3 Multi-Form Original Archetype Starter Decks are loaded from data/cards/10_triad/decks/
 		string[] expectedDecks =
 		[
 			EgoOriginalTriadCatalog.DeckIdAstralMecha,

@@ -29,7 +29,7 @@ public static class MainLobbyWorldEntryViews
 
 		WorldSaveSlotCatalog? cat = s.WorldSaveCatalog;
 		IReadOnlyList<WorldCharacterProfileSummary> chars = cat?.Characters ?? [];
-		bool hasSave = cat is { HasAnySave: true, LatestSlot: not null };
+		bool hasSave = cat is { HasAnySave: true, CurrentSlot: not null };
 
 		using (ui.Div("world_entry_root")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(72)
@@ -38,12 +38,12 @@ public static class MainLobbyWorldEntryViews
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "we_bg");
 
-			MainLobbyViews.RenderSubscreenHeader(ui, "we", "星辉物语 · 世界入口", vpW, padL, padT,
+			MainLobbyViews.RenderSubscreenHeader(ui, "we", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					RenderHeaderPill(ui, "we_hp1", $"角色存档 {chars.Count}", CyberTokens.CyanBright);
-					RenderHeaderPill(ui, "we_hp2", $"{s.PlayerName} [{s.PlayerGenderLabel}]", CyberTokens.Gold);
+					RenderHeaderPill(ui, "we_hp1", ViewText.Format("ui.lobby.main_lobby_world_entry.world_entry.we_hp1", ("count", chars.Count)), CyberTokens.CyanBright);
+					RenderHeaderPill(ui, "we_hp2", cat?.CurrentSlot is { } role ? $"{role.PlayerName} [{role.PlayerGenderLabel}]" : ViewText.Get("lobby.profile.empty"), CyberTokens.Gold);
 				});
 
 			float innerW = MathF.Min(1180f, vpW - padL - padR);
@@ -77,16 +77,16 @@ public static class MainLobbyWorldEntryViews
 						{
 							using (ui.Div("we_c_bar").Size(4.5f, 28f).Bg(contAccent).Radius(2f)) { }
 							CyberIcons.Render(ui, "we_c_ic", CyberIcon.Play, 22f, contAccent);
-							ui.Label("we_c_t", "继续游戏").Bold().FontSize(25f).Color(hasSave ? CyberTokens.Gold : CyberTokens.TextMuted);
+							ui.Label("we_c_t", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_c_t")).Bold().FontSize(25f).Color(hasSave ? CyberTokens.Gold : CyberTokens.TextMuted);
 						}
-						RenderTagBadge(ui, "we_c_en", "[1] 载入", contAccent);
+						RenderTagBadge(ui, "we_c_en", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_c_en"), contAccent);
 					}
 					CyberPrimitives.CyanGlowDivider(ui, "we_c_div", cw);
 
-					if (hasSave && cat?.LatestSlot is { } latest)
+					if (hasSave && cat?.CurrentSlot is { } latest)
 					{
 						if (!condensed)
-							ui.Label("we_c_desc", "最近一次存档")
+							ui.Label("we_c_desc", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_c_desc"))
 							.Width(cw).FontSize(12.6f).Color(CyberTokens.TextMuted);
 
 						using (ui.Column("we_latest_box").Width(cw).Pad(14f).Gap(10f)
@@ -95,7 +95,7 @@ public static class MainLobbyWorldEntryViews
 							float lcw = cw - 28f;
 							using (ui.Row("we_lb_top").Width(lcw).Gap(12f).Align(EgoAlign.Center))
 							{
-								RenderPortraitThumb(ui, "we_lb_pt", 58f, 82f, latest.PlayerPortraitId, EraGenderRules.Parse(latest.PlayerGenderLabel, EraGender.Male), CyberTokens.Gold, in cb);
+								RenderPortraitThumb(ui, "we_lb_pt", 58f, 82f, latest.PlayerPortraitId, latest.PlayerGender, CyberTokens.Gold, in cb);
 								using (ui.Column("we_lb_inf").Grow(1f).MinWidth(0f).Gap(5f))
 								{
 									using (ui.Row("we_lb_r1").Width(lcw - 72f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
@@ -107,9 +107,9 @@ public static class MainLobbyWorldEntryViews
 										}
 										ui.Label("we_lb_ts", latest.SavedAtText).Ellipsis(1).FontSize(11.0f).Color(CyberTokens.TextMuted);
 									}
-									ui.Label("we_lb_day", $"第 {latest.Day} 日 ({latest.Weekday}) {latest.ClockText}  ·  {latest.LocationLabel}")
+									ui.Label("we_lb_day", ViewText.Format("ui.lobby.main_lobby_world_entry.world_entry.we_lb_day", ("day", latest.Day), ("weekday", latest.Weekday), ("clock_text", latest.ClockText), ("location_label", latest.LocationLabel)))
 										.Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary).Ellipsis(1);
-									ui.Label("we_lb_dk", condensed ? latest.PlayerName : $"主战卡组：{latest.StarterDeckName}")
+									ui.Label("we_lb_dk", condensed ? latest.PlayerName : ViewText.Format("ui.lobby.main_lobby_world_entry.world_entry.we_lb_dk", ("starter_deck_name", latest.StarterDeckName)))
 										.FontSize(11.6f).Color(CyberTokens.TextMuted).Ellipsis(1);
 								}
 							}
@@ -118,9 +118,9 @@ public static class MainLobbyWorldEntryViews
 							if (!condensed)
 							using (ui.Row("we_lb_tiles").Width(lcw).Gap(8f))
 							{
-								RenderMiniMetricTile(ui, "we_m1", tileW, "主角身份", $"{latest.PlayerName} [{latest.PlayerGenderLabel}]", CyberTokens.CyanBright);
-								RenderMiniMetricTile(ui, "we_m2", tileW, "资金与口碑", $"{latest.DpCoins} DP · ★{latest.Reputation}", CyberTokens.Gold);
-								RenderMiniMetricTile(ui, "we_m3", tileW, "卡灵 / 迷宫", $"{latest.UnlockedSpiritCount}/{latest.TotalSpiritCount} 灵 · F{latest.TowerBestFloor}", CyberTokens.Mint);
+								RenderMiniMetricTile(ui, "we_m1", tileW, ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_m1"), $"{latest.PlayerName} [{latest.PlayerGenderLabel}]", CyberTokens.CyanBright);
+								RenderMiniMetricTile(ui, "we_m2", tileW, ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_m2"), $"{latest.DpCoins} DP · ★{latest.Reputation}", CyberTokens.Gold);
+								RenderMiniMetricTile(ui, "we_m3", tileW, ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_m3"), ViewText.Format("ui.lobby.main_lobby_world_entry.world_entry.we_m3.2", ("unlocked_spirit_count", latest.UnlockedSpiritCount), ("total_spirit_count", latest.TotalSpiritCount), ("tower_best_floor", latest.TowerBestFloor)), CyberTokens.Mint);
 							}
 						}
 					}
@@ -130,8 +130,8 @@ public static class MainLobbyWorldEntryViews
 							.Bg(CyberTokens.BgBlackBtn).Border(1.1f, CyberTokens.SilverBorderDim).Chamfer(14f, 6f, 14f, 6f))
 						{
 							CyberIcons.Render(ui, "we_ce_ic", CyberIcon.Compass, 36f, CyberTokens.TextMuted);
-							ui.Label("we_ce_t", "当前尚无已保存的角色存档").Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
-							ui.Label("we_ce_b", "选择「开始新游戏」创建你的第一位角色。")
+							ui.Label("we_ce_t", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_ce_t")).Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
+							ui.Label("we_ce_b", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_ce_b"))
 								.Width(cw - 44f).FontSize(12.6f).Color(CyberTokens.TextMuted);
 						}
 					}
@@ -141,10 +141,10 @@ public static class MainLobbyWorldEntryViews
 				{
 					if (hasSave)
 					{
-						if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "we_btn_quick_cont", "▶  立即继续最新进度", cw, 50f, 17f))
+						if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "we_btn_quick_cont", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_btn_quick_cont"), cw, 50f, 17f))
 							cb.QuickContinueWorld();
 					}
-					if (CyberPrimitives.ChamferSlashButton(ui, "we_btn_browse_saves", $"浏览存档（{chars.Count} 个角色）", cw, 44f, primary: false, fontSize: 13.8f, icon: CyberIcon.FolderOpen))
+					if (CyberPrimitives.ChamferSlashButton(ui, "we_btn_browse_saves", ViewText.Format("ui.lobby.main_lobby_world_entry.world_entry.we_btn_browse_saves", ("count", chars.Count)), cw, 44f, primary: false, fontSize: 13.8f, icon: CyberIcon.FolderOpen))
 					{
 						cb.RefreshWorldSaves();
 						s.LoadSaveAreaTab = 0;
@@ -176,21 +176,21 @@ public static class MainLobbyWorldEntryViews
 						{
 							using (ui.Div("we_n_bar").Size(4.5f, 28f).Bg(newAccent).Radius(2f)) { }
 							CyberIcons.Render(ui, "we_n_ic", CyberIcon.Sparkles, 22f, newAccent);
-							ui.Label("we_n_t", "开始新游戏").Bold().FontSize(25f).Color(newAccent);
+							ui.Label("we_n_t", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_n_t")).Bold().FontSize(25f).Color(newAccent);
 						}
-						RenderTagBadge(ui, "we_n_en", "[0] 创建", newAccent);
+						RenderTagBadge(ui, "we_n_en", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_n_en"), newAccent);
 					}
 					CyberPrimitives.CyanGlowDivider(ui, "we_n_div", cw);
 
 					if (!condensed)
-						ui.Label("we_n_desc", "新角色使用独立存档。")
+						ui.Label("we_n_desc", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_n_desc"))
 						.Width(cw).FontSize(12.6f).Color(CyberTokens.TextMuted);
 
 					(string StepNum, string Title, string Detail, EgoColor Col)[] steps =
 					[
-						("01", "选择模式", "选择故事模式或自由模式。", CyberTokens.LimeBright),
-						("02", "旅者建档", "输入姓名，选择性别和立绘。", CyberTokens.CyanBright),
-						("03", "初遇与选卡", "签署契约，选择初始卡组。", CyberTokens.Gold),
+						("01", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps"), ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps.2"), CyberTokens.LimeBright),
+						("02", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps.3"), ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps.4"), CyberTokens.CyanBright),
+						("03", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps.5"), ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.steps.6"), CyberTokens.Gold),
 
 					];
 					using (ui.Column("we_n_steps").Width(cw).Gap(8f))
@@ -218,19 +218,19 @@ public static class MainLobbyWorldEntryViews
 
 				if (!hasSave)
 				{
-					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "we_btn_start_new_p", "✦  创建新角色  ▸", cw, 50f, 17f))
+					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "we_btn_start_new_p", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_btn_start_new_p"), cw, 50f, 17f))
 						EnterNewGameWizard(s, in cb);
 				}
 				else
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "we_btn_start_new", "创建新角色 ▸", cw, 50f, primary: true, fontSize: 15.8f, icon: CyberIcon.Sparkles))
+					if (CyberPrimitives.ChamferSlashButton(ui, "we_btn_start_new", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_btn_start_new"), cw, 50f, primary: true, fontSize: 15.8f, icon: CyberIcon.Sparkles))
 						EnterNewGameWizard(s, in cb);
 				}
 			}
 
 			using (ui.Row("we_foot").Position(EgoPosition.Absolute).Inset(vpH - padB - 24f, innerX).Width(innerW).Justify(EgoJustify.Center))
 			{
-				ui.Label("we_foot_l", "手动存档不限数量。每 10 分钟自动保存一次，每位角色保留最近 10 份。")
+				ui.Label("we_foot_l", ViewText.Get("ui.lobby.main_lobby_world_entry.world_entry.we_foot_l"))
 					.FontSize(11.6f).Color(CyberTokens.TextMuted);
 			}
 		}
@@ -241,10 +241,10 @@ public static class MainLobbyWorldEntryViews
 		cb.RefreshWorldSaves();
 		s.NewGameStep = 0;
 		s.NewGamePlayerName = string.IsNullOrWhiteSpace(s.PlayerName) ? EraGenderRules.DefaultPlayerName : s.PlayerName;
-		if (s.NewGamePlayerGender is not (EraGender.Male or EraGender.Female))
-			s.NewGamePlayerGender = EraGender.Male;
-		s.NewGameShowMoreGenders = false;
-		s.NewGamePortraitFilter = s.NewGamePlayerGender == EraGender.Female ? "female" : "male";
+		s.NewGameShowMoreGenders = s.NewGamePlayerGender is EraGender.Futanari or EraGender.Genderless;
+		s.NewGamePortraitFilter = PortraitFilter(s.NewGamePlayerGender);
+		if (!MainLobbyViews.StarterDecks.Any(deck => deck.Id.Equals(s.NewGameStarterDeckId, StringComparison.OrdinalIgnoreCase)))
+			s.NewGameStarterDeckId = MainLobbyViews.PlayerDeck;
 		if (string.IsNullOrWhiteSpace(s.NewGamePlayerPortraitId))
 			s.NewGamePlayerPortraitId = PlayerPortraitCatalog.ResolveDefaultPortraitId(s.NewGamePlayerGender);
 		s.NewGamePortraitScroll.ResetScroll();
@@ -252,6 +252,13 @@ public static class MainLobbyWorldEntryViews
 		s.NewGameTargetSlot = 1;
 		s.NavigateTo(LobbyScreen.WorldNewGame);
 	}
+
+	private static string PortraitFilter(EraGender gender) => gender switch
+	{
+		EraGender.Female or EraGender.Futanari => "female",
+		EraGender.Genderless => "all",
+		_ => "male",
+	};
 
 	// =========================================================================
 	// Screen B: Galgame-Style Interactive Character Registration Stage
@@ -275,7 +282,7 @@ public static class MainLobbyWorldEntryViews
 
 		var guide = MainLobbyViews.Entry($"guide_{s.NewGameStep}");
 		string hostSpriteKey = guide?.Art ?? "";
-		string speakerName = guide?.Label ?? "引导员";
+		string speakerName = guide?.Label ?? ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.speaker_name");
 		string speakerRole = guide?.Detail ?? "";
 		EgoColor speakerAccent = MainLobbyViews.Sky;
 
@@ -286,7 +293,7 @@ public static class MainLobbyWorldEntryViews
 			1 => "profile",
 			_ => story ? "sign_story" : "sign_free",
 		};
-		string galDialogueLine = MainLobbyViews.Entry(lineKey)?.Label ?? "请确认选择后继续。";
+		string galDialogueLine = MainLobbyViews.Entry(lineKey)?.Label ?? ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.gal_dialogue_line");
 
 		using (ui.Div("world_newgame_root")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(72)
@@ -360,18 +367,18 @@ public static class MainLobbyWorldEntryViews
 			{
 				using (ui.Row("ng_gal_tl").Gap(10f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "ng_gal_back", "返回", 88f, topBarH, primary: false, fontSize: 12.6f))
+					if (CyberPrimitives.ChamferSlashButton(ui, "ng_gal_back", ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_gal_back"), 88f, topBarH, primary: false, fontSize: 12.6f))
 						s.NavigateBack();
 
 					using (ui.Row("ng_gal_badge").Pad(6f, 14f).Gap(8f).Align(EgoAlign.Center)
 						.Bg(MainLobbyViews.Navy).Border(1.1f, speakerAccent.WithAlpha(0.65f)).Chamfer(10f, 4f, 10f, 4f))
 					{
 						CyberIcons.Render(ui, "ng_gal_bic", CyberIcon.Sparkles, 14f, speakerAccent);
-						ui.Label("ng_gal_bt", compact ? "契约建档" : "自我异界箱庭 · 涂山契约建档").Bold().FontSize(12.8f).Color(EgoColor.White);
+						ui.Label("ng_gal_bt", compact ? ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_gal_bt") : ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_gal_bt.2")).Bold().FontSize(12.8f).Color(EgoColor.White);
 					}
 				}
 
-				string[] beatLabels = ["① 契约模式", "② 旅者建档", "③ 签署启程"];
+				string[] beatLabels = [ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.beat_labels"), ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.beat_labels.2"), ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.beat_labels.3")];
 				using (ui.Row("ng_gal_beats").Gap(8f).Align(EgoAlign.Center))
 				{
 					for (int i = 0; i < beatLabels.Length; i++)
@@ -456,17 +463,17 @@ public static class MainLobbyWorldEntryViews
 						{
 							if (s.NewGameStep > 0)
 							{
-								if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", "上一步", 112f, 42f, primary: false, fontSize: 12.6f))
+								if (CyberPrimitives.ChamferSlashButton(ui, "ng_prev", ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_prev"), 112f, 42f, primary: false, fontSize: 12.6f))
 									s.NewGameStep--;
 							}
 							if (s.NewGameStep < 2)
 							{
-								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_next", compact ? "下一步" : "继续建档  ▸", compact ? 132f : 156f, 44f, compact ? 13.5f : 14.5f))
+								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_next", compact ? ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_next") : ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_next.2"), compact ? 132f : 156f, 44f, compact ? 13.5f : 14.5f))
 									s.NewGameStep++;
 							}
 							else
 							{
-								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_launch", "签署契约  ▸", compact ? 198f : 236f, 44f, compact ? 13.8f : 15.0f))
+								if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "ng_launch", ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_launch"), compact ? 198f : 236f, 44f, compact ? 13.8f : 15.0f))
 									LaunchNewGameFromWizard(s, in cb);
 							}
 						}
@@ -481,7 +488,7 @@ public static class MainLobbyWorldEntryViews
 
 				if (!compact)
 				{
-					ui.Label("ng_gal_foot", "每个角色独立存档  ·  每 10 分钟自动保存，保留最近 10 份")
+					ui.Label("ng_gal_foot", ViewText.Get("ui.lobby.main_lobby_world_entry.world_new_game.ng_gal_foot"))
 						.FontSize(11.2f).Color(EgoColor.FromHex("#B8CCE6"));
 				}
 			}
@@ -490,8 +497,8 @@ public static class MainLobbyWorldEntryViews
 
 	private static void RenderGalStep0ModeChoices(EgoUi ui, MainLobbyState s, float contentW, float contentH, bool compact)
 	{
-		ui.Label("ng0_h", "选择游戏模式").Bold().FontSize(compact ? 16.5f : 19.0f).Color(CyberTokens.TextPrimary);
-		ui.Label("ng0_s", "两种模式都可以体验初遇剧情，卡店经营可选。")
+		ui.Label("ng0_h", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_h")).Bold().FontSize(compact ? 16.5f : 19.0f).Color(CyberTokens.TextPrimary);
+		ui.Label("ng0_s", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_s"))
 			.Width(contentW).FontSize(12.0f).Color(CyberTokens.TextMuted);
 
 		float previewBandH = compact ? 42f : 56f;
@@ -505,11 +512,11 @@ public static class MainLobbyWorldEntryViews
 		{
 			using (ui.Row("ng0_s_hdr").Width(contentW - (compact ? 24f : 30f)).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("ng0_s_t", storySel ? "★ 故事模式" : "故事模式").Bold().FontSize(compact ? 14.5f : 16.0f)
+				ui.Label("ng0_s_t", storySel ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_s_t") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_s_t.2")).Bold().FontSize(compact ? 14.5f : 16.0f)
 					.Color(storySel ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
-				RenderTagBadge(ui, "ng0_s_b", "推荐体验", CyberTokens.LimeBright);
+				RenderTagBadge(ui, "ng0_s_b", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_s_b"), CyberTokens.LimeBright);
 			}
-			ui.Label("ng0_s_d", "使用独立卡池，从初始卡组开始收集卡牌。")
+			ui.Label("ng0_s_d", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_s_d"))
 				.Width(contentW - (compact ? 24f : 30f)).FontSize(11.8f).Color(CyberTokens.TextMuted);
 			if (c0.Clicked()) s.NewGameMode = EraWorldGameMode.Story;
 		}
@@ -522,25 +529,33 @@ public static class MainLobbyWorldEntryViews
 		{
 			using (ui.Row("ng0_f_hdr").Width(contentW - (compact ? 24f : 30f)).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("ng0_f_t", freeSel ? "★ 自由模式" : "自由模式").Bold().FontSize(compact ? 14.5f : 16.0f)
+				ui.Label("ng0_f_t", freeSel ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_f_t") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_f_t.2")).Bold().FontSize(compact ? 14.5f : 16.0f)
 					.Color(freeSel ? CyberTokens.CyanBright : CyberTokens.TextPrimary);
-				RenderTagBadge(ui, "ng0_f_b", "沙盒畅玩", CyberTokens.CyanBright);
+				RenderTagBadge(ui, "ng0_f_b", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_f_b"), CyberTokens.CyanBright);
 			}
-			ui.Label("ng0_f_d", "开放全卡库，支持导入外部卡组。")
+			ui.Label("ng0_f_d", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_f_d"))
 				.Width(contentW - (compact ? 24f : 30f)).FontSize(11.8f).Color(CyberTokens.TextMuted);
 			if (c1.Clicked()) s.NewGameMode = EraWorldGameMode.Free;
+		}
+
+		if (freeSel)
+		{
+			using (ui.Row("ng0_free_bar").Size(contentW, previewBandH).Pad(8f, 12f).Align(EgoAlign.Center)
+				.Bg(CyberTokens.BgTabInactive).Border(1f, CyberTokens.CyanHairline).Radius(7f))
+				ui.Label("ng0_free_info", ViewText.Get("world.intro.free_route")).Bold().FontSize(11.8f).Color(CyberTokens.CyanBright);
+			return;
 		}
 
 		// Preview strip of the 3 Multi-Form Original Archetypes waiting in the Opening Crisis!
 		using (ui.Row("ng0_triad_bar").Size(contentW, previewBandH).Pad(8f, 12f).Gap(10f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
 			.Bg(CyberTokens.BgTabInactive).Border(1.0f, CyberTokens.Gold.WithAlpha(0.45f)).Radius(7f))
 		{
-			ui.Label("ng0_tr_lbl", "初始卡组三选一").Bold().FontSize(11.8f).Color(CyberTokens.Gold);
+			ui.Label("ng0_tr_lbl", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_tr_lbl")).Bold().FontSize(11.8f).Color(CyberTokens.Gold);
 			using (ui.Row("ng0_tr_tags").Gap(8f).Align(EgoAlign.Center))
 			{
-				RenderTagBadge(ui, "ng0_tr1", "星钢机神", CyberTokens.Accent);
-				RenderTagBadge(ui, "ng0_tr2", "星咏契约", CyberTokens.Violet);
-				RenderTagBadge(ui, "ng0_tr3", "宙隙时龙", CyberTokens.Gold);
+				RenderTagBadge(ui, "ng0_tr1", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_tr1"), CyberTokens.Accent);
+				RenderTagBadge(ui, "ng0_tr2", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_tr2"), CyberTokens.Violet);
+				RenderTagBadge(ui, "ng0_tr3", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step0_mode_choices.ng0_tr3"), CyberTokens.Gold);
 			}
 		}
 	}
@@ -560,11 +575,11 @@ public static class MainLobbyWorldEntryViews
 				float sw = nameColW - 20f;
 				using (ui.Row("ng1_nm_h").Width(sw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("ng1_nm_lbl", "姓名").Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
+					ui.Label("ng1_nm_lbl", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_nm_lbl")).Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
 					if (sw >= (host.UiFontScale > 1.5f ? 268f : 196f))
 					using (ui.Row("ng1_nm_pre").Gap(4f))
 					{
-						string[] quickNames = ["决斗者", "红帽旅人"];
+						string[] quickNames = [ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.quick_names"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.quick_names.2")];
 						for (int i = 0; i < quickNames.Length; i++)
 						{
 							string qn = quickNames[i];
@@ -586,16 +601,16 @@ public static class MainLobbyWorldEntryViews
 				float sw = genColW - 20f;
 				using (ui.Row("ng1_g_hdr").Width(sw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("ng1_g_lbl", "性别").Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
+					ui.Label("ng1_g_lbl", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_g_lbl")).Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
 					using var moreBtn = ui.Row("ng1_g_more").Pad(2f, 7f).Bg(CyberTokens.BgTabInactive)
 						.Border(1f, s.NewGameShowMoreGenders ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim).Radius(5f).Interactive();
-					ui.Label("ng1_g_ml", s.NewGameShowMoreGenders ? "收起 ▴" : "四性别 ▾").FontSize(10.0f).Color(CyberTokens.TextMuted);
+					ui.Label("ng1_g_ml", s.NewGameShowMoreGenders ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_g_ml") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_g_ml.2")).FontSize(10.0f).Color(CyberTokens.TextMuted);
 					if (moreBtn.Clicked()) s.NewGameShowMoreGenders = !s.NewGameShowMoreGenders;
 				}
 
 				(EraGender Gender, string Label)[] visibleGenders = s.NewGameShowMoreGenders
-					? [(EraGender.Male, "男性"), (EraGender.Female, "女性"), (EraGender.Futanari, "扶她"), (EraGender.Genderless, "无性别")]
-					: [(EraGender.Male, "男性"), (EraGender.Female, "女性")];
+					? [(EraGender.Male, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders")), (EraGender.Female, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders.2")), (EraGender.Futanari, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders.3")), (EraGender.Genderless, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders.4"))]
+					: [(EraGender.Male, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders")), (EraGender.Female, ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.visible_genders.2"))];
 				float gGap = 6f;
 				float gw = MathF.Floor((sw - gGap * (visibleGenders.Length - 1)) / visibleGenders.Length);
 
@@ -615,8 +630,9 @@ public static class MainLobbyWorldEntryViews
 						if (gb.Clicked())
 						{
 							s.NewGamePlayerGender = g;
-							string targetFilter = g is EraGender.Female or EraGender.Futanari ? "female" : "male";
+							string targetFilter = PortraitFilter(g);
 							s.NewGamePortraitFilter = targetFilter;
+							s.NewGamePortraitScroll.ResetScroll();
 							if (s.NewGamePlayerPortraitId.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
 							{
 								bool isCurrentlyMale = s.NewGamePlayerPortraitId.Contains("male_", StringComparison.OrdinalIgnoreCase) && !s.NewGamePlayerPortraitId.Contains("female_", StringComparison.OrdinalIgnoreCase);
@@ -641,7 +657,7 @@ public static class MainLobbyWorldEntryViews
 			using (ui.Column("ng1_prev_box").Size(previewColW, midH).Pad(6f).Gap(4f).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween)
 				.Bg(CyberTokens.BgTabInactive).Border(1.3f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("ng1_prev_t", "立绘预览").Bold().FontSize(10.6f).Color(CyberTokens.Gold);
+				ui.Label("ng1_prev_t", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_prev_t")).Bold().FontSize(10.6f).Color(CyberTokens.Gold);
 				float pImgW = previewColW - 14f;
 				float pImgH = MathF.Max(56f, midH - (host.UiFontScale > 1.5f ? 80f : 56f));
 				using (ui.Row("ng1_prev_imgbox").Size(pImgW, pImgH).Justify(EgoJustify.Center).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
@@ -675,7 +691,7 @@ public static class MainLobbyWorldEntryViews
 				{
 					using (ui.Row("ng1_pt_tabs").Gap(5f).Align(EgoAlign.Center))
 					{
-						(string Key, string Lbl)[] filters = [("male", "男"), ("female", "女"), ("all", "全部"), ("custom", "自定义")];
+						(string Key, string Lbl)[] filters = [("male", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.filters")), ("female", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.filters.2")), ("all", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.filters.3")), ("custom", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.filters.4"))];
 						for (int i = 0; i < filters.Length; i++)
 						{
 							var (fk, fl) = filters[i];
@@ -692,9 +708,9 @@ public static class MainLobbyWorldEntryViews
 						}
 					}
 
-					if (CyberPrimitives.ChamferSlashButton(ui, "ng1_pt_imp", "导入立绘", 118f, 36f, primary: false, fontSize: 10.8f, icon: CyberIcon.Plus))
+					if (CyberPrimitives.ChamferSlashButton(ui, "ng1_pt_imp", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_pt_imp"), 118f, 36f, primary: false, fontSize: 10.8f, icon: CyberIcon.Plus))
 					{
-						string gTag = s.NewGamePlayerGender == EraGender.Female ? "female" : "male";
+						string gTag = PortraitFilter(s.NewGamePlayerGender);
 						cb.ImportCustomPlayerPortrait?.Invoke(gTag);
 					}
 				}
@@ -711,8 +727,8 @@ public static class MainLobbyWorldEntryViews
 					{
 						using (u.Column("ng1_pt_empty").Size(cw, scrollH - 8f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(4f))
 						{
-							u.Label("ng1_pe_t", "当前分类暂无自定义或 Mod 立绘").Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
-							u.Label("ng1_pe_s", "点击右上角「导入立绘」或放入 mods/<id>/assets/portraits/player/ 自动识别。")
+							u.Label("ng1_pe_t", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_pe_t")).Bold().FontSize(12.2f).Color(CyberTokens.TextPrimary);
+							u.Label("ng1_pe_s", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_pe_s"))
 								.FontSize(10.6f).Color(CyberTokens.TextMuted);
 						}
 						return;
@@ -760,7 +776,7 @@ public static class MainLobbyWorldEntryViews
 										}
 									}
 
-									string badgePrefix = opt.SourceKind switch { "custom" => "[自] ", "mod" => "[Mod] ", _ => "" };
+									string badgePrefix = opt.SourceKind switch { "custom" => ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_pt_scr"), "mod" => "[Mod] ", _ => "" };
 									u.Label($"ng1_ptl_{idx}", isSel ? $"★ {badgePrefix}{opt.Label}" : $"{badgePrefix}{opt.Label}")
 										.Bold().FontSize(10.0f).Color(isSel ? CyberTokens.LimeBright : CyberTokens.TextPrimary).Ellipsis(1);
 
@@ -783,7 +799,7 @@ public static class MainLobbyWorldEntryViews
 				.Border(1.1f, s.NewGameAutoGenericKojo ? CyberTokens.CyanBright : CyberTokens.SilverBorderDim)
 				.Chamfer(8f, 4f, 8f, 4f).Interactive())
 			{
-				ui.Label("ng1_kj_t", s.NewGameAutoGenericKojo ? "✓ 口上自动补全：开" : "○ 口上自动补全：关").Bold().FontSize(11.4f).Color(CyberTokens.CyanBright);
+				ui.Label("ng1_kj_t", s.NewGameAutoGenericKojo ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_kj_t") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_kj_t.2")).Bold().FontSize(11.4f).Color(CyberTokens.CyanBright);
 				if (t1.Clicked()) s.NewGameAutoGenericKojo = !s.NewGameAutoGenericKojo;
 			}
 
@@ -792,7 +808,7 @@ public static class MainLobbyWorldEntryViews
 				.Border(1.1f, s.NewGameSafeStreamMode ? CyberTokens.Mint : CyberTokens.SilverBorderDim)
 				.Chamfer(8f, 4f, 8f, 4f).Interactive())
 			{
-				ui.Label("ng1_sf_t", s.NewGameSafeStreamMode ? "✓ 安心模式：开" : "○ 安心模式：关").Bold().FontSize(11.4f).Color(CyberTokens.Mint);
+				ui.Label("ng1_sf_t", s.NewGameSafeStreamMode ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_sf_t") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step1_profile_and_portrait.ng1_sf_t.2")).Bold().FontSize(11.4f).Color(CyberTokens.Mint);
 				if (t2.Clicked()) s.NewGameSafeStreamMode = !s.NewGameSafeStreamMode;
 			}
 		}
@@ -806,8 +822,8 @@ public static class MainLobbyWorldEntryViews
 
 		using (ui.Row("ng2_hdr").Width(contentW).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 		{
-			ui.Label("ng2_h", "核对契约信息").Bold().FontSize(compact ? 16.0f : 18.5f).Color(CyberTokens.Gold);
-			RenderTagBadge(ui, "ng2_char_no", $"角色档案 {existingCharCount + 1}", CyberTokens.LimeBright);
+			ui.Label("ng2_h", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_h")).Bold().FontSize(compact ? 16.0f : 18.5f).Color(CyberTokens.Gold);
+			RenderTagBadge(ui, "ng2_char_no", ViewText.Format("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_char_no", ("value", existingCharCount + 1)), CyberTokens.LimeBright);
 		}
 
 		// Compact Protagonist Contract Summary Card
@@ -820,12 +836,15 @@ public static class MainLobbyWorldEntryViews
 				using (ui.Row("ng2_id_r1").Width(contentW - 92f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
 					ui.Label("ng2_id_nm", $"{cleanName}  [{s.NewGamePlayerGender.ToDisplayName()}]").MaxWidth(contentW - 292f).Ellipsis(1).Bold().FontSize(15.5f).Color(CyberTokens.TextPrimary);
-					RenderTagBadge(ui, "ng2_id_md", s.NewGameMode == EraWorldGameMode.Story ? "故事模式" : "自由模式",
+					RenderTagBadge(ui, "ng2_id_md", s.NewGameMode == EraWorldGameMode.Story ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_id_md") : ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_id_md.2"),
 						s.NewGameMode == EraWorldGameMode.Story ? CyberTokens.LimeBright : CyberTokens.CyanBright);
 				}
-				ui.Label("ng2_id_s1", "继承街角卡店与涂山公寓 204 室。")
-					.Width(contentW - 92f).FontSize(11.2f).Color(CyberTokens.TextMuted);
-				ui.Label("ng2_id_s2", "初始债务 2 亿 DP，经营卡店可选。")
+				bool story = s.NewGameMode == EraWorldGameMode.Story;
+				string summary = story ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_id_s1")
+					: ViewText.Format("world.intro.free_deck", ("deck", ResolveStarterDeck(s).Display));
+				ui.Label("ng2_id_s1", summary).Width(contentW - 92f).FontSize(11.2f).Color(CyberTokens.TextMuted).Ellipsis(1);
+				ui.Label("ng2_id_s2", story ? ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_id_s2")
+					: ViewText.Get("world.intro.free_guidance"))
 					.Width(contentW - 92f).FontSize(10.8f).Color(CyberTokens.TextMuted);
 			}
 		}
@@ -836,15 +855,15 @@ public static class MainLobbyWorldEntryViews
 		{
 			(string Title, string Tag, string Desc, EgoColor Col)[] crisisDecks =
 			[
-				("星钢机神", "形态切换与合体", "武装形态自由切换、场地/手牌/卡组调动素体 Ego 觉醒，含黑钢过载同源王牌。", CyberTokens.Accent),
-				("星咏契约", "魔力连锁", "灵动三形态契约切换与抽滤连锁变招，附带高危蚀月异变同源清场终端。", CyberTokens.Violet),
-				("宙隙时龙", "时序跃迁", "三相位时序跃迁与高爆发龙族突破，内含敌我同源零时悖论黑暗龙王。", CyberTokens.Gold),
+				(ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.2"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.3"), CyberTokens.Accent),
+				(ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.4"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.5"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.6"), CyberTokens.Violet),
+				(ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.7"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.8"), ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.crisis_decks.9"), CyberTokens.Gold),
 			];
 
 			using (ui.Column("ng2_crisis_box").Width(contentW).Pad(10f, 12f).Gap(7f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("ng2_cr_h", "初遇后，在危机事件中选择一套初始卡组。").Bold().FontSize(12.2f).Color(CyberTokens.CyanBright);
+				ui.Label("ng2_cr_h", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_cr_h")).Bold().FontSize(12.2f).Color(CyberTokens.CyanBright);
 				float cw = MathF.Floor((contentW - 40f) / 3f);
 				using (ui.Row("ng2_cr_row").Width(contentW - 24f).Gap(8f))
 				{
@@ -865,9 +884,9 @@ public static class MainLobbyWorldEntryViews
 		}
 		else
 		{
-			ui.Label("ng2_free_h", "选择初始预设卡组（可选）")
+			ui.Label("ng2_free_h", ViewText.Get("ui.lobby.main_lobby_world_entry.gal_step2_contract_confirm.ng2_free_h"))
 				.Bold().FontSize(11.8f).Color(CyberTokens.CyanBright);
-			IReadOnlyList<WorldStarterDeckPreset> presets = WorldSaveSlotService.StarterDeckPresets;
+			IReadOnlyList<WorldStarterDeckPreset> presets = MainLobbyViews.StarterDecks;
 			float scrollH = MathF.Max(92f, contentH - (host.UiFontScale > 1.5f ? 230f : 196f));
 			EgoClampedScroll.Render(ui, host, "ng2_deck_scroll", s.NewGameStarterDeckScroll, contentW, scrollH, (u, cw) =>
 			{
@@ -903,18 +922,23 @@ public static class MainLobbyWorldEntryViews
 
 	}
 
-	private static void LaunchNewGameFromWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
+	private static (string Id, string Display) ResolveStarterDeck(MainLobbyState s)
 	{
 		DuelHudState.DeckItem? curDeck = MainLobbyViews.GetSelectedPlayerDeck(s);
 		string effectiveDeckId = s.NewGameMode == EraWorldGameMode.Story
-			? "builtin:astral_mecha"
-			: s.NewGameStarterDeckId;
-		WorldStarterDeckPreset? preset = WorldSaveSlotService.StarterDeckPresets
+			? MainLobbyViews.StoryDeck
+			: string.IsNullOrWhiteSpace(s.NewGameStarterDeckId) ? MainLobbyViews.PlayerDeck : s.NewGameStarterDeckId;
+		WorldStarterDeckPreset? preset = MainLobbyViews.StarterDecks
 			.FirstOrDefault(p => string.Equals(p.Id, effectiveDeckId, StringComparison.OrdinalIgnoreCase));
 		string deckDisplay = string.Equals(effectiveDeckId, "custom", StringComparison.OrdinalIgnoreCase)
-			? (curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : "当前主战卡组")
-			: (preset?.Title ?? "星钢机神 · 特摄多变形态");
+			? (curDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(curDeck.Name) : ViewText.Get("ui.lobby.main_lobby_world_entry.launch_new_game_from_wizard.deck_display"))
+			: (preset?.Title ?? ViewText.Get("ui.lobby.main_lobby_world_entry.launch_new_game_from_wizard.deck_display.2"));
+		return (effectiveDeckId, deckDisplay);
+	}
 
+	private static void LaunchNewGameFromWizard(MainLobbyState s, in MainLobbyViews.Callbacks cb)
+	{
+		var (effectiveDeckId, deckDisplay) = ResolveStarterDeck(s);
 		string portraitId = !string.IsNullOrWhiteSpace(s.NewGamePlayerPortraitId)
 			? s.NewGamePlayerPortraitId
 			: PlayerPortraitCatalog.ResolveDefaultPortraitId(s.NewGamePlayerGender);
@@ -964,12 +988,12 @@ public static class MainLobbyWorldEntryViews
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "wl_bg");
 
-			MainLobbyViews.RenderSubscreenHeader(ui, "wl", "继续游戏 · 角色存档", vpW, padL, padT,
+			MainLobbyViews.RenderSubscreenHeader(ui, "wl", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					RenderHeaderPill(ui, "wl_hp1", $"角色 {characters.Count}", CyberTokens.CyanBright);
-					if (CyberPrimitives.ChamferSlashButton(ui, "wl_hdr_new", "新建角色", 112f, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Plus))
+					RenderHeaderPill(ui, "wl_hp1", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_hp1", ("count", characters.Count)), CyberTokens.CyanBright);
+					if (CyberPrimitives.ChamferSlashButton(ui, "wl_hdr_new", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_hdr_new"), 112f, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Plus))
 						EnterNewGameWizard(s, in cbCopy);
 				});
 
@@ -985,9 +1009,9 @@ public static class MainLobbyWorldEntryViews
 					.Bg(CyberTokens.BgModalTop).Border(1.4f, CyberTokens.CyanHairline).Chamfer(18f, 6f, 18f, 6f))
 				{
 					CyberIcons.Render(ui, "wl_ea_ic", CyberIcon.Compass, 42f, CyberTokens.CyanBright);
-					ui.Label("wl_ea_t", "当前尚无任何角色存档").Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
-					ui.Label("wl_ea_s", "点击下方按钮创建你的第一位主角、挑选专属立绘并踏入星辉城。").FontSize(12.6f).Color(CyberTokens.TextMuted);
-					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "wl_ea_btn", "✦  创建新角色开始游戏  ▸", 260f, 46f, 15.5f))
+					ui.Label("wl_ea_t", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_ea_t")).Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
+					ui.Label("wl_ea_s", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_ea_s")).FontSize(12.6f).Color(CyberTokens.TextMuted);
+					if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "wl_ea_btn", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_ea_btn"), 260f, 46f, 15.5f))
 						EnterNewGameWizard(s, in cb);
 				}
 				return;
@@ -1007,8 +1031,8 @@ public static class MainLobbyWorldEntryViews
 					float cw = leftW - 28f;
 					using (ui.Row("wl_ch_hdr").Width(cw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 					{
-						ui.Label("wl_ch_t", $"角色（{characters.Count}）").Bold().FontSize(14.5f).Color(CyberTokens.Gold);
-						if (CyberPrimitives.ChamferSlashButton(ui, "wl_ch_ref", "刷新", 74f, 36f, primary: false, fontSize: 11.2f))
+						ui.Label("wl_ch_t", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_ch_t", ("count", characters.Count))).Bold().FontSize(14.5f).Color(CyberTokens.Gold);
+						if (CyberPrimitives.ChamferSlashButton(ui, "wl_ch_ref", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_ch_ref"), 74f, 36f, primary: false, fontSize: 11.2f))
 							cb.RefreshWorldSaves();
 					}
 
@@ -1039,9 +1063,9 @@ public static class MainLobbyWorldEntryViews
 												.Color(isSel ? CyberTokens.LimeBright : CyberTokens.TextPrimary).Ellipsis(1);
 											RenderTagBadge(u, $"wl_ch_md_{i}", ch.GameModeLabel, ch.GameMode == EraWorldGameMode.Story ? CyberTokens.LimeBright : CyberTokens.CyanBright);
 										}
-										u.Label($"wl_ch_sub1_{i}", $"[{ch.PlayerGenderLabel}] · 第 {ch.Day} 日 {ch.ClockText} · {ch.DpCoins} DP")
+										u.Label($"wl_ch_sub1_{i}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_char_scr", ("player_gender_label", ch.PlayerGenderLabel), ("day", ch.Day), ("clock_text", ch.ClockText), ("dp_coins", ch.DpCoins)))
 											.FontSize(11.0f).Color(CyberTokens.CyanBright).Ellipsis(1);
-										u.Label($"wl_ch_sub2_{i}", $"手动 {ch.ManualSaveCount} 个 · 自动 {ch.AutoSaveCount}/10 · {ch.LastPlayedText}")
+										u.Label($"wl_ch_sub2_{i}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_char_scr.2", ("manual_save_count", ch.ManualSaveCount), ("auto_save_count", ch.AutoSaveCount), ("last_played_text", ch.LastPlayedText)))
 											.FontSize(10.4f).Color(CyberTokens.TextMuted).Ellipsis(1);
 									}
 								}
@@ -1052,14 +1076,14 @@ public static class MainLobbyWorldEntryViews
 									{
 										string cidCopy = ch.CharacterId;
 										if (ch.LatestSlot is { Exists: true } &&
-											CyberPrimitives.ChamferSlashButton(u, $"wl_ch_go_{i}", "继续游戏", rowW - 96f, 42f, primary: true, fontSize: 11.8f))
+											CyberPrimitives.ChamferSlashButton(u, $"wl_ch_go_{i}", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.true"), rowW - 96f, 42f, primary: true, fontSize: 11.8f))
 										{
 											cbCopy.QuickContinueCharacter?.Invoke(cidCopy);
 										}
-										if (CyberPrimitives.ChamferSlashButton(u, $"wl_ch_del_{i}", "删除", 64f, 42f, primary: false, fontSize: 11.4f))
+										if (CyberPrimitives.ChamferSlashButton(u, $"wl_ch_del_{i}", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.false"), 64f, 42f, primary: false, fontSize: 11.4f))
 										{
 											s.PendingDeleteWorldCharacterId = cidCopy;
-											s.PendingDeleteWorldCharacterName = $"{ch.PlayerName} [{ch.PlayerGenderLabel}]（手动 {ch.ManualSaveCount} · 自动 {ch.AutoSaveCount}）";
+											s.PendingDeleteWorldCharacterName = ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_char_scr.3", ("player_name", ch.PlayerName), ("player_gender_label", ch.PlayerGenderLabel), ("manual_save_count", ch.ManualSaveCount), ("auto_save_count", ch.AutoSaveCount));
 										}
 									}
 								}
@@ -1088,8 +1112,8 @@ public static class MainLobbyWorldEntryViews
 					using (ui.Row("wl_sl_hdr").Width(rw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 					{
 						string charTitle = selectedChar is not null
-							? $"{selectedChar.PlayerName} 的存档"
-							: "存档位置";
+							? ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.char_title", ("player_name", selectedChar.PlayerName))
+							: ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.char_title.2");
 						ui.Label("wl_sl_t", charTitle).MaxWidth(rw * 0.52f).Ellipsis(1).Bold().FontSize(15.2f).Color(CyberTokens.CyanBright);
 						if (selectedChar is not null)
 							RenderHeaderPill(ui, "wl_sl_loc", selectedChar.LocationLabel, CyberTokens.Gold);
@@ -1097,12 +1121,12 @@ public static class MainLobbyWorldEntryViews
 
 					using (ui.Row("wl_sl_tabs").Width(rw).Gap(10f).Align(EgoAlign.Center))
 					{
-						if (CyberPrimitives.ChamferSlashButton(ui, "wl_tab_man", $"手动存档（{existingManual.Count}）", (rw - 10f) / 2f, 42f, primary: s.LoadSaveAreaTab == 0, fontSize: 12.6f))
+						if (CyberPrimitives.ChamferSlashButton(ui, "wl_tab_man", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_tab_man", ("count", existingManual.Count)), (rw - 10f) / 2f, 42f, primary: s.LoadSaveAreaTab == 0, fontSize: 12.6f))
 						{
 							s.LoadSaveAreaTab = 0;
 							s.WorldSaveListScroll.ResetScroll();
 						}
-						if (CyberPrimitives.ChamferSlashButton(ui, "wl_tab_auto", $"自动存档（{autoUsed}/10）", (rw - 10f) / 2f, 42f, primary: s.LoadSaveAreaTab == 1, fontSize: 12.6f))
+						if (CyberPrimitives.ChamferSlashButton(ui, "wl_tab_auto", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_tab_auto", ("auto_used", autoUsed)), (rw - 10f) / 2f, 42f, primary: s.LoadSaveAreaTab == 1, fontSize: 12.6f))
 						{
 							s.LoadSaveAreaTab = 1;
 							s.WorldSaveListScroll.ResetScroll();
@@ -1121,8 +1145,8 @@ public static class MainLobbyWorldEntryViews
 						{
 							using (u.Column("wl_sl_empty").Size(rowW, 140f).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(6f))
 							{
-								u.Label("wl_sle_t", "该角色当前尚无手动存档位置").Bold().FontSize(14f).Color(CyberTokens.TextMuted);
-								u.Label("wl_sle_s", "可切换至右侧「自动存档」载入，或在游戏内随时点击「+ 新建存档位置」无限保存。").FontSize(11.6f).Color(CyberTokens.TextMuted);
+								u.Label("wl_sle_t", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_sle_t")).Bold().FontSize(14f).Color(CyberTokens.TextMuted);
+								u.Label("wl_sle_s", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_sle_s")).FontSize(11.6f).Color(CyberTokens.TextMuted);
 							}
 							return;
 						}
@@ -1154,16 +1178,16 @@ public static class MainLobbyWorldEntryViews
 									{
 										if (!m.Exists)
 										{
-											u.Label($"wl_em1_{m.IsAutoSlot}_{m.SlotId}", $"{m.Label}  ·  — 尚无自动备份 —").Bold().FontSize(13.2f).Color(CyberTokens.TextMuted);
-											u.Label($"wl_em2_{m.IsAutoSlot}_{m.SlotId}", "进入世界后每 10 分钟自动轮转写入，最多保留 10 份。").FontSize(11.0f).Color(CyberTokens.TextMuted);
+											u.Label($"wl_em1_{m.IsAutoSlot}_{m.SlotId}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll", ("label", m.Label))).Bold().FontSize(13.2f).Color(CyberTokens.TextMuted);
+											u.Label($"wl_em2_{m.IsAutoSlot}_{m.SlotId}", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll.2")).FontSize(11.0f).Color(CyberTokens.TextMuted);
 										}
 										else
 										{
-											u.Label($"wl_m1_{m.IsAutoSlot}_{m.SlotId}", $"第 {m.Day} 日 {m.ClockText}  ·  {m.LocationLabel}")
+											u.Label($"wl_m1_{m.IsAutoSlot}_{m.SlotId}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll.3", ("day", m.Day), ("clock_text", m.ClockText), ("location_label", m.LocationLabel)))
 												.Bold().FontSize(13.4f).Color(CyberTokens.TextPrimary).Ellipsis(1);
-											u.Label($"wl_m2_{m.IsAutoSlot}_{m.SlotId}", $"💰 {m.DpCoins} DP  ·  ★ 口碑 {m.Reputation}  ·  卡灵 {m.UnlockedSpiritCount}/{m.TotalSpiritCount}  ·  迷宫 F{m.TowerBestFloor}")
+											u.Label($"wl_m2_{m.IsAutoSlot}_{m.SlotId}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll.4", ("dp_coins", m.DpCoins), ("reputation", m.Reputation), ("unlocked_spirit_count", m.UnlockedSpiritCount), ("total_spirit_count", m.TotalSpiritCount), ("tower_best_floor", m.TowerBestFloor)))
 												.FontSize(11.4f).Color(CyberTokens.CyanBright).Ellipsis(1);
-											u.Label($"wl_m3_{m.IsAutoSlot}_{m.SlotId}", $"卡组：{m.StarterDeckName}  ·  {m.SavedAtText}{(string.IsNullOrEmpty(m.Note) ? "" : $"  ·  {m.Note}")}")
+											u.Label($"wl_m3_{m.IsAutoSlot}_{m.SlotId}", ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll.5", ("starter_deck_name", m.StarterDeckName), ("saved_at_text", m.SavedAtText), ("value", $"{(string.IsNullOrEmpty(m.Note) ? "" : $"  ·  {m.Note}")}")))
 												.FontSize(10.6f).Color(CyberTokens.TextMuted).Ellipsis(1);
 										}
 									}
@@ -1173,15 +1197,15 @@ public static class MainLobbyWorldEntryViews
 										string charCopy = string.IsNullOrEmpty(m.CharacterId) ? viewedCharId : m.CharacterId;
 										int slotCopy = m.SlotId;
 										bool autoCopy = m.IsAutoSlot;
-										string slotSummary = $"{m.PlayerName} · {m.Label} · 第 {m.Day} 日 ({m.Weekday}) {m.ClockText} · {m.LocationLabel}";
-										if (CyberPrimitives.ChamferSlashButton(u, $"wl_ld_{autoCopy}_{slotCopy}", "▶ 读取", 92f, 36f, primary: true, fontSize: 12.6f))
+										string slotSummary = ViewText.Format("ui.lobby.main_lobby_world_entry.world_load_game.wl_scroll.6", ("player_name", m.PlayerName), ("label", m.Label), ("day", m.Day), ("weekday", m.Weekday), ("clock_text", m.ClockText), ("location_label", m.LocationLabel));
+										if (CyberPrimitives.ChamferSlashButton(u, $"wl_ld_{autoCopy}_{slotCopy}", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.true.2"), 92f, 36f, primary: true, fontSize: 12.6f))
 										{
 											if (cbCopy.LoadWorldCharacterSlot is not null)
 												cbCopy.LoadWorldCharacterSlot(charCopy, slotCopy, autoCopy);
 											else
 												cbCopy.LoadWorldSaveSlot(slotCopy);
 										}
-										if (CyberPrimitives.ChamferSlashButton(u, $"wl_del_{autoCopy}_{slotCopy}", "删除", 60f, 36f, primary: false, fontSize: 11.8f))
+										if (CyberPrimitives.ChamferSlashButton(u, $"wl_del_{autoCopy}_{slotCopy}", ViewText.Get("ui.lobby.main_lobby_world_entry.world_load_game.false"), 60f, 36f, primary: false, fontSize: 11.8f))
 										{
 											s.PendingDeleteWorldSaveCharacterId = charCopy;
 											s.PendingDeleteWorldSaveSlotId = slotCopy;

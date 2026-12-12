@@ -6,6 +6,8 @@ var _rim: MeshInstance3D
 var _plane: MeshInstance3D
 var _mat: StandardMaterial3D
 var _rim_mat: StandardMaterial3D
+var _preview_card: Dictionary = {}
+var _preview_set := false
 
 
 func _ready() -> void:
@@ -35,8 +37,12 @@ func _ready() -> void:
 
 
 func update_preview(world_pos: Vector3, is_set_mode: bool, is_monster_zone: bool, card_data: Dictionary) -> void:
-	position = world_pos + Vector3(0.0, 0.045, 0.0)
+	global_position = world_pos + Vector3(0.0, 0.045, 0.0)
 	rotation_degrees = Vector3(0.0, 90.0 if (is_set_mode and is_monster_zone) else 0.0, 0.0)
+	if visible and _preview_set == is_set_mode and is_same(_preview_card, card_data):
+		return
+	_preview_card = card_data
+	_preview_set = is_set_mode
 	visible = true
 
 	var code: int = int(card_data.get("code", 0))
@@ -54,4 +60,5 @@ func update_preview(world_pos: Vector3, is_set_mode: bool, is_monster_zone: bool
 
 
 func hide_preview() -> void:
+	_preview_card = {}
 	visible = false

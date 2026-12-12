@@ -1,5 +1,5 @@
 // ============================================================================
-// EgoPro Open-World Story, Custom Action Hooks & Storyteller Mod Script (.ers)
+// EgoPro Open-World Travel & Calendar Events (.ers)
 // Runs inside zero-stdlib LuaCSharp sandbox via Roslyn [EraModule] bindings:
 //   World.*  |  Chara.*  |  Story.*  |  Cards.*
 // Authors & Modders can add new buttons via data/actions/*.erc or World.register_command(...),
@@ -10,7 +10,7 @@
 export function on_world_init() {
     if (!World.has_flag("intro_welcomed")) {
         World.set_flag("intro_welcomed", "1")
-        Story.narrate("【EraScript 开放世界引擎已就绪】星辉主城、极光港城与苍穹学园浮城的跨城航线全部开放，所有按钮、司书、卡片、角色与剧情均由外置脚本驱动。")
+        Story.narrate(Story.text("world.visits.welcome"))
     }
 }
 
@@ -18,13 +18,13 @@ export function on_enter_city(city_id: string) {
     if (city_id == "city_aurora_port" && !World.has_flag("visited_aurora_port")) {
         World.set_flag("visited_aurora_port", "1")
         World.add_reputation(4, "first_aurora_port")
-        Story.say("marina", "欢迎抵达极光港城！海风里全是新卡包与决斗锦标赛的味道，先去海市大厅逛逛吧。")
-        Story.toast("✦ 首次抵达「极光港城」 · 街区口碑 +4")
+        Story.say("marina", Story.text("world.visits.port_greeting"))
+        Story.toast(Story.text("world.visits.port_arrival"))
     } else if (city_id == "city_sky_citadel" && !World.has_flag("visited_sky_citadel")) {
         World.set_flag("visited_sky_citadel", "1")
         World.add_reputation(6, "first_sky_citadel")
-        Story.say("celestia", "能乘云翼浮艇登上苍穹学园浮城的地面决斗者可不多见。让我看看你的构筑是否配得上云端席位吧。")
-        Story.toast("✦ 首次抵达「苍穹学园浮城」 · 街区口碑 +6")
+        Story.say("celestia", Story.text("world.visits.academy_greeting"))
+        Story.toast(Story.text("world.visits.academy_arrival"))
     }
 }
 
@@ -32,77 +32,13 @@ export function on_enter_room(room_id: string) {
     if (room_id == "obs_dome" && !World.has_flag("obs_star_gift")) {
         World.set_flag("obs_star_gift", "1")
         World.add_dp(80, "observatory_star_reading")
-        Story.thought("抬头望向穹顶之外流转的星轨，脑海中似乎闪过一套全新的抽滤构筑灵感……（+80 DP）")
+        Story.thought(Story.text("world.visits.observatory"))
     }
 }
 
 export function on_day_start(day: int) {
     if (day == 2 && !World.has_flag("day2_tip")) {
         World.set_flag("day2_tip", "1")
-        Story.narrate("清晨的跨城广播响起：前往大地图顶部的城市切换栏，即可乘磁浮快线或云翼浮艇造访「极光港城」与「苍穹学园浮城」。")
+        Story.narrate(Story.text("world.visits.day_two"))
     }
-}
-
-// --- EraScript Custom Action Button Hooks (registered via data/actions/commands.erc) ---
-
-export function on_cmd_star_fortune(code: int, room_id: string, target_id: string) {
-    World.add_dp(45, "star_fortune")
-    Story.narrate("你翻开随身携带的星轨占卜卡——今日卡运上吉！牌组抽滤顺手，路过的收藏家顺手赞赏了你的闪卡。")
-    Story.thought("顺势抽到关键展开点的手感已经来了……（+45 DP）")
-    Story.toast("✦ 星轨占卜大吉 · 获得 +45 DP")
-}
-
-export function on_cmd_spirit_meditation(code: int, room_id: string, target_id: string) {
-    if (target_id != "") {
-        Chara.add_favor(target_id, 10)
-        Chara.add_mood(target_id, 8)
-        Story.narrate("你与身旁的伙伴并肩静坐片刻，倾听卡组与心声之间的细微回响。")
-        Story.toast("✦ 心声共鸣完成 · 好感 +10、心情 +8")
-    } else {
-        World.add_reputation(2, "solo_meditation")
-        Story.thought("静下心来梳理起手构筑与连锁节点，灵感渐渐清晰起来……")
-        Story.toast("✦ 冥想调律完成 · 口碑 +2")
-    }
-}
-
-export function on_cmd_photo_memory(code: int, room_id: string, target_id: string) {
-    if (target_id != "") {
-        Chara.add_favor(target_id, 12)
-        Story.narrate("你在星辉城的柔光下按动快门，与身旁的伙伴拍下了一张珍贵的纪念留影。")
-        Story.toast("✦ 合影留念完成 · 羁绊好感 +12")
-    }
-}
-
-export function on_cmd_street_commentary(code: int, room_id: string, target_id: string) {
-    World.add_dp(35, "street_commentary")
-    World.add_reputation(4, "street_commentary")
-    Story.narrate("你对着全息大屏精彩拆解了刚才的连锁逆转思路，引得周围围观决斗者纷纷鼓掌称赞！")
-    Story.toast("✦ 街头赛评大获好评 · +35 DP、口碑 +4")
-}
-
-export function on_cmd_combo_lab(code: int, room_id: string, target_id: string) {
-    World.add_reputation(3, "combo_lab")
-    Story.narrate("你在便携终端上连续演练了五组「Ego」起手展开路线，补点衔接比昨天流畅了许多。")
-    Story.toast("✦ 展开模拟完成 · 决斗口碑 +3")
-}
-
-export function on_cmd_go_observatory(code: int, room_id: string, target_id: string) {
-    World.travel_district("dist_observatory")
-    Story.toast("✦ 已乘星轨抵达「北域天文塔台」")
-}
-
-export function on_cmd_go_spire(code: int, room_id: string, target_id: string) {
-    World.travel_district("dist_star_spire")
-    Story.toast("✦ 已乘星轨抵达「星轨浮空塔」")
-}
-
-export function on_cmd_foil_appraisal(code: int, room_id: string, target_id: string) {
-    World.add_dp(55, "foil_appraisal")
-    Story.narrate("你用偏光镜仔细鉴赏了一批高罕原画闪卡，精准标出溢价区间，赢得老顾客频频点头。")
-    Story.toast("✦ 异画鉴赏完成 · +55 DP")
-}
-
-export function on_cmd_mod_bulletin(code: int, room_id: string, target_id: string) {
-    Story.narrate("【星辉卡店今日经营速览】所有指令按钮、叙事司书与都市电报模板均已支持外置 EraScript（.erc/.ers）热扩展。")
-    Story.toast("✦ 已查阅 EraScript 经营速览")
 }

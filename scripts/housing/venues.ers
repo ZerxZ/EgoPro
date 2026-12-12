@@ -1,0 +1,13 @@
+// 新增公共店面按 public_venue ID 提供开设成本和每日净收入。
+export function public_venue_value(id: string, operation: string, level: int, visitors: int) {
+    if (operation == "build") {
+        if (id == "venue_cafe") { return 280 }
+        if (id == "venue_restaurant") { return 500 }
+        if (id == "venue_arcade") { return 700 }
+        if (id == "venue_market") { return 650 }
+        if (id == "venue_expo") { return 950 }
+        return 600
+    }
+    const daily = 18 + Math.min(visitors, 60) * 3
+    return Math.round(daily * level)
+}

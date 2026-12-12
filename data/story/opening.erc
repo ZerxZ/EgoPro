@@ -1,0 +1,8 @@
+// 保留旧剧本事件名和存档。Mod 可单独注册 story.opening 作为新开局。
+vn_scene("tushan_newgame_onboarding")
+    set_script("scripts/kojo/tushan_onboarding.erk")
+    set_cast("tushan_feiying,tushan_qingzhi,tushan_ruotao")
+
+vn_scene("tushan_monthly_collection")
+    set_script("scripts/kojo/tushan_onboarding.erk")
+    set_cast("tushan_feiying,tushan_qingzhi,tushan_ruotao")

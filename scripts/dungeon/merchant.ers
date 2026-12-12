@@ -1,0 +1,14 @@
+// 进入行商节点时一次性生成。已经访问过的摊位从存档恢复定价。
+export function dungeon_merchant_cards() { return 4 }
+export function dungeon_merchant_relics() { return 2 }
+
+export function calc_dungeon_card_price(extra: bool, attack: int, level: int, sale: bool, roll: int) {
+    const premium = extra || attack >= 2400 || level >= 7
+    const base_price = premium ? 135 + roll % 60 : 65 + roll % 53
+    if (sale) { return Math.max(35.0, Math.round(base_price * 0.65 / 5.0) * 5) }
+    return Math.round(base_price / 5.0) * 5
+}
+
+export function calc_dungeon_relic_price(price: int) {
+    return Math.max(90.0, price)
+}

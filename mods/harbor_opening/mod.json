@@ -1,0 +1,12 @@
+{
+  "id": "harbor_opening",
+  "name": "开局示例 · 清晨渡口",
+  "description": "替换故事序章。抵达渡口后可带着原卡组找人切磋，或直接去店里。",
+  "version": "1.0.0",
+  "kind": "content",
+  "api_version": "1",
+  "load_order": 90,
+  "enabled": false,
+  "bundle": false,
+  "dependencies": []
+}

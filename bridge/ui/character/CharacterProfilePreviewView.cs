@@ -63,12 +63,12 @@ public static class CharacterProfilePreviewView
 
 						using (ui.Row("cprev_pg_tabs").Gap(6f).Align(EgoAlign.Center))
 						{
-							if (CyberPrimitives.OvalPillButton(ui, "cprev_p0", "第 1 页 · 特质总览", 136f, 30f, activeLime: s.ProfilePreviewPage == 0, fontSize: 12f))
+							if (CyberPrimitives.OvalPillButton(ui, "cprev_p0", ViewText.Get("ui.character.character_profile_preview_view.render.cprev_p0"), 136f, 30f, activeLime: s.ProfilePreviewPage == 0, fontSize: 12f))
 							{
 								s.ProfilePreviewPage = 0;
 								s.ProfilePreviewScroll.ResetScroll();
 							}
-							if (CyberPrimitives.OvalPillButton(ui, "cprev_p1", "第 2 页 · 能力经历", 136f, 30f, activeLime: s.ProfilePreviewPage == 1, fontSize: 12f))
+							if (CyberPrimitives.OvalPillButton(ui, "cprev_p1", ViewText.Get("ui.character.character_profile_preview_view.render.cprev_p1"), 136f, 30f, activeLime: s.ProfilePreviewPage == 1, fontSize: 12f))
 							{
 								s.ProfilePreviewPage = 1;
 								s.ProfilePreviewScroll.ResetScroll();
@@ -105,23 +105,23 @@ public static class CharacterProfilePreviewView
 			{
 				using (ui.Row("cprev_fl").Gap(8f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "cprev_prev_c", "上一角色", 108f, 34f, fontSize: 12.5f, icon: CyberIcon.ChevronLeft))
+					if (CyberPrimitives.OvalPillButton(ui, "cprev_prev_c", ViewText.Get("ui.character.character_profile_preview_view.render.cprev_prev_c"), 108f, 34f, fontSize: 12.5f, icon: CyberIcon.ChevronLeft))
 						cb.OnStepCharacter(-1);
-					if (CyberPrimitives.OvalPillButton(ui, "cprev_next_c", "下一角色", 108f, 34f, fontSize: 12.5f, icon: CyberIcon.ChevronRight))
+					if (CyberPrimitives.OvalPillButton(ui, "cprev_next_c", ViewText.Get("ui.character.character_profile_preview_view.render.cprev_next_c"), 108f, 34f, fontSize: 12.5f, icon: CyberIcon.ChevronRight))
 						cb.OnStepCharacter(1);
 				}
 
-				ui.Label("cprev_hint", $".erc 标识：{c.Key}   |   归类：{catMeta.Label}   |   页码：{s.ProfilePreviewPage + 1} / 2")
+				ui.Label("cprev_hint", ViewText.Format("ui.character.character_profile_preview_view.render.cprev_hint", ("key", c.Key), ("label", catMeta.Label), ("value", s.ProfilePreviewPage + 1)))
 					.FontSize(12.2f).Color(CyberTokens.TextMuted);
 
 				using (ui.Row("cprev_fr").Gap(8f).Align(EgoAlign.Center))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "cprev_flip", s.ProfilePreviewPage == 0 ? "翻至能力页" : "翻回特质页", 122f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12.5f, icon: s.ProfilePreviewPage == 0 ? CyberIcon.ChevronRight : CyberIcon.ChevronLeft))
+					if (CyberPrimitives.OvalPillButton(ui, "cprev_flip", s.ProfilePreviewPage == 0 ? ViewText.Get("ui.character.character_profile_preview_view.render.cprev_flip") : ViewText.Get("ui.character.character_profile_preview_view.render.cprev_flip.2"), 122f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12.5f, icon: s.ProfilePreviewPage == 0 ? CyberIcon.ChevronRight : CyberIcon.ChevronLeft))
 					{
 						s.ProfilePreviewPage = s.ProfilePreviewPage == 0 ? 1 : 0;
 						s.ProfilePreviewScroll.ResetScroll();
 					}
-					if (CyberPrimitives.ChamferSlashButton(ui, "cprev_exit", "返回编辑表单", 154f, 36f, primary: true, fontSize: 13f, icon: CyberIcon.Pencil))
+					if (CyberPrimitives.ChamferSlashButton(ui, "cprev_exit", ViewText.Get("ui.character.character_profile_preview_view.render.cprev_exit"), 154f, 36f, primary: true, fontSize: 13f, icon: CyberIcon.Pencil))
 						cb.OnExitPreview();
 				}
 			}
@@ -183,7 +183,7 @@ public static class CharacterProfilePreviewView
 				else
 				{
 					CyberIcons.Render(ui, "cprev_glyph", CyberIcon.UserRound, 46f, accent);
-					ui.Label("cprev_g_sub", "原创几何立绘占位").FontSize(12f).Color(CyberTokens.TextMuted);
+					ui.Label("cprev_g_sub", ViewText.Get("ui.character.character_profile_preview_view.left_portrait_stage.cprev_g_sub")).FontSize(12f).Color(CyberTokens.TextMuted);
 				}
 			}
 
@@ -210,7 +210,7 @@ public static class CharacterProfilePreviewView
 				if (!string.IsNullOrWhiteSpace(c.Title))
 					ui.Label("cprev_ttl", c.Title).Bold().Width(stageW - 28f).FontSize(13.5f).Color(CyberTokens.Gold);
 
-				string metaLine = c.HeightCm > 0 ? $"身高：{c.HeightCm:0.#} cm" : "身高：未设定";
+				string metaLine = c.HeightCm > 0 ? ViewText.Format("ui.character.character_profile_preview_view.left_portrait_stage.meta_line", ("height_cm", $"{c.HeightCm:0.#}")) : ViewText.Get("ui.character.character_profile_preview_view.left_portrait_stage.meta_line.2");
 				if (!string.IsNullOrWhiteSpace(c.Origin))
 					metaLine += $"  ·  {c.Origin}";
 				ui.Label("cprev_ml", metaLine).Width(stageW - 28f).FontSize(11.8f).Color(CyberTokens.TextMuted);
@@ -222,7 +222,7 @@ public static class CharacterProfilePreviewView
 					using (ui.Row("cprev_fl_r").Gap(6f).Align(EgoAlign.Center))
 					{
 						CyberIcons.Render(ui, "cprev_fic", CyberIcon.Heart, 14f, favCol);
-						ui.Label("cprev_flbl", $"好感度  {c.InitialFavor}").Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).NoWrap();
+						ui.Label("cprev_flbl", ViewText.Format("ui.character.character_profile_preview_view.left_portrait_stage.cprev_flbl", ("initial_favor", c.InitialFavor))).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).NoWrap();
 					}
 					ui.Label("cprev_fgrd", favGrade.Rank).Bold().FontSize(14f).Color(favCol).NoWrap();
 				}
@@ -237,11 +237,11 @@ public static class CharacterProfilePreviewView
 		using (ui.Column("cp1_bars").Width(width).Shrink(0f).Pad(12f, 14f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 		{
-			ui.Label("cp1_bh", "基础数值池 (BASE)").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
-			RenderStatBarRow(ui, "cp1_sta", "体力", c.BaseStats.GetValueOrDefault("stamina", 1200), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#22C55E")), width - 28f);
-			RenderStatBarRow(ui, "cp1_ene", "精力", c.BaseStats.GetValueOrDefault("energy", 1000), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#3B82F6")), width - 28f);
+			ui.Label("cp1_bh", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_bh")).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
+			RenderStatBarRow(ui, "cp1_sta", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_sta"), c.BaseStats.GetValueOrDefault("stamina", 1200), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#22C55E")), width - 28f);
+			RenderStatBarRow(ui, "cp1_ene", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_ene"), c.BaseStats.GetValueOrDefault("energy", 1000), 3000, CyberTokens.ReadableAccent(EgoColor.FromHex("#3B82F6")), width - 28f);
 			if (c.BaseStats.TryGetValue("sanity", out int san) && san > 0)
-				RenderStatBarRow(ui, "cp1_san", "理智", san, 200, CyberTokens.ReadableAccent(EgoColor.FromHex("#A855F7")), width - 28f);
+				RenderStatBarRow(ui, "cp1_san", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_san"), san, 200, CyberTokens.ReadableAccent(EgoColor.FromHex("#A855F7")), width - 28f);
 		}
 
 		// 2. Bound OCG Cards & Deck Strip
@@ -250,9 +250,9 @@ public static class CharacterProfilePreviewView
 			using (ui.Column("cp1_duel").Width(width).Shrink(0f).Pad(12f, 14f).Gap(6f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.CyanHairline).Radius(5f))
 			{
-				ui.Label("cp1_dh", "卡牌与决斗卡组联动").Bold().FontSize(13.5f).Color(CyberTokens.LimeBright);
+				ui.Label("cp1_dh", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_dh")).Bold().FontSize(13.5f).Color(CyberTokens.LimeBright);
 				if (!string.IsNullOrWhiteSpace(c.PrimaryDeck))
-					ui.Label("cp1_dk", $"主战卡组：{c.PrimaryDeck}").FontSize(12.5f).Color(CyberTokens.TextPrimary);
+					ui.Label("cp1_dk", ViewText.Format("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_dk", ("primary_deck", c.PrimaryDeck))).FontSize(12.5f).Color(CyberTokens.TextPrimary);
 
 				if (c.CardCodes.Count > 0)
 				{
@@ -276,7 +276,7 @@ public static class CharacterProfilePreviewView
 		using (ui.Column("cp1_tals").Width(width).Shrink(0f).Pad(12f, 14f).Gap(10f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 		{
-			ui.Label("cp1_th", "特质总览 (TALENTS · 五维归类)").Bold().FontSize(14f).Color(CyberTokens.TextPrimary);
+			ui.Label("cp1_th", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_th")).Bold().FontSize(14f).Color(CyberTokens.TextPrimary);
 
 			int totalShown = 0;
 			foreach (var cat in ErcCharacterSchemaCatalog.TalentCategories)
@@ -308,7 +308,7 @@ public static class CharacterProfilePreviewView
 			}
 
 			if (totalShown == 0)
-				ui.Label("cp1_t_empty", "当前全部特质均为默认常态值。可在「③ 特质归类」分页点选设定。").FontSize(12.2f).Color(CyberTokens.TextMuted);
+				ui.Label("cp1_t_empty", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_t_empty")).FontSize(12.2f).Color(CyberTokens.TextMuted);
 		}
 
 		// 4. Bio & Tags (RichText rendering!)
@@ -317,7 +317,7 @@ public static class CharacterProfilePreviewView
 			using (ui.Column("cp1_bio").Width(width).Shrink(0f).Pad(12f, 14f).Gap(6f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 			{
-				ui.Label("cp1_bio_h", "角色简介与标签").Bold().FontSize(13.5f).Color(CyberTokens.Gold);
+				ui.Label("cp1_bio_h", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_bio_h")).Bold().FontSize(13.5f).Color(CyberTokens.Gold);
 				if (!string.IsNullOrWhiteSpace(c.Bio))
 				{
 					EgoRichText.Render(
@@ -327,7 +327,7 @@ public static class CharacterProfilePreviewView
 						defaultColor: CyberTokens.TextPrimary);
 				}
 				if (c.Tags.Count > 0)
-					ui.Label("cp1_tags", "标签：" + string.Join("  ·  ", c.Tags.Select(static t => "#" + t)))
+					ui.Label("cp1_tags", ViewText.Get("ui.character.character_profile_preview_view.page1_identity_and_talents.cp1_tags") + string.Join("  ·  ", c.Tags.Select(static t => "#" + t)))
 						.Width(width - 28f).FontSize(11.8f).Color(CyberTokens.CyanBright);
 			}
 		}
@@ -354,8 +354,8 @@ public static class CharacterProfilePreviewView
 					size: MathF.Min(210f, width * 0.44f));
 				using (ui.Column("cp2_radar_info").Grow(1f).Gap(4f))
 				{
-					ui.Label("cp2_ri_t", "能力倾向雷达图 (F ~ Ex)").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
-					ui.Label("cp2_ri_s", "由核心能力等级 (0–9) 实时计算的多边形分布，直观展示角色偏科与专长方向。")
+					ui.Label("cp2_ri_t", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_ri_t")).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
+					ui.Label("cp2_ri_s", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_ri_s"))
 						.FontSize(11.6f).Color(CyberTokens.TextMuted);
 				}
 			}
@@ -399,7 +399,7 @@ public static class CharacterProfilePreviewView
 		using (ui.Column("cp2_exp_mk").Width(width).Shrink(0f).Pad(12f, 14f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 		{
-			ui.Label("cp2_emh", "♥ 经历计数与刻印 (EXP & MARK)").Bold().FontSize(13.8f).Color(CyberTokens.Gold);
+			ui.Label("cp2_emh", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_emh")).Bold().FontSize(13.8f).Color(CyberTokens.Gold);
 
 			using (ui.Row("cp2_mks").Width(width - 28f).Wrap().Gap(8f))
 			{
@@ -437,16 +437,16 @@ public static class CharacterProfilePreviewView
 			using (ui.Column("cp2_rel_sch").Width(width).Shrink(0f).Pad(12f, 14f).Gap(6f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.1f, CyberTokens.SilverBorderDim).Radius(5f))
 			{
-				ui.Label("cp2_rsh", "角色相性与日常出没时段").Bold().FontSize(13.5f).Color(CyberTokens.Mint);
+				ui.Label("cp2_rsh", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_rsh")).Bold().FontSize(13.5f).Color(CyberTokens.Mint);
 				if (c.Relations.Count > 0)
 				{
 					string relStr = string.Join("   |   ", c.Relations.Select(static kv => $"{kv.Key}: {kv.Value}%"));
-					ui.Label("cp2_rel_t", "相性：" + relStr).Width(width - 28f).FontSize(12.4f).Color(CyberTokens.LimeBright);
+					ui.Label("cp2_rel_t", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_rel_t") + relStr).Width(width - 28f).FontSize(12.4f).Color(CyberTokens.LimeBright);
 				}
 				if (c.Schedule.Count > 0)
 				{
 					string schStr = string.Join("   ·   ", c.Schedule.Select(static kv => $"{kv.Key} → {kv.Value}"));
-					ui.Label("cp2_sch_t", "日程：" + schStr).Width(width - 28f).FontSize(12.2f).Color(CyberTokens.TextPrimary);
+					ui.Label("cp2_sch_t", ViewText.Get("ui.character.character_profile_preview_view.page2_abilities_and_history.cp2_sch_t") + schStr).Width(width - 28f).FontSize(12.2f).Color(CyberTokens.TextPrimary);
 				}
 			}
 		}

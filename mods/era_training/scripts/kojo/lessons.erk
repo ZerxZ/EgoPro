@@ -1,0 +1,32 @@
+@EVENT("training_listen", PRIORITY: 100)
+@KOJO training_listen
+    @IF Chara.is_following(target_id)
+        target.smile: 一路上我都在想这件事。今天试试不用说话也能配合，好吗？
+    @ELSE
+        target.normal: 我想学的其实是等待。有时候，先把手里的牌留一回合更难。
+    @RETURN true
+
+@EVENT("training_signal")
+@KOJO training_signal
+    target.smile: 我轻敲两下桌角，你就知道我还留了后手。换你来试试？
+    @RETURN true
+
+@EVENT("training_drill")
+@KOJO training_drill
+    target.confident: 这次我等到最后一刻才翻牌。你看，刚好赶上！
+    @RETURN true
+
+@EVENT("training_review")
+@KOJO training_review
+    target.thinking: 把牌摊开再看一次吧。当时坐在你对面，我一直在猜那张盖牌是什么。
+    @RETURN true
+
+@EVENT("training_pause")
+@KOJO training_pause
+    target.smile: 好，先让茶凉一会儿。等我把思路理顺，我们再来。
+    @RETURN true
+
+@EVENT("training_default")
+@KOJO training_default
+    target.happy: 这页笔记我收好了。下次见面，就从这里开始。
+    @RETURN true

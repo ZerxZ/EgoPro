@@ -368,7 +368,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				_state.CharacterHubOpen = false;
 				_state.WorkspaceMode = 0;
 				RefreshCustomImageTextures();
-				_studio.ShowToast($"已创建新角色草稿：{draft.Key}（点击顶部保存写入 .erc）");
+				_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.character_callbacks", ("key", draft.Key)));
 			}
 		},
 		OnDuplicateCurrent: () =>
@@ -383,7 +383,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				_state.CharacterHubOpen = false;
 				_state.WorkspaceMode = 0;
 				RefreshCustomImageTextures();
-				_studio.ShowToast($"已复制为新草稿：{dup.Key}");
+				_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.character_callbacks.2", ("key", dup.Key)));
 			}
 		},
 		OnRequestDeleteCurrent: () =>
@@ -392,7 +392,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			if (_state.IsNewUnsaved)
 			{
 				ReloadCharacterWorkspaceData();
-				_studio.ShowToast("已放弃未保存的新角色草稿");
+				_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.character_callbacks.3"));
 				return;
 			}
 			_state.ConfirmDeleteModalOpen = true;
@@ -403,6 +403,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			if (_bridge?.Service is { } svc && !_state.IsNewUnsaved)
 			{
 				var (ok, msg) = svc.CharacterWorkspace.DeleteCharacter(_state.OriginalKey);
+				if (ok) _bridge.reload_external_project();
 				ReloadCharacterWorkspaceData();
 				RebuildStudioAnalytics();
 				_studio.ShowToast(msg, isError: !ok);
@@ -414,7 +415,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		{
 			EmitSfx("button");
 			ReloadStudioWorkspace(_state.Draft.Key);
-			_studio.ShowToast($"✓ 已重新扫描工作区，共 {_state.Roster.Count} 名角色 · {_studio.Scripts.Count} 份剧本 · {_studio.Mods.Count} 个 Mod");
+			_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.character_callbacks.4", ("count", _state.Roster.Count), ("count2", _studio.Scripts.Count), ("count3", _studio.Mods.Count)));
 		},
 		OnPickExternalDirectory: PickExternalDirectoryAsync,
 		OnExportTalentSchema: () =>
@@ -423,7 +424,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			if (_bridge?.Service is { } svc)
 			{
 				string path = svc.CharacterWorkspace.ExportTalentSchemaFile();
-				_studio.ShowToast($"✓ 已导出标准分类特质定义表：{path}");
+				_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.character_callbacks.5", ("path", path)));
 			}
 		},
 		OnPickImageFile: PickCharacterImageAsync,
@@ -593,6 +594,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void SaveActiveStudioModule()
 	{
+		if (Engine.IsEditorHint()) return;
 		ReleaseAllNativeLineEditFocus();
 		switch (_studio.ActiveModule)
 		{
@@ -607,7 +609,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				if (_studio.AssetsSubTab == 0)
 					SaveCurrentCharacter();
 				else
-					_studio.ShowToast("当前位于资产只读审计视图；切换到「角色数据库」可保存 .erc 档案");
+					_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.save_active_studio_module"));
 				break;
 			case StudioTopModule.ModWorkshop:
 				SaveModDraftAndLoadOrder();
@@ -642,9 +644,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		bool ok = res.ContainsKey("success") && res["success"].AsBool();
 		ReloadStudioWorkspace(_state.Draft.Key);
 		if (ok)
-			_studio.ShowToast($"✓ 热重载完成（剧本 {_studio.Scripts.Count} · 角色 {_state.Roster.Count} · 启用 Mod {_studio.Mods.Count(static m => m.Enabled)}）");
+			_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.hot_reload_studio_workspace", ("count", _studio.Scripts.Count), ("count2", _state.Roster.Count), ("count3", $"{_studio.Mods.Count(static m => m.Enabled)}")));
 		else
-			_studio.ShowToast("✖ 热重载遇到错误：" + (res.ContainsKey("error") ? res["error"].AsString() : "未知错误"), isError: true);
+			_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.hot_reload_studio_workspace.true") + (res.ContainsKey("error") ? res["error"].AsString() : ViewText.Get("ui.hosts.character_editor_ego_ui.hot_reload_studio_workspace.true.2")), isError: true);
 		QueueRedraw();
 	}
 
@@ -659,7 +661,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (string.IsNullOrWhiteSpace(draft.Id))
 			draft.Id = "mf_" + Guid.NewGuid().ToString("N")[..10];
 		if (string.IsNullOrWhiteSpace(draft.Name))
-			draft.Name = "未命名清单";
+			draft.Name = ViewText.Get("ui.hosts.character_editor_ego_ui.save_current_manifest_draft");
 		draft.ProjectRoot = string.IsNullOrWhiteSpace(draft.ProjectRoot)
 			? "."
 			: StudioManifestService.ToPortableRelativePath(draft.ProjectRoot, ws.GameRoot);
@@ -675,7 +677,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_studio.SelectedManifestId = draft.Id;
 		_studio.ManifestDraftDirty = false;
 		StudioManifestService.SaveLaunchManifests(ws.SavesRoot, _studio.ManifestStore);
-		_studio.ShowToast($"✓ 已保存启动清单「{draft.Name}」");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.save_current_manifest_draft.2", ("name", draft.Name)));
 		QueueRedraw();
 	}
 
@@ -685,19 +687,19 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		EmitSfx("button");
 		string cat = _studio.ManifestCategoryFilter == "all" ? "game" : _studio.ManifestCategoryFilter;
-		string title = string.IsNullOrWhiteSpace(_studio.ProjectDraft.Title) ? "工作区快照" : _studio.ProjectDraft.Title;
+		string title = string.IsNullOrWhiteSpace(_studio.ProjectDraft.Title) ? ViewText.Get("ui.hosts.character_editor_ego_ui.create_snapshot_manifest_from_workspace.title") : _studio.ProjectDraft.Title;
 		string name = $"{title} · {DateTime.Now:MM-dd HH:mm}";
 		var snap = StudioManifestService.CreateSnapshotManifest(
 			name,
 			cat,
-			$"包含 {_studio.Mods.Count(static m => m.Enabled)} 个启用模组的快速启动快照",
+			ViewText.Format("ui.hosts.character_editor_ego_ui.create_snapshot_manifest_from_workspace.snap", ("count", $"{_studio.Mods.Count(static m => m.Enabled)}")),
 			ws,
 			_studio.Mods);
 
 		_studio.ManifestStore.Manifests.Add(snap);
 		_studio.SelectManifest(snap);
 		StudioManifestService.SaveLaunchManifests(ws.SavesRoot, _studio.ManifestStore);
-		_studio.ShowToast($"✓ 已创建当前工作区清单快照「{snap.Name}」");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.create_snapshot_manifest_from_workspace", ("name", snap.Name)));
 		QueueRedraw();
 	}
 
@@ -711,7 +713,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			_studio.ManifestStore.ActiveManifestId = _studio.ManifestStore.Manifests.FirstOrDefault()?.Id ?? "";
 		StudioManifestService.SaveLaunchManifests(ws.SavesRoot, _studio.ManifestStore);
 		_studio.SelectManifest(_studio.ManifestStore.Manifests.FirstOrDefault());
-		_studio.ShowToast("已移除所选启动清单");
+		_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.delete_manifest_by_id"));
 		QueueRedraw();
 	}
 
@@ -755,7 +757,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			if (!swRes.ContainsKey("success") || !swRes["success"].AsBool())
 			{
 				EmitSfx("cancel");
-				_studio.ShowToast("✖ 切换工程失败：" + (swRes.ContainsKey("message") ? swRes["message"].AsString() : manifest.ProjectRoot), isError: true);
+				_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.apply_launch_manifest.true") + (swRes.ContainsKey("message") ? swRes["message"].AsString() : manifest.ProjectRoot), isError: true);
 				return;
 			}
 		}
@@ -780,7 +782,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 		_studio.ActiveEditingScope = "core";
 		ReloadStudioWorkspace();
-		_studio.ShowToast(msg + " · 已热重载工作区");
+		_studio.ShowToast(msg + ViewText.Get("ui.hosts.character_editor_ego_ui.apply_launch_manifest"));
 		QueueRedraw();
 	}
 
@@ -790,7 +792,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 
 		ReleaseAllNativeLineEditFocus();
-		string cleanTitle = string.IsNullOrWhiteSpace(title) ? "我的星光物语" : title.Trim();
+		string cleanTitle = string.IsNullOrWhiteSpace(title) ? ViewText.Get("ui.hosts.character_editor_ego_ui.create_new_external_project.clean_title") : title.Trim();
 		string cleanAuthor = string.IsNullOrWhiteSpace(author) ? "Creator" : author.Trim();
 		string targetDir = dir?.Trim() ?? "";
 		if (string.IsNullOrWhiteSpace(targetDir))
@@ -807,7 +809,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (!ok)
 		{
 			EmitSfx("cancel");
-			_studio.ShowToast("✖ 创建工程失败：" + (res.ContainsKey("message") ? res["message"].AsString() : "未知错误"), isError: true);
+			_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.create_new_external_project.true") + (res.ContainsKey("message") ? res["message"].AsString() : ViewText.Get("ui.hosts.character_editor_ego_ui.create_new_external_project.true.2")), isError: true);
 			return;
 		}
 
@@ -815,7 +817,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_studio.ActiveEditingScope = "core";
 		ReloadStudioWorkspace();
 		CreateSnapshotManifestFromWorkspace();
-		_studio.ShowToast($"✓ 已创建并切换至新工程：{cleanTitle}");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.create_new_external_project", ("clean_title", cleanTitle)));
 		QueueRedraw();
 	}
 
@@ -843,7 +845,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_bridge.reload_external_project();
 		EmitSfx("button");
 		ReloadStudioWorkspace(_state.Draft.Key);
-		_studio.ShowToast($"✓ 已保存 Mod 配置与加载顺序（启用 {_studio.Mods.Count(static m => m.Enabled)}/{_studio.Mods.Count}）并热重载");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.save_mod_draft_and_load_order", ("count", $"{_studio.Mods.Count(static m => m.Enabled)}"), ("count2", _studio.Mods.Count)));
 		QueueRedraw();
 	}
 
@@ -898,7 +900,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 	private void HandlePlaytestStoryLive(string eventName)
 	{
 		EmitSfx("button");
-		FlushPendingScriptAndReload();
+		if (!PrepareSavedPlaytest()) return;
 		string ev = string.IsNullOrWhiteSpace(eventName) ? "duel_talk" : eventName.Trim();
 		int simLp = (int)Math.Round(_studio.PreviewSimVars.GetValueOrDefault("duel.self_lp", 8000));
 		int simTurn = (int)Math.Round(_studio.PreviewSimVars.GetValueOrDefault("duel.turn", 3));
@@ -910,7 +912,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 	private void HandlePlaytestInDuelLive(string eventName)
 	{
 		EmitSfx("button");
-		FlushPendingScriptAndReload();
+		if (!PrepareSavedPlaytest()) return;
 		string ev = string.IsNullOrWhiteSpace(eventName) ? "duel_talk" : eventName.Trim();
 		var activeMf = _studio.ManifestStore.Manifests.FirstOrDefault(m => m.Id == _studio.SelectedManifestId)
 			?? _studio.ManifestStore.Manifests.FirstOrDefault();
@@ -921,28 +923,19 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			EmitSignal(SignalName.PlaytestInDuelRequested, ev, pDeck, bDeck);
 	}
 
-	private void FlushPendingScriptAndReload()
+	private bool PrepareSavedPlaytest()
 	{
+		if (Engine.IsEditorHint() || _studio.CurrentScript is { IsPreview: true } || _bridge is null)
+			return false;
 		ReleaseAllNativeLineEditFocus();
-		if (_studio.CurrentScript is { IsDirty: true } doc)
+		if (_studio.Scripts.Any(doc => doc.IsDirty) || _state.IsDirty || _state.ErcSourceDirty)
 		{
-			if (_studio.ScriptViewMode == 1)
-				doc.Blocks = StudioScriptAndAssetService.ParseBlocks(doc.RawSource);
-			StudioScriptAndAssetService.SaveDocument(doc, syncBlocksToSource: _studio.ScriptViewMode == 0);
+			_studio.ShowToast(ViewText.Get("studio.preview.unsaved"), isError: true);
+			QueueRedraw();
+			return false;
 		}
-		if (_state.IsDirty && _bridge?.Service is { } svc)
-		{
-			if (!_state.ErcSourceDirty || TryApplyEditedErcSourceToDraft(svc.CharacterWorkspace.CustomTalents))
-			{
-				var res = svc.CharacterWorkspace.SaveCharacter(
-					_state.Draft,
-					previousKey: _state.IsNewUnsaved ? null : _state.OriginalKey,
-					previousFilePath: _state.IsNewUnsaved ? null : _state.OriginalFilePath);
-				if (res.Success)
-					ReloadCharacterWorkspaceData(_state.Draft.Key);
-			}
-		}
-		_bridge?.reload_external_project();
+		_bridge.reload_external_project();
+		return true;
 	}
 
 	private void SwitchEditingScope(string scope)
@@ -951,7 +944,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_studio.ActiveEditingScope = norm;
 		EmitSfx("button");
 		ReloadStudioWorkspace();
-		_studio.ShowToast(norm == "core" ? "✓ 已切换回主工程作用域 (Core)" : $"✓ 已切换至模组作用域：mods/{norm}");
+		_studio.ShowToast(norm == "core" ? ViewText.Get("ui.hosts.character_editor_ego_ui.switch_editing_scope") : ViewText.Format("ui.hosts.character_editor_ego_ui.switch_editing_scope.2", ("norm", norm)));
 		QueueRedraw();
 	}
 
@@ -960,7 +953,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		var doc = _studio.CurrentScript;
 		if (doc is null)
 		{
-			_studio.ShowToast("当前没有可保存的剧本章节", isError: true);
+			_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.save_current_script_document.true"), isError: true);
 			return;
 		}
 		ReleaseAllNativeLineEditFocus();
@@ -979,7 +972,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		EmitSfx("button");
 		_bridge?.reload_external_project();
 		RebuildStudioAnalytics();
-		_studio.ShowToast(msg + " · 已同步叙事地图与热重载");
+		_studio.ShowToast(msg + ViewText.Get("ui.hosts.character_editor_ego_ui.save_current_script_document"));
 		QueueRedraw();
 	}
 
@@ -1023,7 +1016,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				_bridge.set_locale(_studio.ProjectDraft.DefaultLocale);
 			_bridge.reload_external_project();
 			EmitSfx("button");
-			_studio.ShowToast("✓ 已保存 egopro.project.json 并同步热重载设置");
+			_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.save_project_settings"));
 			QueueRedraw();
 		}
 		catch (Exception ex)
@@ -1042,7 +1035,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		string outDirRaw = _studio.DeployOutDir.Trim();
 		if (string.IsNullOrWhiteSpace(outDirRaw))
 		{
-			_studio.ShowToast("请先指定绿色游戏包的导出目录", isError: true);
+			_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.deploy_green_package.true"), isError: true);
 			return;
 		}
 		string outDir = StudioManifestService.ResolvePortablePath(outDirRaw, ws.GameRoot);
@@ -1065,7 +1058,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		string summary = res.ContainsKey("summary") ? res["summary"].AsString() : "";
 		_studio.LastDeploySummary = summary;
 		EmitSfx(ok ? "button" : "cancel");
-		_studio.ShowToast(ok ? "✓ 绿色游戏包导出成功！" : $"✖ 导出失败：{summary}", isError: !ok);
+		_studio.ShowToast(ok ? ViewText.Get("ui.hosts.character_editor_ego_ui.deploy_green_package") : ViewText.Format("ui.hosts.character_editor_ego_ui.deploy_green_package.2", ("summary", summary)), isError: !ok);
 		QueueRedraw();
 	}
 
@@ -1141,6 +1134,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		}
 
 		EmitSfx("button");
+		_bridge.reload_external_project();
 		ReloadCharacterWorkspaceData(_state.Draft.Key);
 		RebuildStudioAnalytics();
 		_studio.ShowToast("✓ " + res.Message);
@@ -1154,9 +1148,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_state.RefreshLiveSourceAndDiagnostics(customTalents);
 		int errs = _state.Diagnostics.Count(static d => d.IsError);
 		if (errs == 0)
-			_studio.ShowToast($"✓ EraCompiler 检查通过（{_state.Draft.Key}.erc · 0 错误，{_state.Diagnostics.Count} 条提示）");
+			_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.run_compiler_check", ("key", _state.Draft.Key), ("count", _state.Diagnostics.Count)));
 		else
-			_studio.ShowToast($"✖ 检查发现 {errs} 处错误：{_state.Diagnostics.First(static d => d.IsError).Message}", isError: true);
+			_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.run_compiler_check.true", ("errs", errs), ("message", $"{_state.Diagnostics.First(static d => d.IsError).Message}")), isError: true);
 	}
 
 	private void ExecuteCardSearch()
@@ -1176,8 +1170,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_state.Diagnostics.AddRange(parsedDiags);
 		if (parsedDiags.Any(static d => d.IsError) || parsedChars.Count == 0)
 		{
-			string errMsg = parsedDiags.FirstOrDefault(static d => d.IsError)?.Message ?? "源码中未找到有效的 chara 块";
-			_studio.ShowToast($"✖ .erc 源码存在错误，无法保存：{errMsg}", isError: true);
+			string errMsg = parsedDiags.FirstOrDefault(static d => d.IsError)?.Message ?? ViewText.Get("ui.hosts.character_editor_ego_ui.try_apply_edited_erc_source_to_draft.err_msg");
+			_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.try_apply_edited_erc_source_to_draft.true", ("err_msg", errMsg)), isError: true);
 			return false;
 		}
 		var updated = parsedChars[0];
@@ -1195,32 +1189,32 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 
 		_commandPaletteBuffer.Clear();
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:manifest", "切换到 · 清单管理", "导航", "管理分类启动清单与工程快照"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:script", "切换到 · 剧本工作台", "导航", "LetsGal 四栏积木流 + CodeMirror 源码"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:characters", "切换到 · 角色数据库 (.erc)", "导航", "编辑角色属性、立绘、卡组与 .erc 代码"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:assets", "切换到 · 资产总览与审计", "导航", "检查图片/音频体积排行与游离资产"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:spine", "切换到 · Spine 动态图像浏览", "导航", "预览与测试外部 Spine 骨骼动画"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:map", "切换到 · 剧情流程图 / 叙事地图", "导航", "可视化分支跳转、变量表与分支索引"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:mods", "切换到 · Mod 工坊", "导航", "管理模组加载顺序与单 Mod 直编"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("mod:project", "切换到 · 工程设置与绿包发布", "导航", "配置 egopro.project.json 与导出"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:manifest", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.3")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:script", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.4"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.5")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:characters", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.6"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.7")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:assets", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.8"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.9")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:spine", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.10"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.11")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:map", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.12"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.13")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:mods", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.14"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.15")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("mod:project", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.16"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.2"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.17")));
 
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erk", "剧本 · 切换 CodeMirror .erk 代码编辑器", "代码编辑器", "支持语法高亮、折叠、查找替换、自动补全与迷你地图"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erc", "角色 · 打开 CodeMirror .erc 源码编辑器", "代码编辑器", "实时静态校验波浪线与双向同步图形界面"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:save", "保存当前模块", "操作", "立即写入磁盘并刷新分析", "Ctrl+S"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:reload", "热重载外部工程", "操作", "重新编译 EraScript 与刷新资产", "F5"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:theme", "切换界面配色", "外观", $"当前：{EgoProThemes.Current.Name}"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_story", "实机试玩当前剧情事件", "试玩", "隐藏工作台并在主舞台播放当前剧本"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_duel", "在真实决斗中测试当前剧本", "试玩", "进入 3D 决斗盘并挂载当前口上事件"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erk", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.18"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.19"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.20")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erc", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.21"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.19"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.22")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:save", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.23"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.24"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.25"), "Ctrl+S"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:reload", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.26"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.24"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.27"), "F5"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:theme", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.28"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.29"), ViewText.Format("ui.hosts.character_editor_ego_ui.studio_command_palette.30", ("name", EgoProThemes.Current.Name))));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_story", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.31"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.32"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.33")));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_duel", ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.34"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.32"), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.35")));
 
 		for (int i = 0; i < _studio.Scripts.Count && i < 16; i++)
 		{
 			var sc = _studio.Scripts[i];
-			_commandPaletteBuffer.Add(new EgoCommandItem($"script:{i}", $"打开剧本 · {sc.Title}", "剧本文件", sc.RelativePath));
+			_commandPaletteBuffer.Add(new EgoCommandItem($"script:{i}", ViewText.Format("ui.hosts.character_editor_ego_ui.studio_command_palette.36", ("title", sc.Title)), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.37"), sc.RelativePath));
 		}
 		for (int i = 0; i < _state.Roster.Count && i < 16; i++)
 		{
 			var ch = _state.Roster[i];
-			_commandPaletteBuffer.Add(new EgoCommandItem($"chara:{ch.Key}", $"编辑角色 · {ch.Name}", "角色库", $"{ch.Key}.erc · {ch.Category}"));
+			_commandPaletteBuffer.Add(new EgoCommandItem($"chara:{ch.Key}", ViewText.Format("ui.hosts.character_editor_ego_ui.studio_command_palette.38", ("name", ch.Name)), ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.39"), $"{ch.Key}.erc · {ch.Category}"));
 		}
 
 		string? activated = EgoCommandPalette.Render(
@@ -1228,7 +1222,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			ref _studio.ShowCommandPalette,
 			ref _studio.CommandPaletteQuery,
 			CollectionsMarshal.AsSpan(_commandPaletteBuffer),
-			placeholder: "输入命令、模块名、剧本或角色名 (↑↓选择 / Enter执行 / Esc关闭)...");
+			placeholder: ViewText.Get("ui.hosts.character_editor_ego_ui.studio_command_palette.studio_cmd_pal"));
 
 		if (!string.IsNullOrEmpty(activated))
 			ExecuteStudioCommand(activated);
@@ -1249,8 +1243,13 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			case "mod:project": _studio.ActiveModule = StudioTopModule.ProjectSettings; break;
 			case "act:code_erk":
 				_studio.ActiveModule = StudioTopModule.ScriptEditor;
-				if (_studio.CurrentScript is { } curDoc && _studio.ScriptViewMode == 0)
-					curDoc.RawSource = StudioScriptAndAssetService.SerializeBlocks(curDoc.Blocks);
+				if (_studio.CurrentScript is { } curDoc)
+				{
+					if (_studio.ScriptViewMode == 0)
+						curDoc.RawSource = StudioScriptAndAssetService.SourceFromBlocks(curDoc);
+					else
+						curDoc.Blocks = StudioScriptAndAssetService.ParseBlocks(curDoc.RawSource);
+				}
 				_studio.ScriptViewMode = _studio.ScriptViewMode == 1 ? 0 : 1;
 				break;
 			case "act:code_erc":
@@ -1343,23 +1342,23 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (_studio.ShowNewModModal)
 		{
 			SyncSlotIfVisible("st_nm_id", _studio.NewModIdRect, _studio.NewModId, "my_story_mod", v => _studio.NewModId = v);
-			SyncSlotIfVisible("st_nm_nm", _studio.NewModNameRect, _studio.NewModName, "模组显示名", v => _studio.NewModName = v);
-			SyncSlotIfVisible("st_nm_au", _studio.NewModAuthorRect, _studio.NewModAuthor, "作者署名", v => _studio.NewModAuthor = v);
+			SyncSlotIfVisible("st_nm_nm", _studio.NewModNameRect, _studio.NewModName, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_nm_nm"), v => _studio.NewModName = v);
+			SyncSlotIfVisible("st_nm_au", _studio.NewModAuthorRect, _studio.NewModAuthor, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_nm_au"), v => _studio.NewModAuthor = v);
 			EndNativeLineEditSync();
 			return;
 		}
 		if (_studio.ShowNewScriptModal)
 		{
 			SyncSlotIfVisible("st_ns_st", _studio.NewScriptStemRect, _studio.NewScriptStem, "chapter_02", v => _studio.NewScriptStem = v);
-			SyncSlotIfVisible("st_ns_tt", _studio.NewScriptTitleRect, _studio.NewScriptTitle, "新章节标题", v => _studio.NewScriptTitle = v);
+			SyncSlotIfVisible("st_ns_tt", _studio.NewScriptTitleRect, _studio.NewScriptTitle, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_ns_tt"), v => _studio.NewScriptTitle = v);
 			EndNativeLineEditSync();
 			return;
 		}
 		if (_studio.ShowNewProjectModal)
 		{
-			SyncSlotIfVisible("st_np_tt", _studio.NewProjTitleRect, _studio.NewProjTitle, "我的星光物语", v => _studio.NewProjTitle = v);
+			SyncSlotIfVisible("st_np_tt", _studio.NewProjTitleRect, _studio.NewProjTitle, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_np_tt"), v => _studio.NewProjTitle = v);
 			SyncSlotIfVisible("st_np_au", _studio.NewProjAuthorRect, _studio.NewProjAuthor, "Creator", v => _studio.NewProjAuthor = v);
-			SyncSlotIfVisible("st_np_dr", _studio.NewProjDirRect, _studio.NewProjDir, "留空则自动创建在当前工作区旁", v => _studio.NewProjDir = v);
+			SyncSlotIfVisible("st_np_dr", _studio.NewProjDirRect, _studio.NewProjDir, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_np_dr"), v => _studio.NewProjDir = v);
 			EndNativeLineEditSync();
 			return;
 		}
@@ -1373,9 +1372,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		switch (_studio.ActiveModule)
 		{
 			case StudioTopModule.ManifestManager:
-				SyncSlotIfVisible("st_mf_nm", _studio.MfNameRect, _studio.ManifestDraft.Name, "清单名称", v => { _studio.ManifestDraft.Name = v; _studio.ManifestDraftDirty = true; });
-				SyncSlotIfVisible("st_mf_ds", _studio.MfDescRect, _studio.ManifestDraft.Description, "用途或 Mod 组合说明", v => { _studio.ManifestDraft.Description = v; _studio.ManifestDraftDirty = true; });
-				SyncSlotIfVisible("st_mf_rt", _studio.MfRootRect, _studio.ManifestDraft.ProjectRoot, "工程根目录路径", v => { _studio.ManifestDraft.ProjectRoot = v; _studio.ManifestDraftDirty = true; });
+				SyncSlotIfVisible("st_mf_nm", _studio.MfNameRect, _studio.ManifestDraft.Name, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_mf_nm"), v => { _studio.ManifestDraft.Name = v; _studio.ManifestDraftDirty = true; });
+				SyncSlotIfVisible("st_mf_ds", _studio.MfDescRect, _studio.ManifestDraft.Description, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_mf_ds"), v => { _studio.ManifestDraft.Description = v; _studio.ManifestDraftDirty = true; });
+				SyncSlotIfVisible("st_mf_rt", _studio.MfRootRect, _studio.ManifestDraft.ProjectRoot, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_mf_rt"), v => { _studio.ManifestDraft.ProjectRoot = v; _studio.ManifestDraftDirty = true; });
 				SyncSlotIfVisible("st_mf_en", _studio.MfEntryRect, _studio.ManifestDraft.EntryScript, "scripts/duel_events.erk", v => { _studio.ManifestDraft.EntryScript = v; _studio.ManifestDraftDirty = true; });
 				break;
 
@@ -1393,20 +1392,20 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				StudioWorldMapEditorState wm = _studio.WorldMap;
 				if (wm.InspectorTab == 0)
 				{
-					SyncSlotIfVisible("wm_ci_nm", wm.CityNameRect, wm.CityName, "城市名称", v => { wm.CityName = v; wm.IsDirty = true; });
-					SyncSlotIfVisible("wm_ci_sub", wm.CitySubtitleRect, wm.CitySubtitle, "城市副标题", v => { wm.CitySubtitle = v; wm.IsDirty = true; });
-					SyncSlotIfVisible("wm_ci_reg", wm.CityRegionRect, wm.CityRegion, "所属星域/区域", v => { wm.CityRegion = v; wm.IsDirty = true; });
-					SyncSlotIfVisible("wm_ci_dsc", wm.CityDescRect, wm.CityDesc, "城市风貌描述", v => { wm.CityDesc = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_nm", wm.CityNameRect, wm.CityName, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ci_nm"), v => { wm.CityName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_sub", wm.CitySubtitleRect, wm.CitySubtitle, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ci_sub"), v => { wm.CitySubtitle = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_reg", wm.CityRegionRect, wm.CityRegion, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ci_reg"), v => { wm.CityRegion = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ci_dsc", wm.CityDescRect, wm.CityDesc, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ci_dsc"), v => { wm.CityDesc = v; wm.IsDirty = true; });
 				}
 				else if (wm.InspectorTab == 1)
 				{
-					SyncSlotIfVisible("wm_di_nm", wm.DistNameRect, wm.DistName, "片区名称", v => { wm.DistName = v; wm.IsDirty = true; });
-					SyncSlotIfVisible("wm_di_sub", wm.DistSubtitleRect, wm.DistSubtitle, "片区副标题", v => { wm.DistSubtitle = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_di_nm", wm.DistNameRect, wm.DistName, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_di_nm"), v => { wm.DistName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_di_sub", wm.DistSubtitleRect, wm.DistSubtitle, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_di_sub"), v => { wm.DistSubtitle = v; wm.IsDirty = true; });
 				}
 				else
 				{
-					SyncSlotIfVisible("wm_ri_nm", wm.RoomNameRect, wm.RoomName, "房间名称", v => { wm.RoomName = v; wm.IsDirty = true; });
-					SyncSlotIfVisible("wm_ri_dsc", wm.RoomDescRect, wm.RoomDesc, "房间环境叙事描述", v => { wm.RoomDesc = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ri_nm", wm.RoomNameRect, wm.RoomName, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ri_nm"), v => { wm.RoomName = v; wm.IsDirty = true; });
+					SyncSlotIfVisible("wm_ri_dsc", wm.RoomDescRect, wm.RoomDesc, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.wm_ri_dsc"), v => { wm.RoomDesc = v; wm.IsDirty = true; });
 				}
 				break;
 			}
@@ -1414,26 +1413,26 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			case StudioTopModule.ModWorkshop:
 				if (_studio.CurrentMod is not null)
 				{
-					SyncSlotIfVisible("st_md_nm", _studio.ModNameRect, _studio.ModDraft.Name, "模组显示名", v => { _studio.ModDraft.Name = v; _studio.ModDraftDirty = true; });
+					SyncSlotIfVisible("st_md_nm", _studio.ModNameRect, _studio.ModDraft.Name, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_nm_nm"), v => { _studio.ModDraft.Name = v; _studio.ModDraftDirty = true; });
 					SyncSlotIfVisible("st_md_ver", _studio.ModVersionRect, _studio.ModDraft.Version, "1.0.0", v => { _studio.ModDraft.Version = v; _studio.ModDraftDirty = true; });
-					SyncSlotIfVisible("st_md_au", _studio.ModAuthorRect, _studio.ModDraft.Author, "作者", v => { _studio.ModDraft.Author = v; _studio.ModDraftDirty = true; });
-					SyncSlotIfVisible("st_md_ds", _studio.ModDescRect, _studio.ModDraft.Description, "模组简介", v => { _studio.ModDraft.Description = v; _studio.ModDraftDirty = true; });
+					SyncSlotIfVisible("st_md_au", _studio.ModAuthorRect, _studio.ModDraft.Author, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_md_au"), v => { _studio.ModDraft.Author = v; _studio.ModDraftDirty = true; });
+					SyncSlotIfVisible("st_md_ds", _studio.ModDescRect, _studio.ModDraft.Description, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_md_ds"), v => { _studio.ModDraft.Description = v; _studio.ModDraftDirty = true; });
 				}
 				break;
 
 			case StudioTopModule.ProjectSettings:
 				if (_studio.ProjectSubTab == 0)
 				{
-					SyncSlotIfVisible("st_pr_tt", _studio.ProjTitleRect, _studio.ProjectDraft.Title, "游戏标题", v => { _studio.ProjectDraft.Title = v; _studio.ProjectDraftDirty = true; });
+					SyncSlotIfVisible("st_pr_tt", _studio.ProjTitleRect, _studio.ProjectDraft.Title, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_pr_tt"), v => { _studio.ProjectDraft.Title = v; _studio.ProjectDraftDirty = true; });
 					SyncSlotIfVisible("st_pr_id", _studio.ProjIdRect, _studio.ProjectDraft.ProjectId, "my_egopro_game", v => { _studio.ProjectDraft.ProjectId = v; _studio.ProjectDraftDirty = true; });
 					SyncSlotIfVisible("st_pr_vr", _studio.ProjVersionRect, _studio.ProjectDraft.Version, "0.1.0", v => { _studio.ProjectDraft.Version = v; _studio.ProjectDraftDirty = true; });
 					SyncSlotIfVisible("st_pr_au", _studio.ProjAuthorRect, _studio.ProjectDraft.Author, "Creator", v => { _studio.ProjectDraft.Author = v; _studio.ProjectDraftDirty = true; });
-					SyncSlotIfVisible("st_pr_ds", _studio.ProjDescRect, _studio.ProjectDraft.Description, "工程简介", v => { _studio.ProjectDraft.Description = v; _studio.ProjectDraftDirty = true; });
+					SyncSlotIfVisible("st_pr_ds", _studio.ProjDescRect, _studio.ProjectDraft.Description, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_pr_ds"), v => { _studio.ProjectDraft.Description = v; _studio.ProjectDraftDirty = true; });
 					SyncSlotIfVisible("st_pr_en", _studio.ProjEntryRect, _studio.ProjectDraft.EntryKojo, "scripts/duel_events.erk", v => { _studio.ProjectDraft.EntryKojo = v; _studio.ProjectDraftDirty = true; });
 				}
 				else if (_studio.ProjectSubTab == 2)
 				{
-					SyncSlotIfVisible("st_dp_out", _studio.DeployOutDirRect, _studio.DeployOutDir, "导出目标目录", v => _studio.DeployOutDir = v);
+					SyncSlotIfVisible("st_dp_out", _studio.DeployOutDirRect, _studio.DeployOutDir, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_native_line_edits.st_dp_out"), v => _studio.DeployOutDir = v);
 					SyncSlotIfVisible("st_dp_exe", _studio.DeployExeNameRect, _studio.DeployExeName, "EgoPro", v => _studio.DeployExeName = v);
 				}
 				break;
@@ -1450,12 +1449,12 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 
 		string pfx = $"sc_{_studio.SelectedScriptIdx}_{_studio.SelectedBlockIdx}_{blk.Kind}";
-		SyncSlotIfVisible(pfx + "_t", _studio.InspTitleRect, blk.Title, "事件标识...", v => { blk.Title = v; doc.IsDirty = true; });
-		SyncSlotIfVisible(pfx + "_s", _studio.InspSpeakerRect, blk.Speaker, "角色 Key...", v => { blk.Speaker = v; doc.IsDirty = true; });
-		SyncSlotIfVisible(pfx + "_x", _studio.InspTextRect, blk.Text, "输入文本内容...", v => { blk.Text = v; doc.IsDirty = true; });
-		SyncSlotIfVisible(pfx + "_p1", _studio.InspParam1Rect, blk.Param1, "参数 1...", v => { blk.Param1 = v; doc.IsDirty = true; });
-		SyncSlotIfVisible(pfx + "_p2", _studio.InspParam2Rect, blk.Param2, "参数 2...", v => { blk.Param2 = v; doc.IsDirty = true; });
-		SyncSlotIfVisible(pfx + "_p3", _studio.InspParam3Rect, blk.Param3, "参数 3...", v => { blk.Param3 = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_t", _studio.InspTitleRect, blk.Title, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits"), v => { blk.Title = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_s", _studio.InspSpeakerRect, blk.Speaker, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits.2"), v => { blk.Speaker = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_x", _studio.InspTextRect, blk.Text, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits.3"), v => { blk.Text = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_p1", _studio.InspParam1Rect, blk.Param1, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits.4"), v => { blk.Param1 = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_p2", _studio.InspParam2Rect, blk.Param2, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits.5"), v => { blk.Param2 = v; doc.IsDirty = true; });
+		SyncSlotIfVisible(pfx + "_p3", _studio.InspParam3Rect, blk.Param3, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_script_inspector_line_edits.6"), v => { blk.Param3 = v; doc.IsDirty = true; });
 	}
 
 	private void SyncCharacterDatabaseLineEdits()
@@ -1466,7 +1465,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 				"ched_roster_search",
 				_state.RosterSearchRect,
 				_state.RosterSearch,
-				"搜索角色名 / Key...",
+				ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_roster_search"),
 				txt =>
 				{
 					_state.RosterSearch = txt;
@@ -1480,17 +1479,17 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		{
 			if (_state.ActiveTabIdx == 0)
 			{
-				SyncSlotIfVisible("ched_f_key", _state.KeyInputRect, _state.Draft.Key, "例如 starlight_aria", v => { _state.Draft.Key = v.Trim(); _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_name", _state.NameInputRect, _state.Draft.Name, "角色正式显示名", v => { _state.Draft.Name = v; _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_call", _state.CallNameInputRect, _state.Draft.CallName, "可选日常称呼（留空沿用正式名）", v => { _state.Draft.CallName = v; _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_title", _state.TitleInputRect, _state.Draft.Title, "称号或头衔", v => { _state.Draft.Title = v; _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_orig", _state.OriginInputRect, _state.Draft.Origin, "所属篇章、系列或阵营", v => { _state.Draft.Origin = v; _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_key", _state.KeyInputRect, _state.Draft.Key, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_key"), v => { _state.Draft.Key = v.Trim(); _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_name", _state.NameInputRect, _state.Draft.Name, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_name"), v => { _state.Draft.Name = v; _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_call", _state.CallNameInputRect, _state.Draft.CallName, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_call"), v => { _state.Draft.CallName = v; _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_title", _state.TitleInputRect, _state.Draft.Title, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_title"), v => { _state.Draft.Title = v; _state.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_orig", _state.OriginInputRect, _state.Draft.Origin, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_orig"), v => { _state.Draft.Origin = v; _state.MarkEdited(); });
 				SyncSlotIfVisible("ched_f_color", _state.ColorInputRect, _state.Draft.ColorHex, "#6AE0FF", v => { _state.Draft.ColorHex = v.Trim(); _state.MarkEdited(); });
-				SyncSlotIfVisible("ched_f_bio", _state.BioInputRect, _state.Draft.Bio, "支持富文本：**加粗** [color=gold]金色[/color] [tag=cyan]标签[/tag]", v => { _state.Draft.Bio = v; _studio.Characters.MarkEdited(); });
+				SyncSlotIfVisible("ched_f_bio", _state.BioInputRect, _state.Draft.Bio, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_f_bio"), v => { _state.Draft.Bio = v; _studio.Characters.MarkEdited(); });
 			}
 			else if (_state.ActiveTabIdx == 4)
 			{
-				SyncSlotIfVisible("ched_card_search", _state.CardSearchRect, _state.CardSearchKeyword, "输入卡名关键词或卡密数字搜索...", v =>
+				SyncSlotIfVisible("ched_card_search", _state.CardSearchRect, _state.CardSearchKeyword, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_card_search"), v =>
 				{
 					_state.CardSearchKeyword = v;
 					ExecuteCardSearch();
@@ -1498,8 +1497,8 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			}
 			else if (_state.ActiveTabIdx == 5)
 			{
-				SyncSlotIfVisible("ched_rel_key", _state.NewRelationKeyRect, _state.NewRelationTargetKey, "输入目标角色英文 Key...", v => _state.NewRelationTargetKey = v);
-				SyncSlotIfVisible("ched_tag_in", _state.NewTagRect, _studio.Characters.NewTagText, "输入新标签名后点击右侧添加...", v => _state.NewTagText = v);
+				SyncSlotIfVisible("ched_rel_key", _state.NewRelationKeyRect, _state.NewRelationTargetKey, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_rel_key"), v => _state.NewRelationTargetKey = v);
+				SyncSlotIfVisible("ched_tag_in", _state.NewTagRect, _studio.Characters.NewTagText, ViewText.Get("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits.ched_tag_in"), v => _state.NewTagText = v);
 			}
 			else if (_state.ActiveTabIdx == 6)
 			{
@@ -1508,7 +1507,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 					if (_state.ScheduleInputRects.TryGetValue(sk, out EgoRect r) && r.Width > 20f)
 					{
 						string curVal = _state.Draft.Schedule.GetValueOrDefault(sk, "");
-						SyncSlotIfVisible($"ched_sch_{sk}", r, curVal, $"例：{defPlace}", v =>
+						SyncSlotIfVisible($"ched_sch_{sk}", r, curVal, ViewText.Format("ui.hosts.character_editor_ego_ui.sync_character_database_line_edits", ("def_place", defPlace)), v =>
 						{
 							if (string.IsNullOrWhiteSpace(v)) _state.Draft.Schedule.Remove(sk);
 							else _state.Draft.Schedule[sk] = v.Trim();
@@ -1697,7 +1696,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 		string startDir = _bridge?.Service?.CharacterWorkspace.WritableDataRoot ?? "";
 		DisplayServer.FileDialogShow(
-			"选择外部 EraScript 工程根目录或 data/ 目录",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.pick_external_directory_async.false"),
 			startDir, "", false, DisplayServer.FileDialogMode.OpenDir, [],
 			Callable.From<bool, string[], int>((ok, paths, _) =>
 			{
@@ -1712,7 +1711,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		svc.CharacterWorkspace.SetCustomDataDirectory(dirPath);
 		ReloadCharacterWorkspaceData();
-		_studio.ShowToast($"✓ 已切换角色编辑工作区：{svc.CharacterWorkspace.CharactersRoot}");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.picked_external_directory", ("characters_root", svc.CharacterWorkspace.CharactersRoot)));
 		QueueRedraw();
 	}
 
@@ -1724,7 +1723,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			? _studio.ActiveProjectRoot
 			: _studio.ManifestDraft.ProjectRoot;
 		DisplayServer.FileDialogShow(
-			"选择启动清单关联的游戏工程目录",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.pick_project_folder_for_manifest_async.false"),
 			startDir, "", false, DisplayServer.FileDialogMode.OpenDir, [],
 			Callable.From<bool, string[], int>((ok, paths, _) =>
 			{
@@ -1738,7 +1737,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		string rel = StudioManifestService.ToPortableRelativePath(dirPath, _studio.ActiveProjectRoot);
 		_studio.ManifestDraft.ProjectRoot = rel;
 		_studio.ManifestDraftDirty = true;
-		_studio.ShowToast($"已绑定清单工程目录（相对路径）：{rel}");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.picked_manifest_project_dir", ("rel", rel)));
 		QueueRedraw();
 	}
 
@@ -1749,9 +1748,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		string startDir = _bridge?.Workspace?.SavesRoot ?? _studio.ActiveProjectRoot;
 		string defName = StudioManifestService.SanitizeFolderKey(_studio.ManifestDraft.Name);
 		if (string.IsNullOrWhiteSpace(defName)) defName = "launch_manifest";
-		string[] filters = ["*.json ; EgoPro 启动清单 (*.json)"];
+		string[] filters = [ViewText.Get("ui.hosts.character_editor_ego_ui.export_selected_manifest_async.filters")];
 		DisplayServer.FileDialogShow(
-			"导出启动清单 JSON",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.export_selected_manifest_async.false"),
 			startDir, defName + ".json", false, DisplayServer.FileDialogMode.SaveFile, filters,
 			Callable.From<bool, string[], int>((ok, paths, _) =>
 			{
@@ -1772,7 +1771,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (Engine.IsEditorHint() || _bridge is null)
 			return;
 		_bridge.pick_mod_zip_file_async();
-		_studio.ShowToast("请选择要导入的 Mod 压缩包 (.zip)（安卓也可直接放入 /storage/emulated/0/EgoProMobile/mods/）");
+		_studio.ShowToast(ViewText.Get("ui.hosts.character_editor_ego_ui.import_mod_zip_file_async"));
 	}
 
 	private void ImportManifestFileAsync()
@@ -1780,9 +1779,9 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		if (Engine.IsEditorHint() || !DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
 			return;
 		string startDir = _bridge?.Workspace?.SavesRoot ?? _studio.ActiveProjectRoot;
-		string[] filters = ["*.json ; EgoPro 启动清单 (*.json)"];
+		string[] filters = [ViewText.Get("ui.hosts.character_editor_ego_ui.import_manifest_file_async.filters")];
 		DisplayServer.FileDialogShow(
-			"导入启动清单 JSON",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.import_manifest_file_async.false"),
 			startDir, "", false, DisplayServer.FileDialogMode.OpenFile, filters,
 			Callable.From<bool, string[], int>((ok, paths, _) =>
 			{
@@ -1818,7 +1817,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 			return;
 		string startDir = System.IO.Directory.Exists(_studio.DeployOutDir) ? _studio.DeployOutDir : _studio.ActiveProjectRoot;
 		DisplayServer.FileDialogShow(
-			"选择绿色游戏包导出目标目录",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.pick_deploy_output_dir_async.false"),
 			startDir, "", false, DisplayServer.FileDialogMode.OpenDir, [],
 			Callable.From<bool, string[], int>((ok, paths, _) =>
 			{
@@ -1841,12 +1840,12 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		string startDir = _studio.ActiveProjectRoot;
 		if (string.IsNullOrWhiteSpace(startDir))
 			startDir = _bridge?.Service?.CharacterWorkspace.WritableDataRoot ?? "";
-		string[] filters = ["*.png,*.jpg,*.jpeg,*.webp ; 角色图片 (*.png, *.jpg, *.webp)"];
+		string[] filters = [ViewText.Get("ui.hosts.character_editor_ego_ui.pick_character_image_async.filters")];
 		string dialogTitle = kind == "avatar"
-			? "选择角色头像图片"
+			? ViewText.Get("ui.hosts.character_editor_ego_ui.pick_character_image_async.dialog_title")
 			: (kind.StartsWith("expr:", StringComparison.OrdinalIgnoreCase)
-				? $"选择表情「{kind[5..]}」专属立绘图片"
-				: "选择角色默认全身立绘图片");
+				? ViewText.Format("ui.hosts.character_editor_ego_ui.pick_character_image_async.dialog_title.2", ("value", kind[5..]))
+				: ViewText.Get("ui.hosts.character_editor_ego_ui.pick_character_image_async.dialog_title.3"));
 		DisplayServer.FileDialogShow(
 			dialogTitle,
 			startDir, "", false, DisplayServer.FileDialogMode.OpenFile, filters,
@@ -1881,7 +1880,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		}
 		RefreshCustomImageTextures();
 		_state.MarkEdited();
-		_studio.ShowToast($"✓ 已绑定相对路径图像：{portable}");
+		_studio.ShowToast(ViewText.Format("ui.hosts.character_editor_ego_ui.picked_character_image", ("portable", portable)));
 		QueueRedraw();
 	}
 
@@ -1898,19 +1897,19 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 
 	private void PopulateEditorPreviewSample()
 	{
-		_studio.ActiveProjectRoot = ".";
+		_studio.ActiveProjectRoot = "";
 		_studio.ActiveProjectDisplayPath = ".";
-		_studio.ProjectDraft.Title = "EgoPro 游戏与 Mod 创作工作台";
+		_studio.ProjectDraft.Title = ViewText.Get("ui.hosts.character_editor_ego_ui.populate_editor_preview_sample");
 		_state.WorkspacePathDisplay = "data/characters";
 		_state.LoadRecord(new ErcCharacterRecord(), isNewUnsaved: true, markDirty: false);
 
 		var sampleMf = new StudioLaunchManifest
 		{
 			Id = "preview_default",
-			Name = "标准星光物语 · 默认配置",
+			Name = ViewText.Get("ui.hosts.character_editor_ego_ui.populate_editor_preview_sample.sample_mf"),
 			Category = "game",
-			Description = "编辑器预览模式下的默认启动清单",
-			ProjectRoot = ".",
+			Description = ViewText.Get("ui.hosts.character_editor_ego_ui.populate_editor_preview_sample.sample_mf.2"),
+			ProjectRoot = "",
 			Pinned = true,
 		};
 		_studio.ManifestStore.Manifests.Add(sampleMf);
@@ -1918,21 +1917,11 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_studio.SelectManifest(sampleMf);
 
 		var sampleDoc = StudioScriptAndAssetService.BuildDocument(
+			"",
 			"scripts/prologue.erk",
-			"scripts/prologue.erk",
-			"core",
-			"""
-			# 序章 · 星光决斗启程
-			@EVENT("prologue")
-			@KOJO on_prologue
-				aria.excited: 新的决斗篇章就此展开！
-				@CHOICE "enter_hall" 「前往决斗馆」
-					aria.smile: 太好了，我们出发吧！
-					@DO aria.favor += 3
-				@CHOICE "check_deck" 「先整理卡组」
-					aria.normal: 嗯，做好万全准备也很重要。
-				@RETURN true
-			""");
+			"preview",
+			ViewText.Get("ui.hosts.character_editor_ego_ui.populate_editor_preview_sample.core"));
+		sampleDoc.IsPreview = true;
 		_studio.Scripts.Add(sampleDoc);
 		_studio.ScriptFlowchart = StudioScriptAndAssetService.BuildStoryFlowchart(sampleDoc, true);
 		_studio.NarrativeMap = StudioScriptAndAssetService.BuildNarrativeMap(_studio.Scripts, true);
@@ -1944,7 +1933,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		var fresh = ws.CreateNewDraft(src.Category, src.Key + "_copy");
 		c.Key = fresh.Key;
 		c.Id = fresh.Id;
-		c.Name = src.Name + " (副本)";
+		c.Name = src.Name + ViewText.Get("ui.hosts.character_editor_ego_ui.create_inline_clone");
 		c.SourceFilePath = "";
 		return c;
 	}

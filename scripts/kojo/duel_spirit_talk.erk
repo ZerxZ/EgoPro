@@ -1,0 +1,86 @@
+// 玩家主动呼唤场上的伙伴。callout_pick 只统计本局同区域、同卡号、同动作的已回应次数。
+@EVENT("duel_interact_call_card_90000208", PRIORITY: 150)
+@KOJO duel_ego_dragon_answers
+    @IF callout_pick == 0
+        spirit_ego_dragon.confident: 听见了，{player}。即使隔着整片星海，我也认得你的声音。
+    @ELSE
+        spirit_ego_dragon.normal: 这一次，换我念你的名字。{player}，听见回声了吗？
+    @RETURN true
+
+@EVENT("duel_interact_call_energetic", PRIORITY: 100)
+@KOJO duel_energetic_answers
+    @IF callout_pick == 0
+        spirit_amber.excited: 到！{player}，我举这么高的手，你看见没？
+    @ELSE
+        spirit_amber.happy: 到、到、到！再叫一声，我就要跟着节拍跳起来啦！
+    @RETURN true
+
+@EVENT("duel_interact_listen_knight", PRIORITY: 100)
+@KOJO duel_knight_answers
+    @IF duel.defending
+        duel_tactician.normal: 听，盾面在响。只要你还站在我身后，我就守在这里。
+    @ELSE
+        duel_tactician.normal: 我的脚步跟着你的心跳。别急，我们一起数三拍。
+    @RETURN true
+
+@EVENT("duel_interact_call_elegant", PRIORITY: 100)
+@KOJO duel_elegant_answers
+    @IF callout_pick == 0
+        duel_tactician.normal: 是你呀，{player}。你一叫我的名字，连周围的光都柔和了些。
+    @ELSE
+        duel_tactician.normal: 呵呵，我一直看着你呢。这一回，有什么悄悄话想说？
+    @RETURN true
+
+@EVENT("duel_interact_listen_scholar", PRIORITY: 100)
+@KOJO duel_scholar_answers
+    @IF duel.self_lp < duel.opp_lp
+        duel_tactician.normal: 我翻过许多对局记录，最精彩的那几页，往往就从这里开始。
+    @ELSE
+        duel_tactician.normal: 我正在记今天的对局。空着的这一行，留给你亲手写。
+    @RETURN true
+
+@EVENT("duel_interact_encourage_cool", PRIORITY: 100)
+@KOJO duel_cool_answers
+    @IF callout_pick == 0
+        duel_tactician.normal: 收到。……刚才那句话，能再说一次吗？
+    @ELSE
+        duel_tactician.normal: 嗯，这次记住了。下一回紧张的时候，我会想起你的声音。
+    @RETURN true
+
+@EVENT("duel_interact_encourage_sovereign", PRIORITY: 100)
+@KOJO duel_sovereign_answers
+    @IF duel.self_lp < duel.opp_lp
+        duel_tactician.confident: 竟然还轮到你来宽慰我。很好，今日便与你一同走出逆境。
+    @ELSE
+        duel_tactician.confident: 这样的喝彩，我只收你的。来吧，让我也见识一下你的风采。
+    @RETURN true
+
+@EVENT("duel_interact_call_default", PRIORITY: 50)
+@KOJO duel_spirit_answers
+    @IF callout_pick == 0
+        duel_tactician.normal: 我在这里，{player}。刚刚那一声，我听得很清楚。
+    @ELSE
+        duel_tactician.normal: 嗯，还在听。下次叫我的时候，也告诉我你在想什么吧。
+    @RETURN true
+
+@EVENT("duel_interact_listen_default", PRIORITY: 50)
+@KOJO duel_spirit_whispers
+    @IF duel.defending
+        duel_tactician.normal: 靠近一点，我替你挡住这阵风。听见了吗？场地底下有星星在唱歌。
+    @ELSEIF duel.self_lp < duel.opp_lp
+        duel_tactician.normal: 刚才我也有点慌。可你还愿意停下来听我说话，我就安心了。
+    @ELSEIF callout_pick == 0
+        duel_tactician.normal: 其实我登场时悄悄许了个愿。想和你一起看到这场决斗的最后一张牌。
+    @ELSE
+        duel_tactician.normal: 嘘，先别把我的愿望告诉别人。等决斗结束，我们再一起庆祝。
+    @RETURN true
+
+@EVENT("duel_interact_encourage_default", PRIORITY: 50)
+@KOJO duel_spirit_recovers
+    @IF duel.self_lp < duel.opp_lp
+        duel_tactician.normal: 你还愿意相信我啊。好，落后的这几步，我们一起追！
+    @ELSEIF callout_pick == 0
+        duel_tactician.normal: 谢谢，{player}。有你这句话，我就敢抬头看向对面了。
+    @ELSE
+        duel_tactician.normal: 这次该轮到我为你加油了。{player}，尽管按自己的节奏来！
+    @RETURN true

@@ -1,5 +1,7 @@
 # EgoGui
 
+EgoPro 中的使用约定见 [内容分层](../docs/ERASCRIPT_ARCHITECTURE.md)。控件库只处理布局、输入、焦点和绘制。游戏文案通过 Godot 宿主的 `ViewText` 注入，业务数值、对话路径和存档均由纯 C# 后端提供。请保持控件库可独立测试。
+
 > **A cross-platform, language-agnostic UI library with a razor sharp focus on performance, simplicity and expressive power.**
 
 EgoGui fuses the best strengths of **PanGui** (data-oriented zero-GC linear arena, multi-pass IMGUI, SDF rendering), **React** (zero-GC native Hooks, keyed reconciliation, context, subtree memoization), **HTML + Modern CSS** (Flexbox, CSS Grid, variables, pseudo-classes, smooth easing & spring transitions), **Unity UXML/USS** (hot-reloadable markup & stylesheets), and **Dear ImGui** (zero-boilerplate tools & 20-byte `ImDrawVert`-compatible draw buffers) — plus **Roslyn compile-time source generators**, a **CodeMirror-class code editor**, and a canonical `EgoUiBlueprint` IR.

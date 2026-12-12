@@ -218,9 +218,9 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
                 "\t@RETURN true\r\n",
                 Encoding.UTF8);
 
-            // 等待防抖自动热重载完成（最多 2.5 秒）
+            // 等待文件监听防抖和整份内容快照编译完成，允许全套并发回归期间的调度延迟。
             bool sawHotReloadEvent = false;
-            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2.5);
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
             while (DateTime.UtcNow < deadline && !sawHotReloadEvent)
             {
                 while (svc.TryDequeueEvent(out BackendOutboundEvent? ev))
@@ -247,6 +247,16 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
             Assert.NotEmpty(v2Msgs);
             Assert.Contains("V2:ホットリロード成功！:female:genderless", v2Msgs[0].Text);
 
+            // 不发布半写入的 .erc，也不要因 .ers 编译失败意外切换已加载的原文。
+            svc.SetHotReloadEnabled(false);
+            var active = svc.EraContent;
+            string draft = Path.Combine(ws.DataRoot, "editing.erc");
+            File.WriteAllText(draft, "ui_text(\"test.pending\")\n    set_text(\"unfinished", Encoding.UTF8);
+            var invalidData = svc.TriggerHotReloadNow();
+            Assert.False(invalidData.Success);
+            Assert.Same(active, svc.EraContent);
+            File.WriteAllText(draft, "ui_text(\"test.pending\")\n    set_text(\"ready\")", Encoding.UTF8);
+
             // 3. 写入语法错误脚本时应安全报错并保留上一个可用运行时不中断
             File.WriteAllText(
                 Path.Combine(ws.ScriptsRoot, "broken_syntax.ers"),
@@ -255,11 +265,15 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
 
             ExternalProjectReloadResult failedRes = svc.TriggerHotReloadNow();
             Assert.False(failedRes.Success);
+            Assert.Same(active, svc.EraContent);
             Assert.False(string.IsNullOrWhiteSpace(failedRes.ErrorMessage));
 
             IReadOnlyList<EraCutinMessage> stillAlive = await svc.TriggerEraCutinAsync("duel_start");
             Assert.NotEmpty(stillAlive);
             Assert.Contains("V2:ホットリロード成功！:female:genderless", stillAlive[0].Text);
+            File.Delete(Path.Combine(ws.ScriptsRoot, "broken_syntax.ers"));
+            Assert.True(svc.TriggerHotReloadNow().Success);
+            Assert.Equal("ready", svc.EraContent.UiText("test.pending"));
         }
         finally
         {

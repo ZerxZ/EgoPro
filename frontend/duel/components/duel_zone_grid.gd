@@ -8,6 +8,7 @@ signal zone_hovered(card_data: Dictionary)
 const COL_X := [-1.72, -0.86, 0.0, 0.86, 1.72]
 const ZONE_SHADER := preload("res://frontend/duel/duel_zone.gdshader")
 const WELL_PORTAL_SHADER := preload("res://frontend/duel/shaders/duel_well_portal.gdshader")
+const WELL_RIM_IDLE_ENERGY := 0.095
 const ACTIVATE_SHADER := preload("res://frontend/duel/shaders/duel_vfx_activate.gdshader")
 const MONSTER_RELIEF_SHADER := preload("res://frontend/duel/shaders/duel_monster_relief.gdshader")
 
@@ -28,6 +29,8 @@ var _shared_link_arrow_mat: StandardMaterial3D
 var _is_mobile: bool = false
 var _zone_nodes: Dictionary = {}
 var _zone_highlights: Dictionary = {}
+var _hovered_zone := ""
+@onready var _cursor := preload("res://frontend/duel/components/duel_zone_cursor.gd").new()
 var _active_reliefs: Array[Dictionary] = []
 var _opp_hand_root: Node3D
 var _self_deck_stack: Dictionary = {}
@@ -40,16 +43,27 @@ var _monster_relief_enabled: bool = true
 var _recent_flight_zones: Dictionary = {} # zone_key -> expiry _idle_clock (suppresses duplicate drop entrance after card_move flight!)
 
 
+var _view_snapshot: Dictionary = {}
+
+
+const BoardText := preload("res://frontend/duel/duel_board_text.gd")
+var _text := BoardText.new()
+
+
 func _ready() -> void:
+	_text.bind_view(self)
+	_text.changed.connect(_refresh_board_text)
 	_is_mobile = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
 		or OS.get_name() == "Android" or OS.get_name() == "iOS"
 	_shared_zone_mat = ShaderMaterial.new()
 	_shared_zone_mat.shader = ZONE_SHADER
+	_shared_zone_mat.set_shader_parameter("grain_map", preload("res://frontend/duel/shaders/duel_arena_grain.tres"))
 	_init_shared_geometry()
 	_opp_hand_root = Node3D.new()
 	_opp_hand_root.name = "OpponentHand3D"
 	add_child(_opp_hand_root)
 	_build_all_zones()
+	add_child(_cursor)
 
 
 func _init_shared_geometry() -> void:
@@ -330,8 +344,29 @@ func replay_monster_relief_emergence(zone_key: String) -> void:
 
 
 func set_highlights(highlight_map: Dictionary) -> void:
+	if _zone_highlights == highlight_map:
+		return
 	_zone_highlights = highlight_map.duplicate()
 	_refresh_zone_frames()
+
+
+func set_hovered_zone(zone_key: String) -> void:
+	if _hovered_zone == zone_key:
+		return
+	_hovered_zone = zone_key
+	_cursor.visible = _zone_nodes.has(zone_key)
+	if not _cursor.visible:
+		return
+	var origin: Node3D = _zone_nodes[zone_key].root
+	_cursor.transform = origin.transform
+	_cursor.position.y += 0.035
+	if zone_key.ends_with(":GY") or zone_key.ends_with(":BAN"):
+		_cursor.scale *= 0.82
+	elif zone_key.ends_with(":EX") or zone_key.ends_with(":DECK"):
+		_cursor.position.y += 0.16
+	var card := get_zone_card_data(zone_key)
+	if not card.is_empty():
+		zone_hovered.emit(card)
 
 
 func has_zone(zone_key: String) -> bool:
@@ -458,18 +493,16 @@ func pick_zone(camera: Camera3D, screen_pos: Vector2, filter_keys: Array[String]
 	var hit: Vector3 = ray_origin + ray_dir * t
 
 	var best_key := ""
-	var best_dist := 0.56
-	var use_filter := not filter_keys.is_empty()
+	var best_dist := 0.56 * 0.56
 	for zk in _zone_nodes.keys():
 		var zstr := String(zk)
-		if use_filter and not filter_keys.has(zstr):
-			continue
 		var zp: Vector3 = (_zone_nodes[zstr]["root"] as Node3D).global_position
-		var dist: float = Vector2(hit.x - zp.x, hit.z - zp.z).length()
+		var dist := Vector2(hit.x - zp.x, hit.z - zp.z).length_squared()
 		if dist < best_dist:
 			best_dist = dist
 			best_key = zstr
-	return best_key
+	# 先决定实际指向的格，再检查候选。否则禁用格边缘会吸附到相邻合法格。
+	return best_key if filter_keys.is_empty() or filter_keys.has(best_key) else ""
 
 
 func mark_zone_flight_arriving(zone_key: String, ttl: float = 0.95) -> void:
@@ -485,7 +518,22 @@ func _consume_recent_flight(zone_key: String) -> bool:
 	return exp_t >= _idle_clock
 
 
+func _refresh_board_text() -> void:
+	for zone_key: String in _zone_nodes:
+		var slot: Dictionary = _zone_nodes[zone_key]
+		if zone_key.ends_with(":F"):
+			slot["short_tag"] = _text.ui_text("duel.board.field")
+			if slot.card_data.is_empty():
+				slot.label_3d.text = slot.short_tag
+		if not slot.card_data.is_empty():
+			# 刷新已经呈现的卡片，保留非空签名以免重复播放入场动画。
+			slot["sig"] = "refresh"
+	if not _view_snapshot.is_empty():
+		apply_snapshot(_view_snapshot)
+
+
 func apply_snapshot(snapshot: Dictionary) -> void:
+	_view_snapshot = snapshot
 	var self_side: Dictionary = snapshot.get("self", {})
 	var opp_side: Dictionary = snapshot.get("opponent", {})
 	var chains: Array = snapshot.get("chain", [])
@@ -552,8 +600,8 @@ func _build_all_zones() -> void:
 
 	_create_tile_zone("shared:EMZ_L", "", Vector3(-0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
 	_create_tile_zone("shared:EMZ_R", "", Vector3(0.86, 0.014, 0.0), Color(0.44, 0.43, 0.36), 3)
-	_create_tile_zone("self:F", "场地", Vector3(-2.50, 0.014, 0.94), Color(0.32, 0.56, 0.44), 4)
-	_create_tile_zone("oppo:F", "场地", Vector3(2.50, 0.014, -0.94), Color(0.28, 0.48, 0.38), 4)
+	_create_tile_zone("self:F", _text.ui_text("duel.board.field"), Vector3(-2.50, 0.014, 0.94), Color(0.32, 0.56, 0.44), 4)
+	_create_tile_zone("oppo:F", _text.ui_text("duel.board.field"), Vector3(2.50, 0.014, -0.94), Color(0.28, 0.48, 0.38), 4)
 
 	# Master Duel stepped circular Graveyard (sapphire ring) & Banished (magenta-purple ring) wells leaving Z=0 flanks open for Phase Orb & Timer!
 	_create_well_zone("self:BAN", "0", Vector3(2.74, 0.02, 0.72), 0.25, Color(0.68, 0.24, 0.74), Color(0.08, 0.04, 0.12))
@@ -562,10 +610,10 @@ func _build_all_zones() -> void:
 	_create_well_zone("oppo:GY", "0", Vector3(-2.58, 0.02, -1.40), 0.28, Color(0.20, 0.48, 0.88), Color(0.04, 0.06, 0.12))
 
 	# True 180° mirrored outer-corner 18° angled Deck & Extra Deck stacks (exact Master Duel symmetry!)
-	_create_deck_zone("self:EX", "15", Vector3(-2.74, 0.02, 2.22), -18.0)
-	_create_deck_zone("self:DECK", "40", Vector3(2.74, 0.02, 2.22), 18.0)
-	_create_deck_zone("oppo:DECK", "40", Vector3(-2.74, 0.02, -2.22), 198.0)
-	_create_deck_zone("oppo:EX", "15", Vector3(2.74, 0.02, -2.22), 162.0)
+	_create_deck_zone("self:EX", "—", Vector3(-2.74, 0.02, 2.22), -18.0)
+	_create_deck_zone("self:DECK", "—", Vector3(2.74, 0.02, 2.22), 18.0)
+	_create_deck_zone("oppo:DECK", "—", Vector3(-2.74, 0.02, -2.22), 198.0)
+	_create_deck_zone("oppo:EX", "—", Vector3(2.74, 0.02, -2.22), 162.0)
 
 	_self_deck_stack = _build_card_stack(_zone_nodes["self:DECK"]["root"], 0.18, false)
 	_opp_deck_stack = _build_card_stack(_zone_nodes["oppo:DECK"]["root"], 0.18, true)
@@ -601,10 +649,10 @@ func _create_well_zone(zone_key: String, short_tag: String, pos: Vector3, radius
 	oc.top_radius = radius; oc.bottom_radius = radius * 1.12; oc.height = 0.08; oc.radial_segments = 24
 	rim.mesh = oc; rim.position = Vector3(0, 0.04, 0)
 	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = rim_col
+	rmat.albedo_color = rim_col.lerp(Color("526377"), 0.62)
 	rmat.emission_enabled = true
 	rmat.emission = rim_col
-	rmat.emission_energy_multiplier = 0.45
+	rmat.emission_energy_multiplier = WELL_RIM_IDLE_ENERGY
 	rmat.roughness = 0.42
 	rmat.metallic = 0.35
 	rim.material_override = rmat; zroot.add_child(rim)
@@ -757,7 +805,6 @@ func _attach_zone_meta(
 		col.shape = box; col.position = Vector3(0, 0.16, 0)
 		area.add_child(col)
 		area.input_event.connect(_on_zone_area_input_event.bind(zone_key))
-		area.mouse_entered.connect(_on_zone_area_mouse_entered.bind(zone_key))
 		zroot.add_child(area)
 
 	var lbl := Label3D.new()
@@ -840,12 +887,6 @@ func _kill_slot_tweens(slot: Dictionary) -> void:
 func _on_zone_area_input_event(_cam: Node, ev: InputEvent, _p: Vector3, _n: Vector3, _idx: int, zone_key: String) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		zone_clicked.emit(zone_key, get_zone_card_data(zone_key))
-
-
-func _on_zone_area_mouse_entered(zone_key: String) -> void:
-	var cd := get_zone_card_data(zone_key)
-	if not cd.is_empty():
-		zone_hovered.emit(cd)
 
 
 func _clear_zone_visual(zone_key: String) -> void:
@@ -978,13 +1019,13 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 			def_s = "%d%s" % [def_val, def_arrow]
 		var stat_str: String
 		if is_link:
-			stat_str = "ATK %s" % atk_s
+			stat_str = _text.format_ui_text("duel.board.attack", {"attack": atk_s})
 		elif is_defense:
-			stat_str = "%s / [%s]" % [atk_s, def_s]
+			stat_str = _text.format_ui_text("duel.board.defense_stats", {"attack": atk_s, "defense": def_s})
 		else:
-			stat_str = "[%s] / %s" % [atk_s, def_s]
+			stat_str = _text.format_ui_text("duel.board.attack_stats", {"attack": atk_s, "defense": def_s})
 		if ov > 0:
-			stat_str += " ×%d" % ov
+			stat_str += _text.format_ui_text("duel.board.attached", {"count": ov})
 		lbl.text = stat_str
 		lbl.position = Vector3(0.0, 0.055, 0.36 if is_opponent else 0.30)
 		lbl.font_size = 27
@@ -1006,7 +1047,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 			star_lbl.name = "StarLabel"
 			star_lbl.font = CardTextureCache.get_ui_font(true)
 			var base_lvl: int = int(card_data.get("base_level", lvl))
-			star_lbl.text = ("L-%d" % lvl) if is_link else (("☆%d" % lvl) if is_xyz else ("★%d" % lvl))
+			star_lbl.text = (_text.format_ui_text("duel.board.link", {"level": lvl})) if is_link else (("☆%d" % lvl) if is_xyz else ("★%d" % lvl))
 			star_lbl.font_size = 22
 			star_lbl.pixel_size = 0.0044
 			star_lbl.position = Vector3(-0.21 if is_opponent else 0.21, 0.06, 0.16 if is_opponent else 0.14)
@@ -1054,17 +1095,17 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 		lbl.position = Vector3(0.0, 0.055, 0.26)
 		lbl.font_size = 20
 		if not is_opponent and code > 0:
-			lbl.text = "盖:" + String(card_data.get("name", "")).substr(0, 4)
+			lbl.text = _text.format_ui_text("duel.board.set_card", {"name": String(card_data.get("name", "")).substr(0, 4)})
 			lbl.modulate = Color(0.76, 0.88, 1.0, 0.94)
 		else:
-			lbl.text = "SET"
+			lbl.text = _text.ui_text("duel.board.hidden")
 			lbl.modulate = Color(0.72, 0.78, 0.92, 0.85)
 
 	# P1: 3D Effect-Disabled crimson X badge & Counter golden badge (always readable above card!)
 	if not is_face_down and bool(card_data.get("is_disabled", false)):
 		var dis_lbl := Label3D.new()
 		dis_lbl.font = CardTextureCache.get_ui_font(true)
-		dis_lbl.text = "✖ 无效"
+		dis_lbl.text = _text.ui_text("duel.board.negated")
 		dis_lbl.font_size = 30
 		dis_lbl.pixel_size = 0.0048
 		dis_lbl.position = Vector3(0.0, 0.28, 0.0)
@@ -1079,7 +1120,7 @@ func _sync_zone_card_visual(zone_key: String, card_data: Dictionary, is_monster_
 	if not is_face_down and c_total > 0:
 		var cnt_lbl := Label3D.new()
 		cnt_lbl.font = CardTextureCache.get_ui_font(true)
-		cnt_lbl.text = "◈×%d" % c_total
+		cnt_lbl.text = _text.format_ui_text("duel.board.counters", {"count": c_total})
 		cnt_lbl.font_size = 24
 		cnt_lbl.pixel_size = 0.0044
 		cnt_lbl.position = Vector3(0.22 if is_opponent else -0.22, 0.14, -0.16 if is_opponent else -0.18)
@@ -1297,10 +1338,10 @@ func _update_deck_and_pile_badges(side_prefix: String, side_data: Dictionary) ->
 	var ban_cnt: int = int(side_data.get("banished_count", 0))
 	var ex_cnt: int = int(side_data.get("extra_count", 0))
 
-	_set_pile_label("%s:DECK" % side_prefix, "卡组 %d" % deck_cnt, deck_cnt > 0)
-	_set_pile_label("%s:GY" % side_prefix, "墓地 %d" % gy_cnt, gy_cnt > 0)
-	_set_pile_label("%s:BAN" % side_prefix, "除外 %d" % ban_cnt, ban_cnt > 0)
-	_set_pile_label("%s:EX" % side_prefix, "额外 %d" % ex_cnt, ex_cnt > 0)
+	_set_pile_label("%s:DECK" % side_prefix, _text.format_ui_text("duel.board.deck", {"count": deck_cnt}), deck_cnt > 0)
+	_set_pile_label("%s:GY" % side_prefix, _text.format_ui_text("duel.board.grave", {"count": gy_cnt}), gy_cnt > 0)
+	_set_pile_label("%s:BAN" % side_prefix, _text.format_ui_text("duel.board.banished", {"count": ban_cnt}), ban_cnt > 0)
+	_set_pile_label("%s:EX" % side_prefix, _text.format_ui_text("duel.board.extra", {"count": ex_cnt}), ex_cnt > 0)
 
 	_set_well_glow("%s:GY" % side_prefix, gy_cnt > 0, Color(0.22, 0.56, 1.0))
 	_set_well_glow("%s:BAN" % side_prefix, ban_cnt > 0, Color(0.82, 0.28, 0.88))
@@ -1392,7 +1433,8 @@ func _rebuild_opponent_3d_hand(hand_count: int) -> void:
 		card_back.mesh = _shared_opp_hand_quad
 		card_back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card_back.position = Vector3(start_x + float(i) * spacing, 0.44, -2.56 - absf(rel) * 0.03)
-		card_back.rotation_degrees = Vector3(24.0, 0.0, rel * -3.0)
+		# 牌背朝向俯视镜头，在宽屏下也能分辨对手手牌张数。
+		card_back.rotation_degrees = Vector3(-54.0, 0.0, rel * -3.0)
 		card_back.material_override = _shared_opp_hand_mat
 		_opp_hand_root.add_child(card_back)
 
@@ -1449,7 +1491,7 @@ func _refresh_zone_frames() -> void:
 				wmat.set_shader_parameter("activity", float(slot.get("well_activity", 0.24)))
 				if rmat != null:
 					rmat.emission = base_col
-					rmat.emission_energy_multiplier = 0.45
+					rmat.emission_energy_multiplier = WELL_RIM_IDLE_ENERGY
 
 		# Deck / Extra Deck stack tray & top card shader border highlight
 		var stack := _get_deck_stack_for_zone(zstr)

@@ -1,0 +1,29 @@
+ui_text("duel.summon.fusion")
+    set_text("融合召唤")
+
+ui_text("duel.summon.synchro")
+    set_text("同调召唤")
+
+ui_text("duel.summon.xyz")
+    set_text("超量召唤")
+
+ui_text("duel.summon.link")
+    set_text("连接召唤")
+
+ui_text("duel.summon.ritual")
+    set_text("仪式召唤")
+
+ui_text("duel.summon.pendulum")
+    set_text("灵摆召唤")
+
+ui_text("duel.summon.tribute")
+    set_text("上级召唤")
+
+ui_text("duel.summon.flip")
+    set_text("反转召唤")
+
+ui_text("duel.summon.special")
+    set_text("特殊召唤")
+
+ui_text("duel.summon.normal")
+    set_text("通常召唤")

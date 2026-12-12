@@ -73,15 +73,15 @@ public static class DuelHudFlowOverlays
 				{
 					string actorTag = !string.IsNullOrWhiteSpace(s.TurnBannerActorName) ? $" · {s.TurnBannerActorName}" : "";
 					string mainTitle = isTeammate
-						? $"PARTNER'S TURN · 搭档回合{actorTag}"
+						? ViewText.Format("ui.duel.duel_hud_flow_overlays.turn_change_banner.main_title", ("actor_tag", actorTag))
 						: (s.TurnBannerIsSelf
-							? $"YOUR TURN · 我方回合{(s.IsTagDuel ? actorTag : "")}"
-							: $"OPPONENT'S TURN · 对手回合{(s.IsTagDuel ? actorTag : "")}");
+							? ViewText.Format("ui.duel.duel_hud_flow_overlays.turn_change_banner.main_title.2", ("value", $"{(s.IsTagDuel ? actorTag : "")}"))
+							: ViewText.Format("ui.duel.duel_hud_flow_overlays.turn_change_banner.main_title.3", ("value", $"{(s.IsTagDuel ? actorTag : "")}")));
 					string subTitle = !string.IsNullOrWhiteSpace(s.TurnBannerSubOverride)
 						? s.TurnBannerSubOverride
 						: (isTeammate
-							? "2v2 搭档执子 · 共享场面与 16000 LP"
-							: (s.TurnBannerIsSelf ? "我方主导权 · 准备抽卡与展开" : "对手回合 · 留意连锁响应时点"));
+							? ViewText.Get("ui.duel.duel_hud_flow_overlays.turn_change_banner.sub_title")
+							: (s.TurnBannerIsSelf ? ViewText.Get("ui.duel.duel_hud_flow_overlays.turn_change_banner.sub_title.2") : ViewText.Get("ui.duel.duel_hud_flow_overlays.turn_change_banner.sub_title.3")));
 					ui.Label("tt_main", mainTitle).Bold().FontSize(26f)
 						.Color(EgoColor.FromFloats(1f, 0.98f, 0.94f, alpha));
 					ui.Label("tt_sub", subTitle).FontSize(13.5f)
@@ -134,7 +134,7 @@ public static class DuelHudFlowOverlays
 			.Border(2.5f, EgoColor.FromFloats(panelBorder.Rf, panelBorder.Gf, panelBorder.Bf, alpha))
 			.Radius(14f).Chamfer(0f, 20f, 0f, 20f).Shadow(0f, 16f, 36f))
 		{
-			ui.Label("rps_hdr", $"✦ 第 {s.RpsResultRound} 轮 · 猜拳开牌结果").Bold().FontSize(15f)
+			ui.Label("rps_hdr", ViewText.Format("ui.duel.duel_hud_flow_overlays.rps_result_overlay.rps_hdr", ("rps_result_round", s.RpsResultRound))).Bold().FontSize(15f)
 				.Color(EgoColor.FromFloats(0.92f, 0.80f, 0.44f, alpha));
 
 			using (ui.Row("rps_clash_row").Gap(18f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
@@ -175,7 +175,7 @@ public static class DuelHudFlowOverlays
 	private static void RenderRpsHandTile(
 		EgoUi ui, string id, string ownerName, int hand, string handLabel, bool isWinner, bool isSelfSide, float alpha)
 	{
-		string crest = hand switch { 1 => "剪", 2 => "石", 3 => "布", _ => "?" };
+		string crest = hand switch { 1 => ViewText.Get("ui.duel.duel_hud_flow_overlays.rps_hand_tile.crest"), 2 => ViewText.Get("ui.duel.duel_hud_flow_overlays.rps_hand_tile.crest.2"), 3 => ViewText.Get("ui.duel.duel_hud_flow_overlays.rps_hand_tile.crest.3"), _ => "?" };
 		string eng = hand switch { 1 => "SCISSORS", 2 => "ROCK", 3 => "PAPER", _ => "" };
 		EgoColor sideCol = isSelfSide ? ColorSelf : ColorOpp;
 		EgoColor borderCol = isWinner ? ColorLime : sideCol;
@@ -289,7 +289,7 @@ public static class DuelHudFlowOverlays
 				ui.Label("rv_title", s.RevealToastTitle).Bold().FontSize(15.5f).Color(titleCol).Grow(1f);
 				if (s.RevealToastHold)
 				{
-					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", "确认继续", 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check, keyHint: "Enter"))
+					if (CyberPrimitives.ChamferSlashButton(ui, "rv_ack", ViewText.Get("ui.duel.duel_hud_flow_overlays.reveal_toast.rv_ack"), 186f, 34f, primary: true, fontSize: 13f, icon: CyberIcon.Check, keyHint: "Enter"))
 					{
 						s.RevealToastHold = false;
 						s.RevealToastTimer = 0f;
@@ -307,7 +307,7 @@ public static class DuelHudFlowOverlays
 			{
 				if (s.RevealToastHold)
 				{
-					ui.Label("rv_hint", "翻牌停留确认中 · 悬停或点击卡片查详情 · 点击确认 / 右键 / Enter / 空地继续演进")
+					ui.Label("rv_hint", ViewText.Get("ui.duel.duel_hud_flow_overlays.reveal_toast.rv_hint"))
 						.FontSize(12f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgModalTop, 4.5f)).Shrink(0f);
 				}
 
@@ -373,7 +373,7 @@ public static class DuelHudFlowOverlays
 			? EgoColor.FromRgba(180, 198, 224, 110)
 			: (won ? CyberTokens.CyanGlow : EgoColor.FromRgba(235, 52, 72, 140));
 		string heroWord = isDraw ? "DRAW" : (won ? "VICTORY" : "DEFEAT");
-		string heroCn = isDraw ? "决斗平局" : (won ? "决斗胜利" : "决斗败北");
+		string heroCn = isDraw ? ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.hero_cn") : (won ? ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.hero_cn.2") : ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.hero_cn.3"));
 
 		string rawReason = (s.DuelResultReason ?? "").Trim();
 		bool isGenericResult = string.IsNullOrWhiteSpace(rawReason)
@@ -383,8 +383,8 @@ public static class DuelHudFlowOverlays
 		string subline = !isGenericResult
 			? rawReason
 			: (isDraw
-				? "势均力敌的决斗，双方握手言和"
-				: (won ? "精彩的操作与连锁决断，赢得本场决斗！" : "胜负乃决斗常事，调整策略再来一战！"));
+				? ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.subline")
+				: (won ? ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.subline.2") : ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.subline.3")));
 
 		EgoEdges sa = ui.Input.SafeArea;
 		bool compactH = vpH < 520f;
@@ -430,12 +430,12 @@ public static class DuelHudFlowOverlays
 				// Compact Match Stat Pills
 				using (ui.Row("res_stats").Width(innerW).Gap(8f).Shrink(0f).Justify(EgoJustify.Center))
 				{
-					RenderStatPill(ui, "st_t", "总回合", $"{s.DuelResultTurns}");
-					RenderStatPill(ui, "st_s", "召唤", $"{s.DuelResultSummons}");
-					RenderStatPill(ui, "st_c", "连锁", $"{s.DuelResultChains}");
-					RenderStatPill(ui, "st_a", "攻击", $"{s.DuelResultAttacks}");
+					RenderStatPill(ui, "st_t", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.st_t"), $"{s.DuelResultTurns}");
+					RenderStatPill(ui, "st_s", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.st_s"), $"{s.DuelResultSummons}");
+					RenderStatPill(ui, "st_c", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.st_c"), $"{s.DuelResultChains}");
+					RenderStatPill(ui, "st_a", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.st_a"), $"{s.DuelResultAttacks}");
 					if (s.HasExternalEraScript)
-						RenderStatPill(ui, "st_f", "羁绊", $"♥{s.DuelResultAriaFavor}");
+						RenderStatPill(ui, "st_f", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.st_f"), $"♥{s.DuelResultAriaFavor}");
 				}
 
 				// Bottom Chamfered Slash CTA Row
@@ -443,40 +443,40 @@ public static class DuelHudFlowOverlays
 				{
 					if (s.IsWorldDuel)
 					{
-						string backTxt = s.IsDungeonTowerDuel ? "返回天穹星图结算" : "返回星辉城结算";
+						string backTxt = s.IsDungeonTowerDuel ? ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.back_txt") : ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.back_txt.2");
 						if (CyberPrimitives.ChamferSlashButton(ui, "res_world_back", backTxt, 186f, compactH ? 38f : 44f, primary: true, fontSize: compactH ? 13.5f : 15f, icon: CyberIcon.ArrowLeft))
 						{
 							s.DuelResultOpen = false;
 							cb.EmitHudAction("open_main_lobby");
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 108f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
+						if (CyberPrimitives.OvalPillButton(ui, "res_view", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_view"), 108f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
 						{
 							s.DuelResultOpen = false;
 						}
 					}
 					else
 					{
-						if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", "再来一局", 156f, compactH ? 38f : 44f, primary: true, fontSize: compactH ? 13.5f : 15f, icon: CyberIcon.RefreshCw))
+						if (CyberPrimitives.ChamferSlashButton(ui, "res_rematch", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_rematch"), 156f, compactH ? 38f : 44f, primary: true, fontSize: compactH ? 13.5f : 15f, icon: CyberIcon.RefreshCw))
 						{
 							s.DuelResultOpen = false;
 							cb.EmitHudAction("rematch");
 						}
-						if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", "游戏设置 / 换卡组", 174f, compactH ? 36f : 42f, primary: false, fontSize: compactH ? 13f : 14f, icon: CyberIcon.Settings))
+						if (CyberPrimitives.ChamferSlashButton(ui, "res_decks", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_decks"), 174f, compactH ? 36f : 42f, primary: false, fontSize: compactH ? 13f : 14f, icon: CyberIcon.Settings))
 						{
 							s.DuelResultOpen = false;
 							s.SettingsOpen = true;
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "res_spec", "AI 观战", 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13f, icon: CyberIcon.Eye))
+						if (CyberPrimitives.OvalPillButton(ui, "res_spec", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_spec"), 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.CyanRule, fontSize: 13f, icon: CyberIcon.Eye))
 						{
 							s.DuelResultOpen = false;
 							cb.EmitHudAction("rematch_spectate");
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "res_lobby", "主界面", 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.Gold, fontSize: 13f, icon: CyberIcon.Home))
+						if (CyberPrimitives.OvalPillButton(ui, "res_lobby", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_lobby"), 98f, compactH ? 36f : 40f, borderOverride: CyberTokens.Gold, fontSize: 13f, icon: CyberIcon.Home))
 						{
 							s.DuelResultOpen = false;
 							cb.EmitHudAction("open_main_lobby");
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "res_view", "查看盘面", 98f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
+						if (CyberPrimitives.OvalPillButton(ui, "res_view", ViewText.Get("ui.duel.duel_hud_flow_overlays.duel_result_overlay.res_view"), 98f, compactH ? 36f : 40f, fontSize: 13f, icon: CyberIcon.Eye))
 						{
 							s.DuelResultOpen = false;
 						}

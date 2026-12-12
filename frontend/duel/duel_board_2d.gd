@@ -7,6 +7,17 @@ class_name DuelBoard2D
 signal zone_clicked(zone_key: String, card_data: Dictionary)
 signal zone_hovered(card_data: Dictionary)
 
+const TacticalSurface := preload("res://frontend/duel/components/duel_tactical_surface.gd")
+const TacticalStatus := preload("res://frontend/duel/components/duel_tactical_status.gd")
+const TacticalCards := preload("res://frontend/duel/components/duel_tactical_cards.gd")
+const TacticalLayout := preload("res://frontend/duel/components/duel_tactical_layout.gd")
+
+var _table := TacticalLayout.new()
+var _surface := TacticalSurface.new()
+var _play_rect := Rect2()
+var _phase := ""
+var _shared_opponent: Dictionary = {}
+
 const ZONE_KEYS_ORDER: Array[String] = [
 	"oppo:EX", "oppo:S5", "oppo:S4", "oppo:S3", "oppo:S2", "oppo:S1", "oppo:DECK",
 	"oppo:BAN", "oppo:GY", "oppo:M5", "oppo:M4", "oppo:M3", "oppo:M2", "oppo:M1", "oppo:F",
@@ -17,7 +28,7 @@ const ZONE_KEYS_ORDER: Array[String] = [
 
 var _font: Font
 var _font_bold: Font
-var _zone_rects: Dictionary = {} # zone_key -> Rect2
+var _zone_rects: Dictionary = _table.rects # 文字和演出锚点，拾取使用 _table.polygons
 var _zone_cards: Dictionary = {} # zone_key -> Dictionary (card_data)
 var _zone_chains: Dictionary = {} # zone_key -> int
 var _zone_highlights: Dictionary = {} # zone_key -> String ("action" | "select" | "attack")
@@ -47,13 +58,19 @@ var _attack_drag_pos: Vector2 = Vector2.ZERO
 var _shake_trauma: float = 0.0
 var _shake_clock: float = 0.0
 var _pulse_clock: float = 0.0
-var _last_size: Vector2 = Vector2.ZERO
+
+
+const BoardText := preload("res://frontend/duel/duel_board_text.gd")
+var _text := BoardText.new()
 
 
 func _ready() -> void:
+	_text.bind_view(self)
+	_text.changed.connect(queue_redraw)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = _resolve_ui_font(false)
 	_font_bold = _resolve_ui_font(true)
+	resized.connect(_recompute_layout)
 	_recompute_layout()
 	if Engine.is_editor_hint():
 		_opp_hand_count = 5
@@ -78,13 +95,8 @@ func _process(delta: float) -> void:
 		return
 
 	var needs_redraw := false
-	var vp := _get_board_size()
-	if vp != _last_size:
-		_recompute_layout()
-		needs_redraw = true
-
+	_pulse_clock += delta
 	if not _zone_highlights.is_empty() or _drag_zone_key != "" or _attack_drag_active:
-		_pulse_clock += delta
 		needs_redraw = true
 
 	if _shake_trauma > 0.001:
@@ -139,6 +151,8 @@ func add_camera_trauma(amount: float) -> void:
 
 
 func set_zone_highlights(highlight_map: Dictionary) -> void:
+	if _zone_highlights == highlight_map:
+		return
 	_zone_highlights = highlight_map.duplicate()
 	queue_redraw()
 
@@ -146,6 +160,9 @@ func set_zone_highlights(highlight_map: Dictionary) -> void:
 func set_hovered_zone(zone_key: String) -> void:
 	if _hovered_zone_key != zone_key:
 		_hovered_zone_key = zone_key
+		var card := get_zone_card_data(zone_key)
+		if not card.is_empty():
+			zone_hovered.emit(card)
 		queue_redraw()
 
 
@@ -174,15 +191,7 @@ func get_empty_self_spell_zones() -> Array[String]:
 func pick_zone_at_screen_pos(screen_pos: Vector2, filter_keys: Array[String] = []) -> String:
 	if _zone_rects.is_empty():
 		_recompute_layout()
-	var use_filter := not filter_keys.is_empty()
-	for zk in _zone_rects.keys():
-		var zstr := String(zk)
-		if use_filter and not filter_keys.has(zstr):
-			continue
-		var r: Rect2 = _zone_rects[zstr]
-		if r.grow(4.0).has_point(screen_pos):
-			return zstr
-	return ""
+	return _table.pick(screen_pos - _shake_offset(), filter_keys)
 
 
 func get_zone_card_data(zone_key: String) -> Dictionary:
@@ -194,6 +203,7 @@ func get_zone_card_data(zone_key: String) -> Dictionary:
 
 
 func set_drag_hover_zone(zone_key: String, is_set_mode: bool, is_monster_zone: bool, card_data: Dictionary) -> void:
+	set_hovered_zone(zone_key)
 	_drag_zone_key = zone_key
 	_drag_is_set = is_set_mode
 	_drag_is_monster = is_monster_zone
@@ -204,10 +214,11 @@ func set_drag_hover_zone(zone_key: String, is_set_mode: bool, is_monster_zone: b
 func get_zone_screen_pos(zone_key: String) -> Vector2:
 	if _zone_rects.is_empty():
 		_recompute_layout()
-	return (_zone_rects[zone_key] as Rect2).get_center() if _zone_rects.has(zone_key) else _get_board_size() * 0.5
+	return (_zone_rects[zone_key] as Rect2).get_center() + _shake_offset() if _zone_rects.has(zone_key) else _table.field.get_center()
 
 
 func set_attack_drag(active: bool, attacker_zone: String, cursor_pos: Vector2) -> void:
+	set_hovered_zone(pick_zone_at_screen_pos(cursor_pos) if active else "")
 	_attack_drag_active = active
 	_attack_drag_zone = attacker_zone
 	_attack_drag_pos = cursor_pos
@@ -215,8 +226,11 @@ func set_attack_drag(active: bool, attacker_zone: String, cursor_pos: Vector2) -
 
 
 func clear_transient_effects() -> void:
+	set_drag_hover_zone("", false, false, {})
+	set_attack_drag(false, "", Vector2.ZERO)
 	_flying_cards.clear()
 	_vfx_list.clear()
+	_recent_moved_zones.clear()
 	_shake_trauma = 0.0
 	for zk in _zone_anim.keys():
 		var st: Dictionary = _zone_anim[zk]
@@ -234,9 +248,8 @@ func play_draw_flight(side: String, count: int = 1) -> void:
 	if _zone_rects.is_empty():
 		_recompute_layout()
 	var deck_key := "%s:DECK" % side
-	var from_p: Vector2 = (_zone_rects[deck_key] as Rect2).get_center() if _zone_rects.has(deck_key) else _get_board_size() * 0.5
-	var vp := _get_board_size()
-	var to_p := Vector2(vp.x * 0.5, vp.y - 46.0) if side == "self" else Vector2(vp.x * 0.5, 34.0)
+	var from_p: Vector2 = (_zone_rects[deck_key] as Rect2).get_center() if _zone_rects.has(deck_key) else _table.field.get_center()
+	var to_p := _table.hand_anchor(side == "oppo")
 	var clamped := mini(count, 5)
 	for i in range(clamped):
 		_flying_cards.append({
@@ -244,7 +257,7 @@ func play_draw_flight(side: String, count: int = 1) -> void:
 			"to": to_p + Vector2((float(i) - float(clamped - 1) * 0.5) * 34.0, 0.0),
 			"t": -float(i) * 0.07,
 			"dur": 0.30,
-			"tex": _get_sleeve_tex_safe(),
+			"tex": _get_sleeve_tex_safe(side == "oppo"),
 			"trail": Color(0.32, 0.86, 1.0, 0.72) if side == "self" else Color(1.0, 0.44, 0.34, 0.72),
 			"shrink_end": false,
 		})
@@ -254,10 +267,7 @@ func play_draw_flight(side: String, count: int = 1) -> void:
 func _resolve_2d_anchor(zone_key: String, fallback_side: String) -> Vector2:
 	if zone_key != "" and _zone_rects.has(zone_key):
 		return (_zone_rects[zone_key] as Rect2).get_center()
-	var vp := _get_board_size()
-	if zone_key == "oppo:HAND" or fallback_side == "oppo":
-		return Vector2(vp.x * 0.5, 30.0)
-	return Vector2(vp.x * 0.5, vp.y - 44.0)
+	return _table.hand_anchor(zone_key == "oppo:HAND" or (zone_key != "self:HAND" and fallback_side == "oppo"))
 
 
 func play_card_move(
@@ -274,10 +284,7 @@ func play_card_move(
 		return
 	if _zone_rects.is_empty():
 		_recompute_layout()
-	var code := int(card_data.get("code", 0))
-	var tex := _get_sleeve_tex_safe() if (is_face_down or code <= 0) else _get_card_art_safe(
-		code, String(card_data.get("art_path", "")), int(card_data.get("type", 0)), int(card_data.get("attribute", 0))
-	)
+	var tex := _texture_for(card_data, from_side == "oppo", is_face_down)
 	if from_zone != "":
 		_recent_moved_zones[from_zone] = _pulse_clock + 1.0
 	if to_zone != "":
@@ -341,11 +348,11 @@ func play_target_select(source_zone: String, target_zones: Array, side: String, 
 func play_chain_vfx(zone_key: String, side: String, chain_index: int = 1) -> void:
 	if not visible:
 		return
-	var pos: Vector2 = get_zone_screen_pos(zone_key) if _zone_rects.has(zone_key) else _get_board_size() * 0.5
+	var pos: Vector2 = get_zone_screen_pos(zone_key) if _zone_rects.has(zone_key) else _table.field.get_center()
 	_vfx_list.append({
 		"kind": "chain",
 		"pos": pos,
-		"label": "C%d" % chain_index,
+		"label": _text.format_ui_text("duel.board.chain", {"index": chain_index}),
 		"color": Color(0.28, 0.90, 1.0) if side == "self" else Color(1.0, 0.44, 0.32),
 		"t": 0.0,
 		"dur": 0.62,
@@ -393,11 +400,11 @@ func set_playable_guide_mode(mode: String) -> void:
 func play_chain_solve_vfx(zone_key: String, side: String, negated: bool = false) -> void:
 	if not visible:
 		return
-	var pos: Vector2 = get_zone_screen_pos(zone_key) if (zone_key != "" and _zone_rects.has(zone_key)) else _get_board_size() * 0.5
+	var pos: Vector2 = get_zone_screen_pos(zone_key) if (zone_key != "" and _zone_rects.has(zone_key)) else _table.field.get_center()
 	_vfx_list.append({
 		"kind": "chain",
 		"pos": pos,
-		"label": "✖ 无效" if negated else "▶ 结算",
+		"label": _text.ui_text("duel.board.negated") if negated else _text.ui_text("duel.board.resolve"),
 		"color": Color(1.0, 0.24, 0.30) if negated else (Color(1.0, 0.88, 0.26) if side == "self" else Color(1.0, 0.56, 0.28)),
 		"t": 0.0,
 		"dur": 0.58,
@@ -410,16 +417,15 @@ func play_chain_solve_vfx(zone_key: String, side: String, negated: bool = false)
 func play_attack_vfx(attacker_zone: String, side: String, is_direct: bool, target_zone: String = "", is_final_blow: bool = false) -> void:
 	if not visible:
 		return
-	var start_pos: Vector2 = _zone_rects[attacker_zone].get_center() if _zone_rects.has(attacker_zone) else _get_board_size() * 0.5
-	var vp := _get_board_size()
+	var start_pos: Vector2 = _zone_rects[attacker_zone].get_center() if _zone_rects.has(attacker_zone) else _table.field.get_center()
 	var end_pos: Vector2
 	if target_zone != "" and _zone_rects.has(target_zone):
 		end_pos = (_zone_rects[target_zone] as Rect2).get_center()
 	elif is_direct:
-		end_pos = Vector2(vp.x * 0.5, 90.0 if side == "self" else vp.y - 110.0)
+		end_pos = _table.hand_anchor(side == "self")
 	else:
 		var target_key := "oppo:M3" if side == "self" else "self:M3"
-		end_pos = _zone_rects[target_key].get_center() if _zone_rects.has(target_key) else vp * 0.5
+		end_pos = _zone_rects[target_key].get_center() if _zone_rects.has(target_key) else _table.field.get_center()
 	if _zone_anim.has(attacker_zone):
 		var st: Dictionary = _zone_anim[attacker_zone]
 		st["lunge_t"] = 0.0
@@ -438,7 +444,12 @@ func play_attack_vfx(attacker_zone: String, side: String, is_direct: bool, targe
 
 
 func apply_board_snapshot(snapshot: Dictionary) -> void:
+	if _zone_rects.is_empty():
+		_recompute_layout()
 	var prev_cards := _zone_cards.duplicate(true)
+	var prev_shared := _shared_opponent.duplicate()
+	_shared_opponent.clear()
+	_phase = String(snapshot.get("phase", ""))
 	var prev_gy_self := int(_pile_counts.get("self:GY", 0))
 	var prev_ban_self := int(_pile_counts.get("self:BAN", 0))
 	var prev_gy_opp := int(_pile_counts.get("oppo:GY", 0))
@@ -472,7 +483,7 @@ func apply_board_snapshot(snapshot: Dictionary) -> void:
 		_is_self_turn = (to_str == "self")
 
 	_diff_and_spawn_transitions(
-		prev_cards,
+		prev_cards, prev_shared,
 		int(_pile_counts.get("self:GY", 0)) > prev_gy_self,
 		int(_pile_counts.get("self:BAN", 0)) > prev_ban_self,
 		int(_pile_counts.get("oppo:GY", 0)) > prev_gy_opp,
@@ -481,10 +492,9 @@ func apply_board_snapshot(snapshot: Dictionary) -> void:
 	queue_redraw()
 
 
-func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_ban_up: bool, opp_gy_up: bool, opp_ban_up: bool) -> void:
+func _diff_and_spawn_transitions(prev_cards: Dictionary, prev_shared: Dictionary, self_gy_up: bool, self_ban_up: bool, opp_gy_up: bool, opp_ban_up: bool) -> void:
 	if _zone_rects.is_empty():
 		_recompute_layout()
-	var vp := size
 	var animate_now: bool = visible
 	if not animate_now:
 		_flying_cards.clear()
@@ -498,15 +508,14 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 		if old_c.is_empty(): continue
 		if new_c.is_empty() or int(new_c.get("code", 0)) != int(old_c.get("code", 0)):
 			if animate_now and not _is_zone_recently_moved(zstr):
-				var is_self := zstr.begins_with("self:")
+				var is_self := zstr.begins_with("self:") or (zstr.begins_with("shared:") and not bool(prev_shared.get(zstr, false)))
 				var dest_key := ""
 				if is_self and self_ban_up: dest_key = "self:BAN"
 				elif is_self and self_gy_up: dest_key = "self:GY"
 				elif (not is_self) and opp_ban_up: dest_key = "oppo:BAN"
 				elif (not is_self) and opp_gy_up: dest_key = "oppo:GY"
 				if dest_key != "" and _zone_rects.has(zstr) and _zone_rects.has(dest_key):
-					var oc := int(old_c.get("code", 0))
-					var tex := _get_sleeve_tex_safe() if oc <= 0 else _get_card_art_safe(oc, String(old_c.get("art_path", "")), int(old_c.get("type", 0)), int(old_c.get("attribute", 0)))
+					var tex := _texture_for(old_c, not is_self)
 					_flying_cards.append({
 						"from": (_zone_rects[zstr] as Rect2).get_center(),
 						"to": (_zone_rects[dest_key] as Rect2).get_center(),
@@ -525,10 +534,10 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 		var c: Dictionary = _zone_cards[zstr]
 		var code := int(c.get("code", 0))
 		var pos_str := String(c.get("position", "FaceUpAttack"))
-		var is_fd := bool(c.get("is_hidden", false)) or pos_str.find("FaceDown") >= 0 or code <= 0
+		var is_fd := _is_concealed(c)
 		var is_mon_slot := zstr.contains(":M") or zstr.begins_with("shared:")
-		var is_def := is_mon_slot and pos_str.find("Defense") >= 0
-		var is_opp := zstr.begins_with("oppo:")
+		var is_def := is_mon_slot and _defending(pos_str)
+		var is_opp := _belongs_to_opponent(zstr)
 		var target_angle := PI * 0.5 if is_def else (PI if is_opp else 0.0)
 
 		if not _zone_anim.has(zstr) or int(_zone_anim[zstr].get("last_code", -1)) != code:
@@ -547,11 +556,11 @@ func _diff_and_spawn_transitions(prev_cards: Dictionary, self_gy_up: bool, self_
 			if animate_now and not already_flew and not prev_cards.is_empty() and _zone_rects.has(zstr):
 				var ctype := int(c.get("type", 0))
 				var from_extra := (ctype & (0x40 | 0x2000 | 0x800000 | 0x4000000)) != 0
-				var origin := Vector2(vp.x * 0.5, vp.y - 40.0) if not is_opp else Vector2(vp.x * 0.5, 28.0)
+				var origin := _table.hand_anchor(is_opp)
 				var ex_key := "oppo:EX" if is_opp else "self:EX"
 				if from_extra and _zone_rects.has(ex_key):
 					origin = (_zone_rects[ex_key] as Rect2).get_center()
-				var tex := _get_sleeve_tex_safe() if is_fd else _get_card_art_safe(code, String(c.get("art_path", "")), ctype, int(c.get("attribute", 0)))
+				var tex := _texture_for(c, is_opp)
 				_flying_cards.append({
 					"from": origin,
 					"to": (_zone_rects[zstr] as Rect2).get_center(),
@@ -605,6 +614,22 @@ func _get_card_art_safe(code: int, art_path: String, ctype: int, attr: int) -> T
 	return cache.call("get_card_art", code, art_path, ctype, attr) if cache != null else null
 
 
+static func _defending(position_tag: String) -> bool:
+	# 上游协议用 Defence，旧项目快照也可能使用 Defense。
+	return position_tag.ends_with("Defence") or position_tag.ends_with("Defense")
+
+
+func _is_concealed(card: Dictionary) -> bool:
+	return int(card.get("code", 0)) <= 0 or bool(card.get("is_hidden", false)) or String(card.get("position", "")).contains("FaceDown")
+
+
+func _texture_for(card: Dictionary, opponent: bool, face_down := false) -> Texture2D:
+	if face_down or _is_concealed(card):
+		return _get_sleeve_tex_safe(opponent)
+	return _get_card_art_safe(int(card["code"]), String(card.get("art_path", "")),
+			int(card.get("type", 0)), int(card.get("attribute", 0)))
+
+
 func _get_frame_color_safe(ctype: int) -> Color:
 	if not Engine.is_editor_hint():
 		var cache := get_node_or_null("/root/CardTextureCache")
@@ -615,72 +640,29 @@ func _get_frame_color_safe(ctype: int) -> Color:
 	return Color(0.76, 0.56, 0.28)
 
 
+func apply_skin_mat_texture(tex: Texture2D) -> void:
+	_surface.mat = tex
+	queue_redraw()
+
+
+func set_play_rect(play_rect: Rect2) -> void:
+	if _play_rect.is_equal_approx(play_rect):
+		return
+	_play_rect = play_rect
+	_recompute_layout()
+
+
 func _recompute_layout() -> void:
 	var vp := _get_board_size()
-	_last_size = vp
-	_zone_rects.clear()
+	var available := _play_rect.intersection(Rect2(Vector2.ZERO, vp))
+	if not available.has_area():
+		available = Rect2(Vector2.ZERO, vp)
+	_table.fit(available)
+	queue_redraw()
 
-	# Reserve clean margins for open top center, bottom HandCardFan, and mid-flank Timer / Phase Orb
-	var top_pad := 34.0
-	var bottom_pad := 136.0
-	var avail_h := maxf(360.0, vp.y - top_pad - bottom_pad)
-	var avail_w := maxf(540.0, vp.x - 560.0)
 
-	# 5 rows (Opp S/T, Opp M, EMZ, Self M, Self S/T) x 7 columns (F/EX, 5 main cols, GY/DECK) + outer BAN col
-	var cell_h := clampf((avail_h - 36.0) / 5.0, 66.0, 128.0)
-	var cell_w := clampf(cell_h * 0.86, 60.0, 114.0)
-	if cell_w * 8.6 > avail_w:
-		cell_w = avail_w / 8.6
-		cell_h = cell_w / 0.86
-
-	var gap_x := maxf(8.0, cell_w * 0.12)
-	var gap_y := maxf(7.0, cell_h * 0.08)
-	var center_x := vp.x * 0.5
-	var center_y := top_pad + avail_h * 0.5
-
-	var col_x: Array[float] = []
-	for i in range(-2, 3):
-		col_x.append(center_x + float(i) * (cell_w + gap_x))
-
-	var left_col_x: float = col_x[0] - (cell_w + gap_x * 1.65)
-	var right_col_x: float = col_x[4] + (cell_w + gap_x * 1.65)
-	var far_right_x: float = right_col_x + (cell_w * 0.88 + gap_x)
-	var far_left_x: float = left_col_x - (cell_w * 0.88 + gap_x)
-
-	var y_emz: float = center_y
-	var y_self_m: float = y_emz + (cell_h + gap_y)
-	var y_self_s: float = y_self_m + (cell_h + gap_y)
-	var y_opp_m: float = y_emz - (cell_h + gap_y)
-	var y_opp_s: float = y_opp_m - (cell_h + gap_y)
-
-	var box := func(cx: float, cy: float, w: float = cell_w, h: float = cell_h) -> Rect2:
-		return Rect2(cx - w * 0.5, cy - h * 0.5, w, h)
-
-	# Center EMZ (aligned with M2 and M4)
-	_zone_rects["shared:EMZ_L"] = box.call(col_x[1], y_emz)
-	_zone_rects["shared:EMZ_R"] = box.call(col_x[3], y_emz)
-
-	# Main 5 Monster & Spell/Trap zones (Opponent mirrored right-to-left per OCG rules)
-	for seq in range(5):
-		_zone_rects["self:M%d" % (seq + 1)] = box.call(col_x[seq], y_self_m)
-		_zone_rects["self:S%d" % (seq + 1)] = box.call(col_x[seq], y_self_s)
-		_zone_rects["oppo:M%d" % (seq + 1)] = box.call(col_x[4 - seq], y_opp_m)
-		_zone_rects["oppo:S%d" % (seq + 1)] = box.call(col_x[4 - seq], y_opp_s)
-
-	# Field, Extra, Deck, Graveyard, Banished (canonical OCG 2D table positions)
-	var pile_w := cell_w * 0.86
-	var pile_h := cell_h * 0.94
-	_zone_rects["self:F"] = box.call(left_col_x, y_self_m)
-	_zone_rects["self:EX"] = box.call(left_col_x, y_self_s, pile_w, pile_h)
-	_zone_rects["self:GY"] = box.call(right_col_x, y_self_m, pile_w, pile_h)
-	_zone_rects["self:DECK"] = box.call(right_col_x, y_self_s, pile_w, pile_h)
-	_zone_rects["self:BAN"] = box.call(far_right_x, y_self_m, pile_w * 0.92, pile_h * 0.92)
-
-	_zone_rects["oppo:F"] = box.call(right_col_x, y_opp_m)
-	_zone_rects["oppo:EX"] = box.call(right_col_x, y_opp_s, pile_w, pile_h)
-	_zone_rects["oppo:GY"] = box.call(left_col_x, y_opp_m, pile_w, pile_h)
-	_zone_rects["oppo:DECK"] = box.call(left_col_x, y_opp_s, pile_w, pile_h)
-	_zone_rects["oppo:BAN"] = box.call(far_left_x, y_opp_m, pile_w * 0.92, pile_h * 0.92)
+func _belongs_to_opponent(key: String) -> bool:
+	return key.begins_with("oppo:") or bool(_shared_opponent.get(key, false))
 
 
 func _ingest_side(sp: String, side_data: Dictionary) -> void:
@@ -695,6 +677,8 @@ func _ingest_side(sp: String, side_data: Dictionary) -> void:
 			var zk := _resolve_monster_zone_key(sp, seq)
 			if _zone_rects.has(zk):
 				_zone_cards[zk] = m
+				if zk.begins_with("shared:"):
+					_shared_opponent[zk] = sp == "oppo"
 	for s in side_data.get("spells", []):
 		if s is Dictionary:
 			var seq := int(s.get("sequence", 0))
@@ -720,200 +704,133 @@ func _resolve_monster_zone_key(sp: String, seq: int) -> String:
 
 # ==================== 2D Tactical Rendering ====================
 
+func _shake_offset() -> Vector2:
+	if _shake_trauma <= 0.001:
+		return Vector2.ZERO
+	return Vector2(sin(_shake_clock * 1.7), cos(_shake_clock * 2.3) * 0.75) * _shake_trauma * _shake_trauma * 10.0
+
+
 func _draw() -> void:
 	if _zone_rects.is_empty():
 		_recompute_layout()
-
-	var vp := _get_board_size()
-	var shake := Vector2.ZERO
-	if _shake_trauma > 0.001:
-		var amt := _shake_trauma * _shake_trauma * 10.0
-		shake = Vector2(sin(_shake_clock * 1.7) * amt, cos(_shake_clock * 2.3) * amt * 0.75)
-
+	_surface.draw_sky(self, _get_board_size(), _table.play_rect)
+	_draw_opponent_hand_2d()
+	var shake := _shake_offset()
 	draw_set_transform(shake, 0.0, Vector2.ONE)
+	TacticalSurface.draw_phase(self, _table, _phase, _is_self_turn, _guide_mode == "chain", _text, _font_bold)
+	for key in ZONE_KEYS_ORDER:
+		_draw_zone_2d(key, _zone_rects[key])
 
-	# 1. Tactical OCG playmat background
-	draw_rect(Rect2(Vector2(-24.0, -24.0), vp + Vector2(48.0, 48.0)), Color(0.055, 0.075, 0.115, 1.0), true)
-	var mid_y := (_zone_rects["shared:EMZ_L"] as Rect2).get_center().y
-	draw_rect(Rect2(0.0, 0.0, vp.x, mid_y), Color(0.14, 0.06, 0.08, 0.24), true)
-	draw_rect(Rect2(0.0, mid_y, vp.x, vp.y - mid_y), Color(0.05, 0.13, 0.19, 0.26), true)
-
-	# Playmat outer frame & MDPro3 PlayableGuide active-turn glowing frontier
-	var playmat := Rect2(vp.x * 0.08, 66.0, vp.x * 0.84, vp.y - 186.0)
-	draw_rect(playmat, Color(0.09, 0.13, 0.20, 0.55), true)
-	draw_rect(playmat, Color(0.28, 0.42, 0.62, 0.45), false, 2.0)
-	var guide_col := Color(1.0, 0.84, 0.26, 0.82) if _guide_mode == "chain" else (Color(0.28, 0.84, 1.0, 0.68) if _is_self_turn else Color(1.0, 0.36, 0.28, 0.68))
-	draw_line(Vector2(playmat.position.x + 12.0, mid_y), Vector2(playmat.end.x - 12.0, mid_y), guide_col, 3.0 if _guide_mode == "chain" else 2.6, true)
-	var active_half := Rect2(playmat.position.x, mid_y, playmat.size.x, playmat.end.y - mid_y) if _is_self_turn else Rect2(playmat.position.x, playmat.position.y, playmat.size.x, mid_y - playmat.position.y)
-	draw_rect(active_half, Color(guide_col.r, guide_col.g, guide_col.b, 0.34), false, 2.5)
-
-	# 2. Opponent face-down hand across the top edge
-	_draw_opponent_hand_2d(vp)
-
-	# 3. All 28 OCG zones
-	for zk in ZONE_KEYS_ORDER:
-		if not _zone_rects.has(zk):
-			continue
-		_draw_zone_2d(zk, _zone_rects[zk])
-
-	# 4. Persistent Equip/CardTarget links + Drag-and-drop preview ghost & Battle Phase attack arrow
 	_draw_persistent_links_2d()
-	if _drag_zone_key != "" and _zone_rects.has(_drag_zone_key):
-		_draw_drag_ghost_2d(_zone_rects[_drag_zone_key])
+	if _zone_rects.has(_drag_zone_key):
+		_draw_drag_ghost_2d()
 	if _attack_drag_active and _zone_rects.has(_attack_drag_zone):
-		_draw_attack_drag_arrow_2d((_zone_rects[_attack_drag_zone] as Rect2).get_center(), _attack_drag_pos)
-
-	# 5. MDPro3 card-flight trails & summon/attack/chain VFX overlays
+		_draw_attack_drag_arrow_2d((_zone_rects[_attack_drag_zone] as Rect2).get_center(), _attack_drag_pos - shake)
 	_draw_flying_cards_2d()
 	_draw_vfx_2d()
-
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _draw_opponent_hand_2d(vp: Vector2) -> void:
-	var n := mini(_opp_hand_count, 10)
+func _opponent_hand_rects() -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	var n := mini(_opp_hand_count, 20)
 	if n <= 0:
+		return result
+	var area := _table.play_rect
+	var hand := _table.hand_anchor(true)
+	var height := minf(area.size.y * 0.083, area.size.x * 0.13)
+	var width := height * 0.69
+	var step := minf(width * 1.31, (area.size.x * 0.92 - width) / float(maxi(1, n - 1)))
+	for i in n:
+		var x := hand.x + (float(i) - float(n - 1) * 0.5) * step
+		result.append(Rect2(x - width * 0.5, hand.y - height * 0.5, width, height))
+	return result
+
+
+func _draw_opponent_hand_2d() -> void:
+	if _opp_hand_count <= 0:
 		return
-	var cw := 44.0
-	var ch := 62.0
-	var step := minf(48.0, 340.0 / float(maxi(1, n)))
-	var start_x := vp.x * 0.5 - float(n - 1) * step * 0.5
 	var sleeve := _get_sleeve_tex_safe(true)
-	for i in range(n):
-		var r := Rect2(start_x + float(i) * step - cw * 0.5, 4.0, cw, ch)
+	for r in _opponent_hand_rects():
+		draw_set_transform(r.get_center(), PI, Vector2.ONE)
+		var card := Rect2(-r.size * 0.5, r.size)
 		if sleeve != null:
-			draw_set_transform(r.get_center(), PI, Vector2.ONE)
-			draw_texture_rect(sleeve, Rect2(-cw * 0.5, -ch * 0.5, cw, ch), false, Color(0.92, 0.92, 0.96, 0.92))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_texture_rect(sleeve, card, false, Color(0.94, 0.94, 1.0, 0.96))
 		else:
-			draw_rect(r, Color(0.16, 0.14, 0.28, 0.94), true)
-		draw_rect(r, Color(0.86, 0.46, 0.36, 0.55), false, 1.5)
+			draw_rect(card, Color("#293757"))
+		draw_rect(card, Color(0.95, 0.55, 0.47, 0.74), false, 1.4)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_zone_2d(zk: String, r: Rect2) -> void:
-	var is_self := zk.begins_with("self:")
-	var is_emz := zk.begins_with("shared:")
-	var is_pile := zk.ends_with(":GY") or zk.ends_with(":BAN") or zk.ends_with(":EX") or zk.ends_with(":DECK")
-	var is_field := zk.ends_with(":F")
-	var is_spell := zk.contains(":S")
-
-	var bg := Color(0.11, 0.16, 0.24, 0.84)
-	var border := Color(0.28, 0.46, 0.68, 0.72)
-	if not is_self and not is_emz:
-		bg = Color(0.16, 0.11, 0.14, 0.84)
-		border = Color(0.64, 0.32, 0.30, 0.72)
-	elif is_emz:
-		bg = Color(0.14, 0.16, 0.24, 0.90)
-		border = Color(0.86, 0.72, 0.36, 0.82)
-	elif is_field:
-		border = Color(0.28, 0.76, 0.56, 0.82)
-	elif is_spell:
-		bg = Color(0.09, 0.15, 0.20, 0.84)
-		border = Color(0.24, 0.62, 0.72, 0.72)
-
-	if zk.ends_with(":GY"):
-		bg = Color(0.17, 0.10, 0.26, 0.88)
-		border = Color(0.64, 0.42, 0.96, 0.88)
-	elif zk.ends_with(":BAN"):
-		bg = Color(0.22, 0.09, 0.17, 0.88)
-		border = Color(0.92, 0.38, 0.64, 0.88)
-
-	draw_rect(r, bg, true)
-	draw_rect(r, border, false, 1.8)
-
-	# MDPro3 PlaceSelector soft hover rim
-	if zk == _hovered_zone_key:
-		draw_rect(r.grow(1.5), Color(1.0, 0.96, 0.78, 0.14), true)
-		draw_rect(r.grow(1.5), Color(1.0, 0.92, 0.64, 0.82), false, 2.2)
-
-	# Zone highlight pulse (MDPro3 actionable/target glow)
-	var hl := String(_zone_highlights.get(zk, ""))
-	if hl != "":
-		var pulse := 0.55 + 0.45 * sin(_pulse_clock * 6.5)
-		var hcol := Color(0.22, 0.90, 1.0, 0.95) if hl == "action" else (Color(1.0, 0.30, 0.26, 0.95) if hl == "attack" else Color(1.0, 0.84, 0.24, 0.95))
-		draw_rect(r.grow(2.5), Color(hcol.r, hcol.g, hcol.b, 0.22 * pulse), true)
-		draw_rect(r.grow(2.0), Color(hcol.r, hcol.g, hcol.b, 0.72 + 0.28 * pulse), false, 3.0)
-
-	if is_pile:
+	var quad := _table.polygons[zk]
+	var empty := is_zone_empty(zk)
+	var hovered := _hovered_zone_key == zk
+	var kind := String(_zone_highlights.get(zk, ""))
+	TacticalSurface.draw_cell(self, quad, zk, empty)
+	if _pile_counts.has(zk):
 		_draw_pile_zone_2d(zk, r)
-		return
-
-	if _zone_cards.has(zk) and not (_zone_cards[zk] as Dictionary).is_empty():
+	elif not empty:
 		_draw_card_in_zone_2d(zk, r, _zone_cards[zk])
-	else:
-		var tag := _empty_zone_label(zk)
-		if tag != "":
-			var bf: Font = _font_bold if _font_bold != null else _font
-			draw_string(bf, Vector2(r.position.x + 4.0, r.get_center().y + 6.0), tag, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0, 15, Color(0.76, 0.84, 0.94, 0.72))
+	elif hovered and zk != _drag_zone_key:
+		_draw_caption(zk, _empty_zone_label(zk), Color.WHITE, false)
+	TacticalSurface.draw_highlight(self, quad, kind, hovered, _pulse_clock)
+
+
+func _draw_caption(key: String, label: String, color: Color, bottom: bool) -> void:
+	var r := _table.rects[key]
+	var quad := _table.polygons[key]
+	var length := _font_bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 15).x
+	var px := clampi(floori(15.0 * (r.size.x - 8.0) / maxf(1.0, length)), 8, 16)
+	var height := minf(_font_bold.get_height(px) + 2.0, r.size.y * 0.6)
+	var inset := minf(3.0, r.size.y * 0.08)
+	var y := r.end.y - height - inset if bottom else r.get_center().y - height * 0.5
+	# 牌堆最下方的横截面偏向外侧。沿左右斜边取点，文字按色带中心对齐。
+	var top := (y - r.position.y) / r.size.y
+	var low := top + height / r.size.y
+	var dx := Vector2(inset, 0)
+	var ribbon := PackedVector2Array([quad[0].lerp(quad[3], top) + dx, quad[1].lerp(quad[2], top) - dx,
+			quad[1].lerp(quad[2], low) - dx, quad[0].lerp(quad[3], low) + dx])
+	draw_colored_polygon(ribbon, Color(0.025, 0.065, 0.13, 0.93))
+	var x := (ribbon[0].x + ribbon[3].x) * 0.5
+	var width := (ribbon[1].x + ribbon[2].x) * 0.5 - x
+	var baseline := y + (height + _font_bold.get_ascent(px) - _font_bold.get_descent(px)) * 0.5
+	draw_string(_font_bold, Vector2(x, baseline), label, HORIZONTAL_ALIGNMENT_CENTER, width, px, color)
 
 
 func _draw_pile_zone_2d(zk: String, r: Rect2) -> void:
-	var cnt := int(_pile_counts.get(zk, 0))
-	var hl := String(_zone_highlights.get(zk, ""))
-	var is_lit := hl != ""
-	var pulse := 0.55 + 0.45 * sin(_pulse_clock * 6.5)
-
-	if zk.ends_with(":DECK") or zk.ends_with(":EX"):
-		if cnt > 0:
-			var is_opp_pile := zk.begins_with("oppo:")
-			var sleeve := _get_sleeve_tex_safe(is_opp_pile)
-			# Fit cover strictly to 59:86 (0.69) portrait card ratio instead of stretching to square zone rect!
-			var fit_h := maxf(24.0, r.size.y - 28.0)
-			var fit_w := minf(r.size.x - 10.0, fit_h * 0.69)
-			fit_h = fit_w / 0.69
-			var fit_r := Rect2(r.get_center().x - fit_w * 0.5, r.position.y + 4.0, fit_w, fit_h)
-			draw_rect(Rect2(fit_r.position + Vector2(3.0, 3.0), fit_r.size), Color(0.02, 0.03, 0.06, 0.65), true)
-			if sleeve != null:
-				if is_opp_pile:
-					draw_set_transform(fit_r.get_center(), PI, Vector2.ONE)
-					draw_texture_rect(sleeve, Rect2(-fit_w * 0.5, -fit_h * 0.5, fit_w, fit_h), false, Color.WHITE)
-					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				else:
-					draw_texture_rect(sleeve, fit_r, false, Color.WHITE)
-			else:
-				draw_rect(fit_r, Color(0.13, 0.19, 0.34, 0.95), true)
-				draw_rect(fit_r.grow(-5.0), Color(0.45, 0.58, 0.84, 0.45), false, 1.2)
-			draw_rect(fit_r, Color(0.28, 0.96, 1.0, 0.72 + 0.28 * pulse) if is_lit else Color(0.75, 0.68, 0.45, 0.80), false, 3.0 if is_lit else 1.5)
-	else:
-		# Master Duel style: sleek circular portal emblem for Graveyard (sapphire) & Banished (magenta), no card pasted on top
-		var well_c := Vector2(r.get_center().x, r.position.y + (r.size.y - 24.0) * 0.5)
-		var well_rad := minf(r.size.x, r.size.y - 28.0) * 0.36
-		var ring_col := Color(0.28, 0.64, 1.0, 0.92 if cnt > 0 else 0.48) if zk.ends_with(":GY") else Color(0.86, 0.34, 0.92, 0.92 if cnt > 0 else 0.48)
-		if is_lit:
-			draw_arc(well_c, well_rad + 4.5, 0.0, TAU, 32, Color(0.42, 0.98, 1.0, 0.55 + 0.45 * pulse), 3.4, true)
-		draw_circle(well_c, well_rad, Color(0.04, 0.06, 0.12, 0.94))
-		draw_arc(well_c, well_rad, 0.0, TAU, 28, Color(1.0, 0.90, 0.32, 0.96) if is_lit else ring_col, 3.4 if (cnt > 0 or is_lit) else 2.0, true)
-		if cnt > 0 or is_lit:
-			draw_arc(well_c, well_rad * 0.62, 0.0, TAU, 24, Color(ring_col.r, ring_col.g, ring_col.b, 0.68 if is_lit else 0.45), 1.8, true)
-
-	var bf: Font = _font_bold if _font_bold != null else _font
-	var label_name := "卡组" if zk.ends_with(":DECK") else ("额外" if zk.ends_with(":EX") else ("墓地" if zk.ends_with(":GY") else "除外"))
-	var badge := Rect2(r.position.x + 2.0, r.end.y - 25.0, r.size.x - 4.0, 23.0)
-	draw_rect(badge, Color(0.04, 0.07, 0.13, 0.92), true)
-	draw_rect(badge, Color(0.56, 0.98, 0.42, 0.95) if is_lit else (Color(0.45, 0.58, 0.78, 0.55) if cnt == 0 else Color(0.92, 0.78, 0.38, 0.78)), false, 1.8 if is_lit else 1.2)
-	draw_string(bf, Vector2(badge.position.x + 2.0, badge.position.y + 17.5), "%s %d" % [label_name, cnt], HORIZONTAL_ALIGNMENT_CENTER, badge.size.x - 4.0, 15, Color(0.76, 1.0, 0.42, 1.0) if is_lit else (Color(1.0, 0.94, 0.68, 1.0) if cnt > 0 else Color(0.74, 0.80, 0.90, 0.90)))
+	var count := int(_pile_counts.get(zk, 0))
+	var opponent := zk.begins_with("oppo:")
+	var top: Dictionary = _pile_top_cards.get(zk, {})
+	var hidden := _is_concealed(top)
+	var color := TacticalSurface.OPPONENT if opponent else TacticalSurface.SELF
+	if count > 0:
+		var card_type := int(top.get("type", 0))
+		var tex := _texture_for(top, opponent)
+		var layers := mini(4, ceili(float(count - 1) / 9.0))
+		var quad := TacticalCards.points(_table.polygons[zk], Vector2(0.73, 0.83), PI if opponent else 0.0,
+				Vector2(0.0, -minf(float(layers) * 1.65, r.size.y * 0.08)))
+		TacticalCards.draw(self, quad, tex, color if hidden else _get_frame_color_safe(card_type), 1.0, layers)
+	var label: String
+	if zk.ends_with(":DECK"): label = _text.format_ui_text("duel.board.deck", {"count": count})
+	elif zk.ends_with(":EX"): label = _text.format_ui_text("duel.board.extra", {"count": count})
+	elif zk.ends_with(":GY"): label = _text.format_ui_text("duel.board.grave", {"count": count})
+	else: label = _text.format_ui_text("duel.board.banished", {"count": count})
+	_draw_caption(zk, label, Color.WHITE if count > 0 else Color("#abbfd1"), count > 0)
 
 
 func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 	var code := int(card.get("code", 0))
 	var pos_str := String(card.get("position", "FaceUpAttack"))
-	var is_fd := bool(card.get("is_hidden", false)) or pos_str.find("FaceDown") >= 0 or code <= 0
-	var is_opp := zk.begins_with("oppo:")
+	var is_fd := _is_concealed(card)
+	var is_opp := _belongs_to_opponent(zk)
 	var ctype := int(card.get("type", 0))
 	var is_mon_slot := zk.contains(":M") or zk.begins_with("shared:")
 	var is_monster := (ctype & 0x1) != 0 or is_mon_slot
-	var is_def := is_mon_slot and pos_str.find("Defense") >= 0
+	var is_def := is_mon_slot and _defending(pos_str)
 
-	var tex: Texture2D = _get_sleeve_tex_safe() if is_fd else _get_card_art_safe(
-		code, String(card.get("art_path", "")), ctype, int(card.get("attribute", 0))
-	)
-	var card_h := r.size.y - 10.0
-	var card_w := minf(r.size.x - 8.0, card_h * 0.70)
-	if is_def:
-		card_w = minf(r.size.y - 10.0, (r.size.x - 6.0) * 0.72)
-		card_h = minf(r.size.x - 6.0, card_w / 0.70)
-
-	var center := r.get_center()
+	var tex := _texture_for(card, is_opp)
+	var shift := Vector2.ZERO
 	var angle := PI * 0.5 if is_def else (PI if is_opp else 0.0)
 	var scale_vec := Vector2.ONE
 	if _zone_anim.has(zk):
@@ -929,72 +846,40 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 			scale_vec *= pop
 		var lt := float(st["lunge_t"])
 		if lt < 1.0:
-			center += (st["lunge_vec"] as Vector2) * sin(lt * PI)
+			shift += (st["lunge_vec"] as Vector2) * sin(lt * PI)
 
-	draw_set_transform(center, angle, scale_vec)
-	var cr := Rect2(-card_w * 0.5, -card_h * 0.5, card_w, card_h)
-	draw_rect(Rect2(cr.position + Vector2(2.0, 3.0), cr.size), Color(0.0, 0.0, 0.0, 0.45), true)
-	var fcol := Color(0.45, 0.52, 0.68, 0.90) if is_fd else _get_frame_color_safe(ctype)
-	_draw_card_texture_aspect(cr, tex, fcol, 1.0)
-	# P1: Own face-down translucent card art peek (strictly self-only!)
-	if is_fd and not is_opp and code > 0:
+	var quad := TacticalCards.points(_table.polygons[zk], Vector2(0.70, 0.93) * scale_vec, angle, shift)
+	var fcol := Color("#8297b2") if is_fd else _get_frame_color_safe(ctype)
+	TacticalCards.draw(self, quad, tex, fcol)
+	if is_fd and not is_opp and code > 0 and not bool(card.get("is_hidden", false)):
 		var peek_tex := _get_card_art_safe(code, String(card.get("art_path", "")), ctype, int(card.get("attribute", 0)))
 		if peek_tex != null:
-			_draw_card_texture_aspect(cr.grow(-3.0), peek_tex, fcol, 0.54)
-	draw_rect(cr, fcol, false, 2.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			TacticalCards.draw(self, TacticalCards.points(quad, Vector2(0.9, 0.9), 0.0, Vector2.ZERO), peek_tex, fcol, 0.54)
 
-	# YGOPro2 primary vs secondary ATK/DEF color-coded bar (dim inactive stat to muted grey, highlight active battle stat!)
 	var bf: Font = _font_bold if _font_bold != null else _font
 	if is_monster and not is_fd:
-		var atk := int(card.get("attack", 0))
-		var def_v := int(card.get("defense", 0))
-		var base_atk := int(card.get("base_attack", atk))
-		var base_def := int(card.get("base_defense", def_v))
-		var is_link := (ctype & 0x4000000) != 0
-		var stat_bar := Rect2(r.position.x - 3.0, r.end.y - 24.0, r.size.x + 6.0, 23.0)
-		draw_rect(stat_bar, Color(0.03, 0.05, 0.10, 0.94), true)
-
-		var atk_col := Color(0.42, 0.98, 0.56, 1.0) if (atk >= 0 and base_atk >= 0 and atk > base_atk) else (Color(1.0, 0.40, 0.34, 1.0) if (atk >= 0 and base_atk >= 0 and atk < base_atk) else Color(1.0, 0.98, 0.90, 1.0))
-		var def_col := Color(0.42, 0.98, 0.56, 1.0) if (def_v >= 0 and base_def >= 0 and def_v > base_def) else (Color(1.0, 0.40, 0.34, 1.0) if (def_v >= 0 and base_def >= 0 and def_v < base_def) else Color(0.76, 0.94, 1.0, 1.0))
-		if not is_link and is_def:
-			atk_col = Color(0.56, 0.62, 0.72, 0.85)
-		elif not is_link:
-			def_col = Color(0.56, 0.62, 0.72, 0.85)
-
-		var atk_txt := "?" if atk < 0 else str(atk)
-		var def_txt := "?" if def_v < 0 else str(def_v)
-		var border_col := def_col if (not is_link and is_def) else atk_col
-		draw_rect(stat_bar, Color(border_col.r, border_col.g, border_col.b, 0.78), false, 1.4)
-		if is_link:
-			draw_string(bf, Vector2(stat_bar.position.x + 2.0, stat_bar.position.y + 17.5), "ATK %s" % atk_txt, HORIZONTAL_ALIGNMENT_CENTER, stat_bar.size.x - 4.0, 15, atk_col)
-		else:
-			var half_w := (stat_bar.size.x - 8.0) * 0.5
-			draw_string(bf, Vector2(stat_bar.position.x + 2.0, stat_bar.position.y + 17.5), atk_txt, HORIZONTAL_ALIGNMENT_RIGHT, half_w - 3.0, 14, atk_col)
-			draw_string(bf, Vector2(stat_bar.position.x + 2.0 + half_w - 3.0, stat_bar.position.y + 17.5), "/", HORIZONTAL_ALIGNMENT_CENTER, 10.0, 13, Color(0.62, 0.70, 0.82, 0.85))
-			draw_string(bf, Vector2(stat_bar.position.x + 2.0 + half_w + 6.0, stat_bar.position.y + 17.5), def_txt, HORIZONTAL_ALIGNMENT_LEFT, half_w - 3.0, 14, def_col)
-
+		TacticalStatus.draw_stats(self, r, bf, _text, card, is_def)
 		# Xyz Overlay Material count badge
 		var ov := int(card.get("overlay_count", 0))
 		if ov > 0:
 			var ov_rect := Rect2(r.end.x - 36.0, r.position.y + 3.0, 33.0, 21.0)
 			draw_rect(ov_rect, Color(0.08, 0.06, 0.14, 0.94), true)
 			draw_rect(ov_rect, Color(1.0, 0.84, 0.28, 0.95), false, 1.4)
-			draw_string(bf, Vector2(ov_rect.position.x + 2.0, ov_rect.position.y + 15.5), "X%d" % ov, HORIZONTAL_ALIGNMENT_CENTER, ov_rect.size.x - 4.0, 13, Color(1.0, 0.90, 0.36, 1.0))
+			draw_string(bf, Vector2(ov_rect.position.x + 2.0, ov_rect.position.y + 15.5), _text.format_ui_text("duel.board.overlay", {"count": ov}), HORIZONTAL_ALIGNMENT_CENTER, ov_rect.size.x - 4.0, 13, Color(1.0, 0.90, 0.36, 1.0))
 
 	# P1: Effect-Disabled crimson X badge & Counter golden badge in 2D view
 	if not is_fd and bool(card.get("is_disabled", false)):
 		var dis_r := Rect2(r.get_center().x - 24.0, r.get_center().y - 11.0, 48.0, 22.0)
 		draw_rect(dis_r, Color(0.38, 0.04, 0.08, 0.92), true)
 		draw_rect(dis_r, Color(1.0, 0.30, 0.34, 0.98), false, 1.8)
-		draw_string(bf, Vector2(dis_r.position.x, dis_r.position.y + 16.0), "✖ 无效", HORIZONTAL_ALIGNMENT_CENTER, dis_r.size.x, 12, Color(1.0, 0.82, 0.82, 1.0))
+		draw_string(bf, Vector2(dis_r.position.x, dis_r.position.y + 16.0), _text.ui_text("duel.board.negated"), HORIZONTAL_ALIGNMENT_CENTER, dis_r.size.x, 12, Color(1.0, 0.82, 0.82, 1.0))
 
 	var c_total := int(card.get("counter_total", 0))
 	if not is_fd and c_total > 0:
 		var cnt_r := Rect2(r.position.x + 3.0, r.end.y - 44.0, 38.0, 19.0)
 		draw_rect(cnt_r, Color(0.14, 0.10, 0.02, 0.92), true)
 		draw_rect(cnt_r, Color(1.0, 0.84, 0.28, 0.96), false, 1.3)
-		draw_string(bf, Vector2(cnt_r.position.x, cnt_r.position.y + 14.0), "◈%d" % c_total, HORIZONTAL_ALIGNMENT_CENTER, cnt_r.size.x, 12, Color(1.0, 0.92, 0.42, 1.0))
+		draw_string(bf, Vector2(cnt_r.position.x, cnt_r.position.y + 14.0), _text.format_ui_text("duel.board.counter", {"count": c_total}), HORIZONTAL_ALIGNMENT_CENTER, cnt_r.size.x, 12, Color(1.0, 0.92, 0.42, 1.0))
 
 	# Chain Link Badge
 	var cl := int(_zone_chains.get(zk, 0))
@@ -1002,7 +887,7 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 		var cb := Rect2(r.position.x + 4.0, r.position.y + 4.0, 32.0, 20.0)
 		draw_rect(cb, Color(0.08, 0.10, 0.18, 0.95), true)
 		draw_rect(cb, Color(1.0, 0.84, 0.22, 1.0), false, 1.8)
-		draw_string(_font, Vector2(cb.position.x + 2.0, cb.position.y + 15.0), "C%d" % cl, HORIZONTAL_ALIGNMENT_CENTER, cb.size.x - 4.0, 12, Color(1.0, 0.88, 0.28, 1.0))
+		draw_string(_font, Vector2(cb.position.x + 2.0, cb.position.y + 15.0), _text.format_ui_text("duel.board.chain", {"index": cl}), HORIZONTAL_ALIGNMENT_CENTER, cb.size.x - 4.0, 12, Color(1.0, 0.88, 0.28, 1.0))
 
 	# MDPro3 8-direction Link Markers on Link monsters
 	if is_monster and not is_fd and (ctype & 0x4000000) != 0:
@@ -1020,7 +905,7 @@ func _draw_card_in_zone_2d(zk: String, r: Rect2, card: Dictionary) -> void:
 			var pr := Rect2(r.position.x + 3.0, r.position.y + 3.0, 32.0, 18.0)
 			draw_rect(pr, Color(0.06, 0.10, 0.18, 0.92), true)
 			draw_rect(pr, pcol, false, 1.4)
-			draw_string(_font, Vector2(pr.position.x + 2.0, pr.position.y + 13.0), "◈%d" % sc, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x - 4.0, 11, pcol)
+			draw_string(_font, Vector2(pr.position.x + 2.0, pr.position.y + 13.0), _text.format_ui_text("duel.board.scale", {"value": sc}), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x - 4.0, 11, pcol)
 
 
 func _draw_link_markers_2d(r: Rect2, mask: int, flip_for_opp: bool) -> void:
@@ -1049,12 +934,11 @@ func _draw_link_markers_2d(r: Rect2, mask: int, flip_for_opp: bool) -> void:
 		draw_colored_polygon(tri, col)
 
 
-func _draw_drag_ghost_2d(r: Rect2) -> void:
+func _draw_drag_ghost_2d() -> void:
 	var col := Color(0.84, 0.56, 1.0, 0.92) if _drag_is_set else Color(0.24, 0.92, 1.0, 0.92)
-	draw_rect(r.grow(3.0), Color(col.r, col.g, col.b, 0.26), true)
-	draw_rect(r.grow(3.0), col, false, 3.0)
-	var txt := "里侧盖放" if _drag_is_set else ("表侧召唤" if _drag_is_monster else "表侧发动")
-	draw_string(_font, Vector2(r.position.x, r.position.y - 6.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, col)
+	TacticalSurface.draw_highlight(self, _table.polygons[_drag_zone_key], "set" if _drag_is_set else "action", true, _pulse_clock)
+	var txt: String = _text.ui_text("duel.board.set") if _drag_is_set else (_text.ui_text("duel.board.summon") if _drag_is_monster else _text.ui_text("duel.board.activate"))
+	_draw_caption(_drag_zone_key, txt, col, false)
 
 
 func _draw_flying_cards_2d() -> void:
@@ -1169,7 +1053,7 @@ func _draw_vfx_2d() -> void:
 			var pos: Vector2 = v["pos"]
 			draw_arc(pos, 14.0 + t * 56.0, 0.0, TAU, 28, Color(col.r, col.g, col.b, alpha * 0.95), 3.5, true)
 			draw_arc(pos, 8.0 + t * 34.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.30, alpha * 0.9), 2.2, true)
-			draw_string(_font, pos + Vector2(-20.0, -14.0 - t * 24.0), String(v.get("label", "C1")), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 16, Color(1.0, 0.92, 0.42, alpha))
+			draw_string(_font, pos + Vector2(-20.0, -14.0 - t * 24.0), String(v.get("label", _text.format_ui_text("duel.board.chain", {"index": 1}))), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 16, Color(1.0, 0.92, 0.42, alpha))
 		elif kind == "attack":
 			var from_p: Vector2 = v["from"]
 			var to_p: Vector2 = v["to"]
@@ -1183,9 +1067,9 @@ func _draw_vfx_2d() -> void:
 
 
 func _empty_zone_label(zk: String) -> String:
-	if zk.begins_with("shared:"): return "EMZ"
-	if zk.ends_with(":F"): return "场地"
-	if zk.ends_with(":S1") or zk.ends_with(":S5"): return "魔陷/灵摆"
-	if zk.contains(":S"): return "魔陷"
-	if zk.contains(":M"): return "怪兽"
+	if zk.begins_with("shared:"): return _text.ui_text("duel.board.extra_zone")
+	if zk.ends_with(":F"): return _text.ui_text("duel.board.field")
+	if zk.ends_with(":S1") or zk.ends_with(":S5"): return _text.ui_text("duel.board.pendulum")
+	if zk.contains(":S"): return _text.ui_text("duel.board.spell")
+	if zk.contains(":M"): return _text.ui_text("duel.board.monster")
 	return ""

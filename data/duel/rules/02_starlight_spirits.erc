@@ -1,0 +1,53 @@
+// ── 2. 原创卡号 ↔ 卡灵声援人格绑定（Card Spirit Callout Profiles） ──
+
+card_spirit("aria")
+    set_card_code(90000101)
+    set_display_name("星光魔导士 · 艾莉娅")
+    set_archetype("elegant")
+    set_accent("#38E1FF")
+    set_linked_npc("aria")
+
+card_spirit("challenger_leo")
+    set_card_code(90000102)
+    set_display_name("苍雷战骑 · 雷欧")
+    set_archetype("knight")
+    set_accent("#E68BB8")
+    set_linked_npc("challenger_leo")
+
+card_spirit("spirit_amber")
+    set_card_code(90000103)
+    set_display_name("星光见习生 · 琥珀")
+    set_archetype("energetic")
+    set_accent("#FBBF24")
+    set_linked_npc("spirit_amber")
+
+card_spirit("spirit_iris")
+    set_card_code(90000104)
+    set_display_name("星光司书 · 鸢尾")
+    set_archetype("scholar")
+    set_accent("#A78BFA")
+    set_linked_npc("spirit_iris")
+
+card_spirit("spirit_noah")
+    set_card_code(90000105)
+    set_display_name("棱镜剑士 · 诺亚")
+    set_archetype("knight")
+    set_accent("#60A5FA")
+
+card_spirit("spirit_falcon")
+    set_card_code(90000106)
+    set_display_name("疾风侦察机 · 隼影")
+    set_archetype("cool")
+    set_accent("#34D399")
+
+card_spirit("spirit_talos")
+    set_card_code(90000107)
+    set_display_name("方晶重盾卫 · 塔罗斯")
+    set_archetype("knight")
+    set_accent("#94A3B8")
+
+card_spirit("spirit_selena")
+    set_card_code(90000108)
+    set_display_name("夜幕占星师 · 塞蕾娜")
+    set_archetype("scholar")
+    set_accent("#C084FC")

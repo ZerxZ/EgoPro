@@ -1,0 +1,68 @@
+// 白栞的末页。约会与交往标记独立于战绩。
+@EVENT("world_talk_rival_shiori", PRIORITY: 165)
+@KOJO shiori_hello
+    @IF World.has_flag("rival_shiori.dating")
+        rival_shiori.blush: 我给你的钥匙是开阅览室的。你总在外面等，雨会淋湿书，也会淋湿你。
+    @ELSEIF World.get_flag("rival_shiori.result") == "win"
+        rival_shiori.smile: 上次你让我划掉了三整页推演。可以教教我，你是从哪一步开始算的吗？
+    @ELSEIF World.get_flag("rival_shiori.result") == "lose"
+        rival_shiori.normal: 我有一页写着你当时能赢的走法。你想自己再试一次，还是先看答案？
+    @ELSEIF World.get_flag("rival_shiori.result") == "draw"
+        rival_shiori.smile: 我第一次在胜者栏写了两个人的名字。看起来还挺合适的。
+    @ELSE
+        rival_shiori.normal: 三只牌盒，同一张桌子，却有六种分法。那天你为什么偏偏拿走了那一只？
+    @RETURN true
+
+@KOJO shiori_library
+    @IF World.has_flag("rival_shiori.dating")
+        rival_shiori.smile: 今晚闭馆后一起回家吧。这次换你选路，我负责记下沿途的店名。
+        @RETURN true
+    @IF World.has_flag("rival_shiori.book")
+        rival_shiori.blush: 书签还夹在那一页。想看后面的内容……得你亲自问才行。
+        @RETURN true
+    闭馆铃响了。白栞把两把椅子移到同一盏台灯下，把你的对局记录推过来。
+    rival_shiori.normal: 页边有个问题一直没想明白。那天散场后，你为什么还陪我在那张桌子旁坐到关门？
+    @CHOICE "bookmark" 因为还想多听你说一会儿
+        @DO World.set_flag("rival_shiori.book", "1")
+        @DO Chara.add_favor("rival_shiori", 12)
+        rival_shiori.blush: ……那今晚也可以吗？我把银书签借给你。下次，从这里接着读。
+        @RETURN true
+    @CHOICE "discuss" 我们把最后一局再摆一遍吧
+        rival_shiori.smile: 好。你坐我这边试试，看看我当时为什么不敢出牌。
+        @RETURN true
+
+@KOJO shiori_last_page
+    @IF World.has_flag("rival_shiori.dating")
+        rival_shiori.smile: 这一册快写满了。下一册的扉页，还由我们两个人一起署名吧。
+        @RETURN true
+    @IF World.has_flag("rival_shiori.book")
+        末页没有写推演，只有一行被擦了又写的字。「明天没有比赛，还能约你见面吗？」
+        @CHOICE "accept" 当然，我想和你交往
+            @DO World.set_flag("rival_shiori.dating", "1")
+            rival_shiori.blush: 这句话，能请你亲手写在旁边吗？我怕明天醒来，以为是我自己编的。
+            @RETURN true
+        @CHOICE "friends" 做一对长久的牌友吧
+            rival_shiori.smile: 我也很珍惜这样的日子。下一本笔记，还请你多指教。
+            @RETURN true
+    rival_shiori.normal: 要读末页，得先从夹着银书签的那一页开始。今晚有空来棋谱馆吗？
+    @RETURN true
+
+@EVENT("vn_theater_rival_shiori", PRIORITY: 210)
+@KOJO shiori_match
+    @IF World.get_flag("rival_shiori.result") == "win"
+        rival_shiori.smile: 上回你赢了。我已经把那段牌序抄了两遍，第三遍，想请你亲自演示。
+    @ELSEIF World.get_flag("rival_shiori.result") == "lose"
+        rival_shiori.normal: 我把上次赢你的那手牌封进信封里了。来猜猜看，我今天会不会换？
+    @ELSEIF World.get_flag("rival_shiori.result") == "draw"
+        rival_shiori.smile: 平局让我写了两种结尾。今天由你翻开下一页吧。
+    @ELSE
+        rival_shiori.smile: 我给你留了靠窗的座位。是来看笔记，还是来打破我的预测？
+    @CHOICE "duel" 和白栞切磋
+        @DO Story.trigger_duel("rival_shiori", "", "friendly")
+        @RETURN true
+    @CHOICE "date" 在棋谱馆陪她值夜班 [LOCK: favor < 30, REASON: "好感达到 30"]
+        @JUMP shiori_library
+    @CHOICE "confess" 翻到笔记最后一页 [LOCK: favor < 42, REASON: "好感达到 42"]
+        @JUMP shiori_last_page
+    @CHOICE "leave" 先去忙别的
+        @RETURN true

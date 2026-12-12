@@ -1,0 +1,53 @@
+ui_text("duel.cutin.attribute")
+    set_text(" · {name}属性")
+
+ui_text("duel.cutin.header")
+    set_text("✦ {side} · {summon}{attribute}")
+
+ui_text("duel.cutin.link_level")
+    set_text("◈  LINK - {level}  ◈")
+
+ui_text("duel.cutin.attack")
+    set_text("ATK  {attack}")
+
+ui_text("duel.cutin.stats")
+    set_text("ATK  {attack}     DEF  {defense}")
+
+ui_text("duel.cutin.self")
+    set_text("我方召唤")
+
+ui_text("duel.cutin.other")
+    set_text("对手召唤")
+
+ui_text("duel.cutin.title")
+    set_text("怪兽登场")
+
+ui_text("duel.cutin.fusion")
+    set_text("融合召唤 · FUSION SUMMON")
+
+ui_text("duel.cutin.synchro")
+    set_text("同调召唤 · SYNCHRO SUMMON")
+
+ui_text("duel.cutin.xyz")
+    set_text("超量召唤 · XYZ SUMMON")
+
+ui_text("duel.cutin.link")
+    set_text("连接召唤 · LINK SUMMON")
+
+ui_text("duel.cutin.ritual")
+    set_text("仪式召唤 · RITUAL SUMMON")
+
+ui_text("duel.cutin.pendulum")
+    set_text("灵摆召唤 · PENDULUM SUMMON")
+
+ui_text("duel.cutin.tribute")
+    set_text("上级召唤 · TRIBUTE SUMMON")
+
+ui_text("duel.cutin.flip")
+    set_text("反转召唤 · FLIP SUMMON")
+
+ui_text("duel.cutin.special")
+    set_text("特殊召唤 · SPECIAL SUMMON")
+
+ui_text("duel.cutin.normal")
+    set_text("通常召唤 · NORMAL SUMMON")

@@ -1,0 +1,57 @@
+ui_text("shop.counter.empty")
+    set_text("展柜目前为空！请先在库存上架商品，或点击【一键智能满架】后再开门迎客。")
+
+ui_text("shop.counter.open_log")
+    set_text("「{name}」正式挂牌营业！当前陈列 {count} 件商品。")
+
+ui_text("shop.counter.open")
+    set_text("「{name}」已开始营业，街区牌客正在陆续进店选购！")
+
+ui_text("shop.counter.close_log")
+    set_text("「{name}」已打烊收摊（今日营收 {revenue} DP）。")
+
+ui_text("shop.counter.close")
+    set_text("已打烊歇业，明日更新行情。")
+
+ui_text("shop.counter.name_length")
+    set_text("店铺招牌名称需在 {min}~{max} 个字符之间。")
+
+ui_text("shop.counter.rename_log")
+    set_text("店铺门头招牌已焕新为「{name}」。")
+
+ui_text("shop.counter.rename")
+    set_text("已更名为「{name}」！")
+
+ui_text("shop.counter.bounds")
+    set_text("展柜编号越界（当前开放 1~{count} 号展柜）。")
+
+ui_text("shop.counter.no_card")
+    set_text("金库中已没有该稀有度的这张卡牌。")
+
+ui_text("shop.counter.list")
+    set_text("已将 [{rarity}]「{name}」陈列至 {slot} 号展柜，标价 {price} DP。")
+
+ui_text("shop.counter.no_product")
+    set_text("该展柜尚未陈列商品。")
+
+ui_text("shop.counter.reprice")
+    set_text("已将 {slot} 号展柜「{name}」调价为 {price} DP。")
+
+ui_text("shop.counter.no_stock")
+    set_text("金库暂无余卡，请先前往【拆包鉴赏台】拆包进货！")
+
+ui_text("shop.counter.full")
+    set_text("所有展柜均已陈列满单卡！")
+
+ui_text("shop.counter.auto")
+    set_text("一键智能满架完成！已为 {count} 个空展柜按推荐价陈列高价值单卡。")
+
+ui_text("shop.counter.slot_empty")
+    set_text("该展柜已经是空的。")
+
+ui_text("shop.counter.remove")
+    set_text("已将 {slot} 号展柜的「{name}」收回金库。")
+
+ui_text("shop.counter.spend")
+    set_text("-{amount} DP：{reason}")
+

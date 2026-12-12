@@ -1,0 +1,32 @@
+// 地图建筑背景。map_<房间 ID 或建筑 ID> 优先于建筑类型和所在街区。
+ui_entry("map_home")
+    set_kind("map_art")
+    set_art("dist_home_shop")
+
+ui_entry("map_Market")
+    set_kind("map_art")
+    set_art("dist_commercial")
+
+ui_entry("map_Hazard")
+    set_kind("map_art")
+    set_art("dist_harbor")
+
+ui_entry("map_Archive")
+    set_kind("map_art")
+    set_art("dist_academy")
+
+ui_entry("map_Sanctuary")
+    set_kind("map_art")
+    set_art("dist_amphitheater")
+
+ui_entry("map_Synthesis")
+    set_kind("map_art")
+    set_art("dist_workshop")
+
+ui_entry("map_Observatory")
+    set_kind("map_art")
+    set_art("dist_observatory")
+
+ui_entry("map_Abyssal")
+    set_kind("map_art")
+    set_art("dist_waterfront")

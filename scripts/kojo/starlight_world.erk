@@ -124,44 +124,7 @@
     player.serious: 嗯，下一场硬仗就拜托你镇守额外卡组了。
     @RETURN true
 
-// ---------------- Personality Archetype & Default Talk Fallbacks ----------------
-
-@EVENT("world_talk_arch_scholar", PRIORITY: 100)
-@KOJO kojo_world_talk_arch_scholar
-    @DO Story.narrate_quote("在【" + room_name + "】静谧的一角，" + target_name + " 合上手中的牌谱笔记，温和地与你探讨起最新的连锁理论。", "“每一张投入的备牌都有其数学必然”")
-    target.thinking: 见到你正好，{player}。我刚统计完本赛季先攻初动点的期望概率，你要不要也参考一下这组抽滤配比？
-    @DO Chara.try_companion_interject(target_id)
-    @DO Story.thought("学术派决斗者的理论分析总是条理清晰，听完之后构筑思路开阔了不少。")
-    player.normal: 很有参考价值，回头我也在试牌台验证一下这套配比。
-    @RETURN true
-
-@EVENT("world_talk_arch_knight", PRIORITY: 100)
-@KOJO kojo_world_talk_arch_knight
-    @DO Story.narrate_quote("在【" + room_name + "】开阔的场地上，" + target_name + " 身姿挺拔地擦拭着决斗盘护臂，向你投来敬重的目光。", "“堂堂正正的攻防才最令人热血沸腾”")
-    target.confident: {player}！近来街区里常听到你漂亮的逆转战绩，改天务必与我堂堂正正切磋一场！
-    @DO Chara.try_companion_interject(target_id)
-    @DO Story.thought("对方身上那股光明磊落的斗志很纯粹，是值得信赖的决斗伙伴。")
-    player.smile: 随时奉陪，期待在决斗台上领教你的王牌。
-    @RETURN true
-
-@EVENT("world_talk_default", PRIORITY: 50)
-@KOJO kojo_world_talk_default
-    @DO Story.narrate_quote("在【" + room_name + "】清爽的微风中，" + target_name + " 微笑着向你颔首致意，顺手聊起了最近街区里流传的新奇卡组。", "“牌桌上的默契最不会骗人”")
-    target.smile: 见到你真高兴，{player}。听说最近叙事者频繁在街区里投放「Ego 补给舱」，出门探索时可别错过那些发光的讯号哦！
-    @DO Chara.try_companion_interject(target_id)
-    @DO Story.thought("多跟街区里的大家打好关系，不仅情报灵通，连店里的口碑也会跟着水涨船高。")
-    player.normal: 多谢提醒，有空我们也在牌桌上好好切磋一局。
-    @RETURN true
-
-// ---------------- Gift, Spirit Summon & Post-Duel Kojo Beats ----------------
-
-@EVENT("world_gift_default", PRIORITY: 50)
-@KOJO kojo_world_gift_default
-    @DO Story.narrate_quote("你递出一盒印着星轨纹路的限定「Ego 自我共鸣」卡包礼盒。" + target_name + " 轻轻摩挲着丝绒盒面，眼底泛起掩不住的笑意。", "限定「Ego 自我共鸣」卡包礼盒")
-    target.happy: 居然挑中了我最想要的那款限定卡包……谢谢你，{player}！这份心意我一定会好好珍藏在主卡组里。
-    @DO Story.thought("看样子这 " + gift_cost + " DP 花得相当值，对方的眼神明显柔和了许多。")
-    player.smile: 刚好在卡店进货时看到很衬你的卡组风格，顺手带了一份。
-    @RETURN true
+// 个人交谈和赠礼的性格与默认口上在 world_generic.erk 中。
 
 @EVENT("world_spirit_summon_default", PRIORITY: 50)
 @KOJO kojo_world_spirit_summon_default
@@ -171,7 +134,10 @@
 
 @EVENT("world_duel_aftermath_default", PRIORITY: 50)
 @KOJO kojo_world_duel_aftermath_default
-    @IF duel_won
+    @IF duel_draw
+        target.smile: 第 {duel_turns} 回合，居然是平局。记住最后这手，下一次我想换个顺序试试。
+        player.smile: 好。我们各自准备一套解法，到时再比。
+    @ELSEIF duel_won
         target.surprised: 呼……精彩的 {duel_turns} 回合！你手里的「Ego」共鸣节奏完全打乱了我的防线，这份赌约我输得心服口服！
         player.smile: 多谢指教，这场决斗的手感非常痛快。下次随时再约。
     @ELSE
@@ -181,7 +147,9 @@
 
 @EVENT("world_tag_partner_aftermath", PRIORITY: 50)
 @KOJO kojo_world_tag_partner_aftermath
-    @IF duel_won
+    @IF duel_draw
+        target.smile: 最后一轮幸好你接住了。下一次轮到我来铺路，你来收尾吧。（羁绊好感 +{duel_bond_gain}）
+    @ELSEIF duel_won
         target.happy: 击掌！{player}，刚才我们俩的连锁衔接简直天衣无缝——这就是星辉城最强双打拍档的默契吧！（羁绊好感 +{duel_bond_gain}）
     @ELSE
         target.smile: 虽然惜败了一步，但和你并肩打 2v2 特别过瘾！回头我们再磨合一下魔陷配合，下回一定赢回来！（羁绊好感 +{duel_bond_gain}）

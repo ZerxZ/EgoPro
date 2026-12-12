@@ -1,0 +1,11 @@
+// 指定角色的星域档案。未定义档案的角色按 visitor_rules.erc 匹配。
+field_visitor("aria")
+    set_name("星辉导师 · 艾莉亚")
+    set_title("星辉决斗馆首席导师")
+    set_accent("#38E1FF")
+    set_guest(false)
+    set_tags(["light_sanctum","starlight_hub"])
+    set_attributes(["light"])
+    set_time_slots(["morning","noon","dusk"])
+    set_note("光辉与星象地块上教学与共情加成提升。")
+    set_deck("builtin:starlight_aria")

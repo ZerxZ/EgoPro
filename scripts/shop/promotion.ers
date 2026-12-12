@@ -1,0 +1,19 @@
+// 试牌奖励和礼品好感度。
+export function calc_shop_duel_bounty(shop_level: int, vip_table_lv: int) {
+    return 120 + shop_level * 35 + vip_table_lv * 55
+}
+
+export function shop_duel_reputation(table_level: int, with_customer: bool) {
+    return with_customer ? 26 + table_level * 6 : 15 + table_level * 5
+}
+
+export function shop_duel_sale(offer: int) {
+    return Math.max(20.0, Math.round(offer * 1.25 / 5.0) * 5)
+}
+
+export function calc_trade_gift(kind: string, market: int) {
+    const bonus = Math.floor(market / 40.0)
+    if (kind == "deck") { return Math.round(Math.min(45.0, bonus + 8.0)) }
+    if (kind == "pack") { return Math.round(Math.min(30.0, bonus + 5.0)) }
+    return Math.round(Math.min(25.0, bonus + 3.0))
+}

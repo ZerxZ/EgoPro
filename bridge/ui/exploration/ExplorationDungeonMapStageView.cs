@@ -151,14 +151,14 @@ internal static class ExplorationDungeonMapStageView
 		{
 			string pName = string.IsNullOrWhiteSpace(worldSnap.PlayerName) ? EraGenderRules.DefaultPlayerName : worldSnap.PlayerName;
 			string dName = ds is { HasActiveRun: true } ? ds.SourceDeckName : worldSnap.ActiveDeckName;
-			ui.DrawBuffer.AddText(new EgoRect(x, cy - 17f, 128f, 18f), ui.TextArena.Alloc($"{pName} · 天穹登塔"), 13.0f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 343);
+			ui.DrawBuffer.AddText(new EgoRect(x, cy - 17f, 128f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.true", ("p_name", pName))), 13.0f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 343);
 			ui.DrawBuffer.AddText(new EgoRect(x, cy + 2f, 128f, 15f), ui.TextArena.Alloc(dName), 10.6f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 343);
 			x += 138f;
 		}
 
 		// B. Duel Disk LP Shield Meter
-		int curLp = ds is { HasActiveRun: true } ? ds.CurrentLp : 8000;
-		int maxLp = ds is { HasActiveRun: true } ? Math.Max(1, ds.MaxLp) : 8000;
+		int curLp = ds?.CurrentLp ?? 0;
+		int maxLp = Math.Max(1, ds?.MaxLp ?? 1);
 		float lpRatio = Math.Clamp(curLp / (float)maxLp, 0f, 1f);
 		EgoColor lpCol = lpRatio > 0.45f
 			? CyberTokens.ReadableAccent(EgoColor.FromHex("#10B981"))
@@ -199,7 +199,7 @@ internal static class ExplorationDungeonMapStageView
 		});
 		ui.DrawBuffer.AddImage(new EgoRect(dpBox.X + 9f, cy - 9f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.Coins, gold), EgoColor.White, zIndex: 343);
 		ui.DrawBuffer.AddText(new EgoRect(dpBox.X + 32f, dpBox.Y + 4f, 96f, 17f), ui.TextArena.Alloc($"{coins} DP"), 12.8f, gold, bold: true, monospace: true, maxLines: 1, zIndex: 343);
-		ui.DrawBuffer.AddText(new EgoRect(dpBox.X + 32f, dpBox.Y + 21f, 96f, 14f), ui.TextArena.Alloc(runDp > 0 ? $"本局 +{runDp}" : "星辉点数"), 10.0f, CyberTokens.TextMuted, maxLines: 1, zIndex: 343);
+		ui.DrawBuffer.AddText(new EgoRect(dpBox.X + 32f, dpBox.Y + 21f, 96f, 14f), ui.TextArena.Alloc(runDp > 0 ? ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar", ("run_dp", runDp)) : ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.2")), 10.0f, CyberTokens.TextMuted, maxLines: 1, zIndex: 343);
 		x = dpBox.Right + 10f;
 
 		// D. Resonance Core Matrix (Installed Relics as Chamfered Cyber Chips!)
@@ -285,14 +285,14 @@ internal static class ExplorationDungeonMapStageView
 			});
 			ui.DrawBuffer.AddImage(new EgoRect(secPill.X + 9f, cy - 8f, 16f, 16f), CyberIcons.PackTextureId(CyberIcon.Zap, cyan), EgoColor.White, zIndex: 343);
 			int startHand = ds is { HasActiveRun: true } ? ds.StartHand : 5;
-			ui.DrawBuffer.AddText(new EgoRect(secPill.X + 29f, cy - 9f, 116f, 18f), ui.TextArena.Alloc($"F{curF:00}/{totF:00} · 起手{startHand}"), 12.0f, cyan, bold: true, monospace: true, zIndex: 343);
+			ui.DrawBuffer.AddText(new EgoRect(secPill.X + 29f, cy - 9f, 116f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.true.2", ("cur_f", $"{curF:00}"), ("tot_f", $"{totF:00}"), ("start_hand", startHand))), 12.0f, cyan, bold: true, monospace: true, zIndex: 343);
 		}
 
 		// ── RIGHT CLUSTER: Sync Timer + Star-Chart Toggle + Expedition Deck + Return to City ──
 		float rx = vpW - safeR - 16f;
 
 		var backRect = new EgoRect(rx - 114f, cy - 18f, 114f, 36f);
-		if (DrawTechPillButton(ui, backRect, "返回星辉城", CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 343))
+		if (DrawTechPillButton(ui, backRect, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.false"), CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 343))
 		{
 			state.DungeonOverlayOpen = false;
 			return;
@@ -301,7 +301,7 @@ internal static class ExplorationDungeonMapStageView
 
 		int deckTotal = ds is { HasActiveRun: true } ? (ds.MainDeckCount + ds.ExtraDeckCount) : 0;
 		var deckBtn = new EgoRect(rx - 96f, cy - 18f, 96f, 36f);
-		if (DrawTechPillButton(ui, deckBtn, $"卡组 {deckTotal}", CyberIcon.Layers, state.DungeonDeckViewerOpen ? accent : cyan, filled: state.DungeonDeckViewerOpen, enabled: ds is { HasActiveRun: true }, zIndex: 343))
+		if (DrawTechPillButton(ui, deckBtn, ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.3", ("deck_total", deckTotal)), CyberIcon.Layers, state.DungeonDeckViewerOpen ? accent : cyan, filled: state.DungeonDeckViewerOpen, enabled: ds is { HasActiveRun: true }, zIndex: 343))
 		{
 			state.DungeonDeckViewerOpen = !state.DungeonDeckViewerOpen;
 		}
@@ -309,7 +309,7 @@ internal static class ExplorationDungeonMapStageView
 
 		bool mapActive = !state.DungeonDeckViewerOpen && (!hasPendingEvent || state.DungeonMapViewOverride);
 		var mapBtn = new EgoRect(rx - 78f, cy - 18f, 78f, 36f);
-		if (DrawTechPillButton(ui, mapBtn, "星图", CyberIcon.Compass, mapActive ? accent : CyberTokens.SilverBorder, filled: mapActive, zIndex: 343))
+		if (DrawTechPillButton(ui, mapBtn, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.top_duel_disk_bar.4"), CyberIcon.Compass, mapActive ? accent : CyberTokens.SilverBorder, filled: mapActive, zIndex: 343))
 		{
 			state.DungeonDeckViewerOpen = false;
 			if (hasPendingEvent)
@@ -448,10 +448,10 @@ internal static class ExplorationDungeonMapStageView
 		{
 			string retLabel = ds.PendingEventKind switch
 			{
-				"merchant" => "返回巡游牌商终端",
-				"rest" => "返回星轨调律舱",
-				"treasure" => "返回共鸣核心秘匣",
-				_ => "返回次元异象终端",
+				"merchant" => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_star_chart_stage.ret_label"),
+				"rest" => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_star_chart_stage.ret_label.2"),
+				"treasure" => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_star_chart_stage.ret_label.3"),
+				_ => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_star_chart_stage.ret_label.4"),
 			};
 			var retBtn = new EgoRect(chartX + (chartW - 220f) * 0.5f, bodyRect.Y + 14f, 220f, 38f);
 			if (DrawTechPillButton(ui, retBtn, retLabel, CyberIcon.ArrowLeft, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: true, zIndex: 350))
@@ -528,7 +528,7 @@ internal static class ExplorationDungeonMapStageView
 			Chamfer = new EgoCornerRadii(8f, 8f, 8f, 8f),
 			ZIndex = zIndex + 1,
 		});
-		ui.DrawBuffer.AddText(apexBanner, ui.TextArena.Alloc("ASTRAL APEX · 星轨天穹中枢"), 10.8f, goldAccent, bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: zIndex + 2);
+		ui.DrawBuffer.AddText(apexBanner, ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_conduit_monolith.true")), 10.8f, goldAccent, bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: zIndex + 2);
 
 		var baseBanner = new EgoRect(chartX + (chartW - 280f) * 0.5f, monolith.Bottom - 38f, 280f, 24f);
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -541,7 +541,7 @@ internal static class ExplorationDungeonMapStageView
 			Chamfer = new EgoCornerRadii(8f, 8f, 8f, 8f),
 			ZIndex = zIndex + 1,
 		});
-		ui.DrawBuffer.AddText(baseBanner, ui.TextArena.Alloc("DEPARTURE GATE · 星辉跃迁起点"), 10.4f, railAccent, bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: zIndex + 2);
+		ui.DrawBuffer.AddText(baseBanner, ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.astral_conduit_monolith.true.2")), 10.4f, railAccent, bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: zIndex + 2);
 
 		// Background Concentric Astrolabe Watermark Rings at Apex (F15), Sync Vault (F08), and Base (F01)
 		float timeRad = (float)Godot.Time.GetTicksMsec() * 0.00035f;
@@ -969,18 +969,18 @@ internal static class ExplorationDungeonMapStageView
 			ZIndex = 348,
 		});
 
-		string stateLabel = node.Cleared ? "已突破" : (node.IsCurrent ? "当前坐标" : (node.IsReachable ? "跃迁就绪 · 点击进入" : $"SEC-{node.Floor + 1:00}"));
+		string stateLabel = node.Cleared ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.state_label") : (node.IsCurrent ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.state_label.2") : (node.IsReachable ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.state_label.3") : $"SEC-{node.Floor + 1:00}"));
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 8f, box.Width - 24f, 18f), ui.TextArena.Alloc($"F{node.Floor + 1:00} · {node.Title}  [{stateLabel}]"), 12.2f, col, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 349);
 
 		string detail = !string.IsNullOrWhiteSpace(node.OpponentName)
-			? $"驻守决斗者：{node.OpponentName}"
+			? ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail", ("opponent_name", node.OpponentName))
 			: node.Kind switch
 			{
-				DungeonNodeKind.Merchant => "星轨巡游牌商：补强特惠单卡、共鸣核心与精简构筑",
-				DungeonNodeKind.RestSite => "星轨调律舱：修复 +30% 决斗盘 LP 或移除 1 张冗余牌",
-				DungeonNodeKind.Treasure => "共鸣核心秘匣：从 3 枚星轨共鸣核心中自选 1 枚装载",
-				DungeonNodeKind.MysteryEvent => "次元相位异象：触发箱庭随机事件，抉择过载或稳态收益",
-				_ => "星轨战术扇区",
+				DungeonNodeKind.Merchant => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail.2"),
+				DungeonNodeKind.RestSite => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail.3"),
+				DungeonNodeKind.Treasure => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail.4"),
+				DungeonNodeKind.MysteryEvent => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail.5"),
+				_ => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.beacon_telemetry_tooltip.detail.6"),
 			};
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 30f, box.Width - 24f, 36f), ui.TextArena.Alloc(detail), 11.2f, CyberTokens.TextMuted, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 349);
 	}
@@ -1001,28 +1001,28 @@ internal static class ExplorationDungeonMapStageView
 		EgoColor cyan = CyberTokens.ReadableAccent(CyberTokens.CyanBright);
 		EgoColor accent = CyberTokens.ReadableAccent(CyberTokens.Accent);
 		ui.DrawBuffer.AddImage(new EgoRect(dock.X + 14f, dock.Y + 14f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.Compass, cyan), EgoColor.White, zIndex: 328);
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 38f, dock.Y + 13f, dock.Width - 50f, 20f), ui.TextArena.Alloc("轨道高度跃迁仪"), 13.6f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 38f, dock.Y + 13f, dock.Width - 50f, 20f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.true")), 13.6f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
 
 		float y = dock.Y + 44f;
 		float btnW = dock.Width - 28f;
 
 		// 3 Elevation Sector Jump Buttons + Snap to Current
 		float scrollRatio = maxScroll > 1f ? state.DungeonMapScrollY / maxScroll : 1f;
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), "天穹王座层 F11-15", CyberIcon.Crown, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: scrollRatio < 0.25f, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock"), CyberIcon.Crown, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: scrollRatio < 0.25f, zIndex: 328))
 		{
 			state.DungeonAutoFocusPending = false;
 			state.DungeonMapScrollY = 0f;
 		}
 		y += 42f;
 
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), "中轨秘匣层 F06-10", CyberIcon.Gem, cyan, filled: scrollRatio is >= 0.25f and <= 0.72f, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.2"), CyberIcon.Gem, cyan, filled: scrollRatio is >= 0.25f and <= 0.72f, zIndex: 328))
 		{
 			state.DungeonAutoFocusPending = false;
 			state.DungeonMapScrollY = maxScroll * 0.48f;
 		}
 		y += 42f;
 
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), "出发空港层 F01-05", CyberIcon.Flag, accent, filled: scrollRatio > 0.72f, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.3"), CyberIcon.Flag, accent, filled: scrollRatio > 0.72f, zIndex: 328))
 		{
 			state.DungeonAutoFocusPending = false;
 			state.DungeonMapScrollY = maxScroll;
@@ -1031,7 +1031,7 @@ internal static class ExplorationDungeonMapStageView
 
 		if (ds is { HasActiveRun: true })
 		{
-			if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), "锁定当前所在层", CyberIcon.Zap, accent, filled: false, zIndex: 328))
+			if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.false"), CyberIcon.Zap, accent, filled: false, zIndex: 328))
 			{
 				state.DungeonAutoFocusPending = true;
 			}
@@ -1044,20 +1044,20 @@ internal static class ExplorationDungeonMapStageView
 
 		// Holographic Tactical Route Plotter Section
 		ui.DrawBuffer.AddImage(new EgoRect(dock.X + 14f, y + 2f, 16f, 16f), CyberIcons.PackTextureId(CyberIcon.Pencil, accent), EgoColor.White, zIndex: 328);
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 36f, y, btnW - 24f, 20f), ui.TextArena.Alloc("全息航线标绘仪"), 13.2f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 36f, y, btnW - 24f, 20f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.true.2")), 13.2f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
 		y += 26f;
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, y, btnW, 32f), ui.TextArena.Alloc("在星图上直接拖拽标绘拟定推进路线，标记随星图同步滚动。"), 10.6f, CyberTokens.TextMuted, maxLines: 2, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, y, btnW, 32f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.4")), 10.6f, CyberTokens.TextMuted, maxLines: 2, zIndex: 328);
 		y += 38f;
 
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), state.DungeonAnnotationTool == 1 ? "激光标绘中 (点击退出)" : "开启激光航线标绘", CyberIcon.Pencil, accent, filled: state.DungeonAnnotationTool == 1, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, btnW, 34f), state.DungeonAnnotationTool == 1 ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.5") : ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.6"), CyberIcon.Pencil, accent, filled: state.DungeonAnnotationTool == 1, zIndex: 328))
 			state.DungeonAnnotationTool = state.DungeonAnnotationTool == 1 ? 0 : 1;
 		y += 40f;
 
 		float halfW = (btnW - 8f) * 0.5f;
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, halfW, 32f), "擦除", CyberIcon.Eraser, cyan, filled: state.DungeonAnnotationTool == 2, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 14f, y, halfW, 32f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.7"), CyberIcon.Eraser, cyan, filled: state.DungeonAnnotationTool == 2, zIndex: 328))
 			state.DungeonAnnotationTool = state.DungeonAnnotationTool == 2 ? 0 : 2;
 
-		if (DrawTechPillButton(ui, new EgoRect(dock.X + 22f + halfW, y, halfW, 32f), "清空", CyberIcon.Trash2, CyberTokens.TextMuted, filled: false, zIndex: 328))
+		if (DrawTechPillButton(ui, new EgoRect(dock.X + 22f + halfW, y, halfW, 32f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.left_altitude_and_plotter_dock.false.2"), CyberIcon.Trash2, CyberTokens.TextMuted, filled: false, zIndex: 328))
 		{
 			state.DungeonMapStrokes.Clear();
 			state.DungeonAnnotationTool = 0;
@@ -1094,18 +1094,18 @@ internal static class ExplorationDungeonMapStageView
 
 		EgoColor gold = CyberTokens.ReadableAccent(CyberTokens.Gold);
 		ui.DrawBuffer.AddImage(new EgoRect(dock.X + 14f, dock.Y + 14f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.Sparkles, gold), EgoColor.White, zIndex: 328);
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 38f, dock.Y + 13f, dock.Width - 52f, 20f), ui.TextArena.Alloc("星轨信标识别矩阵"), 14.0f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, dock.Y + 34f, dock.Width - 28f, 15f), ui.TextArena.Alloc("悬停任意信标可在左侧星图高亮同类型扇区"), 10.2f, CyberTokens.TextMuted, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 38f, dock.Y + 13f, dock.Width - 52f, 20f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.true")), 14.0f, CyberTokens.TextPrimary, bold: true, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, dock.Y + 34f, dock.Width - 28f, 15f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock")), 10.2f, CyberTokens.TextMuted, zIndex: 328);
 
 		ReadOnlySpan<(DungeonNodeKind Kind, string Title)> rows =
 		[
-			(DungeonNodeKind.NormalDuel, "实战决斗区"),
-			(DungeonNodeKind.EliteDuel, "王牌强敌区"),
-			(DungeonNodeKind.Merchant, "巡游牌商站"),
-			(DungeonNodeKind.Treasure, "共鸣核心匣"),
-			(DungeonNodeKind.RestSite, "星轨调律舱"),
-			(DungeonNodeKind.MysteryEvent, "次元异象区"),
-			(DungeonNodeKind.BossDuel, "天穹观测王座"),
+			(DungeonNodeKind.NormalDuel, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows")),
+			(DungeonNodeKind.EliteDuel, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.2")),
+			(DungeonNodeKind.Merchant, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.3")),
+			(DungeonNodeKind.Treasure, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.4")),
+			(DungeonNodeKind.RestSite, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.5")),
+			(DungeonNodeKind.MysteryEvent, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.6")),
+			(DungeonNodeKind.BossDuel, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.rows.7")),
 		];
 
 		int hoveredKind = -1;
@@ -1158,12 +1158,12 @@ internal static class ExplorationDungeonMapStageView
 
 		// Telemetry Box: Seed, Record & Recent Status
 		string seedStr = ds is { HasActiveRun: true, SeedCode.Length: > 0 } ? ds.SeedCode : "STANDBY";
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, infoY, dock.Width - 28f, 16f), ui.TextArena.Alloc($"星轨种子：{seedStr}"), 11.0f, CyberTokens.ReadableAccent(CyberTokens.CyanBright), bold: true, monospace: true, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, infoY, dock.Width - 28f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.true.2", ("seed_str", seedStr))), 11.0f, CyberTokens.ReadableAccent(CyberTokens.CyanBright), bold: true, monospace: true, zIndex: 328);
 		infoY += 20f;
-		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, infoY, dock.Width - 28f, 16f), ui.TextArena.Alloc($"历史最高：F{ds?.BestFloorReached ?? 0:00}  ·  登顶：{ds?.TotalClears ?? 0} 次"), 11.0f, CyberTokens.TextMuted, zIndex: 328);
+		ui.DrawBuffer.AddText(new EgoRect(dock.X + 14f, infoY, dock.Width - 28f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.2", ("value", $"{ds?.BestFloorReached ?? 0:00}"), ("value2", ds?.TotalClears ?? 0))), 11.0f, CyberTokens.TextMuted, zIndex: 328);
 		infoY += 22f;
 
-		string latestLog = ds is { RunLog.Count: > 0 } ? ds.RunLog[0] : (ds?.LastStatusMessage ?? "等待接入星轨折跃回廊……");
+		string latestLog = ds is { RunLog.Count: > 0 } ? ds.RunLog[0] : (ds?.LastStatusMessage ?? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.latest_log"));
 		var logBox = new EgoRect(dock.X + 14f, infoY, dock.Width - 28f, MathF.Max(46f, dock.Bottom - infoY - (ds is { HasActiveRun: true } ? 56f : 16f)));
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
@@ -1180,7 +1180,7 @@ internal static class ExplorationDungeonMapStageView
 		if (ds is { HasActiveRun: true })
 		{
 			var abandonBtn = new EgoRect(dock.X + 14f, dock.Bottom - 44f, dock.Width - 28f, 32f);
-			if (DrawTechPillButton(ui, abandonBtn, "中断并撤离天穹塔", CyberIcon.Flag, CyberTokens.ReadableAccent(CyberTokens.Danger), filled: false, zIndex: 329))
+			if (DrawTechPillButton(ui, abandonBtn, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.right_beacon_radar_dock.false"), CyberIcon.Flag, CyberTokens.ReadableAccent(CyberTokens.Danger), filled: false, zIndex: 329))
 			{
 				state.DungeonMapStrokes.Clear();
 				cb.DungeonAbandonRun();
@@ -1314,15 +1314,15 @@ internal static class ExplorationDungeonMapStageView
 
 		string title = ds switch
 		{
-			{ IsCompleted: true } => "已攻克第 15 层星轨天穹王座！",
-			{ IsFailed: true } => "上轮天穹折跃远征已归档",
-			_ => "星轨天穹折跃塔 · 15 扇区登塔远征",
+			{ IsCompleted: true } => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.title"),
+			{ IsFailed: true } => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.title.2"),
+			_ => ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.title.3"),
 		};
 		ui.DrawBuffer.AddText(new EgoRect(gate.X + 24f, gate.Y + 28f, gate.Width - 48f, 30f), ui.TextArena.Alloc(title), 21f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, zIndex: 323);
 
 		string summary = ds is { LastStatusMessage.Length: > 0 }
 			? ds.LastStatusMessage
-			: "同步你当前的主战卡组镜像接入 15 层天穹星图：穿越实战决斗区、王牌强敌区、星轨调律舱、共鸣核心匣、巡游牌商站与次元异象，决斗盘 LP 与共鸣核心全程跨战继承（原卡组零损耗）。";
+			: ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.summary");
 		ui.DrawBuffer.AddText(new EgoRect(gate.X + 28f, gate.Y + 70f, gate.Width - 56f, 68f), ui.TextArena.Alloc(summary), 12.6f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 3, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 323);
 
 		var statStrip = new EgoRect(gate.X + 28f, gate.Y + 150f, gate.Width - 56f, 60f);
@@ -1336,11 +1336,11 @@ internal static class ExplorationDungeonMapStageView
 			Radius = EgoCornerRadii.All(10f),
 			ZIndex = 323,
 		});
-		ui.DrawBuffer.AddText(new EgoRect(statStrip.X + 12f, statStrip.Y + 9f, statStrip.Width - 24f, 18f), ui.TextArena.Alloc($"同步主战卡组：{worldSnap.ActiveDeckName}"), 12.8f, cyan, bold: true, textAlign: EgoAlign.Center, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 324);
-		ui.DrawBuffer.AddText(new EgoRect(statStrip.X + 12f, statStrip.Y + 32f, statStrip.Width - 24f, 18f), ui.TextArena.Alloc($"累计登塔 {ds?.TotalRunsStarted ?? 0} 次  ·  最高抵达 F{ds?.BestFloorReached ?? 0:00}/15  ·  攻克天穹 {ds?.TotalClears ?? 0} 次"), 11.4f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 1, zIndex: 324);
+		ui.DrawBuffer.AddText(new EgoRect(statStrip.X + 12f, statStrip.Y + 9f, statStrip.Width - 24f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.true", ("active_deck_name", worldSnap.ActiveDeckName))), 12.8f, cyan, bold: true, textAlign: EgoAlign.Center, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 324);
+		ui.DrawBuffer.AddText(new EgoRect(statStrip.X + 12f, statStrip.Y + 32f, statStrip.Width - 24f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate", ("value", ds?.TotalRunsStarted ?? 0), ("value2", $"{ds?.BestFloorReached ?? 0:00}"), ("value3", ds?.TotalClears ?? 0))), 11.4f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 1, zIndex: 324);
 
 		var startBtn = new EgoRect(gate.X + (gate.Width - 270f) * 0.5f, gate.Bottom - 78f, 270f, 48f);
-		if (DrawTechPillButton(ui, startBtn, "启动 15 层星轨天穹远征", CyberIcon.Zap, accent, filled: true, zIndex: 325))
+		if (DrawTechPillButton(ui, startBtn, ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.pre_run_astral_launch_gate.true.2"), CyberIcon.Zap, accent, filled: true, zIndex: 325))
 		{
 			state.DungeonMapStrokes.Clear();
 			state.DungeonAutoFocusPending = true;
@@ -1398,13 +1398,13 @@ internal static class ExplorationDungeonMapStageView
 		DrawChamferPanel(ui, stage, gold.WithAlpha(0.65f), zIndex: 315);
 
 		ui.DrawBuffer.AddImage(new EgoRect(stage.X + 24f, stage.Y + 18f, 26f, 26f), CyberIcons.PackTextureId(CyberIcon.Store, gold), EgoColor.White, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 340f, 24f), ui.TextArena.Alloc($"SECTOR {ds.CurrentFloor:00} · 星轨巡游牌商补给站"), 19f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 340f, 18f), ui.TextArena.Alloc("『天穹塔上层环境凶险，用星辉点数补强几张关键卡或装载共鸣核心吧！』"), 12.2f, CyberTokens.TextMuted, maxLines: 1, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 340f, 24f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.true", ("current_floor", $"{ds.CurrentFloor:00}"))), 19f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 340f, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage")), 12.2f, CyberTokens.TextMuted, maxLines: 1, zIndex: 317);
 
-		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 284f, stage.Y + 18f, 122f, 36f), "查看星图", CyberIcon.Compass, CyberTokens.SilverBorder, filled: false, zIndex: 318))
+		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 284f, stage.Y + 18f, 122f, 36f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.false"), CyberIcon.Compass, CyberTokens.SilverBorder, filled: false, zIndex: 318))
 			state.DungeonMapViewOverride = true;
 
-		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 150f, stage.Y + 18f, 128f, 36f), "继续跃迁", CyberIcon.ChevronRight, accent, filled: true, zIndex: 318))
+		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 150f, stage.Y + 18f, 128f, 36f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.true.2"), CyberIcon.ChevronRight, accent, filled: true, zIndex: 318))
 		{
 			state.DungeonMerchantPurgeOpen = false;
 			cb.DungeonMerchantLeave?.Invoke();
@@ -1416,7 +1416,7 @@ internal static class ExplorationDungeonMapStageView
 			RenderPurgeCardGridSection(
 				ui, state, ds,
 				new EgoRect(stage.X + 24f, stage.Y + 76f, stage.Width - 48f, stage.Height - 96f),
-				$"星轨构筑精调服务：选择移除 1 张主卡组卡牌（花费 {ds.MerchantPurgeCost} DP）",
+				ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.2", ("merchant_purge_cost", ds.MerchantPurgeCost)),
 				onCancel: () => state.DungeonMerchantPurgeOpen = false,
 				onPickCard: code =>
 				{
@@ -1458,14 +1458,14 @@ internal static class ExplorationDungeonMapStageView
 			{
 				var saleTag = new EgoRect(slotR.Right - 68f, slotR.Y + 8f, 60f, 20f);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = saleTag, FillColor = CyberTokens.ReadableAccent(CyberTokens.Danger), Radius = EgoCornerRadii.All(5f), ZIndex = 322 });
-				ui.DrawBuffer.AddText(saleTag, ui.TextArena.Alloc("特惠 -35%"), 10.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: 323);
+				ui.DrawBuffer.AddText(saleTag, ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.true.3")), 10.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: 323);
 			}
 
 			ui.DrawBuffer.AddText(new EgoRect(slotR.X + 8f, cardRect.Bottom + 6f, slotR.Width - 16f, 18f), ui.TextArena.Alloc(offer.CardName), 12.0f, offer.Sold ? CyberTokens.TextDim : CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 319);
 
 			var buyBtn = new EgoRect(slotR.X + 14f, slotR.Bottom - 38f, slotR.Width - 28f, 30f);
 			bool canAfford = !offer.Sold && ds.WalletCoins >= offer.PriceDp;
-			if (DrawTechPillButton(ui, buyBtn, offer.Sold ? "已购入" : $"{offer.PriceDp} DP 购入", CyberIcon.Coins, gold, filled: canAfford, enabled: canAfford, zIndex: 320))
+			if (DrawTechPillButton(ui, buyBtn, offer.Sold ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.3") : ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.4", ("price_dp", offer.PriceDp)), CyberIcon.Coins, gold, filled: canAfford, enabled: canAfford, zIndex: 320))
 			{
 				cb.DungeonMerchantBuyCard?.Invoke(offer.OfferIndex);
 			}
@@ -1494,12 +1494,12 @@ internal static class ExplorationDungeonMapStageView
 				ui.DrawBuffer.AddText(new EgoRect(medal.Right + 12f, box.Y + 36f, box.Right - medal.Right - 24f, 34f), ui.TextArena.Alloc(ro.Relic.Description), 11.2f, CyberTokens.TextMuted, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 318);
 
 				bool afford = !ro.Sold && ds.WalletCoins >= ro.PriceDp;
-				if (DrawTechPillButton(ui, new EgoRect(box.X + 16f, box.Bottom - 38f, box.Width - 32f, 28f), ro.Sold ? "已装载" : $"{ro.PriceDp} DP 购入核心", CyberIcon.Gem, rc, filled: afford, enabled: afford, zIndex: 320))
+				if (DrawTechPillButton(ui, new EgoRect(box.X + 16f, box.Bottom - 38f, box.Width - 32f, 28f), ro.Sold ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.5") : ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.6", ("price_dp", ro.PriceDp)), CyberIcon.Gem, rc, filled: afford, enabled: afford, zIndex: 320))
 					cb.DungeonMerchantBuyRelic?.Invoke(ro.RelicId);
 			}
 			else
 			{
-				ui.DrawBuffer.AddText(box, ui.TextArena.Alloc("共鸣核心槽已售空"), 12.2f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 318);
+				ui.DrawBuffer.AddText(box, ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.7")), 12.2f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 318);
 			}
 		}
 
@@ -1507,11 +1507,11 @@ internal static class ExplorationDungeonMapStageView
 		EgoColor pCol = CyberTokens.ReadableAccent(EgoColor.FromHex("#EC4899"));
 		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = purgeBox, FillColor = CyberTokens.BgSettingCard, BorderColor = pCol.WithAlpha(0.55f), BorderWidth = 1.2f, Radius = EgoCornerRadii.All(12f), ZIndex = 316 });
 		ui.DrawBuffer.AddImage(new EgoRect(purgeBox.X + 18f, purgeBox.Y + 18f, 28f, 28f), CyberIcons.PackTextureId(CyberIcon.Settings, pCol), EgoColor.White, zIndex: 318);
-		ui.DrawBuffer.AddText(new EgoRect(purgeBox.X + 56f, purgeBox.Y + 14f, purgeBox.Width - 70f, 20f), ui.TextArena.Alloc("决斗盘构筑精调"), 13.8f, pCol, bold: true, zIndex: 318);
-		ui.DrawBuffer.AddText(new EgoRect(purgeBox.X + 56f, purgeBox.Y + 36f, purgeBox.Width - 70f, 34f), ui.TextArena.Alloc($"从本次远征主卡组永久剔除 1 张冗余组件（当前 {ds.MainDeckCount} 张）。"), 11.2f, CyberTokens.TextMuted, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 318);
+		ui.DrawBuffer.AddText(new EgoRect(purgeBox.X + 56f, purgeBox.Y + 14f, purgeBox.Width - 70f, 20f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.true.4")), 13.8f, pCol, bold: true, zIndex: 318);
+		ui.DrawBuffer.AddText(new EgoRect(purgeBox.X + 56f, purgeBox.Y + 36f, purgeBox.Width - 70f, 34f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.8", ("main_deck_count", ds.MainDeckCount))), 11.2f, CyberTokens.TextMuted, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 318);
 
 		bool canPurge = !ds.MerchantPurgeUsed && ds.WalletCoins >= ds.MerchantPurgeCost && ds.MainDeckCount > RoguelikeDungeonService.MinRunMainDeckSize;
-		if (DrawTechPillButton(ui, new EgoRect(purgeBox.X + 16f, purgeBox.Bottom - 38f, purgeBox.Width - 32f, 28f), ds.MerchantPurgeUsed ? "本层已完成精调" : $"{ds.MerchantPurgeCost} DP 剔除单卡", CyberIcon.Trash2, pCol, filled: canPurge, enabled: canPurge, zIndex: 320))
+		if (DrawTechPillButton(ui, new EgoRect(purgeBox.X + 16f, purgeBox.Bottom - 38f, purgeBox.Width - 32f, 28f), ds.MerchantPurgeUsed ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.9") : ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.caravan_merchant_stage.10", ("merchant_purge_cost", ds.MerchantPurgeCost)), CyberIcon.Trash2, pCol, filled: canPurge, enabled: canPurge, zIndex: 320))
 		{
 			state.DungeonPurgeGridScrollY = 0f;
 			state.DungeonMerchantPurgeOpen = true;
@@ -1530,10 +1530,10 @@ internal static class ExplorationDungeonMapStageView
 		DrawChamferPanel(ui, stage, mint.WithAlpha(0.65f), zIndex: 315);
 
 		ui.DrawBuffer.AddImage(new EgoRect(stage.X + 24f, stage.Y + 18f, 26f, 26f), CyberIcons.PackTextureId(CyberIcon.RefreshCw, mint), EgoColor.White, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 240f, 24f), ui.TextArena.Alloc($"SECTOR {ds.CurrentFloor:00} · 星轨决斗盘调律休整舱"), 19f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 240f, 18f), ui.TextArena.Alloc("稳态星辉力场已接管决斗盘。在跃迁至下一扇区前，请选择一项调律协议："), 12.2f, CyberTokens.TextMuted, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 240f, 24f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.true", ("current_floor", $"{ds.CurrentFloor:00}"))), 19f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 240f, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage")), 12.2f, CyberTokens.TextMuted, zIndex: 317);
 
-		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 154f, stage.Y + 18f, 130f, 36f), "查看星图", CyberIcon.Compass, CyberTokens.SilverBorder, filled: false, zIndex: 318))
+		if (DrawTechPillButton(ui, new EgoRect(stage.Right - 154f, stage.Y + 18f, 130f, 36f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.false"), CyberIcon.Compass, CyberTokens.SilverBorder, filled: false, zIndex: 318))
 			state.DungeonMapViewOverride = true;
 
 		if (state.DungeonCampfirePurgeOpen)
@@ -1542,7 +1542,7 @@ internal static class ExplorationDungeonMapStageView
 			RenderPurgeCardGridSection(
 				ui, state, ds,
 				new EgoRect(stage.X + 24f, stage.Y + 76f, stage.Width - 48f, stage.Height - 96f),
-				"卡组构筑校准：点击任意主卡组单卡将其从本轮远征中精简移除",
+				ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.2"),
 				onCancel: () => state.DungeonCampfirePurgeOpen = false,
 				onPickCard: code =>
 				{
@@ -1556,14 +1556,14 @@ internal static class ExplorationDungeonMapStageView
 		const float cardH = 258f;
 		float cy = stage.Y + MathF.Max(92f, (stage.Height - cardH) * 0.52f);
 		float startX = stage.X + (stage.Width - (cardW * 2f + 32f)) * 0.5f;
-		int healVal = Math.Max(2400, (int)MathF.Round(ds.MaxLp * 0.30f / 100f) * 100);
+		int healVal = ds.RestHealAmount;
 
 		DrawTuningProtocolCard(
 			ui, new EgoRect(startX, cy, cardW, cardH),
 			CyberIcon.Shield, mint,
-			"护盾充能协议",
-			$"立即修复决斗盘 +{healVal} LP（当前 {ds.CurrentLp} / {ds.MaxLp} LP），为高层王牌战储备容错。",
-			"执行护盾充能",
+			ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.true.2"),
+			ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.true.3", ("heal_val", healVal), ("current_lp", ds.CurrentLp), ("max_lp", ds.MaxLp)),
+			ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.true.4"),
 			enabled: true,
 			onClick: cb.DungeonRestHeal);
 
@@ -1571,9 +1571,9 @@ internal static class ExplorationDungeonMapStageView
 		DrawTuningProtocolCard(
 			ui, new EgoRect(startX + cardW + 32f, cy, cardW, cardH),
 			CyberIcon.Layers, cyan,
-			"构筑链精调协议",
-			$"从远征主卡组（当前 {ds.MainDeckCount} 张）自选剔除 1 张低效牌，压缩牌库提升核心展开率！",
-			canPurge ? "选择要剔除的单卡" : $"主卡组需保留至少 {RoguelikeDungeonService.MinRunMainDeckSize} 张",
+			ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.3"),
+			ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.4", ("main_deck_count", ds.MainDeckCount)),
+			canPurge ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.5") : ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.duel_disk_tuning_stage.6", ("min_run_main_deck_size", RoguelikeDungeonService.MinRunMainDeckSize)),
 			enabled: canPurge,
 			onClick: () =>
 			{
@@ -1626,8 +1626,8 @@ internal static class ExplorationDungeonMapStageView
 		DrawChamferPanel(ui, stage, gold.WithAlpha(0.65f), zIndex: 315);
 
 		ui.DrawBuffer.AddImage(new EgoRect(stage.X + 24f, stage.Y + 18f, 26f, 26f), CyberIcons.PackTextureId(CyberIcon.Gem, gold), EgoColor.White, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 100f, 24f), ui.TextArena.Alloc($"SECTOR {ds.CurrentFloor:00} · 共鸣核心秘匣（三选一装载）"), 19f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 100f, 18f), ui.TextArena.Alloc("解密星轨共鸣秘匣，挑选 1 枚谐振核心接入顶部决斗盘矩阵："), 12.2f, CyberTokens.TextMuted, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 16f, stage.Width - 100f, 24f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.resonance_core_vault_stage.true", ("current_floor", $"{ds.CurrentFloor:00}"))), 19f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(stage.X + 58f, stage.Y + 42f, stage.Width - 100f, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.resonance_core_vault_stage")), 12.2f, CyberTokens.TextMuted, zIndex: 317);
 
 		IReadOnlyList<DungeonRelicDef> choices = ds.PendingRelicChoices;
 		int count = Math.Max(1, choices.Count);
@@ -1664,7 +1664,7 @@ internal static class ExplorationDungeonMapStageView
 			ui.DrawBuffer.AddText(new EgoRect(box.X + 16f, box.Y + 128f, box.Width - 32f, 18f), ui.TextArena.Alloc(rel.ShortTag), 12.0f, rc, bold: true, textAlign: EgoAlign.Center, zIndex: 319);
 			ui.DrawBuffer.AddText(new EgoRect(box.X + 20f, box.Y + 152f, box.Width - 40f, 52f), ui.TextArena.Alloc(rel.Description), 12.0f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 3, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 319);
 
-			if (DrawTechPillButton(ui, new EgoRect(box.X + 24f, box.Bottom - 52f, box.Width - 48f, 36f), "装载此共鸣核心", icon, rc, filled: true, zIndex: 321))
+			if (DrawTechPillButton(ui, new EgoRect(box.X + 24f, box.Bottom - 52f, box.Width - 48f, 36f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.resonance_core_vault_stage.true.2"), icon, rc, filled: true, zIndex: 321))
 				cb.DungeonPickRelic(rel.Id);
 		}
 	}
@@ -1686,7 +1686,7 @@ internal static class ExplorationDungeonMapStageView
 		float y = stage.Y + 32f;
 
 		ui.DrawBuffer.AddImage(new EgoRect(cx, y, 26f, 26f), CyberIcons.PackTextureId(CyberIcon.Sparkles, violet), EgoColor.White, zIndex: 317);
-		ui.DrawBuffer.AddText(new EgoRect(cx + 36f, y, contentW - 36f, 28f), ui.TextArena.Alloc($"次元相位异象 · {mys.Title}"), 20f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
+		ui.DrawBuffer.AddText(new EgoRect(cx + 36f, y, contentW - 36f, 28f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.dimensional_rift_stage.true", ("title", mys.Title))), 20f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
 		y += 44f;
 
 		var storyBox = new EgoRect(cx, y, contentW, 96f);
@@ -1757,10 +1757,10 @@ internal static class ExplorationDungeonMapStageView
 		EgoColor cyan = CyberTokens.ReadableAccent(CyberTokens.CyanBright);
 		DrawChamferPanel(ui, box, cyan.WithAlpha(0.65f), zIndex: 315);
 
-		string hdr = $"远征决斗构筑总览 · {ds.SourceDeckName}（主卡组 {ds.MainDeckCount} 张 / 额外 {ds.ExtraDeckCount} 张）";
+		string hdr = ViewText.Format("ui.exploration.exploration_dungeon_map_stage_view.expedition_deck_viewer_stage.hdr", ("source_deck_name", ds.SourceDeckName), ("main_deck_count", ds.MainDeckCount), ("extra_deck_count", ds.ExtraDeckCount));
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 24f, box.Y + 16f, box.Width - 200f, 26f), ui.TextArena.Alloc(hdr), 18.0f, CyberTokens.TextPrimary, bold: true, zIndex: 317);
 
-		if (DrawTechPillButton(ui, new EgoRect(box.Right - 152f, box.Y + 14f, 130f, 34f), "返回全息星图", CyberIcon.Compass, CyberTokens.ReadableAccent(CyberTokens.Accent), filled: true, zIndex: 318))
+		if (DrawTechPillButton(ui, new EgoRect(box.Right - 152f, box.Y + 14f, 130f, 34f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.expedition_deck_viewer_stage.true"), CyberIcon.Compass, CyberTokens.ReadableAccent(CyberTokens.Accent), filled: true, zIndex: 318))
 		{
 			state.DungeonDeckViewerOpen = false;
 			return;
@@ -1780,7 +1780,7 @@ internal static class ExplorationDungeonMapStageView
 		Action<int> onPickCard)
 	{
 		ui.DrawBuffer.AddText(new EgoRect(area.X, area.Y, area.Width - 140f, 24f), ui.TextArena.Alloc(promptTitle), 14.2f, CyberTokens.ReadableAccent(CyberTokens.Gold), bold: true, zIndex: 318);
-		if (DrawTechPillButton(ui, new EgoRect(area.Right - 118f, area.Y - 4f, 118f, 32f), "取消返回", CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 319))
+		if (DrawTechPillButton(ui, new EgoRect(area.Right - 118f, area.Y - 4f, 118f, 32f), ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.purge_card_grid_section.false"), CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 319))
 		{
 			onCancel();
 			return;
@@ -1844,7 +1844,7 @@ internal static class ExplorationDungeonMapStageView
 			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = qtyBadge, FillColor = CyberTokens.BgHeaderBar.WithAlpha(0.94f), BorderColor = gold, BorderWidth = 1f, Radius = EgoCornerRadii.All(5f), ZIndex = 322 });
 			ui.DrawBuffer.AddText(qtyBadge, ui.TextArena.Alloc($"×{c.Quantity}"), 10.6f, gold, bold: true, textAlign: EgoAlign.Center, zIndex: 323);
 
-			string btmTxt = hov ? "点击剔除此卡" : c.CardName;
+			string btmTxt = hov ? ViewText.Get("ui.exploration.exploration_dungeon_map_stage_view.card_summary_scroll_grid.btm_txt") : c.CardName;
 			ui.DrawBuffer.AddText(new EgoRect(cell.X + 6f, cardRect.Bottom + 8f, cell.Width - 12f, 28f), ui.TextArena.Alloc(btmTxt), 11.2f, hov ? danger : CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 320);
 
 			if (hov && ui.TryConsumePointerRelease(true))

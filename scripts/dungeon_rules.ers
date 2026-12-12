@@ -38,15 +38,13 @@ export function on_dungeon_mystery_choice(mystery_id: string, mystery_title: str
         if (is_a) {
             Dungeon.damage_lp(1500, 500)
             const card_name = Dungeon.grant_random_card(0, 260, 5, "SR", mystery_title)
-            const dp = Math.round(260 * Dungeon.get_dp_mult())
-            Dungeon.set_outcome_message("献出生命能量（-1500 LP）：获得 +" + dp + " DP，并将「" + card_name + "」加入远征卡组！")
+            Dungeon.set_outcome_text("dungeon.outcome.shrine_card", card_name)
         } else if (is_c) {
-            const dp = Dungeon.grant_dp(110, 2, "N", mystery_title)
-            Dungeon.set_outcome_message("稳妥拆解终端零件，回收 +" + dp + " DP。")
+            Dungeon.grant_dp(110, 2, "N", mystery_title)
+            Dungeon.set_outcome_text("dungeon.outcome.shrine_salvage", "")
         } else {
-            const cur_lp = Dungeon.heal_lp(1800)
-            const max_lp = Dungeon.get_max_lp()
-            Dungeon.set_outcome_message("汲取圣水调息，恢复至 " + cur_lp + "/" + max_lp + " LP。")
+            Dungeon.heal_lp(1800)
+            Dungeon.set_outcome_text("dungeon.outcome.shrine_heal", "")
         }
         return true
     }
@@ -54,22 +52,24 @@ export function on_dungeon_mystery_choice(mystery_id: string, mystery_title: str
     if (mystery_id == "mys_wandering_smith" || mystery_id == "mys_vagrant_smith") {
         if (is_a) {
             const purged = Dungeon.purge_random_card()
-            const purge_note = purged != "" ? "精炼移除了「" + purged + "」，并" : ""
-            const cur_lp = Dungeon.heal_lp(1200)
-            const max_lp = Dungeon.get_max_lp()
-            Dungeon.set_outcome_message("炉火淬炼：" + purge_note + "恢复 +1200 LP（当前 " + cur_lp + "/" + max_lp + "）。")
+            Dungeon.heal_lp(1200)
+            if (purged != "") {
+                Dungeon.set_outcome_text("dungeon.outcome.forge_purge", purged)
+            } else {
+                Dungeon.set_outcome_text("dungeon.outcome.forge_heal", "")
+            }
         } else if (!is_c) {
             Dungeon.damage_lp(1000, 500)
             const relic_name = Dungeon.try_grant_random_relic()
             if (relic_name != "") {
-                Dungeon.set_outcome_message("以 1000 LP 换得锻卡师珍藏遗物【" + relic_name + "】！")
+                Dungeon.set_outcome_text("dungeon.outcome.forge_relic", relic_name)
             } else {
-                const dp = Dungeon.grant_dp(180, 4, "R", mystery_title)
-                Dungeon.set_outcome_message("锻卡师赠予 +" + dp + " DP 星尘补贴。")
+                Dungeon.grant_dp(180, 4, "R", mystery_title)
+                Dungeon.set_outcome_text("dungeon.outcome.forge_subsidy", "")
             }
         } else {
-            const dp = Dungeon.grant_dp(120, 3, "R", mystery_title)
-            Dungeon.set_outcome_message("倾听锻卡师战术心得，获赠 +" + dp + " DP 远征津贴。")
+            Dungeon.grant_dp(120, 3, "R", mystery_title)
+            Dungeon.set_outcome_text("dungeon.outcome.forge_lesson", "")
         }
         return true
     }
@@ -77,16 +77,16 @@ export function on_dungeon_mystery_choice(mystery_id: string, mystery_title: str
     if (mystery_id == "mys_mirror_echo" || mystery_id == "mys_echo_fountain") {
         if (is_a) {
             Dungeon.damage_lp(1200, 500)
-            const max_lp = Dungeon.add_max_lp(2000, 800)
-            const dp = Dungeon.grant_dp(180, 5, "R", mystery_title)
-            Dungeon.set_outcome_message("强行共鸣成功：最大 LP 永久提升至 " + max_lp + "，并获得 +" + dp + " DP！")
+            Dungeon.add_max_lp(2000, 800)
+            Dungeon.grant_dp(180, 5, "R", mystery_title)
+            Dungeon.set_outcome_text("dungeon.outcome.mirror_max", "")
         } else if (is_c) {
             Dungeon.heal_lp(600)
-            Dungeon.set_outcome_message("谨慎绕行棱镜回廊，平复气息恢复 +600 LP。")
+            Dungeon.set_outcome_text("dungeon.outcome.mirror_heal", "")
         } else {
             Dungeon.heal_lp(1500)
-            const dp = Dungeon.grant_dp(90, 3, "N", mystery_title)
-            Dungeon.set_outcome_message("温和调律：回复 +1500 LP 并获得 +" + dp + " DP。")
+            Dungeon.grant_dp(90, 3, "N", mystery_title)
+            Dungeon.set_outcome_text("dungeon.outcome.mirror_reward", "")
         }
         return true
     }
@@ -94,21 +94,20 @@ export function on_dungeon_mystery_choice(mystery_id: string, mystery_title: str
     // Default / mys_abandoned_vault & generic Mod mystery fallback
     if (is_a) {
         Dungeon.damage_lp(1400, 500)
-        const dp = Dungeon.grant_dp(150, 6, "SR", mystery_title)
+        Dungeon.grant_dp(150, 6, "SR", mystery_title)
         const relic_name = Dungeon.try_grant_random_relic()
         if (relic_name != "") {
-            Dungeon.set_outcome_message("顶着电弧破拆卡匣（-1400 LP）：获得遗物【" + relic_name + "】与 +" + dp + " DP！")
+            Dungeon.set_outcome_text("dungeon.outcome.vault_relic", relic_name)
         } else {
             const card_name = Dungeon.grant_random_card(77, 0, 0, "SR", "")
-            Dungeon.set_outcome_message("破拆卡匣（-1400 LP）：获得「" + card_name + "」与 +" + dp + " DP！")
+            Dungeon.set_outcome_text("dungeon.outcome.vault_card", card_name)
         }
     } else if (is_c) {
-        const cur_lp = Dungeon.heal_lp(1600)
-        const max_lp = Dungeon.get_max_lp()
-        Dungeon.set_outcome_message("利用残余电弧充能护盾，基本分恢复至 " + cur_lp + "/" + max_lp + "。")
+        Dungeon.heal_lp(1600)
+        Dungeon.set_outcome_text("dungeon.outcome.vault_heal", "")
     } else {
-        const dp = Dungeon.grant_dp(165, 3, "R", mystery_title)
-        Dungeon.set_outcome_message("稳妥拾取散落星辉币，入账 +" + dp + " DP。")
+        Dungeon.grant_dp(165, 3, "R", mystery_title)
+        Dungeon.set_outcome_text("dungeon.outcome.vault_reward", "")
     }
     return true
 }

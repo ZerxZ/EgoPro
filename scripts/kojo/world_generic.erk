@@ -1,0 +1,107 @@
+// 只在开启“口上自动补全”且无角色专属事件时调用。target 指向这次实际交谈的角色。
+// Mod 可以通过优先级更高的同名事件，或 world_talk_<角色 ID> 自定义人物语气。
+
+@EVENT("world_talk_arch_scholar", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_scholar
+    @DO Story.narrate_quote(target_name + " 摊开一本横线簿。左页记着起手，右页画满了箭头。", "试手记录")
+    @IF talk_stage == 0
+        target.thinking: {player}，你试牌时会把没法出牌的那几手也记下来吗？我以前总把它们洗回去，后来才知道问题就藏在里面。
+        player.normal: 那我下次也留一页，专门记这些不顺手的开局。
+    @ELSEIF favor >= 150
+        target.smile: 我给你留了半本空白页。你记直觉，我记结果，月底咱们再换过来看。
+        player.smile: 成交。第一页就写上次我们争论的那手。
+    @ELSE
+        target.normal: 今天只换一张卡，再试几手。一次换太多，就分不清到底是哪张帮上了忙。
+        player.normal: 换下来的那张先放桌边，免得一会儿认错。
+    @DO Chara.try_companion_interject(target_id)
+    @DO Story.thought("试牌簿的第一行，写着一手谁也不想抽到的牌。")
+    @RETURN true
+
+@EVENT("world_talk_arch_knight", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_knight
+    @DO Story.narrate_quote(target_name + " 收起决斗盘，郑重地向你伸出手。", "一场约定")
+    @IF talk_stage == 0
+        target.confident: {player}，有空来切磋一局吗？先说好，无论输赢，都得留下来跟我复盘。
+        player.smile: 说定了。输的人先讲自己在哪一步犹豫了。
+    @ELSE
+        target.normal: 上回说的复盘，我想再加一条。每个人还得讲讲对方最漂亮的一手。
+        player.smile: 好啊。这比挑错难多了。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_talk_arch_energetic", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_energetic
+    @DO Story.narrate_quote(target_name + " 亮出一张折成风车的传单。", "街区委托")
+    @IF talk_stage % 2 == 0
+        target.happy: 猜猜我今天在委托栏上看见什么？有人找陪练，要求是输完一局还愿意再来！
+        player.smile: 这个我行。先看看要打几局。
+    @ELSE
+        target.smile: {player}，下回一起挑委托吧。我看报酬，你帮我盯住交单条件。
+        player.smile: 还有地点。别走到半路才发现要去另一座城。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_talk_arch_elegant", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_elegant
+    @DO Story.narrate_quote(target_name + " 取出两张素色卡套，其中一张在灯下泛着珠光。", "一抹微光")
+    @IF favor >= 150
+        target.smile: 看见这抹颜色，我就想到你。等你把新牌组好，第一局留给我，好吗？
+        player.smile: 好。你挑时间，我留座位。
+    @ELSE
+        target.normal: 这两种放在柜台上都好看。要是带去比赛，我更喜欢那张不晃眼的。
+        player.normal: 我也喜欢那张。看一整晚都不会累。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_talk_arch_cool", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_cool
+    @DO Story.narrate_quote(target_name + " 把卡盒往旁边挪了半寸，给你腾出位置。", "并肩坐一会儿")
+    @IF talk_stage == 0
+        target.normal: 这里安静。坐吗？
+        player.normal: 好，正想找个地方理理牌。
+    @ELSE
+        target.smile: 今天这位置，我特意给你留的。
+        player.smile: 那明天换我来占座。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_talk_arch_sovereign", PRIORITY: 100)
+@KOJO kojo_world_talk_arch_sovereign
+    @DO Story.narrate_quote(target_name + " 轻点桌面，示意你坐到对面。", "席间一问")
+    @IF talk_stage == 0
+        target.confident: 若只准留一张卡作纪念，你会挑哪一张？
+        player.normal: 陪我赢下第一场的那张。边角都磨白了，一眼就认得出来。
+    @ELSE
+        target.smile: 我也选好了。与你初次交手时，捏在手里却始终没能打出的那张。
+        player.smile: 那就再约一场，给它一个出场的机会。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_talk_default", PRIORITY: 50)
+@KOJO kojo_world_talk_default
+    @DO Story.narrate_quote("在" + room_name + "，你和" + target_name + " 聊起街角新开张的卡店。", "街角的灯")
+    @IF talk_stage == 0
+        target.smile: {player}，你就是那家店的新店主吧？以前我路过时，总有人在橱窗边教新人洗牌。
+        player.smile: 那张小桌还在。等开门了，来坐坐吧。
+    @ELSEIF favor >= 150
+        target.happy: 下回关店后，咱们把柜台收拾干净，留一张桌子慢慢打。没人催，输几局都行。
+        player.smile: 好，打完一起吃宵夜。
+    @ELSEIF talk_stage % 2 == 1
+        target.normal: 最近有人在找陪练。你看看委托栏，接单前先问清交给谁，能省不少路。
+        player.normal: 记住了。做完也得记得回去交单。
+    @ELSE
+        target.smile: 你店里那排空格准备放什么？我喜欢挑现成的卡组，拆了盒就能找人打。
+        player.normal: 那我把成套的放一边，单卡和补充包各留一排。
+    @DO Chara.try_companion_interject(target_id)
+    @RETURN true
+
+@EVENT("world_gift_default", PRIORITY: 50)
+@KOJO kojo_world_gift_default
+    @DO Story.narrate_quote("你把挑好的卡包礼盒递给" + target_name + "。", "卡包礼盒")
+    @IF favor >= 150
+        target.happy: 还记得上回说要一起拆包吗？来，{player}，你先挑一包，咱们一起开。
+        player.smile: 那就从最边上这包开始。
+    @ELSE
+        target.smile: 给我的？谢谢你，{player}。我想把包装纸也留着，折个小卡盒。
+        player.normal: 我帮你把封口慢慢揭开。
+    @RETURN true

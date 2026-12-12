@@ -1,0 +1,44 @@
+ui_text("dungeon.outcome.shrine_card")
+    set_text("献出生命能量（-{loss} LP）：获得 +{dp} DP，并将「{item}」加入远征卡组！")
+
+ui_text("dungeon.outcome.shrine_salvage")
+    set_text("稳妥拆解终端零件，回收 +{dp} DP。")
+
+ui_text("dungeon.outcome.shrine_heal")
+    set_text("汲取圣水调息，恢复至 {lp}/{max} LP。")
+
+ui_text("dungeon.outcome.forge_purge")
+    set_text("炉火淬炼：精炼移除了「{item}」，并恢复 +{gain} LP（当前 {lp}/{max}）。")
+
+ui_text("dungeon.outcome.forge_relic")
+    set_text("以 {loss} LP 换得锻卡师珍藏遗物【{item}】！")
+
+ui_text("dungeon.outcome.forge_subsidy")
+    set_text("锻卡师赠予 +{dp} DP 星尘补贴。")
+
+ui_text("dungeon.outcome.forge_lesson")
+    set_text("倾听锻卡师战术心得，获赠 +{dp} DP 远征津贴。")
+
+ui_text("dungeon.outcome.mirror_max")
+    set_text("强行共鸣成功：最大 LP 提升至 {max}，并获得 +{dp} DP！")
+
+ui_text("dungeon.outcome.mirror_heal")
+    set_text("谨慎绕行棱镜回廊，平复气息恢复 +{gain} LP。")
+
+ui_text("dungeon.outcome.mirror_reward")
+    set_text("温和调律：回复 +{gain} LP 并获得 +{dp} DP。")
+
+ui_text("dungeon.outcome.vault_relic")
+    set_text("顶着电弧破拆卡匣（-{loss} LP）：获得遗物【{item}】与 +{dp} DP！")
+
+ui_text("dungeon.outcome.vault_card")
+    set_text("破拆卡匣（-{loss} LP）：获得「{item}」与 +{dp} DP！")
+
+ui_text("dungeon.outcome.vault_heal")
+    set_text("利用残余电弧充能护盾，基本分恢复至 {lp}/{max}。")
+
+ui_text("dungeon.outcome.vault_reward")
+    set_text("稳妥拾取散落星辉币，入账 +{dp} DP。")
+
+ui_text("dungeon.outcome.forge_heal")
+    set_text("炉火淬炼：恢复 +{gain} LP（当前 {lp}/{max}）。")

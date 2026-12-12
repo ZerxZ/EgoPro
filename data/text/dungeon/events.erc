@@ -1,0 +1,86 @@
+ui_text("dungeon.mystery.risk")
+    set_text("高风险高收益路线")
+
+ui_text("dungeon.mystery.balance")
+    set_text("均衡稳健抉择")
+
+ui_text("dungeon.mystery.safe")
+    set_text("保守续航抉择")
+
+ui_text("dungeon.relic.hand")
+    set_text("起手+{amount}")
+
+ui_text("dungeon.relic.lp")
+    set_text("+{amount} LP")
+
+ui_text("dungeon.relic.heal")
+    set_text("胜后+{amount}")
+
+ui_text("dungeon.relic.dp")
+    set_text("DP +{amount}%")
+
+ui_text("dungeon.relic.default")
+    set_text("星轨遗物")
+
+ui_text("dungeon.event.pending")
+    set_text("请先完成当前扇区的调律舱/牌商/共鸣核心/次元异象交互！")
+
+ui_text("dungeon.rest.enter")
+    set_text("抵达第 {floor} 层【星轨篝火营地】：可围炉休整回复 +{heal} LP，或精简移除 1 张远征卡组卡牌。")
+
+ui_text("dungeon.rest.log")
+    set_text("抵达第 {floor} 层篝火营地。")
+
+ui_text("dungeon.treasure.source")
+    set_text("迷宫塔星辉宝库")
+
+ui_text("dungeon.treasure.convert")
+    set_text("已集齐全部遗物！星辉宝箱转化为 +{dp} DP 赏金！")
+
+ui_text("dungeon.treasure.convert_log")
+    set_text("宝箱转化赏金 +{dp} DP。")
+
+ui_text("dungeon.treasure.enter")
+    set_text("开启第 {floor} 层【星辉遗物宝箱】：请从 {count} 件遗物中选择 1 件带走！")
+
+ui_text("dungeon.treasure.log")
+    set_text("开启第 {floor} 层遗物宝箱。")
+
+ui_text("dungeon.mystery.enter")
+    set_text("第 {floor} 层未知奇遇：【{title}】")
+
+ui_text("dungeon.mystery.log")
+    set_text("触发未知奇遇「{title}」。")
+
+ui_text("dungeon.rest.absent")
+    set_text("当前没有待处理的篝火营地。")
+
+ui_text("dungeon.rest.heal")
+    set_text("篝火休整完毕：恢复 +{gained} LP（当前 {lp}/{max}）。")
+
+ui_text("dungeon.rest.purged")
+    set_text("牌组淬炼完成：已从本次远征卡组移除「{card}」×1（当前主卡组 {count} 张）。")
+
+ui_text("dungeon.treasure.absent")
+    set_text("当前没有待领取的遗物宝箱。")
+
+ui_text("dungeon.treasure.invalid")
+    set_text("无效的遗物选项。")
+
+ui_text("dungeon.treasure.acquired")
+    set_text("获得星轨遗物【{relic}】：{detail}")
+
+ui_text("dungeon.mystery.absent")
+    set_text("当前没有待抉择的未知奇遇。")
+
+ui_text("dungeon.mystery.reward")
+    set_text("已完成奇遇【{title}】抉择，获得 +{dp} DP。")
+
+ui_text("dungeon.mystery.invalid")
+    set_text("该选项不可用，请重新选择。")
+
+ui_text("dungeon.mystery.done")
+    set_text("已完成奇遇【{title}】。")
+
+ui_text("dungeon.event.removed")
+    set_text("本层事件内容已移除，继续前往下一层。")

@@ -134,7 +134,7 @@ public sealed record MinimapCellSnapshot(
     IReadOnlyList<string>? ConnectedRoomIds = null);
 
 /// <summary>
-/// Immutable snapshot of one Open-World City node (authored in <c>data/world/*.erc</c> or added by Mods).
+/// Immutable snapshot of one Open-World City node (authored in <c>data/world/**/*.erc</c> or added by Mods).
 /// </summary>
 public sealed record OpenWorldCitySnapshot(
     string CityId,

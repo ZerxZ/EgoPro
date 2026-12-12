@@ -1,0 +1,5 @@
+// 对局后的游戏内用时。Mod 可以按回合数和双打模式调整。
+export function calc_world_duel_minutes(turns: int, is_tag: bool) {
+    if (turns <= 0) { return 5 }
+    return is_tag ? 35 : 25
+}

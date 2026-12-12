@@ -209,7 +209,7 @@ public sealed class PlayerPortraitCatalog
 			var opt = new PlayerPortraitOption(
 				Id: $"custom:{relKey}",
 				Label: stem,
-				Subtitle: "玩家自定义立绘",
+				Subtitle: "决斗者自定义立绘",
 				GenderTag: string.IsNullOrEmpty(cleanTag) ? "any" : cleanTag,
 				SourceKind: "custom",
 				ResourcePath: "",
@@ -272,7 +272,7 @@ public sealed class PlayerPortraitCatalog
 						continue;
 
 					string sub = sourceKind == "custom"
-						? "玩家自定义立绘"
+						? "决斗者自定义立绘"
 						: $"Mod 立绘 · {modId}";
 					result.Add(new PlayerPortraitOption(
 						Id: id,

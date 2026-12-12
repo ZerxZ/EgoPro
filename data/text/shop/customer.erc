@@ -1,0 +1,50 @@
+ui_text("shop.customer.browse")
+    set_text("这张卡不错，我想买下来！")
+
+ui_text("shop.customer.timeout")
+    set_text("{name} 等候多时无人接待，遗憾地离开了卡店。")
+
+ui_text("shop.customer.gone")
+    set_text("该牌客已经离开柜台。")
+
+ui_text("shop.customer.unavailable")
+    set_text("展柜上的商品已下架或售出。")
+
+ui_text("shop.customer.purchase")
+    set_text("成交！向「{name}」售出 [{kind}]「{product}」，入账 +{coins} DP，口碑 +{reputation}！")
+
+ui_text("shop.customer.sold")
+    set_text("目标卡牌已不在展柜上。")
+
+ui_text("shop.customer.accept_line")
+    set_text("店长眼光毒辣！我加价到 {price} DP，这下可以成交了吧？")
+
+ui_text("shop.customer.accept")
+    set_text("议价成功！「{name}」同意将出价提高至 {price} DP！")
+
+ui_text("shop.customer.leave")
+    set_text("抬价超出了心理底线！「{name}」摇摇头离开了卡店。")
+
+ui_text("shop.customer.refuse_line")
+    set_text("再贵就真买不起啦……{price} DP 已经是我的最高预算了！")
+
+ui_text("shop.customer.refuse")
+    set_text("「{name}」拒绝继续加价（耐心下降），当前最高出价 {price} DP。")
+
+ui_text("shop.customer.challenge")
+    set_text("接受「{name}」的以牌促单切磋！获胜后对方将溢价买单并奉上试牌赏金！")
+
+ui_text("shop.customer.dismiss")
+    set_text("已礼貌送别「{name}」。")
+
+ui_text("shop.customer.duel_purchase")
+    set_text("，「{name}」心服口服溢价（{amount} DP）买走了「{product}」")
+
+ui_text("shop.customer.reward")
+    set_text("试牌决斗凯旋！获赠赏金 +{coins} DP、口碑 +{reputation}{sale}！")
+
+ui_text("shop.customer.pay_line")
+    set_text("这标价很公道！{price} DP 我直接全款买下！")
+
+ui_text("shop.customer.arrive")
+    set_text("顾客「{name}」进店看中了 {slot} 号柜 [{kind}]「{product}」，出价 {price} DP。")

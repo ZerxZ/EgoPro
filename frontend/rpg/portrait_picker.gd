@@ -30,7 +30,7 @@ func bind(host: Control) -> void:
 	_host.connect("PortraitPickerRequested", open_picker, CONNECT_DEFERRED)
 	resized.connect(_build)
 	BackendBridge.SystemEventEmitted.connect(func(event: String, _payload: Dictionary):
-		if not visible or event != "project_hot_reloaded": return
+		if not visible or event not in ["project_hot_reloaded", "locale_changed"]: return
 		_reload.call_deferred())
 
 
@@ -59,7 +59,8 @@ func _reload() -> void:
 	for item in _context.options: _labels[item.id] = item.label
 	for id in _chosen.duplicate():
 		if not _labels.has(id): _chosen.remove_at(_chosen.find(id))
-	if _chosen.is_empty(): _chosen = _context.chosen.duplicate()
+	if not is_instance_valid(_layout): _chosen = _context.chosen.duplicate()
+	while _chosen.size() > _context.limit: _chosen.remove_at(_chosen.size() - 1)
 	_build()
 
 
@@ -91,6 +92,8 @@ func _input(event: InputEvent) -> void:
 func _build() -> void:
 	if not visible or _context.is_empty(): return
 	var term := _search.text if is_instance_valid(_search) else ""
+	var editing := is_instance_valid(_search) and _search.has_focus()
+	var caret := _search.caret_column if editing else 0
 	if is_instance_valid(_layout):
 		_layout.hide()
 		_layout.queue_free()
@@ -112,7 +115,7 @@ func _build() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(space)
-	var cancel := _button(header, "返回", close_panel, false, "", "back")
+	var cancel := _button(header, BackendBridge.ui_text("rpg.common.back"), close_panel, false, "", "back")
 	cancel.size_flags_horizontal = SIZE_SHRINK_END
 	cancel.custom_minimum_size.x = maxf(120, 84 * _scale)
 	var body: BoxContainer = VBoxContainer.new() if tall else HBoxContainer.new()
@@ -134,12 +137,12 @@ func _build() -> void:
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var actions := _bar(left)
 	if _context.limit > 1:
-		_button(actions, "重新选择", _reset, false, "", "clear")
-	_button(actions, "确认", _apply, true, "", "confirm")
+		_button(actions, BackendBridge.ui_text("rpg.portrait.reset"), _reset, false, "", "clear")
+	_button(actions, BackendBridge.ui_text("rpg.common.confirm"), _apply, true, "", "confirm")
 	var right := _column(body)
 	right.size_flags_vertical = SIZE_EXPAND_FILL
 	_search = LineEdit.new()
-	_search.placeholder_text = "搜索角色名或 ID" if _context.limit > 1 else "搜索立绘名称"
+	_search.placeholder_text = BackendBridge.ui_text("rpg.portrait.search_person") if _context.limit > 1 else BackendBridge.ui_text("rpg.portrait.search_portrait")
 	_search.text = term
 	_search.clear_button_enabled = true
 	_search.custom_minimum_size.y = maxf(54, 30 * _scale)
@@ -163,12 +166,16 @@ func _build() -> void:
 	scroll.add_child(_grid)
 	_thumb_height = clampf(((area.y * (0.50 if tall else 1.0)) - 310.0) / 2.0, 144, 340)
 	var pager := _bar(right)
-	_button(pager, "上一页", _turn.bind(-1), false, "", "prev")
+	_button(pager, BackendBridge.ui_text("rpg.common.previous"), _turn.bind(-1), false, "", "prev")
 	_page_number = _label(pager, "", 17, _c.ink, true)
 	_page_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(pager, "下一页", _turn.bind(1), false, "", "next")
+	_button(pager, BackendBridge.ui_text("rpg.common.next"), _turn.bind(1), false, "", "next")
 	_fill()
-	_focus_first()
+	if editing:
+		_search.grab_focus()
+		_search.caret_column = caret
+	else:
+		_focus_first()
 
 
 func _focus_first() -> void:
@@ -202,7 +209,7 @@ func _fill() -> void:
 	var per := _grid.columns * 2
 	var pages := maxi(1, ceili(float(items.size()) / per))
 	_page = clampi(_page, 0, pages - 1)
-	_page_number.text = "%d / %d" % [_page + 1, pages]
+	_page_number.text = BackendBridge.format_ui_text("rpg.common.page", {"page": _page + 1, "total": pages})
 	_keys.prev.disabled = _page == 0
 	_keys.next.disabled = _page + 1 >= pages
 	_empty(_grid)
@@ -227,7 +234,7 @@ func _fill() -> void:
 		nameplate.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 		nameplate.offset_top = art.offset_bottom
 		nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if items.is_empty(): _label(_grid, "未找到匹配项", 17, _c.muted)
+	if items.is_empty(): _label(_grid, BackendBridge.ui_text("rpg.portrait.empty"), 17, _c.muted)
 	_refresh_preview()
 
 
@@ -236,7 +243,7 @@ func _select(id: String, key: String) -> void:
 	elif id in _chosen: _chosen.remove_at(_chosen.find(id))
 	elif _chosen.size() < _context.limit: _chosen.append(id)
 	else:
-		_message.text = "最多展示 3 人，请先点选一位已选角色移除。"
+		_message.text = BackendBridge.format_ui_text("rpg.portrait.limit", {"limit": _context.limit})
 		return
 	_refresh_preview()
 	_keys[key].grab_focus()
@@ -268,11 +275,12 @@ func _refresh_preview() -> void:
 		if photo.texture == null: valid = false
 	_keys.confirm.disabled = not valid
 	if _context.limit > 1:
-		_message.text = "已选 %d / 3    " % _chosen.size() + ("按点选顺序展示，选一位可单人显示" if _chosen.is_empty() else "  ·  ".join(names))
+		var detail: String = BackendBridge.ui_text("rpg.portrait.order_hint") if _chosen.is_empty() else "  ·  ".join(names)
+		_message.text = BackendBridge.format_ui_text("rpg.portrait.selection", {"count": _chosen.size(), "limit": _context.limit, "detail": detail})
 	else: _message.text = "  ·  ".join(names)
-	if not valid and not _chosen.is_empty(): _message.text = "图片无法加载，请重新选择。"
+	if not valid and not _chosen.is_empty(): _message.text = BackendBridge.ui_text("rpg.portrait.error_image")
 
 
 func _apply() -> void:
 	if _host.call("portrait_apply", _target, _chosen): close_panel()
-	else: _message.text = "选择未生效，请检查立绘是否仍可用。"
+	else: _message.text = BackendBridge.ui_text("rpg.portrait.error_apply")

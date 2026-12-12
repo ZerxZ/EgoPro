@@ -434,7 +434,7 @@ public sealed class EgoProWorkspaceLocator
         {
             File.WriteAllText(entryErk,
                 "// 外部项目 EraScript 口上与事件入口（保存后支持热重载生效）\r\n" +
-                "// player / self 始终代表「玩家」，支持四性别：male / female / futanari / genderless\r\n" +
+                "// player / self 始终代表「决斗者」，支持四性别：male / female / futanari / genderless\r\n" +
                 "// monster_gender(card_code) 默认返回 \"genderless\"（无性别），可在 data/monster_genders.json 中覆写\r\n" +
                 "// tr(key, fallback) 可读取 localization/ 目录或 .zip 语言包中的多语种文本\r\n\r\n" +
                 "@EVENT(\"duel_start\")\r\n" +
@@ -447,7 +447,7 @@ public sealed class EgoProWorkspaceLocator
                 "\t@CHOICE \"focus\" 专注思考下一手连锁\r\n" +
                 "\t\tplayer.normal: 冷静分析局势，准备展开反击。\r\n" +
                 "\t@CHOICE \"check\" 确认当前状态\r\n" +
-                "\t\tplayer.normal: 玩家性别=${player_gender()}，默认怪兽性别=${monster_gender(90000101)}。\r\n" +
+                "\t\tplayer.normal: 决斗者性别=${player_gender()}，默认怪兽性别=${monster_gender(90000101)}。\r\n" +
                 "\t@RETURN true\r\n",
                 Encoding.UTF8);
         }
@@ -480,7 +480,7 @@ public sealed class EgoProWorkspaceLocator
         {
             File.WriteAllText(charaErc,
                 "// 外部项目角色与世界数据（.erc）\r\n" +
-                "// 玩家永远是独立「玩家」，此处仅定义外部项目原创 NPC / 地点数据\r\n\r\n" +
+                "// 决斗者拥有独立档案，此处仅定义外部项目原创 NPC / 地点数据\r\n\r\n" +
                 "location duel_hall {\r\n" +
                 "\tname = \"自由决斗大厅\"\r\n" +
                 "\tallow_duel = true\r\n" +

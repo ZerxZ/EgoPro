@@ -90,10 +90,14 @@ func _on_return_to_duel() -> void:
 
 
 func _on_start_duel_with_deck(deck_id: String) -> void:
-	if deck_id != "" and not deck_id.begins_with("story:"):
+	if deck_id != "":
 		BackendBridge.set_selected_player_deck_id(deck_id)
+	if _return_to_world and not SceneRouter.resume_duel_invitation.is_empty():
+		SceneRouter.goto_world()
+		return
 	SceneRouter.goto_duel({"player_deck_id": deck_id, "spectate": false, "return_to_world": _return_to_world})
 
 
 func _on_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
+	_editor.call("park_for_solitaire", _return_to_world)
 	SceneRouter.goto_solitaire("", no_shuffle, start_hand, go_first, true, _return_to_world)

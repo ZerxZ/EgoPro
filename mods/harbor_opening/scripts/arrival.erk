@@ -1,0 +1,16 @@
+@EVENT("harbor_arrival", PRIORITY: 250)
+@KOJO harbor_arrival_start
+    @IF World.get_onboarding_stage() == "pending_intro"
+        渡船刚刚靠岸。一把黄铜钥匙系在你的行李上，纸签被海雾洇湿，只看得清「楼上 204，楼下卡店」。
+        tushan_feiying.smile: {player}，你可算来了。店和楼上的房间都归你，账本上那一长串欠款也归你。先在这里签收吧。
+        @DO World.complete_duelist_registration()
+    @IF World.get_onboarding_stage() == "crisis_active"
+        @IF World.adopt_crisis_starter_deck("") == ""
+            你的卡盒暂时打不开。先检查建档时选的卡组，再从登记后的存档继续。
+            @RETURN true
+    tushan_feiying.confident: 趁店门还没开，来试试你带来的这副牌？还是先去看看今天的委托？
+    @CHOICE "pier_match" 在渡口切磋
+        @DO Story.trigger_duel("tushan_feiying", "", "friendly")
+        @RETURN true
+    @CHOICE "pier_leave" 收起卡盒，去店里看看
+        @RETURN true

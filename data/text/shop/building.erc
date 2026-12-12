@@ -1,0 +1,107 @@
+ui_text("housing.building.original")
+    set_text("原装")
+
+ui_text("housing.building.door")
+    set_text("{number} 室")
+
+ui_text("housing.building.public")
+    set_text("公共空间")
+
+ui_text("housing.building.venue")
+    set_text("1F · {name}")
+
+ui_text("housing.building.no_spec")
+    set_text("暂未加载该店面配置。")
+
+ui_text("housing.building.shop")
+    set_text("{name} · {index} 店")
+
+ui_text("housing.building.apartment")
+    set_text("{name} · {index} 栋")
+
+ui_text("housing.building.description")
+    set_text("公寓住户大厅，可在公寓管理中分配房间。")
+
+ui_text("housing.building.unknown")
+    set_text("未知地点")
+
+ui_text("housing.building.income_title")
+    set_text("公寓租金与店面分红")
+
+ui_text("housing.building.income")
+    set_text("今日租金与店面分红已到账，共 {amount} DP。")
+
+ui_text("housing.building.vacant")
+    set_text("空房")
+
+ui_text("housing.building.away")
+    set_text("暂离")
+
+ui_text("housing.building.missing")
+    set_text("未找到楼宇。")
+
+ui_text("housing.building.full")
+    set_text("街区已无空余用地。")
+
+ui_text("housing.building.unavailable")
+    set_text("公共店面不存在或已经开设。")
+
+ui_text("housing.building.buy")
+    set_text("新建楼宇")
+
+ui_text("housing.building.cost")
+    set_text("建设资金不足。")
+
+ui_text("housing.building.ready")
+    set_text("{name} 已建成，可在附近地图前往。")
+
+ui_text("housing.building.max")
+    set_text("已达到最高等级。")
+
+ui_text("housing.building.upgrade")
+    set_text("升级楼宇")
+
+ui_text("housing.building.upgrade_cost")
+    set_text("升级资金不足。")
+
+ui_text("housing.building.level_up")
+    set_text("{name} 已升至 Lv.{level}。")
+
+ui_text("housing.building.invalid_finish")
+    set_text("该装修方案已不可用。")
+
+ui_text("housing.building.finish")
+    set_text("楼宇装修")
+
+ui_text("housing.building.finish_cost")
+    set_text("装修资金不足。")
+
+ui_text("housing.building.finish_applied")
+    set_text("已应用装修 · {name}")
+
+ui_text("housing.building.invalid_slot")
+    set_text("房号无效。")
+
+ui_text("housing.building.changed")
+    set_text("住户已变更，请刷新名单。")
+
+ui_text("housing.building.left")
+    set_text("{room} 已退租。")
+
+ui_text("housing.building.occupied")
+    set_text("这间房已经有住户。")
+
+ui_text("housing.building.invalid_person")
+    set_text("该角色目前不能入住。")
+
+ui_text("housing.building.arrived")
+    set_text("{name} 已入住{home} · {room}。")
+
+ui_text("housing.building.later")
+    set_text("当前值班或同行结束后可回家。")
+
+ui_text("housing.building.action")
+    set_text("未知的楼宇操作。")
+
+ui_text("housing.building.unpriced")
+    set_text("当前楼宇报价不可用。")

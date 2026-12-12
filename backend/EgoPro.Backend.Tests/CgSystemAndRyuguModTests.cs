@@ -97,7 +97,7 @@ public sealed class CgSystemAndRyuguModTests
 			Assert.Contains(content.Characters, c => c.Id == "ryugu_aori");
 			Assert.Contains(content.Characters, c => c.Id == "ryugu_aone");
 			Assert.Contains(content.Characters, c => c.Id == "ryugu_aoya");
-			Assert.True(content.Cgs.Count >= 6, $"Expected >=6 CGs loaded from tushan_cg.erc + ryugu_cg.erc, got {content.Cgs.Count}");
+			Assert.True(content.Cgs.Count >= 6, $"Expected >=6 CGs loaded from the project and Mod CG directories, got {content.Cgs.Count}");
 
 			string savePath = Path.Combine(tempDir, "cg_gallery.json");
 			var gallery = new EraCgGalleryService(savePath, content, workspace);

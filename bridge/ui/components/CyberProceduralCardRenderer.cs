@@ -145,33 +145,33 @@ public static partial class CyberProceduralCardRenderer
 
 	public static RaceVisual ResolveRaceVisual(int race) => race switch
 	{
-		0x1 => new("战士族", CyberIcon.Swords, EgoColor.FromHex("#6B3624"), EgoColor.FromHex("#F09C70")),
-		0x2 => new("魔法师族", CyberIcon.Sparkles, EgoColor.FromHex("#3B2878"), EgoColor.FromHex("#B596FF")),
-		0x4 => new("天使族", CyberIcon.Star, EgoColor.FromHex("#7A641E"), EgoColor.FromHex("#FFE88A")),
-		0x8 => new("恶魔族", CyberIcon.Flame, EgoColor.FromHex("#5E1B3A"), EgoColor.FromHex("#F06AA2")),
-		0x10 => new("不死族", CyberIcon.Hourglass, EgoColor.FromHex("#342A48"), EgoColor.FromHex("#A696D2")),
-		0x20 => new("机械族", CyberIcon.Settings, EgoColor.FromHex("#2C4256"), EgoColor.FromHex("#8CC4EE")),
-		0x40 => new("水族", CyberIcon.Compass, EgoColor.FromHex("#16527E"), EgoColor.FromHex("#62CCFF")),
-		0x80 => new("炎族", CyberIcon.Flame, EgoColor.FromHex("#8E281A"), EgoColor.FromHex("#FF8266")),
-		0x100 => new("岩石族", CyberIcon.Shield, EgoColor.FromHex("#5C4A34"), EgoColor.FromHex("#D4B892")),
-		0x200 => new("鸟兽族", CyberIcon.Compass, EgoColor.FromHex("#1A6648"), EgoColor.FromHex("#6CEAB2")),
-		0x400 => new("植物族", CyberIcon.Sparkles, EgoColor.FromHex("#1F6A34"), EgoColor.FromHex("#74E88E")),
-		0x800 => new("昆虫族", CyberIcon.Zap, EgoColor.FromHex("#46641A"), EgoColor.FromHex("#B8E658")),
-		0x1000 => new("雷族", CyberIcon.Zap, EgoColor.FromHex("#7C6812"), EgoColor.FromHex("#FFE85A")),
-		0x2000 => new("龙族", CyberIcon.Crown, EgoColor.FromHex("#1E5E36"), EgoColor.FromHex("#6EE890")),
-		0x4000 => new("兽族", CyberIcon.Shield, EgoColor.FromHex("#704822"), EgoColor.FromHex("#E6AA6A")),
-		0x8000 => new("兽战士族", CyberIcon.Swords, EgoColor.FromHex("#783C1E"), EgoColor.FromHex("#F29C64")),
-		0x10000 => new("恐龙族", CyberIcon.Flame, EgoColor.FromHex("#6E4E1E"), EgoColor.FromHex("#E6BE68")),
-		0x20000 => new("鱼族", CyberIcon.Compass, EgoColor.FromHex("#185C8A"), EgoColor.FromHex("#6CD2FF")),
-		0x40000 => new("海龙族", CyberIcon.Crown, EgoColor.FromHex("#164A88"), EgoColor.FromHex("#66B8FF")),
-		0x80000 => new("爬虫类族", CyberIcon.Eye, EgoColor.FromHex("#2E5E38"), EgoColor.FromHex("#82DA90")),
-		0x100000 => new("念动力族", CyberIcon.Eye, EgoColor.FromHex("#4C2A84"), EgoColor.FromHex("#C294FF")),
-		0x200000 => new("幻神兽族", CyberIcon.Crown, EgoColor.FromHex("#886614"), EgoColor.FromHex("#FFE87A")),
-		0x400000 => new("创造神族", CyberIcon.Crown, EgoColor.FromHex("#926E16"), EgoColor.FromHex("#FFF29C")),
-		0x800000 => new("幻龙族", CyberIcon.Gem, EgoColor.FromHex("#225E66"), EgoColor.FromHex("#6CE8EE")),
-		0x1000000 => new("电子界族", CyberIcon.Zap, EgoColor.FromHex("#124E82"), EgoColor.FromHex("#48D8FF")),
-		0x2000000 => new("幻想魔族", CyberIcon.Eye, EgoColor.FromHex("#58287C"), EgoColor.FromHex("#DA8EFF")),
-		_ => new("未知族", CyberIcon.Star, EgoColor.FromHex("#334155"), EgoColor.FromHex("#94A3B8")),
+		0x1 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual"), CyberIcon.Swords, EgoColor.FromHex("#6B3624"), EgoColor.FromHex("#F09C70")),
+		0x2 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.2"), CyberIcon.Sparkles, EgoColor.FromHex("#3B2878"), EgoColor.FromHex("#B596FF")),
+		0x4 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.3"), CyberIcon.Star, EgoColor.FromHex("#7A641E"), EgoColor.FromHex("#FFE88A")),
+		0x8 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.4"), CyberIcon.Flame, EgoColor.FromHex("#5E1B3A"), EgoColor.FromHex("#F06AA2")),
+		0x10 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.5"), CyberIcon.Hourglass, EgoColor.FromHex("#342A48"), EgoColor.FromHex("#A696D2")),
+		0x20 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.6"), CyberIcon.Settings, EgoColor.FromHex("#2C4256"), EgoColor.FromHex("#8CC4EE")),
+		0x40 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.7"), CyberIcon.Compass, EgoColor.FromHex("#16527E"), EgoColor.FromHex("#62CCFF")),
+		0x80 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.8"), CyberIcon.Flame, EgoColor.FromHex("#8E281A"), EgoColor.FromHex("#FF8266")),
+		0x100 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.9"), CyberIcon.Shield, EgoColor.FromHex("#5C4A34"), EgoColor.FromHex("#D4B892")),
+		0x200 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.10"), CyberIcon.Compass, EgoColor.FromHex("#1A6648"), EgoColor.FromHex("#6CEAB2")),
+		0x400 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.11"), CyberIcon.Sparkles, EgoColor.FromHex("#1F6A34"), EgoColor.FromHex("#74E88E")),
+		0x800 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.12"), CyberIcon.Zap, EgoColor.FromHex("#46641A"), EgoColor.FromHex("#B8E658")),
+		0x1000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.13"), CyberIcon.Zap, EgoColor.FromHex("#7C6812"), EgoColor.FromHex("#FFE85A")),
+		0x2000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.14"), CyberIcon.Crown, EgoColor.FromHex("#1E5E36"), EgoColor.FromHex("#6EE890")),
+		0x4000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.15"), CyberIcon.Shield, EgoColor.FromHex("#704822"), EgoColor.FromHex("#E6AA6A")),
+		0x8000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.16"), CyberIcon.Swords, EgoColor.FromHex("#783C1E"), EgoColor.FromHex("#F29C64")),
+		0x10000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.17"), CyberIcon.Flame, EgoColor.FromHex("#6E4E1E"), EgoColor.FromHex("#E6BE68")),
+		0x20000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.18"), CyberIcon.Compass, EgoColor.FromHex("#185C8A"), EgoColor.FromHex("#6CD2FF")),
+		0x40000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.19"), CyberIcon.Crown, EgoColor.FromHex("#164A88"), EgoColor.FromHex("#66B8FF")),
+		0x80000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.20"), CyberIcon.Eye, EgoColor.FromHex("#2E5E38"), EgoColor.FromHex("#82DA90")),
+		0x100000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.21"), CyberIcon.Eye, EgoColor.FromHex("#4C2A84"), EgoColor.FromHex("#C294FF")),
+		0x200000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.22"), CyberIcon.Crown, EgoColor.FromHex("#886614"), EgoColor.FromHex("#FFE87A")),
+		0x400000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.23"), CyberIcon.Crown, EgoColor.FromHex("#926E16"), EgoColor.FromHex("#FFF29C")),
+		0x800000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.24"), CyberIcon.Gem, EgoColor.FromHex("#225E66"), EgoColor.FromHex("#6CE8EE")),
+		0x1000000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.25"), CyberIcon.Zap, EgoColor.FromHex("#124E82"), EgoColor.FromHex("#48D8FF")),
+		0x2000000 => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.26"), CyberIcon.Eye, EgoColor.FromHex("#58287C"), EgoColor.FromHex("#DA8EFF")),
+		_ => new(ViewText.Get("ui.components.cyber_procedural_card_renderer.race_visual.27"), CyberIcon.Star, EgoColor.FromHex("#334155"), EgoColor.FromHex("#94A3B8")),
 	};
 
 	// =========================================================================
@@ -267,7 +267,7 @@ public static partial class CyberProceduralCardRenderer
 					else if (isLink)
 					{
 						int rating = Math.Clamp(spec.Level & 0xFF, 1, 8);
-						ui.Label($"{id}_lk_sub", $"【连接怪兽 · LINK-{rating}】").Bold()
+						ui.Label($"{id}_lk_sub", ViewText.Format("ui.components.cyber_procedural_card_renderer.in_ego_gui", ("rating", rating))).Bold()
 							.FontSize(Math.Clamp(subH * 0.68f, 9f, 12.5f)).Color(EgoColor.FromHex("#D4F2FF"));
 					}
 					else if (isSpell || isTrap)
@@ -396,7 +396,7 @@ public static partial class CyberProceduralCardRenderer
 								.Color(EgoColor.FromHex("#151924")).Ellipsis(1);
 						}
 
-						string bodyText = string.IsNullOrWhiteSpace(spec.Description) ? "（暂无卡片效果文本）" : spec.Description;
+						string bodyText = string.IsNullOrWhiteSpace(spec.Description) ? ViewText.Get("ui.components.cyber_procedural_card_renderer.in_ego_gui.body_text") : spec.Description;
 						float bodyFont = bodyText.Length > 150
 							? Math.Clamp(w * 0.029f, 7.2f, 8.8f)
 							: Math.Clamp(w * 0.032f, 7.8f, 9.6f);
@@ -504,7 +504,7 @@ public static partial class CyberProceduralCardRenderer
 	{
 		if (Engine.IsEditorHint())
 		{
-			onCompleted(false, "编辑器预览模式下不执行文件导出。");
+			onCompleted(false, ViewText.Get("ui.components.cyber_procedural_card_renderer.request_save_card_image.false"));
 			return;
 		}
 
@@ -522,12 +522,12 @@ public static partial class CyberProceduralCardRenderer
 		if (DisplayServer.HasFeature(DisplayServer.Feature.NativeDialogFile))
 		{
 			DisplayServer.FileDialogShow(
-				exportCompositeFullCard ? "保存合成卡图 (PNG)" : "保存原始卡图 (PNG)",
+				exportCompositeFullCard ? ViewText.Get("ui.components.cyber_procedural_card_renderer.request_save_card_image.false.2") : ViewText.Get("ui.components.cyber_procedural_card_renderer.request_save_card_image.false.3"),
 				exportDir,
 				defaultFileName,
 				false,
 				DisplayServer.FileDialogMode.SaveFile,
-				["*.png ; PNG 图像 (*.png)"],
+				[ViewText.Get("ui.components.cyber_procedural_card_renderer.request_save_card_image.false.4")],
 				Callable.From<bool, string[], int>((status, paths, _) =>
 				{
 					if (!status || paths.Length == 0 || string.IsNullOrWhiteSpace(paths[0]))
@@ -564,11 +564,11 @@ public static partial class CyberProceduralCardRenderer
 			{
 				if (artImage is null || artImage.IsEmpty())
 				{
-					onCompleted(false, "当前卡片暂无可导出的原始卡图资源。");
+					onCompleted(false, ViewText.Get("ui.components.cyber_procedural_card_renderer.execute_export_to_path.false"));
 					return;
 				}
 				Error err = artImage.SavePng(destPath);
-				onCompleted(err == Error.Ok, err == Error.Ok ? $"卡图已保存：{destPath}" : $"保存失败（{err}）");
+				onCompleted(err == Error.Ok, err == Error.Ok ? ViewText.Format("ui.components.cyber_procedural_card_renderer.execute_export_to_path", ("dest_path", destPath)) : ViewText.Format("ui.components.cyber_procedural_card_renderer.execute_export_to_path.2", ("err", err)));
 				return;
 			}
 
@@ -598,7 +598,7 @@ public static partial class CyberProceduralCardRenderer
 			if (tree is null)
 			{
 				vp.QueueFree();
-				onCompleted(false, "无法访问场景树完成离屏渲染。");
+				onCompleted(false, ViewText.Get("ui.components.cyber_procedural_card_renderer.execute_export_to_path.false.2"));
 				return;
 			}
 
@@ -627,12 +627,12 @@ public static partial class CyberProceduralCardRenderer
 			using Image? img = vp.GetTexture()?.GetImage();
 			if (img is null || img.IsEmpty())
 			{
-				onCompleted(false, "离屏卡面渲染为空，保存失败。");
+				onCompleted(false, ViewText.Get("ui.components.cyber_procedural_card_renderer.capture_sub_viewport_after_frame_async.false"));
 				return;
 			}
 
 			Error err = img.SavePng(destPath);
-			onCompleted(err == Error.Ok, err == Error.Ok ? $"合成卡图已保存：{destPath}" : $"保存 PNG 失败（{err}）");
+			onCompleted(err == Error.Ok, err == Error.Ok ? ViewText.Format("ui.components.cyber_procedural_card_renderer.capture_sub_viewport_after_frame_async", ("dest_path", destPath)) : ViewText.Format("ui.components.cyber_procedural_card_renderer.capture_sub_viewport_after_frame_async.2", ("err", err)));
 		}
 		catch (Exception ex)
 		{
@@ -813,7 +813,7 @@ public static partial class CyberProceduralCardRenderer
 				_boldFont.DrawString(
 					GetCanvasItem(),
 					new Vector2(nameX, subY + 32f),
-					$"【连接怪兽 · LINK-{_spec.Level & 0xFF}】",
+					ViewText.Format("ui.components.cyber_procedural_card_renderer.draw", ("value", _spec.Level & 0xFF)),
 					HorizontalAlignment.Right,
 					nameW,
 					24,
@@ -901,7 +901,7 @@ public static partial class CyberProceduralCardRenderer
 				textTop += 30f;
 			}
 
-			string descBody = string.IsNullOrWhiteSpace(_spec.Description) ? "（暂无卡片效果文本）" : _spec.Description;
+			string descBody = string.IsNullOrWhiteSpace(_spec.Description) ? ViewText.Get("ui.components.cyber_procedural_card_renderer.draw.desc_body") : _spec.Description;
 			int bodyPx = descBody.Length > 180 ? 17 : (descBody.Length > 110 ? 19 : 21);
 			var bodyPara = new TextParagraph
 			{

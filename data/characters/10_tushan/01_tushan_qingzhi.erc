@@ -1,0 +1,31 @@
+// ============================================================================
+// EgoPro Open-World Characters & Card Spirits Cast (EraScript .erc · Xmake DSL)
+// 100% Original Cast · 4-Gender System (male/female/futanari/genderless)
+// Mods can add new chara(...) scopes or override any character by matching ID!
+// ============================================================================
+
+// ---------------- City 1: 星辉主城 (city_starlight) ----------------
+
+// ---------------- 涂山三姐妹（引导人 · 可攻略角色 · 2 亿 DP 债务掌管者） ----------------
+
+chara("tushan_qingzhi")
+    set_opening_rank(1)
+    set_name("契约掌柜 · 涂山清芷")
+    set_short_name("涂山清芷")
+    set_monogram("芷")
+    set_title("涂山债务账房与契约核销官")
+    set_gender("female")
+    set_avatar("tushan_qingzhi")
+    set_accent("#34D399")
+    set_deck("builtin:chrono_dragon")
+    set_deck_name("宙隙时龙 · 契约核销轴")
+    set_home_city("city_starlight")
+    set_home_district("dist_home_shop")
+    set_home_room("home_shop_floor")
+    set_favor(34)
+    set_mood(82)
+    set_personality("知性克制 · 嘴硬心软 · 账房笨拙萌")
+    set_bio("涂山三姐妹中的大姐，留着温润优雅的低马尾与斜刘海，身形高挑纤秾、匀称修长，偏好知性克制的清冷新中式账房与契约长衫穿搭。掌管上一任决斗者遗产店面的 2 亿 DP 总账与契约核销，嘴上公事公办、铁面无私，实则总在你还不上债时悄悄批下利息重组与账房杂务抵扣留一条活路。越较真核账越容易盖错印章、一不小心拨飞算盘珠子，或查旧档案查着查着趴在桌上睡着。")
+    add_talents("低马尾斜刘海", "高挑纤秾", "利息重组留活路", "算盘翻车常客")
+    set_outfit("清冷账房契约装")
+    set_kojo("scripts/kojo/tushan_onboarding.erk")

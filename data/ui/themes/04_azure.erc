@@ -1,0 +1,5 @@
+// 在 00_skyline_base.erc 之后、05_skyline.erc 之前加载。
+// extends 在声明时复制父主题。先保留原来的白底配色，再更新默认 ID。
+ui_theme("azure")
+    extends("skyline")
+    set_order(15)

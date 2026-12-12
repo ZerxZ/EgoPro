@@ -71,6 +71,8 @@ func bind(host: Control) -> void:
 	hide()
 	host.connect("TransitViewChanged", _receive)
 	resized.connect(_schedule_layout)
+	BackendBridge.SystemEventEmitted.connect(func(event: String, _payload: Dictionary):
+		if event in ["locale_changed", "project_hot_reloaded"]: _schedule_layout())
 	var face := SystemFont.new()
 	face.font_names = PackedStringArray(["Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC", "Droid Sans Fallback"])
 	theme = Theme.new()
@@ -208,8 +210,8 @@ func _layout() -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 10)
 	header.add_child(bar)
-	_button(bar, "返回", _send.bind("close"))
-	var title := _label(bar, "探索地图", 20, Color.WHITE)
+	_button(bar, BackendBridge.ui_text("rpg.common.back"), _send.bind("close"))
+	var title := _label(bar, BackendBridge.ui_text("rpg.map.title"), 20, Color.WHITE)
 	title.add_theme_font_override("font", _bold)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -232,13 +234,16 @@ func _layout() -> void:
 		column.add_child(tabs)
 	else:
 		bar.add_child(tabs)
-	for pair in [["home", "住家"], ["room", "附近"], ["district", "街区"], ["world", "世界"]]:
+	for pair in [
+		["home", BackendBridge.ui_text("rpg.map.home")], ["room", BackendBridge.ui_text("rpg.map.room")],
+		["district", BackendBridge.ui_text("rpg.map.district")], ["world", BackendBridge.ui_text("rpg.map.world")],
+	]:
 		var tab := _button(tabs, pair[1], _set_layer.bind(pair[0]), _layer == pair[0])
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab.custom_minimum_size.x = 76
-	if _data.housing: _button(tabs, "公寓", _open_residence)
-	_button(tabs, "迷宫", _send.bind("dungeon"))
-	if _layer == "district": _button(tabs, "重排", _ask_reroll)
+	if _data.housing: _button(tabs, BackendBridge.ui_text("rpg.map.apartment"), _open_residence)
+	_button(tabs, BackendBridge.ui_text("rpg.map.dungeon"), _send.bind("dungeon"))
+	if _layer == "district": _button(tabs, BackendBridge.ui_text("rpg.map.reroll"), _ask_reroll)
 	var body := BoxContainer.new()
 	body.vertical = portrait
 	body.size_flags_vertical = SIZE_EXPAND_FILL
@@ -273,11 +278,11 @@ func _layout() -> void:
 	var locate := HBoxContainer.new()
 	locate.add_theme_constant_override("separation", 6)
 	side.add_child(locate)
-	var here := _button(locate, "当前 · " + str(_data.location), _set_layer.bind("room"))
+	var here := _button(locate, BackendBridge.format_ui_text("rpg.map.location", {"location": _data.location}), _set_layer.bind("room"))
 	here.size_flags_horizontal = SIZE_EXPAND_FILL
 	here.clip_text = true
-	here.tooltip_text = "查看当前建筑 · " + str(_data.location)
-	_button(locate, "找人", _find_people)
+	here.tooltip_text = BackendBridge.format_ui_text("rpg.map.location_tip", {"location": _data.location})
+	_button(locate, BackendBridge.ui_text("rpg.map.locate"), _find_people)
 	var info := ScrollContainer.new()
 	info.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	info.size_flags_vertical = SIZE_EXPAND_FILL
@@ -287,7 +292,7 @@ func _layout() -> void:
 	_details.size_flags_horizontal = SIZE_EXPAND_FILL
 	_details.add_theme_constant_override("separation", 10)
 	info.add_child(_details)
-	_confirm = _button(side, "确认前往", _travel, true)
+	_confirm = _button(side, BackendBridge.ui_text("rpg.map.confirm_travel"), _travel, true)
 	_confirm.custom_minimum_size.y = 56
 	_show_details()
 	if _cards.has(_selected) and not (residences and residences.visible):
@@ -344,9 +349,9 @@ func _build_graph(available: Vector2) -> void:
 		heading.size = Vector2(tile.x - 20, tile.y * (0.32 if photo else 0.5))
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var caption: String = d.get("caption", "当前位置" if here else str(d.get("minutes", 0)) + " 分钟")
+		var caption: String = d.get("caption", BackendBridge.ui_text("rpg.map.current") if here else BackendBridge.format_ui_text("rpg.map.minutes", {"minutes": d.get("minutes", 0)}))
 		if d.events > 0 and not here:
-			caption += " · %d 事件" % d.events
+			caption = BackendBridge.format_ui_text("rpg.map.caption_events", {"caption": caption, "count": d.events})
 		var detail := _label(card, caption, 12, _data.sky if photo else (_data.accent if here else _data.muted))
 		detail.position = Vector2(8, tile.y * (0.68 if photo else 0.5))
 		detail.size = Vector2(tile.x - 16, tile.y * (0.28 if photo else 0.45))
@@ -450,21 +455,21 @@ func _show_details() -> void:
 	_confirm.disabled = false
 	if _finding:
 		_confirm.disabled = true
-		_confirm.text = "选择角色定位"
-		_label(_details, "角色所在建筑", 18, _data.ink)
+		_confirm.text = BackendBridge.ui_text("rpg.map.locate_hint")
+		_label(_details, BackendBridge.ui_text("rpg.map.roster"), 18, _data.ink)
 		for p in _data.roster:
-			var btn := _person_button(p, p.name + "  ·  " + p.room, _locate.bind(p))
-			btn.tooltip_text = p.name + "  /  " + p.district_name + "  /  " + p.room
-		if _data.roster.is_empty(): _label(_details, "暂无已知位置", 15, _data.muted)
+			var btn := _person_button(p, BackendBridge.format_ui_text("rpg.map.person_place", {"name": p.name, "room": p.room}), _locate.bind(p))
+			btn.tooltip_text = BackendBridge.format_ui_text("rpg.map.person_tip", {"name": p.name, "district": p.district_name, "room": p.room})
+		if _data.roster.is_empty(): _label(_details, BackendBridge.ui_text("rpg.map.no_positions"), 15, _data.muted)
 		return
 	if _reroll:
-		_label(_details, "重新生成地图？", 19, _data.ink, true)
-		_label(_details, "街区位置与连接会改变。", 14, _data.muted, true)
-		_button(_details, "取消", _select.bind(_selected))
-		_confirm.text = "确认重排"
+		_label(_details, BackendBridge.ui_text("rpg.map.reroll_ask"), 19, _data.ink, true)
+		_label(_details, BackendBridge.ui_text("rpg.map.reroll_effect"), 14, _data.muted, true)
+		_button(_details, BackendBridge.ui_text("rpg.common.cancel"), _select.bind(_selected))
+		_confirm.text = BackendBridge.ui_text("rpg.map.reroll_confirm")
 		return
 	if _places.is_empty():
-		_label(_details, "当前没有可用地点", 16, _data.muted, true)
+		_label(_details, BackendBridge.ui_text("rpg.map.no_places"), 16, _data.muted, true)
 		_confirm.disabled = true
 		return
 	var place: Dictionary = _by_id[_selected]
@@ -476,41 +481,42 @@ func _show_details() -> void:
 	var present := _people(place)
 	if not present.is_empty():
 		var visitors := _layer == "home" and _selected != "home"
-		_label(_details, ("建筑访客  ·  %d 人" if visitors else "在场  ·  %d 人") % present.size(), 14, _data.accent)
+		var count_key := "rpg.map.visitors" if visitors else "rpg.map.present"
+		_label(_details, BackendBridge.format_ui_text(count_key, {"count": present.size()}), 14, _data.accent)
 		for p in present:
 			var btn := _person_button(p, p.name, _choose_person.bind(p))
-			btn.tooltip_text = "访客互动" if visitors else "前往 " + p.room
+			btn.tooltip_text = BackendBridge.ui_text("rpg.map.visit_tip") if visitors else BackendBridge.format_ui_text("rpg.map.go_room", {"room": p.room})
 			if visitors and _guest == p.id:
-				_button(_details, "交谈", _site.bind("visit", p.id))
-				_button(_details, "好感委托", _site.bind("work", p.id))
-				_button(_details, "联合值班", _site.bind("duty", p.id))
-				_button(_details, "组队同步", _site.bind("team", p.id))
-				_button(_details, "赠礼 · 60 DP", _site.bind("present", p.id))
+				_button(_details, BackendBridge.ui_text("rpg.map.visit"), _site.bind("visit", p.id))
+				_button(_details, BackendBridge.ui_text("rpg.map.work"), _site.bind("work", p.id))
+				_button(_details, BackendBridge.ui_text("rpg.map.duty"), _site.bind("duty", p.id))
+				_button(_details, BackendBridge.ui_text("rpg.map.team"), _site.bind("team", p.id))
+				_button(_details, BackendBridge.format_ui_text("rpg.map.gift", {"cost": _data.gift_cost}), _site.bind("present", p.id))
 	if _layer == "home":
 		_site_details(place)
 		return
 	_label(_details, place.detail, 14, _data.muted, true)
 	if _layer == "room":
-		if place.events: _label(_details, "%d 个事件" % place.events, 15, _data.accent)
+		if place.events: _label(_details, BackendBridge.format_ui_text("rpg.map.events", {"count": place.events}), 15, _data.accent)
 		_confirm.disabled = current == _selected
-		_confirm.text = "已在此处" if _confirm.disabled else "前往建筑"
+		_confirm.text = BackendBridge.ui_text("rpg.map.arrived") if _confirm.disabled else BackendBridge.ui_text("rpg.map.travel")
 		for who in present:
 			if who.id == _person: _choose_person(who)
 		return
-	var summary := "%d 分钟   ·   %d 人   ·   %d 事件" % [place.minutes, place.people, place.events]
+	var summary: String = BackendBridge.format_ui_text("rpg.map.summary", {"minutes": place.minutes, "people": place.people, "events": place.events})
 	_label(_details, summary, 14, _data.accent, true)
 	if _atlas:
-		_button(_details, "查看街区", _switch.bind(false, place.id))
+		_button(_details, BackendBridge.ui_text("rpg.map.view_district"), _switch.bind(false, place.id))
 	else:
-		_label(_details, "探索进度   %d / %d" % [place.visited, place.total], 14, _data.ink)
+		_label(_details, BackendBridge.format_ui_text("rpg.map.progress", {"visited": place.visited, "total": place.total}), 14, _data.ink)
 		if place.hops > 0:
-			_label(_details, "途经 %d 段路线" % place.hops, 13, _data.muted)
-	_confirm.text = "已在此处" if current == _selected else "确认前往"
+			_label(_details, BackendBridge.format_ui_text("rpg.map.route", {"count": place.hops}), 13, _data.muted)
+	_confirm.text = BackendBridge.ui_text("rpg.map.arrived") if current == _selected else BackendBridge.ui_text("rpg.map.confirm_travel")
 	_confirm.disabled = current == _selected
 	if not _person.is_empty():
 		for who in _data.roster:
 			if who.id == _person:
-				_confirm.text = "前往 " + who.name + " 身边"
+				_confirm.text = BackendBridge.format_ui_text("rpg.map.to_person", {"name": who.name})
 				_confirm.disabled = false
 				break
 
@@ -609,7 +615,7 @@ func _site(action: String, key := "") -> void:
 func _choose_building(tile: Dictionary) -> void:
 	_pending = tile.id
 	_show_details()
-	_confirm.text = "建设 · " + tile.name
+	_confirm.text = BackendBridge.format_ui_text("rpg.sites.project", {"name": tile.name})
 	_confirm.disabled = false
 	_confirm.grab_focus()
 
@@ -625,45 +631,45 @@ func _site_details(place: Dictionary) -> void:
 		_label(_details, _data.notice, 14, _data.accent, true)
 	_label(_details, place.detail, 14, _data.muted, true)
 	if _move_from.x >= 0:
-		_confirm.text = "选择搬迁目的地" if place.id == "home" else "确认移动或交换"
+		_confirm.text = BackendBridge.ui_text("rpg.sites.move_target") if place.id == "home" else BackendBridge.ui_text("rpg.sites.confirm_move")
 		_confirm.disabled = place.id == "home" or _move_from == Vector2i(place.tx, place.ty)
-		_button(_details, "取消搬迁", func(): _move_from = Vector2i(-1, -1); _show_details())
+		_button(_details, BackendBridge.ui_text("rpg.sites.cancel_move"), func(): _move_from = Vector2i(-1, -1); _show_details())
 	elif place.id == "home":
-		_confirm.text = "回到住家" if _data.home != _data.room else "已在家中"
+		_confirm.text = BackendBridge.ui_text("rpg.sites.go_home") if _data.home != _data.room else BackendBridge.ui_text("rpg.sites.at_home")
 		_confirm.disabled = _data.home.is_empty() or _data.home == _data.room
-		if _data.housing: _button(_details, "公寓管理 · 入住与装修", _open_residence)
-		_label(_details, "沿连线选择建筑探索，选择空地建设新建筑。", 14, _data.ink, true)
-		_button(_details, "收取收益 · %d DP" % _data.pending, _site.bind("collect"))
-		_button(_details, "推进经营周期", _site.bind("cycle"))
-		_button(_details, _data.mode + " · 切换", _site.bind("mode"))
-		_button(_details, "重新抽取建筑卡", _site.bind("swap"))
-		_button(_details, "应急补助", _site.bind("rescue"))
+		if _data.housing: _button(_details, BackendBridge.ui_text("rpg.sites.manage"), _open_residence)
+		_label(_details, BackendBridge.ui_text("rpg.sites.hint"), 14, _data.ink, true)
+		_button(_details, BackendBridge.format_ui_text("rpg.sites.collect", {"amount": _data.pending}), _site.bind("collect"))
+		_button(_details, BackendBridge.ui_text("rpg.sites.cycle"), _site.bind("cycle"))
+		_button(_details, BackendBridge.format_ui_text("rpg.sites.mode", {"mode": _data.mode}), _site.bind("mode"))
+		_button(_details, BackendBridge.ui_text("rpg.sites.swap"), _site.bind("swap"))
+		_button(_details, BackendBridge.ui_text("rpg.sites.rescue"), _site.bind("rescue"))
 		if _data.debt > 0:
-			_label(_details, "待还 %d DP" % _data.debt, 14, _data.ink, true)
-			_button(_details, "偿还 100 DP", _site.bind("repay"))
-			_button(_details, "查看账单", _site.bind("bill"))
+			_label(_details, BackendBridge.format_ui_text("rpg.sites.debt", {"amount": _data.debt}), 14, _data.ink, true)
+			_button(_details, BackendBridge.format_ui_text("rpg.sites.repay", {"amount": _data.repay_amount}), _site.bind("repay"))
+			_button(_details, BackendBridge.ui_text("rpg.sites.bill"), _site.bind("bill"))
 	elif place.built:
-		_confirm.text = "出发探索" if place.reachable else "需连通住家"
+		_confirm.text = BackendBridge.ui_text("rpg.sites.explore") if place.reachable else BackendBridge.ui_text("rpg.sites.disconnected")
 		_confirm.disabled = not place.reachable
 		if place.reachable:
-			_button(_details, "场地决斗", _site.bind("duel"))
-		_button(_details, "解锁" if place.locked else "保护建筑", _site.bind("lock", "" if place.locked else "lock"))
+			_button(_details, BackendBridge.ui_text("rpg.sites.duel"), _site.bind("duel"))
+		_button(_details, BackendBridge.ui_text("rpg.sites.unlock") if place.locked else BackendBridge.ui_text("rpg.sites.lock"), _site.bind("lock", "" if place.locked else "lock"))
 		if not place.locked:
-			_button(_details, "移动或交换", _begin_move.bind(place))
-			_button(_details, "合并升级", _site.bind("merge"))
-			_button(_details, "回收建筑", _ask_retrieve)
+			_button(_details, BackendBridge.ui_text("rpg.sites.move"), _begin_move.bind(place))
+			_button(_details, BackendBridge.ui_text("rpg.sites.merge"), _site.bind("merge"))
+			_button(_details, BackendBridge.ui_text("rpg.sites.retrieve"), _ask_retrieve)
 	else:
-		_confirm.text = "请选择建筑" if _pending.is_empty() else "确认建设"
+		_confirm.text = BackendBridge.ui_text("rpg.sites.pick") if _pending.is_empty() else BackendBridge.ui_text("rpg.sites.build")
 		_confirm.disabled = _pending.is_empty()
 		for tile in _data.hand:
-			var option := _button(_details, "%s · %d DP" % [tile.name, tile.dp], _choose_building.bind(tile))
+			var option := _button(_details, BackendBridge.format_ui_text("rpg.sites.cost", {"name": tile.name, "cost": tile.dp}), _choose_building.bind(tile))
 			option.tooltip_text = tile.detail
 			option.clip_text = true
 			if tile.id == _pending:
 				_label(_details, tile.detail, 14, _data.muted, true)
-				_button(_details, "取消保留" if tile.pin else "换牌时保留", _site.bind("unpin" if tile.pin else "pin", tile.id))
-				_button(_details, "重铸 · %d DP" % _data.reforge_cost, _site.bind("reforge", tile.id))
-		if _data.hand.is_empty(): _label(_details, "暂无建筑卡，可回到住家重新抽取。", 14, _data.ink, true)
+				_button(_details, BackendBridge.ui_text("rpg.sites.unpin") if tile.pin else BackendBridge.ui_text("rpg.sites.pin"), _site.bind("unpin" if tile.pin else "pin", tile.id))
+				_button(_details, BackendBridge.format_ui_text("rpg.sites.reforge", {"cost": _data.reforge_cost}), _site.bind("reforge", tile.id))
+		if _data.hand.is_empty(): _label(_details, BackendBridge.ui_text("rpg.sites.empty"), 14, _data.ink, true)
 
 
 func _ask_retrieve() -> void:
@@ -672,9 +678,9 @@ func _ask_retrieve() -> void:
 		_details.remove_child(child)
 		child.queue_free()
 	_confirm.disabled = true
-	_label(_details, "回收会放弃尚未领取的收益。确认回收？", 16, _data.ink, true)
-	_button(_details, "取消", _select.bind(_selected)).grab_focus()
-	_button(_details, "确认回收", _site.bind("retrieve", "confirm"))
+	_label(_details, BackendBridge.ui_text("rpg.sites.ask_retrieve"), 16, _data.ink, true)
+	_button(_details, BackendBridge.ui_text("rpg.common.cancel"), _select.bind(_selected)).grab_focus()
+	_button(_details, BackendBridge.ui_text("rpg.sites.confirm_retrieve"), _site.bind("retrieve", "confirm"))
 
 
 func _cover(parent: Control, tex: Texture2D, pos: Vector2, dimensions: Vector2) -> TextureRect:
@@ -703,5 +709,5 @@ func _choose_person(person: Dictionary) -> void:
 	else:
 		_person = person.id
 		_confirm.disabled = false
-		_confirm.text = "前往 " + person.name + " 身边"
+		_confirm.text = BackendBridge.format_ui_text("rpg.map.to_person", {"name": person.name})
 		_confirm.grab_focus()

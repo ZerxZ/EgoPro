@@ -1,0 +1,25 @@
+// ── 3. 指定素材召唤连携演出规则（Specific-Material Summon Combos） ──
+
+material_combo("combo_ego_dragon_resonance")
+    set_target_card(90000208)
+    set_materials([90000201, 90000205, 90000206, 90000207])
+    set_combo_title("自我共鸣升华")
+    set_accent("#E6C682")
+    set_speaker("Ego·终焉箱庭龙")
+    set_kojo_line("承接自我回路的星辉残响——{player}，箱庭的终焉与新生在此刻合而为一！")
+
+material_combo("combo_aria_starlight_lineage")
+    set_target_card(90000101)
+    set_materials([90000103, 90000104, 90000108])
+    set_combo_title("星光魔导传承")
+    set_accent("#38E1FF")
+    set_speaker("星光魔导士 · 艾莉娅")
+    set_kojo_line("琥珀与鸢尾点亮的星芒由我来接续！{player}，看清这条必胜的星轨吧！")
+
+material_combo("combo_leon_thunder_charge")
+    set_target_card(90000102)
+    set_materials([90000105, 90000106, 90000107])
+    set_combo_title("先锋雷霆突进")
+    set_accent("#E68BB8")
+    set_speaker("苍雷战骑 · 雷欧")
+    set_kojo_line("前锋撕开的突破口绝不会浪费！{player}，全功率雷霆装甲正面突破！")

@@ -1,0 +1,7 @@
+ui_entry("map_home_storage")
+    set_kind("map_art")
+    set_art("dist_workshop")
+
+ui_entry("map_home_duel_table")
+    set_kind("map_art")
+    set_art("dist_starlight_city")

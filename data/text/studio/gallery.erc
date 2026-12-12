@@ -1,0 +1,38 @@
+ui_text("gallery.category.all")
+    set_text("全部 CG")
+
+ui_text("gallery.category.character")
+    set_text("角色剧情")
+
+ui_text("gallery.category.group")
+    set_text("合影群像")
+
+ui_text("gallery.category.story")
+    set_text("主线插画")
+
+ui_text("gallery.category.duel")
+    set_text("决斗名场面")
+
+ui_text("gallery.category.special")
+    set_text("特别收藏")
+
+ui_text("gallery.category.favorites")
+    set_text("我的收藏")
+
+ui_text("gallery.ensemble")
+    set_text("合集 / 群像")
+
+ui_text("gallery.external")
+    set_text("外置 CG 收藏")
+
+ui_text("gallery.mod")
+    set_text("Mod · {mod}")
+
+ui_text("gallery.uncategorized")
+    set_text("未分类")
+
+ui_text("gallery.auto_description")
+    set_text("自动从外置 cg/ 目录发现的事件插画。")
+
+ui_text("gallery.auto_hint")
+    set_text("放入 cg/ 目录即可自动收录")

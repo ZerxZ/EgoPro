@@ -6,7 +6,7 @@ namespace EgoPro.Backend;
 
 /// <summary>
 /// 100% 原创「Ego（自我）」及多变形态原创三本家卡包加载门面（卡号段 90000201–90000340，零科乐美版权素材）。
-/// 卡片属性与卡组均从 <c>data/cards/*.erc</c> 读取，卡片效果脚本全部外置于 <c>data/cards/scripts/c90000xxx.lua</c>。
+/// 卡片属性与卡组均从 <c>data/cards/**/*.erc</c> 读取，卡片效果脚本全部外置于 <c>data/cards/scripts/c90000xxx.lua</c>。
 /// </summary>
 public static class OriginalEgoArchetypePack
 {

@@ -13,34 +13,33 @@ adaptive
 
 ## Product Purpose
 
-EgoPro 是一个将 **eraOCG2 文本冒险 / VN 互动剧场** 与 **YGOPro 规则决斗** 融合在一起的中立启动器、通用规则模拟器与绿色打包外壳。它让玩家在同一应用内无缝切换三种探索交互形态（`剧场` / `书卷` / `经典`）、体验原生 EraScript 驱动的视觉小说剧情、经营卡店与构筑卡组，并进行 1v1 / 2v2 决斗；同时让创作者无需修改引擎源码即可外置扩展全部游戏内容。
+EgoPro 将文本冒险、卡店与公寓经营、卡组构筑和 1v1 / 2v2 决斗连接到同一份玩家档案。创作者在外部项目中编写配置、对话和玩法规则，按稳定 ID 提供翻译和 Mod 覆盖。
 
 ## Positioning
 
-- **真正的前后端解耦 + 自研纯 C# 零第三方依赖栈**：后端纯 C# 14 / .NET 10（单向复用 `EraScript` 零内置库沙箱与 `YGOProSharp` 决斗核心），UI 基于自研零 GC `EgoGui` + Godot 4.7.2，VN/Galgame 对话与选项引擎 100% 由原生 EraScript 协程驱动，无第三方对话插件依赖。
+- **分层**　Godot 4.7.2 的 GDScript 和现有 EgoGui 宿主负责表现，纯 C# 14 / .NET 10 后端负责逻辑与持久化。剧场使用 EraScript 原生运行时。
 - **中立启动器 + BYOD（Bring Your Own Data）合规架构**：本体零内置任何第三方版权卡库、卡图或剧情资产；所有外置剧本、数据、多语种语言包、资源包与 Mod 均遵循 5 目录外置规范并支持热重载。
 
 ## Operating Context
 
 - 桌面端（Windows / macOS / Linux）以鼠标 + 键盘快捷键为主（如 1~9、方向键、Enter/Space、Shift/Ctrl 组合动作与 Ctrl 快进），移动端（Android）以单指/双手触屏点击与滑动为主。
-- 核心使用闭环：主大厅（选卡组 / 读取多页存档 / 进入世界）→ 开放世界探索（在 `剧场` / `书卷` / `经典` 三种模式间一键无损切换）→ 原生 EraScript `.erk` 互动剧场（ADV / NVL / 历史回顾）→ 卡组构筑 / 卡店经营 / 迷宫高塔 / 3D 或 2D 决斗场。
+- 主要流程从大厅建档或读档进入多人立绘剧场，可通过探索打开人物与地图，进入互动分支、住家、卡店、卡组工坊及迷宫。决斗默认 3D，可选 2D。
 
 ## Capabilities and Constraints
 
 - **严格架构边界**：GDScript 前端只做表现与输入采集；Godot C# 桥接层只做轻量事件队列转发；纯 C# 后端与 `EgoGui.Widgets` 零 `Godot.*` 依赖并可独立 `dotnet test`。
 - **版权与非商业红线**：仅供学习与免费游玩，严禁包含任何科乐美或第三方受版权保护素材；本体原创占位统一使用星辉城原创卡号段 `90000001+`。
 - **玩家身份与四性别铁律**：玩家身份永远为独立玩家档案（默认名 `"玩家"`），绝不绑定或写死为任何固定 NPC；全系统严格仅支持四种性别（`male`、`female`、`futanari`、`genderless`），且所有怪兽卡片默认无性别（仅允许外置脚本显式覆写）。
-- **已确认但未固定的工作流项**：展示页/落地页的 `buildPath`（`comp-first` vs `code-first`）用户暂未最终锁定，保持未写入默认以允许按会话自由切换。
 
 ## Brand Commitments
 
 - **产品名称**：EgoPro（内置原创演示世界观：星辉城 / Starlight City）。
-- **核心界面术语**：三大探索模式固定命名为 `剧场`、`书卷`、`经典`；支持简体中文为主及外置多语种（中/英/日）本地化包热加载。
+- **探索入口**　同一剧场内切换多人和单人浏览，支持选择互动成员、翻阅历史、保存分支和加载存档。
 
 ## Evidence on Hand
 
 - Godot 4.7.2 + C# .NET 10 完整可运行工程（`EgoPro.csproj`、`project.godot`、`frontend/`、`bridge/`、`backend/`、`egogui/`）。
-- 原生 EraScript 外置内容管线与示例剧本：`scripts/world_story.ers`、`scripts/kojo/starlight_vn_theater.erk`、`scripts/kojo/starlight_world.erk`、`data/actions/commands.erc`、`data/storytellers/storytellers.erc`、`data/world/open_world.erc`、`data/characters/cast.erc`。
+- 原生 EraScript 外置内容管线与示例剧本：`scripts/world_story.ers`、`scripts/kojo/starlight_vn_theater.erk`、`scripts/kojo/starlight_world.erk`、`data/actions/commands/`、`data/storytellers/`、`data/world/maps/`、`data/characters/`。
 - 自动化测试套件：`EgoGui.Core.Tests`（43 项）与 `EgoPro.Backend.Tests`（103 项），以及 Godot 4.7.2 真机分辨率截图验证流程。
 - 缺失项（未来工作严禁捏造）：不包含任何第三方官方卡库、官方卡图或外部玩家证言/评分数据。
 

@@ -1,0 +1,24 @@
+// 已揭示的建筑可以单独指定背景，外部项目中同名房间图片优先。
+ui_entry("map_city_stadium")
+    set_kind("map_art")
+    set_art("dist_amphitheater")
+
+ui_entry("map_city_east_plaza")
+    set_kind("map_art")
+    set_art("dist_commercial")
+
+ui_entry("map_city_atelier")
+    set_kind("map_art")
+    set_art("dist_workshop")
+
+ui_entry("map_city_shop_branch")
+    set_kind("map_art")
+    set_art("dist_home_shop")
+
+ui_entry("map_city_south_gate")
+    set_kind("map_art")
+    set_art("dist_waterfront")
+
+ui_entry("map_city_station")
+    set_kind("map_art")
+    set_art("dist_harbor")

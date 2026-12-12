@@ -4,6 +4,8 @@ class_name DuelCameraRig
 
 const CAMERA_3D_RES := preload("res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd")
 const TWEEN_RES := preload("res://addons/phantom_camera/scripts/resources/tween_resource.gd")
+## 可操作区域含两侧倾斜牌堆及少量镜头震动余量。
+const BOARD_HALF_WIDTH := 3.48
 
 @export var overview_position: Vector3 = Vector3(0.0, 9.55, 3.62)
 @export var overview_rotation_deg: Vector3 = Vector3(-70.0, 0.0, 0.0)
@@ -52,10 +54,26 @@ func _ready() -> void:
 		focus_pcam.call("set_tween_resource", fc_tween)
 
 	camera.fov = duel_fov
-	overview_pcam.position = overview_position
 	overview_pcam.rotation_degrees = overview_rotation_deg
+	get_viewport().size_changed.connect(_fit_overview)
+	_fit_overview()
 	_set_pcam_priority(overview_pcam, 10)
 	_set_pcam_priority(focus_pcam, 0)
+
+
+func _fit_overview() -> void:
+	# 宽屏保持原构图。窄屏沿视线后退，保留原俯角与近景切换的视场角。
+	var frame := get_viewport().get_visible_rect().size
+	if frame.x <= 0.0 or frame.y <= 0.0:
+		return
+	var half_angle := deg_to_rad(duel_fov) * 0.5
+	var required := BOARD_HALF_WIDTH * frame.y / (frame.x * tan(half_angle))
+	var back := overview_pcam.basis.z.normalized()
+	# 镜头最近端的牌堆比棋盘中心更靠近视点。
+	var deck_depth := overview_position.dot(back) - 2.22 * absf(back.z)
+	# 上下角的 LP 栏和底部手牌需要留出高度，尤其是右上角的额外卡组张数。
+	var vertical_margin := overview_position.dot(back) * 0.105
+	overview_pcam.position = overview_position + back * maxf(vertical_margin, required - deck_depth)
 
 
 func _set_pcam_priority(pcam: Node3D, value: int) -> void:

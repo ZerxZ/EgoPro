@@ -1,0 +1,29 @@
+// 游戏中的一分钟折合的经营和事件模拟秒数。
+export function world_seconds_per_minute() { return 1.4 }
+
+// 热度账本由 C# 按已完成的交易维护，外部规则只返回增减量。
+export function shop_heat_limit() { return 12 }
+export function shop_daily_heat_decay() { return 1 }
+export function shop_sale_heat(kind: string) {
+    if (kind == "card") { return 3 }
+    if (kind == "linked") { return 1 }
+    return 2
+}
+
+export function shop_popular_deck_percent(heat: int) { return 20 + 4 * heat }
+
+// 单卡供货以当日种子固定，不随查看次数刷新。
+export function shop_offer_count() { return 8 }
+export function shop_offer_offset(day: int, size: int) { return (day * 17) % size }
+export function shop_offer_rarity(index: int) { return index % 4 == 3 ? "R" : "N" }
+
+export function calc_shop_quote(kind: string, basis: int, heat: int) {
+    if (kind == "buyback") { return Math.round(basis * 0.72) }
+    if (kind == "deck") { return Math.round(basis * 0.70) }
+    return Math.round(basis * (1.24 + heat * 0.025))
+}
+
+// 柜台配置。名称约束仅在更名时检查，存量店名原样保留。
+export function shop_name_minimum() { return 2 }
+export function shop_name_limit() { return 18 }
+export function shop_log_limit() { return 16 }

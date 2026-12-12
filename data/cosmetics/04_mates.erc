@@ -1,0 +1,36 @@
+// ── 4. 桌宠徽记（Duel Mates） ──
+
+cosmetic("mate_none")
+    set_numeric_id(0)
+    set_kind("mate")
+    set_name("无桌宠标记")
+    set_accent("#94A3B8")
+    set_order(30)
+
+cosmetic("mate_starlight_wisp")
+    set_numeric_id(4001)
+    set_kind("mate")
+    set_name("星光魔导灵")
+    set_accent("#56CFE1")
+    set_order(31)
+
+cosmetic("mate_thunder_crest")
+    set_numeric_id(4002)
+    set_kind("mate")
+    set_name("苍雷战骑徽")
+    set_accent("#F2CE74")
+    set_order(32)
+
+cosmetic("mate_cafe_owl")
+    set_numeric_id(4003)
+    set_kind("mate")
+    set_name("咖啡馆猫头鹰")
+    set_accent("#6FF2C6")
+    set_order(33)
+
+cosmetic("mate_crystal_golem")
+    set_numeric_id(4004)
+    set_kind("mate")
+    set_name("方晶岩偶")
+    set_accent("#E5BA7C")
+    set_order(34)

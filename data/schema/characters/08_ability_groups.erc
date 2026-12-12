@@ -1,0 +1,25 @@
+// ── 4. 能力（Abl 0-9 级）3 大归类组与 15 项标准能力 ──
+
+schema_category("duel_abl")
+    set_domain("ability")
+    set_label("决斗与战术能力")
+    set_short_badge("决斗")
+    set_desc("牌局算力、构筑打磨与逆风翻盘水平（0–9 级）")
+    set_accent("#6AE0FF")
+    set_order(20)
+
+schema_category("life_abl")
+    set_domain("ability")
+    set_label("日常与生活技艺")
+    set_short_badge("技艺")
+    set_desc("沟通、料理、家务、音乐与运动等日常能力（0–9 级）")
+    set_accent("#D0FA24")
+    set_order(21)
+
+schema_category("bond_abl")
+    set_domain("ability")
+    set_label("羁绊与默契维度")
+    set_short_badge("默契")
+    set_desc("同行亲密度、双打信任与声援配合度（0–9 级）")
+    set_accent("#FF85B3")
+    set_order(22)

@@ -1,28 +1,32 @@
-using System.Collections.Concurrent;
+using System.Diagnostics;
 using EgoPro.Backend;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// 高性能异步卡图加载管线（专为卡组编辑器 15,000+ 卡池流畅滚屏设计，100% 线程安全零跨线程 Godot Object 分配）：
-/// - <b>LIFO 优先栈</b>：最新滚入视口的卡片优先加载，快速滚屏自动淘汰旧请求；
-/// - <b>纯 C# 工作线程 I/O</b>：在后台线程完成 <c>pics.zip</c>/<c>.ypk</c> 解包解析与原始图片字节读取（零 Godot C++ 跨线程调用）；
-/// - <b>主线程预算解码 + 有界 LRU 显存回收</b>：每帧按配额（桌面 4 / 移动 2）解码缩放并上传 GPU，写入 LRU（桌面 512 / 移动 256），绝不泄漏显存。
+/// 后台仅执行卡图读取与占位像素生成。主线程按帧预算解码和上传，只处理最近一次渲染仍请求的卡片。
 /// </summary>
 public sealed class AsyncCardArtLoader : IDisposable
 {
-	private readonly record struct ArtRequest(string Key, int Code, int Alias, int CardType, int Attribute, int MaxDim);
-	private readonly record struct LoadedArtBytes(string Key, int Code, int CardType, int Attribute, int MaxDim, byte[]? Bytes, string Ext);
+	private sealed record ArtRequest(string Key, int Code, int Alias, int CardType, int Attribute, int MaxDim)
+	{
+		public ulong LastVisibleFrame;
+	}
+	private readonly record struct LoadedArtBytes(ArtRequest Request, byte[] Bytes, string Ext);
 
 	private readonly object _stackLock = new();
 	private readonly List<ArtRequest> _lifoStack = new(128);
-	private readonly HashSet<string> _queuedOrInFlight = new(StringComparer.Ordinal);
-	private readonly ConcurrentQueue<LoadedArtBytes> _readyForUpload = new();
+	private readonly Dictionary<string, ArtRequest> _queuedOrInFlight = new(StringComparer.Ordinal);
+	private readonly Queue<LoadedArtBytes> _readyForUpload = new();
+	private readonly Dictionary<int, string> _textureKeys = new();
 	private readonly SemaphoreSlim _signal = new(0);
 	private readonly CancellationTokenSource _cts = new();
-	private readonly int _workerCount;
+	private readonly Task[] _workers;
 	private readonly int _lruCapacity;
+	private readonly int _readyCapacity;
+	private readonly bool _isMobile;
+	private ulong _lastRequestFrame;
 
 	private volatile ExternalDataMount? _mount;
 	private volatile bool _disposed;
@@ -30,16 +34,31 @@ public sealed class AsyncCardArtLoader : IDisposable
 	public AsyncCardArtLoader(ExternalDataMount? mount, bool isMobile)
 	{
 		_mount = mount;
-		_workerCount = isMobile ? 1 : 2;
+		_isMobile = isMobile;
+		_workers = new Task[isMobile ? 1 : 2];
 		_lruCapacity = isMobile ? 256 : 512;
+		_readyCapacity = isMobile ? 8 : 20;
 
-		for (int i = 0; i < _workerCount; i++)
-			_ = Task.Run(WorkerLoopAsync);
+		for (int i = 0; i < _workers.Length; i++)
+			_workers[i] = Task.Run(WorkerLoopAsync);
 	}
 
-	public void UpdateMount(ExternalDataMount? mount) => _mount = mount;
+	public void UpdateMount(ExternalDataMount? mount)
+	{
+		if (ReferenceEquals(_mount, mount)) return;
+		_mount = mount;
+		ClearPendingQueue();
+	}
 
 	public static string MakeTextureKey(int code, bool highRes) => highRes ? $"dk_hi:{code}" : $"dk_th:{code}";
+
+	private string CachedKey(int code, bool highRes)
+	{
+		int slot = highRes ? -code : code;
+		if (_textureKeys.TryGetValue(slot, out var key)) return key;
+		if (_textureKeys.Count >= _lruCapacity * 2) _textureKeys.Clear();
+		return _textureKeys[slot] = MakeTextureKey(code, highRes);
+	}
 
 	/// <summary>
 	/// 查询卡图纹理 ID；若已在 GPU LRU 缓存中则零延迟命中，否则压入 LIFO 后台读取栈并返回 0（前端自动渲染卡框占位色）。
@@ -55,16 +74,17 @@ public sealed class AsyncCardArtLoader : IDisposable
 		if (code <= 0 || _disposed)
 			return 0UL;
 
-		string key = MakeTextureKey(code, highRes);
+		_lastRequestFrame = host.RenderSerial;
+		string key = CachedKey(code, highRes);
 		ulong existing = host.TouchTextureLru(key);
 		if (existing != 0UL)
 			return existing;
 
-		ulong fallbackThumb = highRes ? host.TouchTextureLru(MakeTextureKey(code, false)) : 0UL;
+		ulong fallbackThumb = highRes ? host.TouchTextureLru(CachedKey(code, false)) : 0UL;
 
 		lock (_stackLock)
 		{
-			if (_queuedOrInFlight.Add(key))
+			if (!_queuedOrInFlight.TryGetValue(key, out var req))
 			{
 				if (_lifoStack.Count >= 180)
 				{
@@ -73,52 +93,75 @@ public sealed class AsyncCardArtLoader : IDisposable
 					_queuedOrInFlight.Remove(dropped.Key);
 				}
 
-				int maxDim = highRes ? 420 : (EgoGuiCanvasHost.IsMobilePlatform ? 180 : 220);
-				_lifoStack.Add(new ArtRequest(key, code, alias, cardType, attribute, maxDim));
-				_signal.Release();
+				int maxDim = highRes ? 420 : (_isMobile ? 180 : 220);
+				req = new ArtRequest(key, code, alias, cardType, attribute, maxDim);
+				_queuedOrInFlight.Add(key, req);
+				_lifoStack.Add(req);
+				WakeWorkerLocked();
 			}
+			req.LastVisibleFrame = _lastRequestFrame;
 		}
 
 		return fallbackThumb;
 	}
 
-	/// <summary>切换卡组或搜索条件变化时立即丢弃尚未开始的旧排队请求（参考 YGOPro2 clearUnloaded）。</summary>
+	/// <summary>清除队列并作废未完成的读取，防止切换搜索条件或卡图包后旧图覆盖新图。</summary>
 	public void ClearPendingQueue()
 	{
 		lock (_stackLock)
 		{
-			foreach (ArtRequest req in _lifoStack)
-				_queuedOrInFlight.Remove(req.Key);
+			_queuedOrInFlight.Clear();
 			_lifoStack.Clear();
+			_readyForUpload.Clear();
 		}
 	}
 
-	/// <summary>主线程每帧按预算解码并上传少量纹理到 GPU 并写入 LRU 缓存，彻底杜绝掉帧与跨线程安全隐患。</summary>
+	private void WakeWorkerLocked()
+	{
+		if (!_disposed && _lifoStack.Count > 0 && _readyForUpload.Count < _readyCapacity &&
+			_signal.CurrentCount < _workers.Length)
+			_signal.Release();
+	}
+
+	private bool TryTakeVisible(out LoadedArtBytes item)
+	{
+		lock (_stackLock)
+		{
+			while (_readyForUpload.TryDequeue(out item))
+			{
+				WakeWorkerLocked();
+				_queuedOrInFlight.Remove(item.Request.Key);
+				if (item.Request.LastVisibleFrame == _lastRequestFrame) return true;
+			}
+			return false;
+		}
+	}
+
+	/// <summary>单张解码不能中断，超过时间预算后其余卡片留到下一帧。</summary>
 	public bool PumpGpuUploads(EgoGuiCanvasHost host, int maxPerFrame = 4)
 	{
 		if (_disposed)
 			return false;
 
+		long start = Stopwatch.GetTimestamp();
+		double budgetMs = _isMobile ? 1.5 : 2.5;
+		if (host.IsTouchScrolling) maxPerFrame = Math.Min(maxPerFrame, _isMobile ? 1 : 2);
 		bool uploadedAny = false;
 		int count = 0;
-		while (count < maxPerFrame && _readyForUpload.TryDequeue(out LoadedArtBytes item))
+		while (count < maxPerFrame && TryTakeVisible(out LoadedArtBytes item))
 		{
 			try
 			{
-				Image img = DecodeImageOnMainThread(item);
+				using Image img = DecodeImageOnMainThread(item);
 				ImageTexture tex = ImageTexture.CreateFromImage(img);
-				host.RegisterTextureLru(item.Key, tex, _lruCapacity);
+				host.RegisterTextureLru(item.Request.Key, tex, _lruCapacity);
 				uploadedAny = true;
 			}
 			catch
 			{
 			}
-			finally
-			{
-				lock (_stackLock)
-					_queuedOrInFlight.Remove(item.Key);
-			}
 			count++;
+			if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= budgetMs) break;
 		}
 		return uploadedAny;
 	}
@@ -140,24 +183,20 @@ public sealed class AsyncCardArtLoader : IDisposable
 			ArtRequest req;
 			lock (_stackLock)
 			{
-				if (_lifoStack.Count == 0)
+				if (_lifoStack.Count == 0 || _readyForUpload.Count >= _readyCapacity)
 					continue;
 				int last = _lifoStack.Count - 1;
 				req = _lifoStack[last];
 				_lifoStack.RemoveAt(last);
 			}
 
-			try
+			(byte[]? bytes, string ext) = ReadCardBytesOnWorker(req);
+			bytes ??= GenerateProceduralPixels(req.Code, req.CardType, req.Attribute);
+			lock (_stackLock)
 			{
-				(byte[]? bytes, string ext) = ReadCardBytesOnWorker(req);
-				if (!ct.IsCancellationRequested)
-					_readyForUpload.Enqueue(new LoadedArtBytes(req.Key, req.Code, req.CardType, req.Attribute, req.MaxDim, bytes, ext));
-				else
-					lock (_stackLock) _queuedOrInFlight.Remove(req.Key);
-			}
-			catch
-			{
-				lock (_stackLock) _queuedOrInFlight.Remove(req.Key);
+				if (!_disposed && ReferenceEquals(_queuedOrInFlight.GetValueOrDefault(req.Key), req))
+					_readyForUpload.Enqueue(new LoadedArtBytes(req, bytes, ext));
+				WakeWorkerLocked();
 			}
 		}
 	}
@@ -178,7 +217,7 @@ public sealed class AsyncCardArtLoader : IDisposable
 			{
 				byte[] bytes = File.ReadAllBytes(path);
 				if (bytes.Length > 16)
-					return (bytes, Path.GetExtension(path).ToLowerInvariant());
+					return (bytes, Path.HasExtension(path) ? Path.GetExtension(path).ToLowerInvariant() : ".jpg");
 			}
 			catch
 			{
@@ -190,8 +229,10 @@ public sealed class AsyncCardArtLoader : IDisposable
 
 	private static Image DecodeImageOnMainThread(LoadedArtBytes item)
 	{
-		if (item.Bytes is { Length: > 16 } data)
+		var req = item.Request;
+		if (item.Ext.Length > 0)
 		{
+			byte[] data = item.Bytes;
 			var img = new Image();
 			Error err = item.Ext switch
 			{
@@ -212,25 +253,30 @@ public sealed class AsyncCardArtLoader : IDisposable
 			if (err == Error.Ok && !img.IsEmpty())
 			{
 				int maxSide = Math.Max(img.GetWidth(), img.GetHeight());
-				if (maxSide > item.MaxDim && item.MaxDim > 32)
+				if (maxSide > req.MaxDim && req.MaxDim > 32)
 				{
-					float ratio = (float)item.MaxDim / maxSide;
+					float ratio = (float)req.MaxDim / maxSide;
 					int nw = Math.Max(1, (int)MathF.Round(img.GetWidth() * ratio));
 					int nh = Math.Max(1, (int)MathF.Round(img.GetHeight() * ratio));
 					img.Resize(nw, nh, Image.Interpolation.Bilinear);
 				}
 				return img;
 			}
+			img.Dispose();
 		}
 
-		return GenerateProceduralCardImage(item.Code, item.CardType, item.Attribute);
+		byte[] fallback = item.Ext.Length == 0 ? item.Bytes : GenerateProceduralPixels(req.Code, req.CardType, req.Attribute);
+		return Image.CreateFromData(PlaceholderWidth, PlaceholderHeight, false, Image.Format.Rgba8, fallback);
 	}
 
-	private static Image GenerateProceduralCardImage(int code, int cardType, int attribute)
+	private const int PlaceholderWidth = 72;
+	private const int PlaceholderHeight = 104;
+
+	private static byte[] GenerateProceduralPixels(int code, int cardType, int attribute)
 	{
-		const int w = 72;
-		const int h = 104;
-		Image img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+		const int w = PlaceholderWidth;
+		const int h = PlaceholderHeight;
+		var pixels = new byte[w * h * 4];
 
 		Color baseCol = ResolveAttributeColor(attribute, cardType);
 		Color dark = baseCol.Darkened(0.62f);
@@ -260,11 +306,15 @@ public sealed class AsyncCardArtLoader : IDisposable
 				if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2)
 					col = glow;
 
-				img.SetPixel(x, y, col);
+				int offset = (y * w + x) * 4;
+				pixels[offset] = (byte)(col.R * 255f);
+				pixels[offset + 1] = (byte)(col.G * 255f);
+				pixels[offset + 2] = (byte)(col.B * 255f);
+				pixels[offset + 3] = 255;
 			}
 		}
 
-		return img;
+		return pixels;
 	}
 
 	private static Color ResolveAttributeColor(int attribute, int cardType)
@@ -288,9 +338,18 @@ public sealed class AsyncCardArtLoader : IDisposable
 	{
 		if (_disposed) return;
 		_disposed = true;
-		try { _cts.Cancel(); } catch { }
-		try { _cts.Dispose(); } catch { }
-		try { _signal.Dispose(); } catch { }
-		while (_readyForUpload.TryDequeue(out _)) { }
+		ClearPendingQueue();
+		_cts.Cancel();
+		_ = DisposeWorkersAsync();
+	}
+
+	private async Task DisposeWorkersAsync()
+	{
+		try { await Task.WhenAll(_workers).ConfigureAwait(false); }
+		finally
+		{
+			_signal.Dispose();
+			_cts.Dispose();
+		}
 	}
 }

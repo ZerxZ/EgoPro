@@ -1,0 +1,17 @@
+export function field_cycle(key: string) {
+    if (key == "yield_percent") { return 50 }
+    if (key == "bonus_percent") { return 35 }
+    if (key == "min_dp") { return 5 }
+    if (key == "min_rep") { return 1 }
+    if (key == "empty_dp") { return 30 }
+    if (key == "empty_rep") { return 2 }
+    return 0
+}
+
+export function field_commission(key: string, attracted: bool, empathy: int, level: int) {
+    if (key == "favor") { return attracted ? 20 : 12 }
+    if (key == "dp") { return 160 + Math.min(600.0, empathy * 3.0) + level * 35 }
+    if (key == "rep") { return attracted ? 12 : 8 }
+    if (key == "xp") { return 45 }
+    return 0
+}

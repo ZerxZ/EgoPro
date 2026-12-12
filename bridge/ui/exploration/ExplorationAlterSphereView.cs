@@ -84,14 +84,14 @@ public static class ExplorationAlterSphereView
 		// ---------------------------------------------------------------------
 		var headerRect = new EgoRect(modal.X + 16f, modal.Y + 10f, modal.Width - 32f, 64f);
 		float headerInfoW = MathF.Max(220f, headerRect.Width - 504f);
-		string title = $"✦ EgoAlterSphere 虚空星域 · 第{snap.Day}日 {snap.TimeSlotLabel} (周期#{snap.CycleIndex}) · 重构Lv.{snap.ReconstructionLevel}";
+		string title = ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.title", ("day", snap.Day), ("time_slot_label", snap.TimeSlotLabel), ("cycle_index", snap.CycleIndex), ("reconstruction_level", snap.ReconstructionLevel));
 		ui.DrawBuffer.AddText(
 			new EgoRect(headerRect.X, headerRect.Y + 2f, headerInfoW, 20f),
 			ui.TextArena.Alloc(title), 13.8f, EgoOrbitalPalette.ChampagneGold.WithAlpha(p),
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-		string statsLine = $"模式:{snap.ManagementModeLabel}(经营可选) · 繁荣 {snap.TotalProsperity} · 预估 +{snap.TotalProjectedDpYield} DP · 待领 {snap.TotalPendingDpYield} DP · {snap.ActiveWeatherCycleLabel}"
-			+ (snap.SupportGraceStacks > 0 ? $" · [支援×{snap.SupportGraceStacks}]" : "");
+		string statsLine = ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.stats_line", ("management_mode_label", snap.ManagementModeLabel), ("total_prosperity", snap.TotalProsperity), ("total_projected_dp_yield", snap.TotalProjectedDpYield), ("total_pending_dp_yield", snap.TotalPendingDpYield), ("active_weather_cycle_label", snap.ActiveWeatherCycleLabel))
+			+ (snap.SupportGraceStacks > 0 ? ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.stats_line.2", ("support_grace_stacks", snap.SupportGraceStacks)) : "");
 		ui.DrawBuffer.AddText(
 			new EgoRect(headerRect.X, headerRect.Y + 22f, headerInfoW, 17f),
 			ui.TextArena.Alloc(statsLine), 10.8f, EgoOrbitalPalette.TextMuted.WithAlpha(p),
@@ -127,11 +127,11 @@ public static class ExplorationAlterSphereView
 			string collectionHint = ledger.IsDebtCleared
 				? ""
 				: (ledger.MonthlyBillDuePending
-					? $" · [涂山月度催收待处置:{AlterSphereFormatters.FormatCompactDp(ledger.MonthlyMinimumDueDp)}]"
-					: $" · 距催收{ledger.DaysUntilCollection}日{(ledger.AccruedInterestDp > 0 ? $"(滚息{AlterSphereFormatters.FormatCompactDp(ledger.AccruedInterestDp)})" : "")}");
+					? ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.collection_hint", ("format_compact_dp", AlterSphereFormatters.FormatCompactDp(ledger.MonthlyMinimumDueDp)))
+					: ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.collection_hint.2", ("days_until_collection", ledger.DaysUntilCollection), ("value", $"{(ledger.AccruedInterestDp > 0 ? $"(滚息{AlterSphereFormatters.FormatCompactDp(ledger.AccruedInterestDp)})" : "")}")));
 			string debtText = ledger.IsDebtCleared
-				? $"★ 2 亿 DP 债务已清偿 · 主导：{ledger.PrimaryRouteLabel}"
-				: $"2 亿债务余 {AlterSphereFormatters.FormatCompactDp(ledger.RemainingDebtDp)} ({ledger.ProgressRatio * 100.0:0.##}%){collectionHint} · [牌{AlterSphereFormatters.FormatCompactDp(ledger.PaidViaDuelBountyDp)}/探{AlterSphereFormatters.FormatCompactDp(ledger.PaidViaExplorationDp)}/羁{AlterSphereFormatters.FormatCompactDp(ledger.PaidViaBondCommissionDp)}/营{AlterSphereFormatters.FormatCompactDp(ledger.PaidViaManagementDp)}]";
+				? ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.debt_text", ("primary_route_label", ledger.PrimaryRouteLabel))
+				: ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.debt_text.2", ("format_compact_dp", AlterSphereFormatters.FormatCompactDp(ledger.RemainingDebtDp)), ("value", $"{ledger.ProgressRatio * 100.0:0.##}"), ("collection_hint", collectionHint), ("format_compact_dp2", AlterSphereFormatters.FormatCompactDp(ledger.PaidViaDuelBountyDp)), ("format_compact_dp3", AlterSphereFormatters.FormatCompactDp(ledger.PaidViaExplorationDp)), ("format_compact_dp4", AlterSphereFormatters.FormatCompactDp(ledger.PaidViaBondCommissionDp)), ("format_compact_dp5", AlterSphereFormatters.FormatCompactDp(ledger.PaidViaManagementDp)));
 			ui.DrawBuffer.AddText(
 				new EgoRect(barR.X + 8f, barR.Y + 2f, barR.Width - 16f, 15f),
 				ui.TextArena.Alloc(debtText), 9.9f,
@@ -144,7 +144,7 @@ public static class ExplorationAlterSphereView
 		const float hbtnH = 30f;
 
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_close"),
-			new EgoRect(hrx - 66f, hbtnY, 66f, hbtnH), "关闭",
+			new EgoRect(hrx - 66f, hbtnY, 66f, hbtnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.render"),
 			CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright),
 			EgoOrbitalPalette.BorderDim, blocked, zIndex: zBase + 6))
 		{
@@ -154,7 +154,7 @@ public static class ExplorationAlterSphereView
 		hrx -= 72f;
 
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_cycle"),
-			new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), "推进周期",
+			new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.2"),
 			CyberIcons.PackTextureId(CyberIcon.RefreshCw, EgoOrbitalPalette.ElectricCyan),
 			EgoOrbitalPalette.ElectricCyan, blocked, zIndex: zBase + 6))
 		{
@@ -165,7 +165,7 @@ public static class ExplorationAlterSphereView
 		if (ledger is { MonthlyBillDuePending: true } && cb.OpenMonthlyCollectionEvent is not null)
 		{
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_monthly_bill"),
-				new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), "涂山催收!",
+				new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.3"),
 				CyberIcons.PackTextureId(CyberIcon.Flame, EgoOrbitalPalette.RoseOrbit),
 				EgoOrbitalPalette.RoseOrbit, blocked, zIndex: zBase + 6))
 			{
@@ -178,7 +178,7 @@ public static class ExplorationAlterSphereView
 		{
 			bool canRepay = worldSnap.DpCoins > 0 && ledger is { IsDebtCleared: false };
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_repay_wallet"),
-				new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), "钱包还债",
+				new EgoRect(hrx - 92f, hbtnY, 92f, hbtnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.4"),
 				CyberIcons.PackTextureId(CyberIcon.Coins, canRepay ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.TextMuted),
 				canRepay ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.BorderDim,
 				blocked || !canRepay, zIndex: zBase + 6))
@@ -213,7 +213,7 @@ public static class ExplorationAlterSphereView
 		}
 
 		bool hasAnyPending = snap.TotalPendingDpYield > 0 || snap.TotalPendingRepYield > 0;
-		string collectLabel = hasAnyPending ? $"领产出({snap.TotalPendingDpYield})" : (snap.ManagementMode == AlterSphereManagementMode.HandsOffAuto ? "已托管" : "暂无产出");
+		string collectLabel = hasAnyPending ? ViewText.Format("ui.exploration.exploration_alter_sphere_view.render.collect_label", ("total_pending_dp_yield", snap.TotalPendingDpYield)) : (snap.ManagementMode == AlterSphereManagementMode.HandsOffAuto ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.collect_label.2") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.collect_label.3"));
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_collect_all"),
 			new EgoRect(hrx - 110f, hbtnY, 110f, hbtnH), collectLabel,
 			CyberIcons.PackTextureId(CyberIcon.Coins, hasAnyPending ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted),
@@ -280,8 +280,8 @@ public static class ExplorationAlterSphereView
 			if (ui.Input.PointerDown)
 			{
 				string dragTitle = state.AlterSphereDragIsHand
-					? (snap.HandCards.FirstOrDefault(c => c.InstanceId == state.AlterSphereDragHandInstanceId)?.Name ?? "地块卡")
-					: (snap.Cells.FirstOrDefault(c => c.X == state.AlterSphereDragFromX && c.Y == state.AlterSphereDragFromY)?.TileName ?? "地块");
+					? (snap.HandCards.FirstOrDefault(c => c.InstanceId == state.AlterSphereDragHandInstanceId)?.Name ?? ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.drag_title"))
+					: (snap.Cells.FirstOrDefault(c => c.X == state.AlterSphereDragFromX && c.Y == state.AlterSphereDragFromY)?.TileName ?? ViewText.Get("ui.exploration.exploration_alter_sphere_view.render.drag_title.2"));
 				var ghostR = new EgoRect(ui.Input.PointerPos.X - 66f, ui.Input.PointerPos.Y - 22f, 132f, 40f);
 				EgoOrbitalPrimitives.DrawRoundedPanel(
 					ui, ghostR, 10f,
@@ -337,9 +337,9 @@ public static class ExplorationAlterSphereView
 		// Sub-header tip line inside grid panel
 		string hint = hasActiveOpSource
 			? (!string.IsNullOrEmpty(activeHandId)
-				? "✦ 已选中手牌：点击或拖拽至任意未锁定格放置/覆盖（右键取消）"
-				: $"⇄ 移动模式：选择目标格以平移或互换 ({activeFromX},{activeFromY})（右键取消）")
-			: "自由改图：为打牌改环境 / 为找人拼地形 / 顺带经营完全可选（随时可切轻松托管）";
+				? ViewText.Get("ui.exploration.exploration_alter_sphere_view.void_grid.hint")
+				: ViewText.Format("ui.exploration.exploration_alter_sphere_view.void_grid.hint.2", ("active_from_x", activeFromX), ("active_from_y", activeFromY)))
+			: ViewText.Get("ui.exploration.exploration_alter_sphere_view.void_grid.hint.3");
 		ui.DrawBuffer.AddText(
 			new EgoRect(panel.X + 12f, panel.Y + 8f, panel.Width - 24f, 18f),
 			ui.TextArena.Alloc(hint), 10.8f,
@@ -513,9 +513,9 @@ public static class ExplorationAlterSphereView
 
 					// Resonance / Reaction pills
 					string statusTag = cell.ResonanceTier == AlterSphereResonanceTier.Domain
-						? $"★领域共鸣({cell.ResonanceClusterSize}连)"
+						? ViewText.Format("ui.exploration.exploration_alter_sphere_view.void_grid.status_tag", ("resonance_cluster_size", cell.ResonanceClusterSize))
 						: cell.ResonanceTier == AlterSphereResonanceTier.Initial
-							? $"✦初阶共鸣({cell.ResonanceClusterSize}连)"
+							? ViewText.Format("ui.exploration.exploration_alter_sphere_view.void_grid.status_tag.2", ("resonance_cluster_size", cell.ResonanceClusterSize))
 							: cell.TileSubtitle;
 					ui.DrawBuffer.AddText(
 						new EgoRect(r.X + 7f, r.Y + 39f, r.Width - 14f, 15f),
@@ -525,8 +525,8 @@ public static class ExplorationAlterSphereView
 
 					// Economy & Pending Yield line
 					string econTxt = cell.PendingYieldDp > 0
-						? $"DP {cell.ProjectedDpYield} · 待领+{cell.PendingYieldDp}"
-						: $"DP {cell.ProjectedDpYield} · 繁 {cell.ProjectedProsperity}";
+						? ViewText.Format("ui.exploration.exploration_alter_sphere_view.void_grid.econ_txt", ("projected_dp_yield", cell.ProjectedDpYield), ("pending_yield_dp", cell.PendingYieldDp))
+						: ViewText.Format("ui.exploration.exploration_alter_sphere_view.void_grid.econ_txt.2", ("projected_dp_yield", cell.ProjectedDpYield), ("projected_prosperity", cell.ProjectedProsperity));
 					ui.DrawBuffer.AddText(
 						new EgoRect(r.X + 7f, r.Y + 56f, r.Width - 14f, 15f),
 						ui.TextArena.Alloc(econTxt), 9.8f,
@@ -551,7 +551,7 @@ public static class ExplorationAlterSphereView
 				}
 				else
 				{
-					string emptyTxt = hov && hasActiveOpSource ? "＋ 落位至此" : "虚空位";
+					string emptyTxt = hov && hasActiveOpSource ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.void_grid.empty_txt") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.void_grid.empty_txt.2");
 					ui.DrawBuffer.AddText(
 						new EgoRect(r.X + 6f, r.Center.Y - 8f, r.Width - 12f, 16f),
 						ui.TextArena.Alloc(emptyTxt), 10.6f,
@@ -706,30 +706,30 @@ public static class ExplorationAlterSphereView
 			});
 
 			string hdr = hoverPreview.IsValid
-				? $"🔮 连锁预览 ({hoveredX},{hoveredY}) · {hoverPreview.OperationLabel}"
-				: $"⛔ 无法落位 ({hoveredX},{hoveredY}) · {hoverPreview.BlockedReason}";
+				? ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.hdr", ("hovered_x", hoveredX), ("hovered_y", hoveredY), ("operation_label", hoverPreview.OperationLabel))
+				: ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.hdr.2", ("hovered_x", hoveredX), ("hovered_y", hoveredY), ("blocked_reason", hoverPreview.BlockedReason));
 			ui.DrawBuffer.AddText(new EgoRect(pr.X + 8f, pr.Y + 6f, pr.Width - 16f, 18f),
 				ui.TextArena.Alloc(hdr), 11.4f, pBorder, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 3);
 
 			if (hoverPreview.IsValid)
 			{
-				string deltaStr = $"预计繁荣 {(hoverPreview.ProsperityDelta >= 0 ? "+" : "")}{hoverPreview.ProsperityDelta} · 周期DP {(hoverPreview.ProjectedDpDelta >= 0 ? "+" : "")}{hoverPreview.ProjectedDpDelta} · 共鸣 {hoverPreview.PredictedTargetResonance}";
+				string deltaStr = ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.delta_str", ("value", $"{(hoverPreview.ProsperityDelta >= 0 ? "+" : "")}"), ("prosperity_delta", hoverPreview.ProsperityDelta), ("value2", $"{(hoverPreview.ProjectedDpDelta >= 0 ? "+" : "")}"), ("projected_dp_delta", hoverPreview.ProjectedDpDelta), ("predicted_target_resonance", hoverPreview.PredictedTargetResonance));
 				ui.DrawBuffer.AddText(new EgoRect(pr.X + 8f, pr.Y + 26f, pr.Width - 16f, 16f),
 					ui.TextArena.Alloc(deltaStr), 10.4f, EgoOrbitalPalette.ChampagneGold, monospace: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 3);
 
 				string rxStr = hoverPreview.GainedReactionNames.Count > 0
-					? $"⚡ 新增反应：{string.Join("、", hoverPreview.GainedReactionNames)}"
+					? ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.rx_str", ("join", string.Join("、", hoverPreview.GainedReactionNames)))
 					: (hoverPreview.LostReactionNames.Count > 0
-						? $"⊘ 将断开：{string.Join("、", hoverPreview.LostReactionNames)}"
-						: "无跨场地反应变动");
+						? ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.rx_str.2", ("join", string.Join("、", hoverPreview.LostReactionNames)))
+						: ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.rx_str.3"));
 				ui.DrawBuffer.AddText(new EgoRect(pr.X + 8f, pr.Y + 46f, pr.Width - 16f, 16f),
 					ui.TextArena.Alloc(rxStr), 10.4f,
 					hoverPreview.GainedReactionNames.Count > 0 ? EgoOrbitalPalette.RoseOrbit : EgoOrbitalPalette.TextMuted,
 					textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 3);
 
 				string npcStr = hoverPreview.PredictedAttractedNames.Count > 0
-					? $"👤 预计吸引：{string.Join("、", hoverPreview.PredictedAttractedNames)}"
-					: (hoverPreview.PreviewLines.Count > 0 ? hoverPreview.PreviewLines[0] : "实时无损推演，松开即生效");
+					? ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.npc_str", ("join", string.Join("、", hoverPreview.PredictedAttractedNames)))
+					: (hoverPreview.PreviewLines.Count > 0 ? hoverPreview.PreviewLines[0] : ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.npc_str.2"));
 				ui.DrawBuffer.AddText(new EgoRect(pr.X + 8f, pr.Y + 66f, pr.Width - 16f, 30f),
 					ui.TextArena.Alloc(npcStr), 10.2f, EgoOrbitalPalette.SoftCyan,
 					textOverflow: EgoTextOverflow.Ellipsis, maxLines: 2, zIndex: zBase + 3);
@@ -747,7 +747,7 @@ public static class ExplorationAlterSphereView
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 20f), ui.TextArena.Alloc(selHdr), 13.0f, selAccent, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 3);
 			y += 22f;
 
-			string selMeta = $"繁荣 {sel.ProjectedProsperity} · 周期DP {sel.ProjectedDpYield} · 口碑 {sel.ProjectedRepYield} · 险域★{sel.EffectiveHazardLevel}"
+			string selMeta = ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.sel_meta", ("projected_prosperity", sel.ProjectedProsperity), ("projected_dp_yield", sel.ProjectedDpYield), ("projected_rep_yield", sel.ProjectedRepYield), ("effective_hazard_level", sel.EffectiveHazardLevel))
 				+ (sel.IsLocked ? $" · 🔒{sel.LockReason}" : "");
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 17f), ui.TextArena.Alloc(selMeta), 10.6f, EgoOrbitalPalette.TextMuted, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 3);
 			y += 20f;
@@ -756,7 +756,7 @@ public static class ExplorationAlterSphereView
 			float bw = MathF.Floor((w - 18f) / 4f);
 			const float bh = 28f;
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_move"),
-				new EgoRect(x, y, bw, bh), state.AlterSphereMovingFromGrid ? "取消移动" : "平移/互换",
+				new EgoRect(x, y, bw, bh), state.AlterSphereMovingFromGrid ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.2"),
 				CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan),
 				EgoOrbitalPalette.ElectricCyan, blocked || sel.IsLocked, zIndex: zBase + 4))
 			{
@@ -773,21 +773,21 @@ public static class ExplorationAlterSphereView
 				}
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_ret"),
-				new EgoRect(x + bw + 6f, y, bw, bh), "收回箱中",
+				new EgoRect(x + bw + 6f, y, bw, bh), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.3"),
 				CyberIcons.PackTextureId(CyberIcon.RefreshCw, EgoOrbitalPalette.SoftCyan),
 				EgoOrbitalPalette.SoftCyan, blocked || sel.IsLocked, zIndex: zBase + 4))
 			{
 				cb.RetrieveToStash(sel.X, sel.Y, false);
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_lock"),
-				new EgoRect(x + (bw + 6f) * 2f, y, bw, bh), sel.IsLocked ? "解锁保护" : "锁定地块",
+				new EgoRect(x + (bw + 6f) * 2f, y, bw, bh), sel.IsLocked ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.4") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.5"),
 				CyberIcons.PackTextureId(CyberIcon.Shield, sel.IsLocked ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextBright),
 				sel.IsLocked ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim, blocked, zIndex: zBase + 4))
 			{
 				cb.ToggleTileLock(sel.X, sel.Y, !sel.IsLocked);
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_merge"),
-				new EgoRect(x + (bw + 6f) * 3f, y, bw, bh), "次元融合",
+				new EgoRect(x + (bw + 6f) * 3f, y, bw, bh), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.6"),
 				CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.RoseOrbit),
 				EgoOrbitalPalette.RoseOrbit, blocked || sel.IsLocked, zIndex: zBase + 4))
 			{
@@ -798,21 +798,21 @@ public static class ExplorationAlterSphereView
 			// Action Button Row 2 (SLG/RPG/Duel: Explore, Launch Duel with Modifiers, Collect Cell, Banish)
 			string? activePartnerId = worldSnap.LeadCompanion?.Id ?? worldSnap.FocusedTarget?.Id;
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_explore"),
-				new EgoRect(x, y, bw, bh), "探索(RPG)",
+				new EgoRect(x, y, bw, bh), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.7"),
 				CyberIcons.PackTextureId(CyberIcon.Map, EgoOrbitalPalette.EmeraldGlow),
 				EgoOrbitalPalette.EmeraldGlow, blocked, zIndex: zBase + 4))
 			{
 				cb.ExploreTileNode(sel.X, sel.Y, activePartnerId);
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_duel"),
-				new EgoRect(x + bw + 6f, y, bw, bh), "场地决斗",
+				new EgoRect(x + bw + 6f, y, bw, bh), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.8"),
 				CyberIcons.PackTextureId(CyberIcon.Swords, EgoOrbitalPalette.ChampagneGold),
 				EgoOrbitalPalette.ChampagneGold, blocked, zIndex: zBase + 4))
 			{
 				cb.LaunchTileDuel(sel.X, sel.Y, activePartnerId);
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_col"),
-				new EgoRect(x + (bw + 6f) * 2f, y, bw, bh), sel.PendingYieldDp > 0 ? $"领+{sel.PendingYieldDp}" : "已结算",
+				new EgoRect(x + (bw + 6f) * 2f, y, bw, bh), sel.PendingYieldDp > 0 ? ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.9", ("pending_yield_dp", sel.PendingYieldDp)) : ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.10"),
 				CyberIcons.PackTextureId(CyberIcon.Coins, sel.PendingYieldDp > 0 ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted),
 				sel.PendingYieldDp > 0 ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim,
 				blocked || (sel.PendingYieldDp <= 0 && sel.PendingYieldRep <= 0), zIndex: zBase + 4))
@@ -820,7 +820,7 @@ public static class ExplorationAlterSphereView
 				cb.CollectPendingYield(sel.X, sel.Y);
 			}
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_act_banish"),
-				new EgoRect(x + (bw + 6f) * 3f, y, bw, bh), "放逐回收",
+				new EgoRect(x + (bw + 6f) * 3f, y, bw, bh), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.11"),
 				CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.AlertCrimson),
 				EgoOrbitalPalette.AlertCrimson, blocked || sel.IsLocked, zIndex: zBase + 4))
 			{
@@ -832,7 +832,7 @@ public static class ExplorationAlterSphereView
 			if (sel.ActiveReactions.Count > 0)
 			{
 				ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f),
-					ui.TextArena.Alloc($"⚡ 本格激活反应（按优先级降序 · 共 {sel.ActiveReactions.Count} 项）"),
+					ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.true", ("count", sel.ActiveReactions.Count))),
 					10.8f, EgoOrbitalPalette.RoseOrbit, bold: true, maxLines: 1, zIndex: zBase + 3);
 				y += 18f;
 
@@ -854,7 +854,7 @@ public static class ExplorationAlterSphereView
 
 			// Attracted Characters + Gal Interaction Buttons
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 16f),
-				ui.TextArena.Alloc($"💗 驻留 / 吸引角色（{sel.AttractedCharacters.Count} 位 · 可直接展开 Gal 互动与值班）"),
+				ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.true.2", ("count", sel.AttractedCharacters.Count))),
 				10.8f, EgoOrbitalPalette.ElectricCyan, bold: true, maxLines: 1, zIndex: zBase + 3);
 			y += 19f;
 
@@ -864,7 +864,7 @@ public static class ExplorationAlterSphereView
 				AlterSphereAttractedCharacter ch = sel.AttractedCharacters[i];
 				bool onDuty = sel.AssignedNpcIds.Contains(ch.CharacterId, StringComparer.OrdinalIgnoreCase);
 				EgoColor cc = EgoColor.FromHex(ch.AccentHex, EgoOrbitalPalette.SoftCyan);
-				string tag = ch.IsGuestOrMod ? "[Mod]" : (onDuty ? "[值班]" : "");
+				string tag = ch.IsGuestOrMod ? "[Mod]" : (onDuty ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.tag") : "");
 
 				ui.DrawBuffer.AddText(new EgoRect(x + 2f, y + 4f, MathF.Max(60f, w - 208f), 18f),
 					ui.TextArena.Alloc($"{tag}{ch.DisplayName} · {ch.ReasonSummary}"),
@@ -872,22 +872,22 @@ public static class ExplorationAlterSphereView
 
 				float gx = x + w - 202f;
 				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash($"as_gal_t_{i}_{ch.CharacterId}"),
-					new EgoRect(gx, y, 44f, 24f), "交谈", 0UL, EgoOrbitalPalette.ElectricCyan, blocked, zIndex: zBase + 4))
+					new EgoRect(gx, y, 44f, 24f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.12"), 0UL, EgoOrbitalPalette.ElectricCyan, blocked, zIndex: zBase + 4))
 				{
 					cb.InteractWithCharacter(sel.X, sel.Y, ch.CharacterId, AlterSphereGalActionKind.Talk);
 				}
 				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash($"as_gal_g_{i}_{ch.CharacterId}"),
-					new EgoRect(gx + 48f, y, 44f, 24f), "送礼", 0UL, EgoOrbitalPalette.RoseOrbit, blocked, zIndex: zBase + 4))
+					new EgoRect(gx + 48f, y, 44f, 24f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.13"), 0UL, EgoOrbitalPalette.RoseOrbit, blocked, zIndex: zBase + 4))
 				{
 					cb.InteractWithCharacter(sel.X, sel.Y, ch.CharacterId, AlterSphereGalActionKind.Gift);
 				}
 				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash($"as_gal_c_{i}_{ch.CharacterId}"),
-					new EgoRect(gx + 96f, y, 52f, 24f), "委托", 0UL, EgoOrbitalPalette.EmeraldGlow, blocked || cb.CompleteBondCommission is null, zIndex: zBase + 4))
+					new EgoRect(gx + 96f, y, 52f, 24f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.14"), 0UL, EgoOrbitalPalette.EmeraldGlow, blocked || cb.CompleteBondCommission is null, zIndex: zBase + 4))
 				{
 					cb.CompleteBondCommission?.Invoke(sel.X, sel.Y, ch.CharacterId);
 				}
 				if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash($"as_gal_d_{i}_{ch.CharacterId}"),
-					new EgoRect(gx + 152f, y, 50f, 24f), onDuty ? "已值班" : "值班", 0UL,
+					new EgoRect(gx + 152f, y, 50f, 24f), onDuty ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.15") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.16"), 0UL,
 					onDuty ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.ChampagneGold, blocked, zIndex: zBase + 4))
 				{
 					cb.InteractWithCharacter(sel.X, sel.Y, ch.CharacterId, AlterSphereGalActionKind.JointDuty);
@@ -898,11 +898,11 @@ public static class ExplorationAlterSphereView
 		else
 		{
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 20f),
-				ui.TextArena.Alloc($"[{state.AlterSphereSelectedX},{state.AlterSphereSelectedY}] 虚空未构筑格"),
+				ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_alter_sphere_view.right_inspector.true.3", ("alter_sphere_selected_x", state.AlterSphereSelectedX), ("alter_sphere_selected_y", state.AlterSphereSelectedY))),
 				13.0f, EgoOrbitalPalette.TextBright, bold: true, maxLines: 1, zIndex: zBase + 3);
 			y += 24f;
 			ui.DrawBuffer.AddText(new EgoRect(x, y, w, 34f),
-				ui.TextArena.Alloc("从下方构筑箱选择或拖拽一张场地魔法地块卡放置于此，即可即时重算同属性共鸣与跨场地反应。"),
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_alter_sphere_view.right_inspector.17")),
 				11.0f, EgoOrbitalPalette.TextMuted, maxLines: 2, zIndex: zBase + 3);
 			y += 40f;
 		}
@@ -953,14 +953,14 @@ public static class ExplorationAlterSphereView
 		const float btnH = 28f;
 
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_mulligan"),
-			new EgoRect(toolsX, dock.Y + 14f, btnW, btnH), "手牌抹杀",
+			new EgoRect(toolsX, dock.Y + 14f, btnW, btnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock"),
 			CyberIcons.PackTextureId(CyberIcon.RefreshCw, EgoOrbitalPalette.RoseOrbit),
 			EgoOrbitalPalette.RoseOrbit, blocked, zIndex: zBase + 4))
 		{
 			cb.HandDestructionMulligan();
 		}
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_rescue"),
-			new EgoRect(toolsX + btnW + 8f, dock.Y + 14f, btnW, btnH), "保底补给",
+			new EgoRect(toolsX + btnW + 8f, dock.Y + 14f, btnW, btnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.2"),
 			CyberIcons.PackTextureId(CyberIcon.Sparkles, snap.EmergencyRescueAvailable ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.TextMuted),
 			snap.EmergencyRescueAvailable ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.BorderDim,
 			blocked || !snap.EmergencyRescueAvailable, zIndex: zBase + 4))
@@ -971,7 +971,7 @@ public static class ExplorationAlterSphereView
 		bool hasSelHand = !string.IsNullOrEmpty(state.AlterSphereSelectedHandInstanceId) &&
 		                  snap.HandCards.Any(c => string.Equals(c.InstanceId, state.AlterSphereSelectedHandInstanceId, StringComparison.OrdinalIgnoreCase));
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_reforge"),
-			new EgoRect(toolsX, dock.Y + 50f, btnW, btnH), "低耗重铸",
+			new EgoRect(toolsX, dock.Y + 50f, btnW, btnH), ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.3"),
 			CyberIcons.PackTextureId(CyberIcon.Flame, hasSelHand ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextMuted),
 			hasSelHand ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.BorderDim,
 			blocked || !hasSelHand, zIndex: zBase + 4))
@@ -982,7 +982,7 @@ public static class ExplorationAlterSphereView
 			? snap.HandCards.FirstOrDefault(c => string.Equals(c.InstanceId, state.AlterSphereSelectedHandInstanceId, StringComparison.OrdinalIgnoreCase))
 			: null;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_pin"),
-			new EgoRect(toolsX + btnW + 8f, dock.Y + 50f, btnW, btnH), selHandCard is { IsPinned: true } ? "取消固定" : "固定保留",
+			new EgoRect(toolsX + btnW + 8f, dock.Y + 50f, btnW, btnH), selHandCard is { IsPinned: true } ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.4") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.5"),
 			CyberIcons.PackTextureId(CyberIcon.Shield, selHandCard is { IsPinned: true } ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextMuted),
 			selHandCard is { IsPinned: true } ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim,
 			blocked || selHandCard is null, zIndex: zBase + 4))
@@ -993,7 +993,7 @@ public static class ExplorationAlterSphereView
 		// Left-side Hand / Stash Tile Cards Strip
 		ui.DrawBuffer.AddText(
 			new EgoRect(dock.X + 12f, dock.Y + 6f, toolsX - dock.X - 20f, 16f),
-			ui.TextArena.Alloc($"🃏 构筑箱 / 场地手牌（{snap.HandCards.Count} 张 · 点击或拖拽至上方网格落位/覆盖）"),
+			ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.true", ("count", snap.HandCards.Count))),
 			10.8f, EgoOrbitalPalette.ChampagneGold, bold: true, maxLines: 1, zIndex: zBase + 2);
 
 		var stripRect = new EgoRect(dock.X + 10f, dock.Y + 25f, toolsX - dock.X - 20f, dock.Height - 32f);
@@ -1040,7 +1040,7 @@ public static class ExplorationAlterSphereView
 			ui.DrawBuffer.AddText(new EgoRect(cr.X + 7f, cr.Y + 23f, cr.Width - 14f, 15f),
 				ui.TextArena.Alloc(sub), 9.8f, accent, monospace: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-			string dailyTag = card.ClaimedDailyPlacementToday ? "今日已领首置" : "✦ 今日首置+30DP";
+			string dailyTag = card.ClaimedDailyPlacementToday ? ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.daily_tag") : ViewText.Get("ui.exploration.exploration_alter_sphere_view.bottom_hand_dock.daily_tag.2");
 			ui.DrawBuffer.AddText(new EgoRect(cr.X + 7f, cr.Y + 40f, cr.Width - 14f, 14f),
 				ui.TextArena.Alloc(dailyTag), 9.2f,
 				card.ClaimedDailyPlacementToday ? EgoOrbitalPalette.TextMuted : EgoOrbitalPalette.EmeraldGlow,
@@ -1097,13 +1097,13 @@ public static class ExplorationAlterSphereView
 			EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.AlertCrimson, 1.5f, 0.1f, zIndex: zBase + 2);
 
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 18f, box.Y + 14f, box.Width - 36f, 22f),
-			ui.TextArena.Alloc("⚠ 未结算周期产出确认"), 14.0f, EgoOrbitalPalette.ChampagneGold, bold: true, maxLines: 1, zIndex: zBase + 4);
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_alter_sphere_view.pending_yield_confirm_modal.true")), 14.0f, EgoOrbitalPalette.ChampagneGold, bold: true, maxLines: 1, zIndex: zBase + 4);
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 18f, box.Y + 42f, box.Width - 36f, 70f),
 			ui.TextArena.Alloc(confirm.Prompt), 11.4f, EgoOrbitalPalette.TextBright, maxLines: 4, zIndex: zBase + 4);
 
 		float by = box.Bottom - 44f;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_cfm_collect"),
-			new EgoRect(box.X + 18f, by, 122f, 30f), "先领产出",
+			new EgoRect(box.X + 18f, by, 122f, 30f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.pending_yield_confirm_modal.false"),
 			CyberIcons.PackTextureId(CyberIcon.Coins, EgoOrbitalPalette.EmeraldGlow),
 			EgoOrbitalPalette.EmeraldGlow, false, zIndex: zBase + 5))
 		{
@@ -1112,7 +1112,7 @@ public static class ExplorationAlterSphereView
 			return;
 		}
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_cfm_force"),
-			new EgoRect(box.X + 148f, by, 152f, 30f), "确认放弃并执行",
+			new EgoRect(box.X + 148f, by, 152f, 30f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.pending_yield_confirm_modal.false.2"),
 			CyberIcons.PackTextureId(CyberIcon.Check, EgoOrbitalPalette.AlertCrimson),
 			EgoOrbitalPalette.AlertCrimson, false, zIndex: zBase + 5))
 		{
@@ -1124,7 +1124,7 @@ public static class ExplorationAlterSphereView
 			return;
 		}
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("as_cfm_cancel"),
-			new EgoRect(box.Right - 108f, by, 90f, 30f), "取消",
+			new EgoRect(box.Right - 108f, by, 90f, 30f), ViewText.Get("ui.exploration.exploration_alter_sphere_view.pending_yield_confirm_modal.false.3"),
 			CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright),
 			EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
 		{

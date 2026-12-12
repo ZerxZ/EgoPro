@@ -1,0 +1,95 @@
+ui_text("duel.board.chain")
+    set_text("C{index}")
+
+ui_text("duel.board.attack")
+    set_text("ATK {attack}")
+
+ui_text("duel.board.overlay")
+    set_text("X{count}")
+
+ui_text("duel.board.counter")
+    set_text("◈{count}")
+
+ui_text("duel.board.scale")
+    set_text("◈{value}")
+
+ui_text("duel.board.deck")
+    set_text("卡组 {count}")
+
+ui_text("duel.board.extra")
+    set_text("额外 {count}")
+
+ui_text("duel.board.grave")
+    set_text("墓地 {count}")
+
+ui_text("duel.board.banished")
+    set_text("除外 {count}")
+
+ui_text("duel.board.negated")
+    set_text("✖ 无效")
+
+ui_text("duel.board.resolve")
+    set_text("▶ 结算")
+
+ui_text("duel.board.set")
+    set_text("里侧盖放")
+
+ui_text("duel.board.summon")
+    set_text("表侧召唤")
+
+ui_text("duel.board.activate")
+    set_text("表侧发动")
+
+ui_text("duel.board.extra_zone")
+    set_text("EMZ")
+
+ui_text("duel.board.field")
+    set_text("场地")
+
+ui_text("duel.board.pendulum")
+    set_text("魔陷/灵摆")
+
+ui_text("duel.board.spell")
+    set_text("魔陷")
+
+ui_text("duel.board.monster")
+    set_text("怪兽")
+
+ui_text("duel.board.defense_stats")
+    set_text("{attack} / [{defense}]")
+
+ui_text("duel.board.attack_stats")
+    set_text("[{attack}] / {defense}")
+
+ui_text("duel.board.attached")
+    set_text(" ×{count}")
+
+ui_text("duel.board.link")
+    set_text("L-{level}")
+
+ui_text("duel.board.counters")
+    set_text("◈×{count}")
+
+ui_text("duel.board.set_card")
+    set_text("盖:{name}")
+
+ui_text("duel.board.hidden")
+    set_text("SET")
+
+ui_text("duel.board.phase_draw")
+    set_text("DP")
+
+ui_text("duel.board.phase_standby")
+    set_text("SP")
+
+ui_text("duel.board.phase_main_one")
+    set_text("M1")
+
+ui_text("duel.board.phase_battle")
+    set_text("BP")
+
+ui_text("duel.board.phase_main_two")
+    set_text("M2")
+
+ui_text("duel.board.phase_end")
+    set_text("EP")

@@ -1,0 +1,14 @@
+ui_text("shop.start.name")
+    set_text("决斗者星辉卡店")
+
+ui_text("shop.start.player")
+    set_text("{player}的星辉卡店")
+
+ui_text("shop.start.ready")
+    set_text("新旅程旗舰卡店已筹备就绪：启动资金 {coins} DP、初始口碑 {reputation}！")
+
+ui_text("shop.start.welcome")
+    set_text("欢迎回到「{name}」！陈列单卡并开启营业即可实时接待进店牌客。")
+
+ui_text("shop.start.fallback_tier")
+    set_text("临时卡店")

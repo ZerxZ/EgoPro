@@ -59,7 +59,7 @@ public static class DeckCosmeticsModal
 			CanPrev: canPrev,
 			CanNext: canNext,
 			CompositeMode: s.CardExpandCompositeMode,
-			ContextRightHint: $"已投入 {copies}/{limit}",
+			ContextRightHint: ViewText.Format("ui.deck.deck_cosmetics_modal.card_expand_lightbox.model", ("copies", copies), ("limit", limit)),
 			CopiesInDeck: copies,
 			ShowDeckActions: !s.IsChangeSideMode,
 			IsBookmarked: cb.IsCardBookmarked(card.Id),
@@ -209,7 +209,7 @@ public static class DeckCosmeticsModal
 			using (ui.Row("co_hdr").Width(innerW).Height(40f).Shrink(0f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("co_ttl", $"饰品与封面变更 · {sess.DeckName}").Bold().FontSize(18.5f).Color(DeckEditorTheme.TextPrimary);
+				ui.Label("co_ttl", ViewText.Format("ui.deck.deck_cosmetics_modal.cosmetics_modal.co_ttl", ("deck_name", sess.DeckName))).Bold().FontSize(18.5f).Color(DeckEditorTheme.TextPrimary);
 				if (DeckEditorTheme.RenderCircleCloseButton(ui, "co_close", 34f))
 					s.CosmeticsModalOpen = false;
 			}
@@ -254,7 +254,7 @@ public static class DeckCosmeticsModal
 							{
 								using (ui.Row("co_pk_emp").Size(cw, ch).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 									.Bg(DeckEditorTheme.BgBlackBtn).Border(1.2f, DeckEditorTheme.SilverBorderDim).Radius(4f))
-									ui.Label("co_pk_et", $"封面 {slotIdx + 1}").FontSize(12f).Color(DeckEditorTheme.TextMuted);
+									ui.Label("co_pk_et", ViewText.Format("ui.deck.deck_cosmetics_modal.cosmetics_modal.co_pk_et", ("value", slotIdx + 1))).FontSize(12f).Color(DeckEditorTheme.TextMuted);
 							}
 						}
 					}
@@ -262,11 +262,11 @@ public static class DeckCosmeticsModal
 
 				using (ui.Column("co_fan_info").Grow(1f).Gap(6f))
 				{
-					ui.Label("cfi_1", $"当前卡盒：{curCase.Name}").Bold().FontSize(15.5f).Color(caseAccent);
-					ui.Label("cfi_2", $"卡套：{catalog.ResolveProtector(meta.ProtectorId).Name}   ·   场地：{catalog.ResolveField(meta.FieldId).Name}")
+					ui.Label("cfi_1", ViewText.Format("ui.deck.deck_cosmetics_modal.cosmetics_modal.cfi_1", ("name", curCase.Name))).Bold().FontSize(15.5f).Color(caseAccent);
+					ui.Label("cfi_2", ViewText.Format("ui.deck.deck_cosmetics_modal.cosmetics_modal.cfi_2", ("name", catalog.ResolveProtector(meta.ProtectorId).Name), ("name2", catalog.ResolveField(meta.FieldId).Name)))
 						.FontSize(13.5f).Color(DeckEditorTheme.TextPrimary);
-					ui.Label("cfi_3", $"桌宠标记：{catalog.ResolveMate(meta.MateId).Name}").FontSize(13f).Color(DeckEditorTheme.TextMuted);
-					ui.Label("cfi_4", "提示：点击左侧已设置的封面卡可移除；在主界面卡片详情点「设为封面」可指定最多 3 张封面卡（随 .ydk #pickup 保存）。")
+					ui.Label("cfi_3", ViewText.Format("ui.deck.deck_cosmetics_modal.cosmetics_modal.cfi_3", ("name", catalog.ResolveMate(meta.MateId).Name))).FontSize(13f).Color(DeckEditorTheme.TextMuted);
+					ui.Label("cfi_4", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.cfi_4"))
 						.Width(MathF.Max(180f, innerW - 290f)).FontSize(12f).Color(DeckEditorTheme.TextMuted);
 				}
 			}
@@ -277,23 +277,23 @@ public static class DeckCosmeticsModal
 			{
 				using (u.Column("co_body").Width(cw).Shrink(0f).Gap(12f))
 				{
-					RenderOptionSection(u, "case", "卡盒配色 (#case)", catalog.Cases, meta.CaseId, cw, id =>
+					RenderOptionSection(u, "case", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.case"), catalog.Cases, meta.CaseId, cw, id =>
 						cb.ApplyCosmetics(id, meta.ProtectorId, meta.FieldId, meta.MateId));
 
-					RenderOptionSection(u, "prot", "卡套 / 卡背 (#protector · 自动识别 BYOD)", catalog.Protectors, meta.ProtectorId, cw, id =>
+					RenderOptionSection(u, "prot", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.prot"), catalog.Protectors, meta.ProtectorId, cw, id =>
 						cb.ApplyCosmetics(meta.CaseId, id, meta.FieldId, meta.MateId));
 
-					RenderOptionSection(u, "fld", "决斗场地 / 桌布 (#field · 自动识别 BYOD)", catalog.Fields, meta.FieldId, cw, id =>
+					RenderOptionSection(u, "fld", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.fld"), catalog.Fields, meta.FieldId, cw, id =>
 						cb.ApplyCosmetics(meta.CaseId, meta.ProtectorId, id, meta.MateId));
 
-					RenderOptionSection(u, "mate", "桌宠 / 搭档标记 (#mate)", catalog.Mates, meta.MateId, cw, id =>
+					RenderOptionSection(u, "mate", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.mate"), catalog.Mates, meta.MateId, cw, id =>
 						cb.ApplyCosmetics(meta.CaseId, meta.ProtectorId, meta.FieldId, id));
 				}
 			});
 
 			using (ui.Row("co_ft").Width(innerW).Justify(EgoJustify.Center))
 			{
-				if (DeckEditorTheme.RenderChamferSlashButton(ui, "co_done", "确认完成", 220f, 40f, primary: true, fontSize: 14.5f))
+				if (DeckEditorTheme.RenderChamferSlashButton(ui, "co_done", ViewText.Get("ui.deck.deck_cosmetics_modal.cosmetics_modal.co_done"), 220f, 40f, primary: true, fontSize: 14.5f))
 					s.CosmeticsModalOpen = false;
 			}
 		}

@@ -1,0 +1,12 @@
+{
+  "id": "era_training",
+  "name": "共鸣教室 · 伙伴调教",
+  "description": "用对话、练习和复盘培养默契。伙伴可拒绝，随时收课，每人独立成长。",
+  "version": "1.0.0",
+  "kind": "content",
+  "api_version": "1",
+  "load_order": 80,
+  "enabled": true,
+  "bundle": true,
+  "dependencies": []
+}

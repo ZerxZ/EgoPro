@@ -49,8 +49,8 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 ## 3.5 玩家身份与四性别系统规范（铁律）
 
-- **玩家永远是「玩家」（Player），绝非 Alice / Aria 或任何固定 NPC**：
-  - 后端、桥接层、HUD 与 EraScript 宿主环境中，`player` / `self` 统一指向独立玩家档案（默认名 `"玩家"`），严禁把任何 NPC 角色表绑定为 `self` 或把玩家写死为特定角色名。
+- **独立决斗者档案**。界面与新档默认名统一使用「决斗者」。保留用户自定义姓名、旧存档的姓名与宿主标识 `player` / `self`。两者始终指向独立档案，不绑定 NPC。临时对局席位和 AI 观战名仅在本局显示。
+- **当前角色**。大厅头像、姓名、性别、日期、DP 和继续入口读取 `WorldSaveCatalog.CurrentSlot`。浏览其他角色的槽位不改变当前角色。任务、章节奖励和领取记录随角色存档保存，任务、关卡和 CG 的入口在故事剧场。
 - **统一四性别体系（`EraGender`）**：
   - 全系统严格支持且仅定义为以下 4 种性别：
     1. **男性**（`male` / `EraGender.Male`）
@@ -71,16 +71,29 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 ---
 
-## 4.1 游戏界面与交互规范
+## 4.1 内容分层与单一职责
+
+- 按功能拆文件。角色与预组卡组各自一份 `.erc`，以顺序号和稳定 ID 命名。地图按城市、片区组织，相关选项和同屏文本按功能成组。静态数据、键与模板使用 `.erc`，可替换数值规则及内容钩子使用 `.ers`，对话、舞台提示和选项使用 `.erk`。引擎侧保留范围验证、协议适配、状态变更和存档迁移。同一数值只允许有一个生效来源。
+- 原文放在 `data/text/<模块>/` 的 `ui_text` 声明中。包含变量时命名为 `{name}`。选择、排序和确认用 ID 与枚举，禁止解析翻译后的标题来执行动作。语言包放在 `localization/<locale>/`。
+- GDScript 仅渲染和转发输入，使用 `BackendBridge.ui_text` / `format_ui_text`。已有 EgoGui 宿主使用 `ViewText`。适配器按功能放在 `BackendBridge.*.cs`。新增原生后端逻辑不得引用 Godot。
+- 新增配置要在 `CreateContentCatalog` 注册，接入合并与快照，测试同键 Mod 覆盖、缺译、越界值和热重载。剧场入口和站位用 `vn_scene`，存档只允许恢复当前项目或启用的 Mod 中的相对剧本标识。
+- 自定义开局使用 `vn_scene("story.opening")` 和独立的 `.erk` 文件。默认路由由 `scripts/story/opening.ers` 提供。保留开局事件和选项 ID，签约与发牌交给宿主校验。剧场的 `Story.trigger_duel` 随当前会话结束一次性交给筹备面板，中断会话不能遗留世界指令。
+- 行动总览按实际空间分页。委托用 `commission` 条目声明。伙伴活动用 `partner_activity` 指令和独立的 `.activity.ers` 沙箱，预览不得修改世界。按活动 ID 与角色 ID 分开存档。决斗内的卡灵互动只使用玩家可见的己方表侧卡，保持原询问和计时。
+- 详细示例见 [EraScript 架构](docs/ERASCRIPT_ARCHITECTURE.md) 和 [回归清单](docs/TESTING.md)。
+
+## 4.2 游戏界面与交互规范
 
 - **一套视觉规范**。所有新页面和旧页面改造均沿用首页与立绘剧场的 BA 风格。使用原创控件与项目已有图标，采用主题面板、深蓝标题条、斜切青色装饰、高对比正文和实心主按钮。黄色只突出重要选择或反馈。卡牌属性、稀有度、敌我与危险提示保留独立语义色。勿引入第三方游戏的界面素材。
 - **统一主题**。默认 `skyline`（浅空蓝，主色 `#ADD8E6`），浅色变体 `azure`、`lagoon`、`iris` 与深色变体 `midnight`、`dusk`、`pine` 共用同一布局及组件。已移除的内置主题 ID 和未找到的 Mod ID 回退到默认主题。主按钮搭配 `Accent`、`AccentHover` 与 `TextOnAccent`，勿写死白字。文字高亮用 `CyanBright`。剧情对白、图片上的字幕使用深蓝衬底，保证对白与背景的对比度。
-- **分层**。首页、剧场快捷栏和配色由 `data/ui/` 管理，行动配置见 `data/actions/commands.erc`。Mod 通过 `ui_theme`、`extends`、`set_colors` 和 `ui_entry` 覆盖。使用稳定 ID。EgoGui 的现有绘制代码读取 `EgoProThemes`、`CyberTokens` 和 `CyberPrimitives`。GDScript 面板复用 `frontend/rpg/stage_skin.gd`，通过桥接信号接收已解析的颜色、图标、文字与可用状态。热加载要刷新已打开的面板并保留选择。新增前端交互优先写 GDScript。
+- **分层**。首页、剧场快捷栏和配色由 `data/ui/` 管理，行动配置见 `data/actions/commands/`。Mod 通过 `ui_theme`、`extends`、`set_colors` 和 `ui_entry` 覆盖。使用稳定 ID。EgoGui 的现有绘制代码读取 `EgoProThemes`、`CyberTokens` 和 `CyberPrimitives`。GDScript 面板复用 `frontend/rpg/stage_skin.gd`，通过桥接信号接收已解析的颜色、图标、文字与可用状态。热加载要刷新已打开的面板并保留选择。新增前端交互优先写 GDScript。
+- **决斗视角**。默认 3D 使用自绘台座与扇形手牌，2D 横屏使用常驻检视器、中央战场和右侧操作栏。两种视角复用后端询问和选择顺序，换视角不得重发动作。2D 绘制与点选由同一个投影计算，悬停只显示候选，滚动、切换视角或进入下一次询问时清理旧动作菜单。参见 [决斗与卡组操作](docs/DUEL_CONTROLS.md)。
 - **探索入口**。只保留立绘剧场。行动总览（A）、多人互动（G）和地图（M 或 P）使用同一套导航。多人名单由后端校验，同室参与者与同行队伍独立。脚本用 `Chara.get_interaction_*` 读取互动名单。经典及书卷模式不再提供切换入口。
+- **剧场换人**。用 `@DO stage_cast("场景ID")` 读取 `vn_scene` 的站位，保留当前事件及分支。选牌规则由 [rivals.ers](scripts/story/rivals.ers) 提供，角色档案文件名应与角色 ID 一致，特质在 `data/schema/cast_traits/` 声明。详见[宿敌与立绘记录](docs/RIVAL_ART_AND_STORY.md)。
+- **移动端卡组编辑**。按安全区和实际可用宽高选择三栏、双栏或窄屏分页。竖滑优先滚动卡池，横向拖出进入拖卡，弹窗独占滑动与输入。禁限表按卡号和限制数量查询，浏览时保留草稿和卡池搜索。
 - **剧场布局**。底栏从「探索、人物、地图」开始，顺序见 `data/ui/stage.erc`。左上角只保留日志和图鉴。同室默认多人同台，手势跟随、轻扫与吸附由 `portrait_browser.gd` 处理。通知和紧急事件只能占用顶栏，不得参与立绘宽度或中心点计算。滑动只浏览，同台顺序和互动名单分别维护。
 - **选人与立绘**。首页换人和剧场换立绘共用 `portrait_picker.gd`。只从已启用的 Mod 和当前项目的立绘索引取图。预览不写入，确认时校验候选。首页按顺序保存角色 ID 到用户设置，剧场按 NPC 保存立绘标签到世界存档。导出预设保持排除整个本地 `mods/`，由 `addons/project_mods` 单独收集清单标记 `bundle` 的项目 Mod。
-- **住家与公共区**。`data/ui/residence.erc` 关联楼上住宅、一层卡店、装修与可扩建公共店面。`scripts/shop_rules.ers` 提供费用、户数与净收入规则。后端验证扣款、唯一租约和每日结算。楼宇节点及住户随世界存档恢复，房间只按楼层分页展示。
-- **地图与经营**。地图的住家、附近、街区和世界共用 `world_map.gd`。建筑图在 `data/ui/map.erc` 映射。在场人物按房间 ID 匹配，建筑访客属于独立的吸引名单。选中节点只预览，确认后才发送意图。卡店用 `shop_market.gd` 展示柜台、进货、库存与伙伴，各类商品共享后端交易与展柜，报价及代售参数在 `scripts/shop_rules.ers`。界面不得自行扣款、增删库存、计算好感或改写角色位置。
+- **住家与公共区**。`data/ui/residence/` 关联楼上住宅、一层卡店、装修与可扩建公共店面。`scripts/housing/property.ers` 与 `scripts/housing/venues.ers` 提供费用、户数与净收入规则。后端验证扣款、唯一租约和每日结算。楼宇节点及住户随世界存档恢复，房间只按楼层分页展示。
+- **地图与经营**。地图的住家、附近、街区和世界共用 `world_map.gd`。建筑图在 `data/ui/map/` 映射。在场人物按房间 ID 匹配，建筑访客属于独立的吸引名单。选中节点只预览，确认后才发送意图。卡店用 `shop_market.gd` 展示柜台、进货、库存与伙伴，各类商品共享后端交易与展柜，报价及代售参数在 `scripts/shop/`，奖池入口在 `scripts/shop_rules.ers`。界面不得自行扣款、增删库存、计算好感或改写角色位置。
 - **适配和输入**。沿用 1600 × 900、`canvas_items` 和 `expand`。按安全区、实测字高及可用空间重排，容器约束可操作控件。按钮有文字或图标，选择态与焦点应可区分。最上层面板独占输入，返回键逐层退出，关闭面板恢复焦点。原生输入框编辑期间不得吞掉输入法事件或触发全局快捷键。
 
 ---
@@ -99,4 +112,5 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 - 工作区 Skills 位于 `.agents/skills/`（`game-ui-ux`、`erascript`、`godot-csharp`、`csharp-signals`、`godot-nodes-scenes`、`godot-physics`）。
 - 任何 `.cs` / `.csproj` 改动需执行 `dotnet build EgoPro.csproj` 和 `dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj`。EgoGui 改动还应运行 `dotnet test egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj`。
+- 文案改动运行 `dotnet run --project backend/EgoPro.TextCatalog -- .`。检查原文、调用点和已有译文的命名占位符。
 - 界面回归用 `./tools/test_ui.ps1 -Godot <Godot .NET 可执行文件路径>`，加 `-Rendered` 可使用图形渲染运行同一组用例。手工验证会触发存档的操作前，把 `EGOPRO_PROJECT_DIR` 指向独立测试项目。不要使用玩家存档跑自动化。检查 1280 × 720、2560 × 1080、1080 × 2340、200% 字号和带安全区的小屏，覆盖触摸、键盘与手柄焦点。

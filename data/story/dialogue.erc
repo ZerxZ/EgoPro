@@ -1,0 +1,13 @@
+// 入口 ID 用于操作与存档。cast 为从左至右的角色 ID，译文不改变路由。
+vn_scene("vn_theater")
+    set_script("scripts/kojo/starlight_vn_theater.erk")
+
+vn_scene("npc.aria")
+    set_script("scripts/kojo/starlight_vn_theater.erk")
+    set_entry("vn_theater")
+
+vn_scene("world_talk")
+    set_script("scripts/kojo/starlight_world.erk")
+
+vn_scene("vn_theater_ryugu_trinity")
+    set_cast("ryugu_aone,ryugu_aori,ryugu_aoya")

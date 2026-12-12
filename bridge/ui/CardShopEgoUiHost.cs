@@ -39,7 +39,7 @@ public partial class CardShopEgoUiHost : EgoGuiCanvasHost
 	private BackendBridge? _bridge;
 	private AsyncCardArtLoader? _artLoader;
 	private double _liveShopTickAccum;
-	private string _lastCustomerBotDeckId = "builtin:vanguard_leon";
+	private string _lastCustomerBotDeckId = "";
 
 	public CardShopEgoUiHost()
 	{
@@ -228,7 +228,7 @@ public partial class CardShopEgoUiHost : EgoGuiCanvasHost
 				"shop_rename_input",
 				_state.RenameInputRect,
 				_state.RenameDraft,
-				"输入新招牌名（2~18 字）...",
+				ViewText.Get("ui.hosts.card_shop_ego_ui.sync_rename_line_edit.shop_rename_input"),
 				onChanged: txt => { _state.RenameDraft = txt; MarkDirty(1); },
 				onSubmitted: _ => OnRenameShop(),
 				visible: true,
@@ -294,7 +294,7 @@ public partial class CardShopEgoUiHost : EgoGuiCanvasHost
 	private void OnBuyPackBatch(string packId, int count) => ApplyActionResult(GetShopService()?.BuyAndOpenPackBatch(packId, count));
 	private void OnRestockBoxes() => ApplyActionResult(GetShopService()?.RestockAllBoxes());
 	private void OnAdjustPackQuota(string packId, int delta) => ApplyActionResult(GetShopService()?.AdjustPackQuota(packId, delta));
-	private void OnRecycleSurplus() => ApplyActionResult(GetShopService()?.RecycleSurplusCommonCards(2));
+	private void OnRecycleSurplus() => ApplyActionResult(GetShopService()?.RecycleSurplusCommonCards());
 	private void OnUpgradeTier() => ApplyActionResult(GetShopService()?.UpgradeShopTier());
 	private void OnUpgradeFacility(string facilityId) => ApplyActionResult(GetShopService()?.UpgradeFacility(facilityId));
 
@@ -330,7 +330,7 @@ public partial class CardShopEgoUiHost : EgoGuiCanvasHost
 			if (res.TryGetValue("bot_deck_id", out object? bdObj) && bdObj is string bd && !string.IsNullOrWhiteSpace(bd))
 				_lastCustomerBotDeckId = bd;
 			else
-				_lastCustomerBotDeckId = "builtin:vanguard_leon";
+				_lastCustomerBotDeckId = MainLobbyViews.BotDeck;
 			close_panel();
 			EmitSignal(SignalName.LaunchCustomerDuel, customerId, customerName);
 		}

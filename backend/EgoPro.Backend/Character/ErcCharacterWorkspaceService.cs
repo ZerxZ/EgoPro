@@ -132,7 +132,7 @@ public sealed class ErcCharacterWorkspaceService
                     string full = Path.GetFullPath(df);
                     if (seenPaths.Add(full))
                     {
-                        bool isInsideWritable = full.StartsWith(_writableDataRoot, StringComparison.OrdinalIgnoreCase);
+                        bool isInsideWritable = IsWritable(full);
                         candidateFiles.Add((full, ReadOnlyMod: !isInsideWritable));
                     }
                 }
@@ -160,7 +160,7 @@ public sealed class ErcCharacterWorkspaceService
                 }
             }
 
-            // Pass 2: Parse all `chara` blocks (later Mod files override earlier identical keys if present)
+            // 工作台以当前编辑目录为准。外部定义只补充可参考和复制的角色。
             var byKey = new Dictionary<string, ErcCharacterRecord>(StringComparer.Ordinal);
             foreach (var (path, readOnlyMod) in candidateFiles)
             {
@@ -171,7 +171,11 @@ public sealed class ErcCharacterWorkspaceService
                     if (diags.Count > 0)
                         _fileDiagnostics[path] = diags;
                     foreach (var c in parsed)
+                    {
+                        if (readOnlyMod && byKey.TryGetValue(c.Key, out var current) && !current.IsReadOnlyModSource)
+                            continue;
                         byKey[c.Key] = c;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -258,6 +262,12 @@ public sealed class ErcCharacterWorkspaceService
         }
     }
 
+    private bool IsWritable(string file)
+    {
+        string relative = Path.GetRelativePath(_writableDataRoot, file);
+        return !Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
     public ErcSaveResult SaveCharacter(ErcCharacterRecord record, string? previousKey = null, string? previousFilePath = null)
     {
         lock (_sync)
@@ -269,9 +279,15 @@ public sealed class ErcCharacterWorkspaceService
                 return new ErcSaveResult(false, "", $"校验未通过：{firstErr}", diags);
             }
 
+            if (string.IsNullOrWhiteSpace(previousFilePath) && !string.IsNullOrWhiteSpace(record.SourceFilePath))
+            {
+                previousFilePath = record.SourceFilePath;
+                previousKey ??= record.Key;
+            }
+
             // Reject accidental collision with another existing character when renaming Key
-            if (!string.Equals(previousKey, record.Key, StringComparison.Ordinal) &&
-                _characters.Any(c => string.Equals(c.Key, record.Key, StringComparison.Ordinal)))
+            if (!string.Equals(previousKey, record.Key, StringComparison.OrdinalIgnoreCase) &&
+                _characters.Any(c => string.Equals(c.Key, record.Key, StringComparison.OrdinalIgnoreCase)))
             {
                 var dupDiag = new ErcDiagnosticItem("ERA228", "Error", 1, 1, $"角色标识 '{record.Key}' 已存在于工作区中，请更换唯一标识。");
                 return new ErcSaveResult(false, "", dupDiag.Message, [dupDiag, .. diags]);
@@ -280,39 +296,42 @@ public sealed class ErcCharacterWorkspaceService
             string catKey = ErcCharacterSchemaCatalog.GetCharacterCategory(record.Category).Key;
             record.Category = catKey;
 
-            EnsureTalentSchemaExportedLocked();
-
-            string targetDir = Path.Combine(_writableDataRoot, "characters", catKey);
-            Directory.CreateDirectory(targetDir);
-            string targetFile = Path.Combine(targetDir, $"{record.Key}.erc");
+            string? previous = string.IsNullOrWhiteSpace(previousFilePath) ? null : Path.GetFullPath(previousFilePath);
+            string targetFile = Path.Combine(_writableDataRoot, "characters", catKey, $"{record.Key}.erc");
             string content = ErcCharacterCodec.EmitSource(record);
-
-            File.WriteAllText(targetFile, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-            // If renamed or moved to a different category folder, remove obsolete standalone .erc file
-            if (!string.IsNullOrWhiteSpace(previousFilePath))
+            bool shared = false;
+            try
             {
-                string prevFull = Path.GetFullPath(previousFilePath);
-                if (!string.Equals(prevFull, Path.GetFullPath(targetFile), StringComparison.OrdinalIgnoreCase) &&
-                    prevFull.StartsWith(_writableDataRoot, StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(prevFull))
+                if (previous is not null)
                 {
-                    try
-                    {
-                        string oldSrc = File.ReadAllText(prevFull, Encoding.UTF8);
-                        var (oldChars, _) = ErcCharacterCodec.ParseCharactersFromSource(oldSrc, prevFull, _customTalents);
-                        if (oldChars.Count <= 1)
-                            File.Delete(prevFull);
-                    }
-                    catch
-                    {
-                    }
+                    if (!IsWritable(previous) || record.IsReadOnlyModSource)
+                        return new(false, "", "该文件属于只读项目。请先复制角色，或切换到对应的编辑范围。", diags);
+                    if (!File.Exists(previous)) return new(false, "", "原角色文件已移动，请重新加载。", diags);
+                    string original = File.ReadAllText(previous, Encoding.UTF8);
+                    var parsed = ErcCharacterCodec.ParseCharactersFromSource(original, previous, _customTalents);
+                    var before = parsed.Characters.FirstOrDefault(c => c.Key == (previousKey ?? record.Key));
+                    if (before is null) return new(false, "", "原文件中没有找到该角色，请重新加载。", diags);
+                    shared = before.IsSharedMultiBlockFile;
+                    if (shared || (before.Category == record.Category && before.Key == record.Key))
+                        targetFile = previous;
+                    content = ErcCharacterDocument.Update(original, previous, before, record);
                 }
+                bool moved = !string.Equals(previous, targetFile, StringComparison.OrdinalIgnoreCase);
+                if (moved && File.Exists(targetFile))
+                    return new(false, "", "目标文件已存在，未覆盖该文件。", diags);
+                Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
+                EnsureTalentSchemaExportedLocked();
+                ErcDocumentFile.Write(targetFile, content);
+                if (moved && previous is not null && !shared) File.Delete(previous);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return new(false, "", $"角色保存失败：{ex.Message}", diags);
             }
 
             record.SourceFilePath = targetFile;
             record.IsReadOnlyModSource = false;
-            record.IsSharedMultiBlockFile = false;
+            record.IsSharedMultiBlockFile = shared;
 
             ReloadAll();
             return new ErcSaveResult(true, targetFile, $"已保存 {record.Name} ({record.Key}.erc) 并热更新怪兽性别联动", diags);

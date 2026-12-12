@@ -1,0 +1,6 @@
+// 只在口上、决斗演出和剧场里使用的说话人，不加入世界 NPC 名册。
+chara("leon")
+    set_script_only(true)
+    set_name("星辉前锋 · 雷欧")
+    set_gender("male")
+    set_accent("#38BDF8")

@@ -14,8 +14,8 @@ mods/ryugu_sisters/
 ├── README.md                            # 本文档：世界观、三姐妹人设、四阶好感/四性别称呼、修罗场与三位一体线说明
 ├── ART_PROMPTS.md                       # NovelAI V5 完整绘画 Tag、坐标、种子与扩图配方手册
 ├── data/
-│   ├── characters/ryugu_sisters.erc     # 三姐妹 EraScript 角色属性、天赋、默认服装与卡组配置
-│   └── cg/ryugu_cg.erc                  # 5 项图鉴 CG 声明（2 张合影默认解锁 + 3 张个人事件 CG）
+│   ├── characters/                      # 每个角色各有一份属性、天赋、服装与卡组配置
+│   └── cg/                              # 01_family.erc 收录共享图鉴，其余按角色分文件
 ├── scripts/
 │   └── kojo/ryugu_sisters.erk           # 四阶好感世界对话 + 四性别自适应 + 单人/三人同台 VN 互动剧场
 ├── assets/
@@ -97,7 +97,7 @@ mods/ryugu_sisters/
 
 ## 七、 口上事件、VN 剧场与 CG 图鉴清单
 
-### 1. 事件 CG 图鉴（`data/cg/ryugu_cg.erc`）
+### 1. 事件 CG 图鉴（`data/cg/`）
 
 | CG ID | 标题 | 分类 | 归属角色 | 图片路径 | 解锁方式 |
 | --- | --- | --- | --- | --- | --- |
@@ -120,11 +120,11 @@ mods/ryugu_sisters/
 
 ## 八、 模组扩展与热重载规范
 
-EgoPro 对 `mods/ryugu_sisters/` 全目录支持 `FileSystemWatcher` 自动监听与游戏内 `F5` 一键热重载：
+桌面端对启用的 Mod 提供文件监听。项目配置、剧本与语言包可在工作台重载。剧场内 F5 是快存，F9 打开存读档。详见[剧场指南](../../docs/STORY_RUNTIME.md)与[翻译指南](../../localization/README_LOCALIZATION.md)。
 
 1. **新增角色服装立绘（零代码接入）**  
    - 将 `832×1216` 透明背景 PNG 直接放入 `portraits/<角色ID>/<服装名>.png`，游戏会自动识别并更新服装列表与头像裁切。
 2. **新增事件 CG**  
-   - 将 `1216×832` 宽屏 PNG 放入 `cg/`，在 `data/cg/ryugu_cg.erc` 注册，并在 `.erk` 中调用 `@DO Story.show_cg("cg_ryugu_xxx", "副标题")`。
+   - 将 `1216×832` 宽屏 PNG 放入 `cg/`，在 `data/cg/` 的对应角色文件或共享图鉴中注册，并在 `.erk` 中调用 `@DO Story.show_cg("cg_ryugu_xxx", "副标题")`。
 3. **新增专属口上或多人剧情**  
-   - 在 `scripts/kojo/` 中编辑 `.erk` 文件，可直接使用 `{player_honorific}`、`{player_close_title}`、`{player_duelist_sibling}`、`{player_tease_title}` 等四性别自适应占位符与 `@DO also_say(...)` 同步气泡，按 `F5` 即刻生效。
+   - 在 `scripts/kojo/` 中编辑 `.erk` 文件，可直接使用 `{player_honorific}`、`{player_close_title}`、`{player_duelist_sibling}`、`{player_tease_title}` 等四性别自适应占位符与 `@DO also_say(...)` 同步气泡。脚本重载后重新进入该事件，以免已保存的分支与新版本剧本不兼容。

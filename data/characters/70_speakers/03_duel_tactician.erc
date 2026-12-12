@@ -1,0 +1,5 @@
+chara("duel_tactician")
+    set_script_only(true)
+    set_name("星轨战术共振")
+    set_gender("genderless")
+    set_accent("#38E1FF")

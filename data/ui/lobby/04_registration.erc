@@ -1,0 +1,24 @@
+ui_entry("mode_story")
+    set_kind("line")
+    set_order(130)
+    set_label("“故事模式要靠开包和委托收集卡牌。至于卡店，想经营就经营，账本先放我这儿。”")
+
+ui_entry("mode_free")
+    set_kind("line")
+    set_order(140)
+    set_label("“想直接试试心仪的卡组？那就选自由模式。全卡库和初始周转金都替你备好了。”")
+
+ui_entry("profile")
+    set_kind("line")
+    set_order(150)
+    set_label("“你想让我怎么称呼你？再挑张喜欢的立绘，公寓的门禁卡就用这张啦！”")
+
+ui_entry("sign_story")
+    set_kind("line")
+    set_order(160)
+    set_label("“看仔细了再签字。遇到危险，就举起那张空白契约卡，三套卡组任你挑一套！”")
+
+ui_entry("sign_free")
+    set_kind("line")
+    set_order(170)
+    set_label("“现在就能选一套预设卡组。还没想好？那就先签字，进城再选也行！”")

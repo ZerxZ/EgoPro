@@ -5,14 +5,22 @@
 // ============================================================================
 
 @KOJO route_deck_talk
+    @IF World.has_flag("vn_deck_notes")
+        aria.smile: 上次那页笔记还在吗？把起手五张摊开，我们换个顺序试试。
+        @RETURN true
+    @DO World.set_flag("vn_deck_notes", "1")
     @DO Chara.add_favor("aria", 12)
     aria.confident: 太好了！[-][wave]先手稳住资源曲线，再用星辉同调反击[/wave]——这就是我们卡店的招牌节奏！
     player.serious: 记下来了。回头我就在构筑工坊里调整一下手坑与展开点。
-    aria.smile: 嗯！随时都可以按右上角的 [color=#38E1FF]NVL[/color] 切换全屏小说阅读，或者点 [color=#F5C451]回顾[/color] 重温刚才的对话哦。
+    aria.smile: 漏记了哪一步，就点[color=#F5C451]回顾[/color]再看一遍。想先休息的话，也可以在这里快存。
     @RETURN true
 
 @KOJO route_coffee
+    @IF World.has_flag("vn_coffee_shared")
+        aria.happy: 还是靠窗的老位置。我留了张纸巾，今天轮到你教我画那颗星了。
+        @RETURN true
     @DO {
+        World.set_flag("vn_coffee_shared", "1")
         Chara.add_favor("aria", 25)
         World.add_dp(120, "星轨咖啡回礼情报")
     }
@@ -31,6 +39,9 @@
 
 @EVENT("vn_theater", PRIORITY: 200)
 @KOJO vn_theater_start
+    @BG "dist_commercial"
+    @BGM "menu"
+    @CAMERA_ZOOM 1.08
     aria.smile: 欢迎来到[color=#F5C451][ruby=Starlight]星辉城[/ruby][/color]的互动剧场，[b]{player}[/b]！[-]今天街区里的卡片共鸣格外明亮呢。
     aria.happy: [speed=0.75]趁着下一场街区赛还没开始……[/speed][-]你想怎么度过这段自由时光？
 

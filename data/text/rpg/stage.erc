@@ -1,0 +1,14 @@
+ui_text("rpg.stage.customer")
+    set_text("星辉卡店访客")
+
+ui_text("rpg.stage.opponent")
+    set_text("星辉城决斗者")
+
+ui_text("rpg.stage.mount_loading")
+    set_text("正在后台加载外部素材...")
+
+ui_text("rpg.stage.mount_done")
+    set_text("外部素材挂载已更新")
+
+ui_text("rpg.stage.mount_error")
+    set_text("外部目录无效")

@@ -24,7 +24,7 @@ public sealed class DeckCustomAppearanceOverride
 }
 
 /// <summary>
-/// 卡组外观与配件目录（纯 C# 零 Godot 依赖，由 <c>data/cosmetics/deck_cosmetics.erc</c> 驱动 + BYOD 外挂贴图只读扫描）：
+/// 卡组外观与配件目录（纯 C# 零 Godot 依赖，由 <c>data/cosmetics/</c> 驱动 + BYOD 外挂贴图只读扫描）：
 /// 支持 MDPro3 兼容的 <c>#case</c>（卡盒）/ <c>#protector</c>（卡套）/ <c>#field</c>（场地桌布）/ <c>#mate</c>（桌宠标记）数字 ID，
 /// 以及按卡组持久化外挂贴图路径到便携 <c>saves/deck_cosmetics.json</c>。
 /// </summary>

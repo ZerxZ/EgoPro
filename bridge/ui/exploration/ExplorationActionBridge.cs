@@ -9,6 +9,7 @@ namespace EgoPro.GodotBridge.UI;
 public partial class ExplorationEgoUiHost
 {
 	[Signal] public delegate void ActionViewChangedEventHandler(GDict view);
+	[Signal] public delegate void ActivityPanelRequestedEventHandler(string key, int code);
 	private ExplorationUiSnapshot? _actionSnapshot;
 	private int _actionTheme;
 	private bool _picking;
@@ -69,7 +70,7 @@ public partial class ExplorationEgoUiHost
 		}
 		foreach (var cat in snap.CommandCategories ?? [])
 			tabs.Add(new GDict { ["title"] = cat.Label, ["icon"] = StageIcon(CyberIcons.ResolveByKey(cat.IconKey)), ["rows"] = Rows(cat.Commands) });
-		if (tabs.Count == 0) tabs.Add(new GDict { ["title"] = "全部", ["icon"] = StageIcon(CyberIcon.Star), ["rows"] = Rows(snap.Commands) });
+		if (tabs.Count == 0) tabs.Add(new GDict { ["title"] = ViewText.Get("ui.exploration.exploration_action_bridge.sync_action_view"), ["icon"] = StageIcon(CyberIcon.Star), ["rows"] = Rows(snap.Commands) });
 
 		var people = new GArray();
 		if (_picking)
@@ -84,8 +85,8 @@ public partial class ExplorationEgoUiHost
 			["members"] = snap.InteractionMemberIds?.ToArray() ?? [],
 			["focus"] = snap.FocusedTarget?.Id ?? "",
 			["tabs"] = tabs, ["selected"] = _state.ActiveCommandCategoryIdx, ["scale"] = UiFontScale, ["safe"] = _actionSafe,
-			["title"] = MainLobbyViews.Entry("stage_actions")?.Label ?? "行动总览",
-			["target"] = snap.IsGroupInteractionMode ? $"多人互动 · {snap.InteractionMemberIds?.Count} 人" : snap.FocusedTarget?.Name ?? snap.RoomName,
+			["title"] = MainLobbyViews.Entry("stage_actions")?.Label ?? ViewText.Get("ui.exploration.exploration_action_bridge.sync_action_view.2"),
+			["target"] = snap.IsGroupInteractionMode ? ViewText.Format("ui.exploration.exploration_action_bridge.sync_action_view.3", ("value", snap.InteractionMemberIds?.Count)) : snap.FocusedTarget?.Name ?? snap.RoomName,
 			["colors"] = StageColors(), ["symbols"] = new GDict
 			{
 				["header"] = StageIcon(_picking ? CyberIcon.Users : CyberIcon.LayoutGrid),

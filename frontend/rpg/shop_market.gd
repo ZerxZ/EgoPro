@@ -6,8 +6,14 @@ signal EquipShopBlueprint(district: String)
 
 const ShopTools := preload("res://bridge/ui/CardShopEgoUiHost.cs")
 const PAGES := ["counter", "supply", "stock", "team"]
-const TITLES := ["营业柜台", "采购回收", "商品库存", "店员伙伴"]
-const KINDS := {"card":"单卡", "deck":"卡组", "pack":"卡包"}
+const TITLES := {
+	"counter": ["rpg.shop.counter", "rpg.shop.counter_short"],
+	"supply": ["rpg.shop.supply", "rpg.shop.supply_short"],
+	"stock": ["rpg.shop.stock", "rpg.shop.stock_short"],
+	"team": ["rpg.shop.team", "rpg.shop.team_short"],
+}
+const KINDS := {"card":"rpg.shop.card", "deck":"rpg.shop.deck", "pack":"rpg.shop.pack"}
+const EMPTY := {"counter":"rpg.shop.empty_counter", "stock":"rpg.shop.empty_stock", "deck":"rpg.shop.empty_deck"}
 const PAGE_SIZE := 24
 
 var _host: Control
@@ -42,6 +48,10 @@ func bind(host: Control) -> void:
 		_bot_deck = _tools.call("get_last_customer_bot_deck_id")
 		LaunchCustomerDuel.emit(id, title))
 	resized.connect(_schedule)
+	BackendBridge.SystemEventEmitted.connect(func(event: String, _payload: Dictionary):
+		if visible and event in ["locale_changed", "project_hot_reloaded"]:
+			_message = ""
+			_schedule())
 
 
 func open_shop(tab := -1) -> void:
@@ -176,6 +186,14 @@ func _reload() -> void:
 	if not visible or _tools.visible: return
 	_data = BackendBridge.shop_market_view()
 	_context = _host.call("market_context")
+	# 重载后按 ID 匹配确认对象，避免沿用已失效的库存和角色名。
+	if _page in ["gift", "deck"]:
+		var candidates: Array = _data.stock if _page == "gift" else _context.people
+		var index := candidates.find_custom(func(candidate): return candidate.id == _target.get("id", ""))
+		if index < 0:
+			_go("stock" if _page == "gift" else "team")
+			return
+		_target = candidates[index]
 	_c = _context.colors
 	_scale = _context.scale
 	color = _c.canvas
@@ -209,19 +227,24 @@ func _render() -> void:
 	header.custom_minimum_size.y = 68
 	var cut := minf(area.x * 0.43, 320 * _scale)
 	header.draw.connect(StageSkin.header.bind(header, _c, cut))
-	var back := _button(header, "返回", handle_back_action, false, "back")
+	var back := _button(header, BackendBridge.ui_text("rpg.common.back"), handle_back_action, false, "back")
 	back.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.x = 108 * _scale
 	var title := _label(header, _data.shop_name, 21, Color.WHITE, true)
 	title.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	title.custom_minimum_size.x = maxf(0, cut - back.custom_minimum_size.x - 12)
-	var total := _label(header, ("%s DP  " % _data.coins) if narrow else "今日营业额  %s DP       持有  %s DP    " % [_data.today_revenue, _data.coins], 20, _c.ink, true)
+	var balance: String
+	if narrow:
+		balance = BackendBridge.format_ui_text("rpg.common.balance", {"amount": _data.coins})
+	else:
+		balance = BackendBridge.format_ui_text("rpg.shop.revenue", {"revenue": _data.today_revenue, "balance": _data.coins})
+	var total := _label(header, balance, 20, _c.ink, true)
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var tabs := _bar(main)
-	for i in PAGES.size():
-		var page: String = PAGES[i]
-		var active := page == _page or (page == "stock" and _page == "gift") or (page == "team" and _page == "deck")
-		var tab := _button(tabs, TITLES[i].left(2) if narrow else TITLES[i], _go.bind(page), active, "" if narrow else page)
+	for page: String in PAGES:
+		var active: bool = page == _page or (page == "stock" and _page == "gift") or (page == "team" and _page == "deck")
+		var caption: String = BackendBridge.ui_text(TITLES[page][1 if narrow else 0])
+		var tab := _button(tabs, caption, _go.bind(page), active, "" if narrow else page, "tab_" + page)
 		if active: tab.draw.connect(StageSkin.tab.bind(tab, _c))
 	var body := BoxContainer.new()
 	body.vertical = portrait
@@ -237,9 +260,9 @@ func _render() -> void:
 	match _page:
 		"counter":
 			var tools := _bar(rows)
-			_button(tools, "打烊" if _data.is_open else "开始营业", _run.bind("hours"), not _data.is_open)
-			_button(tools, "自动补架", _run.bind("auto"))
-			_button(tools, "装修扩建", _advanced.bind(3))
+			_button(tools, BackendBridge.ui_text("rpg.shop.close" if _data.is_open else "rpg.shop.open"), _run.bind("hours"), not _data.is_open, "", "hours").disabled = not _data.can_toggle_open
+			_button(tools, BackendBridge.ui_text("rpg.shop.auto"), _run.bind("auto"))
+			_button(tools, BackendBridge.ui_text("rpg.shop.expand"), _advanced.bind(3))
 			for client in _data.customers:
 				entries.append({"key":client.customer_id, "kind":"client", "name":client.name, "item":client})
 			for shelf in _data.shelves:
@@ -248,21 +271,22 @@ func _render() -> void:
 				entries.append({"key":"shelf%d" % shelf.slot_index, "kind":kind, "name":shelf.name, "item":shelf})
 		"supply", "stock":
 			var tools := _bar(rows)
-			_label(tools, "进货清单" if _page == "supply" else "可用库存", 20, _c.ink, true)
-			_button(tools, "批量开包" if _page == "supply" else "藏卡行情", _advanced.bind(1 if _page == "supply" else 2))
+			_label(tools, BackendBridge.ui_text("rpg.shop.supply_list" if _page == "supply" else "rpg.shop.available"), 20, _c.ink, true)
+			_button(tools, BackendBridge.ui_text("rpg.shop.open_many" if _page == "supply" else "rpg.shop.market"), _advanced.bind(1 if _page == "supply" else 2))
 			for product in _data[_page]:
 				entries.append({"key":product.id, "kind":product.kind, "name":product.name, "item":product})
 		"team", "gift":
 			if _page == "team":
 				var tools := _bar(rows)
-				_label(tools, "驻店  %d / %d" % [_data.assigned_staff_count, _data.max_staff], 19, _c.ink, true)
-				_button(tools, "收回委托" if _data.delegated else "委托代售", _run.bind("delegate"), true).disabled = _data.assigned_staff_count < 1
+				_label(tools, BackendBridge.format_ui_text("rpg.shop.staff", {"count": _data.assigned_staff_count, "limit": _data.max_staff}), 19, _c.ink, true)
+				var delegate: String = BackendBridge.ui_text("rpg.shop.stop_delegating" if _data.delegated else "rpg.shop.delegate")
+				_button(tools, delegate, _run.bind("delegate"), true, "", "delegate").disabled = not _data.can_delegate
 			else:
-				_label(rows, "将「%s」送给谁？" % _target.name, 20, _c.ink, true, true)
+				_label(rows, BackendBridge.format_ui_text("rpg.shop.recipient", {"name": _target.name}), 20, _c.ink, true, true)
 			for person in _context.people:
 				entries.append({"key":person.id, "kind":"team", "name":person.name, "item":person})
 		"deck":
-			_label(rows, "为 %s 选择决斗卡组" % _target.name, 20, _c.ink, true, true)
+			_label(rows, BackendBridge.format_ui_text("rpg.shop.deck_target", {"name": _target.name}), 20, _c.ink, true, true)
 			for deck in _data.decks:
 				entries.append({"key":deck.id, "kind":"deck", "name":deck.name, "item":deck})
 	var current := entries.find_custom(func(e): return e.key == _selected)
@@ -276,14 +300,18 @@ func _render() -> void:
 			_entry(rows, entries[i])
 		if entries.size() > PAGE_SIZE:
 			var pager := _bar(rows)
-			_button(pager, "上一页", _turn.bind(-1)).disabled = _offset == 0
-			_button(pager, "下一页", _turn.bind(1)).disabled = _offset + PAGE_SIZE >= entries.size()
+			_button(pager, BackendBridge.ui_text("rpg.common.previous"), _turn.bind(-1)).disabled = _offset == 0
+			_button(pager, BackendBridge.ui_text("rpg.common.next"), _turn.bind(1)).disabled = _offset + PAGE_SIZE >= entries.size()
 	else:
-		_label(rows, {"counter":"展柜空着，先从库存上架商品吧。","stock":"库存为空，可采购卡包、卡组或回收单卡。","deck":"尚无可选卡组，请先在编辑器保存一套卡组。"}.get(_page, "暂无可用项目"), 17, _c.muted, false, true)
+		_label(rows, BackendBridge.ui_text(EMPTY.get(_page, "rpg.shop.empty")), 17, _c.muted, false, true)
 		if _page in ["counter", "stock"]:
-			_button(rows, "前往采购", _go.bind("supply"), true, "supply")
+			_button(rows, BackendBridge.ui_text("rpg.shop.to_supply"), _go.bind("supply"), true, "supply")
 	_inspect(detail, entries[current] if current >= 0 else {}, area.y)
-	var notice: String = _message if _message != "" else _data.market_trend_title + "   " + _data.market_trend_detail
+	var notice := _message
+	if notice.is_empty():
+		notice = BackendBridge.format_ui_text("rpg.shop.trend", {
+			"title": _data.market_trend_title, "detail": _data.market_trend_detail
+		})
 	var foot := _label(main, notice, 16, _c.ink, true, true)
 	foot.max_lines_visible = 2
 	foot.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -318,14 +346,25 @@ func _entry(parent: Control, entry: Dictionary) -> void:
 	var line := ""
 	match _page:
 		"counter":
-			if entry.kind == "client": line = "来客报价   %d DP   ·   %s" % [item.offer_price, item.card_name]
-			else: line = "%02d 号柜   ·   %s   ·   %s DP" % [item.slot_index + 1, KINDS[entry.kind], item.ask_price]
+			if entry.kind == "client": line = BackendBridge.format_ui_text("rpg.shop.offer", {"price": item.offer_price, "card": item.card_name})
+			else:
+				line = BackendBridge.format_ui_text("rpg.shop.shelf", {
+					"slot": str(item.slot_index + 1).pad_zeros(2),
+					"kind": BackendBridge.ui_text(KINDS[entry.kind]), "price": item.ask_price
+				})
 		"supply", "stock":
-			line = KINDS[entry.kind] + "  " + item.rarity
-			if _page == "supply": line += "   ·   %s" % ("售罄" if item.quota == 0 else "%d DP" % item.cost)
-			else: line += "   × %d   ·   市价 %d DP" % [item.stock, item.price]
-		"team", "gift": line = ("值班中   ·   " if item.staff else "") + item.room
-		"deck": line = "本地构筑" if item.source in ["story", "local"] else "可用构筑"
+			var kind: String = BackendBridge.ui_text(KINDS[entry.kind])
+			if _page == "supply":
+				var cost: String = BackendBridge.ui_text("rpg.shop.sold_out")
+				if item.quota != 0:
+					cost = BackendBridge.format_ui_text("rpg.common.balance", {"amount": item.cost})
+				line = BackendBridge.format_ui_text("rpg.shop.supply_product", {"kind": kind, "rarity": item.rarity, "cost": cost})
+			else:
+				line = BackendBridge.format_ui_text("rpg.shop.stock_product", {
+					"kind": kind, "rarity": item.rarity, "stock": item.stock, "price": item.price
+				})
+		"team", "gift": line = BackendBridge.format_ui_text("rpg.shop.on_duty", {"room": item.room}) if item.staff else item.room
+		"deck": line = BackendBridge.ui_text("rpg.shop.local_deck" if item.source in ["story", "local"] else "rpg.shop.other_deck")
 	_label(col, entry.name, 18, _c.ink, true)
 	_label(col, line, 15, _c.accent if chosen else _c.muted)
 
@@ -344,50 +383,91 @@ func _inspect(col: Control, entry: Dictionary, height: float) -> void:
 	if not entry.is_empty():
 		match _page:
 			"counter":
-				if entry.kind == "client":
-					_label(col, "%s   ·   报价 %d DP" % [item.card_name, item.offer_price], 19, _c.accent, true, true)
-					_label(col, "标价 %d DP    市价 %d DP\n%s" % [item.ask_price, item.market_price, item.speech], 16, _c.ink, false, true)
-					var deal := _bar(col)
-					_button(deal, "成交", _run.bind("accept", item.customer_id), true)
-					_button(deal, "议价", _run.bind("haggle", item.customer_id))
-					var other := _bar(col)
-					_button(other, "决斗", _run.bind("duel", item.customer_id, item.name))
-					_button(other, "婉拒", _run.bind("refuse", item.customer_id))
-				else:
-					_label(col, "标价 %d DP    市价 %d DP" % [item.ask_price, item.market_price], 19, _c.accent, true, true)
-					var price := _bar(col)
-					for step in [-10, 10]:
-						_button(price, "%+d DP" % step, _run.bind("price", str(item.slot_index), str(item.ask_price + step))).disabled = item.ask_price + step < 1
-					_button(col, "下架并退回库存", _run.bind("remove", str(item.slot_index)))
-			"supply", "stock":
-				_label(col, "%s   ·   %d 张   ·   已持有 %d" % [KINDS[item.kind], item.size, item.stock], 17, _c.muted, false, true)
-				_label(col, "市价 %d DP     热度 %d / 12" % [item.price, item.heat], 19, _c.accent, true, true)
-				if _page == "supply":
-					if item.quota >= 0: _label(col, "剩余货源  %d" % item.quota, 16, _c.muted)
-					var verb := "收购单卡" if item.kind == "card" else "整件入库"
-					_button(col, "%s   −%d DP" % [verb, item.cost], _run.bind("buy", item.id), true).disabled = item.quota == 0 or item.cost > _data.coins
-					_button(col, "查看库存", _go.bind("stock", item.id)).disabled = item.stock == 0
-				else:
-					_button(col, "按市价上架", _run.bind("list", item.id), true)
-					if item.kind != "card":
-						_button(col, "拆开卡包" if item.kind == "pack" else "拆组为单卡", _run.bind("open", item.id))
-					_button(col, "选择收礼人", _go.bind("gift", "", item))
-			"team", "gift":
-				_label(col, "好感 %d   ·   %s\n当前卡组   %s" % [item.favor, item.room, item.deck], 17, _c.ink, false, true)
-				if _page == "gift":
-					_label(col, "赠送「%s」 × 1" % _target.name, 17, _c.accent, true, true)
-					_button(col, "确认赠送", _run.bind("gift", item.id, _target.id), true)
-				else:
-					_button(col, "结束值班" if item.staff else "安排驻店", _run.bind("staff", item.id), true)
-					_button(col, "更换决斗卡组", _go.bind("deck", "", item), false, "deck")
-					_label(col, "开启委托并营业后，店员会自动接受达到市价 %d%% 的报价。" % _data.minimum_offer_percent, 16, _c.muted, false, true)
+				if entry.kind == "client": _customer(col, item)
+				else: _shelf(col, item)
+			"supply", "stock": _product(col, item)
+			"team", "gift": _partner(col, item)
 			"deck":
-				_label(col, "%s 当前使用「%s」" % [_target.name, _target.deck], 17, _c.muted, false, true)
-				_button(col, "确认更换", _run.bind("deck", _target.id, item.id), true)
-	var state := "营业中" if _data.is_open else "已打烊"
-	if _data.delegated: state += "  ·  委托中"
-	_label(col, "%s   ·   Lv.%d     声望 %d" % [state, _data.shop_level, _data.reputation], 16, _c.accent, true, true)
-	_label(col, "累计成交 %d 笔    店员代售 %d 笔" % [_data.total_sales, _data.staff_sales], 16, _c.muted, false, true)
-	if _data.leader != "": _label(col, "本地热门构筑   " + _data.leader, 17, _c.ink, true, true)
+				var slot: String = BackendBridge.format_ui_text("rpg.shop.current_deck", {
+					"name": _target.name, "deck": _target.deck
+				})
+				_label(col, slot, 17, _c.muted, false, true)
+				_button(col, BackendBridge.ui_text("rpg.shop.confirm_deck"), _run.bind("deck", _target.id, item.id), true)
+	_sales(col)
+
+
+func _customer(col: Control, item: Dictionary) -> void:
+	var offer: String = BackendBridge.format_ui_text("rpg.shop.offered_card", {"card": item.card_name, "price": item.offer_price})
+	var speech: String = BackendBridge.format_ui_text("rpg.shop.quote", {
+		"ask": item.ask_price, "price": item.market_price, "speech": item.speech
+	})
+	_label(col, offer, 19, _c.accent, true, true)
+	_label(col, speech, 16, _c.ink, false, true)
+	var deal := _bar(col)
+	_button(deal, BackendBridge.ui_text("rpg.shop.accept"), _run.bind("accept", item.customer_id), true)
+	_button(deal, BackendBridge.ui_text("rpg.shop.haggle"), _run.bind("haggle", item.customer_id))
+	var other := _bar(col)
+	_button(other, BackendBridge.ui_text("rpg.shop.duel"), _run.bind("duel", item.customer_id, item.name))
+	_button(other, BackendBridge.ui_text("rpg.shop.refuse"), _run.bind("refuse", item.customer_id))
+
+
+func _shelf(col: Control, item: Dictionary) -> void:
+	var asking: String = BackendBridge.format_ui_text("rpg.shop.prices", {"ask": item.ask_price, "price": item.market_price})
+	_label(col, asking, 19, _c.accent, true, true)
+	var price := _bar(col)
+	for key in ["price_down", "price_up"]:
+		var delta: String = BackendBridge.format_ui_text("rpg.common.balance", {"amount": "%+d" % item[key + "_delta"]})
+		_button(price, delta, _run.bind("price", str(item.slot_index), str(item[key])), false, "", key).disabled = item[key] == item.ask_price
+	_button(col, BackendBridge.ui_text("rpg.shop.remove"), _run.bind("remove", str(item.slot_index)), false, "", "remove_shelf")
+
+
+func _product(col: Control, item: Dictionary) -> void:
+	var detail: String = BackendBridge.format_ui_text("rpg.shop.product_detail", {
+		"kind": BackendBridge.ui_text(KINDS[item.kind]), "count": item.size, "stock": item.stock
+	})
+	var heat: String = BackendBridge.format_ui_text("rpg.shop.heat", {
+		"price": item.price, "heat": item.heat, "limit": _data.heat_limit
+	})
+	_label(col, detail, 17, _c.muted, false, true)
+	_label(col, heat, 19, _c.accent, true, true)
+	if _page == "supply":
+		if item.quota >= 0: _label(col, BackendBridge.format_ui_text("rpg.shop.quota", {"quota": item.quota}), 16, _c.muted)
+		var verb: String = BackendBridge.ui_text("rpg.shop.buy_card" if item.kind == "card" else "rpg.shop.buy_product")
+		var buy: String = BackendBridge.format_ui_text("rpg.shop.buy", {"verb": verb, "cost": item.cost})
+		_button(col, buy, _run.bind("buy", item.id), true, "", "buy").disabled = not item.can_buy
+		_button(col, BackendBridge.ui_text("rpg.shop.to_stock"), _go.bind("stock", item.id), false, "", "to_stock").disabled = item.stock == 0
+	else:
+		_button(col, BackendBridge.ui_text("rpg.shop.list"), _run.bind("list", item.id), true, "", "list").disabled = not item.can_list
+		if item.kind != "card":
+			var unpack: String = BackendBridge.ui_text("rpg.shop.open_pack" if item.kind == "pack" else "rpg.shop.disassemble")
+			_button(col, unpack, _run.bind("open", item.id), false, "", "open_pack" if item.kind == "pack" else "disassemble").disabled = not item.can_open
+		_button(col, BackendBridge.ui_text("rpg.shop.choose_recipient"), _go.bind("gift", "", item), false, "", "choose_recipient")
+
+
+func _partner(col: Control, item: Dictionary) -> void:
+	var detail: String = BackendBridge.format_ui_text("rpg.shop.partner", {
+		"favor": item.favor, "room": item.room, "deck": item.deck
+	})
+	_label(col, detail, 17, _c.ink, false, true)
+	if _page == "gift":
+		_label(col, BackendBridge.format_ui_text("rpg.shop.gift", {"name": _target.name}), 17, _c.accent, true, true)
+		_button(col, BackendBridge.ui_text("rpg.shop.confirm_gift"), _run.bind("gift", item.id, _target.id), true, "", "confirm_gift")
+	else:
+		var action: String = BackendBridge.ui_text("rpg.shop.remove_staff" if item.staff else "rpg.shop.add_staff")
+		_button(col, action, _run.bind("staff", item.id), true)
+		_button(col, BackendBridge.ui_text("rpg.shop.change_deck"), _go.bind("deck", "", item), false, "deck", "change_deck")
+		var hint: String = BackendBridge.format_ui_text("rpg.shop.delegate_hint", {"percent": _data.minimum_offer_percent})
+		_label(col, hint, 16, _c.muted, false, true)
+
+
+func _sales(col: Control) -> void:
+	var state: String = BackendBridge.ui_text("rpg.shop.open_now" if _data.is_open else "rpg.shop.closed")
+	if _data.delegated: state = BackendBridge.format_ui_text("rpg.shop.delegated", {"state": state})
+	var summary: String = BackendBridge.format_ui_text("rpg.shop.status", {
+		"state": state, "level": _data.shop_level, "reputation": _data.reputation
+	})
+	_label(col, summary, 16, _c.accent, true, true)
+	_label(col, BackendBridge.format_ui_text("rpg.shop.sales", {"total": _data.total_sales, "staff": _data.staff_sales}), 16, _c.muted, false, true)
+	if _data.leader != "": _label(col, BackendBridge.format_ui_text("rpg.shop.leader", {"name": _data.leader}), 17, _c.ink, true, true)
 	for note in _data.logs.slice(0, 3):
 		_label(col, note, 15, _c.muted, false, true)

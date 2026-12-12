@@ -1,0 +1,33 @@
+// 只返回变动量。预览和提交共用规则，规则沙箱没有世界写接口。
+export function training_plan(action: string, turns: int, last: string, trust: int, strain: int, experience: int, jewels: int, rapport: int, technique: int, favor: int, mood: int, duels: int, following: bool) {
+    const tired = strain >= 45 || mood < 35
+    const repeat_action = last == action
+    const bonus = following || favor >= 150 ? 2 : 0
+    if (action == "reflect") {
+        return { minutes: 5, block: experience < 20 ? 5 : 0, experience: -20, jewels: 1, strain: -5 }
+    }
+    if (action == "rapport") {
+        return { minutes: 5, block: rapport >= 5 ? 7 : (jewels < 1 ? 6 : 0), jewels: -1, rapport: 1 }
+    }
+    if (action == "technique") {
+        return { minutes: 5, block: technique >= 5 ? 7 : (jewels < 1 ? 6 : 0), jewels: -1, technique: 1 }
+    }
+    if (turns >= 10) { return { minutes: 1, block: 1 } }
+    if (action == "pause") {
+        return { minutes: 15, block: strain == 0 && mood >= 35 ? 8 : 0, strain: -40, mood: 20, trust: 3 }
+    }
+    if (action == "listen") {
+        return { minutes: 10, spirit: 3, mood: 6, favor: 3 + rapport, trust: 10 + rapport + bonus, strain: -10, experience: repeat_action ? 2 : 6 }
+    }
+    if (tired) { return { minutes: 1, block: 2 } }
+    if (action == "signal") {
+        return { minutes: 15, block: trust < 10 ? 3 : 0, stamina: 4, spirit: 3, trust: 10, strain: 10, experience: repeat_action ? 4 : 9, favor: 4 }
+    }
+    if (action == "drill") {
+        return { minutes: 20, block: trust < 20 ? 3 : 0, stamina: 10 - technique, spirit: 5, trust: 4, strain: 25, experience: repeat_action ? 6 : 14, favor: 6, drive: 8, mood: -3 }
+    }
+    if (action == "review") {
+        return { minutes: 15, block: duels < 1 ? 4 : 0, spirit: 4, trust: 6, strain: 8, experience: 12 + technique, favor: 4, drive: 5 }
+    }
+    return { minutes: 0 }
+}

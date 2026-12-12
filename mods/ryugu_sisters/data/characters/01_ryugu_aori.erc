@@ -1,0 +1,27 @@
+// ============================================================================
+// 龙宫三姐妹角色定义 (EraScript .erc · External Mod Pack: ryugu_sisters)
+// 100% Original Character Lore · Zero Third-Party Copyrighted Terms
+// Transparent Cutout Portraits: mods/ryugu_sisters/portraits/<id>/*.png
+// 全员皆为活过漫长岁月的太古苍穹银龙所化（成年现代形态）
+// ============================================================================
+
+chara("ryugu_aori")
+    set_name("银龙长姊 · 龙宫青璃")
+    set_short_name("龙宫青璃")
+    set_monogram("璃")
+    set_title("龙宫商社首席执行官")
+    set_gender("female")
+    set_avatar("ryugu_aori")
+    set_accent("#7DD3FC")
+    set_deck("builtin:vanguard_leon")
+    set_deck_name("苍穹融合高压轴")
+    set_home_city("city_starlight")
+    set_home_district("dist_starlight_city")
+    set_home_room("city_hall")
+    set_favor(22)
+    set_mood(84)
+    set_personality("成熟端庄 · 正宫气场 · 理论满级实战零")
+    set_bio("龙宫三姐妹中的大姐，太古苍穹银龙化形，左眼下点缀着一枚精致泪痣。身着白色高领针织衫与冰蓝西装外套的商界掌舵人，浑身散发着从容温和的成熟姐姐气场，实则从未谈过恋爱，被直球靠近时会瞬间耳根通红、扶眼镜的手微微发颤。牌风崇尚正面高攻的苍穹融合高压轴（王牌「苍穹究极银龙」「苍穹亚银龙」），起手卡死高星龙族时仍会微笑宣称这是战略性留白。")
+    add_talents("苍穹龙威", "苍穹融合高压", "理论派恋爱脑", "绝对神抽直觉")
+    set_outfit("默认")
+    set_kojo("mods/ryugu_sisters/scripts/kojo/ryugu_sisters.erk")

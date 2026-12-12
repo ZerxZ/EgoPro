@@ -165,8 +165,8 @@ func show_effect_activation(
 	tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag_lbl.add_theme_font_override("font", CardTextureCache.get_ui_font(true))
 	tag_lbl.add_theme_font_size_override("font_size", 12)
-	var mode_tag := "✖ 效果无效" if mode_int == 2 else ("✦ 效果结算" if mode_int == 1 else "⚡ 发动效果")
-	tag_lbl.text = "%s · CHAIN %d" % [mode_tag, maxi(1, chain_index)]
+	var mode_tag: String = BackendBridge.ui_text("duel.effect.negated") if mode_int == 2 else (BackendBridge.ui_text("duel.effect.resolved") if mode_int == 1 else BackendBridge.ui_text("duel.effect.activated"))
+	tag_lbl.text = BackendBridge.format_ui_text("duel.effect.chain", {"mode": mode_tag, "index": maxi(1, chain_index)})
 	tag_lbl.add_theme_color_override("font_color", col_accent if mode_int == 1 else col_primary)
 	vbox.add_child(tag_lbl)
 
@@ -176,7 +176,7 @@ func show_effect_activation(
 	name_lbl.clip_text = true
 	name_lbl.add_theme_font_override("font", CardTextureCache.get_ui_font(true))
 	name_lbl.add_theme_font_size_override("font_size", 15)
-	name_lbl.text = String(card_data.get("name", "卡片效果"))
+	name_lbl.text = String(card_data.get("name", BackendBridge.ui_text("duel.effect.title")))
 	name_lbl.add_theme_color_override("font_color", Color.WHITE)
 	vbox.add_child(name_lbl)
 

@@ -1,0 +1,23 @@
+ui_text("duel.verb.activate")
+    set_text("发动效果")
+
+ui_text("duel.verb.set_monster")
+    set_text("里侧盖放")
+
+ui_text("duel.verb.set_spell")
+    set_text("盖放魔陷")
+
+ui_text("duel.verb.repos")
+    set_text("变更表示")
+
+ui_text("duel.verb.to_attack")
+    set_text("转为攻击")
+
+ui_text("duel.verb.to_defense")
+    set_text("转为守备")
+
+ui_text("duel.verb.execute")
+    set_text("执行操作")
+
+ui_text("duel.verb.numbered_effect")
+    set_text("发动效果{number}")

@@ -25,13 +25,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 	private int _editorPreviewScreen = (int)LobbyScreen.Home;
 
-	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,MissionBoard,SoloHub,SoloGateList,SoloGateDetail,FeaturedCards,Credits,SpineGallery,WorldEntry,WorldNewGame,WorldLoadGame,CgGallery")]
+	[Export(PropertyHint.Enum, "Title,Home,DuelModeHub,SoloHub:4,SoloGateList:5,SoloGateDetail:6,FeaturedCards:7,Credits:8,SpineGallery:9,WorldEntry:10,WorldNewGame:11,WorldLoadGame:12")]
 	public int EditorPreviewScreen
 	{
 		get => _editorPreviewScreen;
 		set
 		{
-			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.CgGallery);
+			_editorPreviewScreen = Math.Clamp(value, 0, (int)LobbyScreen.WorldLoadGame);
 			if (Engine.IsEditorHint())
 			{
 				_state.CurrentScreen = (LobbyScreen)_editorPreviewScreen;
@@ -46,8 +46,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	private AsyncCardArtLoader? _artLoader;
 
 	protected override bool NeedsContinuousRedraw => !ReducedMotion && !LowEffectsMode;
-	private string _playerGenderKey = "male";
-	private string _playerAvatarPath = "";
 
 	public override void _Ready()
 	{
@@ -68,11 +66,9 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				_artLoader = new AsyncCardArtLoader(svc.Mount, IsMobilePlatform);
 				sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 				_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
-				_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 			}
 			else
 			{
-				RefreshPlayerAvatarTexture();
 				BuildSoloGates();
 			}
 		}
@@ -124,6 +120,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		{
 			_state.SyncOverlayStackWithFocus(FocusNavigator.FocusedId);
 			HandleKeyboardShortcuts();
+			if (_storyChallenges && _state.CurrentScreen == LobbyScreen.Home)
+			{
+				_storyChallenges = false;
+				Visible = false;
+				EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
+				return;
+			}
 			SyncLobbyNativeLineEdits();
 		}
 		else if (!Engine.IsEditorHint())
@@ -162,23 +165,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		int pageStep = ConsumePageStep();
 		if (pageStep != 0 && !_state.HasAnyModalOverlay)
 		{
-			if (_state.CurrentScreen == LobbyScreen.CgGallery && _state.CgGallery.IsViewerOpen)
-			{
-				if (_state.CgGallery.StepViewer(_state.CgGallerySnapshot, pageStep))
-				{
-					EmitSfx("button");
-					QueueRedraw();
-				}
-				return;
-			}
-			if (_state.CurrentScreen == LobbyScreen.MissionBoard)
-			{
-				_state.MissionCategoryIdx = (_state.MissionCategoryIdx + pageStep + 5) % 5;
-				_state.MissionScroll.ResetScroll();
-				EmitSfx("button");
-				QueueRedraw();
-				return;
-			}
 			if (_state.CurrentScreen == LobbyScreen.WorldLoadGame && _state.LoadSaveAreaTab == 0)
 			{
 				_state.LoadSavePageIndex = (_state.LoadSavePageIndex + pageStep + 10) % 10;
@@ -192,26 +178,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				_state.NewGameStep = Math.Clamp(_state.NewGameStep + pageStep, 0, 2);
 				EmitSfx("button");
 				QueueRedraw();
-				return;
-			}
-		}
-
-		if (_state.CurrentScreen == LobbyScreen.CgGallery && _state.CgGallery.IsViewerOpen && !_state.HasAnyModalOverlay)
-		{
-			if (ConsumeShortcut(Key.H))
-			{
-				_state.CgGallery.HideViewerHud = !_state.CgGallery.HideViewerHud;
-				EmitSfx("button");
-				QueueRedraw();
-				return;
-			}
-			if (NavDirThisFrame is EgoNavDir.Left or EgoNavDir.Right)
-			{
-				if (_state.CgGallery.StepViewer(_state.CgGallerySnapshot, NavDirThisFrame == EgoNavDir.Right ? 1 : -1))
-				{
-					EmitSfx("button");
-					QueueRedraw();
-				}
 				return;
 			}
 		}
@@ -244,7 +210,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				_artLoader.UpdateMount(svc.Mount);
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
 			_state.WorldSaveCatalog = _bridge.GetWorldSaveCatalog();
-			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 		}
 
 		_state.SubmenuOpen = false;
@@ -331,40 +296,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		QueueRedraw();
 	}
 
-	public void notify_duel_completed()
-	{
-		_state.SessionDuelsPlayed++;
-		_bridge?.Service?.LobbyProgression.RecordMissionProgress("play_duel", 1, additive: true);
-		SyncLobbyProgressionFromBackend(showPendingToasts: true);
-	}
+	private bool _storyChallenges;
 
-	public void notify_deck_editor_visited()
+	public void open_story_challenges()
 	{
-		_state.SessionDeckEdits++;
-		_bridge?.Service?.LobbyProgression.RecordMissionProgress("open_deck_editor", 1, additive: true);
-		SyncLobbyProgressionFromBackend(showPendingToasts: false);
-	}
-
-	public void sync_session_progress(int duelsPlayed, int practiceRuns, int deckEdits)
-	{
-		DuelBackendService? svc = _bridge?.Service;
-		if (duelsPlayed > _state.SessionDuelsPlayed)
-		{
-			_state.SessionDuelsPlayed = duelsPlayed;
-			svc?.LobbyProgression.RecordMissionProgress("play_duel", duelsPlayed);
-		}
-		if (practiceRuns > _state.SessionPracticeRuns)
-		{
-			_state.SessionPracticeRuns = practiceRuns;
-			svc?.LobbyProgression.RecordMissionProgress("solo_practice", practiceRuns);
-		}
-		if (deckEdits > _state.SessionDeckEdits)
-		{
-			_state.SessionDeckEdits = deckEdits;
-			svc?.LobbyProgression.RecordMissionProgress("open_deck_editor", deckEdits);
-		}
-		SyncLobbyProgressionFromBackend(showPendingToasts: true);
-		QueueRedraw();
+		open_lobby();
+		_storyChallenges = true;
+		_state.CurrentScreen = LobbyScreen.SoloHub;
 	}
 
 	public void refresh_after_external_data_change()
@@ -378,7 +316,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			ClearDynamicLruTextures();
 			CgImageTextureLoader.ClearCache();
 			sync_catalog_snapshot(_bridge.get_catalog_snapshot());
-			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
 		}
 		QueueRedraw();
 	}
@@ -389,11 +326,10 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		RefreshLobbyCast();
 
 		_state.PlayerName = ReadStr(cat, "player_name", EraGenderRules.DefaultPlayerName);
-		_playerGenderKey = ReadStr(cat, "player_gender", "male");
-		_state.PlayerGenderLabel = ReadStr(cat, "player_gender_label", "男性");
+		_state.PlayerGenderLabel = ReadStr(cat, "player_gender_label", ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_catalog_snapshot.player_gender_label"));
 		_state.TotalCardCount = ReadInt(cat, "total_card_count", 0);
 		_state.HasExternalData = ReadBool(cat, "has_external_data", false);
-		_state.ExternalClientKind = ReadStr(cat, "external_client_kind", "内置原创星光卡包");
+		_state.ExternalClientKind = ReadStr(cat, "external_client_kind", ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_catalog_snapshot.external_client_kind"));
 		_state.HasExternalEraScript = ReadBool(cat, "has_external_era_script", false);
 		_state.LoadedScriptsCount = ReadInt(cat, "loaded_scripts_count", 0);
 		_state.ModsCount = ReadInt(cat, "mods_count", 0);
@@ -404,16 +340,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		string notice = ReadStr(cat, "launcher_notice", "");
 		if (!string.IsNullOrWhiteSpace(notice))
 			_state.LauncherNotice = notice;
-
-		if (cat.ContainsKey("avatars") && cat["avatars"].VariantType == Variant.Type.Dictionary)
-		{
-			var av = cat["avatars"].AsGodotDictionary();
-			_playerAvatarPath = ReadStr(av, "player", "");
-		}
-		RefreshPlayerAvatarTexture();
-
-		if (_state.HasExternalData || _state.HasExternalEraScript)
-			_bridge?.Service?.LobbyProgression.RecordMissionProgress("byod_mount", 1);
 
 		string prevPlayerId = MainLobbyViews.GetSelectedPlayerDeck(_state)?.Id ?? "";
 		string prevBotId = MainLobbyViews.GetSelectedBotDeck(_state)?.Id ?? "";
@@ -523,7 +449,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_state.WorldSaveCatalog = res.Catalog;
 			if (!res.Success)
 			{
-				EgoProThemes.NotifyToast("继续游戏", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks"), res.Message, EgoStatusIntent.Warning, 2.8f);
 				EmitSfx("cancel");
 				return;
 			}
@@ -538,7 +464,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_state.WorldSaveCatalog = res.Catalog;
 			if (!res.Success)
 			{
-				EgoProThemes.NotifyToast("开始新游戏", res.Message, EgoStatusIntent.Danger, 3.0f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.2"), res.Message, EgoStatusIntent.Danger, 3.0f);
 				EmitSfx("cancel");
 				return;
 			}
@@ -553,7 +479,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_state.WorldSaveCatalog = res.Catalog;
 			if (!res.Success)
 			{
-				EgoProThemes.NotifyToast("读取存档", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.3"), res.Message, EgoStatusIntent.Warning, 2.8f);
 				EmitSfx("cancel");
 				return;
 			}
@@ -566,55 +492,25 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			if (Engine.IsEditorHint() || _bridge is null) return;
 			WorldSaveActionResult res = _bridge.DeleteWorldSaveSlot(slotId);
 			_state.WorldSaveCatalog = res.Catalog;
-			EgoProThemes.NotifyToast("删除存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
+			EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.4"), res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
 			EmitSfx(res.Success ? "cancel" : "button");
-			QueueRedraw();
-		},
-		ClaimMission: missionId =>
-		{
-			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
-			svc.LobbyProgression.RecordMissionProgress("visit_mission", 1);
-			LobbyRewardClaimResult res = svc.LobbyProgression.ClaimMission(missionId);
-			SyncLobbyProgressionFromBackend(showPendingToasts: false);
-			if (res.Success)
-			{
-				EgoProThemes.NotifyToast("任务奖励已领取", res.Message, EgoStatusIntent.Success, 3.2f);
-				EmitSfx("button");
-			}
-			else
-			{
-				EgoProThemes.NotifyToast("任务提示", res.Message, EgoStatusIntent.Info, 2.2f);
-			}
-			QueueRedraw();
-		},
-		ClaimAllMissions: () =>
-		{
-			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
-			svc.LobbyProgression.RecordMissionProgress("visit_mission", 1);
-			LobbyRewardClaimResult res = svc.LobbyProgression.ClaimAllMissions();
-			SyncLobbyProgressionFromBackend(showPendingToasts: false);
-			if (res.Success)
-			{
-				EgoProThemes.NotifyToast("全部任务奖励已领取", res.Message, EgoStatusIntent.Success, 3.5f);
-				EmitSfx("button");
-			}
 			QueueRedraw();
 		},
 		NotifySoloNodeLaunched: nodeId =>
 		{
-			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			if (!_storyChallenges || Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
 			LobbyRewardClaimResult? res = svc.LobbyProgression.RecordSoloNodeLaunched(nodeId);
 			SyncLobbyProgressionFromBackend(showPendingToasts: false);
 			if (res is { Success: true })
 			{
 				svc.LobbyProgression.ConsumePendingRewardToasts();
-				EgoProThemes.NotifyToast("单人演练首通奖励", res.Message, EgoStatusIntent.Success, 3.2f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.8"), res.Message, EgoStatusIntent.Success, 3.2f);
 			}
 			QueueRedraw();
 		},
 		NotifyMissionProgress: missionId =>
 		{
-			if (Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
+			if (!_storyChallenges || Engine.IsEditorHint() || _bridge?.Service is not { } svc) return;
 			svc.LobbyProgression.RecordMissionProgress(missionId, 1, additive: true);
 			SyncLobbyProgressionFromBackend(showPendingToasts: false);
 			QueueRedraw();
@@ -641,7 +537,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_state.WorldSaveCatalog = res.Catalog;
 			if (!res.Success)
 			{
-				EgoProThemes.NotifyToast("读取存档", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.3"), res.Message, EgoStatusIntent.Warning, 2.8f);
 				EmitSfx("cancel");
 				return;
 			}
@@ -656,7 +552,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				? _bridge.DeleteWorldAutoSlot(charId, slotId)
 				: _bridge.DeleteWorldManualSlot(charId, slotId);
 			_state.WorldSaveCatalog = res.Catalog;
-			EgoProThemes.NotifyToast("删除存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
+			EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.4"), res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.2f);
 			EmitSfx(res.Success ? "cancel" : "button");
 			QueueRedraw();
 		},
@@ -666,7 +562,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			WorldSaveActionResult res = _bridge.DeleteWorldCharacter(charId);
 			_state.WorldSaveCatalog = res.Catalog;
 			_state.SelectedSaveCharacterId = res.Catalog.ViewedCharacterId;
-			EgoProThemes.NotifyToast("删除角色存档", res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.6f);
+			EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks.9"), res.Message, res.Success ? EgoStatusIntent.Info : EgoStatusIntent.Warning, 2.6f);
 			EmitSfx(res.Success ? "cancel" : "button");
 			QueueRedraw();
 		},
@@ -677,7 +573,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			_state.WorldSaveCatalog = res.Catalog;
 			if (!res.Success)
 			{
-				EgoProThemes.NotifyToast("继续游戏", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.callbacks"), res.Message, EgoStatusIntent.Warning, 2.8f);
 				EmitSfx("cancel");
 				return;
 			}
@@ -685,32 +581,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			EmitSfx("button");
 			EmitSignal(SignalName.LobbyActionRequested, "open_rpg_world");
 		},
-		RefreshCgGallery: () =>
-		{
-			if (Engine.IsEditorHint() || _bridge is null) return;
-			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-			QueueRedraw();
-		},
-		ToggleCgFavorite: cgId =>
-		{
-			if (Engine.IsEditorHint() || _bridge is null || string.IsNullOrWhiteSpace(cgId)) return;
-			var (found, isFav) = _bridge.ToggleCgFavorite(cgId);
-			if (found)
-			{
-				_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-				EgoProThemes.NotifyToast("CG 收藏", isFav ? "已加入个人 CG 收藏夹" : "已取消收藏", EgoStatusIntent.Info, 1.8f);
-			}
-			QueueRedraw();
-		},
-		UnlockAllCgs: () =>
-		{
-			if (Engine.IsEditorHint() || _bridge is null) return;
-			int n = _bridge.UnlockAllCgs();
-			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-			EgoProThemes.NotifyToast("CG 鉴赏室", n > 0 ? $"已预览解锁全部 {n} 张未收集 CG！" : "全部 CG 均已解锁", EgoStatusIntent.Success, 2.4f);
-			QueueRedraw();
-		},
-		ResolveCgTexture: (path, fullRes) => CgImageTextureLoader.ResolveForHost(this, path, fullRes),
 		ResolveStaticArt: ResolveLobbyStaticArt,
 		OpenPortraitPicker: () => EmitSignal(SignalName.PortraitPickerRequested, ""),
 		PlaySfx: EmitSfx);
@@ -797,8 +667,8 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		{
 			FileMode = FileDialog.FileModeEnum.OpenFile,
 			Access = FileDialog.AccessEnum.Filesystem,
-			Title = "导入自定义玩家立绘（PNG / JPG / WebP）",
-			Filters = ["*.png, *.jpg, *.jpeg, *.webp ; 立绘图片"],
+			Title = ViewText.Get("ui.hosts.main_lobby_ego_ui.open_custom_portrait_picker_dialog.dlg"),
+			Filters = [ViewText.Get("ui.hosts.main_lobby_ego_ui.open_custom_portrait_picker_dialog.dlg.2")],
 			UseNativeDialog = true,
 		};
 		dlg.FileSelected += path =>
@@ -808,12 +678,12 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			{
 				_state.NewGamePlayerPortraitId = res.Option.Id;
 				_state.NewGamePortraitFilter = "custom";
-				EgoProThemes.NotifyToast("导入自定义立绘", res.Message, EgoStatusIntent.Success, 2.6f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.open_custom_portrait_picker_dialog"), res.Message, EgoStatusIntent.Success, 2.6f);
 				EmitSfx("button");
 			}
 			else
 			{
-				EgoProThemes.NotifyToast("导入失败", res.Message, EgoStatusIntent.Warning, 2.8f);
+				EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.open_custom_portrait_picker_dialog.2"), res.Message, EgoStatusIntent.Warning, 2.8f);
 				EmitSfx("cancel");
 			}
 			QueueRedraw();
@@ -830,7 +700,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		var svc = _bridge?.SpineService;
 		if (svc is null)
 		{
-			g.StatusMessage = "Spine 服务尚未初始化";
+			g.StatusMessage = ViewText.Get("ui.hosts.main_lobby_ego_ui.select_spine_gallery_descriptor");
 			return;
 		}
 
@@ -839,7 +709,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		g.ActiveDescriptor = desc;
 		g.ActiveInstance = null;
 		g.IsLoading = true;
-		g.StatusMessage = $"正在加载 {desc.Key}...";
+		g.StatusMessage = ViewText.Format("ui.hosts.main_lobby_ego_ui.select_spine_gallery_descriptor.2", ("key", desc.Key));
 
 		svc.RequestDescriptor(desc, gen, (asset, error) =>
 		{
@@ -849,7 +719,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			g.IsLoading = false;
 			if (asset is null)
 			{
-				g.StatusMessage = string.IsNullOrWhiteSpace(error) ? $"加载失败: {desc.Key}" : $"加载失败: {error}";
+				g.StatusMessage = string.IsNullOrWhiteSpace(error) ? ViewText.Format("ui.hosts.main_lobby_ego_ui.select_spine_gallery_descriptor.3", ("key", desc.Key)) : ViewText.Format("ui.hosts.main_lobby_ego_ui.select_spine_gallery_descriptor.4", ("error", error));
 				QueueRedraw();
 				return;
 			}
@@ -908,7 +778,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				"newgame_player_name",
 				_state.NewGameNameInputRect,
 				_state.NewGamePlayerName,
-				$"输入姓名（默认{EraGenderRules.DefaultPlayerName}）",
+				ViewText.Format("ui.hosts.main_lobby_ego_ui.sync_lobby_native_line_edits.newgame_player_name", ("default_player_name", EraGenderRules.DefaultPlayerName)),
 				onChanged: txt => _state.NewGamePlayerName = txt,
 				visible: true,
 				fontSize: 14f);
@@ -923,7 +793,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				"lobby_deck_search",
 				_state.DeckPickerSearchRect,
 				_state.DeckPickerSearch,
-				"输入卡组名关键词筛选...",
+				ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_native_line_edits.lobby_deck_search"),
 				onChanged: txt =>
 				{
 					_state.DeckPickerSearch = txt;
@@ -942,7 +812,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				"lobby_spine_search",
 				_state.SpineGallery.SearchBoxRect,
 				_state.SpineGallery.SearchQuery,
-				"搜索卡密 / 卡名 / 骨骼 ID...",
+				ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_native_line_edits.lobby_spine_search"),
 				onChanged: txt =>
 				{
 					_state.SpineGallery.SearchQuery = txt;
@@ -954,12 +824,6 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		EndNativeLineEditSync();
 	}
 
-	private void RefreshPlayerAvatarTexture()
-	{
-		Texture2D tex = DuelAvatarRegistry.ResolveAvatarTexture("player", _playerAvatarPath, _playerGenderKey);
-		_state.PlayerAvatarTexId = RegisterTexture("lobby_avatar:player", tex);
-	}
-
 	private void EmitSfx(string key)
 	{
 		if (!Engine.IsEditorHint())
@@ -967,7 +831,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	}
 
 	// =========================================================================
-	// Declarative Solo Gates & Missions Sync (data/solo/gates.erc + data/missions/missions.erc)
+	// Story chapter data and pending rewards
 	// =========================================================================
 
 	private void BuildSoloGates() =>
@@ -976,10 +840,9 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	private void SyncLobbyProgressionFromBackend(bool showPendingToasts)
 	{
 		_state.SoloGates.Clear();
-		_state.Missions.Clear();
 
-		string firstPlayerDeck = _state.PlayerDecks.Count > 0 ? _state.PlayerDecks[0].Id : "builtin:starlight_aria";
-		string firstBotDeck = _state.BotDecks.Count > 0 ? _state.BotDecks[0].Id : "builtin:vanguard_leon";
+		string firstPlayerDeck = _state.PlayerDecks.Count > 0 ? _state.PlayerDecks[0].Id : MainLobbyViews.PlayerDeck;
+		string firstBotDeck = _state.BotDecks.Count > 0 ? _state.BotDecks[0].Id : MainLobbyViews.BotDeck;
 
 		if (!Engine.IsEditorHint() && _bridge?.Service is { } svc)
 		{
@@ -1033,27 +896,11 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 					_state.LastPlayedSoloGateIdx = lastIdx;
 			}
 
-			foreach (LobbyMissionView m in svc.LobbyProgression.GetMissions())
-			{
-				_state.Missions.Add(new MainLobbyState.MissionItem
-				{
-					Id = m.Id,
-					Category = m.Category,
-					Title = m.Title,
-					Current = m.Current,
-					Target = m.Target,
-					RewardGlyph = m.RewardGlyph,
-					RewardText = m.RewardText,
-					RightMeta = m.RightMeta,
-					Claimed = m.Claimed,
-				});
-			}
-
 			if (showPendingToasts)
 			{
 				foreach (string toast in svc.LobbyProgression.ConsumePendingRewardToasts())
 				{
-					EgoProThemes.NotifyToast("单人试炼首通奖励", toast, EgoStatusIntent.Success, 3.6f);
+					EgoProThemes.NotifyToast(ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend"), toast, EgoStatusIntent.Success, 3.6f);
 				}
 			}
 		}
@@ -1062,10 +909,10 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			// Minimal Godot Editor [Tool] WYSIWYG preview sample when BackendBridge is inactive
 			_state.SoloGates.Add(new MainLobbyState.SoloGateItem(
 				Id: "preview_gate",
-				Title: "星光咏叹 · 展开入门 (预览)",
-				CategoryTag: "基础训练 · 单人试手",
-				ShortSubtitle: "编辑器预览样本 · 运行时从 data/solo/gates.erc 加载",
-				Overview: "运行时由纯 C# LobbyProgressionService 从 data/solo/gates.erc 加载并持久化通关奖励。",
+				Title: ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.2"),
+				CategoryTag: ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.3"),
+				ShortSubtitle: ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.4"),
+				Overview: ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.5"),
 				AccentTop: EgoColor.FromRgba(16, 62, 86, 244),
 				AccentBot: EgoColor.FromRgba(8, 22, 42, 248),
 				CoverCardCode: 90000101,
@@ -1076,20 +923,10 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				HasNewAlert: true,
 				Nodes:
 				[
-					new("preview_1", "练习", "practice", "⚔", 1, "单人试手 (预览)", "编辑器预览关卡节点。", "+120 DP", false),
+					new("preview_1", ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.6"), "practice", "⚔", 1, ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.7"), ViewText.Get("ui.hosts.main_lobby_ego_ui.sync_lobby_progression_from_backend.8"), "+120 DP", false),
 				]));
 
-			_state.Missions.Add(new MainLobbyState.MissionItem
-			{
-				Id = "preview_mission",
-				Category = "daily",
-				Title = "查看任务与系统指引 (预览)",
-				Current = 1,
-				Target = 1,
-				RewardGlyph = "✦",
-				RewardText = "+100 DP",
-				RightMeta = "日常热身",
-			});
+
 		}
 
 		_state.SelectedSoloGateIdx = Math.Clamp(_state.SelectedSoloGateIdx, 0, Math.Max(0, _state.SoloGates.Count - 1));
@@ -1163,28 +1000,27 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	{
 		if (!Engine.IsEditorHint()) return;
 
-		_state.PlayerName = "决斗者 (预览)";
-		_state.PlayerGenderLabel = "男性";
+		_state.PlayerName = ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state");
+		_state.PlayerGenderLabel = ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.2");
 		_state.TotalCardCount = 128;
 		_state.HasExternalData = false;
-		_state.ExternalClientKind = "内置原创星光卡包";
+		_state.ExternalClientKind = ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.3");
 		_state.HasExternalEraScript = false;
 		_state.LoadedScriptsCount = 0;
 		_state.ModsCount = 0;
 		_state.OcgEngine = "native";
-		RefreshPlayerAvatarTexture();
 
 		_state.PlayerDecks.Clear();
-		_state.PlayerDecks.Add(new DuelHudState.DeckItem("builtin:starlight_aria", "星光咏叹 · 初始构造", "builtin", 40, 15, 0, [90000001, 90000002, 90000003]));
-		_state.PlayerDecks.Add(new DuelHudState.DeckItem("local:cyber_tempest", "苍穹疾风 · 自定义构筑", "local", 42, 15, 15, [90000004, 90000005, 90000006]));
+		_state.PlayerDecks.Add(new DuelHudState.DeckItem("builtin:starlight_aria", ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.4"), "builtin", 40, 15, 0, [90000001, 90000002, 90000003]));
+		_state.PlayerDecks.Add(new DuelHudState.DeckItem("local:cyber_tempest", ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.5"), "local", 42, 15, 15, [90000004, 90000005, 90000006]));
 		_state.BotDecks.Clear();
-		_state.BotDecks.Add(new DuelHudState.DeckItem("builtin:vanguard_leon", "苍雷战骑 · 试作机", "builtin", 40, 10, 0, [90000007, 90000008, 90000009]));
+		_state.BotDecks.Add(new DuelHudState.DeckItem("builtin:vanguard_leon", ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.6"), "builtin", 40, 10, 0, [90000007, 90000008, 90000009]));
 
 		BuildSoloGates();
 
 		if (_state.CurrentScreen == LobbyScreen.FeaturedCards && _state.FeaturedCardCodes.Count == 0)
 		{
-			_state.FeaturedCardsTitle = "星光咏叹 · 登场卡片 (预览)";
+			_state.FeaturedCardsTitle = ViewText.Get("ui.hosts.main_lobby_ego_ui.apply_editor_preview_state.7");
 			_state.FeaturedCardCodes.AddRange([90000001, 90000002, 90000003, 90000004, 90000005, 90000006, 90000007, 90000008]);
 		}
 
@@ -1205,8 +1041,8 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		attack: 2500,
 		defense: 2000,
 		linkMarker: 0,
-		name: $"星光试作卡牌 #{code % 100}",
-		description: "（编辑器预览样本）①：展示 EgoPro 组件化赛博 UI 卡牌详情、光效卡框与自动换行排版效果。");
+		name: ViewText.Format("ui.hosts.main_lobby_ego_ui.editor_preview_card", ("value", code % 100)),
+		description: ViewText.Get("ui.hosts.main_lobby_ego_ui.editor_preview_card.2"));
 
 	// =========================================================================
 	// Helpers

@@ -18,6 +18,9 @@ var _ui_font_scale: float = 0.0
 var _awaiting_android_storage_permission: bool = false
 
 
+var _story_challenges := false
+
+
 func _ready() -> void:
 	_apply_mobile_content_scale()
 	var picker := preload("res://frontend/rpg/portrait_picker.gd").new()
@@ -38,11 +41,13 @@ func _ready() -> void:
 	_settings.visible = false
 	_deck_editor.visible = false
 	_chara_editor.visible = false
-	_lobby.call("sync_session_progress", SceneRouter.session_duels_completed, SceneRouter.session_practice_runs, SceneRouter.session_deck_edits)
+	_story_challenges = SceneRouter.consume_story_challenges()
 	if reopen_studio:
 		_lobby.visible = false
 		_chara_editor.call("set_ui_font_scale", _ui_font_scale)
 		_chara_editor.call("open_studio", "script", "")
+	elif _story_challenges:
+		_lobby.call("open_story_challenges")
 	else:
 		_lobby.call("open_lobby", not skip_title)
 	if _audio != null:
@@ -210,7 +215,7 @@ func _on_play_sfx(sfx_key: String) -> void:
 
 
 func _on_lobby_start_duel(mode_key: String, player_deck_id: String, bot_deck_id: String, partner_deck_id: String, opp2_deck_id: String, spectate: bool, start_vn: bool) -> void:
-	if player_deck_id != "":
+	if not _story_challenges and player_deck_id != "":
 		BackendBridge.set_selected_player_deck_id(player_deck_id)
 	SceneRouter.goto_duel({
 		"mode_key": mode_key,
@@ -220,19 +225,18 @@ func _on_lobby_start_duel(mode_key: String, player_deck_id: String, bot_deck_id:
 		"opp2_deck_id": opp2_deck_id,
 		"spectate": spectate,
 		"start_vn": start_vn,
+		"return_to_world": _story_challenges,
 	})
 
 
 func _on_lobby_start_solitaire(deck_id: String) -> void:
 	BackendBridge.clear_staged_solitaire_deck()
-	if deck_id != "":
+	if not _story_challenges and deck_id != "":
 		BackendBridge.set_selected_player_deck_id(deck_id)
-	SceneRouter.goto_solitaire(deck_id, false, 5, true, true)
+	SceneRouter.goto_solitaire(deck_id, false, 0, true, true, _story_challenges)
 
 
 func _on_open_deck_editor() -> void:
-	SceneRouter.record_deck_edit()
-	_lobby.call("notify_deck_editor_visited")
 	_lobby.call("close_lobby")
 	_settings.call("close_settings")
 	_chara_editor.call("close_editor_immediate")
@@ -280,7 +284,7 @@ func _on_studio_playtest_story(event_name: String, sim_lp: int, sim_turn: int) -
 	_story_vn.visible = true
 	_story_vn.call("invalidate_portrait_cache")
 	_story_vn.call("set_ui_font_scale", _ui_font_scale)
-	_story_vn.call("set_playtest_banner", "@EVENT(\"%s\") · 模拟 LP %d · T%d" % [event_name, sim_lp, sim_turn])
+	_story_vn.call("set_playtest_banner", BackendBridge.format_ui_text("main.shell.preview", {"event": event_name, "lp": sim_lp, "turn": sim_turn}))
 	BackendBridge.trigger_era_story_preview(event_name, sim_lp, sim_turn)
 
 
@@ -305,7 +309,7 @@ func _on_era_view_updated(event_type: String, payload: Dictionary) -> void:
 
 func _on_story_vn_activity_changed(active: bool) -> void:
 	if not active and _story_playtest_active:
-		_end_story_playtest("✓ 实机剧情模式试玩完毕：@EVENT(\"%s\")" % _story_playtest_event, false)
+		_end_story_playtest(BackendBridge.format_ui_text("main.shell.complete", {"event": _story_playtest_event}), false)
 
 
 func _end_story_playtest(msg: String, is_err: bool) -> void:
@@ -337,7 +341,7 @@ func _on_deck_editor_start_duel(deck_id: String) -> void:
 
 
 func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first: bool) -> void:
-	# Staged inline deck is already prepared on BackendBridge by DeckEditorEgoUiHost
+	_deck_editor.call("park_for_solitaire", false)
 	SceneRouter.goto_solitaire("", no_shuffle, start_hand, go_first, true)
 
 
@@ -508,7 +512,7 @@ func _on_settings_action(action: String) -> void:
 func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 	match event_type:
 		"external_data_loading":
-			var msg: String = String(payload.get("message", "正在后台加载外部素材..."))
+			var msg: String = String(payload.get("message", BackendBridge.ui_text("main.shell.loading")))
 			_settings.call("set_external_mount_feedback", "⏳ " + msg)
 		"external_data_changed":
 			_awaiting_android_storage_permission = false
@@ -520,11 +524,11 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 				_deck_editor.call("refresh_after_external_data_change")
 			if _chara_editor != null:
 				_chara_editor.call("refresh_after_external_data_change")
-			_settings.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
+			_settings.call("set_external_mount_feedback", "✓ " + String(payload.get("message", BackendBridge.ui_text("main.shell.mounted"))))
 		"external_data_error":
-			_settings.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))
+			_settings.call("set_external_mount_feedback", "✖ " + String(payload.get("message", BackendBridge.ui_text("main.shell.invalid"))))
 		"story_playtest_empty":
 			if _story_playtest_active:
-				_end_story_playtest(String(payload.get("message", "未找到可播放的事件")), true)
+				_end_story_playtest(String(payload.get("message", BackendBridge.ui_text("main.shell.no_story"))), true)
 		"project_hot_reloaded", "deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "developer_mode_changed", "locale_changed":
 			_refresh_catalog_all()

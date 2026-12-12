@@ -1,3 +1,4 @@
+using EgoPro.Backend.Content;
 using Xunit;
 using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.Core;
@@ -197,6 +198,138 @@ public sealed class DeckEditorBackendTests
 		finally
 		{
 			try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+		}
+	}
+
+	[Fact]
+	public void DeckHistoryTracksActualSavedContentIncludingPickupAndAppearance()
+	{
+		(INamedCardRepository named, ICardRepository cards, _, BanlistCatalog banlists, _) = CreateSampleEnvironment();
+		DirectoryInfo temp = Directory.CreateTempSubdirectory("EgoPro_DeckHistory_");
+		try
+		{
+			using var mount = new ExternalDataMount(explicitRoot: null, allowAutoDetect: false, tempWorkRoot: Path.Combine(temp.FullName, "work"));
+			var workspace = new DeckWorkspaceService(Path.Combine(temp.FullName, "decks"), mount, named, cards, banlists);
+			var session = workspace.CreateNewDeck("History", "", BanlistCatalog.UnrestrictedId);
+			Assert.True(session.TryAddCard(90010001).Success);
+			Assert.True(session.TogglePickupCard(90010001).Success);
+			Assert.True(session.SetCosmetics(101, 201, 301, 401).Success);
+			Assert.True(workspace.SaveSession(session).Success);
+			Assert.True(session.Undo());
+			Assert.True(session.IsDirty);
+			Assert.True(session.Redo());
+			Assert.False(session.IsDirty);
+			Assert.True(session.TryMoveCard(DeckZoneKind.Main, 0, DeckZoneKind.Side).Success);
+			Assert.True(session.IsDirty);
+			Assert.True(session.Undo());
+			Assert.False(session.IsDirty);
+			Assert.True(session.TogglePickupCard(90010001).Success);
+			Assert.True(session.IsDirty);
+			Assert.True(session.TogglePickupCard(90010001).Success);
+			Assert.False(session.IsDirty);
+			Assert.False(session.CanRedo);
+		}
+		finally { temp.Delete(true); }
+	}
+
+	[Fact]
+	public void FailedDeckSaveKeepsOriginalAndEditableDraft()
+	{
+		(INamedCardRepository named, ICardRepository cards, _, BanlistCatalog banlists, _) = CreateSampleEnvironment();
+		DirectoryInfo temp = Directory.CreateTempSubdirectory("EgoPro_DeckSave_");
+		try
+		{
+			using var mount = new ExternalDataMount(explicitRoot: null, allowAutoDetect: false, tempWorkRoot: Path.Combine(temp.FullName, "work"));
+			string root = Path.Combine(temp.FullName, "decks");
+			var workspace = new DeckWorkspaceService(root, mount, named, cards, banlists);
+			var session = workspace.CreateNewDeck("Original", "", BanlistCatalog.UnrestrictedId);
+			string oldFile = session.FilePath!;
+			string saved = File.ReadAllText(oldFile);
+			Assert.True(session.TryAddCard(90010001).Success);
+			File.WriteAllText(Path.Combine(root, "blocked"), "occupied");
+			Assert.False(workspace.SaveSession(session, "New", "blocked").Success);
+			Assert.Equal(saved, File.ReadAllText(oldFile));
+			Assert.Equal(oldFile, session.FilePath);
+			Assert.True(session.IsDirty);
+			Assert.True(workspace.SaveSession(session, "New", "available").Success);
+			Assert.False(session.IsDirty);
+			Assert.False(File.Exists(oldFile));
+			Assert.Equal([90010001], workspace.OpenDeck(session.DeckId).Main);
+		}
+		finally { temp.Delete(true); }
+	}
+
+	[Fact]
+	public void OpenDeckSessionUsesCurrentProjectTextAfterReload()
+	{
+		(INamedCardRepository named, ICardRepository cards, _, BanlistCatalog banlists, _) = CreateSampleEnvironment();
+		var active = new EraGameContentSnapshot
+		{
+			Texts = new Dictionary<string, string> { ["deck.workspace.import.empty"] = "Input required" }
+		};
+		var session = new DeckEditSession("local:demo", "demo", "", "local", true, null,
+			BanlistCatalog.UnrestrictedId, [90010001], [], [], null, named, cards, banlists, () => active);
+		Assert.Equal("Input required", session.TryImportFromText("").Message);
+		active = new EraGameContentSnapshot
+		{
+			Texts = new Dictionary<string, string>
+			{
+				["deck.workspace.import.empty"] = "请输入卡组",
+				["deck.workspace.import.success"] = "{side}/{extra}/{main}"
+			}
+		};
+		Assert.Equal("请输入卡组", session.TryImportFromText("").Message);
+		Assert.Equal("2/0/1", session.TryImportFromText("#main\n90010001\n!side\n90010002\n90010007\n").Message);
+		Assert.True(session.Undo());
+		Assert.Empty(session.Side);
+	}
+
+	[Fact]
+	public void DeckAppearanceWithoutPickupSurvivesFileImportAndUndoRedo()
+	{
+		(INamedCardRepository named, ICardRepository baseRepo, _, BanlistCatalog banlists, _) = CreateSampleEnvironment();
+		DirectoryInfo temp = Directory.CreateTempSubdirectory("EgoPro_DeckAppearance_");
+		try
+		{
+			using var mount = new ExternalDataMount(explicitRoot: null, allowAutoDetect: false, tempWorkRoot: Path.Combine(temp.FullName, "work"));
+			var workspace = new DeckWorkspaceService(Path.Combine(temp.FullName, "decks"), mount, named, baseRepo, banlists);
+			var session = workspace.CreateNewDeck("appearance", activeBanlistId: BanlistCatalog.UnrestrictedId);
+			Assert.True(session.TryAddCard(90010001).Success);
+			Assert.True(session.TogglePickupCard(90010001).Success);
+			Assert.True(session.SetCosmetics(101, 201, 301, 401).Success);
+			string original = session.ExportYdkText();
+
+			const string incoming = "#main\n90010007\n#extra\n90010004\n!side\n90010002\n#case\n#102\n#protector\n#202\n#field\n#302\n#grave\n#502\n#stand\n#602\n#mate\n#402\n";
+			Assert.True(session.TryImportFromText(incoming).Success);
+			Assert.Empty(session.Metadata.PickupCodes);
+			Assert.Equal(102, session.Metadata.CaseId);
+			Assert.Equal(202, session.Metadata.ProtectorId);
+			Assert.Equal(302, session.Metadata.FieldId);
+			Assert.Equal(502, session.Metadata.GraveId);
+			Assert.Equal(602, session.Metadata.StandId);
+			Assert.Equal(402, session.Metadata.MateId);
+			Assert.Equal([90010007], session.Main);
+			Assert.Equal([90010004], session.Extra);
+			Assert.Equal([90010002], session.Side);
+			string imported = session.ExportYdkText();
+			Assert.True(session.Undo());
+			Assert.Equal(original, session.ExportYdkText());
+			Assert.True(session.Undo());
+			Assert.Equal(0, session.Metadata.CaseId);
+			Assert.Equal([90010001], session.Metadata.PickupCodes);
+			Assert.True(session.Undo());
+			Assert.Empty(session.Metadata.PickupCodes);
+			Assert.True(session.Redo());
+			Assert.True(session.Redo());
+			Assert.Equal(original, session.ExportYdkText());
+			Assert.True(session.Redo());
+			Assert.Equal(imported, session.ExportYdkText());
+			Assert.True(workspace.SaveSession(session).Success);
+			Assert.Equal(imported, workspace.OpenDeck(session.DeckId).ExportYdkText());
+		}
+		finally
+		{
+			temp.Delete(recursive: true);
 		}
 	}
 

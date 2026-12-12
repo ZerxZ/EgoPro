@@ -1,0 +1,14 @@
+ui_text("duel.effect.chain")
+    set_text("{mode} · CHAIN {index}")
+
+ui_text("duel.effect.negated")
+    set_text("✖ 效果无效")
+
+ui_text("duel.effect.resolved")
+    set_text("✦ 效果结算")
+
+ui_text("duel.effect.activated")
+    set_text("⚡ 发动效果")
+
+ui_text("duel.effect.title")
+    set_text("卡片效果")

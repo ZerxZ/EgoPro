@@ -51,15 +51,15 @@ public static class DeckTestHandModal
 			// Header + 2-Tab switcher + Circle Close
 			using (ui.Row("th_hdr").Width(innerW).Height(42f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(8f))
 			{
-				ui.Label("th_ttl", $"模拟起手与构筑分析 · {Truncate(s.Session?.DeckName ?? "当前牌组", 16)}")
+				ui.Label("th_ttl", ViewText.Format("ui.deck.deck_test_hand_modal.render.th_ttl", ("truncate", Truncate(s.Session?.DeckName ?? "当前牌组", 16))))
 					.Bold().FontSize(17.5f).Color(DeckEditorTheme.TextPrimary);
 
 				using (ui.Row("th_tabs").Gap(8f).Align(EgoAlign.Center))
 				{
-					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t0", "起手试手 & 单人展开", 168f, 34f, activeLime: s.TestHandTab == 0, fontSize: 13f))
+					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t0", ViewText.Get("ui.deck.deck_test_hand_modal.render.th_t0"), 168f, 34f, activeLime: s.TestHandTab == 0, fontSize: 13f))
 						s.TestHandTab = 0;
 
-					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t1", "超几何概率 & 曲线", 156f, 34f, activeLime: s.TestHandTab == 1, fontSize: 13f))
+					if (DeckEditorTheme.RenderOvalPillButton(ui, "th_t1", ViewText.Get("ui.deck.deck_test_hand_modal.render.th_t1"), 156f, 34f, activeLime: s.TestHandTab == 1, fontSize: 13f))
 						s.TestHandTab = 1;
 
 					if (DeckEditorTheme.RenderCircleCloseButton(ui, "th_close", 34f))
@@ -94,14 +94,14 @@ public static class DeckTestHandModal
 
 				using (ui.Row("th_sim_hdr").Width(innerW).Height(36f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("th_sim_ttl", $"轻量模拟起手（已抽 {shown} / 主卡组 {mainTotal} 张）").Bold().FontSize(15f).Color(BorderCyan);
+					ui.Label("th_sim_ttl", ViewText.Format("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_sim_ttl", ("shown", shown), ("main_total", mainTotal))).Bold().FontSize(15f).Color(BorderCyan);
 					using (ui.Row("th_sim_btns").Gap(8f).Align(EgoAlign.Center))
 					{
-						if (CyberPrimitives.OvalPillButton(ui, "th_reshuf", "洗牌重抽 5 张", 136f, 34f, borderOverride: BorderMint, fontSize: 13.5f, icon: CyberIcon.RefreshCw))
+						if (CyberPrimitives.OvalPillButton(ui, "th_reshuf", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_reshuf"), 136f, 34f, borderOverride: BorderMint, fontSize: 13.5f, icon: CyberIcon.RefreshCw))
 							cb.RedrawTestHand();
 
 						bool canDrawMore = shown < s.TestHandOrder.Length && shown < 10;
-						if (ui.Button("th_draw1", "+1 抽牌").Height(34f).Pad(8f).Bold().FontSize(13.5f)
+						if (ui.Button("th_draw1", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_draw1")).Height(34f).Pad(8f).Bold().FontSize(13.5f)
 							.Bg(canDrawMore ? BtnBg : ModalBg)
 							.Border(1.3f, canDrawMore ? BorderGold : BtnBorder)
 							.Color(canDrawMore ? BorderGold : TextMuted).Radius(6f).Clicked() && canDrawMore)
@@ -111,7 +111,7 @@ public static class DeckTestHandModal
 
 						if (shown > 5)
 						{
-							if (ui.Button("th_rst5", "回 5 张").Height(34f).Pad(8f).FontSize(13f)
+							if (ui.Button("th_rst5", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_rst5")).Height(34f).Pad(8f).FontSize(13f)
 								.Bg(BtnBg).Border(1.1f, BtnBorder).Color(TextMuted).Radius(6f).Clicked())
 								s.TestHandDrawnCount = Math.Min(5, s.TestHandOrder.Length);
 						}
@@ -121,7 +121,7 @@ public static class DeckTestHandModal
 				if (mainTotal == 0 || shown == 0)
 				{
 					using (ui.Column("th_empty").Size(innerW, MathF.Max(120f, simH - 72f)).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-						ui.Label("th_et", "当前主卡组为空，请先加入卡片后再试手。").FontSize(14.5f).Color(TextMuted);
+						ui.Label("th_et", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_et")).FontSize(14.5f).Color(TextMuted);
 				}
 				else
 				{
@@ -169,30 +169,30 @@ public static class DeckTestHandModal
 				.Bg(CardBg).Border(1.6f, BorderMint).Radius(10f))
 			{
 				float innerW = width - 28f;
-				ui.Label("th_sol_ttl", "✦ 模式 B：可实操单人展开试手（内嵌 OCG 规则引擎 · 零干扰木桩对手）")
+				ui.Label("th_sol_ttl", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_sol_ttl"))
 					.Bold().FontSize(15f).Color(BorderMint);
-				ui.Label("th_sol_desc", $"直接用当前编辑中的卡组（主 {mainTotal} / 额 {extraTotal}，含未保存修改）进入真实 3D/2D 决斗场练习展开；对手自动跳过猜拳、连锁与回合，随时点左上角「← 返回卡组编辑」无缝回到当前编辑状态。")
+				ui.Label("th_sol_desc", ViewText.Format("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_sol_desc", ("main_total", mainTotal), ("extra_total", extraTotal)))
 					.Width(innerW).FontSize(13f).Color(TextMuted);
 
 				// Solitaire options bar
 				using (ui.Row("th_sol_opts").Width(innerW).Wrap().Gap(10f).Align(EgoAlign.Center))
 				{
-					ui.Label("tso_l1", "洗牌:").Bold().FontSize(13f).Color(BorderGold);
-					if (RenderToggleChip(ui, "tso_shuf0", "随机洗牌", !s.SolitaireNoShuffle, BorderCyan))
+					ui.Label("tso_l1", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_l1")).Bold().FontSize(13f).Color(BorderGold);
+					if (RenderToggleChip(ui, "tso_shuf0", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_shuf0"), !s.SolitaireNoShuffle, BorderCyan))
 						s.SolitaireNoShuffle = false;
-					if (RenderToggleChip(ui, "tso_shuf1", "不洗牌(按主卡组序)", s.SolitaireNoShuffle, BorderGold))
+					if (RenderToggleChip(ui, "tso_shuf1", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_shuf1"), s.SolitaireNoShuffle, BorderGold))
 						s.SolitaireNoShuffle = true;
 
-					ui.Label("tso_l2", "先后攻:").Bold().FontSize(13f).Color(BorderGold);
-					if (RenderToggleChip(ui, "tso_go1", "先攻 (T1)", s.SolitaireGoFirst, BorderMint))
+					ui.Label("tso_l2", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_l2")).Bold().FontSize(13f).Color(BorderGold);
+					if (RenderToggleChip(ui, "tso_go1", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_go1"), s.SolitaireGoFirst, BorderMint))
 						s.SolitaireGoFirst = true;
-					if (RenderToggleChip(ui, "tso_go2", "后攻 (T2+战阶)", !s.SolitaireGoFirst, BorderCyan))
+					if (RenderToggleChip(ui, "tso_go2", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_go2"), !s.SolitaireGoFirst, BorderCyan))
 						s.SolitaireGoFirst = false;
 
-					ui.Label("tso_l3", "起手:").Bold().FontSize(13f).Color(BorderGold);
+					ui.Label("tso_l3", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.tso_l3")).Bold().FontSize(13f).Color(BorderGold);
 					foreach (int hcnt in new[] { 5, 6, 7 })
 					{
-						if (RenderToggleChip(ui, $"tso_h{hcnt}", $"{hcnt}张", s.SolitaireStartHand == hcnt, BorderMint))
+						if (RenderToggleChip(ui, $"tso_h{hcnt}", ViewText.Format("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab", ("hcnt", hcnt)), s.SolitaireStartHand == hcnt, BorderMint))
 							s.SolitaireStartHand = hcnt;
 					}
 				}
@@ -201,9 +201,9 @@ public static class DeckTestHandModal
 				{
 					bool canLaunch = mainTotal >= 5;
 					if (!canLaunch)
-						ui.Label("th_sol_warn", "主卡组至少需 5 张卡才可启动实操试手").FontSize(12.5f).Color(BorderDanger);
+						ui.Label("th_sol_warn", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_sol_warn")).FontSize(12.5f).Color(BorderDanger);
 
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "th_sol_launch", "启动可实操单人展开试手", 254f, 40f, primary: canLaunch, danger: !canLaunch, fontSize: 14.5f, icon: CyberIcon.Play) && canLaunch)
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "th_sol_launch", ViewText.Get("ui.deck.deck_test_hand_modal.hand_test_and_solitaire_tab.th_sol_launch"), 254f, 40f, primary: canLaunch, danger: !canLaunch, fontSize: 14.5f, icon: CyberIcon.Play) && canLaunch)
 					{
 						s.TestHandModalOpen = false;
 						cb.LaunchSolitaireHandTest(s.SolitaireNoShuffle, s.SolitaireStartHand, s.SolitaireGoFirst);
@@ -219,7 +219,7 @@ public static class DeckTestHandModal
 		if (rep is null)
 		{
 			using (ui.Column("an_empty").Size(width, height).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-				ui.Label("an_et", "暂无卡组分析数据。").FontSize(14f).Color(TextMuted);
+				ui.Label("an_et", ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.an_et")).FontSize(14f).Color(TextMuted);
 			return;
 		}
 
@@ -241,7 +241,7 @@ public static class DeckTestHandModal
 				{
 					float cw = leftW - 20f;
 					DeckBreakdownStats b = rep.Breakdown;
-					ui.Label("an_c_ttl", $"构筑曲线 · 主 {b.MainTotal}（怪{b.MainMonsters} / 魔{b.MainSpells} / 陷{b.MainTraps}）· 额 {b.ExtraTotal}")
+					ui.Label("an_c_ttl", ViewText.Format("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.an_c_ttl", ("main_total", b.MainTotal), ("main_monsters", b.MainMonsters), ("main_spells", b.MainSpells), ("main_traps", b.MainTraps), ("extra_total", b.ExtraTotal)))
 						.Bold().FontSize(13.5f).Color(BorderCyan);
 
 					// Vertical Bar Chart for Main Deck Monster Levels ★1..★9+
@@ -275,12 +275,12 @@ public static class DeckTestHandModal
 					// Top Archetypes & Effect Role Profile
 					if (rep.TopArchetypes.Count > 0)
 					{
-						string archLine = "主要系列: " + string.Join(" · ", rep.TopArchetypes.Take(5).Select(static a => $"{a.Name}({a.Count})"));
+						string archLine = ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.arch_line") + string.Join(" · ", rep.TopArchetypes.Take(5).Select(static a => $"{a.Name}({a.Count})"));
 						ui.Label("an_arch", archLine).Width(cw).FontSize(12.5f).Color(BorderGold);
 					}
 					if (rep.EffectProfileTags.Count > 0)
 					{
-						string roleLine = "效果职能: " + string.Join(" · ", rep.EffectProfileTags.Take(5).Select(static r => $"{r.Tag}({r.Count})"));
+						string roleLine = ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.role_line") + string.Join(" · ", rep.EffectProfileTags.Take(5).Select(static r => $"{r.Tag}({r.Count})"));
 						ui.Label("an_role", roleLine).Width(cw).FontSize(12.5f).Color(BorderMint);
 					}
 				}
@@ -300,9 +300,9 @@ public static class DeckTestHandModal
 				float ow = width - 20f;
 				using (ui.Row("an_ohdr").Width(ow).Height(28f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("an_ot1", "主卡组单卡精确起手上手率（勾选左侧复选框加入右上「自定义初动/手坑组合」计算）")
+					ui.Label("an_ot1", ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.an_ot1"))
 						.Bold().FontSize(13f).Color(BorderGold);
-					ui.Label("an_ot2", "张数   |   先手5张≥1   |   后手6张≥1   |   5张≥2")
+					ui.Label("an_ot2", ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.an_ot2"))
 						.Bold().FontSize(12.5f).Color(TextMuted);
 				}
 
@@ -311,7 +311,7 @@ public static class DeckTestHandModal
 				if (rows.Count == 0)
 				{
 					using (ui.Column("an_no_rows").Size(ow, listH).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-						ui.Label("an_nrt", "主卡组为空。").FontSize(13.5f).Color(TextMuted);
+						ui.Label("an_nrt", ViewText.Get("ui.deck.deck_test_hand_modal.analytics_and_probability_tab.an_nrt")).FontSize(13.5f).Color(TextMuted);
 				}
 				else
 				{
@@ -388,10 +388,10 @@ public static class DeckTestHandModal
 			float innerW = width - 20f;
 			using (ui.Row("an_ghdr").Width(innerW).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(6f))
 			{
-				ui.Label("an_gt", $"自定义组合概率（已选 {groupCopies}/{deckSize} 张）").Bold().FontSize(13.5f).Color(BorderGold);
+				ui.Label("an_gt", ViewText.Format("ui.deck.deck_test_hand_modal.custom_group_odds_card.an_gt", ("group_copies", groupCopies), ("deck_size", deckSize))).Bold().FontSize(13.5f).Color(BorderGold);
 				using (ui.Row("an_gacts").Gap(5f))
 				{
-					if (ui.Button("an_sel3", "全选满3").Height(26f).Pad(5f).Bold().FontSize(11.5f)
+					if (ui.Button("an_sel3", ViewText.Get("ui.deck.deck_test_hand_modal.custom_group_odds_card.an_sel3")).Height(26f).Pad(5f).Bold().FontSize(11.5f)
 						.Bg(BtnBg).Border(1.1f, BorderCyan).Color(CyberTokens.TextPrimary).Radius(5f).Clicked())
 					{
 						s.CustomOddsCodes.Clear();
@@ -400,7 +400,7 @@ public static class DeckTestHandModal
 					}
 					if (s.CustomOddsCodes.Count > 0)
 					{
-						if (ui.Button("an_sclr", "清空").Height(26f).Pad(5f).FontSize(11.5f)
+						if (ui.Button("an_sclr", ViewText.Get("deck_editor.clear")).Height(26f).Pad(5f).FontSize(11.5f)
 							.Bg(CyberTokens.DangerBg).Border(1.1f, BorderDanger).Color(CyberTokens.Danger).Radius(5f).Clicked())
 							s.CustomOddsCodes.Clear();
 					}
@@ -410,15 +410,15 @@ public static class DeckTestHandModal
 			if (groupCopies == 0)
 			{
 				using (ui.Column("an_gempty").Width(innerW).Grow(1f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-					ui.Label("an_get", "在下方列表中勾选「初动点」或「手坑」卡片，\n实时计算先手 5 张 / 后手 6 张上手率与卡手率。")
+					ui.Label("an_get", ViewText.Get("ui.deck.deck_test_hand_modal.custom_group_odds_card.an_get"))
 						.Width(innerW - 12f).FontSize(13f).Color(TextMuted);
 			}
 			else
 			{
 				// Row 1: Going First (5 cards)
-				RenderOddsMetricRow(ui, "m5", innerW, "先手 5 张", odds.Prob5AtLeast1, odds.Prob5AtLeast2, odds.Prob5Zero, BorderMint);
+				RenderOddsMetricRow(ui, "m5", innerW, ViewText.Get("ui.deck.deck_test_hand_modal.custom_group_odds_card"), odds.Prob5AtLeast1, odds.Prob5AtLeast2, odds.Prob5Zero, BorderMint);
 				// Row 2: Going Second (6 cards)
-				RenderOddsMetricRow(ui, "m6", innerW, "后手 6 张", odds.Prob6AtLeast1, odds.Prob6AtLeast2, odds.Prob6Zero, BorderCyan);
+				RenderOddsMetricRow(ui, "m6", innerW, ViewText.Get("ui.deck.deck_test_hand_modal.custom_group_odds_card.2"), odds.Prob6AtLeast1, odds.Prob6AtLeast2, odds.Prob6Zero, BorderCyan);
 			}
 		}
 	}
@@ -433,17 +433,17 @@ public static class DeckTestHandModal
 
 			using (ui.Column($"omp1_{key}").Grow(1f).Align(EgoAlign.Center).Gap(2f))
 			{
-				ui.Label($"omp1_t_{key}", "≥1 张上手").FontSize(11.5f).Color(TextMuted);
+				ui.Label($"omp1_t_{key}", ViewText.Get("ui.deck.deck_test_hand_modal.odds_metric_row")).FontSize(11.5f).Color(TextMuted);
 				ui.Label($"omp1_v_{key}", $"{p1 * 100.0:0.2}%").Bold().FontSize(17f).Color(accent);
 			}
 			using (ui.Column($"omp2_{key}").Grow(1f).Align(EgoAlign.Center).Gap(2f))
 			{
-				ui.Label($"omp2_t_{key}", "≥2 张复数").FontSize(11.5f).Color(TextMuted);
+				ui.Label($"omp2_t_{key}", ViewText.Get("ui.deck.deck_test_hand_modal.odds_metric_row.2")).FontSize(11.5f).Color(TextMuted);
 				ui.Label($"omp2_v_{key}", $"{p2 * 100.0:0.2}%").Bold().FontSize(15f).Color(BorderGold);
 			}
 			using (ui.Column($"omp0_{key}").Grow(1f).Align(EgoAlign.Center).Gap(2f))
 			{
-				ui.Label($"omp0_t_{key}", "0 张(断档)").FontSize(11.5f).Color(TextMuted);
+				ui.Label($"omp0_t_{key}", ViewText.Get("ui.deck.deck_test_hand_modal.odds_metric_row.3")).FontSize(11.5f).Color(TextMuted);
 				ui.Label($"omp0_v_{key}", $"{p0 * 100.0:0.2}%").Bold().FontSize(15f).Color(BorderDanger);
 			}
 		}

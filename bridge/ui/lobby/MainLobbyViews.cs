@@ -30,8 +30,6 @@ public static partial class MainLobbyViews
 		Action<WorldNewGameOptions> StartNewWorldGame,
 		Action<int> LoadWorldSaveSlot,
 		Action<int> DeleteWorldSaveSlot,
-		Action<string>? ClaimMission = null,
-		Action? ClaimAllMissions = null,
 		Action<string>? NotifySoloNodeLaunched = null,
 		Action<string>? NotifyMissionProgress = null,
 		Func<string?, IReadOnlyList<PlayerPortraitOption>>? ListPlayerPortraits = null,
@@ -42,10 +40,6 @@ public static partial class MainLobbyViews
 		Action<string, int, bool>? DeleteWorldCharacterSlot = null,
 		Action<string>? DeleteWorldCharacter = null,
 		Action<string>? QuickContinueCharacter = null,
-		Action? RefreshCgGallery = null,
-		Action<string>? ToggleCgFavorite = null,
-		Action? UnlockAllCgs = null,
-		Func<string, bool, (ulong TextureId, float Aspect)>? ResolveCgTexture = null,
 		Func<string, (ulong TextureId, float Aspect)>? ResolveStaticArt = null,
 		Action<string>? PlaySfx = null,
 		Action? OpenPortraitPicker = null);
@@ -56,19 +50,19 @@ public static partial class MainLobbyViews
 
 	private static DuelModeDescriptor GetDuelMode(int index) => Math.Clamp(index, 0, DuelModeCount - 1) switch
 	{
-		0 => new("single_1v1", "标准 1v1 决斗", "STANDARD 1v1", "经典 8000 LP 单局对战 · 与自定义 AI 对手切磋展开与连锁博弈",
+		0 => new("single_1v1", ViewText.Get("ui.lobby.main_lobby.duel_mode"), "STANDARD 1v1", ViewText.Get("ui.lobby.main_lobby.duel_mode.2"),
 			CyberTokens.IsLight ? EgoColor.FromRgba(219, 234, 254, 248) : EgoColor.FromRgba(12, 46, 54, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(239, 246, 255, 252) : EgoColor.FromRgba(6, 18, 28, 248),
 			CyberTokens.LimeBright),
-		1 => new("match_bo3", "Match Bo3 换备赛", "MATCH BO3", "三局两胜竞技赛制 · 每局结束后自动进入副卡组换备与对手亮卡情报分析",
+		1 => new("match_bo3", ViewText.Get("ui.lobby.main_lobby.duel_mode.3"), "MATCH BO3", ViewText.Get("ui.lobby.main_lobby.duel_mode.4"),
 			CyberTokens.IsLight ? EgoColor.FromRgba(254, 243, 199, 248) : EgoColor.FromRgba(52, 38, 12, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(255, 251, 235, 252) : EgoColor.FromRgba(20, 14, 8, 248),
 			CyberTokens.Gold),
-		2 => new("tag_2v2", "2v2 搭档双打", "TAG DUEL 2v2", "共享 16000 LP 与场面 · 与 AI 搭档轮流执子对抗敌方双人组",
+		2 => new("tag_2v2", ViewText.Get("ui.lobby.main_lobby.duel_mode.5"), "TAG DUEL 2v2", ViewText.Get("ui.lobby.main_lobby.duel_mode.6"),
 			CyberTokens.IsLight ? EgoColor.FromRgba(209, 250, 229, 248) : EgoColor.FromRgba(12, 46, 44, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(236, 253, 245, 252) : EgoColor.FromRgba(6, 20, 26, 248),
 			CyberTokens.Mint),
-		_ => new("spectate", "AI 观战演示", "AI SPECTATE", "全自动 AI 对弈观战 · 随时自由切换 2x 加速、3D/2D 视角与暂停检视",
+		_ => new("spectate", ViewText.Get("ui.lobby.main_lobby.duel_mode.7"), "AI SPECTATE", ViewText.Get("ui.lobby.main_lobby.duel_mode.8"),
 			CyberTokens.IsLight ? EgoColor.FromRgba(237, 233, 254, 248) : EgoColor.FromRgba(34, 20, 62, 244),
 			CyberTokens.IsLight ? EgoColor.FromRgba(245, 243, 255, 252) : EgoColor.FromRgba(12, 10, 26, 248),
 			CyberTokens.Violet),
@@ -88,9 +82,6 @@ public static partial class MainLobbyViews
 				break;
 			case LobbyScreen.DuelModeHub:
 				RenderDuelModeHubScreen(ui, s, in cb);
-				break;
-			case LobbyScreen.MissionBoard:
-				RenderMissionBoardScreen(ui, host, s, in cb);
 				break;
 			case LobbyScreen.SoloHub:
 				MainLobbySoloViews.RenderSoloHub(ui, s, in cb);
@@ -127,28 +118,7 @@ public static partial class MainLobbyViews
 			case LobbyScreen.WorldLoadGame:
 				MainLobbyWorldEntryViews.RenderWorldLoadGame(ui, host, s, in cb);
 				break;
-			case LobbyScreen.CgGallery:
-			{
-				EgoVec2 vp = ui.Input.ViewportSize;
-				var cbLocal = cb;
-				var cgCb = new CyberCgGalleryView.Callbacks
-				{
-					OnClose = () => s.NavigateBack(),
-					OnToggleFavorite = id => cbLocal.ToggleCgFavorite?.Invoke(id),
-					OnUnlockAll = () => cbLocal.UnlockAllCgs?.Invoke(),
-					OnShowOnStage = null,
-					OnPlaySfx = sfx => cbLocal.PlaySfx?.Invoke(sfx),
-					ResolveCgTexture = (path, fullRes) => cbLocal.ResolveCgTexture?.Invoke(path, fullRes) ?? (0UL, 16f / 9f),
-				};
-				s.CgGalleryDrawer.Configure(ui, s.CgGallery, s.CgGallerySnapshot, in cgCb, baseZ: 92);
-				using (ui.Div("lobby_cg_gallery_root")
-					.Position(EgoPosition.Fixed).Inset(0f, 0f)
-					.Size(vp.X, vp.Y).ZIndex(92).CapturePointer())
-				{
-					ui.CustomDraw("lobby_cg_gallery_drawer", s.CgGalleryDrawer).Size(vp.X, vp.Y);
-				}
-				break;
-			}
+
 		}
 
 		// Right Slide-Out Submenu Drawer (Matches Image 2 top-right ≡ + earlier Submenu Reference!)
@@ -164,7 +134,7 @@ public static partial class MainLobbyViews
 		{
 			CyberPrimitives.RenderConfirmDialog(
 				ui, "lobby_notice_dlg", s.NoticeDialogTitle, s.NoticeDialogBody,
-				"知道了", null, out bool ok, out _, zIndex: 112);
+				ViewText.Get("ui.lobby.main_lobby.all.lobby_notice_dlg"), null, out bool ok, out _, zIndex: 112);
 			if (ok) s.NoticeDialogOpen = false;
 		}
 
@@ -174,10 +144,10 @@ public static partial class MainLobbyViews
 			CyberPrimitives.RenderConfirmDialog(
 				ui,
 				"lobby_del_char_dlg",
-				"确认永久删除整个角色存档？",
-				$"角色：{s.PendingDeleteWorldCharacterName}\n\n删除后将永久清除该角色下的全部手动存档、自动存档及故事模式独立卡组，无法恢复！",
-				primaryLabel: "永久删除角色",
-				secondaryLabel: "取消",
+				ViewText.Get("ui.lobby.main_lobby.all.lobby_del_char_dlg"),
+				ViewText.Format("ui.lobby.main_lobby.all.lobby_del_char_dlg.2", ("value", s.PendingDeleteWorldCharacterName)),
+				primaryLabel: ViewText.Get("ui.lobby.main_lobby.all.lobby_del_char_dlg.3"),
+				secondaryLabel: ViewText.Get("ui.lobby.main_lobby.all.lobby_del_char_dlg.4"),
 				out bool confirmed,
 				out bool cancelled,
 				isErrorAlert: true,
@@ -202,10 +172,10 @@ public static partial class MainLobbyViews
 			CyberPrimitives.RenderConfirmDialog(
 				ui,
 				"lobby_del_save_dlg",
-				"确认永久删除世界存档？",
-				$"{s.PendingDeleteWorldSaveSummary}\n\n删除后无法恢复，确定永久清除该存档位置吗？",
-				primaryLabel: "永久删除",
-				secondaryLabel: "取消",
+				ViewText.Get("ui.lobby.main_lobby.all.lobby_del_save_dlg"),
+				ViewText.Format("ui.lobby.main_lobby.all.lobby_del_save_dlg.2", ("pending_delete_world_save_summary", s.PendingDeleteWorldSaveSummary)),
+				primaryLabel: ViewText.Get("ui.lobby.main_lobby.all.lobby_del_save_dlg.3"),
+				secondaryLabel: ViewText.Get("ui.lobby.main_lobby.all.lobby_del_char_dlg.4"),
 				out bool confirmed,
 				out bool cancelled,
 				isErrorAlert: true,
@@ -266,14 +236,11 @@ public static partial class MainLobbyViews
 
 			// Top Bar
 			var cbLocal = cb;
-			RenderSubscreenHeader(ui, "dh", "自由决斗 · 模式选择", vpW, padL, padT,
+			RenderSubscreenHeader(ui, "dh", ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					int c = s.CountClaimableMissions();
-					if (CyberLobbyWidgets.TopIconAction(ui, "dh_mis", CyberIcon.Star, "任务", 62f, badgeText: c > 0 ? c.ToString() : null))
-						s.NavigateTo(LobbyScreen.MissionBoard);
-					if (CyberLobbyWidgets.TopIconAction(ui, "dh_set", CyberIcon.Settings, "设置", 62f))
+					if (CyberLobbyWidgets.TopIconAction(ui, "dh_set", CyberIcon.Settings, ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_set"), 62f))
 						cbLocal.OpenSettings();
 				});
 
@@ -299,8 +266,8 @@ public static partial class MainLobbyViews
 					{
 						ui.Label("dh_lc1", compact ? mode.EnTitle : $"EgoPro {mode.EnTitle}").Ellipsis(1).Bold().FontSize(14f).Color(CyberTokens.LimeBright);
 						bool showEgoCap = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-						string engLbl = showEgoCap ? "EgoOCG [实验性]" : "OCGCore 原生";
-						ui.Label("dh_lc2", compact ? engLbl : $"规则核心：{engLbl}").Ellipsis(1).Bold().FontSize(13f).Color(showEgoCap ? CyberTokens.Gold : CyberTokens.TextMuted);
+						string engLbl = showEgoCap ? ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.eng_lbl") : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.eng_lbl.2");
+						ui.Label("dh_lc2", compact ? engLbl : ViewText.Format("ui.lobby.main_lobby.duel_mode_hub_screen.dh_lc2", ("eng_lbl", engLbl))).Ellipsis(1).Bold().FontSize(13f).Color(showEgoCap ? CyberTokens.Gold : CyberTokens.TextMuted);
 					}
 
 					// Center Big Mode Emblem Stage
@@ -347,7 +314,7 @@ public static partial class MainLobbyViews
 									st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, CyberTokens.LimeGlow);
 								}
 								string shortMode = i switch { 0 => "1v1", 1 => "BO3", 2 => "2v2", _ => "AI" };
-								string shortTitle = i switch { 0 => "标准决斗", 1 => "换备赛", 2 => "搭档双打", _ => "观战" };
+								string shortTitle = i switch { 0 => ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.short_title"), 1 => ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.short_title.2"), 2 => ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.short_title.3"), _ => ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.short_title.4") };
 								ui.Label($"dhm_e_{i}", compact ? shortMode : dm.EnTitle).Bold().FontSize(11f).Color(sel ? CyberTokens.LimeBright : CyberTokens.CyanBright).Ellipsis(1);
 								ui.Label($"dhm_t_{i}", compact ? shortTitle : dm.Title).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).Ellipsis(1);
 								if (tile.Clicked())
@@ -368,8 +335,8 @@ public static partial class MainLobbyViews
 						if (s.DeveloperMode)
 						{
 							bool isEgo = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-							if (CyberPrimitives.SubmenuRow(ui, "dh_eng", compact ? "规则核心" : "规则核心切换 [实验性]", rightW, 46f,
-								rightHint: isEgo ? "EgoOCG [实验性]" : "OCGCore (原生)"))
+							if (CyberPrimitives.SubmenuRow(ui, "dh_eng", compact ? ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_eng") : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_eng.2"), rightW, 46f,
+								rightHint: isEgo ? ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.eng_lbl") : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_eng.3")))
 							{
 								s.OcgEngine = isEgo ? "native" : "ego_ocg";
 								cb.EmitLobbyAction("set_ocg_engine:" + s.OcgEngine);
@@ -377,26 +344,26 @@ public static partial class MainLobbyViews
 						}
 
 						DuelHudState.DeckItem? bot1 = GetSelectedBotDeck(s);
-						if (CyberPrimitives.SubmenuRow(ui, "dh_bot1", s.SelectedDuelModeIdx == 2 ? "对手 1 卡组" : "对手卡组", rightW, 46f,
-							rightHint: bot1 is not null ? CyberDeckBoxCard.CleanDeckLabel(bot1.Name) : "默认"))
+						if (CyberPrimitives.SubmenuRow(ui, "dh_bot1", s.SelectedDuelModeIdx == 2 ? ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot1") : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot1.2"), rightW, 46f,
+							rightHint: bot1 is not null ? CyberDeckBoxCard.CleanDeckLabel(bot1.Name) : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot1.3")))
 							OpenEmbeddedDeckPicker(s, "bot1");
 
 						if (s.SelectedDuelModeIdx == 2)
 						{
 							DuelHudState.DeckItem? pt = s.PlayerDecks.Count > 0 ? s.PlayerDecks[Math.Clamp(s.SelectedPartnerDeckIdx, 0, s.PlayerDecks.Count - 1)] : null;
-							if (CyberPrimitives.SubmenuRow(ui, "dh_pt", "搭档卡组", rightW, 46f,
-								rightHint: pt is not null ? CyberDeckBoxCard.CleanDeckLabel(pt.Name) : "默认"))
+							if (CyberPrimitives.SubmenuRow(ui, "dh_pt", ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_pt"), rightW, 46f,
+								rightHint: pt is not null ? CyberDeckBoxCard.CleanDeckLabel(pt.Name) : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot1.3")))
 								OpenEmbeddedDeckPicker(s, "partner");
 
 							DuelHudState.DeckItem? bot2 = s.BotDecks.Count > 0 ? s.BotDecks[Math.Clamp(s.SelectedOpp2DeckIdx, 0, s.BotDecks.Count - 1)] : null;
-							if (CyberPrimitives.SubmenuRow(ui, "dh_bot2", "对手 2 卡组", rightW, 46f,
-								rightHint: bot2 is not null ? CyberDeckBoxCard.CleanDeckLabel(bot2.Name) : "默认"))
+							if (CyberPrimitives.SubmenuRow(ui, "dh_bot2", ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot2"), rightW, 46f,
+								rightHint: bot2 is not null ? CyberDeckBoxCard.CleanDeckLabel(bot2.Name) : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_bot1.3")))
 								OpenEmbeddedDeckPicker(s, "bot2");
 						}
 						else
 						{
-							string tmTxt = s.TurnTimerSeconds <= 0 ? "无限思考" : $"{s.TurnTimerSeconds} 秒";
-							if (CyberPrimitives.SubmenuRow(ui, "dh_cfg", "规则设置", rightW, 46f, rightHint: tmTxt))
+							string tmTxt = s.TurnTimerSeconds <= 0 ? ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.tm_txt") : ViewText.Format("ui.lobby.main_lobby.duel_mode_hub_screen.tm_txt.2", ("turn_timer_seconds", s.TurnTimerSeconds));
+							if (CyberPrimitives.SubmenuRow(ui, "dh_cfg", ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.dh_cfg"), rightW, 46f, rightHint: tmTxt))
 								cb.OpenSettings();
 						}
 					}
@@ -423,8 +390,8 @@ public static partial class MainLobbyViews
 								ui, "dh_pd_gfx", rightW - 40f, compact ? 48f : 86f, caseCol,
 								pDeck?.PickupCodes ?? [], cb.ResolveCardArt);
 
-							string nm = pDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(pDeck.Name) : "星光原创卡组";
-							ui.Label("dh_pd_nm", $"切换出战牌组  ›  {nm}").Bold().FontSize(13.5f).MaxWidth(rightW - 30f).Ellipsis(1)
+							string nm = pDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(pDeck.Name) : ViewText.Get("ui.lobby.main_lobby.duel_mode_hub_screen.nm");
+							ui.Label("dh_pd_nm", ViewText.Format("ui.lobby.main_lobby.duel_mode_hub_screen.dh_pd_nm", ("nm", nm))).Bold().FontSize(13.5f).MaxWidth(rightW - 30f).Ellipsis(1)
 								.Color(dCard.Result().Hovered ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
 
 							if (dCard.Clicked())
@@ -434,141 +401,6 @@ public static partial class MainLobbyViews
 						string ctaTxt = s.SelectedDuelModeIdx == 3 ? "START SPECTATE" : "D U E L";
 						if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "dh_start_duel", ctaTxt, rightW, 58f, 24f))
 							LaunchCurrentModeDuel(s, in cb);
-					}
-				}
-			}
-		}
-	}
-
-	// =========================================================================
-	// Screen 3: Mission & Progress Board (Reference Image 3)
-	// =========================================================================
-
-	private static void RenderMissionBoardScreen(EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, in Callbacks cb)
-	{
-		float vpW = ui.Input.ViewportSize.X;
-		float vpH = ui.Input.ViewportSize.Y;
-		float padL = 20f + s.SafeLeft;
-		float padR = 20f + s.SafeRight;
-		float padT = 8f + s.SafeTop;
-		float padB = 14f + s.SafeBottom;
-		const float topBarH = 56f;
-		float sideW = vpW < 960f ? 200f : 254f;
-
-		using (ui.Div("mis_root")
-			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(70)
-			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
-			.CapturePointer())
-		{
-			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "ms_bg");
-
-			RenderSubscreenHeader(ui, "ms", "任务与探索进度", vpW, padL, padT,
-				onBack: () => s.NavigateBack(),
-				rightExtra: () =>
-				{
-					if (CyberPrimitives.OvalPillButton(ui, "ms_info", "说明", 96f, 34f, borderOverride: CyberTokens.Lime, fontSize: 13f))
-					{
-						s.NoticeDialogTitle = "探索任务说明";
-						s.NoticeDialogBody = "任务面板记录当前本地对局、牌组构筑、单人演练与外部素材挂载进度，完全离线运行、无商业内购与抽卡。";
-						s.NoticeDialogOpen = true;
-					}
-				});
-
-			float bodyTop = padT + topBarH + 14f;
-			float bodyH = MathF.Max(240f, vpH - bodyTop - padB);
-			float rightX = padL + sideW + 20f;
-			float rightW = MathF.Max(280f, vpW - rightX - padR);
-
-			// Left Category Sidebar (Matches Image 3!)
-			(string Key, string Label)[] cats =
-			[
-				("all", "所有任务"),
-				("daily", "日常热身"),
-				("milestone", "决斗里程碑"),
-				("deck", "构筑探索"),
-				("guide", "系统指引"),
-			];
-
-			using (ui.Column("ms_side")
-				.Position(EgoPosition.Absolute).Inset(bodyTop, padL)
-				.Size(sideW, bodyH).Gap(8f))
-			{
-				for (int i = 0; i < cats.Length; i++)
-				{
-					string ck = cats[i].Key;
-					int openCnt = ck == "all"
-						? s.Missions.Count(static m => !m.Claimed)
-						: s.Missions.Count(m => !m.Claimed && m.Category == ck);
-
-					using (ui.Div($"ms_cat_w_{i}").Size(sideW, 46f).Shrink(0f))
-					{
-						if (CyberPrimitives.SidebarCategoryButton(ui, $"ms_cat_{i}", cats[i].Label, sideW, 46f, active: s.MissionCategoryIdx == i))
-						{
-							s.MissionCategoryIdx = i;
-							s.MissionScroll.ResetScroll();
-						}
-						if (openCnt > 0)
-						{
-							using (ui.Div($"ms_cat_bw_{i}").Position(EgoPosition.Absolute).Inset(-5f, sideW - 18f).Size(22f, 22f))
-								CyberLobbyWidgets.AlertBadge(ui, $"ms_cat_b_{i}", openCnt.ToString(), 22f);
-						}
-					}
-				}
-			}
-
-			// Right Clamped Scrollable Mission Milestone List
-			string activeCatKey = cats[Math.Clamp(s.MissionCategoryIdx, 0, cats.Length - 1)].Key;
-			var visibleMissions = activeCatKey == "all"
-				? s.Missions
-				: s.Missions.Where(m => m.Category == activeCatKey).ToList();
-
-			float listH = MathF.Max(180f, bodyH - 64f);
-			var cbLocal = cb;
-			using (ui.Column("ms_right")
-				.Position(EgoPosition.Absolute).Inset(bodyTop, rightX).Size(rightW, listH))
-			{
-				EgoClampedScroll.Render(ui, host, "ms_scr", s.MissionScroll, rightW, listH, (u, cw) =>
-				{
-					using (u.Column("ms_list").Width(cw).Gap(12f).Pad(4f, 4f))
-					{
-						float rowW = cw - 8f;
-						for (int i = 0; i < visibleMissions.Count; i++)
-						{
-							var m = visibleMissions[i];
-							if (CyberLobbyWidgets.ProgressMilestoneRow(
-								u, $"ms_row_{m.Id}", m.Title, m.Current, m.Target,
-								m.RewardGlyph, m.RewardText, m.RightMeta, rowW, claimed: m.Claimed))
-							{
-								if (cbLocal.ClaimMission is not null)
-									cbLocal.ClaimMission(m.Id);
-								else
-									m.Claimed = true;
-							}
-						}
-					}
-				}, wheelStepPx: 54f, allowScroll: !s.HasAnyModalOverlay);
-			}
-
-			// Bottom-Right Angled Chamfered "全部确认" Footer Bar (Matches Image 3!)
-			int claimableAll = s.CountClaimableMissions();
-			float footW = 300f;
-			using (ui.Row("ms_foot")
-				.Position(EgoPosition.Absolute).Inset(vpH - 60f - s.SafeBottom, vpW - footW - padR).Size(footW, 50f)
-				.Justify(EgoJustify.End).Align(EgoAlign.Center))
-			{
-				if (CyberPrimitives.ChamferSlashButton(
-					ui, "ms_claim_all",
-					claimableAll > 0 ? $"确认全部 ({claimableAll})" : "暂无可确认项",
-					240f, 44f, primary: claimableAll > 0, fontSize: 14.5f) && claimableAll > 0)
-				{
-					if (cb.ClaimAllMissions is not null)
-					{
-						cb.ClaimAllMissions();
-					}
-					else
-					{
-						foreach (var m in s.Missions)
-							if (m.IsClaimable) m.Claimed = true;
 					}
 				}
 			}
@@ -635,7 +467,7 @@ public static partial class MainLobbyViews
 
 			using (ui.Row("lsub_hdr").Width(rowW).Height(42f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("lsub_t", "系统菜单").Bold().FontSize(19f).Color(CyberTokens.TextPrimary);
+				ui.Label("lsub_t", ViewText.Get("ui.lobby.main_lobby.lobby_submenu_drawer.lsub_t")).Bold().FontSize(19f).Color(CyberTokens.TextPrimary);
 				if (CyberPrimitives.CircleCloseButton(ui, "lsub_x", 42f))
 					s.SubmenuOpen = false;
 			}
@@ -650,77 +482,62 @@ public static partial class MainLobbyViews
 	{
 		using (ui.Column("items").Width(rowW).Gap(9f).Shrink(0f))
 		{
-			ui.Label("lsub_g1", "玩法与设置").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_theme", "界面配色", rowW, 46f, rightHint: EgoProThemes.Current.Name, accentPrimary: true))
+			ui.Label("lsub_g1", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_g1")).FontSize(12.5f).Color(CyberTokens.TextMuted);
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_theme", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_theme"), rowW, 46f, rightHint: EgoProThemes.Current.Name, accentPrimary: true))
 			{
 				string nextId = EgoProThemes.CycleNext(showToast: true);
 				cb.EmitLobbyAction($"set_ui_theme:{nextId}");
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_set", "游戏设置", rowW, 46f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_set", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_set"), rowW, 46f))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenSettings();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_dk", "卡组编辑", rowW, 48f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_dk", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_dk"), rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenDeckEditor();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", "创作工坊", rowW, 48f, rightHint: "Studio"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_ch"), rowW, 48f, rightHint: "Studio"))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenCharacterEditor();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_solo", "单人剧本与展开演练", rowW, 48f))
-			{
-				s.SubmenuOpen = false;
-				s.NavigateTo(LobbyScreen.SoloHub);
-			}
-			string cgHint = s.CgGallerySnapshot is { TotalCount: > 0 } cgSnap
-				? $"{cgSnap.UnlockedCount}/{cgSnap.TotalCount}"
-				: "画廊";
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_cg", "CG 事件画廊", rowW, 48f, rightHint: cgHint))
-			{
-				s.SubmenuOpen = false;
-				cb.RefreshCgGallery?.Invoke();
-				s.CgGallery.GridScrollY = 0f;
-				s.NavigateTo(LobbyScreen.CgGallery);
-			}
 			int spineCount = cb.GetSpineCatalog().Count;
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_spine", "Spine 动态演出鉴赏廊", rowW, 48f, rightHint: spineCount > 0 ? $"{spineCount} 套" : "BYOD"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_spine", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_spine"), rowW, 48f, rightHint: spineCount > 0 ? ViewText.Format("ui.lobby.main_lobby.submenu_items.lsub_spine.2", ("spine_count", spineCount)) : "BYOD"))
 			{
 				s.SubmenuOpen = false;
 				s.NavigateTo(LobbyScreen.SpineGallery);
 			}
 
-			ui.Label("lsub_g2", "外置资源与热重载").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_ygo", "扫描外部素材", rowW, 48f, rightHint: s.HasExternalData ? "已挂载" : "BYOD"))
+			ui.Label("lsub_g2", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_g2")).FontSize(12.5f).Color(CyberTokens.TextMuted);
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_ygo", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_ygo"), rowW, 48f, rightHint: s.HasExternalData ? ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_ygo.2") : "BYOD"))
 			{
 				s.SubmenuOpen = false;
 				cb.EmitLobbyAction("scan_mobile_ygomobile");
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_rel", "热重载外置脚本与本地化", rowW, 48f, rightHint: "F5"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_rel", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_rel"), rowW, 48f, rightHint: "F5"))
 			{
 				s.SubmenuOpen = false;
 				cb.EmitLobbyAction("hot_reload_project");
 			}
 
-			ui.Label("lsub_g3", "关于、许可与致谢").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", "关于 EgoPro 与开源许可", rowW, 48f))
+			ui.Label("lsub_g3", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_g3")).FontSize(12.5f).Color(CyberTokens.TextMuted);
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_credits"), rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				s.CreditsPanel.ActiveSectionIdx = 0;
 				s.CreditsScroll.ResetScroll();
 				s.NavigateTo(LobbyScreen.Credits);
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", "原作与非商用声明", rowW, 48f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_notice"), rowW, 48f))
 			{
 				s.SubmenuOpen = false;
-				s.NoticeDialogTitle = "关于 EgoPro / EgoAlterSphere · 版权与许可声明";
+				s.NoticeDialogTitle = ViewText.Get("ui.lobby.main_lobby.submenu_items");
 				s.NoticeDialogBody = OpenSourceCreditsCatalog.About.PlainTextNotice;
 				s.NoticeDialogOpen = true;
 			}
-			if (s.CurrentScreen != LobbyScreen.Title && CyberPrimitives.SubmenuRow(ui, "lsub_ttl", "返回标题画面", rowW, 48f))
+			if (s.CurrentScreen != LobbyScreen.Title && CyberPrimitives.SubmenuRow(ui, "lsub_ttl", ViewText.Get("ui.lobby.main_lobby.submenu_items.lsub_ttl"), rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				s.History.Clear();
@@ -752,10 +569,10 @@ public static partial class MainLobbyViews
 		};
 		string title = seat switch
 		{
-			"player" => "选择我方出战牌组",
-			"partner" => "选择 2v2 AI 搭档牌组",
-			"bot2" => "选择对手 2 牌组",
-			_ => "选择对手 AI 牌组",
+			"player" => ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.title"),
+			"partner" => ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.title.2"),
+			"bot2" => ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.title.3"),
+			_ => ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.title.4"),
 		};
 
 		float vpW = ui.Input.ViewportSize.X;
@@ -782,9 +599,9 @@ public static partial class MainLobbyViews
 					using (ui.Row("lbdp_cnt_r").Gap(5f).Align(EgoAlign.Center))
 					{
 						CyberIcons.Render(ui, "lbdp_cnt_ic", CyberIcon.Layers, 15f, CyberTokens.CyanBright);
-						ui.Label("lbdp_cnt", $"{list.Count} 套").Bold().FontSize(15f).Color(CyberTokens.CyanBright);
+						ui.Label("lbdp_cnt", ViewText.Format("ui.lobby.main_lobby.embedded_deck_picker.lbdp_cnt", ("count", list.Count))).Bold().FontSize(15f).Color(CyberTokens.CyanBright);
 					}
-					if (CyberPrimitives.OvalPillButton(ui, "lbdp_ed", "打开编辑器", 118f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
+					if (CyberPrimitives.OvalPillButton(ui, "lbdp_ed", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.lbdp_ed"), 118f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
 					{
 						s.ActiveDeckPickerSeat = "";
 						cbHdr.OpenDeckEditor();
@@ -818,8 +635,8 @@ public static partial class MainLobbyViews
 					using (ui.Row("lbdp_tabs").Grow(1f).Height(34f).Gap(6f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 					{
 						(string Id, string Lbl)[] tabs = isPlayerList
-							? [("all", "全部牌组"), ("local", "★ 本地/决斗者"), ("ai", "AI 预组"), ("builtin", "内置原创")]
-							: [("all", "全部对手"), ("ai", "AI 预组"), ("builtin", "内置原创")];
+							? [("all", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs")), ("local", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.2")), ("ai", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.3")), ("builtin", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.4"))]
+							: [("all", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.5")), ("ai", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.3")), ("builtin", ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.tabs.4"))];
 						foreach ((string fid, string flbl) in tabs)
 						{
 							if (CyberPrimitives.OvalPillButton(ui, $"lbdpt_{fid}", flbl, isCompact ? 80f : 104f, 30f, activeLime: s.DeckPickerFilter == fid, fontSize: 12.5f))
@@ -872,7 +689,7 @@ public static partial class MainLobbyViews
 							u, "lbdp_t", d.Id, d.Name, d.SourceKind,
 							d.MainCount, d.ExtraCount, d.SideCount,
 							d.PickupCodes ?? [], cos, cbLocal.ResolveCardArt, cw, ch,
-							isSelected: isSel, topLeftTag: isSel ? "◆ 当前出战" : null))
+							isSelected: isSel, topLeftTag: isSel ? ViewText.Get("ui.lobby.main_lobby.embedded_deck_picker.lbdp_t") : null))
 							picked = origIdx;
 					});
 
@@ -920,13 +737,13 @@ public static partial class MainLobbyViews
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "cr_bg");
 
 			var cbLocal = cb;
-			RenderSubscreenHeader(ui, "cr", "关于 EgoPro / EgoAlterSphere · 原作归属与开源许可", vpW, padL, padT,
+			RenderSubscreenHeader(ui, "cr", ViewText.Get("ui.lobby.main_lobby.credits_screen"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					if (CyberLobbyWidgets.TopIconAction(ui, "cr_set", CyberIcon.Settings, "设置", 62f))
+					if (CyberLobbyWidgets.TopIconAction(ui, "cr_set", CyberIcon.Settings, ViewText.Get("ui.lobby.main_lobby.credits_screen.cr_set"), 62f))
 						cbLocal.OpenSettings();
-					if (CyberLobbyWidgets.TopIconAction(ui, "cr_sub", CyberIcon.Menu, "副菜单", 68f, active: s.SubmenuOpen))
+					if (CyberLobbyWidgets.TopIconAction(ui, "cr_sub", CyberIcon.Menu, ViewText.Get("ui.lobby.main_lobby.credits_screen.cr_sub"), 68f, active: s.SubmenuOpen))
 						s.SubmenuOpen = !s.SubmenuOpen;
 				});
 
@@ -935,7 +752,7 @@ public static partial class MainLobbyViews
 			float rightX = padL + sideW + 20f;
 			float rightW = MathF.Max(260f, vpW - rightX - padR);
 
-			// Left Category Sidebar (Matches MissionBoard & Settings Dual-Column Aesthetic!)
+			// Left Category Sidebar
 			using (ui.Column("cr_side")
 				.Position(EgoPosition.Absolute).Inset(bodyTop, padL)
 				.Size(sideW, bodyH).Gap(8f))
@@ -959,8 +776,8 @@ public static partial class MainLobbyViews
 					.Border(1.2f, CyberTokens.CyanHairline)
 					.Chamfer(8f, 8f, 8f, 8f))
 				{
-					ui.Label("crs_h", "提示").Bold().FontSize(13f).Color(CyberTokens.LimeBright);
-					ui.Label("crs_b", "点击右侧任意开源组件卡片，即可展开阅读完整的标准许可证条款并支持一键复制。")
+					ui.Label("crs_h", ViewText.Get("ui.lobby.main_lobby.credits_screen.crs_h")).Bold().FontSize(13f).Color(CyberTokens.LimeBright);
+					ui.Label("crs_b", ViewText.Get("ui.lobby.main_lobby.credits_screen.crs_b"))
 						.Width(sideW - 28f).FontSize(11.8f).Color(CyberTokens.TextMuted);
 				}
 			}
@@ -1006,19 +823,17 @@ public static partial class MainLobbyViews
 		DuelModeDescriptor mode = GetDuelMode(s.SelectedDuelModeIdx);
 		bool spectate = mode.Key == "spectate";
 		string modeKey = spectate ? "single_1v1" : mode.Key;
-		string pid = GetSelectedPlayerDeck(s)?.Id ?? "builtin:starlight_aria";
-		string bid = GetSelectedBotDeck(s)?.Id ?? "builtin:vanguard_leon";
+		string pid = GetSelectedPlayerDeck(s)?.Id ?? MainLobbyViews.PlayerDeck;
+		string bid = GetSelectedBotDeck(s)?.Id ?? MainLobbyViews.BotDeck;
 		string ptId = s.PlayerDecks.Count > 0 ? s.PlayerDecks[Math.Clamp(s.SelectedPartnerDeckIdx, 0, s.PlayerDecks.Count - 1)].Id : pid;
 		string b2Id = s.BotDecks.Count > 0 ? s.BotDecks[Math.Clamp(s.SelectedOpp2DeckIdx, 0, s.BotDecks.Count - 1)].Id : bid;
-		s.SessionDuelsPlayed++;
-		s.MarkMissionProgress("play_duel", s.SessionDuelsPlayed);
 		cb.StartDuel(modeKey, pid, bid, ptId, b2Id, spectate, false);
 	}
 
 	private static void LaunchSpectateDuel(MainLobbyState s, in Callbacks cb)
 	{
-		string pid = GetSelectedPlayerDeck(s)?.Id ?? "builtin:starlight_aria";
-		string bid = GetSelectedBotDeck(s)?.Id ?? "builtin:vanguard_leon";
+		string pid = GetSelectedPlayerDeck(s)?.Id ?? MainLobbyViews.PlayerDeck;
+		string bid = GetSelectedBotDeck(s)?.Id ?? MainLobbyViews.BotDeck;
 		cb.StartDuel("single_1v1", pid, bid, pid, bid, true, false);
 	}
 }

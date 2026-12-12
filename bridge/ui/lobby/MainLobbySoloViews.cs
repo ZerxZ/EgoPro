@@ -36,13 +36,13 @@ public static class MainLobbySoloViews
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "sh_bg");
 
-			MainLobbyViews.RenderSubscreenHeader(ui, "sh", "单人模式 · 剧本与挑战", vpW, padL, padT,
+			MainLobbyViews.RenderSubscreenHeader(ui, "sh", ViewText.Get("ui.lobby.main_lobby_solo.solo_hub"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
 					string eraTag = s.HasExternalEraScript
-						? $"✦ 已挂载外置 EraScript ({s.LoadedScriptsCount} 脚本)"
-						: "外置 EraScript：未挂载（内置原创演练）";
+						? ViewText.Format("ui.lobby.main_lobby_solo.solo_hub.era_tag", ("loaded_scripts_count", s.LoadedScriptsCount))
+						: ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.era_tag.2");
 					ui.Label("sh_era", eraTag).Bold().FontSize(12.5f)
 						.Color(s.HasExternalEraScript ? CyberTokens.LimeBright : CyberTokens.CyanBright);
 				});
@@ -66,7 +66,7 @@ public static class MainLobbySoloViews
 						.Bg(CyberTokens.PanelGlass)
 						.Border(1.4f, CyberTokens.SilverBorderDim).Radius(10f))
 					{
-						ui.Label("sh_rec_l", "推荐").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
+						ui.Label("sh_rec_l", ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_rec_l")).Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
 
 						float cardW = MathF.Floor((recBoxW - 32f - 12f) * 0.5f);
 						float cardH = topBoxH - 60f;
@@ -93,7 +93,7 @@ public static class MainLobbySoloViews
 						.Bg(CyberTokens.PanelGlass)
 						.Border(1.3f, CyberTokens.SilverBorderDim).Radius(10f))
 					{
-						ui.Label("sh_last_l", "上次玩的").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
+						ui.Label("sh_last_l", ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_last_l")).Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
 						if (s.SoloGates.Count > 0)
 						{
 							int lastIdx = Math.Clamp(s.LastPlayedSoloGateIdx, 0, s.SoloGates.Count - 1);
@@ -102,7 +102,7 @@ public static class MainLobbySoloViews
 							if (CyberLobbyWidgets.BannerFeatureCard(
 								ui, "sh_last_card", gate.Title, gate.ShortSubtitle,
 								lastBoxW - 32f, topBoxH - 60f, gate.AccentTop, gate.AccentBot,
-								artTexId: tex, tag: "继续挑战"))
+								artTexId: tex, tag: ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_last_card")))
 							{
 								OpenGateDetail(s, lastIdx);
 							}
@@ -117,11 +117,11 @@ public static class MainLobbySoloViews
 				{
 					int cover0 = s.SoloGates.Count > 0 ? s.SoloGates[0].CoverCardCode : 0;
 					if (CyberLobbyWidgets.BannerFeatureCard(
-						ui, "sh_all_stories", "剧情与剧本一览",
-						$"浏览全部 {s.SoloGates.Count} 个原创挑战传送门与外置 EraScript 剧本章节",
+						ui, "sh_all_stories", ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_all_stories"),
+						ViewText.Format("ui.lobby.main_lobby_solo.solo_hub.sh_all_stories.2", ("count", s.SoloGates.Count)),
 						botW, botH, CyberTokens.LimeTileTop, CyberTokens.LimeTileBot,
 						artTexId: cb.ResolveCardArt(cover0).TexId,
-						tag: $"{s.SoloGates.Count} 篇章", hasAlert: s.SoloGates.Any(static g => g.HasNewAlert)))
+						tag: ViewText.Format("ui.lobby.main_lobby_solo.solo_hub.sh_all_stories.3", ("count", s.SoloGates.Count)), hasAlert: s.SoloGates.Any(static g => g.HasNewAlert)))
 					{
 						s.SoloFilterTag = "all";
 						s.SoloGateListScroll.ResetScroll();
@@ -130,16 +130,14 @@ public static class MainLobbySoloViews
 
 					int cover1 = s.SoloGates.Count > 1 ? s.SoloGates[1].CoverCardCode : cover0;
 					if (CyberLobbyWidgets.BannerFeatureCard(
-						ui, "sh_practice_all", "训练和单人展开试手",
-						"零对手干扰起手试手、自由连招演练与自定义 3D 决斗盘规则验证",
+						ui, "sh_practice_all", ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_practice_all"),
+						ViewText.Get("ui.lobby.main_lobby_solo.solo_hub.sh_practice_all.2"),
 						botW, botH, CyberTokens.LimeTileTop, CyberTokens.LimeTileBot,
 						artTexId: cb.ResolveCardArt(cover1).TexId,
 						tag: "SOLITAIRE"))
 					{
-						s.SessionPracticeRuns++;
-						s.MarkMissionProgress("solo_practice", s.SessionPracticeRuns);
 						cb.NotifyMissionProgress?.Invoke("solo_practice");
-						string pid = MainLobbyViews.GetSelectedPlayerDeck(s)?.Id ?? "builtin:starlight_aria";
+						string pid = MainLobbyViews.GetSelectedPlayerDeck(s)?.Id ?? MainLobbyViews.PlayerDeck;
 						cb.StartSolitairePractice(pid);
 					}
 				}
@@ -185,13 +183,13 @@ public static class MainLobbySoloViews
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "sgl_bg");
 
-			MainLobbyViews.RenderSubscreenHeader(ui, "sgl", "剧情与剧本一览", vpW, padL, padT,
+			MainLobbyViews.RenderSubscreenHeader(ui, "sgl", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl"), vpW, padL, padT,
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "sgl_f_all", "全部", 86f, 34f, activeLime: s.SoloFilterTag == "all", fontSize: 13f))
+					if (CyberPrimitives.OvalPillButton(ui, "sgl_f_all", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl_f_all"), 86f, 34f, activeLime: s.SoloFilterTag == "all", fontSize: 13f))
 					{ s.SoloFilterTag = "all"; s.SoloGateListScroll.ResetScroll(); }
-					if (CyberPrimitives.OvalPillButton(ui, "sgl_f_pr", "原创挑战", 104f, 34f, activeLime: s.SoloFilterTag == "practice", fontSize: 13f))
+					if (CyberPrimitives.OvalPillButton(ui, "sgl_f_pr", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl_f_pr"), 104f, 34f, activeLime: s.SoloFilterTag == "practice", fontSize: 13f))
 					{ s.SoloFilterTag = "practice"; s.SoloGateListScroll.ResetScroll(); }
 					if (CyberPrimitives.OvalPillButton(ui, "sgl_f_era", "EraScript", 104f, 34f, activeLime: s.SoloFilterTag == "erascript", fontSize: 13f))
 					{ s.SoloFilterTag = "erascript"; s.SoloGateListScroll.ResetScroll(); }
@@ -214,7 +212,7 @@ public static class MainLobbySoloViews
 					{
 						if (filtered.Count == 0)
 						{
-							u.Label("sgl_empty", "当前筛选下暂无剧本（挂载外置 EraScript 项目后将自动出现在此列表）")
+							u.Label("sgl_empty", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl_empty"))
 								.Width(cw - 16f).FontSize(14f).Color(CyberTokens.TextMuted).Pad(18f);
 							return;
 						}
@@ -292,7 +290,7 @@ public static class MainLobbySoloViews
 								.Bg(CyberTokens.Accent).Chamfer(0f, 16f, 0f, 0f))
 							{
 								CyberIcons.Render(ui, "sgl_ov_ic", CyberIcon.BookOpen, 15f, CyberTokens.LimeTextDark);
-								ui.Label("sgl_ov_tt", "传送门概述").Bold().FontSize(14f).Color(CyberTokens.LimeTextDark);
+								ui.Label("sgl_ov_tt", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl_ov_tt")).Bold().FontSize(14f).Color(CyberTokens.LimeTextDark);
 							}
 
 							using (ui.Column("sgl_ov_body").Grow(1f).Pad(12f, 16f))
@@ -305,7 +303,7 @@ public static class MainLobbySoloViews
 						}
 
 						// Giant Glowing Acid-Lime "玩" CTA
-						if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "sgl_play", "玩", rightW, 56f, 22f))
+						if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "sgl_play", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_list.sgl_play"), rightW, 56f, 22f))
 							OpenGateDetail(s, selIdx);
 					}
 				}
@@ -353,8 +351,8 @@ public static class MainLobbySoloViews
 				rightExtra: () =>
 				{
 					int doneCnt = gate.Nodes.Count(static n => n.Completed);
-					ui.Label("sgd_prog", $"✦ 进度 {doneCnt}/{gate.Nodes.Count}").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
-					if (CyberPrimitives.OvalPillButton(ui, "sgd_cards", "登场卡片", 104f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 13f))
+					ui.Label("sgd_prog", ViewText.Format("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_prog", ("done_cnt", doneCnt), ("count", gate.Nodes.Count))).Bold().FontSize(14f).Color(CyberTokens.LimeBright);
+					if (CyberPrimitives.OvalPillButton(ui, "sgd_cards", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_cards"), 104f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 13f))
 						OpenFeaturedCards(s, gate);
 				});
 
@@ -366,6 +364,8 @@ public static class MainLobbySoloViews
 				.Justify(s.SoloNodeDrawerOpen ? EgoJustify.Start : EgoJustify.Center)
 				.Align(EgoAlign.Center).Gap(0f))
 			{
+				ulong portrait = s.WorldSaveCatalog?.CurrentSlot is { } current
+					? cb.ResolvePlayerPortrait?.Invoke(current.PlayerPortraitId, current.PlayerGender).TexId ?? 0 : 0;
 				for (int i = 0; i < gate.Nodes.Count; i++)
 				{
 					var node = gate.Nodes[i];
@@ -382,7 +382,7 @@ public static class MainLobbySoloViews
 					bool sel = i == nodeIdx;
 					if (CyberLobbyWidgets.ChapterTimelineNode(
 						ui, $"sgd_node_{i}", node.KindLabel, node.Glyph, node.DifficultyStars,
-						selected: sel, completed: node.Completed, playerAvatarTexId: s.PlayerAvatarTexId))
+						selected: sel, completed: node.Completed, playerAvatarTexId: portrait))
 					{
 						s.SelectedChapterNodeIdx = i;
 						s.SoloNodeDrawerOpen = true;
@@ -397,7 +397,7 @@ public static class MainLobbySoloViews
 					.Position(EgoPosition.Absolute).Inset(vpH - 72f - s.SafeBottom, padL).Size(vpW - padL - padR, 42f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					ui.Label("sgd_tipt", "点击任意章节节点查看详情与登场卡片，并立即开始体验").Bold().FontSize(14f).Color(CyberTokens.CyanBright);
+					ui.Label("sgd_tipt", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_tipt")).Bold().FontSize(14f).Color(CyberTokens.CyanBright);
 				}
 			}
 
@@ -464,7 +464,7 @@ public static class MainLobbySoloViews
 							using (ui.Column("sgd_info_top").Width(colW).Gap(14f))
 							{
 								// "登场卡片 >" Row (Opens Reference Image 9 Featured Cards Screen!)
-								if (CyberPrimitives.SubmenuRow(ui, "sgd_feat_btn", "登场卡片", colW, 48f, rightHint: $"{gate.FeaturedCardCodes.Length} 张"))
+								if (CyberPrimitives.SubmenuRow(ui, "sgd_feat_btn", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_cards"), colW, 48f, rightHint: ViewText.Format("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_feat_btn", ("length", gate.FeaturedCardCodes.Length))))
 									OpenFeaturedCards(s, gate);
 
 								// Node Objective & Reward Well
@@ -472,17 +472,17 @@ public static class MainLobbySoloViews
 									.Bg(CyberTokens.PanelGlass)
 									.Border(1.2f, CyberTokens.SilverBorderDim).Radius(6f))
 								{
-									ui.Label("sgd_w_h", "节点说明与目标").Bold().FontSize(13f).Color(CyberTokens.CyanBright);
+									ui.Label("sgd_w_h", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_w_h")).Bold().FontSize(13f).Color(CyberTokens.CyanBright);
 									ui.Label("sgd_w_b", activeNode.Summary).Width(colW - 36f).FontSize(14f).Color(CyberTokens.TextPrimary);
 									CyberPrimitives.CyanGlowDivider(ui, "sgd_w_d", colW - 36f);
-									ui.Label("sgd_w_rh", "演练标记 / 奖励").FontSize(12f).Color(CyberTokens.TextMuted);
-									ui.Label("sgd_w_rv", activeNode.Completed ? $"✓ 已达成 · {activeNode.RewardLabel}" : activeNode.RewardLabel)
+									ui.Label("sgd_w_rh", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_w_rh")).FontSize(12f).Color(CyberTokens.TextMuted);
+									ui.Label("sgd_w_rv", activeNode.Completed ? ViewText.Format("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_w_rv", ("reward_label", activeNode.RewardLabel)) : activeNode.RewardLabel)
 										.Bold().FontSize(16f).Color(activeNode.Completed ? CyberTokens.LimeBright : CyberTokens.Gold);
 								}
 							}
 
 							// Bottom Massive Glowing Acid-Lime "玩" CTA
-							if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "sgd_play_node", "玩", colW, 56f, 22f))
+							if (CyberLobbyWidgets.LimeHeroCtaButton(ui, "sgd_play_node", ViewText.Get("ui.lobby.main_lobby_solo.solo_gate_detail.sgd_play_node"), colW, 56f, 22f))
 							{
 								s.LastPlayedSoloGateIdx = gIdx;
 								LaunchSoloNode(s, gate, activeNode, in cb);
@@ -520,7 +520,7 @@ public static class MainLobbySoloViews
 				onBack: () => s.NavigateBack(),
 				rightExtra: () =>
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "fc_tog", s.ShowDeckOwnedCount ? "隐藏类型徽标" : "显示类型徽标", 136f, 34f, activeLime: s.ShowDeckOwnedCount, fontSize: 13f))
+					if (CyberPrimitives.OvalPillButton(ui, "fc_tog", s.ShowDeckOwnedCount ? ViewText.Get("ui.lobby.main_lobby_solo.featured_cards_screen.fc_tog") : ViewText.Get("ui.lobby.main_lobby_solo.featured_cards_screen.fc_tog.2"), 136f, 34f, activeLime: s.ShowDeckOwnedCount, fontSize: 13f))
 						s.ShowDeckOwnedCount = !s.ShowDeckOwnedCount;
 				});
 
@@ -535,7 +535,7 @@ public static class MainLobbySoloViews
 				{
 					if (s.FeaturedCardCodes.Count == 0)
 					{
-						u.Label("fc_empty", "当前章节暂无登场卡片数据").FontSize(15f).Color(CyberTokens.TextMuted).Pad(24f);
+						u.Label("fc_empty", ViewText.Get("ui.lobby.main_lobby_solo.featured_cards_screen.fc_empty")).FontSize(15f).Color(CyberTokens.TextMuted).Pad(24f);
 						return;
 					}
 
@@ -651,7 +651,7 @@ public static class MainLobbySoloViews
 				AtkDisplay = isMon ? (nc!.Attack < 0 ? "?" : nc.Attack.ToString()) : "",
 				DefDisplay = isMon && !isLink ? (nc!.Defense < 0 ? "?" : nc.Defense.ToString()) : "",
 				GenderLabel = isMon ? cb.ResolveMonsterGender(code).ToDisplayName() : "",
-				Description = nc?.Description ?? "（暂无效果文本）",
+				Description = nc?.Description ?? ViewText.Get("ui.lobby.main_lobby_solo.featured_card_lightbox.model"),
 				ArtTexId = vis.TexId,
 				ArtAspect = 0.69f,
 			};
@@ -676,9 +676,9 @@ public static class MainLobbySoloViews
 		if ((cardType & (int)CardType.Xyz) != 0) return ("XYZ", EgoColor.FromHex("#B88918"));
 		if ((cardType & (int)CardType.Synchro) != 0) return ("SYNC", EgoColor.FromHex("#6B7F99"));
 		if ((cardType & (int)CardType.Fusion) != 0) return ("FUS", EgoColor.FromHex("#7B3FA8"));
-		if ((cardType & (int)CardType.Spell) != 0) return ("魔", EgoColor.FromHex("#168772"));
-		if ((cardType & (int)CardType.Trap) != 0) return ("陷", EgoColor.FromHex("#A83276"));
-		return ("怪", EgoColor.FromHex("#B86824"));
+		if ((cardType & (int)CardType.Spell) != 0) return (ViewText.Get("ui.lobby.main_lobby_solo.card_kind_tag"), EgoColor.FromHex("#168772"));
+		if ((cardType & (int)CardType.Trap) != 0) return (ViewText.Get("ui.lobby.main_lobby_solo.card_kind_tag.2"), EgoColor.FromHex("#A83276"));
+		return (ViewText.Get("ui.lobby.main_lobby_solo.card_kind_tag.3"), EgoColor.FromHex("#B86824"));
 	}
 
 	private static void OpenGateDetail(MainLobbyState s, int gateIdx)
@@ -692,7 +692,7 @@ public static class MainLobbySoloViews
 
 	private static void OpenFeaturedCards(MainLobbyState s, MainLobbyState.SoloGateItem gate)
 	{
-		s.FeaturedCardsTitle = $"{gate.Title} · 登场卡片";
+		s.FeaturedCardsTitle = ViewText.Format("ui.lobby.main_lobby_solo.open_featured_cards", ("title", gate.Title));
 		s.FeaturedCardCodes.Clear();
 		s.FeaturedCardCodes.AddRange(gate.FeaturedCardCodes);
 		s.FeaturedCardsScroll.ResetScroll();
@@ -705,17 +705,15 @@ public static class MainLobbySoloViews
 	{
 		string pDeck = !string.IsNullOrWhiteSpace(gate.PlayerDeckId)
 			? gate.PlayerDeckId
-			: (MainLobbyViews.GetSelectedPlayerDeck(s)?.Id ?? "builtin:starlight_aria");
+			: (MainLobbyViews.GetSelectedPlayerDeck(s)?.Id ?? MainLobbyViews.PlayerDeck);
 		string bDeck = !string.IsNullOrWhiteSpace(gate.BotDeckId)
 			? gate.BotDeckId
-			: (MainLobbyViews.GetSelectedBotDeck(s)?.Id ?? "builtin:vanguard_leon");
+			: (MainLobbyViews.GetSelectedBotDeck(s)?.Id ?? MainLobbyViews.BotDeck);
 
 		cb.NotifySoloNodeLaunched?.Invoke(node.Id);
 
 		if (node.NodeKind == "practice")
 		{
-			s.SessionPracticeRuns++;
-			s.MarkMissionProgress("solo_practice", s.SessionPracticeRuns);
 			cb.StartSolitairePractice(pDeck);
 			return;
 		}
@@ -724,9 +722,6 @@ public static class MainLobbySoloViews
 		string modeKey = !string.IsNullOrWhiteSpace(gate.ModeKey)
 			? gate.ModeKey
 			: (gate.Id == "gate_tag_synergy" ? "tag_2v2" : (gate.Id == "gate_match_bo3" ? "match_bo3" : "single_1v1"));
-		s.SessionDuelsPlayed++;
-		s.MarkMissionProgress("play_duel", s.SessionDuelsPlayed);
-		s.MarkMissionProgress("solo_practice", Math.Max(s.SessionPracticeRuns, 1));
 		cb.StartDuel(modeKey, pDeck, bDeck, pDeck, bDeck, false, enableVn);
 	}
 }

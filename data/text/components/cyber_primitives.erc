@@ -1,0 +1,11 @@
+// CyberPrimitives 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.components.cyber_primitives.theme_preset_grid")
+    set_text("界面配色")
+ui_text("ui.components.cyber_primitives.theme_preset_grid.false")
+    set_text("当前：{name}")
+ui_text("ui.components.cyber_primitives.theme_preset_grid.status")
+    set_text("使用中")
+ui_text("ui.components.cyber_primitives.theme_preset_grid.status.2")
+    set_text("选用")
+ui_text("ui.components.cyber_primitives.radio_sheet_modal.false")
+    set_text("取消")

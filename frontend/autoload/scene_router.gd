@@ -12,28 +12,31 @@ var _skip_title_next: bool = false
 var _reopen_studio_next: bool = false
 var _deck_editor_return_to_world: bool = false
 var _pending_duel_launch: Dictionary = {}
-var _saved_world_zone_id: String = "zone_starlight_city"
+var _saved_world_zone_id: String = ""
 var _saved_world_return_pos: Vector3 = Vector3.ZERO
 var _saved_world_duel_npc_id: String = ""
-var _saved_world_duel_partner_id: String = ""
-var _saved_world_duel_is_tag: bool = false
 var _saved_world_shop_customer_id: String = ""
 var _saved_world_incident_id: String = ""
-var _saved_world_wager_kind: String = "friendly"
-var _saved_world_dungeon_node_id: String = ""
-var _pending_world_duel_active: bool = false
-var _last_duel_won: bool = true
-var _last_duel_draw: bool = false
-var _last_duel_turns: int = 1
-var _last_duel_remaining_lp: int = 8000
+var _world_duel_ticket := ""
+var resume_duel_invitation: Dictionary = {}
 var world_progress: Dictionary = {}
 
-var session_duels_completed: int = 0
-var session_practice_runs: int = 0
-var session_deck_edits: int = 0
+var _story_challenges_next := false
 
 
-func goto_main_menu(skip_title: bool = true) -> void:
+func goto_story_challenges() -> void:
+	goto_main_menu(true, true)
+
+
+func consume_story_challenges() -> bool:
+	var opening := _story_challenges_next
+	_story_challenges_next = false
+	return opening
+
+
+func goto_main_menu(skip_title: bool = true, story_challenges: bool = false) -> void:
+	_story_challenges_next = story_challenges
+	resume_duel_invitation.clear()
 	_skip_title_next = skip_title
 	_reopen_studio_next = false
 	_pending_duel_launch.clear()
@@ -55,25 +58,26 @@ func consume_reopen_studio() -> bool:
 
 func goto_duel(params: Dictionary = {}) -> void:
 	_pending_duel_launch = params.duplicate(true)
+	if bool(params.get("return_to_world", false)) and not _world_duel_ticket.is_empty():
+		_pending_duel_launch["world_duel_ticket"] = _world_duel_ticket
 	get_tree().change_scene_to_file(DUEL_SCENE_PATH)
 
 
-func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: int = 5, go_first: bool = true, return_to_main: bool = true, return_to_world: bool = false) -> void:
-	session_practice_runs += 1
+func goto_solitaire(deck_id: String = "", no_shuffle: bool = false, start_hand: int = 0, go_first: bool = true, return_to_main: bool = true, return_to_world: bool = false) -> void:
 	_pending_duel_launch = {
 		"solitaire": true,
 		"deck_id": deck_id,
 		"no_shuffle": no_shuffle,
-		"start_hand": clampi(start_hand, 1, 15),
 		"go_first": go_first,
 		"return_to_main": return_to_main,
 		"return_to_world": return_to_world,
 	}
+	if start_hand > 0:
+		_pending_duel_launch["start_hand"] = start_hand
 	get_tree().change_scene_to_file(DUEL_SCENE_PATH)
 
 
 func goto_deck_editor(return_to_world: bool = false) -> void:
-	session_deck_edits += 1
 	_deck_editor_return_to_world = return_to_world
 	get_tree().change_scene_to_file(DECK_EDITOR_SCENE_PATH)
 
@@ -101,7 +105,7 @@ func save_world_return_position(pos: Vector3, duel_npc_id: String = "", shop_cus
 
 
 func get_saved_world_zone_id() -> String:
-	return _saved_world_zone_id if _saved_world_zone_id != "" else "zone_starlight_city"
+	return _saved_world_zone_id
 
 
 func consume_world_return_position() -> Vector3:
@@ -141,65 +145,17 @@ func save_world_duel_context(
 	wager_kind: String = "friendly",
 	dungeon_node_id: String = ""
 ) -> void:
-	_saved_world_duel_npc_id = npc_id
-	_saved_world_duel_partner_id = partner_npc_id
-	_saved_world_duel_is_tag = is_tag_duel
-	_saved_world_incident_id = incident_id
-	_saved_world_shop_customer_id = shop_customer_id
-	_saved_world_wager_kind = wager_kind if wager_kind != "" else "friendly"
-	_saved_world_dungeon_node_id = dungeon_node_id
-	_pending_world_duel_active = true
-	_last_duel_won = false
-	_last_duel_draw = false
-	_last_duel_turns = 1
-	_last_duel_remaining_lp = 8000
-
-
-func record_last_duel_outcome(won: bool, is_draw: bool, turns: int, remaining_lp: int = 8000) -> void:
-	_last_duel_won = won
-	_last_duel_draw = is_draw
-	_last_duel_turns = maxi(1, turns)
-	_last_duel_remaining_lp = maxi(0, remaining_lp)
-
-
-func cancel_pending_friendly_world_duel() -> void:
-	## 若当前世界决斗是纯无赌注友好切磋（无事件、无卡店顾客、无天穹塔节点且 wager_kind == "friendly"），
-	## 玩家中途确认「取消切磋并返回」时直接清空挂起结算，避免误判为 1 回合战败或扣除体力/赌注。
-	if not _pending_world_duel_active:
-		return
-	if _saved_world_incident_id == "" and _saved_world_shop_customer_id == "" and _saved_world_dungeon_node_id == "" and (_saved_world_wager_kind == "" or _saved_world_wager_kind == "friendly"):
-		_pending_world_duel_active = false
-		_saved_world_duel_npc_id = ""
-		_saved_world_duel_partner_id = ""
-		_saved_world_duel_is_tag = false
-		_saved_world_wager_kind = "friendly"
+	_world_duel_ticket = BackendBridge.prepare_world_duel(
+		npc_id, partner_npc_id, is_tag_duel, incident_id, shop_customer_id, wager_kind, dungeon_node_id
+	)
 
 
 func consume_world_duel_return() -> Dictionary:
-	if not _pending_world_duel_active:
+	if _world_duel_ticket.is_empty():
 		return {}
-	_pending_world_duel_active = false
-	var out := {
-		"won": _last_duel_won,
-		"is_draw": _last_duel_draw,
-		"turns": _last_duel_turns,
-		"remaining_lp": _last_duel_remaining_lp,
-		"npc_id": _saved_world_duel_npc_id,
-		"partner_npc_id": _saved_world_duel_partner_id,
-		"is_tag_duel": _saved_world_duel_is_tag,
-		"incident_id": _saved_world_incident_id,
-		"shop_customer_id": _saved_world_shop_customer_id,
-		"wager_kind": _saved_world_wager_kind,
-		"dungeon_node_id": _saved_world_dungeon_node_id,
-	}
-	_saved_world_duel_npc_id = ""
-	_saved_world_duel_partner_id = ""
-	_saved_world_duel_is_tag = false
-	_saved_world_incident_id = ""
-	_saved_world_shop_customer_id = ""
-	_saved_world_wager_kind = "friendly"
-	_saved_world_dungeon_node_id = ""
-	return out
+	var ticket := _world_duel_ticket
+	_world_duel_ticket = ""
+	return BackendBridge.consume_world_duel_return(ticket)
 
 
 func consume_skip_title() -> bool:
@@ -212,15 +168,3 @@ func consume_pending_duel_launch() -> Dictionary:
 	var d := _pending_duel_launch.duplicate(true)
 	_pending_duel_launch.clear()
 	return d
-
-
-func record_duel_completed() -> void:
-	session_duels_completed += 1
-
-
-func record_practice_run() -> void:
-	session_practice_runs += 1
-
-
-func record_deck_edit() -> void:
-	session_deck_edits += 1

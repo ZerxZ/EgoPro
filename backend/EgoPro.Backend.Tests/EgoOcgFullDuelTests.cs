@@ -151,6 +151,15 @@ public sealed class EgoOcgFullDuelTests(ITestOutputHelper output)
                                 string side = ev.Payload.GetValueOrDefault("side")?.ToString() ?? "";
                                 string actor = ev.Payload.GetValueOrDefault("actor_name")?.ToString() ?? "";
                                 bool isMate = Convert.ToBoolean(ev.Payload.GetValueOrDefault("is_teammate") ?? false);
+                                if (request.IsTag)
+                                {
+                                    int seat = Convert.ToInt32(ev.Payload["current_active_seat"]);
+                                    string[] roster = [request.PlayerName, request.PartnerName, request.OpponentName, request.Opponent2Name];
+                                    Assert.Equal((side == "self" ? 0 : 2) + ((tc - 1) / 2 % 2), seat);
+                                    Assert.Equal(roster[seat], actor);
+                                    Assert.Equal(seat == 1, isMate);
+                                    Assert.True(Convert.ToBoolean(ev.Payload["is_tag"]));
+                                }
                                 output.WriteLine($"[{label}] T{tc} side={side} mate={isMate} actor={actor} LP={lastSelfLp}/{lastOppLp}");
                                 break;
                             }

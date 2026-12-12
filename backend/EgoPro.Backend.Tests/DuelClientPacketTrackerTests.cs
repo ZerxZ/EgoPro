@@ -26,6 +26,25 @@ public sealed class DuelClientPacketTrackerTests
 	};
 
 	[Fact]
+	public void SelectTribute_UsesPublicWeightsAndClearsTruncatedPrompts()
+	{
+		var tracker = new DuelClientPacketTracker();
+		byte[] packet = MakeGameMsg(GameMessage.SelectTribute, w =>
+		{
+			w.Write(new byte[] { 0, 0, 2, 1, 2 });
+			foreach (byte weight in new byte[] { 2, 0 })
+			{
+				w.Write(90000001);
+				w.Write(new byte[] { 0, 4, 0, weight });
+			}
+		});
+		tracker.ProcessPacket(packet, DummyCard, (_, _) => "");
+		Assert.Equal(new[] { 2, 1 }, tracker.GetTributeWeights());
+		tracker.ProcessPacket(packet[..^1], DummyCard, (_, _) => "");
+		Assert.Empty(tracker.GetTributeWeights());
+	}
+
+	[Fact]
 	public void Attack_ResolvesExactDefenderZone_NotHardcodedSlot0()
 	{
 		var tracker = new DuelClientPacketTracker();

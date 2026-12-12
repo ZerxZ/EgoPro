@@ -6,7 +6,7 @@ namespace EgoPro.Backend.World;
 /// 解耦的多城市开放世界自由节点图目录（纯 C#，零 Godot 依赖）：
 /// <list type="bullet">
 ///   <item><b>完全解除九宫格限制</b>：城市、片区、房间三层全部采用自由节点坐标 <c>(NodeX, NodeY)</c> + 显式边集 <c>Links</c>，支持任意数量节点；</item>
-///   <item>优先从外置 EraScript（<c>data/world/*.erc</c> 与启用 Mod 的 <c>mods/*/data/world/*.erc</c>）加载；</item>
+///   <item>优先从外置 EraScript（<c>data/world/**/*.erc</c> 与启用 Mod 的 <c>mods/*/data/world/**/*.erc</c>）加载；</item>
 ///   <item>为每座城市独立维护一份 <see cref="RoguelikeOverworldLayout"/> 节点拓扑与最短路；</item>
 ///   <item>向 EgoPro Studio「开放世界节点地图编辑器」与 EraScript <c>World.*</c> 提供完整的节点/连线增删改与 <c>.erc</c> 持久化接口。</item>
 /// </list>
@@ -17,6 +17,7 @@ public sealed class OpenWorldCatalog
     private readonly Dictionary<string, EraCityDef> _cities = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EraDistrictDef> _districts = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _builtRooms = new(StringComparer.OrdinalIgnoreCase);
+    private WorldMapModules _mapModules = null!;
     private readonly Dictionary<string, EraRoomDef> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EraCharaDef> _characters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RoguelikeOverworldLayout> _cityLayouts = new(StringComparer.OrdinalIgnoreCase);
@@ -317,6 +318,7 @@ public sealed class OpenWorldCatalog
     {
         lock (_sync)
         {
+            _mapModules = new WorldMapModules(content);
             _cities.Clear();
             _districts.Clear();
             _rooms.Clear();
@@ -572,8 +574,17 @@ public sealed class OpenWorldCatalog
         }
     }
 
+    public static string ResolveSavePath(string dataDirectory)
+    {
+        string directory = Path.Combine(dataDirectory, "world", "maps");
+        return File.Exists(Path.Combine(directory, "00_cities.erc"))
+            ? directory
+            : Path.Combine(dataDirectory, "world", "open_world.erc");
+    }
+
     public void SaveToErcFile(string filePath)
     {
+        WorldMapModules modules;
         IReadOnlyList<EraCityDef> cities;
         IReadOnlyList<EraDistrictDef> districts;
         IReadOnlyList<EraRoomDef> rooms;
@@ -581,9 +592,14 @@ public sealed class OpenWorldCatalog
         {
             cities = _cities.Values.OrderBy(static c => c.SortOrder).ThenBy(static c => c.CityId, StringComparer.Ordinal).ToList();
             districts = _districts.Values.OrderBy(static d => d.CityId, StringComparer.Ordinal).ThenBy(static d => d.SortOrder).ThenBy(static d => d.DistrictId, StringComparer.Ordinal).ToList();
-            rooms = _rooms.Values.OrderBy(static r => r.DistrictId, StringComparer.Ordinal).ThenBy(static r => r.RoomId, StringComparer.Ordinal).ToList();
+            rooms = _rooms.Values.Where(r => !_builtRooms.Contains(r.RoomId))
+                .OrderBy(static r => r.DistrictId, StringComparer.Ordinal).ThenBy(static r => r.RoomId, StringComparer.Ordinal).ToList();
+            modules = _mapModules;
         }
-        EraGameContentRegistry.SaveWorldErc(filePath, cities, districts, rooms);
+        if (Directory.Exists(filePath))
+            modules.Save(filePath, cities, districts, rooms);
+        else
+            EraGameContentRegistry.SaveWorldErc(filePath, cities, districts, rooms);
         EraGameContentRegistry.InvalidateCache();
     }
 

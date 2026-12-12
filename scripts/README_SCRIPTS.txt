@@ -1,6 +1,88 @@
-=== scripts/ EraScript 外部剧本与口上目录（支持实时热重载）===
-将外部独立项目的 .ers（逻辑脚本）或 .erk（剧情/决斗口上脚本）放入本目录，保存后按 F5 或自动热重载即可生效。
-规范提示：
-- player / self 始终指向「玩家」本人，支持四性别：male / female / futanari / genderless；
-- 所有怪兽默认无性别（genderless），可在 data/monster_genders.json 中按卡号覆写；
-- 外部脚本运行于零内置库沙箱中，安全隔离 os / io / debug / package。
+EgoPro 外部 EraScript 脚本指南
+
+一、先选文件类型
+
+  .erc   项目或 mods/<id>/data/ 下的声明式配置，包含角色、商品目录、界面入口、主题和带 ID 的文本。
+  .ers   项目或 mods/<id>/scripts/ 下的 export function，提供公式、事件处理和行动脚本。
+  .erk   同一 scripts/ 目录下的 @EVENT 和 @KOJO 事件，处理人物对话、旁白和决斗口上。
+  译文   项目或 Mod 的 localization/，用与原文相同的 ID 和占位符。
+
+脚本只通过当前宿主提供的接口读写游戏。C# 后端装载脚本、校验请求、执行交易和存档。GDScript 读取后端快照，处理布局、输入与演出。视图刷新可能反复查询报价和显示条件，数值函数要避免扣款、发奖或修改世界。
+
+二、按玩法找到入口
+
+  world_story.ers             世界初始化、进城、进房与新的一天。会触发多次的奖励可用 World.has_flag 和 World.set_flag 记录。
+  world_gameplay.ers          日常行动、多人聊天和赠礼，含 calc_gift_cost、on_action_group_chat 与 on_action_group_gift。
+  story/commands.ers          data/actions/commands/07_story.erc 注册的自定义行动处理函数。
+  kojo/world_journey.erk      新游戏和同行事件。角色日常、剧情分支与决斗口上参见 kojo/ 其他 .erk。
+  altersphere_rules.ers       地块联动、周期结算与债务。地块、访客及经营参数见 data/altersphere/。
+  altersphere/opening.ers     field_initial_tile(destination, index) 设定新游戏的住家周边建筑和手牌。
+  altersphere/economy.ers     field_cycle 设置周期产出。field_commission 设定每日委托的好感、DP、口碑和经验。
+  altersphere/bills.ers       field_bill_contact 选择账单联系人。field_bill_relief 设定利息减免比例和下限、信用、补贴、口碑及好感。
+  dungeon_rules.ers           迷宫回复、净化、战斗奖励和事件分支。
+  dungeon/rewards.ers         dungeon_initial_lp、dungeon_reward、dungeon_bonus_card、dungeon_bonus_rarity 和远征组牌/奖励卡池。
+  dungeon/merchant.ers        迷宫行商的单卡和遗物数量、售价与折扣，含 calc_dungeon_card_price。
+  shop_rules.ers              roll_pack_rarity 抽取稀有度，shop_pool_card 选择主题卡池中的卡片。返回卡号 0 代表使用通用池。
+  shop/stock.ers              初始资金、口碑、库存、批发、配额、回收和批量拆包。shop_purchase_batch_size 控制批量进货数量。
+  shop/pricing.ers            单卡估价、热销趋势、标价下限和步长，含 shop_card_price、calc_shelf_smart_price 与 shop_premium_ask。
+  shop/market.ers             热度、每日限购、商品报价 calc_shop_quote、招牌长度、日志条数和每游戏分钟对应的经营秒数 world_seconds_per_minute。
+  shop/customer.ers           顾客类型、到店间隔、耐心、出价、议价和成交口碑。
+  shop/staff.ers              编制、代售时机、最低报价百分比和每日奖励。
+  shop/promotion.ers          挑战奖励和赠礼好感 calc_trade_gift。
+  housing/property.ers        首层、每层户数、楼宇上限、入住停留时长、住宅和分店的 property_value。
+  housing/venues.ers          公共店面的 public_venue_value。build 返回造价，daily 返回每日净收入。
+
+开局和热载的生效时机
+
+  经营和住宅    初始资金和库存仅用于新档与新游戏。读档恢复营业、委托、租约与楼宇状态。自然跨日与就寝共用每日结算。World.advance_time 每次最多推进 31 天，按经过的日界逐日结算。
+  星域开局      field_initial_tile 的 board 按左上、右上、左下、右下读取住家周围 4 格，hand 从 0 开始读取，空串结束，最多 32 张。ID 必须指向有效地块。热载不会重置已建建筑。
+  星域周期      同一日内按 morning、noon、dusk、night 的顺序结算。重复同步和较早时段不发收益。field_cycle 支持 yield_percent、bonus_percent、min_dp、min_rep、empty_dp、empty_rep。field_commission(key, attracted, empathy, level) 的 key 可以是 favor、dp、rep、xp。同一角色每天可完成一次委托，地点须与住家连通。
+  迷宫远征      dungeon_initial_lp 用于出发前预览和新远征，已有远征保留存档 LP。calc_dungeon_rest_heal(max_lp) 由后端限制到实际缺失 LP，预览与结算一致。行商入场时生成报价，读档保留已售和价格。决斗结果只能提交给当前进入的决斗节点，一次结算后失效。
+  迷宫奇遇      data/dungeon/ 定义奇遇，on_dungeon_mystery_choice(id, title, choice) 仅接受已配置的 option_a、option_b、option_c。返回 true 表示已处理，可用 Dungeon.set_outcome_message 提供反馈，省略反馈也不会额外发奖。若热载移除待选奇遇，后端将跳过该节点。宝箱优先保留有效选项，全部失效时重新抽取，仍无遗物则跳过。相关文本位于 data/text/dungeon/。
+  奇遇本地化    推荐 Dungeon.set_outcome_text("dungeon.outcome.shrine_card", card_name)。第二个参数没有物品时传空字符串。模板按实际结算展开 {item}、{title}、{dp}、{lp}、{max}、{gain} 和 {loss}。gain 和 loss 表示当前 LP 的净变化量。分支依然由 .erc 有无相应选项决定。
+
+三、添加一项可翻译的行动
+
+在 mods/<id>/data/actions/notice.erc 放入以下定义。示例使用 861，实际接入前确认编号和 ID 在当前项目与其他 Mod 中没有冲突。
+
+command("garden_notice")
+    set_code(861)
+    set_category("all")
+    set_label("查看公告")
+    set_icon("book-open")
+    set_script_hook("on_cmd_garden_notice")
+    set_order(95)
+
+在 mods/<id>/data/text/garden.erc 增加原文。
+
+ui_text("garden.notice")
+    set_text("周末的手作课改到一楼。")
+
+在 mods/<id>/scripts/garden.ers 接收宿主传入的指令编号、当前房间 ID 和目标 ID。没有目标时 target_id 是空字符串。
+
+export function on_cmd_garden_notice(code: int, room_id: string, target_id: string) {
+    Story.narrate(Story.text("garden.notice"))
+}
+
+在 mods/<id>/localization/en-US/garden.json 写入 {"garden.notice":"The weekend class has moved to the ground floor."}。启用该 Mod，热载后在行动总览测试按钮，再切换语言核对显示。需要和特定角色交谈时，先检查 target_id，再调用 Story.say(target_id, Story.text("garden.notice"))。
+
+四、宿主接口和覆盖顺序
+
+世界事件使用 World、Chara、Story 和 Cards。多人行动用 Chara.get_interaction_count()、Chara.get_interaction_id_at(i) 和 Chara.get_interaction_names() 读取后端确认的参与者。下标从 0 开始。房间里的全部角色、同行者和互动名单可能不同。
+
+世界 .erk 触发时会同步玩家、目标和地点等上下文。Story.text("键") 可展开 {player}、{target_name}、{room_name} 等已注入的变量。普通函数中的局部变量不会自动成为模板参数。player 与 self 表示玩家本人。性别值为 male、female、futanari、genderless，怪兽默认 genderless。
+
+玩法规则按服务提供 Shop、Dungeon、AlterSphere、DuelBridge 等接口。不同运行时只提供对应的宿主能力。自定义查询示例可用 Shop.get_shop_level() 或 Shop.get_facility_level("auto_logistics")。更多接口见 backend/EgoPro.Backend/Scripting/ 内的 EraModule 声明。游戏脚本运行在有配额限制的沙箱中，不能使用 os、io、debug、package 等底层库。
+
+工作区递归扫描 scripts/，再扫描按加载顺序启用的 mods/<id>/scripts/。每个根目录内先列出 .ers，再列出 .erk，各自按路径排序。若工作区没有脚本，才尝试旧 content/kojo/ 和 content/scripts/。玩法脚本发现器还会先探测默认 scripts/，按绝对路径去重。
+
+  数值和字符串公式使用最后加载的同名导出。Mod 可仅覆写一项，例如 export function shop_ask_step() { return 5 }。
+  世界生命周期和自定义指令的普通钩子按加载顺序依次执行，同名函数都可能生效。
+  布尔行动规则按加载逆序尝试，返回 true 表示已处理。返回 false 前避免部分扣款或发奖。
+  .erk 使用事件名、候选顺序和 PRIORITY 分派，可参考 kojo/world_journey.erk 的 @EVENT、@KOJO、@DO 和 @RETURN。
+
+五、热载与排查
+
+桌面端开启 egopro.project.json 中的 hot_reload_enabled 后，工作区监听已有的 scripts、data、localization、package、mods 目录并合并短时间内的连续保存。手动热载可从工坊触发，工坊支持 F5。Android 和 iOS 使用手动热载。更改工作区根路径后应重新打开项目。
+
+检查 Mod 是否启用、加载顺序是否正确、export 名称和参数是否与调用方一致。查看脚本编译诊断和 project_hot_reloaded 结果，再实际触发一次事件。不同服务分别加载脚本，单个文件出错时应核对具体文件和服务。使用独立测试项目验证新游戏和存档，避免在玩家进度上试运行奖励脚本。

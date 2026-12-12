@@ -1,0 +1,63 @@
+// --- EraScript Custom Action Button Hooks (registered via data/actions/commands/07_story.erc) ---
+
+export function on_cmd_star_fortune(code: int, room_id: string, target_id: string) {
+    World.add_dp(45, "star_fortune")
+    Story.narrate(Story.text("world.script_commands.fortune"))
+    Story.thought(Story.text("world.script_commands.fortune_thought"))
+    Story.toast(Story.text("world.script_commands.fortune_toast"))
+}
+
+export function on_cmd_spirit_meditation(code: int, room_id: string, target_id: string) {
+    if (target_id != "") {
+        Chara.add_favor(target_id, 10)
+        Chara.add_mood(target_id, 8)
+        Story.narrate(Story.text("world.script_commands.meditation"))
+        Story.toast(Story.text("world.script_commands.meditation_toast"))
+    } else {
+        World.add_reputation(2, "solo_meditation")
+        Story.thought(Story.text("world.script_commands.solo"))
+        Story.toast(Story.text("world.script_commands.solo_toast"))
+    }
+}
+
+export function on_cmd_photo_memory(code: int, room_id: string, target_id: string) {
+    if (target_id != "") {
+        Chara.add_favor(target_id, 12)
+        Story.narrate(Story.text("world.script_commands.photo"))
+        Story.toast(Story.text("world.script_commands.photo_toast"))
+    }
+}
+
+export function on_cmd_street_commentary(code: int, room_id: string, target_id: string) {
+    World.add_dp(35, "street_commentary")
+    World.add_reputation(4, "street_commentary")
+    Story.narrate(Story.text("world.script_commands.commentary"))
+    Story.toast(Story.text("world.script_commands.commentary_toast"))
+}
+
+export function on_cmd_combo_lab(code: int, room_id: string, target_id: string) {
+    World.add_reputation(3, "combo_lab")
+    Story.narrate(Story.text("world.script_commands.lab"))
+    Story.toast(Story.text("world.script_commands.lab_toast"))
+}
+
+export function on_cmd_go_observatory(code: int, room_id: string, target_id: string) {
+    World.travel_district("dist_observatory")
+    Story.toast(Story.text("world.script_commands.observatory"))
+}
+
+export function on_cmd_go_spire(code: int, room_id: string, target_id: string) {
+    World.travel_district("dist_star_spire")
+    Story.toast(Story.text("world.script_commands.spire"))
+}
+
+export function on_cmd_foil_appraisal(code: int, room_id: string, target_id: string) {
+    World.add_dp(55, "foil_appraisal")
+    Story.narrate(Story.text("world.script_commands.appraisal"))
+    Story.toast(Story.text("world.script_commands.appraisal_toast"))
+}
+
+export function on_cmd_mod_bulletin(code: int, room_id: string, target_id: string) {
+    Story.narrate(Story.text("world.script_commands.bulletin"))
+    Story.toast(Story.text("world.script_commands.bulletin_toast"))
+}

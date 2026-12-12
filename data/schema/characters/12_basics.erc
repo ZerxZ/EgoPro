@@ -1,0 +1,25 @@
+// ── 5. 标准基础数值池、经验、刻印、表情白名单与四时段日程 ──
+
+chara_stat("stamina")
+    set_domain("base")
+    set_name("体力上限")
+    set_desc("日常行动与长盘决斗消耗的基础体力池")
+    set_default_val(1200)
+    set_max_val(99999)
+    set_order(0)
+
+chara_stat("energy")
+    set_domain("base")
+    set_name("精力上限")
+    set_desc("专注构筑、魔导共鸣与连续对话消耗的精气池")
+    set_default_val(1000)
+    set_max_val(99999)
+    set_order(1)
+
+chara_stat("sanity")
+    set_domain("base")
+    set_name("理智上限")
+    set_desc("面对高压试炼与精神冲击时的稳定度")
+    set_default_val(100)
+    set_max_val(9999)
+    set_order(2)

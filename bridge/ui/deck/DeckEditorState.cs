@@ -46,7 +46,6 @@ public sealed class DeckEditorState
 	public readonly EgoVirtualGridState CatalogScroll = new();
 	public readonly EgoVirtualGridState DeckModalScroll = new();
 	public readonly EgoClampedScrollState DeckPreviewScroll = new();
-	public readonly EgoClampedScrollState BanlistDropdownScroll = new();
 	public readonly EgoClampedScrollState InspectorDescScroll = new();
 	public readonly EgoClampedScrollState FilterDrawerScroll = new();
 	public readonly EgoClampedScrollState MobileDeckScroll = new();
@@ -71,7 +70,15 @@ public sealed class DeckEditorState
 	public bool CardExpandOpen;
 	public bool CardExpandCompositeMode = true;
 	public bool CosmeticsModalOpen;
-	public int FocusZone = -1; // -1 = none, 0 = Main, 1 = Extra, 2 = Side, 3 = Catalog
+	public int FocusZone = -1; // -1 = none, 0 = Main, 1 = Extra, 2 = Side
+	public readonly int[] ZoneColumns = [10, 10, 10];
+	public bool CompactLayout;
+	public bool RevealFocus;
+	public bool InspectorPinned;
+	public EgoVec2 PreviousPointer = new(-9999f, -9999f);
+	public bool PreviewUnderPointer;
+	public bool ShiftRightClick;
+	public bool SuppressRightClick;
 	public int FocusIndex = -1;
 
 	// Card inspection + 300-entry history (YGOPro2 pre_/next_)
@@ -87,7 +94,16 @@ public sealed class DeckEditorState
 
 	// Responsive / Mobile state
 	public int MobileActiveTab; // 0 = Deck, 1 = Catalog
-	public bool MobileActionSheetOpen;
+	public bool MobileActionSheetOpen
+	{
+		get;
+		set
+		{
+			// 切到新卡片时收起上一操作的提示，避免覆盖窄屏卡片标题。
+			if (value && !field) ToastTimer = 0f;
+			field = value;
+		}
+	}
 	public DeckZoneKind MobileSheetSourceZone = DeckZoneKind.Main;
 	public int MobileSheetSourceIndex = -1;
 	public bool MobileSheetFromCatalog = true;
@@ -97,10 +113,39 @@ public sealed class DeckEditorState
 	public string DeckMenuTargetId = "";
 	public bool DeckVisualPreviewOpen;
 	public bool NewDeckPromptOpen;
-	public bool SubmenuOpen;
+	private bool _submenuOpen;
+	public bool SubmenuOpen
+	{
+		get => _submenuOpen;
+		set
+		{
+			if (value && !_submenuOpen) SubmenuScroll.ResetScroll();
+			_submenuOpen = value;
+		}
+	}
+	public readonly EgoClampedScrollState SubmenuScroll = new();
 	public bool FilterDrawerOpen;
-	public bool BanlistDropdownOpen;
-	public bool SortDropdownOpen;
+	internal DeckBanlistBrowserState? BanlistBrowser { get; private set; }
+	public bool BanlistDropdownOpen
+	{
+		get => BanlistBrowser is not null;
+		set
+		{
+			if (value) BanlistBrowser ??= new();
+			else BanlistBrowser = null;
+		}
+	}
+	private bool _sortDropdownOpen;
+	public bool SortDropdownOpen
+	{
+		get => _sortDropdownOpen;
+		set
+		{
+			if (value && !_sortDropdownOpen) SortScroll.ResetScroll();
+			_sortDropdownOpen = value;
+		}
+	}
+	public readonly EgoClampedScrollState SortScroll = new();
 	public bool DeckModalOpen
 	{
 		get => DeckHubOpen;
@@ -155,14 +200,14 @@ public sealed class DeckEditorState
 	public bool RequestFocusYdke;
 
 	public EgoRect SearchBoxRect;
-	public EgoRect LevelMinRect;
-	public EgoRect LevelMaxRect;
-	public EgoRect ScaleMinRect;
-	public EgoRect ScaleMaxRect;
-	public EgoRect AtkMinRect;
-	public EgoRect AtkMaxRect;
-	public EgoRect DefMinRect;
-	public EgoRect DefMaxRect;
+	internal int LevelMinNode = -1;
+	internal int LevelMaxNode = -1;
+	internal int ScaleMinNode = -1;
+	internal int ScaleMaxNode = -1;
+	internal int AtkMinNode = -1;
+	internal int AtkMaxNode = -1;
+	internal int DefMinNode = -1;
+	internal int DefMaxNode = -1;
 	public EgoRect RenameNameRect;
 	public EgoRect RenameGroupRect;
 	public EgoRect NewDeckNameRect;
@@ -182,25 +227,26 @@ public sealed class DeckEditorState
 
 	public bool HasAnyModalOpen =>
 		DeckHubOpen || SubmenuOpen || !string.IsNullOrEmpty(DeckMenuTargetId) || DeckVisualPreviewOpen ||
-		NewDeckPromptOpen || FilterDrawerOpen || SortDropdownOpen || RenameModalOpen || YdkeModalOpen ||
+		NewDeckPromptOpen || FilterDrawerOpen || BanlistDropdownOpen || SortDropdownOpen || RenameModalOpen || YdkeModalOpen ||
 		ClearConfirmOpen || UnsavedExitConfirmOpen || MobileActionSheetOpen ||
 		TestHandModalOpen || BookmarkAssignOpen || CardExpandOpen || CosmeticsModalOpen;
 
 	public bool HasDeckHubChildOverlayOpen =>
 		!string.IsNullOrEmpty(DeckMenuTargetId) || DeckVisualPreviewOpen || NewDeckPromptOpen ||
-		CosmeticsModalOpen || YdkeModalOpen || ClearConfirmOpen || RenameModalOpen;
+		CosmeticsModalOpen || YdkeModalOpen || ClearConfirmOpen || RenameModalOpen || UnsavedExitConfirmOpen;
 
 	public void ResetLineEditRects()
 	{
 		SearchBoxRect = EgoRect.Empty;
-		LevelMinRect = EgoRect.Empty;
-		LevelMaxRect = EgoRect.Empty;
-		ScaleMinRect = EgoRect.Empty;
-		ScaleMaxRect = EgoRect.Empty;
-		AtkMinRect = EgoRect.Empty;
-		AtkMaxRect = EgoRect.Empty;
-		DefMinRect = EgoRect.Empty;
-		DefMaxRect = EgoRect.Empty;
+		if (BanlistBrowser is { } banlist) banlist.SearchNode = -1;
+		LevelMinNode = -1;
+		LevelMaxNode = -1;
+		ScaleMinNode = -1;
+		ScaleMaxNode = -1;
+		AtkMinNode = -1;
+		AtkMaxNode = -1;
+		DefMinNode = -1;
+		DefMaxNode = -1;
 		RenameNameRect = EgoRect.Empty;
 		RenameGroupRect = EgoRect.Empty;
 		NewDeckNameRect = EgoRect.Empty;
@@ -225,6 +271,8 @@ public sealed class DeckEditorState
 		YdkeModalOpen = false;
 		ClearConfirmOpen = false;
 		UnsavedExitConfirmOpen = false;
+		PendingReturnToHubAfterSave = false;
+		PendingStartDuelAfterExit = false;
 		MobileActionSheetOpen = false;
 		TestHandModalOpen = false;
 		BookmarkAssignOpen = false;
@@ -263,16 +311,26 @@ public sealed class DeckEditorState
 			CardHistoryMru.RemoveAt(CardHistoryMru.Count - 1);
 	}
 
-	public void InspectCard(int code, bool pushHistory = true)
+	// 快捷增删后，移向左栏的途中经过其他卡片不改变操作对象。最近浏览页也不能在原位重排。
+	public void PinCard(int code)
+	{
+		if (code <= 0) return;
+		InspectCard(code, recordRecent: false);
+		if (CatalogTab != 2) RecordCardHistory(code);
+		InspectorPinned = true;
+	}
+
+	public void InspectCard(int code, bool pushHistory = true, bool recordRecent = true)
 	{
 		if (code <= 0)
 			return;
+		InspectorPinned = false;
 		if (InspectedCardCode == code)
 			return;
 
 		InspectedCardCode = code;
 		InspectorDescScroll.ResetScroll();
-		RecordCardHistory(code);
+		if (recordRecent) RecordCardHistory(code);
 
 		if (!pushHistory)
 			return;
@@ -308,8 +366,8 @@ public sealed class DeckEditorState
 
 	public string GetCardInfoModeLabel() => CardInfoMode switch
 	{
-		1 => "角标:详情",
-		2 => "角标:卡池",
-		_ => "角标:简洁",
+		1 => ViewText.Get("ui.deck.deck_editor_state.card_info_mode_label"),
+		2 => ViewText.Get("ui.deck.deck_editor_state.card_info_mode_label.2"),
+		_ => ViewText.Get("ui.deck.deck_editor_state.card_info_mode_label.3"),
 	};
 }

@@ -1,0 +1,95 @@
+ui_text("duel.settings.relief")
+    set_text("✦ 怪兽立体浮雕投影：{state} [H]")
+
+ui_text("duel.settings.timer")
+    set_text("✦ 思考计时器已设为：{duration}（下局生效）")
+
+ui_text("duel.settings.seconds")
+    set_text("{seconds} 秒")
+
+ui_text("duel.settings.fps")
+    set_text("{fps} FPS{mode}")
+
+ui_text("duel.settings.frame_cap")
+    set_text("✦ 帧率上限已切换为：{label}")
+
+ui_text("duel.settings.cut_in")
+    set_text("✦ 召唤名牌特写：{mode}")
+
+ui_text("duel.settings.smart_auto")
+    set_text("✦ 智能免点（唯一选项自动提交）：{state}")
+
+ui_text("duel.settings.auto_zone")
+    set_text("✦ 居中自动选格（M3→M2→M4→M1→M5）：{state}")
+
+ui_text("duel.settings.font_scale")
+    set_text("{percent}%")
+
+ui_text("duel.settings.font_size")
+    set_text("✦ 界面字体大小已切换：{size}")
+
+ui_text("duel.settings.reveal_hold")
+    set_text("✦ 翻牌/检索停留确认：{state}")
+
+ui_text("duel.settings.dev_mode")
+    set_text("✦ 开发者模式：{state}")
+
+ui_text("duel.settings.core")
+    set_text("✦ 规则核心已切换为：{engine}（下局生效）")
+
+ui_text("duel.settings.hold")
+    set_text("OFF(按住)")
+
+ui_text("duel.settings.hold_a")
+    set_text("ON(按住A)")
+
+ui_text("duel.settings.hold_s")
+    set_text("OFF(按住S)")
+
+ui_text("duel.settings.enabled")
+    set_text("已开启")
+
+ui_text("duel.settings.disabled")
+    set_text("已关闭")
+
+ui_text("duel.settings.unlimited_time")
+    set_text("无限时间")
+
+ui_text("duel.settings.uncapped")
+    set_text("不限帧率")
+
+ui_text("duel.settings.eco")
+    set_text("（低温省电）")
+
+ui_text("duel.settings.smooth")
+    set_text("（流畅）")
+
+ui_text("duel.settings.cut_in_ace")
+    set_text("仅王牌怪兽（★5+/ATK1800+/额外）")
+
+ui_text("duel.settings.cut_in_all")
+    set_text("全部怪兽")
+
+ui_text("duel.settings.cut_in_off")
+    set_text("关闭（极速出牌）")
+
+ui_text("duel.settings.adaptive")
+    set_text("舒适自适应(推荐)")
+
+ui_text("duel.settings.hold_enabled")
+    set_text("已开启（点确认/右键放行）")
+
+ui_text("duel.settings.hold_disabled")
+    set_text("已关闭（2.8秒自动消失）")
+
+ui_text("duel.settings.dev_enabled")
+    set_text("已开启（解锁实验性 EgoOCG 选项）")
+
+ui_text("duel.settings.dev_disabled")
+    set_text("已关闭（实验性功能已隐藏）")
+
+ui_text("duel.settings.experimental_core")
+    set_text("EgoOCG [实验性] 纯 C# 引擎")
+
+ui_text("duel.settings.native_core")
+    set_text("OCGCore 原生 C++")

@@ -146,11 +146,11 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 		_isVnActive = _editorPreviewFullVn;
 		_sideVisible = !_editorPreviewFullVn && _editorPreviewSideCutin;
 		_sideTimer = 999f;
-		_sideSpeaker = "✦ 艾莉娅";
-		_sideText = "编辑器实时预览：侧边角色口上演出框（支持 Spine 多轨动态立绘）";
+		_sideSpeaker = ViewText.Get("ui.hosts.duel_vn_ego_ui.apply_editor_preview");
+		_sideText = ViewText.Get("ui.hosts.duel_vn_ego_ui.apply_editor_preview.2");
 		_sideFavorText = "♥ 50 (+5)";
-		_speakerName = "艾莉娅";
-		_fullText = "编辑器实时预览：全屏 Gal/VN 对话舞台，支持打字机、**多轨 Spine 立绘** 与分支选项。";
+		_speakerName = ViewText.Get("ui.hosts.duel_vn_ego_ui.apply_editor_preview.3");
+		_fullText = ViewText.Get("ui.hosts.duel_vn_ego_ui.apply_editor_preview.4");
 		_typingActive = false;
 		RequestEditorPreviewRefresh();
 	}
@@ -282,7 +282,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 	public void show_side_cutin(Godot.Collections.Dictionary payload)
 	{
 		string sk = ReadStr(payload, "speaker_key", "aria");
-		string sname = ReadStr(payload, "speaker_name", "艾莉娅");
+		string sname = ReadStr(payload, "speaker_name", ViewText.Get("ui.hosts.duel_vn_ego_ui.show_side_cutin.speaker_name"));
 		string expr = ReadStr(payload, "expression", "normal");
 		string txt = ReadStr(payload, "text", "");
 		string spineKey = ReadStr(payload, "spine_key", "");
@@ -359,7 +359,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 
 			case "era_vn_line":
 			{
-				_speakerName = ReadStr(payload, "speaker_name", "艾莉娅");
+				_speakerName = ReadStr(payload, "speaker_name", ViewText.Get("ui.hosts.duel_vn_ego_ui.handle_era_view_event.speaker_name"));
 				_fullText = ReadStr(payload, "text", "");
 				_typingActive = true;
 				_typingElapsed = 0f;
@@ -562,9 +562,9 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 					using (ui.Row("vn_pt_l").Gap(8f).Align(EgoAlign.Center))
 					{
 						CyberIcons.Render(ui, "vn_pt_ic", CyberIcon.Sparkles, 16f, CyberTokens.LimeBright);
-						ui.Label("vn_pt_t", $"实机剧情模式试玩  ·  {_playtestBanner}").Bold().FontSize(13f).Color(CyberTokens.LimeBright);
+						ui.Label("vn_pt_t", ViewText.Format("ui.hosts.duel_vn_ego_ui.vn_ui.vn_pt_t", ("playtest_banner", _playtestBanner))).Bold().FontSize(13f).Color(CyberTokens.LimeBright);
 					}
-					if (CyberPrimitives.OvalPillButton(ui, "vn_pt_back", "← 返回创作工作台 (Esc)", 172f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.8f))
+					if (CyberPrimitives.OvalPillButton(ui, "vn_pt_back", ViewText.Get("ui.hosts.duel_vn_ego_ui.vn_ui.vn_pt_back"), 172f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.8f))
 						SkipVn();
 				}
 			}
@@ -649,7 +649,7 @@ public partial class DuelVnEgoUiHost : EgoGuiCanvasHost
 				{
 					using (ui.Row("vn_next_row").Width(bw - 44f).Justify(EgoJustify.End).Shrink(0f))
 					{
-						if (CyberPrimitives.ChamferSlashButton(ui, "vn_next", _typingActive ? "显示全文" : "继续 ▸", 136f, 36f, primary: !_typingActive, fontSize: 14f))
+						if (CyberPrimitives.ChamferSlashButton(ui, "vn_next", _typingActive ? ViewText.Get("ui.hosts.duel_vn_ego_ui.vn_ui.vn_next") : ViewText.Get("ui.hosts.duel_vn_ego_ui.vn_ui.vn_next.2"), 136f, 36f, primary: !_typingActive, fontSize: 14f))
 							AdvanceOrFinishTyping();
 					}
 				}

@@ -1,0 +1,14 @@
+ui_entry("home")
+    set_kind("stage")
+    set_order(100)
+    set_art("bg:academy")
+
+ui_entry("title")
+    set_kind("stage")
+    set_order(110)
+    set_art("bg:observatory")
+
+ui_entry("title_logo")
+    set_kind("stage")
+    set_order(120)
+    set_art("brand:title")

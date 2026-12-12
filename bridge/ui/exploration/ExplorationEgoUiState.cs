@@ -62,6 +62,11 @@ public sealed class ExplorationEgoUiState
     public readonly EgoOrbitalMotionPool Motion = new(384);
     public readonly EgoDialogueState VnDialogue = new();
     public bool VnTheaterActive;
+    public string VnBackground = "";
+    public string VnBackgroundDistrict = "";
+    public string VnMusic = "";
+    public float VnZoom = 1f;
+    public float VnZoomTarget = 1f;
     public string VnLastLineId = "";
     public string VnActiveEventKey = "";
     public string VnLastSpeakerNpcId = "";
@@ -381,12 +386,6 @@ public sealed class ExplorationEgoUiState
             SetOverlayOpen(ExplorationOverlayKind.WagerLaunch, value is not null);
         }
     }
-    public float WagerModalProgress
-    {
-        get => OverlayStack.GetProgress(ExplorationOverlayKind.WagerLaunch);
-        set => OverlayStack.SetProgressImmediate(ExplorationOverlayKind.WagerLaunch, value);
-    }
-    public string SelectedWagerKind = "friendly";
 
     private ExplorationIncidentSnapshot? _activeIncidentModal;
     public ExplorationIncidentSnapshot? ActiveIncidentModal
@@ -563,6 +562,7 @@ public sealed class ExplorationEgoUiState
 
     public bool HasActiveTransitions =>
         OverlayStack.HasAnimating ||
+        MathF.Abs(VnZoom - VnZoomTarget) > 0.001f ||
         VnDialogue.IsTyping || VnDialogue.AutoMode || VnDialogue.SkipMode ||
         VnDialogue.StageShakeTimer > 0f || VnDialogue.StageFlashAlpha > 0f ||
         FocusTransitionAlpha < 0.995f ||
@@ -583,6 +583,11 @@ public sealed class ExplorationEgoUiState
         }
 
         OverlayStack.Tick(safeDt, reducedMotion);
+        if (VnZoom != VnZoomTarget)
+        {
+            VnZoom = reducedMotion ? VnZoomTarget : EgoOrbitalMotionPool.ExpSmooth(VnZoom, VnZoomTarget, 12f, safeDt);
+            if (MathF.Abs(VnZoom - VnZoomTarget) <= 0.001f) VnZoom = VnZoomTarget;
+        }
 
         FocusTransitionAlpha = reducedMotion ? 1f : EgoOrbitalMotionPool.ExpSmooth(FocusTransitionAlpha, 1f, 12f, safeDt);
         float portraitMenuTarget = string.IsNullOrEmpty(PortraitActionMenuNpcId) ? 0f : 1f;
@@ -636,10 +641,10 @@ public sealed class ExplorationEgoUiState
     public void OpenIncidentModal(ExplorationIncidentSnapshot inc)
     {
         ActiveIncidentModal = inc;
-        ActiveIncidentLocationText = $"发生地点：{inc.DistrictName} · {inc.RoomName}";
+        ActiveIncidentLocationText = ViewText.Format("ui.exploration.exploration_ego_ui_state.open_incident_modal", ("district_name", inc.DistrictName), ("room_name", inc.RoomName));
         ActiveIncidentRewardText = string.IsNullOrEmpty(inc.RewardCardName)
-            ? $"结算奖励：+{inc.RewardDp} DP  ·  口碑 +{inc.RewardReputation}"
-            : $"结算奖励：+{inc.RewardDp} DP  ·  口碑 +{inc.RewardReputation}  ·  [{inc.RewardCardRarity}]「{inc.RewardCardName}」";
+            ? ViewText.Format("ui.exploration.exploration_ego_ui_state.open_incident_modal.2", ("reward_dp", inc.RewardDp), ("reward_reputation", inc.RewardReputation))
+            : ViewText.Format("ui.exploration.exploration_ego_ui_state.open_incident_modal.3", ("reward_dp", inc.RewardDp), ("reward_reputation", inc.RewardReputation), ("reward_card_rarity", inc.RewardCardRarity), ("reward_card_name", inc.RewardCardName));
     }
 
     public void CloseAllOverlays(bool snapProgress = false)
@@ -688,9 +693,9 @@ public sealed class ExplorationEgoUiState
             FocusTransitionAlpha = 0.25f;
 
         // Top Bar pre-formatted strings (concise -> ZERO "..." clipping!)
-        DayText = $"第 {snap.Day} 日";
+        DayText = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot", ("day", snap.Day));
         ClockText = snap.ClockText;
-        FullDateClockText = $"第{snap.Day}日 {snap.Weekday} {snap.ClockText} · {snap.TimeSlotLabel} · {snap.WeatherLabel}";
+        FullDateClockText = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.2", ("day", snap.Day), ("weekday", snap.Weekday), ("clock_text", snap.ClockText), ("time_slot_label", snap.TimeSlotLabel), ("weather_label", snap.WeatherLabel));
         DayWeatherText = $"{snap.Weekday} · {snap.TimeSlotLabel} · {snap.WeatherLabel}";
         LocationCoordText = $"{snap.CurrentCityName} · {snap.DistrictName} · {snap.RoomName}";
         MasterHeaderText = $"{snap.PlayerName} [{snap.PlayerGenderLabel}]";
@@ -699,14 +704,14 @@ public sealed class ExplorationEgoUiState
         SpiritText = $"{snap.Spirit}/{snap.MaxSpirit}";
         SpiritRatio = snap.MaxSpirit > 0 ? Math.Clamp(snap.Spirit / (float)snap.MaxSpirit, 0f, 1f) : 0f;
         DpText = $"{snap.DpCoins} DP";
-        RepText = $"口碑 {snap.Reputation}";
-        PartySummaryText = snap.MaxPartySize > 0 ? $"同行 {snap.PartyCount}/{snap.MaxPartySize}" : $"同行 {snap.PartyCount} 人";
+        RepText = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.3", ("reputation", snap.Reputation));
+        PartySummaryText = snap.MaxPartySize > 0 ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.4", ("party_count", snap.PartyCount), ("max_party_size", snap.MaxPartySize)) : ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.5", ("party_count", snap.PartyCount));
         ShopBadgeText = snap.ShopIsOpen && snap.ShopCustomerCount > 0
-            ? $"卡店 ({snap.ShopCustomerCount}客)"
-            : "卡店 [K]";
-        ResonanceBuffText = snap.ResonanceBuffSeconds > 0 ? $"共鸣 +25% ({snap.ResonanceBuffSeconds}s)" : "";
+            ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.6", ("shop_customer_count", snap.ShopCustomerCount))
+            : ViewText.Get("ui.exploration.exploration_ego_ui_state.apply_snapshot.7");
+        ResonanceBuffText = snap.ResonanceBuffSeconds > 0 ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.8", ("resonance_buff_seconds", snap.ResonanceBuffSeconds)) : "";
         WeatherIconId = ResolveIcon(snap.WeatherIconKey, EgoOrbitalPalette.ChampagneGold);
-        PresentCountText = $"同室 {snap.PresentNpcs.Count} 人";
+        PresentCountText = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.9", ("count", snap.PresentNpcs.Count));
 
         // Focused target strings
         if (snap.FocusedTarget is { } ft)
@@ -714,14 +719,14 @@ public sealed class ExplorationEgoUiState
             FocusedFavorPercentText = $"{ft.FavorabilityPercent}%";
             FocusedFavorDetailText = $"{ft.FavorabilityPercent}% · {ft.FavorRank}";
             FocusedMetaText = $"{ft.Title} · {ft.GenderLabel}";
-            FocusedDeckText = $"卡组：{ft.PreferredDeckName}";
+            FocusedDeckText = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.10", ("preferred_deck_name", ft.PreferredDeckName));
             FocusedMoodText = $"{ft.Mood}%";
             FocusedMoodRatio = Math.Clamp(ft.Mood / 100f, 0f, 1f);
         }
         else
         {
             FocusedFavorPercentText = "—";
-            FocusedFavorDetailText = "暂无目标";
+            FocusedFavorDetailText = ViewText.Get("ui.exploration.exploration_ego_ui_state.apply_snapshot.11");
             FocusedMetaText = snap.RoomName;
             FocusedDeckText = "";
             FocusedMoodText = "";
@@ -737,7 +742,7 @@ public sealed class ExplorationEgoUiState
             PresentNpcColors[i] = col;
             PresentNpcMoodIconIds[i] = ResolveIcon(n.MoodIconKey, EgoOrbitalPalette.SoftCyan);
             PresentNpcBadgeLabels[i] = n.IsSelected ? $"★ {n.ShortName}" : n.ShortName;
-            PresentNpcFavorTexts[i] = $"好感 {n.FavorabilityPercent}%";
+            PresentNpcFavorTexts[i] = ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.12", ("favorability_percent", n.FavorabilityPercent));
         }
 
         // Party Companions cache (unlimited companions, up to MaxCachedNpcs = 128!)
@@ -746,7 +751,7 @@ public sealed class ExplorationEgoUiState
         {
             TargetNpcSnapshot c = snap.PartyCompanions[i];
             PartyColors[i] = EgoColor.FromHex(c.AccentHex, EgoOrbitalPalette.ElectricCyan);
-            PartyRoleTexts[i] = c.IsLeadPartner ? $"{c.ShortName} · 主搭档" : $"{c.ShortName} · 同行";
+            PartyRoleTexts[i] = c.IsLeadPartner ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.13", ("short_name", c.ShortName)) : ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.14", ("short_name", c.ShortName));
         }
 
         _dockRevision = -1;
@@ -774,7 +779,7 @@ public sealed class ExplorationEgoUiState
                 m.GridX, m.GridY, m.Exists, m.IsVisited, m.IsRevealed, m.IsCurrent, m.IsAdjacent,
                 m.NpcCount, m.HasIncident, m.IsUrgentIncident, m.MarkerGlyph, m.RoomName,
                 EgoColor.FromHex(m.AccentHex, EgoOrbitalPalette.ElectricCyan));
-            RadarNpcTexts[i] = m.NpcCount > 0 ? $"{m.NpcCount}人" : "";
+            RadarNpcTexts[i] = m.NpcCount > 0 ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.15", ("npc_count", m.NpcCount)) : "";
         }
 
         // Narrative Logs pre-formatted headers
@@ -791,7 +796,7 @@ public sealed class ExplorationEgoUiState
                 "incident" => $"{log.TagLabel}  ·  {log.Timestamp}",
                 "npc_speech" => log.SpeakerName,
                 "player_speech" => log.SpeakerName,
-                "thought" => string.IsNullOrEmpty(log.TagLabel) ? "✦ 心声" : log.TagLabel,
+                "thought" => string.IsNullOrEmpty(log.TagLabel) ? ViewText.Get("ui.exploration.exploration_ego_ui_state.apply_snapshot.16") : log.TagLabel,
                 _ => $"{log.Timestamp}  {log.Text}",
             };
             LogFavorTexts[i] = log.Favorability >= 0 ? $"♡ {log.Favorability}" : "";
@@ -809,10 +814,10 @@ public sealed class ExplorationEgoUiState
             ExplorationIncidentSnapshot inc = snap.Incidents[i];
             IncidentColors[i] = EgoColor.FromHex(inc.AccentHex, EgoOrbitalPalette.ElectricCyan);
             IncidentSubTexts[i] = inc.IsInCurrentRoom
-                ? $"{inc.RoomName} [同室] · +{inc.RewardDp} DP"
+                ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.17", ("room_name", inc.RoomName), ("reward_dp", inc.RewardDp))
                 : $"{inc.RoomName} · +{inc.RewardDp} DP";
             IncidentRewardTexts[i] = string.IsNullOrEmpty(inc.RewardCardName)
-                ? $"+{inc.RewardDp} DP · 口碑 +{inc.RewardReputation}"
+                ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.18", ("reward_dp", inc.RewardDp), ("reward_reputation", inc.RewardReputation))
                 : $"+{inc.RewardDp} DP · [{inc.RewardCardRarity}] {inc.RewardCardName}";
         }
 
@@ -838,8 +843,8 @@ public sealed class ExplorationEgoUiState
             TransitDistrictSnapshot td = snap.TransitDistricts[i];
             TransitColors[i] = EgoColor.FromHex(td.AccentHex, EgoOrbitalPalette.ElectricCyan);
             TransitMetaTexts[i] = td.IncidentCount > 0
-                ? $"常驻 {td.NpcCount} 人 · {td.IncidentCount} 紧急电报"
-                : $"常驻 {td.NpcCount} 人";
+                ? ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.19", ("npc_count", td.NpcCount), ("incident_count", td.IncidentCount))
+                : ViewText.Format("ui.exploration.exploration_ego_ui_state.apply_snapshot.20", ("npc_count", td.NpcCount));
         }
 
         SyncLatestNarrativeToVn(snap, revealSpeech: !roomChanged && !HasModalOpen);
@@ -906,7 +911,7 @@ public sealed class ExplorationEgoUiState
                 ? entry.SpeakerName
                 : (isNarration
                     ? $"{snap.DistrictName} · {snap.RoomName}"
-                    : (isSystem ? "星辉记录" : (snap.FocusedTarget?.Name ?? $"{snap.DistrictName} · {snap.RoomName}")));
+                    : (isSystem ? ViewText.Get("ui.exploration.exploration_ego_ui_state.sync_latest_narrative_to_vn.speaker") : (snap.FocusedTarget?.Name ?? $"{snap.DistrictName} · {snap.RoomName}")));
             string rawBody = !string.IsNullOrWhiteSpace(entry.Text) ? entry.Text : snap.RoomDescription;
             if (isNarration && !string.IsNullOrWhiteSpace(entry.HighlightQuote) &&
                 !rawBody.Contains(entry.HighlightQuote, StringComparison.Ordinal))

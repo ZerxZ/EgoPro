@@ -66,18 +66,18 @@ public static class MainLobbySpineGalleryViews
 			{
 				if (CyberPrimitives.CircleBackButton(ui, "sg_back", 38f))
 					goBack();
-				ui.Label("sg_title", "Spine 动态演出鉴赏廊").Bold().FontSize(20f).Color(EgoColor.White);
+				ui.Label("sg_title", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_title")).Bold().FontSize(20f).Color(EgoColor.White);
 			}
 
 			using (ui.Row("sg_count_pill").Height(28f).Pad(0f, 10f).Align(EgoAlign.Center)
 				.Bg(CyberTokens.CyanRule.WithAlpha(0.18f)).Border(1f, CyberTokens.CyanRule).Radius(4f))
 			{
-				ui.Label("sg_count_txt", $"BYOD 目录: {catalog.Count} 套").Bold().FontSize(12.5f).Color(CyberTokens.CyanBright);
+				ui.Label("sg_count_txt", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_count_txt", ("count", catalog.Count))).Bold().FontSize(12.5f).Color(CyberTokens.CyanBright);
 			}
 
 			if (g.ActiveInstance is { } activeInst)
 			{
-				string verTag = $"{activeInst.Asset.RuntimeVersion} ({activeInst.Asset.SpineVersion}) · {activeInst.Asset.PageCount}页"
+				string verTag = ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.ver_tag", ("runtime_version", activeInst.Asset.RuntimeVersion), ("spine_version", activeInst.Asset.SpineVersion), ("page_count", activeInst.Asset.PageCount))
 					+ (activeInst.Asset.AnyPagePremultipliedAlpha ? " · PMA" : " · Straight");
 				using (ui.Row("sg_ver_pill").Height(28f).Pad(0f, 10f).Align(EgoAlign.Center)
 					.Bg(CyberTokens.LimeSelectedTint).Border(1f, CyberTokens.LimeBright).Radius(4f))
@@ -88,7 +88,7 @@ public static class MainLobbySpineGalleryViews
 
 			using (ui.Div("sg_hdr_spacer").Grow(1f)) { }
 
-			if (CyberLobbyWidgets.TopIconAction(ui, "sg_sub", CyberIcon.Menu, "副菜单", 68f, active: s.SubmenuOpen))
+			if (CyberLobbyWidgets.TopIconAction(ui, "sg_sub", CyberIcon.Menu, ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_sub"), 68f, active: s.SubmenuOpen))
 				toggleSubmenu();
 		}
 
@@ -132,7 +132,7 @@ public static class MainLobbySpineGalleryViews
 			using (ui.Column("sg_left").Width(leftW).Height(bodyH).Pad(10f).Gap(8f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.CyanHairline).Radius(6f))
 			{
-				ui.Label("sg_list_hdr", $"素材列表 ({filtered.Count}/{catalog.Count})").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
+				ui.Label("sg_list_hdr", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_list_hdr", ("count", filtered.Count), ("count2", catalog.Count))).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
 
 				var searchBox = ui.Div("sg_search_slot").Width(leftW - 22f).Height(34f)
 					.Bg(CyberTokens.BgInputDark).Border(1.2f, CyberTokens.CyanHairline).Radius(5f);
@@ -143,8 +143,8 @@ public static class MainLobbySpineGalleryViews
 				if (filtered.Count == 0)
 				{
 					ui.Label("sg_empty", catalog.Count == 0
-						? "未检测到 BYOD Spine 素材。\n请在外部数据目录放置 config/spine.toml 与 textures/spine/。"
-						: "无匹配搜索结果").FontSize(12.5f).Color(CyberTokens.TextMuted);
+						? ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_empty")
+						: ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_empty.2")).FontSize(12.5f).Color(CyberTokens.TextMuted);
 				}
 				else
 				{
@@ -213,7 +213,7 @@ public static class MainLobbySpineGalleryViews
 						.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(stageW, bodyH)
 						.Justify(EgoJustify.Center).Align(EgoAlign.Center))
 					{
-						ui.Label("sg_stage_msg", g.IsLoading ? "正在后台解码 WebP 图集与骨骼..." : g.StatusMessage)
+						ui.Label("sg_stage_msg", g.IsLoading ? ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_stage_msg") : g.StatusMessage)
 							.Bold().FontSize(15f).Color(CyberTokens.CyanBright);
 					}
 				}
@@ -224,7 +224,7 @@ public static class MainLobbySpineGalleryViews
 				{
 					string label = g.ActiveDescriptor is { } ad
 						? (ad.CardId is { } cid && lookupCard(cid) is { } nc ? $"{nc.Name}  [{ad.Key}]" : ad.Key)
-						: "未选择素材";
+						: ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.label");
 					ui.Label("sg_hud_name", label).Bold().FontSize(14f).Color(CyberTokens.TextPrimary);
 					using (ui.Div("sg_hud_sp").Grow(1f)) { }
 					if (g.ActiveInstance is { } instHud)
@@ -241,22 +241,22 @@ public static class MainLobbySpineGalleryViews
 					.Align(EgoAlign.Center)
 					.Bg(CyberTokens.PanelGlass).Border(1.2f, CyberTokens.CyanHairline).Radius(6f))
 				{
-					if (TransportBtn(ui, "sg_prev", "上套", btnW, false) && filtered.Count > 1)
+					if (TransportBtn(ui, "sg_prev", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_prev"), btnW, false) && filtered.Count > 1)
 					{
 						int curIdx = filtered.FindIndex(d => string.Equals(d.Key, g.ActiveKey, StringComparison.OrdinalIgnoreCase));
 						int nextIdx = curIdx <= 0 ? filtered.Count - 1 : curIdx - 1;
 						selectDescriptor(filtered[nextIdx]);
 					}
-					if (TransportBtn(ui, "sg_play", g.Paused ? "播放" : "暂停", btnW, !g.Paused))
+					if (TransportBtn(ui, "sg_play", g.Paused ? ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_play") : ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_play.2"), btnW, !g.Paused))
 						g.Paused = !g.Paused;
-					if (TransportBtn(ui, "sg_replay", "重播", btnW, false) && g.ActiveInstance is { } instR)
+					if (TransportBtn(ui, "sg_replay", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_replay"), btnW, false) && g.ActiveInstance is { } instR)
 					{
 						string? anim = instR.CurrentAnimation ?? instR.ResolveDefaultAnimationName();
 						if (anim is not null)
 							instR.SetAnimation(0, anim, g.Loop, 0f);
 						g.Paused = false;
 					}
-					if (TransportBtn(ui, "sg_loop", g.Loop ? "循环" : "单次", btnW, g.Loop))
+					if (TransportBtn(ui, "sg_loop", g.Loop ? ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_loop") : ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_loop.2"), btnW, g.Loop))
 					{
 						g.Loop = !g.Loop;
 						if (g.ActiveInstance is { } instL)
@@ -276,11 +276,11 @@ public static class MainLobbySpineGalleryViews
 							_ => 0.5f,
 						};
 					}
-					if (TransportBtn(ui, "sg_fit", g.FitMode == EgoSpineFitMode.Contain ? "适应" : "铺满", btnW, g.FitMode == EgoSpineFitMode.Cover))
+					if (TransportBtn(ui, "sg_fit", g.FitMode == EgoSpineFitMode.Contain ? ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_fit") : ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_fit.2"), btnW, g.FitMode == EgoSpineFitMode.Cover))
 					{
 						g.FitMode = g.FitMode == EgoSpineFitMode.Contain ? EgoSpineFitMode.Cover : EgoSpineFitMode.Contain;
 					}
-					if (TransportBtn(ui, "sg_next", "下套", btnW, false) && filtered.Count > 1)
+					if (TransportBtn(ui, "sg_next", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_next"), btnW, false) && filtered.Count > 1)
 					{
 						int curIdx = filtered.FindIndex(d => string.Equals(d.Key, g.ActiveKey, StringComparison.OrdinalIgnoreCase));
 						int nextIdx = (curIdx + 1) % filtered.Count;
@@ -293,17 +293,17 @@ public static class MainLobbySpineGalleryViews
 			using (ui.Column("sg_right").Width(rightW).Height(bodyH).Pad(10f).Gap(8f)
 				.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.CyanHairline).Radius(6f))
 			{
-				ui.Label("sg_ins_hdr", "骨骼信息与轨道").Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
+				ui.Label("sg_ins_hdr", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_ins_hdr")).Bold().FontSize(13.5f).Color(CyberTokens.CyanBright);
 
 				if (g.ActiveInstance is { } instInfo)
 				{
 					EgoRect b = instInfo.Asset.SetupBounds;
-					ui.Label("sg_meta_1", $"版本: {instInfo.Asset.SpineVersion} ({instInfo.Asset.RuntimeVersion})").FontSize(12f).Color(CyberTokens.TextPrimary);
-					ui.Label("sg_meta_2", $"图集页数: {instInfo.Asset.PageCount}  ·  PMA: {(instInfo.Asset.AnyPagePremultipliedAlpha ? "是" : "否")}").FontSize(12f).Color(CyberTokens.TextMuted);
-					ui.Label("sg_meta_3", $"画布包围盒: {b.Width:0} × {b.Height:0}").FontSize(12f).Color(CyberTokens.TextMuted);
+					ui.Label("sg_meta_1", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_meta_1", ("spine_version", instInfo.Asset.SpineVersion), ("runtime_version", instInfo.Asset.RuntimeVersion))).FontSize(12f).Color(CyberTokens.TextPrimary);
+					ui.Label("sg_meta_2", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_meta_2", ("page_count", instInfo.Asset.PageCount), ("value", $"{(instInfo.Asset.AnyPagePremultipliedAlpha ? "是" : "否")}"))).FontSize(12f).Color(CyberTokens.TextMuted);
+					ui.Label("sg_meta_3", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_meta_3", ("width", $"{b.Width:0}"), ("height", $"{b.Height:0}"))).FontSize(12f).Color(CyberTokens.TextMuted);
 
 					CyberPrimitives.CyanGlowDivider(ui, "sg_r_div1", rightW - 22f);
-					ui.Label("sg_anim_hdr", $"动画列表 ({instInfo.Asset.AnimationNames.Count})").Bold().FontSize(12.5f).Color(CyberTokens.Gold);
+					ui.Label("sg_anim_hdr", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_anim_hdr", ("count", instInfo.Asset.AnimationNames.Count))).Bold().FontSize(12.5f).Color(CyberTokens.Gold);
 
 					for (int i = 0; i < Math.Min(instInfo.Asset.AnimationNames.Count, 12); i++)
 					{
@@ -326,7 +326,7 @@ public static class MainLobbySpineGalleryViews
 					if (instInfo.Asset.SkinNames.Count > 1)
 					{
 						CyberPrimitives.CyanGlowDivider(ui, "sg_r_div2", rightW - 22f);
-						ui.Label("sg_skin_hdr", $"皮肤 ({instInfo.Asset.SkinNames.Count})").Bold().FontSize(12.5f).Color(CyberTokens.Violet);
+						ui.Label("sg_skin_hdr", ViewText.Format("ui.lobby.main_lobby_spine_gallery.render.sg_skin_hdr", ("count", instInfo.Asset.SkinNames.Count))).Bold().FontSize(12.5f).Color(CyberTokens.Violet);
 						for (int i = 0; i < Math.Min(instInfo.Asset.SkinNames.Count, 6); i++)
 						{
 							string skinName = instInfo.Asset.SkinNames[i];
@@ -340,7 +340,7 @@ public static class MainLobbySpineGalleryViews
 				}
 				else
 				{
-					ui.Label("sg_meta_none", "暂无加载中的骨骼实例").FontSize(12.5f).Color(CyberTokens.TextMuted);
+					ui.Label("sg_meta_none", ViewText.Get("ui.lobby.main_lobby_spine_gallery.render.sg_meta_none")).FontSize(12.5f).Color(CyberTokens.TextMuted);
 				}
 			}
 		}

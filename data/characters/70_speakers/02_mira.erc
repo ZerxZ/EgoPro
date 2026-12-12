@@ -1,0 +1,5 @@
+chara("mira")
+    set_script_only(true)
+    set_name("星轨司书 · 米拉")
+    set_gender("female")
+    set_accent("#A78BFA")

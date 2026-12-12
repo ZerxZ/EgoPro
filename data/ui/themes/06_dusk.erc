@@ -1,0 +1,27 @@
+ui_theme("dusk")
+    extends("midnight")
+    set_name("暮影紫")
+    set_subtitle("深紫底色 · 薰衣草高亮")
+    set_is_light(false)
+    set_order(50)
+    set_colors({
+        "BgVoid": "#100E1D", "BgCyberTop": "#251F39", "BgCyberBot": "#120F22",
+        "BgSteelTop": "#393050", "BgSteelBot": "#2B243F", "BgSteelDeep": "#201931",
+        "BgModalTop": "#29223F", "BgModalBot": "#1A162C", "BgHeaderBar": "#29223FFA",
+        "BgBlackBtn": "#392F53", "BgBlackBtnHover": "#4C406D", "BgInputDark": "#161124",
+        "BgTabInactive": "#302845", "BgSubmenuPanel": "#211B36FB", "BgSubmenuRow": "#322A4B",
+        "BgSubmenuRowHover": "#453761", "BgSettingCard": "#302747", "BgSettingCardHover": "#43385E",
+        "BackdropDim": "#070511BE", "PanelGlass": "#251F39F7", "PanelGlassHover": "#493960FB",
+        "RailTrackBg": "#1B152D", "Accent": "#7152B5", "AccentBright": "#D0B9FF",
+        "AccentDark": "#523B8B", "AccentGlow": "#AB82FF55", "AccentTileTop": "#443562",
+        "AccentTileBot": "#30244F", "AccentSelectedTint": "#493767", "TextOnAccent": "#FFFFFF",
+        "CyanRule": "#B59BFF", "CyanBright": "#E0CEFF", "CyanGlow": "#BF95FF46",
+        "CyanHairline": "#5B4975", "SilverBorder": "#9887B7", "SilverBorderDim": "#695880",
+        "Gold": "#FFDA88", "Mint": "#7CE6CA", "Violet": "#D4B8FF",
+        "Danger": "#FF9DB9", "DangerBg": "#542438", "CrimsonStripe": "#BC315D",
+        "TextPrimary": "#F8F5FF", "TextMuted": "#DED3F2", "TextDim": "#C6B7E0",
+        "Ribbon1Start": "#9875D137", "Ribbon1End": "#23183200", "Ribbon2Start": "#C3A8FF20",
+        "Ribbon2End": "#2E244000", "Ribbon3Start": "#795BAA28", "Ribbon3End": "#201C3600",
+        "TopGlowStart": "#9E81F4B8", "TopGlowEnd": "#C3ABFF1C", "LobbySky": "#CBB3FF",
+        "LobbyNavy": "#201B38FA", "LobbyShade": "#07041385", "Highlight": "#FFE28A"
+    })

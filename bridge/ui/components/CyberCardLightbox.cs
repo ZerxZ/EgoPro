@@ -244,7 +244,7 @@ public static class CyberCardLightbox
 
 					// Primary Chamfered Slash 「保存卡图」 Button directly below the card (exact screenshot placement!)
 					if (CyberPrimitives.ChamferSlashButton(
-						ui, "ccl_save_art_btn", "保存卡图", cardW, 40f,
+						ui, "ccl_save_art_btn", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_save_art_btn"), cardW, 40f,
 						primary: false, fontSize: 15.5f, icon: CyberIcon.Save))
 					{
 						cb.SaveCardImage();
@@ -254,13 +254,13 @@ public static class CyberCardLightbox
 					using (ui.Row("ccl_mode_row").Width(cardW).Justify(EgoJustify.Center).Gap(6f))
 					{
 						if (CyberPrimitives.OvalPillButton(
-							ui, "ccl_mode_comp", "合成卡面", (cardW - 6f) * 0.5f, 28f,
+							ui, "ccl_mode_comp", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_mode_comp"), (cardW - 6f) * 0.5f, 28f,
 							activeLime: m.CompositeMode, fontSize: 12.2f))
 						{
 							if (!m.CompositeMode) cb.ToggleCompositeMode();
 						}
 						if (CyberPrimitives.OvalPillButton(
-							ui, "ccl_mode_raw", "原始卡图", (cardW - 6f) * 0.5f, 28f,
+							ui, "ccl_mode_raw", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_mode_raw"), (cardW - 6f) * 0.5f, 28f,
 							activeLime: !m.CompositeMode, fontSize: 12.2f))
 						{
 							if (m.CompositeMode) cb.ToggleCompositeMode();
@@ -346,7 +346,7 @@ public static class CyberCardLightbox
 											using (ui.Row("ccl_gen_p").Height(24f).Pad(0f, 8f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 												.Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(12f))
 											{
-												ui.Label("ccl_gen_t", $"性别: {m.GenderLabel}").FontSize(11.5f).Color(CyberTokens.TextMuted);
+												ui.Label("ccl_gen_t", ViewText.Format("ui.components.cyber_card_lightbox.render.ccl_gen_t", ("gender_label", m.GenderLabel))).FontSize(11.5f).Color(CyberTokens.TextMuted);
 											}
 										}
 									}
@@ -410,7 +410,7 @@ public static class CyberCardLightbox
 										}
 
 										if ((m.CardType & (int)CardType.Pendulum) != 0)
-											ui.Label("ccl_psc", $"刻度 {m.LScale}/{m.RScale}").Bold().Monospace().FontSize(15f).Color(CyberTokens.CyanBright);
+											ui.Label("ccl_psc", ViewText.Format("ui.components.cyber_card_lightbox.render.ccl_psc", ("lscale", m.LScale), ("rscale", m.RScale))).Bold().Monospace().FontSize(15f).Color(CyberTokens.CyanBright);
 									}
 
 									RenderFormatAndGenesysBadges(ui, "ccl_fmt", m.Ot, m.GenesysPoints);
@@ -431,7 +431,7 @@ public static class CyberCardLightbox
 					// --- BLOCK 3: 【种族/效果】【系列名】【卡号】 + Card-Color Divider + Scrollable Description ---
 					float footerH = m.ShowDeckActions ? 44f : 0f;
 					float descBoxH = MathF.Max(150f, totalInfoH - nameH - statsH - footerH - (m.ShowDeckActions ? 30f : 20f));
-					string desc = string.IsNullOrWhiteSpace(m.Description) ? "（暂无卡片效果文本）" : m.Description;
+					string desc = string.IsNullOrWhiteSpace(m.Description) ? ViewText.Get("ui.components.cyber_card_lightbox.render.desc") : m.Description;
 
 					using (ui.Div("ccl_b3_wrap").Size(infoW, descBoxH).Shrink(0f)
 						.Bg(MainLobbyViews.Navy))
@@ -505,20 +505,20 @@ public static class CyberCardLightbox
 							using (ui.Row("ccl_foot_l").Gap(8f).Align(EgoAlign.Center))
 							{
 								if (cb.ShowRelatedCards is not null &&
-									CyberPrimitives.OvalPillButton(ui, "ccl_rel", "相关卡片", 104f, 36f, fontSize: 13.5f, icon: CyberIcon.Link2))
+									CyberPrimitives.OvalPillButton(ui, "ccl_rel", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_rel"), 104f, 36f, fontSize: 13.5f, icon: CyberIcon.Link2))
 								{
 									cb.Close();
 									cb.ShowRelatedCards();
 								}
 
 								if (cb.ToggleBookmark is not null &&
-									CyberPrimitives.OvalPillButton(ui, "ccl_bm", m.IsBookmarked ? "★ 已收藏" : "☆ 收藏", 96f, 36f, activeLime: m.IsBookmarked, fontSize: 13.2f))
+									CyberPrimitives.OvalPillButton(ui, "ccl_bm", m.IsBookmarked ? ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_bm") : ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_bm.2"), 96f, 36f, activeLime: m.IsBookmarked, fontSize: 13.2f))
 								{
 									cb.ToggleBookmark();
 								}
 
 								if (cb.TogglePickupCover is not null &&
-									CyberPrimitives.OvalPillButton(ui, "ccl_pk", m.IsPickupCover ? "★ 封面卡" : "设为封面", 96f, 36f, activeLime: m.IsPickupCover, fontSize: 13.2f))
+									CyberPrimitives.OvalPillButton(ui, "ccl_pk", m.IsPickupCover ? ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_pk") : ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_pk.2"), 96f, 36f, activeLime: m.IsPickupCover, fontSize: 13.2f))
 								{
 									cb.TogglePickupCover();
 								}
@@ -528,9 +528,9 @@ public static class CyberCardLightbox
 							{
 								using (ui.Row("ccl_foot_r").Gap(8f).Align(EgoAlign.Center))
 								{
-									if (CyberPrimitives.OvalPillButton(ui, "ccl_rm", "-1 移出", 88f, 36f, borderOverride: CyberTokens.Danger, fontSize: 13.5f))
+									if (CyberPrimitives.OvalPillButton(ui, "ccl_rm", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_rm"), 88f, 36f, borderOverride: CyberTokens.Danger, fontSize: 13.5f))
 										cb.RemoveCopy();
-									if (CyberPrimitives.ChamferSlashButton(ui, "ccl_ad", "+1 加入卡组", 126f, 36f, primary: true, fontSize: 14f))
+									if (CyberPrimitives.ChamferSlashButton(ui, "ccl_ad", ViewText.Get("ui.components.cyber_card_lightbox.render.ccl_ad"), 126f, 36f, primary: true, fontSize: 14f))
 										cb.AddCopy();
 								}
 							}
@@ -559,9 +559,9 @@ public static class CyberCardLightbox
 			if (isTcg)
 				RenderFormatPill(ui, $"{prefix}_tcg", "TCG", EgoColor.FromHex("#22C55E"), EgoColor.FromHex("#6EE7B7"));
 			if (isSc)
-				RenderFormatPill(ui, $"{prefix}_sc", "简中", EgoColor.FromHex("#F43F5E"), EgoColor.FromHex("#FDE047"));
+				RenderFormatPill(ui, $"{prefix}_sc", ViewText.Get("ui.components.cyber_card_lightbox.format_and_genesys_badges"), EgoColor.FromHex("#F43F5E"), EgoColor.FromHex("#FDE047"));
 			if (isDiy && !isOcg && !isTcg)
-				RenderFormatPill(ui, $"{prefix}_diy", "原创", EgoColor.FromHex("#38BDF8"), EgoColor.FromHex("#BAE6FD"));
+				RenderFormatPill(ui, $"{prefix}_diy", ViewText.Get("ui.components.cyber_card_lightbox.format_and_genesys_badges.2"), EgoColor.FromHex("#38BDF8"), EgoColor.FromHex("#BAE6FD"));
 			if (genesysPoints > 0)
 				RenderFormatPill(ui, $"{prefix}_gen", $"G:{genesysPoints}", EgoColor.FromHex("#C084FC"), EgoColor.FromHex("#FDE68A"));
 		}

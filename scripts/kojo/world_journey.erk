@@ -1,0 +1,27 @@
+// 建档和同行。Mod 可通过同名高优先级事件或 world_companion_join_<角色 ID> 接管。
+@EVENT("world_new_game", PRIORITY: 50)
+@KOJO world_new_game
+    @DO Story.narrate_quote(Story.text("world.intro.scene"), Story.text("world.intro.highlight"))
+    @IF target_id != ""
+        @DO Story.say(target_id, Story.text("world.intro.greeting"))
+    @IF World.get_game_mode() == "free"
+        @DO Story.system_log(Story.text("world.intro.free"))
+    @DO Story.thought(Story.text("world.intro.thought"))
+    @RETURN true
+
+@EVENT("world_companion_join", PRIORITY: 50)
+@KOJO world_companion_join
+    @DO Story.narrate_quote(Story.text("world.companion.invitation"), Story.text("world.companion.highlight"))
+    @DO Story.say(target_id, Story.text("world.companion.reply"))
+    @DO Story.thought(Story.text("world.companion.thought"))
+    @RETURN true
+
+@EVENT("world_companion_arrival", PRIORITY: 50)
+@KOJO world_companion_arrival
+    @DO Story.say(target_id, Story.text("world.companion.arrival"))
+    @RETURN true
+
+@EVENT("world_companion_leave", PRIORITY: 50)
+@KOJO world_companion_leave
+    @DO Story.say(target_id, Story.text("world.companion.farewell"))
+    @RETURN true

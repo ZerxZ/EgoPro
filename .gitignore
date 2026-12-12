@@ -30,6 +30,10 @@ TestResults/
 
 # 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
 saves/
+# Windows 上大小写不敏感。仅放行后端存档服务的 C# 源文件。
+!/backend/EgoPro.Backend/Saves/
+/backend/EgoPro.Backend/Saves/*
+!/backend/EgoPro.Backend/Saves/*.cs
 .runtime_cache/
 lua_*.txt
 external_data/

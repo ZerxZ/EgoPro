@@ -4,9 +4,11 @@
 
 # EgoPro / EgoAlterSphere（自我异界箱庭）
 
-> **快速提示**：本项目为受《游戏王》系列（漫画原作：**高桥和希**）启发的非官方纯 2D 规则模拟器、外部 **`EraScript`**（`.ers` / `.erc` / `.erk`）项目启动器与开放绿包打包外壳。本项目与原作者及原版权方无任何官方关联或授权关系；代码与框架遵循 **EDOPro License** 开放与复用；仓库及打包发行物不含任何第三方受版权保护的卡图、音频、立绘或官方文本，仅供个人学习与免费体验，严禁用于任何商业用途。
+> **快速提示**：本项目为受《游戏王》系列（漫画原作：**高桥和希**）启发的非官方规则模拟器、外部 **`EraScript`**（`.ers` / `.erc` / `.erk`）项目启动器与开放绿包打包外壳。本项目与原作者及原版权方无任何官方关联或授权关系；代码与框架遵循 **EDOPro License** 开放与复用；仓库及打包发行物不含任何第三方受版权保护的卡图、音频、立绘或官方文本，仅供个人学习与免费体验，严禁用于任何商业用途。
 
-**EgoPro**（世界观代号 **EgoAlterSphere / 自我异界箱庭**）是一款基于 **Godot 4.7.2 (.NET / Forward+) + 纯 2D / `EgoGui` 零 GC 视图**、**极薄 C# 桥接层** 与 **纯 C# 14 / .NET 10 后端** 构建的开源 **纯 2D 卡牌对战规则模拟器、自由改图与叙事探索舞台及外部 EraScript 项目启动器**。
+**EgoPro** 使用 Godot 4.7.2 .NET 和 C# 14 / .NET 10。探索采用 2D 立绘剧场，决斗默认使用 3D 场地。按 `V` 可切换到 2D，横屏下左侧看牌，中间悬停选动作，右侧选择阶段和连锁模式。[决斗与卡组操作](docs/DUEL_CONTROLS.md) 介绍拖牌、选区、连锁、试手和换副。剧情、数据和本地化工作流见 [EraScript 内容架构](docs/ERASCRIPT_ARCHITECTURE.md)。
+
+大厅左上角显示当前存档的决斗者，点头像可建档或读档。故事开局可以先选一套牌，再和拿到其余两套牌的林飒、白栞切磋。[宿敌路线与立绘](docs/RIVAL_ART_AND_STORY.md) 记录三种分配、约会条件和 NAI V5 提示词。剧场内按 `J` 查看任务，`U` 进入关卡，`V` 打开 CG。
 
 ---
 
@@ -33,12 +35,13 @@
 
 ## 核心定位与架构约定
 
-- **纯 2D 视图与严格前后端分离架构**（不采用 3D Voxel / HD-2D 方案）：
-  - **前端表现层（Godot 4.7.2 + 纯 2D / `EgoGui` 零 GC 引擎）**：纯 2D 文本冒险与剧场舞台、立绘差分与多角色同台展示、宏观自由改图网格、卡店与迷宫地图、2D 战场 HUD、底部紧凑扇形手牌以及顺序演出缓冲队列（支持暂停与倍速）。
-  - **桥接适配层（`bridge/BackendBridge.cs`）**：极薄 Godot C# Autoload 单例，负责将后台事件队列通过主线程安全派发为 Godot `[Signal]` 并将界面指令转发给纯 C# 后端。
-  - **后端核心层（`backend/EgoPro.Backend`，纯 C# 14 / .NET 10）**：零 `Godot.*` 耦合，单向集成独立脚本引擎 **`EraScript`**（`.ers` / `.erc` / `.erk` 零内置库沙箱）与 **`YGOProSharp`**（内存协议传输、嵌入式规则引擎与 `WindBot` AI）；地块规则、相邻反应与核心玩法全部通过**强类型 C# 代码**与 **`EraScript` 脚本/钩子**注册与热重载（不依赖 JSON 配置文件驱动核心规则），并支持 `dotnet test` 独立无头测试。
+- **职责划分**
+  - GDScript 负责输入、场景和渲染。现有 EgoGui 宿主渲染一部分界面，使用同一份内容快照。
+  - `bridge/BackendBridge.*.cs` 按功能适配 Godot 类型、主线程信号和用户意图。
+  - `backend/EgoPro.Backend` 独立完成校验、事务、存档与协议处理，单向使用 EraScript 与 YGOProSharp。
+  - 项目和 Mod 在 `.erc` 声明数据、原文和剧场入口，在 `.ers` 提供内容规则，在 `.erk` 编写分支。翻译使用稳定键。
 - **启动器 / 模拟器打包壳（与外部 EraScript 项目彻底解耦）**：
-  - 所有外部独立游戏工程统一采用 **5 目录开放架构**并支持 `FileSystemWatcher` 实时热重载（+ `F5` 手动热载）：
+  - 所有外部独立游戏工程统一采用 **5 目录开放架构**，数据、脚本和语言包支持热重载：
     - `scripts/`：全部游戏 EraScript 脚本（`.ers` / `.erk`）
     - `data/`：游戏静态配置与角色/世界声明（`.erc`）
     - `localization/`：多语种本地化散文件（`zh-CN` / `en-US` / `ja-JP`；支持 ParaTranz JSON / Flat JSON / GNU `.po` / 多语种 `.csv` / `.tsv`）与 **`.zip` 免解压语言包**
@@ -60,10 +63,14 @@
 ```text
 EgoPro/
 ├── assets/                 # 原创品牌标识（assets/branding/）、背景与离线开源矢量图标
-├── frontend/               # GDScript 前端 2D 视图、战场 HUD、立绘舞台与 Shader
+├── frontend/               # GDScript 前端、2D / 3D 决斗场、立绘舞台与 Shader
 ├── bridge/                 # Godot C# 极薄主线程信号桥接层 (BackendBridge) 与 EgoGui 宿主
 ├── backend/                # 纯 C# 14 / .NET 10 决斗、自由改图与 Era 联动后端、热重载、本地化 (.zip) 与无头单元测试
-├── egogui/                 # 纯 C# 零 GC 即时模式 UI 引擎 (EgoGui.Core / Widgets / Markup / Generator)
+├── egogui/                 # 纯 C# 即时模式 UI 引擎 (EgoGui.Core / Widgets / Markup / Generator)
+├── data/                   # 模块化 .erc 配置，原文位于 data/text/
+├── scripts/                # .ers 玩法和 .erk 分支剧本
+├── mods/                   # 按清单加载的可选扩展
+├── package/                # 可选资源包
 ├── localization/           # 中/英/日三语中立 UI、关于/许可声明与四性别本地化示例（支持散文件与 .zip 语言包）
 ├── docs/                   # CI 自动发版与 Android 固定签名构建指南
 ├── AGENTS.md               # 仓库级架构边界与合规开发规范
@@ -85,10 +92,13 @@ EgoPro/
 ### 构建与测试
 
 ```powershell
-# 编译 Godot C# 与后端工程
+# 推荐使用单独的测试工作区构建并跑全套回归，Godot .NET 需在 PATH 中
+./tools/test_all.ps1 -Godot godot -Rendered
+
+# 单独编译 Godot C# 与后端工程
 dotnet build EgoPro.csproj
 
-# 运行纯 C# 后端与 EgoGui 无头测试
+# 在隔离的测试项目中可分别运行后端和 EgoGui 测试
 dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj
 dotnet test egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj
 ```
@@ -97,8 +107,18 @@ dotnet test egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj
 
 ---
 
+## 第一日怎么玩
+
+故事模式可听完契约、直接登记选牌，或快速登记并保留建档卡组。签约后可试牌、邀请伙伴或独自出发。自由模式跳过签约。想替换序章可启用默认关闭的 [清晨渡口示例](mods/harbor_opening/README.md) 再新建故事角色。
+
+进入剧场后按 `A` 打开行动总览。先到 [委托板](docs/WORLD_COMMISSIONS.md) 选目标，再按线索找到对方。与同室伙伴交谈、切磋，或在 [共鸣教室](mods/era_training/README.md) 练习配合。切磋前可以调整故事卡组。出牌时按 `T` 与己方表侧怪兽交流，操作见 [决斗指南](docs/DUEL_CONTROLS.md)。
+
 ## 文档索引
 
+- [内容分层与开发示例](docs/ERASCRIPT_ARCHITECTURE.md)
+- [剧场分支与存档](docs/STORY_RUNTIME.md)
+- [界面、主题与 Mod](data/ui/README.md)
+- [完整回归与隔离测试](docs/TESTING.md)
 - [《EgoAlterSphere（自我异界箱庭）》世界观与核心设定文档](docs/EGOALTERSPHERE_DESIGN.md)
 - [仓库级架构与协作规范（AGENTS.md）](AGENTS.md)
 - [CI 自动发版与 Android 签名构建指南](docs/CI_AND_RELEASE_GUIDE.md)

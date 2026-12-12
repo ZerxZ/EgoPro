@@ -1,0 +1,48 @@
+// ============================================================================
+// EgoPro Character Authoring & Runtime Schema (.erc · Xmake Scope DSL)
+// Single Source of Truth for Character Categories, 5 Talent Categories, 38 Standard Talents,
+// 3 Ability Groups, 15 Graded Abilities (0-9 : F~Ex), Base Pools, Experiences, Marks,
+// Standard Expressions & 4 Daily Schedule Slots. Mods can freely add new talents/abilities!
+// ============================================================================
+
+// ── 1. 角色归类大类（Character Categories） ──
+
+schema_category("card_spirit")
+    set_domain("chara")
+    set_label("卡片精灵")
+    set_short_badge("精灵")
+    set_desc("由怪兽卡投影或实体化的伙伴与精灵化身")
+    set_accent("#6AE0FF")
+    set_order(0)
+
+schema_category("duelist")
+    set_domain("chara")
+    set_label("决斗者")
+    set_short_badge("决斗者")
+    set_desc("活跃于学园、街区或赛场的决斗者角色")
+    set_accent("#D0FA24")
+    set_order(1)
+
+schema_category("partner")
+    set_domain("chara")
+    set_label("同行搭档")
+    set_short_badge("搭档")
+    set_desc("可编入 2v2 双打或日常结伴探索的核心同伴")
+    set_accent("#6CF2C2")
+    set_order(2)
+
+schema_category("rival")
+    set_domain("chara")
+    set_label("宿敌与首领")
+    set_short_badge("强敌")
+    set_desc("篇章试炼首领、竞争对手或高难挑战者")
+    set_accent("#F06256")
+    set_order(3)
+
+schema_category("npc")
+    set_domain("chara")
+    set_label("日常居民")
+    set_short_badge("居民")
+    set_desc("卡店店长、工坊技师与世界观日常交互角色")
+    set_accent("#F2CE74")
+    set_order(4)

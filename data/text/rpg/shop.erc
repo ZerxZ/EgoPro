@@ -1,0 +1,218 @@
+ui_text("rpg.shop.counter")
+    set_text("营业柜台")
+
+ui_text("rpg.shop.supply")
+    set_text("采购回收")
+
+ui_text("rpg.shop.stock")
+    set_text("商品库存")
+
+ui_text("rpg.shop.team")
+    set_text("店员伙伴")
+
+ui_text("rpg.shop.counter_short")
+    set_text("营业")
+
+ui_text("rpg.shop.supply_short")
+    set_text("采购")
+
+ui_text("rpg.shop.stock_short")
+    set_text("库存")
+
+ui_text("rpg.shop.team_short")
+    set_text("店员")
+
+ui_text("rpg.shop.card")
+    set_text("单卡")
+
+ui_text("rpg.shop.deck")
+    set_text("卡组")
+
+ui_text("rpg.shop.pack")
+    set_text("卡包")
+
+ui_text("rpg.shop.empty_counter")
+    set_text("展柜空着，先从库存上架商品吧。")
+
+ui_text("rpg.shop.empty_stock")
+    set_text("库存为空，可采购卡包、卡组或回收单卡。")
+
+ui_text("rpg.shop.empty_deck")
+    set_text("尚无可选卡组，请先在编辑器保存一套卡组。")
+
+ui_text("rpg.shop.empty")
+    set_text("暂无可用项目")
+
+ui_text("rpg.shop.close")
+    set_text("打烊")
+
+ui_text("rpg.shop.open")
+    set_text("开始营业")
+
+ui_text("rpg.shop.auto")
+    set_text("自动补架")
+
+ui_text("rpg.shop.expand")
+    set_text("装修扩建")
+
+ui_text("rpg.shop.supply_list")
+    set_text("进货清单")
+
+ui_text("rpg.shop.available")
+    set_text("可用库存")
+
+ui_text("rpg.shop.open_many")
+    set_text("批量开包")
+
+ui_text("rpg.shop.market")
+    set_text("藏卡行情")
+
+ui_text("rpg.shop.stop_delegating")
+    set_text("收回委托")
+
+ui_text("rpg.shop.delegate")
+    set_text("委托代售")
+
+ui_text("rpg.shop.to_supply")
+    set_text("前往采购")
+
+ui_text("rpg.shop.sold_out")
+    set_text("售罄")
+
+ui_text("rpg.shop.local_deck")
+    set_text("本地构筑")
+
+ui_text("rpg.shop.other_deck")
+    set_text("可用构筑")
+
+ui_text("rpg.shop.accept")
+    set_text("成交")
+
+ui_text("rpg.shop.haggle")
+    set_text("议价")
+
+ui_text("rpg.shop.duel")
+    set_text("决斗")
+
+ui_text("rpg.shop.refuse")
+    set_text("婉拒")
+
+ui_text("rpg.shop.remove")
+    set_text("下架并退回库存")
+
+ui_text("rpg.shop.buy_card")
+    set_text("收购单卡")
+
+ui_text("rpg.shop.buy_product")
+    set_text("整件入库")
+
+ui_text("rpg.shop.to_stock")
+    set_text("查看库存")
+
+ui_text("rpg.shop.list")
+    set_text("按市价上架")
+
+ui_text("rpg.shop.open_pack")
+    set_text("拆开卡包")
+
+ui_text("rpg.shop.disassemble")
+    set_text("拆组为单卡")
+
+ui_text("rpg.shop.choose_recipient")
+    set_text("选择收礼人")
+
+ui_text("rpg.shop.confirm_gift")
+    set_text("确认赠送")
+
+ui_text("rpg.shop.remove_staff")
+    set_text("结束值班")
+
+ui_text("rpg.shop.add_staff")
+    set_text("安排驻店")
+
+ui_text("rpg.shop.change_deck")
+    set_text("更换决斗卡组")
+
+ui_text("rpg.shop.confirm_deck")
+    set_text("确认更换")
+
+ui_text("rpg.shop.open_now")
+    set_text("营业中")
+
+ui_text("rpg.shop.closed")
+    set_text("已打烊")
+
+ui_text("rpg.shop.revenue")
+    set_text("今日营业额  {revenue} DP       持有  {balance} DP")
+
+ui_text("rpg.shop.staff")
+    set_text("驻店  {count} / {limit}")
+
+ui_text("rpg.shop.recipient")
+    set_text("将「{name}」送给谁？")
+
+ui_text("rpg.shop.deck_target")
+    set_text("为 {name} 选择决斗卡组")
+
+ui_text("rpg.shop.trend")
+    set_text("{title}   {detail}")
+
+ui_text("rpg.shop.offer")
+    set_text("来客报价   {price} DP   ·   {card}")
+
+ui_text("rpg.shop.shelf")
+    set_text("{slot} 号柜   ·   {kind}   ·   {price} DP")
+
+ui_text("rpg.shop.supply_product")
+    set_text("{kind}  {rarity}   ·   {cost}")
+
+ui_text("rpg.shop.stock_product")
+    set_text("{kind}  {rarity}   × {stock}   ·   市价 {price} DP")
+
+ui_text("rpg.shop.on_duty")
+    set_text("值班中   ·   {room}")
+
+ui_text("rpg.shop.offered_card")
+    set_text("{card}   ·   报价 {price} DP")
+
+ui_text("rpg.shop.quote")
+    set_text("标价 {ask} DP    市价 {price} DP\n{speech}")
+
+ui_text("rpg.shop.prices")
+    set_text("标价 {ask} DP    市价 {price} DP")
+
+ui_text("rpg.shop.product_detail")
+    set_text("{kind}   ·   {count} 张   ·   已持有 {stock}")
+
+ui_text("rpg.shop.heat")
+    set_text("市价 {price} DP     热度 {heat} / {limit}")
+
+ui_text("rpg.shop.quota")
+    set_text("剩余货源  {quota}")
+
+ui_text("rpg.shop.buy")
+    set_text("{verb}   −{cost} DP")
+
+ui_text("rpg.shop.partner")
+    set_text("好感 {favor}   ·   {room}\n当前卡组   {deck}")
+
+ui_text("rpg.shop.gift")
+    set_text("赠送「{name}」 × 1")
+
+ui_text("rpg.shop.delegate_hint")
+    set_text("开启委托并营业后，店员会自动接受达到市价 {percent}% 的报价。")
+
+ui_text("rpg.shop.current_deck")
+    set_text("{name} 当前使用「{deck}」")
+
+ui_text("rpg.shop.delegated")
+    set_text("{state}  ·  委托中")
+
+ui_text("rpg.shop.status")
+    set_text("{state}   ·   Lv.{level}     声望 {reputation}")
+
+ui_text("rpg.shop.sales")
+    set_text("累计成交 {total} 笔    店员代售 {staff} 笔")
+
+ui_text("rpg.shop.leader")
+    set_text("本地热门构筑   {name}")

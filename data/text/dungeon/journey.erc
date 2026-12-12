@@ -1,0 +1,80 @@
+ui_text("dungeon.run.restore")
+    set_text("已恢复星轨迷宫远征进度（第 {floor} 层 · LP {lp}）。")
+
+ui_text("dungeon.run.synced")
+    set_text("已同步迷宫塔档案，可随时开启新一轮爬塔。")
+
+ui_text("dungeon.run.welcome")
+    set_text("欢迎踏入「星轨分支迷宫卷轴」：携带远征卡组攀登 15 层分支路线，基本分与遗物跨战继承！")
+
+ui_text("dungeon.run.deck")
+    set_text("远征卡组")
+
+ui_text("dungeon.run.begin")
+    set_text("开启第 {count} 次星轨天穹塔远征（种子 {seed}，卡组「{deck}」共 {size} 张）。")
+
+ui_text("dungeon.run.ready")
+    set_text("全息天穹星图已展开！请点击底部 SEC-01 出发层任意闪烁的信标跃迁。")
+
+ui_text("dungeon.run.required")
+    set_text("请先开启一次新的天穹塔远征。")
+
+ui_text("dungeon.duel.enter")
+    set_text("踏入第 {floor} 层【{title}】，迎战「{enemy}」（当前远征 LP {lp}）！")
+
+ui_text("dungeon.duel.start_log")
+    set_text("第 {floor} 层：迎战「{enemy}」。")
+
+ui_text("dungeon.deck.min")
+    set_text("远征主卡组最少需保留 {size} 张卡片，无法继续精简。")
+
+ui_text("dungeon.deck.missing")
+    set_text("远征卡组中未找到该卡片。")
+
+ui_text("dungeon.duel.absent")
+    set_text("当前没有进行中的迷宫远征。")
+
+ui_text("dungeon.duel.invalid")
+    set_text("未找到对应的迷宫决斗节点。")
+
+ui_text("dungeon.duel.loss_bill")
+    set_text("迷宫塔第 {floor} 层探索结算")
+
+ui_text("dungeon.duel.loss")
+    set_text("迷宫远征止步于第 {floor} 层【{title}】（{turns} 回合），获得探索补贴 +{dp} DP。")
+
+ui_text("dungeon.duel.win_bill")
+    set_text("迷宫塔第 {floor} 层·{title}")
+
+ui_text("dungeon.duel.clear")
+    set_text("登顶第 {floor} 层星轨塔顶！击败塔主「{enemy}」，斩获 +{dp} DP、口碑 +{rep}{bonus}！")
+
+ui_text("dungeon.duel.heal")
+    set_text("（遗物回复 +{amount} LP）")
+
+ui_text("dungeon.duel.win")
+    set_text("突破第 {floor} 层【{title}】！获得 +{dp} DP，剩余 LP {lp}{heal}{bonus}。")
+
+ui_text("dungeon.run.abandoned")
+    set_text("已撤离当前星轨迷宫远征，可随时展开新的卷轴路线。")
+
+ui_text("dungeon.duel.deck")
+    set_text("{deck} [迷宫 F{floor}]")
+
+ui_text("dungeon.deck.card")
+    set_text("卡牌 #{code}")
+
+ui_text("dungeon.run.not_started")
+    set_text("未出发")
+
+ui_text("dungeon.deck.extra")
+    set_text("额外")
+
+ui_text("dungeon.deck.main")
+    set_text("主")
+
+ui_text("dungeon.duel.bonus")
+    set_text("，获得 [{rarity}]「{card}」×1")
+
+ui_text("dungeon.deck.empty")
+    set_text("无法组成远征卡组，请先准备一副主卡组。")

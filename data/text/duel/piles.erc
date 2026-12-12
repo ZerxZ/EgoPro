@@ -1,0 +1,41 @@
+ui_text("duel.piles.hint_grave")
+    set_text("{side}墓地：{count} 张（点击查看）")
+
+ui_text("duel.piles.hint_removed")
+    set_text("{side}除外区：{count} 张（点击查看）")
+
+ui_text("duel.piles.hint_extra")
+    set_text("{side}额外卡组：{count} 张（点击查看）")
+
+ui_text("duel.piles.hint_deck")
+    set_text("我方主卡组：{count} 张（点击查看剩余构成）")
+
+ui_text("duel.piles.hint_enemy_deck")
+    set_text("对手主卡组：{count} 张")
+
+ui_text("duel.piles.grave")
+    set_text("{side}墓地 ({count})")
+
+ui_text("duel.piles.removed")
+    set_text("{side}除外区 ({count})")
+
+ui_text("duel.piles.deck")
+    set_text("我方主卡组 ({count})")
+
+ui_text("duel.piles.extra")
+    set_text("{side}额外卡组 ({count})")
+
+ui_text("duel.piles.grave_hint")
+    set_text("最新送墓卡片排在最上方")
+
+ui_text("duel.piles.removed_hint")
+    set_text("表侧除外卡片可点击检视，里侧除外保持隐藏")
+
+ui_text("duel.piles.deck_hint")
+    set_text("剩余主卡组构成（按卡号排序，不暴露抽卡顺序）")
+
+ui_text("duel.piles.extra_hint")
+    set_text("我方全部额外卡组卡片")
+
+ui_text("duel.piles.opponent_extra_hint")
+    set_text("仅显示对手表侧公开的额外卡组卡片")

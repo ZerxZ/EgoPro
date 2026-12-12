@@ -70,7 +70,7 @@ public static class DuelHudPrompts
 		float centered = sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f;
 
 		// Keep modal centered on ultrawide (2560x1080); only nudge right if it would overlap the Left Card Inspector!
-		bool inspectorBeside = s.InspectorSlide01 > 0.05f && vpW >= 960f;
+		bool inspectorBeside = s.InspectorOpen && vpW >= 960f;
 		float minLeft = inspectorBeside ? (362f + sa.Left) : usableLeft;
 		float maxLeft = MathF.Max(usableLeft, usableRight - mw);
 		return Math.Clamp(MathF.Max(centered, minLeft), usableLeft, maxLeft);
@@ -80,7 +80,7 @@ public static class DuelHudPrompts
 	{
 		float vpW = ui.Input.ViewportSize.X;
 		EgoEdges sa = ui.Input.SafeArea;
-		bool inspectorBeside = s.InspectorSlide01 > 0.05f && vpW >= 960f;
+		bool inspectorBeside = s.InspectorOpen && vpW >= 960f;
 		float left = inspectorBeside ? (362f + sa.Left) : (sa.Left + edgeMargin);
 		float right = vpW - sa.Right - edgeMargin;
 		return MathF.Max(320f, right - left);
@@ -88,8 +88,9 @@ public static class DuelHudPrompts
 
 	private static bool RenderPeekBoardButton(EgoUi ui, string id)
 	{
-		EgoVec2 tm = ui.MeasureText("查看场地", 12.5f, bold: true);
-		float h = MathF.Max(30f, MathF.Ceiling(tm.Y + 10f));
+		string label = ViewText.Get("ui.duel.duel_hud_prompts.peek_board_button");
+		EgoVec2 tm = ui.MeasureText(label, 12.5f, bold: true);
+		float h = MathF.Max(38f, MathF.Ceiling(tm.Y + 10f));
 		using var btn = ui.Row(id).Height(h).Pad(0f, 10f).Gap(5f).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(CyberTokens.BgBlackBtn).Border(1.3f, CyberTokens.CyanBright).Radius(4f).Interactive();
@@ -103,7 +104,7 @@ public static class DuelHudPrompts
 		EgoColor bg = hov ? CyberTokens.BgBlackBtnHover : CyberTokens.BgBlackBtn;
 		EgoColor col = (hov ? CyberTokens.LimeBright : CyberTokens.CyanBright).EnsureReadableOn(bg, 4.5f);
 		CyberIcons.Render(ui, $"{id}_ic", CyberIcon.Eye, 14f, col);
-		ui.Label($"{id}_t", "查看场地").Bold().FontSize(12.5f).Color(col).NoWrap();
+		ui.Label($"{id}_t", label).Bold().FontSize(12.5f).Color(col).NoWrap();
 		return btn.Clicked();
 	}
 
@@ -200,6 +201,8 @@ public static class DuelHudPrompts
 
 	public static void RenderDecisionModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
 	{
+		// 每次询问都从新的交互范围开始，旧指针和滚动位置不能传给下一个询问。
+		using var revision = ui.Key(s.ModalRevision);
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
 
@@ -209,7 +212,7 @@ public static class DuelHudPrompts
 			using (ui.Row("peek_bar")
 				.Position(EgoPosition.Fixed).Inset(vpH - 126f - sa.Bottom, sa.Left + (vpW - sa.Left - sa.Right - 260f) * 0.5f).Width(260f).Height(48f).ZIndex(95))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "btn_unpeek", "返回选择窗口", 260f, 46f, primary: true, fontSize: 14.5f, icon: CyberIcon.ChevronUp))
+				if (CyberPrimitives.ChamferSlashButton(ui, "btn_unpeek", ViewText.Get("ui.duel.duel_hud_prompts.decision_modal.btn_unpeek"), 260f, 46f, primary: true, fontSize: 14.5f, icon: CyberIcon.ChevronUp))
 					s.ModalPeeking = false;
 			}
 			return;
@@ -381,12 +384,12 @@ public static class DuelHudPrompts
 				float btnW = MathF.Min(210f, (boxW - 18f) * 0.5f);
 				using (ui.Row("yn_btns").Gap(18f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "yn_no", "否", btnW, 42f, primary: false, fontSize: 15f, keyHint: "ESC"))
+					if (s.ModalCancelIdx != -999 && DeckEditorTheme.RenderChamferSlashButton(ui, "yn_no", ViewText.Get("ui.duel.duel_hud_prompts.yes_no_modal.yn_no"), btnW, 42f, primary: false, fontSize: 15f, keyHint: "ESC"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 					}
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "yn_yes", "是", btnW, 42f, primary: true, fontSize: 15f, keyHint: "Enter"))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "yn_yes", ViewText.Get("ui.duel.duel_hud_prompts.yes_no_modal.yn_yes"), btnW, 42f, primary: true, fontSize: 15f, keyHint: "Enter"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, yesIdx);
@@ -428,8 +431,8 @@ public static class DuelHudPrompts
 				for (int i = 0; i < s.ModalChoices.Count; i++)
 				{
 					var item = s.ModalChoices[i];
-					bool isDef = item.Badge.Contains("守备", StringComparison.Ordinal);
-					bool isDown = item.Badge.Contains("里侧", StringComparison.Ordinal);
+					bool isDef = item.Position.EndsWith("Defence", StringComparison.Ordinal);
+					bool isDown = item.Position.StartsWith("FaceDown", StringComparison.Ordinal);
 					EgoColor tint = isDown
 						? EgoColor.FromHex("#B794FF")
 						: (isDef ? ColorSelf : EgoColor.FromHex("#FF966E"));
@@ -497,8 +500,8 @@ public static class DuelHudPrompts
 		{
 			using (ui.Row("rps_m_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
-				ui.Label("rps_m_title", "✦ 猜拳决定先后攻选择权").Bold().FontSize(19.5f).Color(CyberTokens.TextPrimary).Grow(1f);
-				ui.Label("rps_m_hk", "点击选择 / [1-3]").FontSize(13.5f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f));
+				ui.Label("rps_m_title", ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.rps_m_title")).Bold().FontSize(19.5f).Color(CyberTokens.TextPrimary).Grow(1f);
+				ui.Label("rps_m_hk", ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.rps_m_hk")).FontSize(13.5f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f));
 			}
 			CyberPrimitives.CyanGlowDivider(ui, "rps_m_div", mw);
 
@@ -514,7 +517,7 @@ public static class DuelHudPrompts
 					}
 				}
 
-				ui.Label("rps_m_rule", "规则：剪刀克布 · 石头克剪刀 · 布克石头 · 同出平局重猜")
+				ui.Label("rps_m_rule", ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.rps_m_rule"))
 					.FontSize(14f).Color(ColorMuted);
 
 				using (ui.Row("rps_cards").Grow(1f).Gap(16f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
@@ -522,10 +525,10 @@ public static class DuelHudPrompts
 					for (int i = 0; i < s.ModalChoices.Count; i++)
 					{
 						var item = s.ModalChoices[i];
-						string crest = i switch { 0 => "剪", 1 => "石", _ => "布" };
-						string cnName = i switch { 0 => "剪刀", 1 => "石头", _ => "布" };
+						string crest = i switch { 0 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.crest"), 1 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.crest.2"), _ => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.crest.3") };
+						string cnName = i switch { 0 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.cn_name"), 1 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.cn_name.2"), _ => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.crest.3") };
 						string enName = i switch { 0 => "SCISSORS", 1 => "ROCK", _ => "PAPER" };
-						string beats = i switch { 0 => "克制：布", 1 => "克制：剪刀", _ => "克制：石头" };
+						string beats = i switch { 0 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.beats"), 1 => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.beats.2"), _ => ViewText.Get("ui.duel.duel_hud_prompts.rps_modal.beats.3") };
 						EgoColor accent = i switch { 0 => CyberTokens.Accent, 1 => CyberTokens.Gold, _ => CyberTokens.Mint };
 						EgoColor cardBg = CyberTokens.BgSettingCard;
 
@@ -578,8 +581,8 @@ public static class DuelHudPrompts
 		{
 			using (ui.Row("tp_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
-				ui.Label("tp_title", "✦ 猜拳获胜 · 请选择先攻或后攻").Bold().FontSize(18.5f).Color(CyberTokens.LimeBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f)).Grow(1f);
-				ui.Label("tp_hk", "快捷键 [1 / 2]").FontSize(12.5f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f));
+				ui.Label("tp_title", ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.tp_title")).Bold().FontSize(18.5f).Color(CyberTokens.LimeBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f)).Grow(1f);
+				ui.Label("tp_hk", ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.tp_hk")).FontSize(12.5f).Color(CyberTokens.CyanBright.EnsureReadableOn(CyberTokens.BgHeaderBar, 4.5f));
 			}
 			CyberPrimitives.CyanGlowDivider(ui, "tp_div", mw);
 
@@ -602,10 +605,10 @@ public static class DuelHudPrompts
 						bool isFirst = i == 0;
 						EgoColor accent = isFirst ? CyberTokens.Accent : CyberTokens.Danger;
 						EgoColor cardBg = CyberTokens.BgSettingCard;
-						string crest = isFirst ? "先" : "后";
-						string title = isFirst ? "[1] 先攻" : "[2] 后攻";
+						string crest = isFirst ? ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.crest") : ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.crest.2");
+						string title = isFirst ? ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.title") : ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.title.2");
 						string sub = isFirst ? "GO FIRST" : "GO SECOND";
-						string rule = isFirst ? "率先展开与布阵 · 首回合不抽卡/不攻击" : "首回合即可抽卡并发动攻击";
+						string rule = isFirst ? ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.rule") : ViewText.Get("ui.duel.duel_hud_prompts.turn_order_modal.rule.2");
 
 						using (ui.Key(item.ActionIndex))
 						using (var tile = ui.Column("tp_choice").Width(240f).Height(176f).Pad(14f).Gap(7f)
@@ -639,7 +642,7 @@ public static class DuelHudPrompts
 	public static bool IsCurrentSumSelectionValid(DuelHudState s)
 	{
 		if (!s.ModalSumActive)
-			return s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
+			return s.MeetsSelectionBounds;
 		EnsureSelectSumCache(s);
 		return s.ModalSumCachedValid;
 	}
@@ -674,7 +677,7 @@ public static class DuelHudPrompts
 		}
 	}
 
-	private static bool CanCardJoinLegalSum(DuelHudState s, int candidateActionIdx)
+	internal static bool CanCardJoinLegalSum(DuelHudState s, int candidateActionIdx)
 	{
 		if (!s.ModalSumActive || s.ModalSelected.Contains(candidateActionIdx))
 			return true;
@@ -812,17 +815,19 @@ public static class DuelHudPrompts
 		bool isChain = string.Equals(s.ModalPromptType, "select_chain", StringComparison.Ordinal);
 		int count = s.ModalChoices.Count;
 
-		// Master Duel / YGOPro2: centered on ultrawide, cleanly beside Left Card Inspector on desktop, full width on mobile!
+		// 依据实际字高调整候选宽度，大字号下预留完整序号与数值行。
 		float availW = ComputeModalMaxWidth(ui, s, 28f);
+		float cardW = Math.Clamp(ui.MeasureText("M", 13f, bold: true).Y * 8.5f, 182f, 256f);
+		float singleRowW = count * cardW + Math.Max(0, count - 1) * 14f + 56f;
 		float mw = count > 0 && count <= 6 && !s.ModalSearchActive
-			? Math.Clamp(count * 176f + 156f, MathF.Min(580f, availW), MathF.Min(1080f, availW))
+			? Math.Clamp(singleRowW + 36f, MathF.Min(620f, availW), MathF.Min(1080f, availW))
 			: MathF.Min(1080f, availW);
-		// Only render single non-wrapping row when all cards genuinely fit inside mw (prevents 6-card clipping on 1280x720 & 900x412!)
-		bool useCenteredRow = !s.ModalSearchActive && count > 0 && count <= 6 && (count * 158f + Math.Max(0, count - 1) * 14f + 56f <= mw);
+		bool useCenteredRow = !s.ModalSearchActive && count > 0 && singleRowW <= mw;
 
-		float extraBarH = (s.ModalSumActive || s.ModalSearchActive || s.ModalCounterActive) ? 50f : 0f;
+		float extraBarH = (s.ModalSumActive || s.ModalSearchActive) ? 50f : 0f;
 		float maxModalH = MathF.Max(260f, vpH - sa.Top - sa.Bottom - 28f);
-		float mh = MathF.Min((useCenteredRow ? 426f : 498f) + extraBarH, maxModalH);
+		float lineHeight = ui.MeasureText(s.ModalTitle, 16f, bold: true).Y;
+		float mh = MathF.Min((useCenteredRow ? 450f : 520f) + extraBarH + Math.Max(0f, lineHeight - 22f) * 6f, maxModalH);
 		float leftX = ComputeCenteredModalLeft(ui, s, mw, 28f);
 		float topY = MathF.Max(sa.Top + 14f, sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.50f);
 
@@ -830,28 +835,33 @@ public static class DuelHudPrompts
 		string progressTitle;
 		if (s.ModalSortActive)
 		{
-			progressTitle = $"{(s.ModalSortIsChain ? "排列连锁发动顺序" : "排列卡片顺序")}  (已排 {s.ModalSelectedOrder.Count} / {count})";
+			progressTitle = s.ModalSortIsChain ? ViewText.Get("duel.hud.sort_chain") : ViewText.Get("duel.hud.sort_cards");
 		}
 		else if (s.ModalSumActive)
 		{
-			string cmp = s.ModalSumExact ? "恰好等于" : "至少达到";
-			progressTitle = $"{s.ModalTitle} · 目标 {cmp} {s.ModalSumTarget}";
+			string cmp = s.ModalSumExact ? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.cmp") : ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.cmp.2");
+			progressTitle = ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.2", ("modal_title", s.ModalTitle), ("cmp", cmp), ("modal_sum_target", s.ModalSumTarget));
 		}
 		else if (s.ModalCounterActive)
 		{
-			progressTitle = $"{s.ModalTitle} · 需取除 {s.ModalCounterRequired} 个指示物";
+			progressTitle = ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.3", ("modal_title", s.ModalTitle), ("modal_counter_required", s.ModalCounterRequired));
 		}
 		else if (s.ModalSearchActive)
 		{
-			progressTitle = $"宣言卡名（全卡库检索 · 命中 {count} 张）";
+			progressTitle = ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.4", ("count", count));
+		}
+		else if (s.ModalMulti && s.ModalPromptType == "select_tribute")
+		{
+			progressTitle = ViewText.Format("duel.tribute.progress", ("value", s.SelectionValue),
+				("min", s.ModalMinSel), ("count", s.ModalSelected.Count), ("max", s.ModalMaxSel));
 		}
 		else if (s.ModalMulti)
 		{
-			progressTitle = $"{s.ModalTitle}  ({s.ModalSelected.Count} / {(s.ModalMinSel == s.ModalMaxSel ? $"{s.ModalMaxSel}" : $"{s.ModalMinSel}~{s.ModalMaxSel}")})";
+			progressTitle = s.ModalTitle;
 		}
 		else
 		{
-			progressTitle = isUnselect && preSelectedCount > 0 ? $"{s.ModalTitle}  (已选 {preSelectedCount} 张)" : s.ModalTitle;
+			progressTitle = isUnselect && preSelectedCount > 0 ? ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.5", ("modal_title", s.ModalTitle), ("pre_selected_count", preSelectedCount)) : s.ModalTitle;
 		}
 
 		// Accurate sub-instruction (never promise a finish button when select_unselect hasn't unlocked finish yet!)
@@ -859,20 +869,20 @@ public static class DuelHudPrompts
 		if (isUnselect)
 		{
 			subLine = s.ModalFinishIdx != -999
-				? $"已选 {preSelectedCount} 张：可继续点击增减素材，或点击右下角【完成选择】立即确认"
-				: "请直接点击下方卡片选入素材 / 目标（悬停可在左侧查看完整效果）";
+				? ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.6", ("pre_selected_count", preSelectedCount))
+				: ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.7");
 		}
 		else if (s.ModalSortActive)
 		{
-			subLine = "按先后顺序依次点击卡片编号（#1 为最先/最顶，再点已编号卡可撤销）；也可点击下方【保持默认顺序】";
+			subLine = ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.8");
 		}
 		else if (s.ModalCounterActive)
 		{
-			subLine = $"点击起始卡片开始依次取除共 {s.ModalCounterRequired} 个指示物（各卡持有量已标在卡面下方）";
+			subLine = s.ModalMulti ? ViewText.Get("duel.hud.counter_allocate") : ViewText.Get("duel.hud.counter_hint");
 		}
 		else if (s.ModalSearchActive)
 		{
-			subLine = "在上方搜索框输入卡名关键词或卡密 ID 实时过滤全卡库，双击或选中后按【Enter】直接宣言";
+			subLine = ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.10");
 		}
 
 		string hoveredZoneThisFrame = "";
@@ -888,6 +898,8 @@ public static class DuelHudPrompts
 			using (ui.Row("cs_hdr").Pad(10f, 18f).Gap(10f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
 				ui.Label("cs_title", progressTitle).Bold().FontSize(17f).Color(CyberTokens.TextPrimary).Grow(1f).Ellipsis();
+				if (s.ModalMulti && s.ModalPromptType != "select_tribute")
+					RenderProgress(ui, s);
 				if (RenderPeekBoardButton(ui, "cs_peek"))
 					s.ModalPeeking = true;
 			}
@@ -906,7 +918,7 @@ public static class DuelHudPrompts
 					bool sumOk = s.ModalSumCachedValid;
 					string sumText = curSums.Count == 0 ? "0" : string.Join(" / ", curSums.Take(4));
 					string mustText = s.ModalSumMustCards.Count > 0
-						? "  |  必选：" + string.Join("、", s.ModalSumMustCards.Select(m => $"{m.Name}({m.Val1}{(m.Val2 > 0 ? $"/{m.Val2}" : "")})"))
+						? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.must_text") + string.Join("、", s.ModalSumMustCards.Select(m => $"{m.Name}({m.Val1}{(m.Val2 > 0 ? $"/{m.Val2}" : "")})"))
 						: "";
 					EgoColor sumBg = sumOk
 						? (CyberTokens.IsLight ? CyberTokens.LimeSelectedTint : EgoColor.FromRgba(16, 72, 68, 245))
@@ -917,9 +929,9 @@ public static class DuelHudPrompts
 						.Bg(sumBg)
 						.Border(1.5f, sumOk ? PrimaryBtnBorder : BorderCyan).Radius(7f))
 					{
-						ui.Label("sum_cur", $"当前总和：{sumText}  /  目标：{(s.ModalSumExact ? "=" : "≥")} {s.ModalSumTarget}{mustText}")
+						ui.Label("sum_cur", ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.sum_cur", ("sum_text", sumText), ("value", $"{(s.ModalSumExact ? "=" : "≥")}"), ("modal_sum_target", s.ModalSumTarget), ("must_text", mustText)))
 							.Bold().FontSize(13.5f).Color(sumFg).Grow(1f);
-						ui.Label("sum_st", sumOk ? "✓ 已达成" : $"已选 {s.ModalSelected.Count} 张")
+						ui.Label("sum_st", sumOk ? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.sum_st") : ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.sum_st.2", ("count", s.ModalSelected.Count)))
 							.Bold().FontSize(13f).Color(stFg).NoWrap();
 					}
 				}
@@ -936,7 +948,7 @@ public static class DuelHudPrompts
 							EgoId slotId = ui.Arena.Get(slot.NodeIndex).Id;
 							s.ModalSearchBoxRect = ui.GetLastRect(slotId);
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "search_clear", "清空", 68f, slotH, fontSize: 13f))
+						if (CyberPrimitives.OvalPillButton(ui, "search_clear", ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.search_clear"), 68f, slotH, fontSize: 13f))
 						{
 							s.ModalSearchQuery = "";
 							cb.EmitHudAction("announce_search_clear");
@@ -944,11 +956,13 @@ public static class DuelHudPrompts
 					}
 				}
 
+				// 查询变化只重置卡片区。原生输入框保留焦点和输入法组合状态。
+				using (ui.Key(s.ModalResultsRevision))
 				using (ui.Scroll("cs_scroll").Grow(1f).Pad(4f))
 				{
 					if (count == 0 && s.ModalSearchActive)
 					{
-						ui.Label("search_empty", "未找到匹配且符合本次宣言条件的卡片，请尝试更换关键词或卡密 ID。")
+						ui.Label("search_empty", ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.search_empty"))
 							.FontSize(14f).Color(ColorMuted).Pad(24f);
 					}
 					else if (useCenteredRow)
@@ -956,16 +970,16 @@ public static class DuelHudPrompts
 						using (ui.Row("cs_center_row").Gap(14f).Justify(EgoJustify.Center).Align(EgoAlign.Start))
 						{
 							for (int i = 0; i < count; i++)
-								RenderChoiceCardTile(ui, s, i, isUnselect, 158f, in cb, ref hoveredZoneThisFrame);
+								DuelChoiceTile.Render(ui, s, i, isUnselect, cardW, in cb, ref hoveredZoneThisFrame);
 						}
 					}
 					else
 					{
-						var cols = EgoGridTemplate.AutoFill(154f);
+						var cols = EgoGridTemplate.AutoFill(cardW);
 						using (ui.Grid("cs_grid", cols).Gap(10f))
 						{
 							for (int i = 0; i < count; i++)
-								RenderChoiceCardTile(ui, s, i, isUnselect, 0f, in cb, ref hoveredZoneThisFrame);
+								DuelChoiceTile.Render(ui, s, i, isUnselect, cardW, in cb, ref hoveredZoneThisFrame);
 						}
 					}
 				}
@@ -976,21 +990,18 @@ public static class DuelHudPrompts
 				// Always-clear Footer Bar with dynamically-sized Master-Style Chamfered Buttons (zero text wrap or slash overlap!)
 				using (ui.Row("cs_footer").Wrap().Gap(10f).Shrink(0f).Justify(EgoJustify.End).Align(EgoAlign.Center))
 				{
+					if (s.ModalMulti) RenderUndo(ui, s);
 					if (s.ModalSortActive)
 					{
-						if (s.ModalSelectedOrder.Count > 0 && CyberPrimitives.OvalPillButton(ui, "sort_reset", "↺ 清空重排", 104f, 38f, fontSize: 13.5f))
-						{
-							s.ModalSelected.Clear();
-							s.ModalSelectedOrder.Clear();
-							s.InvalidateSelectSumCache();
-						}
-						if (s.ModalSortKeepDefaultIdx != -999 && CyberPrimitives.OvalPillButton(ui, "sort_default", "保持默认顺序", 124f, 38f, fontSize: 13.5f))
+						if (CyberPrimitives.ChamferSlashButton(ui, "sort_reset", ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.sort_reset"), 104f, 40f, fontSize: 13.5f, enabled: s.ModalSelectedOrder.Count > 0))
+							DuelModalSelection.Clear(s);
+						if (s.ModalSortKeepDefaultIdx != -999 && CyberPrimitives.OvalPillButton(ui, "sort_default", ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.sort_default"), 124f, 38f, fontSize: 13.5f))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalSortKeepDefaultIdx);
 						}
-						bool sortReady = s.ModalSelectedOrder.Count == count && count > 0;
-						string sortOkTxt = $"✓ 确认排列 ({s.ModalSelectedOrder.Count}/{count})";
+						bool sortReady = DuelModalSelection.CanConfirmMulti(s);
+						string sortOkTxt = ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.sort_ok_txt", ("count", s.ModalSelectedOrder.Count), ("count2", count));
 						if (CyberPrimitives.ChamferSlashButton(ui, "sort_ok", sortOkTxt, MeasureSlashButtonWidth(ui, sortOkTxt, 14f, 168f) + 42f, 40f, primary: sortReady, fontSize: 14f, keyHint: "Enter", enabled: sortReady))
 						{
 							s.ModalOpen = false;
@@ -999,23 +1010,27 @@ public static class DuelHudPrompts
 					}
 					else if (s.ModalMulti)
 					{
-						bool ready = s.ModalSumActive
-							? IsCurrentSumSelectionValid(s)
-							: (s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel);
-						string confirmLbl = s.ModalSumActive
-							? $"确认凑和 ({s.ModalSelected.Count} 张)"
-							: $"选择 ({s.ModalSelected.Count}/{s.ModalMinSel})";
-						if (CyberPrimitives.ChamferSlashButton(ui, "cs_confirm_m", confirmLbl, MeasureSlashButtonWidth(ui, confirmLbl, 14f, 156f), 40f, primary: ready, fontSize: 14f, enabled: ready))
+						if (s.ModalCounterActive && CyberPrimitives.OvalPillButton(ui, "fill_counter", ViewText.Get("duel.hud.counter_fill"), 124f, 38f, fontSize: 13.5f))
+							DuelModalSelection.FillCounters(s);
+						bool ready = DuelModalSelection.CanConfirmMulti(s);
+						string confirmLbl = s.ModalCounterActive
+							? ViewText.Format("duel.hud.counter_confirm", ("count", s.ModalCounterRequired))
+							: s.ModalSumActive
+							? ViewText.Format("ui.duel.duel_hud_prompts.card_strip_modal.confirm_lbl", ("count", s.ModalSelected.Count))
+							: ViewText.Get("duel.hud.confirm");
+						if (CyberPrimitives.ChamferSlashButton(ui, "cs_confirm_m", confirmLbl, MeasureSlashButtonWidth(ui, confirmLbl, 14f, 156f), 40f, primary: ready, fontSize: 14f, keyHint: "Enter", enabled: ready))
 						{
 							s.ModalOpen = false;
-							cb.SubmitMulti(s.ModalPromptId, s.ModalSelectedOrder.ToArray());
+							cb.SubmitMulti(s.ModalPromptId, DuelModalSelection.Response(s));
 						}
 					}
 					else if (!isUnselect && s.ModalSinglePickedIdx >= 0)
 					{
-						string confirmTxt = isChain
-							? (count == 1 ? "发动连锁" : "发动选中效果")
-							: (s.ModalSearchActive ? "宣言此卡名" : "选择");
+						string confirmTxt = s.ModalCounterActive
+							? ViewText.Format("duel.hud.counter_confirm", ("count", s.ModalCounterRequired))
+							: isChain
+							? (count == 1 ? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.confirm_txt") : ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.confirm_txt.2"))
+							: (s.ModalSearchActive ? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.confirm_txt.3") : ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.confirm_txt.4"));
 						if (CyberPrimitives.ChamferSlashButton(ui, "cs_confirm_s", confirmTxt, MeasureSlashButtonWidth(ui, confirmTxt, 14f, 152f) + 42f, 40f, primary: true, fontSize: 14f, keyHint: "Enter"))
 						{
 							s.ModalOpen = false;
@@ -1024,12 +1039,12 @@ public static class DuelHudPrompts
 					}
 					else if (!isUnselect && !s.ModalMulti)
 					{
-						ui.Label("cs_pick_tip", isChain ? "单击选中预览，再次点击或按 Enter 发动连锁" : "单击选中预览，再次点击或按 Enter 确认")
+						ui.Label("cs_pick_tip", isChain ? ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.cs_pick_tip") : ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.cs_pick_tip.2"))
 							.Bold().FontSize(12.5f).Color(ColorSubBright).Grow(1f);
 					}
 					else if (isUnselect && s.ModalFinishIdx == -999)
 					{
-						ui.Label("cs_pick_tip", "点击上方卡片立即选入").Bold().FontSize(13f).Color(CyberTokens.LimeBright.EnsureReadableOn(CyberTokens.BgModalBot, 4.5f)).Grow(1f);
+						ui.Label("cs_pick_tip", ViewText.Get("ui.duel.duel_hud_prompts.card_strip_modal.cs_pick_tip.3")).Bold().FontSize(13f).Color(CyberTokens.LimeBright.EnsureReadableOn(CyberTokens.BgModalBot, 4.5f)).Grow(1f);
 					}
 
 					if (s.ModalFinishIdx != -999)
@@ -1045,7 +1060,7 @@ public static class DuelHudPrompts
 					if (s.ModalCancelIdx != -999)
 					{
 						string cancelTxt = s.ModalCancelLabel;
-						if (CyberPrimitives.ChamferSlashButton(ui, "cs_cancel", cancelTxt, MeasureSlashButtonWidth(ui, cancelTxt, 14f, 136f) + 36f, 40f, primary: false, fontSize: 14f, keyHint: "ESC"))
+						if (CyberPrimitives.ChamferSlashButton(ui, "cs_cancel", cancelTxt, MeasureSlashButtonWidth(ui, cancelTxt, 14f, 136f) + 36f, 40f, primary: false, fontSize: 14f, keyHint: s.ModalSelectedOrder.Count > 0 ? null : "ESC"))
 						{
 							s.ModalOpen = false;
 							cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
@@ -1062,142 +1077,24 @@ public static class DuelHudPrompts
 		}
 	}
 
-	private static void RenderChoiceCardTile(
-		EgoUi ui,
-		DuelHudState s,
-		int i,
-		bool isUnselect,
-		float fixedWidth,
-		in DuelHudViews.Callbacks cb,
-		ref string hoveredZoneThisFrame)
+	private static void RenderProgress(EgoUi ui, DuelHudState s)
 	{
-		var item = s.ModalChoices[i];
-		bool isMultiBehavior = s.ModalMulti || s.ModalSortActive;
-		bool picked = isMultiBehavior
-			? s.ModalSelected.Contains(item.ActionIndex)
-			: (s.ModalSinglePickedIdx == item.ActionIndex || item.PreSelected);
-		int orderNum = isMultiBehavior ? (s.ModalSelectedOrder.IndexOf(item.ActionIndex) + 1) : 0;
-		bool sumBlocked = s.ModalSumActive && !picked && !CanCardJoinLegalSum(s, item.ActionIndex);
+		bool ready = DuelModalSelection.CanConfirmMulti(s);
+		var bg = ready ? CyberTokens.Accent : CyberTokens.BgBlackBtn;
+		var fg = ready ? CyberTokens.TextOnAccent : CyberTokens.TextPrimary;
+		using var progress = ui.Row("selection_progress").Shrink(0f).Gap(6f).Pad(6f, 10f)
+			.Align(EgoAlign.Center).Bg(bg).Radius(6f);
+		if (ready) CyberIcons.Render(ui, "check", CyberIcon.Check, 15f, fg);
+		ui.Label("count", ViewText.Format("duel.hud.selection_progress",
+			("count", s.ModalSelectedOrder.Count), ("max", s.ModalSortActive ? s.ModalChoices.Count : s.ModalMaxSel)))
+			.Bold().FontSize(13.5f).Color(fg).NoWrap();
+	}
 
-		EgoColor frameBg = sumBlocked ? EgoColor.FromRgba(16, 20, 30, 210) : GetCardFrameBg(item.CardType);
-		EgoColor frameBorder = picked
-			? DeckEditorTheme.LimeBright
-			: (sumBlocked
-				? EgoColor.FromHex("#3A475E")
-				: (item.PreSelected ? DeckEditorTheme.Lime : GetCardFrameBorder(item.CardType)));
-
-		using (ui.Key(item.ActionIndex))
-		{
-			var tileScope = ui.Column("choice_card").Pad(7f).Gap(5f).Align(EgoAlign.Center).Interactive()
-				.Bg(picked ? DeckEditorTheme.LimeSelectedTint : frameBg)
-				.Border(picked ? 2.8f : 1.6f, frameBorder).Radius(6f);
-			if (picked)
-				tileScope.Shadow(0f, 0f, 14f, DeckEditorTheme.LimeGlow);
-			if (fixedWidth > 0f) tileScope.Width(fixedWidth).Shrink(0f);
-
-			using (tileScope)
-			{
-				// MDPro3 PopupDuelSelectCardItem top location header pill (Blue=Self, Red=Opponent)
-				if (!string.IsNullOrEmpty(item.Badge))
-				{
-					EgoColor pillBg = item.IsOpponent ? EgoColor.FromHex("#B5242E") : EgoColor.FromHex("#195E9E");
-					using (ui.Row("loc_pill").Pad(3f, 8f).Justify(EgoJustify.Center).Bg(pillBg).Radius(5f))
-						ui.Label("loc_t", item.Badge).Bold().FontSize(11.5f).Color(EgoColor.White);
-				}
-
-				if (s.ModalSortActive && orderNum > 0)
-					ui.Label("ord_lbl", $"✦ 顺序 #{orderNum}").Bold().FontSize(12.5f).Color(ColorLime);
-				else if (item.PreSelected)
-					ui.Label("pre_lbl", "✓ 已选 · 点此取消").Bold().FontSize(11.5f).Color(ColorLime);
-				else if (orderNum > 0)
-					ui.Label("ord_lbl", $"✓ 已选 #{orderNum}").Bold().FontSize(12f).Color(ColorLime);
-				else if (sumBlocked)
-					ui.Label("blk_lbl", "不可凑和").Bold().FontSize(11.5f).Color(ColorMuted);
-
-				if (item.TextureId != 0)
-				{
-					bool isSq = item.TextureAspect >= 0.85f;
-					float aw = isSq ? 104f : 84f;
-					float ah = isSq ? 104f : 120f;
-					using (ui.Div("art_well").Size(aw + 4f, ah + 4f).Pad(2f)
-						.Bg(EgoColor.FromRgba(6, 10, 18, 238)).Border(1.2f, frameBorder).Radius(5f))
-					{
-						ui.Image("art", item.TextureId).Size(aw, ah);
-					}
-				}
-
-				// Clean borderless nameplate integrated directly into the card frame (ZERO dark button box!)
-				string keyPrefix = (!isMultiBehavior && !s.ModalSearchActive && i < 6) ? $"[{i + 1}] " : "";
-				float nameW = fixedWidth > 0f ? (fixedWidth - 18f) : 138f;
-				EgoColor bandBg = EgoColor.FromRgba(6, 10, 18, 172);
-				using (ui.Column("name_band").Width(nameW).Pad(3f, 4f).Gap(2f).Align(EgoAlign.Center)
-					.Bg(bandBg).Radius(4f))
-				{
-					ui.Label("card_title", $"{keyPrefix}{item.Label}").Bold().Width(nameW - 6f).FontSize(13f)
-						.Color(sumBlocked ? EgoColor.FromHex("#8FA4C0") : EgoColor.White);
-					if (!string.IsNullOrEmpty(item.StatLine))
-						ui.Label("stat", item.StatLine).Bold().Width(nameW - 6f).FontSize(12f)
-							.Color(s.ModalSumActive || s.ModalCounterActive ? EgoColor.FromHex("#D6FF5A") : EgoColor.FromHex("#FFE89C"));
-					if (!string.IsNullOrEmpty(item.ShortEffect))
-						ui.Label("eff_tag", item.ShortEffect).Width(nameW - 6f).FontSize(11f).Color(EgoColor.FromHex("#7CE8FF"));
-				}
-
-				bool isHoveringCard = tileScope.ContainsPointer();
-				if (isHoveringCard)
-				{
-					if (item.CardDetail.Count > 0 && ui.Input.ViewportSize.X >= 960f)
-					{
-						s.InspectorOpen = true;
-						cb.InspectCard(item.CardDetail);
-					}
-					if (!string.IsNullOrEmpty(item.ZoneKey)) hoveredZoneThisFrame = item.ZoneKey;
-				}
-
-				bool isClickedCard = tileScope.Clicked();
-				if (isClickedCard && !sumBlocked)
-				{
-					if (isUnselect)
-					{
-						s.ModalOpen = false;
-						cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
-					}
-					else if (isMultiBehavior)
-					{
-						if (s.ModalSelected.Add(item.ActionIndex))
-						{
-							int limitMax = s.ModalSortActive ? s.ModalChoices.Count : s.ModalMaxSel;
-							if (s.ModalSelected.Count > limitMax)
-							{
-								int oldest = s.ModalSelectedOrder[0];
-								s.ModalSelectedOrder.RemoveAt(0);
-								s.ModalSelected.Remove(oldest);
-							}
-							s.ModalSelectedOrder.Add(item.ActionIndex);
-						}
-						else
-						{
-							s.ModalSelected.Remove(item.ActionIndex);
-							s.ModalSelectedOrder.Remove(item.ActionIndex);
-						}
-						s.InvalidateSelectSumCache();
-					}
-					else if (s.ModalSinglePickedIdx == item.ActionIndex)
-					{
-						s.ModalOpen = false;
-						cb.SubmitSingle(s.ModalPromptId, item.ActionIndex);
-					}
-					else
-					{
-						s.ModalSinglePickedIdx = item.ActionIndex;
-						if (item.CardDetail.Count > 0 && ui.Input.ViewportSize.X >= 960f)
-						{
-							s.InspectorOpen = true;
-							cb.InspectCard(item.CardDetail);
-						}
-					}
-				}
-			}
-		}
+	private static void RenderUndo(EgoUi ui, DuelHudState s)
+	{
+		if (CyberPrimitives.ChamferSlashButton(ui, "undo", ViewText.Get("duel.hud.undo"), 110f, 40f,
+			fontSize: 13.5f, icon: CyberIcon.Undo2, keyHint: "ESC", enabled: s.ModalSelectedOrder.Count > 0))
+			DuelModalSelection.Undo(s);
 	}
 
 	/// <summary>
@@ -1209,11 +1106,7 @@ public static class DuelHudPrompts
 	{
 		RenderModalScrim(ui);
 
-		bool isTabbedEffectPicker = string.Equals(s.ModalPromptType, "select_option", StringComparison.Ordinal)
-			&& !s.ModalMulti
-			&& s.ModalChoices.Count is >= 1 and <= 6;
-
-		if (isTabbedEffectPicker)
+		if (s.IsTabbedOption)
 		{
 			RenderTabbedSelectOptionModal(ui, s, in cb);
 			return;
@@ -1222,8 +1115,9 @@ public static class DuelHudPrompts
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
 		EgoEdges sa = ui.Input.SafeArea;
-		float mw = MathF.Min(560f, MathF.Max(320f, vpW - sa.Left - sa.Right - 44f));
-		float mh = Math.Clamp(172f + s.ModalChoices.Count * 54f, MathF.Min(260f, vpH - sa.Top - sa.Bottom - 24f), MathF.Min(560f, vpH - sa.Top - sa.Bottom - 36f));
+		float mw = MathF.Min(640f, MathF.Max(320f, vpW - sa.Left - sa.Right - 44f));
+		float maxHeight = MathF.Min(600f, vpH - sa.Top - sa.Bottom - 36f);
+		float mh = Math.Clamp(200f + s.ModalChoices.Count * 54f, MathF.Min(260f, maxHeight), maxHeight);
 
 		using (ui.Column("opt_modal")
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
@@ -1233,7 +1127,8 @@ public static class DuelHudPrompts
 		{
 			using (ui.Row("opt_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
-				ui.Label("opt_title", s.ModalTitle).Bold().FontSize(18f).Color(CyberTokens.TextPrimary).Grow(1f);
+				ui.Label("opt_title", s.ModalTitle).Bold().FontSize(18f).Color(CyberTokens.TextPrimary).Grow(1f).Ellipsis();
+				if (s.ModalMulti) RenderProgress(ui, s);
 				if (RenderPeekBoardButton(ui, "opt_peek"))
 					s.ModalPeeking = true;
 			}
@@ -1251,16 +1146,23 @@ public static class DuelHudPrompts
 					{
 						var item = s.ModalChoices[i];
 						bool picked = s.ModalMulti && s.ModalSelected.Contains(item.ActionIndex);
-						string prefix = (!s.ModalMulti && i < 6) ? $"[{i + 1}] " : "";
+						string prefix = i < 6 ? $"[{i + 1}] " : "";
+						bool blocked = !picked && DuelModalSelection.AtLimit(s);
 						using (ui.Key(item.ActionIndex))
 						{
-							if (CyberPrimitives.RadioPillRow(ui, "opt_r", $"{prefix}{item.Label}", itemW, selected: picked, height: 46f))
+							float h = MathF.Max(46f, ui.MeasureText(item.Label, 15.5f, bold: true).Y + 16f);
+							if (blocked)
+							{
+								using var disabled = ui.Row("opt_r").Size(itemW, h).Shrink(0f).Pad(0f, 14f).Gap(10f)
+									.Bg(CyberTokens.BgTabInactive).Radius(7f).Align(EgoAlign.Center).Disabled();
+								CyberIcons.Render(ui, "lock", CyberIcon.Lock, 14f, ColorMuted);
+								ui.Label("option", item.Label).FontSize(15f).Color(ColorMuted).Grow(1f).Ellipsis();
+								continue;
+							}
+							if (CyberPrimitives.RadioPillRow(ui, "opt_r", $"{prefix}{item.Label}", itemW, selected: picked, height: h))
 							{
 								if (s.ModalMulti)
-								{
-									if (s.ModalSelected.Add(item.ActionIndex)) s.ModalSelectedOrder.Add(item.ActionIndex);
-									else { s.ModalSelected.Remove(item.ActionIndex); s.ModalSelectedOrder.Remove(item.ActionIndex); }
-								}
+									DuelModalSelection.Toggle(s, item.ActionIndex);
 								else
 								{
 									s.ModalOpen = false;
@@ -1271,18 +1173,25 @@ public static class DuelHudPrompts
 					}
 				}
 
-				using (ui.Row("opt_footer").Gap(12f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
+				using (ui.Row("opt_footer").Wrap().Gap(12f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "opt_cancel", s.ModalCancelLabel, MeasureSlashButtonWidth(ui, s.ModalCancelLabel, 14f, 140f), 40f, primary: false, fontSize: 14f, keyHint: "ESC"))
+					if (s.ModalMulti) RenderUndo(ui, s);
+					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "opt_cancel", s.ModalCancelLabel, MeasureSlashButtonWidth(ui, s.ModalCancelLabel, 14f, 140f), 40f, primary: false, fontSize: 14f, keyHint: s.ModalSelectedOrder.Count > 0 ? null : "ESC"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 					}
+					if (s.ModalFinishIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "opt_finish", s.ModalFinishLabel,
+						156f, 40f, primary: true, fontSize: 14f, keyHint: "Enter"))
+					{
+						s.ModalOpen = false;
+						cb.SubmitSingle(s.ModalPromptId, s.ModalFinishIdx);
+					}
 					if (s.ModalMulti)
 					{
-						bool ready = s.ModalSelected.Count >= s.ModalMinSel && s.ModalSelected.Count <= s.ModalMaxSel;
-						string okLbl = $"确认 ({s.ModalSelected.Count}/{s.ModalMinSel})";
-						if (CyberPrimitives.ChamferSlashButton(ui, "opt_ok", okLbl, MeasureSlashButtonWidth(ui, okLbl, 14f, 156f), 40f, primary: ready, fontSize: 14f, enabled: ready))
+						bool ready = DuelModalSelection.CanConfirmMulti(s);
+						string okLbl = ViewText.Get("duel.hud.confirm");
+						if (CyberPrimitives.ChamferSlashButton(ui, "opt_ok", okLbl, MeasureSlashButtonWidth(ui, okLbl, 14f, 156f), 40f, primary: ready, fontSize: 14f, keyHint: "Enter", enabled: ready))
 						{
 							s.ModalOpen = false;
 							cb.SubmitMulti(s.ModalPromptId, s.ModalSelectedOrder.ToArray());
@@ -1313,7 +1222,7 @@ public static class DuelHudPrompts
 		{
 			using (ui.Row("ott_hdr").Width(mw).Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
-				ui.Label("ott_title", string.IsNullOrWhiteSpace(s.ModalTitle) ? "请选择发动的效果" : s.ModalTitle)
+				ui.Label("ott_title", string.IsNullOrWhiteSpace(s.ModalTitle) ? ViewText.Get("ui.duel.duel_hud_prompts.tabbed_select_option_modal.ott_title") : s.ModalTitle)
 					.Bold().FontSize(18f).Color(CyberTokens.TextPrimary).Grow(1f);
 				if (RenderPeekBoardButton(ui, "ott_peek"))
 					s.ModalPeeking = true;
@@ -1339,7 +1248,7 @@ public static class DuelHudPrompts
 								.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 								.Bg(active ? CyberTokens.Accent : CyberTokens.BgBlackBtn)
 								.Border(active ? 1.8f : 1.2f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
-								.Chamfer(10f, 10f, 0f, 0f).Interactive())
+								.Chamfer(10f, 10f, 0f, 0f).InitialFocus(active).Interactive())
 							{
 								if (active)
 								{
@@ -1370,6 +1279,7 @@ public static class DuelHudPrompts
 				using (ui.Div("ott_desc_wrap").Size(innerW, boxH).Shrink(0f)
 					.Bg(BgEffectWell))
 				{
+					using (ui.Key(activeItem.ActionIndex))
 					using (ui.Scroll("ott_scroll").Position(EgoPosition.Absolute).Inset(12f, 16f).Size(innerW - 32f, boxH - 24f))
 					{
 						string effTxt = !string.IsNullOrWhiteSpace(activeItem.HoverDesc)
@@ -1385,12 +1295,12 @@ public static class DuelHudPrompts
 				// Bottom Centered Acid-Lime Chamfered OK (and optional Cancel)
 				using (ui.Row("ott_btns").Gap(16f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 				{
-					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "ott_cancel", "取消", 168f, 42f, primary: false, fontSize: 14.5f, keyHint: "ESC"))
+					if (s.ModalCancelIdx != -999 && CyberPrimitives.ChamferSlashButton(ui, "ott_cancel", ViewText.Get("ui.duel.duel_hud_prompts.tabbed_select_option_modal.ott_cancel"), 168f, 42f, primary: false, fontSize: 14.5f, keyHint: "ESC"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, s.ModalCancelIdx);
 					}
-					if (CyberPrimitives.ChamferSlashButton(ui, "ott_ok", "确认", 224f, 42f, primary: true, fontSize: 15.5f, keyHint: "Enter"))
+					if (CyberPrimitives.ChamferSlashButton(ui, "ott_ok", ViewText.Get("ui.duel.duel_hud_prompts.tabbed_select_option_modal.ott_ok"), 224f, 42f, primary: true, fontSize: 15.5f, keyHint: "Enter"))
 					{
 						s.ModalOpen = false;
 						cb.SubmitSingle(s.ModalPromptId, activeItem.ActionIndex);

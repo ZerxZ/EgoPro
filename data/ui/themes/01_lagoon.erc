@@ -1,0 +1,23 @@
+ui_theme("lagoon")
+    extends("skyline")
+    set_name("海盐青")
+    set_subtitle("青绿主色 · 清透水色")
+    set_order(20)
+    set_colors({
+        "Accent": "#007571",
+        "AccentBright": "#006663",
+        "AccentDark": "#11565B",
+        "AccentGlow": "#139B9638",
+        "CyanRule": "#008686",
+        "CyanBright": "#00686B",
+        "AccentTileTop": "#E5FFFC",
+        "AccentTileBot": "#BAEBE8",
+        "AccentSelectedTint": "#C5F2F1",
+        "PanelGlassHover": "#CEF5F1FA",
+        "BgBlackBtnHover": "#D6F8F3",
+        "BgSubmenuRowHover": "#E2F8F6",
+        "LobbySky": "#6FE9DB",
+        "LobbyNavy": "#123C4DF5",
+        "Ribbon1Start": "#60DBCF42",
+        "TopGlowStart": "#63EADACB"
+    })

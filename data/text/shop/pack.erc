@@ -1,0 +1,50 @@
+ui_text("shop.pack.unknown")
+    set_text("未知卡包类型：{id}")
+
+ui_text("shop.pack.no_cards")
+    set_text("当前没有可用的卡牌数据库，无法拆包。")
+
+ui_text("shop.pack.empty")
+    set_text("「{name}」当前箱柜库存已空！可点击【紧急物流补满箱柜】或就寝次日免费补货。")
+
+ui_text("shop.pack.insufficient")
+    set_text("星辉币不足（拆包需要 {cost} DP，当前 {coins} DP）。")
+
+ui_text("shop.pack.resonance")
+    set_text(" · 灵魂共鸣唤醒卡灵：{names}！")
+
+ui_text("shop.pack.batch")
+    set_text("{count} 连拆「{name}」")
+
+ui_text("shop.pack.single")
+    set_text("拆开「{name}」")
+
+ui_text("shop.pack.result")
+    set_text("{pack}获得 {count} 张卡（-{cost} DP）！最高出货：{rarity}{spirits}")
+
+ui_text("shop.pack.no_surplus")
+    set_text("金库中暂无超过 {keep} 张的富余散卡可回收。")
+
+ui_text("shop.pack.recycled")
+    set_text("批量清仓回收了 {count} 张富余散卡，折算入账 +{amount} DP！")
+
+ui_text("shop.pack.full")
+    set_text("全部卡包箱柜目前库存已满，无需额外补货。")
+
+ui_text("shop.pack.express_cost")
+    set_text("紧急物流进箱需要 {fee} DP（当前 {coins} DP），也可就寝至次日免费自动补货。")
+
+ui_text("shop.pack.delivered")
+    set_text("晨间星轨物流已送达：共为卡店补满 {count} 包卡箱库存！")
+
+ui_text("shop.pack.restocked")
+    set_text("紧急补货完成（-{fee} DP）：全部卡包箱柜已补充 +{count} 包！")
+
+ui_text("shop.pack.quota")
+    set_text("已将「{name}」每日自动进箱配额调整为 {count} 包。")
+
+ui_text("shop.pack.failed")
+    set_text("当前进货规则不可用。")
+
+ui_text("shop.pack.invalid_count")
+    set_text("请选择至少一包。")

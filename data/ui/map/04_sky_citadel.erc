@@ -1,0 +1,23 @@
+ui_entry("map_sky_sanctum_altar")
+    set_kind("map_art")
+    set_art("dist_observatory")
+
+ui_entry("map_sky_lib_atrium")
+    set_kind("map_art")
+    set_art("dist_academy")
+
+ui_entry("map_sky_plaza_shop")
+    set_kind("map_art")
+    set_art("dist_home_shop")
+
+ui_entry("map_sky_foundry_lab")
+    set_kind("map_art")
+    set_art("dist_workshop")
+
+ui_entry("map_sky_colo_arena")
+    set_kind("map_art")
+    set_art("dist_amphitheater")
+
+ui_entry("map_sky_dock_berth")
+    set_kind("map_art")
+    set_art("dist_harbor")

@@ -70,12 +70,17 @@ public static class EraGameContentRegistry
         EgoMissionErcConfig.RegisterToCatalog(catalog);
         EgoUiThemeErcConfig.RegisterToCatalog(catalog);
         EgoUiEntryErcConfig.RegisterToCatalog(catalog);
+        DuelDefaultsConfig.RegisterToCatalog(catalog);
+        DialogueSceneConfig.RegisterToCatalog(catalog);
+        EgoUiTextErcConfig.RegisterToCatalog(catalog);
         EgoSchemaCategoryErcConfig.RegisterToCatalog(catalog);
         EgoTalentErcConfig.RegisterToCatalog(catalog);
         EgoAbilitySchemaErcConfig.RegisterToCatalog(catalog);
         EgoStatSchemaErcConfig.RegisterToCatalog(catalog);
         EgoCgErcConfig.RegisterToCatalog(catalog);
         EgoFieldTileErcConfig.RegisterToCatalog(catalog);
+        FieldEconomyConfig.RegisterToCatalog(catalog);
+        FieldVisitorConfig.RegisterToCatalog(catalog);
         EgoFieldReactionErcConfig.RegisterToCatalog(catalog);
         catalog.RegisterConfigKind("mod");
         return catalog;
@@ -330,6 +335,11 @@ public static class EraGameContentRegistry
         public readonly Dictionary<string, (EgoSoloNodeErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SoloNodes = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoUiThemeErcConfig Cfg, List<ConfigEntry> Raw, int Order)> UiThemes = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoUiEntryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> UiEntries = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (DuelDefaultsConfig Cfg, List<ConfigEntry> Raw)> DuelSettings = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (DialogueSceneConfig Cfg, List<ConfigEntry> Raw)> DialogueScenes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoUiTextErcConfig Cfg, List<ConfigEntry> Raw)> Texts = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (FieldEconomyConfig Cfg, List<ConfigEntry> Raw)> FieldEconomies = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (FieldVisitorConfig Cfg, List<ConfigEntry> Raw)> FieldVisitors = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoMissionErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Missions = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoSchemaCategoryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SchemaCategories = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoTalentErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Talents = new(StringComparer.OrdinalIgnoreCase);
@@ -388,6 +398,11 @@ public static class EraGameContentRegistry
             SoloNodes = SoloNodes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSoloNodeDef>()
                 .OrderBy(static n => n.SortOrder).ToList(),
             UiThemes = UiThemes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OrderBy(static t => t.SortOrder).ToArray(),
+            DuelDefaults = DuelSettings.TryGetValue("default", out var settings) ? settings.Cfg.ToDef() : new DuelDefaultsConfig().ToDef(),
+            DialogueScenes = DialogueScenes.ToDictionary(static x => x.Key, static x => x.Value.Cfg.ToDef(), StringComparer.OrdinalIgnoreCase),
+            Texts = Texts.ToDictionary(static x => x.Key, static x => x.Value.Cfg.Text, StringComparer.OrdinalIgnoreCase),
+            FieldEconomy = (FieldEconomies.GetValueOrDefault("default").Cfg ?? new FieldEconomyConfig()).ToDef(),
+            FieldVisitors = FieldVisitors.Values.Select(static x => x.Cfg.ToDef()).ToArray(),
             UiEntries = UiEntries.Values.Where(static x => !x.Cfg.Hidden).Select(static x => x.Cfg.ToDef(x.Order))
                 .OrderBy(static e => e.SortOrder).ToArray(),
             Missions = Missions.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraMissionDef>()
@@ -778,6 +793,26 @@ public static class EraGameContentRegistry
                             }
                         }, static c => c.Key, static (_, _) => { });
                     break;
+                case "field_economy":
+                    Upsert(s.FieldEconomies, FieldEconomyConfig.FromConfigDecl, static k => new FieldEconomyConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
+                    break;
+                case "field_visitor":
+                    Upsert(s.FieldVisitors, FieldVisitorConfig.FromConfigDecl, static k => new FieldVisitorConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
+                    break;
+                case "duel_defaults":
+                    Upsert(s.DuelSettings, DuelDefaultsConfig.FromConfigDecl, static k => new DuelDefaultsConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
+                    break;
+                case "vn_scene":
+                    Upsert(s.DialogueScenes, DialogueSceneConfig.FromConfigDecl, static k => new DialogueSceneConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
+                    break;
+                case "ui_text":
+                    Upsert(s.Texts, EgoUiTextErcConfig.FromConfigDecl, static k => new EgoUiTextErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
+                    break;
                 case "ui_entry":
                     UpsertOrdered(s.UiEntries, EgoUiEntryErcConfig.FromConfigDecl, static k => new EgoUiEntryErcConfig { Key = k },
                         static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
@@ -830,6 +865,20 @@ public static class EraGameContentRegistry
         sb.AppendLine("// Mods may add new cities/districts/rooms or override any entry by ID.");
         sb.AppendLine("// ============================================================================");
         sb.AppendLine();
+        return sb.Append(FormatMapDeclarations(cities, districts, rooms)).ToString();
+    }
+
+    internal static string FormatMapDeclarations(
+        IReadOnlyList<EraCityDef> cities,
+        IReadOnlyList<EraDistrictDef> districts,
+        IReadOnlyList<EraRoomDef> rooms)
+    {
+        var sb = new StringBuilder();
+        void Coordinates(float x, float y)
+        {
+            if (x >= 0f) sb.AppendLine(FormattableString.Invariant($"    set_node_x({x:R})"));
+            if (y >= 0f) sb.AppendLine(FormattableString.Invariant($"    set_node_y({y:R})"));
+        }
 
         foreach (EraCityDef c in cities.OrderBy(static x => x.SortOrder).ThenBy(static x => x.CityId, StringComparer.Ordinal))
         {
@@ -842,6 +891,7 @@ public static class EraGameContentRegistry
             sb.AppendLine($"    set_travel_minutes({c.TravelMinutes})");
             sb.AppendLine($"    set_grid_x({c.GridX})");
             sb.AppendLine($"    set_grid_y({c.GridY})");
+            Coordinates(c.NodeX, c.NodeY);
             if (c.ResolvedLinks.Count > 0)
                 sb.AppendLine($"    set_links([{string.Join(", ", c.ResolvedLinks.Select(Quote))}])");
             sb.AppendLine($"    set_order({c.SortOrder})");
@@ -859,6 +909,7 @@ public static class EraGameContentRegistry
             sb.AppendLine($"    set_background({Quote(d.BackgroundKey)})");
             sb.AppendLine($"    set_grid_x({d.GridX})");
             sb.AppendLine($"    set_grid_y({d.GridY})");
+            Coordinates(d.NodeX, d.NodeY);
             if (d.ResolvedLinks.Count > 0)
                 sb.AppendLine($"    set_links([{string.Join(", ", d.ResolvedLinks.Select(Quote))}])");
             sb.AppendLine($"    set_entry_room({Quote(d.EntryRoomId)})");
@@ -874,6 +925,7 @@ public static class EraGameContentRegistry
             sb.AppendLine($"    set_desc({Quote(r.Description)})");
             sb.AppendLine($"    set_grid_x({r.GridX})");
             sb.AppendLine($"    set_grid_y({r.GridY})");
+            Coordinates(r.NodeX, r.NodeY);
             if (r.ResolvedLinks.Count > 0)
                 sb.AppendLine($"    set_links([{string.Join(", ", r.ResolvedLinks.Select(Quote))}])");
             sb.AppendLine($"    set_marker({Quote(string.IsNullOrEmpty(r.MarkerGlyph) ? "." : r.MarkerGlyph)})");

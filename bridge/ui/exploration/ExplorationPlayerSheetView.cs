@@ -63,7 +63,7 @@ internal static class ExplorationPlayerSheetView
 
 		// Top-Right Action Buttons (measured widths + pointer consumption so switching never bounces!)
 		float rx = modal.Right - pad;
-		string closeLbl = compact ? "关闭" : "关闭 [Esc]";
+		string closeLbl = compact ? ViewText.Get("ui.exploration.exploration_player_sheet_view.render.close_lbl") : ViewText.Get("ui.exploration.exploration_player_sheet_view.render.close_lbl.2");
 		float closeW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, closeLbl, hasIcon: true, btnH, minW: 72f);
 		rx -= closeW;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_close"), new EgoRect(rx, hdrY, closeW, btnH), closeLbl, CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, pickerOpen, zIndex: 326))
@@ -72,7 +72,7 @@ internal static class ExplorationPlayerSheetView
 			return;
 		}
 
-		string charLbl = compact ? "人物情报" : "人物情报图鉴 [I]";
+		string charLbl = compact ? ViewText.Get("ui.exploration.exploration_player_sheet_view.render.char_lbl") : ViewText.Get("ui.exploration.exploration_player_sheet_view.render.char_lbl.2");
 		float charW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, charLbl, hasIcon: true, btnH, minW: 112f);
 		rx -= (charW + 8f);
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_to_chara"), new EgoRect(rx, hdrY, charW, btnH), charLbl, CyberIcons.PackTextureId(CyberIcon.BookOpen, EgoOrbitalPalette.RoseOrbit), EgoOrbitalPalette.RoseOrbit, pickerOpen, zIndex: 326))
@@ -84,7 +84,7 @@ internal static class ExplorationPlayerSheetView
 		}
 
 		// Header Title
-		string hdr = $"✦ 决斗者人物档案 (MASTER · [-1]) · {snap.PlayerName} [{snap.PlayerGenderLabel}]";
+		string hdr = ViewText.Format("ui.exploration.exploration_player_sheet_view.render.hdr", ("player_name", snap.PlayerName), ("player_gender_label", snap.PlayerGenderLabel));
 		float hdrFz = compact ? 13.8f : 15.8f;
 		float hdrH = MathF.Max(hdrFz + 3f, ui.MeasureText(hdr.AsSpan(), hdrFz, bold: true).Y);
 		EgoColor goldCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f);
@@ -176,7 +176,7 @@ internal static class ExplorationPlayerSheetView
 		{
 			float ringSz = MathF.Min(76f, portraitH - 24f);
 			var ringR = new EgoRect(portraitBox.Center.X - ringSz * 0.5f, portraitBox.Center.Y - ringSz * 0.5f, ringSz, ringSz);
-			string mono = !string.IsNullOrWhiteSpace(snap.PlayerName) ? snap.PlayerName.Trim()[..1] : "玩";
+			string mono = !string.IsNullOrWhiteSpace(snap.PlayerName) ? snap.PlayerName.Trim()[..1] : ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.mono");
 			EgoOrbitalPrimitives.DrawRingGauge(
 				ui, ringR,
 				Math.Clamp(snap.Stamina / (float)Math.Max(1, snap.MaxStamina), 0.1f, 1f),
@@ -189,7 +189,7 @@ internal static class ExplorationPlayerSheetView
 		if (ExplorationEgoUiViews.DrawCompactPill(
 			ui, state, EgoId.Hash("pl_swap_portrait"),
 			new EgoRect(portraitBox.Right - swapW - 6f, portraitBox.Bottom - 30f, swapW, 24f),
-			"换立绘", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold),
+			ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column"), CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold),
 			EgoOrbitalPalette.ChampagneGold, inputBlocked, zIndex: 327))
 		{
 			state.PlayerPortraitPickerFilter = currentGender == EraGender.Female ? "female" : "male";
@@ -209,8 +209,8 @@ internal static class ExplorationPlayerSheetView
 		y += compact ? 24f : 28f;
 
 		// Default Male / Female Gender Switcher + Collapsible "更多 ▾" (Futanari / Genderless)
-		ui.DrawBuffer.AddText(new EgoRect(px, y + 2f, pw - 68f, 15f), ui.TextArena.Alloc("主角性别（默认男/女）"), 10.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.2f).WithAlpha(p), bold: true, zIndex: 325);
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_more_gen"), new EgoRect(px + pw - 64f, y - 1f, 64f, 20f), showExtraGenders ? "收起 ▴" : "更多 ▾", 0UL, EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: 326))
+		ui.DrawBuffer.AddText(new EgoRect(px, y + 2f, pw - 68f, 15f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.true")), 10.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.2f).WithAlpha(p), bold: true, zIndex: 325);
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_more_gen"), new EgoRect(px + pw - 64f, y - 1f, 64f, 20f), showExtraGenders ? ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.2") : ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.3"), 0UL, EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: 326))
 			state.PlayerSheetShowMoreGenders = !state.PlayerSheetShowMoreGenders;
 		y += 22f;
 
@@ -246,24 +246,24 @@ internal static class ExplorationPlayerSheetView
 		{
 			var locBox = new EgoRect(px, y, pw, MathF.Min(94f, locAvailH));
 			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = locBox, FillColor = EgoOrbitalPalette.ObsidianPill.WithAlpha(0.90f * p), BorderColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.55f * p), BorderWidth = 1f, Radius = EgoCornerRadii.All(10f), ZIndex = 324 });
-			ui.DrawBuffer.AddText(new EgoRect(locBox.X + 8f, locBox.Y + 6f, locBox.Width - 16f, 16f), ui.TextArena.Alloc($"所在：{snap.CurrentCityName} · {snap.DistrictName}"), 10.2f, EgoOrbitalPalette.ElectricCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-			ui.DrawBuffer.AddText(new EgoRect(locBox.X + 8f, locBox.Y + 24f, locBox.Width - 16f, 16f), ui.TextArena.Alloc($"房间：{snap.RoomName} · 第{snap.Day}日 {snap.ClockText}"), 9.8f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+			ui.DrawBuffer.AddText(new EgoRect(locBox.X + 8f, locBox.Y + 6f, locBox.Width - 16f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_player_sheet_view.left_identity_column.true.2", ("current_city_name", snap.CurrentCityName), ("district_name", snap.DistrictName))), 10.2f, EgoOrbitalPalette.ElectricCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+			ui.DrawBuffer.AddText(new EgoRect(locBox.X + 8f, locBox.Y + 24f, locBox.Width - 16f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_player_sheet_view.left_identity_column.false", ("room_name", snap.RoomName), ("day", snap.Day), ("clock_text", snap.ClockText))), 9.8f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 			if (locBox.Height >= 66f)
 			{
-				IReadOnlyList<string> outfits = snap.PlayerOutfitTags is { Count: > 0 } ? snap.PlayerOutfitTags : ["都市休闲夹克", "决斗者衬衫", "卡盒腰包"];
-				string outfitLine = "服装：" + string.Join(" ", outfits.Take(3).Select(static o => $"[{o}]"));
+				IReadOnlyList<string> outfits = snap.PlayerOutfitTags is { Count: > 0 } ? snap.PlayerOutfitTags : [ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.outfits"), ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.outfits.2"), ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.outfits.3")];
+				string outfitLine = ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.outfit_line") + string.Join(" ", outfits.Take(3).Select(static o => $"[{o}]"));
 				ui.DrawBuffer.AddText(new EgoRect(locBox.X + 8f, locBox.Y + 43f, locBox.Width - 16f, locBox.Height - 48f), ui.TextArena.Alloc(outfitLine), 9.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 325);
 			}
 		}
 
 		// Bottom Quick World Map + Save Buttons
 		float bW = (pw - 6f) * 0.5f;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_map"), new EgoRect(px, bY, bW, botBtnH), "大地图", CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked, zIndex: 326))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_map"), new EgoRect(px, bY, bW, botBtnH), ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.4"), CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked, zIndex: 326))
 		{
 			state.PlayerSheetOverlayOpen = false;
 			state.TransitOverlayOpen = true;
 		}
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_save"), new EgoRect(px + bW + 6f, bY, bW, botBtnH), "存档", CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked, zIndex: 326))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_save"), new EgoRect(px + bW + 6f, bY, bW, botBtnH), ViewText.Get("ui.exploration.exploration_player_sheet_view.left_identity_column.5"), CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked, zIndex: 326))
 		{
 			state.PlayerSheetOverlayOpen = false;
 			cb.SaveProgress();
@@ -319,12 +319,12 @@ internal static class ExplorationPlayerSheetView
 		float pad = 16f;
 		ui.DrawBuffer.AddText(
 			new EgoRect(dlg.X + pad, dlg.Y + 14f, dlg.Width - pad * 2f - 84f, 24f),
-			ui.TextArena.Alloc("✦ 选择主角立绘（内置 12 套 · 支持 Mod 扩展与自定义导入）"),
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.true")),
 			compact ? 13.6f : 15.2f,
 			EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f),
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_pp_close"), new EgoRect(dlg.Right - pad - 72f, dlg.Y + 10f, 72f, 30f), "完成", CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_pp_close"), new EgoRect(dlg.Right - pad - 72f, dlg.Y + 10f, 72f, 30f), ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.false"), CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, false, zIndex: zBase + 5))
 		{
 			state.PlayerPortraitPickerOpen = false;
 			return;
@@ -335,10 +335,10 @@ internal static class ExplorationPlayerSheetView
 		float fx = dlg.X + pad;
 		(string Key, string Title)[] filters =
 		[
-			("male", "男主角"),
-			("female", "女主角"),
-			("all", "全部立绘"),
-			("custom", "自定义·Mod"),
+			("male", ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.filters")),
+			("female", ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.filters.2")),
+			("all", ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.filters.3")),
+			("custom", ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.filters.4")),
 		];
 		for (int i = 0; i < filters.Length; i++)
 		{
@@ -355,8 +355,8 @@ internal static class ExplorationPlayerSheetView
 
 		EraGender currentGender = EraGenderRules.Parse(snap.PlayerGenderLabel, EraGender.Male);
 		string importGenderTag = currentGender == EraGender.Female ? "female" : "male";
-		float impW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, "导入本地立绘", hasIcon: true, 28f, minW: 130f);
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_pp_import"), new EgoRect(dlg.Right - pad - impW, fy, impW, 28f), "导入本地立绘", CyberIcons.PackTextureId(CyberIcon.Plus, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, false, zIndex: zBase + 5))
+		float impW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.true.2"), hasIcon: true, 28f, minW: 130f);
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_pp_import"), new EgoRect(dlg.Right - pad - impW, fy, impW, 28f), ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.true.2"), CyberIcons.PackTextureId(CyberIcon.Plus, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, false, zIndex: zBase + 5))
 			cb.ImportCustomPlayerPortrait?.Invoke(importGenderTag);
 
 		// Scrollable Standing Portrait Grid
@@ -382,7 +382,7 @@ internal static class ExplorationPlayerSheetView
 		{
 			ui.DrawBuffer.AddText(
 				new EgoRect(vp.X + 20f, vp.Center.Y - 22f, vp.Width - 40f, 44f),
-				ui.TextArena.Alloc("当前分类下暂无自定义/Mod立绘。\n点击右上角「+ 导入本地立绘」，或将 PNG/JPG 放入 mods/<id>/assets/portraits/player/ 即可自动识别。"),
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.false.2")),
 				11.8f, EgoOrbitalPalette.TextMuted, bold: false, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Wrap, maxLines: 3, zIndex: zBase + 5);
 		}
 		else
@@ -420,7 +420,7 @@ internal static class ExplorationPlayerSheetView
 					DrawStandingPortraitContained(ui, imgArea, texId, asp, 1f, zIndex: zBase + 5);
 
 				// Source tag top-left
-				string srcBadge = opt.SourceKind switch { "custom" => "自定义", "mod" => "Mod", _ => "内置" };
+				string srcBadge = opt.SourceKind switch { "custom" => ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.src_badge"), "mod" => "Mod", _ => ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.src_badge.2") };
 				EgoColor srcCol = opt.SourceKind switch { "custom" => EgoOrbitalPalette.EmeraldGlow, "mod" => EgoOrbitalPalette.RoseOrbit, _ => EgoOrbitalPalette.SoftCyan };
 				var sbR = new EgoRect(imgArea.X + 5f, imgArea.Y + 5f, 44f, 18f);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = sbR, FillColor = EgoOrbitalPalette.ObsidianTop.WithAlpha(0.86f), BorderColor = srcCol.WithAlpha(0.75f), BorderWidth = 0.9f, Radius = EgoCornerRadii.All(5f), ZIndex = zBase + 6 });
@@ -430,7 +430,7 @@ internal static class ExplorationPlayerSheetView
 				{
 					var curR = new EgoRect(imgArea.Right - 48f, imgArea.Y + 5f, 43f, 18f);
 					ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = curR, FillColor = EgoOrbitalPalette.ChampagneGold.WithAlpha(0.92f), Radius = EgoCornerRadii.All(5f), ZIndex = zBase + 6 });
-					ui.DrawBuffer.AddText(new EgoRect(curR.X + 2f, curR.Y + 2f, curR.Width - 4f, 14f), ui.TextArena.Alloc("★ 当前"), 9.2f, EgoOrbitalPalette.CanvasVoid, bold: true, textAlign: EgoAlign.Center, zIndex: zBase + 7);
+					ui.DrawBuffer.AddText(new EgoRect(curR.X + 2f, curR.Y + 2f, curR.Width - 4f, 14f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.player_portrait_picker_overlay.true.3")), 9.2f, EgoOrbitalPalette.CanvasVoid, bold: true, textAlign: EgoAlign.Center, zIndex: zBase + 7);
 				}
 
 				ui.DrawBuffer.AddText(new EgoRect(cr.X + 8f, imgArea.Bottom + 5f, cr.Width - 16f, 17f), ui.TextArena.Alloc(opt.Label), 11.4f, (isSelected ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.TextBright), bold: true, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 6);
@@ -488,21 +488,21 @@ internal static class ExplorationPlayerSheetView
 		EgoColor cyanCol = EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f);
 		EgoColor roseCol = EgoOrbitalPalette.RoseOrbit.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f);
 
-		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 18f), ui.TextArena.Alloc("□ 主角状态与基础参数 (BASE & VITAL) □"), 11.2f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.true")), 11.2f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
 		y += 22f;
 
-		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), "体力 (STA)", $"{snap.Stamina} / {snap.MaxStamina}", snap.Stamina / (float)Math.Max(1, snap.MaxStamina), EgoOrbitalPalette.EmeraldGlow, EgoOrbitalPalette.ElectricCyan, p);
+		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column"), $"{snap.Stamina} / {snap.MaxStamina}", snap.Stamina / (float)Math.Max(1, snap.MaxStamina), EgoOrbitalPalette.EmeraldGlow, EgoOrbitalPalette.ElectricCyan, p);
 		y += 30f;
-		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), "气力 (ENE)", $"{snap.Spirit} / {snap.MaxSpirit}", snap.Spirit / (float)Math.Max(1, snap.MaxSpirit), EgoOrbitalPalette.SoftCyan, EgoOrbitalPalette.RoseOrbit, p);
+		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.2"), $"{snap.Spirit} / {snap.MaxSpirit}", snap.Spirit / (float)Math.Max(1, snap.MaxSpirit), EgoOrbitalPalette.SoftCyan, EgoOrbitalPalette.RoseOrbit, p);
 		y += 30f;
-		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), "心境 (MOOD)", $"{snap.Mood} / 100", snap.Mood / 100f, EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.EmeraldGlow, p);
+		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.3"), $"{snap.Mood} / 100", snap.Mood / 100f, EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.EmeraldGlow, p);
 		y += 30f;
 		float expRatio = snap.VisitedRoomCount / (float)Math.Max(1, snap.TotalRoomCount);
-		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), "开放世界探索度", $"{snap.VisitedRoomCount}/{snap.TotalRoomCount} ({(int)MathF.Round(expRatio * 100f)}%)", expRatio, EgoOrbitalPalette.ElectricCyan, EgoOrbitalPalette.ChampagneGold, p);
+		DrawVitalBar(ui, new EgoRect(x, y, cw, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.4"), $"{snap.VisitedRoomCount}/{snap.TotalRoomCount} ({(int)MathF.Round(expRatio * 100f)}%)", expRatio, EgoOrbitalPalette.ElectricCyan, EgoOrbitalPalette.ChampagneGold, p);
 		y += 36f;
 
 		// 6 Career KPI Cards (2×3 Grid)
-		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 18f), ui.TextArena.Alloc("□ 生涯实绩与经济档案 (CAREER STATS) □"), 11.2f, cyanCol.WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.true.2")), 11.2f, cyanCol.WithAlpha(p), bold: true, zIndex: 325);
 		y += 22f;
 
 		int winRate = snap.DuelsPlayed > 0 ? (int)MathF.Round(snap.DuelsWon * 100f / snap.DuelsPlayed) : 0;
@@ -512,12 +512,12 @@ internal static class ExplorationPlayerSheetView
 
 		(string Title, string Val, EgoColor Col)[] kpis =
 		[
-			("持有资金", $"{snap.DpCoins} DP", EgoOrbitalPalette.ChampagneGold),
-			("街区口碑", $"{snap.Reputation} 声望", EgoOrbitalPalette.ElectricCyan),
-			("决斗战绩", $"{snap.DuelsWon}胜/{snap.DuelsPlayed}场 ({winRate}%)", EgoOrbitalPalette.EmeraldGlow),
-			("迷宫高塔", $"登顶{towerClears} · 最高F{towerBest}", EgoOrbitalPalette.RoseOrbit),
-			("已唤醒卡灵", $"{snap.UnlockedSpiritCount} / {snap.TotalSpiritCount}", EgoOrbitalPalette.ChampagneGold),
-			("开放世界", $"{cityCount} 都市 · 同行{snap.PartyCount}人", EgoOrbitalPalette.SoftCyan),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis"), $"{snap.DpCoins} DP", EgoOrbitalPalette.ChampagneGold),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.2"), ViewText.Format("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.3", ("reputation", snap.Reputation)), EgoOrbitalPalette.ElectricCyan),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.4"), ViewText.Format("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.5", ("duels_won", snap.DuelsWon), ("duels_played", snap.DuelsPlayed), ("win_rate", winRate)), EgoOrbitalPalette.EmeraldGlow),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.6"), ViewText.Format("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.7", ("tower_clears", towerClears), ("tower_best", towerBest)), EgoOrbitalPalette.RoseOrbit),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.8"), $"{snap.UnlockedSpiritCount} / {snap.TotalSpiritCount}", EgoOrbitalPalette.ChampagneGold),
+			(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.9"), ViewText.Format("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.kpis.10", ("city_count", cityCount), ("party_count", snap.PartyCount)), EgoOrbitalPalette.SoftCyan),
 		];
 
 		const float kGap = 7f;
@@ -536,15 +536,15 @@ internal static class ExplorationPlayerSheetView
 		y += 3 * (kH + 6f) + 10f;
 
 		// eraOCG2 所持有的宝物 / 关键道具 (Shot 0!)
-		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 16f), ui.TextArena.Alloc("□ 所持有的关键道具 (KEY ITEMS) □"), 10.8f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 16f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.true.3")), 10.8f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
 		y += 20f;
-		IReadOnlyList<string> keyItems = snap.PlayerKeyItems is { Count: > 0 } ? snap.PlayerKeyItems : ["星辉决斗盘（原创）", "星轨个人终端", "卡店特许经营证"];
+		IReadOnlyList<string> keyItems = snap.PlayerKeyItems is { Count: > 0 } ? snap.PlayerKeyItems : [ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.key_items"), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.key_items.2"), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.key_items.3")];
 		y = DrawTagChipFlow(ui, keyItems, x, y, cw, EgoOrbitalPalette.ChampagneGold, p) + 10f;
 
 		// eraOCG2 [素質 / 称号] Chips
-		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 16f), ui.TextArena.Alloc("□ 主角素質与称号 ([MASTER TALENTS]) □"), 10.8f, roseCol.WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, cw, 16f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.true.4")), 10.8f, roseCol.WithAlpha(p), bold: true, zIndex: 325);
 		y += 20f;
-		IReadOnlyList<string> talents = snap.PlayerTalents is { Count: > 0 } ? snap.PlayerTalents : ["原初决斗者", "卡店经营者"];
+		IReadOnlyList<string> talents = snap.PlayerTalents is { Count: > 0 } ? snap.PlayerTalents : [ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.talents"), ViewText.Get("ui.exploration.exploration_player_sheet_view.center_vitals_and_talents_column.talents.2")];
 		DrawTagChipFlow(ui, talents, x, y, cw, EgoOrbitalPalette.ElectricCyan, p);
 
 		ui.DrawBuffer.PopClip();
@@ -601,28 +601,28 @@ internal static class ExplorationPlayerSheetView
 		float y = pane.Y + 12f;
 
 		EgoColor goldCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f);
-		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc("□ 当前主战卡组 (ACTIVE DECK) □"), 11.0f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.right_deck_and_bonds_column.true")), 11.0f, goldCol.WithAlpha(p), bold: true, zIndex: 325);
 		y += 22f;
 
 		var deckBox = new EgoRect(x, y, w, 90f);
 		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = deckBox, FillColor = EgoOrbitalPalette.ObsidianPill.WithAlpha(0.92f * p), BorderColor = EgoOrbitalPalette.ChampagneGold.WithAlpha(0.55f * p), BorderWidth = 1f, Radius = EgoCornerRadii.All(10f), ZIndex = 324 });
 		ui.DrawBuffer.AddText(new EgoRect(deckBox.X + 10f, deckBox.Y + 8f, deckBox.Width - 20f, 20f), ui.TextArena.Alloc(snap.ActiveDeckName), 12.6f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-		ui.DrawBuffer.AddText(new EgoRect(deckBox.X + 10f, deckBox.Y + 32f, deckBox.Width - 20f, 16f), ui.TextArena.Alloc($"卡店：{(snap.ShopIsOpen ? $"营业中({snap.ShopCustomerCount}客)" : "休业")} · 驻店 {snap.ShopStaffCount} 人"), 10.2f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(deckBox.X + 10f, deckBox.Y + 32f, deckBox.Width - 20f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_player_sheet_view.right_deck_and_bonds_column.false", ("value", $"{(snap.ShopIsOpen ? $"营业中({snap.ShopCustomerCount}客)" : "休业")}"), ("shop_staff_count", snap.ShopStaffCount))), 10.2f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 
 		float btnW = (deckBox.Width - 26f) * 0.5f;
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_deck_btn"), new EgoRect(deckBox.X + 10f, deckBox.Bottom - 33f, btnW, 26f), "构筑卡组", CyberIcons.PackTextureId(CyberIcon.Layers, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked, zIndex: 326))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_deck_btn"), new EgoRect(deckBox.X + 10f, deckBox.Bottom - 33f, btnW, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.right_deck_and_bonds_column"), CyberIcons.PackTextureId(CyberIcon.Layers, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked, zIndex: 326))
 		{
 			state.PlayerSheetOverlayOpen = false;
 			cb.ExecuteCommand(300);
 		}
-		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_shop_btn"), new EgoRect(deckBox.X + 16f + btnW, deckBox.Bottom - 33f, btnW, 26f), "进入卡店", CyberIcons.PackTextureId(CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked, zIndex: 326))
+		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("pl_shop_btn"), new EgoRect(deckBox.X + 16f + btnW, deckBox.Bottom - 33f, btnW, 26f), ViewText.Get("ui.exploration.exploration_player_sheet_view.right_deck_and_bonds_column.2"), CyberIcons.PackTextureId(CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked, zIndex: 326))
 		{
 			state.PlayerSheetOverlayOpen = false;
 			cb.OpenCardShop();
 		}
 
 		y = deckBox.Bottom + 14f;
-		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc("□ 核心羁绊榜（点击直达情报）□"), 11.0f, EgoOrbitalPalette.RoseOrbit.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_player_sheet_view.right_deck_and_bonds_column.true.2")), 11.0f, EgoOrbitalPalette.RoseOrbit.EnsureReadableOn(EgoOrbitalPalette.ObsidianBot, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		y += 22f;
 
 		IReadOnlyList<TargetNpcSnapshot> topBonds = (snap.AllRosterNpcs ?? snap.PresentNpcs)

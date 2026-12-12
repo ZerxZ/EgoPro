@@ -1,7 +1,9 @@
 extends Node3D
 class_name DuelArenaDiorama
-## DuelArenaDiorama — Spacious Master Duel-proportioned seamless arena floor + glowing Playable Guide rails.
-## Supports optional runtime BYOD playmat texture override via apply_skin_mat_texture().
+## 默认竞技场、外部桌垫和场地覆盖图共用回合及连锁导光条。
+const SURFACE := preload("res://frontend/duel/shaders/duel_arena_surface.gdshader")
+const PLINTH := preload("res://frontend/duel/components/duel_arena_plinth.gd")
+const GRAIN := preload("res://frontend/duel/shaders/duel_arena_grain.tres")
 
 var _idle_clock: float = 0.0
 var _frontier_mat: StandardMaterial3D
@@ -9,7 +11,8 @@ var _guide_self_mat: StandardMaterial3D
 var _guide_opp_mat: StandardMaterial3D
 var _mat_surface_mesh: MeshInstance3D
 var _mat_base_mat: StandardMaterial3D
-var _half_tint_meshes: Array[MeshInstance3D] = []
+var _plinth: MeshInstance3D
+var _center_line: MeshInstance3D
 var _base_skin_tex: Texture2D = null
 var _field_override_tex: Texture2D = null
 var _guide_mode: String = "self" # "self" | "oppo" | "chain"
@@ -48,18 +51,12 @@ func _refresh_mat_surface() -> void:
 	if not is_instance_valid(_mat_base_mat):
 		return
 	var active_tex: Texture2D = _field_override_tex if _field_override_tex != null else _base_skin_tex
+	_mat_base_mat.albedo_texture = active_tex
+	_center_line.visible = active_tex != null
+	_mat_surface_mesh.visible = active_tex != null
+	_plinth.visible = active_tex == null
 	if active_tex != null:
-		_mat_base_mat.albedo_texture = active_tex
 		_mat_base_mat.albedo_color = Color(0.68, 0.68, 0.72) if _field_override_tex != null else Color(0.56, 0.56, 0.62)
-		for m in _half_tint_meshes:
-			if is_instance_valid(m):
-				m.visible = false
-	else:
-		_mat_base_mat.albedo_texture = null
-		_mat_base_mat.albedo_color = Color(0.25, 0.23, 0.19)
-		for m in _half_tint_meshes:
-			if is_instance_valid(m):
-				m.visible = true
 
 
 func _process(delta: float) -> void:
@@ -114,33 +111,34 @@ func _process(delta: float) -> void:
 
 
 func _build_spacious_arena() -> void:
-	# 1. Edge-to-edge seamless atmospheric sanctuary floor (no boxy frame walls or distracting outer blocks!)
-	_add_box(Vector3(0.0, -0.26, 0.0), Vector3(32.0, 0.20, 22.0), Color(0.09, 0.11, 0.15), 0.92, 0.05)
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(32.0, 26.0)
+	var floor_node := MeshInstance3D.new()
+	floor_node.mesh = floor_mesh
+	floor_node.position.y = -0.27
+	floor_node.material_override = _stone_material(true)
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(floor_node)
 
-	# 2. Wide seamless Master Duel arena playmat surface (subtle warm antique stone / slate base)
+	_plinth = MeshInstance3D.new()
+	_plinth.mesh = PLINTH.build(_stone_material(false))
+	_plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_plinth)
+
+	# 替换材质时保持外部图的原始投影比例。
 	_mat_surface_mesh = MeshInstance3D.new()
 	var mat_plane := PlaneMesh.new()
 	mat_plane.size = Vector2(11.6, 7.6)
 	_mat_surface_mesh.mesh = mat_plane
 	_mat_surface_mesh.position = Vector3(0.0, -0.02, 0.0)
 	_mat_base_mat = StandardMaterial3D.new()
-	_mat_base_mat.albedo_color = Color(0.25, 0.23, 0.19)
 	_mat_base_mat.roughness = 0.84
 	_mat_base_mat.metallic = 0.08
 	_mat_surface_mesh.material_override = _mat_base_mat
+	_mat_surface_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mat_surface_mesh)
 
-	# Subtle dual-half tint strips (hidden automatically when a custom BYOD mat or Field Spell texture is active)
-	_half_tint_meshes.clear()
-	_half_tint_meshes.append(_add_box(Vector3(0.0, -0.015, -1.32), Vector3(6.60, 0.012, 2.52), Color(0.22, 0.21, 0.20), 0.86, 0.06))
-	_half_tint_meshes.append(_add_box(Vector3(0.0, -0.015, 1.32), Vector3(6.60, 0.012, 2.52), Color(0.27, 0.25, 0.21), 0.84, 0.06))
-
-	# Subtle dark bronze inlaid field perimeter lines (flush with the stone floor — zero raised clutter!)
-	var inlay_col := Color(0.36, 0.31, 0.23)
-	_add_box(Vector3(0.0, -0.004, -2.26), Vector3(4.56, 0.008, 0.026), inlay_col, 0.60, 0.25)
-	_add_box(Vector3(0.0, -0.004, 2.26), Vector3(4.56, 0.008, 0.026), inlay_col, 0.60, 0.25)
-
-	# 3. Center frontier groove & luminous energy line (stops cleanly outside EMZ_L / EMZ_R!)
+	# 使用外部图片时，中央刻度盘由短导光条替代。
 	var dmat := StandardMaterial3D.new()
 	dmat.albedo_color = Color(0.28, 0.80, 1.0)
 	dmat.emission_enabled = true
@@ -151,13 +149,16 @@ func _build_spacious_arena() -> void:
 	for seg in [[Vector3(-2.32, 0.006, 0.0), 1.96], [Vector3(0.0, 0.006, 0.0), 0.84], [Vector3(2.32, 0.006, 0.0), 1.96]]:
 		var div := MeshInstance3D.new()
 		var dmesh := BoxMesh.new()
-		dmesh.size = Vector3(float(seg[1]), 0.010, 0.028)
+		dmesh.size = Vector3(float(seg[1]), 0.010, 0.017)
 		div.mesh = dmesh
 		div.position = seg[0]
 		div.material_override = dmat
 		add_child(div)
+		if is_zero_approx(div.position.x):
+			_center_line = div
+	_refresh_mat_surface()
 
-	# 4. Iconic Master Duel Playable Guide light bars (top crimson for opponent turn, bottom cyan for player turn)
+	# 对方上沿和己方下沿使用不同的导光条。
 	_guide_self_mat = _make_guide_mat(Color(0.22, 0.82, 1.0))
 	_guide_opp_mat = _make_guide_mat(Color(1.0, 0.26, 0.44))
 	_add_guide_strip(Vector3(0.0, 0.009, 2.29), Vector3(4.42, 0.012, 0.055), _guide_self_mat)
@@ -212,16 +213,9 @@ func _spawn_ambient_dust() -> void:
 	add_child(particles)
 
 
-func _add_box(pos: Vector3, sz: Vector3, col: Color, rough: float, metal: float = 0.10) -> MeshInstance3D:
-	var inst := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = sz
-	inst.mesh = mesh
-	inst.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = rough
-	mat.metallic = metal
-	inst.material_override = mat
-	add_child(inst)
-	return inst
+func _stone_material(surround: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SURFACE
+	mat.set_shader_parameter("grain_map", GRAIN)
+	mat.set_shader_parameter("surround", surround)
+	return mat

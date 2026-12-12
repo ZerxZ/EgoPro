@@ -1,0 +1,43 @@
+// ── 2. 卡套（Card Protectors / Sleeves） ──
+
+cosmetic("prot_default_global")
+    set_numeric_id(0)
+    set_kind("protector")
+    set_name("跟随全局默认卡背")
+    set_accent("#56CFE1")
+    set_order(10)
+
+cosmetic("prot_starlight_circle")
+    set_numeric_id(2001)
+    set_kind("protector")
+    set_name("星光魔导阵 (蓝青)")
+    set_accent("#4EA8DE")
+    set_order(11)
+
+cosmetic("prot_blazing_wing")
+    set_numeric_id(2002)
+    set_kind("protector")
+    set_name("炽翼金纹 (暖金)")
+    set_accent("#F2CE74")
+    set_order(12)
+
+cosmetic("prot_scarlet_night")
+    set_numeric_id(2003)
+    set_kind("protector")
+    set_name("绯夜星芒 (深红)")
+    set_accent("#F0785C")
+    set_order(13)
+
+cosmetic("prot_aurora_prism")
+    set_numeric_id(2004)
+    set_kind("protector")
+    set_name("极光棱镜 (薄荷)")
+    set_accent("#6FF2C6")
+    set_order(14)
+
+cosmetic("prot_astral_orbit")
+    set_numeric_id(2005)
+    set_kind("protector")
+    set_name("幽暗星轨 (幻紫)")
+    set_accent("#B278F2")
+    set_order(15)

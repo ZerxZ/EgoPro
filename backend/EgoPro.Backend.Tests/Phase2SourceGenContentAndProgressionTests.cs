@@ -51,7 +51,7 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		Assert.Equal(25, snap.StatSchemas.Count);
 		Assert.True(snap.Commands.Count >= 48);
 
-		// Verify ErcCharacterSchemaCatalog hydrates cleanly from data/schema/character_schema.erc (+ any custom project .erc talents!)
+		// Verify ErcCharacterSchemaCatalog hydrates cleanly from data/schema/characters/ + data/schema/cast_traits/ (+ any custom project .erc talents!)
 		Assert.Equal(5, ErcCharacterSchemaCatalog.CharacterCategories.Count);
 		Assert.Equal(5, ErcCharacterSchemaCatalog.TalentCategories.Count);
 		Assert.Equal(snap.TalentSchemas.Count, ErcCharacterSchemaCatalog.Talents.Count);
@@ -159,7 +159,7 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 	}
 
 	[Fact]
-	public void DeclarativeCommandMatrix_BuildsExact15ButtonsAcrossAll5ExplorationTabs()
+	public void DeclarativeCommandMatrix_IncludesEveryConfiguredActionAcrossPages()
 	{
 		string tempDir = Path.Combine(Path.GetTempPath(), $"egopro_p2_cmds_{Guid.NewGuid():N}");
 		Directory.CreateDirectory(tempDir);
@@ -183,9 +183,12 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 			Assert.Equal(5, snap.CommandCategories!.Count);
 			foreach (CommandCategorySnapshot cat in snap.CommandCategories)
 			{
-				Assert.Equal(15, cat.Commands.Count);
+				var codes = world.RegisteredEraCommands.Where(c => c.CategoryId == cat.Key || c.ResolvedExtraCategories.Contains(cat.Key))
+					.Select(c => c.Code);
+				Assert.Equal(codes, cat.Commands.Select(c => c.Code));
 			}
 			Assert.Equal(8, snap.RadialCommands.Count);
+			Assert.Contains(snap.Commands, static c => c.Code == 430);
 			Assert.Contains(snap.Commands, static c => c.Code == 605); // VN Theater directly accessible on 'all' tab
 		}
 		finally

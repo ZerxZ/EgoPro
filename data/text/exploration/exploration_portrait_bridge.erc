@@ -1,0 +1,3 @@
+// ExplorationPortraitBridge 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.exploration.exploration_portrait_bridge.portrait_options")
+    set_text(" · 立绘")

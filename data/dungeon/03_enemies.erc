@@ -1,0 +1,55 @@
+// ── 3. 天穹塔守卫与强敌池（Astral Tower Duelists） ──
+
+dungeon_enemy("norm_guard_alpha")
+    set_tier("normal")
+    set_name("星轨防卫决斗者 · 阿尔法")
+    set_title("实战决斗区")
+    set_deck("builtin:vanguard_leon")
+
+dungeon_enemy("norm_patrol_beta")
+    set_tier("normal")
+    set_name("天穹巡弋者 · 贝塔")
+    set_title("实战决斗区")
+    set_deck("builtin:starlight_aria")
+
+dungeon_enemy("norm_tactical_drone")
+    set_tier("normal")
+    set_name("蓝宿自律决斗终端")
+    set_title("实战决斗区")
+    set_deck("builtin:vanguard_leon")
+
+dungeon_enemy("norm_obsidian_scout")
+    set_tier("normal")
+    set_name("黑曜卡团先锋")
+    set_title("实战决斗区")
+    set_deck("builtin:ego_resonance")
+
+dungeon_enemy("norm_prism_warden")
+    set_tier("normal")
+    set_name("棱镜回廊执律员")
+    set_title("实战决斗区")
+    set_deck("builtin:starlight_aria")
+
+dungeon_enemy("elite_starfall_knight")
+    set_tier("elite")
+    set_name("高轨王牌 · 星陨重骑")
+    set_title("王牌强敌区")
+    set_deck("builtin:ego_resonance")
+
+dungeon_enemy("elite_arbiter_gamma")
+    set_tier("elite")
+    set_name("箱庭高阶仲裁体 · 伽马")
+    set_title("王牌强敌区")
+    set_deck("builtin:ego_resonance")
+
+dungeon_enemy("elite_shadow_captain")
+    set_tier("elite")
+    set_name("黑曜首席构筑官 · 影刃")
+    set_title("王牌强敌区")
+    set_deck("builtin:vanguard_leon")
+
+dungeon_enemy("boss_astral_observer")
+    set_tier("boss")
+    set_name("天穹中枢 · 终焉观测者")
+    set_title("星轨天穹王座")
+    set_deck("builtin:ego_resonance")

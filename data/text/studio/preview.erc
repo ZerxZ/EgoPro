@@ -1,0 +1,2 @@
+ui_text("studio.preview.unsaved")
+    set_text("草稿可在工作台内预览。进入实机试运行前，请先保存修改的剧本或角色。")

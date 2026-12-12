@@ -154,6 +154,10 @@ public sealed class EgoLayoutSolver
             }
         }
 
+        // A gesture may be cancelled or transferred to scrolling without a release click.
+        if (!input.PointerDown && !input.PointerPressed && !input.PointerReleased)
+            ActiveId = default;
+
         if (input.PointerPressed && !HoveredId.IsValid)
         {
             ActiveId = default;

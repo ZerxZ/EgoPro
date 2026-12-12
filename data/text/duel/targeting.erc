@@ -1,0 +1,23 @@
+ui_text("duel.prompt.invalid_order")
+    set_text("排序已变化，请按希望的顺序重新选择全部卡片。")
+
+ui_text("duel.prompt.choose_manually")
+    set_text("这一步需要你手动选择。")
+
+ui_text("duel.prompt.selection_more")
+    set_text("已选 {selected} 张，还需 {remaining} 张")
+
+ui_text("duel.prompt.zones_left")
+    set_text("已选 {selected} 格，还需 {remaining} 格")
+
+ui_text("duel.prompt.zones_ready")
+    set_text("已选 {selected} 格，确认后生效")
+
+ui_text("duel.prompt.disable_zone")
+    set_text("请选择要封锁的区域")
+
+ui_text("duel.prompt.limit")
+    set_text("已选满 {max} 项，点击已选项可撤回")
+
+ui_text("duel.prompt.place_adjust")
+    set_text("原落点不可用，请重新选择发光区域")

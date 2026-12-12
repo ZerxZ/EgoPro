@@ -48,7 +48,7 @@ public static class DeckHubViews
 						if (DeckEditorTheme.RenderCircleBackButton(ui, "hub_back", 38f))
 							cb.RequestExit(false);
 
-						ui.Label("hub_title", s.IsStoryOwnedPoolMode ? "故事模式 · 独立卡盒" : cb.Tr("deck_editor.my_decks", "我的牌组"))
+						ui.Label("hub_title", s.IsStoryOwnedPoolMode ? ViewText.Get("ui.deck.deck_hub.deck_hub.hub_title") : ViewText.Get("deck_editor.my_decks"))
 							.Bold().FontSize(isCompact ? 18f : 21f).Color(EgoColor.White).MinWidth(0f).Ellipsis(1);
 
 						if (s.IsStoryOwnedPoolMode)
@@ -57,7 +57,7 @@ public static class DeckHubViews
 							using (ui.Row("hub_story_pill").Pad(4f, 10f).Align(EgoAlign.Center)
 								.Bg(DeckEditorTheme.LimeSelectedTint).Border(1.2f, DeckEditorTheme.Gold).Radius(6f))
 							{
-								ui.Label("hub_story_pl", $"独立卡池 · 已持有 {ownedSpecies} 种（与大厅隔离）")
+								ui.Label("hub_story_pl", ViewText.Format("ui.deck.deck_hub.deck_hub.hub_story_pl", ("owned_species", ownedSpecies)))
 									.Bold().FontSize(11.6f).Color(DeckEditorTheme.Gold);
 							}
 						}
@@ -78,13 +78,13 @@ public static class DeckHubViews
 							using (ui.Row("hub_cnt_r").Gap(5f).Align(EgoAlign.Center))
 							{
 								CyberIcons.Render(ui, "hub_cnt_ic", CyberIcon.Layers, 16f, DeckEditorTheme.CyanBright);
-								ui.Label("hub_cnt_all", $"{s.AllDecks.Count} 套")
+								ui.Label("hub_cnt_all", ViewText.Format("ui.deck.deck_hub.deck_hub.hub_cnt_all", ("count", s.AllDecks.Count)))
 									.Bold().FontSize(16f).Color(DeckEditorTheme.TextPrimary);
 							}
 							using (ui.Row("hub_loc_r").Gap(4f).Align(EgoAlign.Center))
 							{
 								CyberIcons.Render(ui, "hub_loc_ic", CyberIcon.Star, 14f, DeckEditorTheme.CyanBright);
-								ui.Label("hub_cnt_loc", $"本地 {localCount}")
+								ui.Label("hub_cnt_loc", ViewText.Format("ui.deck.deck_hub.deck_hub.hub_cnt_loc", ("local_count", localCount)))
 									.Bold().FontSize(14f).Color(DeckEditorTheme.CyanBright);
 							}
 						}
@@ -92,7 +92,7 @@ public static class DeckHubViews
 						// Batch Manage Oval Pill (SVG Trash2 / Check)
 						if (DeckEditorTheme.RenderOvalPillButton(
 							ui, "hub_batch",
-							s.BatchSelectMode ? "退出批量" : "批量管理",
+							s.BatchSelectMode ? ViewText.Get("ui.deck.deck_hub.deck_hub.hub_batch") : ViewText.Get("ui.deck.deck_hub.deck_hub.hub_batch.2"),
 							isCompact ? 98f : 116f, 34f,
 							activeLime: s.BatchSelectMode,
 							fontSize: 13f,
@@ -118,7 +118,7 @@ public static class DeckHubViews
 							st.Background = CyberTokens.BgBlackBtnHover;
 						}
 						ui.Label("hub_imp_arr", ">>>").Bold().FontSize(15f).Color(DeckEditorTheme.CyanBright);
-						ui.Label("hub_imp_txt", isCompact ? "YDKE" : "YDKE 导入").Bold().FontSize(13.5f).Color(DeckEditorTheme.TextPrimary);
+						ui.Label("hub_imp_txt", isCompact ? "YDKE" : ViewText.Get("ui.deck.deck_hub.deck_hub.hub_imp_txt")).Bold().FontSize(13.5f).Color(DeckEditorTheme.TextPrimary);
 						if (impBtn.Clicked())
 						{
 							s.YdkeInputText = "";
@@ -173,10 +173,10 @@ public static class DeckHubViews
 					{
 						(string Id, string Lbl)[] srcTabs =
 						[
-							("all", "全部牌组"),
-							("local", "★ 本地可写"),
-							("external", "外部 BYOD"),
-							("builtin", "内置原创"),
+							("all", ViewText.Get("ui.deck.deck_hub.deck_hub.src_tabs")),
+							("local", ViewText.Get("ui.deck.deck_hub.deck_hub.src_tabs.2")),
+							("external", ViewText.Get("ui.deck.deck_hub.deck_hub.src_tabs.3")),
+							("builtin", ViewText.Get("ui.deck.deck_hub.deck_hub.src_tabs.4")),
 						];
 						foreach ((string id, string lbl) in srcTabs)
 						{
@@ -194,12 +194,12 @@ public static class DeckHubViews
 						if (!isCompact && s.LocalGroups.Count > 0 && s.DeckModalFilter is "all" or "local")
 						{
 							using (ui.Div("hgrp_sep").Size(1.5f, 20f).Bg(DeckEditorTheme.SilverBorderDim)) { }
-							if (RenderMiniFilterTag(ui, "hgrp_all", "全部分组", s.DeckGroupFilter == ""))
+							if (RenderMiniFilterTag(ui, "hgrp_all", ViewText.Get("ui.deck.deck_hub.deck_hub.hgrp_all"), s.DeckGroupFilter == ""))
 							{
 								s.DeckGroupFilter = "";
 								s.DeckModalScroll.ResetScroll();
 							}
-							if (RenderMiniFilterTag(ui, "hgrp_rt", "未分组", s.DeckGroupFilter == "__root__"))
+							if (RenderMiniFilterTag(ui, "hgrp_rt", ViewText.Get("ui.deck.deck_hub.deck_hub.hgrp_rt"), s.DeckGroupFilter == "__root__"))
 							{
 								s.DeckGroupFilter = "__root__";
 								s.DeckModalScroll.ResetScroll();
@@ -226,7 +226,7 @@ public static class DeckHubViews
 						.Bg(DeckEditorTheme.LimeSelectedTint)
 						.Border(1.5f, DeckEditorTheme.Lime).Chamfer(8f, 8f, 8f, 8f))
 					{
-						ui.Label("hbb_cnt", $"批量模式 · 已选择 {s.BatchSelectedIds.Count} 套本地卡组")
+						ui.Label("hbb_cnt", ViewText.Format("ui.deck.deck_hub.deck_hub.hbb_cnt", ("count", s.BatchSelectedIds.Count)))
 							.Bold().FontSize(13.5f).Color(DeckEditorTheme.LimeBright);
 
 						using (var gslot = ui.Div("hbb_gslot").Width(MathF.Min(260f, usableW * 0.3f)).Height(30f)
@@ -236,12 +236,12 @@ public static class DeckHubViews
 						}
 
 						bool hasSel = s.BatchSelectedIds.Count > 0;
-						if (DeckEditorTheme.RenderOvalPillButton(ui, "hbb_mv", "移至分组", 96f, 30f, activeLime: false, borderOverride: hasSel ? DeckEditorTheme.CyanBright : DeckEditorTheme.SilverBorderDim, fontSize: 12.5f) && hasSel)
+						if (DeckEditorTheme.RenderOvalPillButton(ui, "hbb_mv", ViewText.Get("ui.deck.deck_hub.deck_hub.hbb_mv"), 96f, 30f, activeLime: false, borderOverride: hasSel ? DeckEditorTheme.CyanBright : DeckEditorTheme.SilverBorderDim, fontSize: 12.5f) && hasSel)
 						{
 							cb.BatchMoveDecks([.. s.BatchSelectedIds], s.BatchMoveGroupText);
 							s.BatchSelectedIds.Clear();
 						}
-						if (DeckEditorTheme.RenderOvalPillButton(ui, "hbb_del", "批量删除", 96f, 30f, activeLime: false, borderOverride: hasSel ? DeckEditorTheme.Danger : DeckEditorTheme.SilverBorderDim, fontSize: 12.5f) && hasSel)
+						if (DeckEditorTheme.RenderOvalPillButton(ui, "hbb_del", ViewText.Get("ui.deck.deck_hub.deck_hub.hbb_del"), 96f, 30f, activeLime: false, borderOverride: hasSel ? DeckEditorTheme.Danger : DeckEditorTheme.SilverBorderDim, fontSize: 12.5f) && hasSel)
 						{
 							cb.BatchDeleteDecks([.. s.BatchSelectedIds]);
 							s.BatchSelectedIds.Clear();
@@ -307,15 +307,14 @@ public static class DeckHubViews
 				.Border(1.4f, DeckEditorTheme.CyanHairline)
 				.Chamfer(24f, 0f, 0f, 0f))
 			{
-				if (DeckEditorTheme.RenderChamferSlashButton(ui, "hub_ft_clip", "剪贴板新建牌组", btnW, 40f, primary: false, fontSize: 14f))
+				if (DeckEditorTheme.RenderChamferSlashButton(ui, "hub_ft_clip", ViewText.Get("ui.deck.deck_hub.deck_hub.hub_ft_clip"), btnW, 40f, primary: false, fontSize: 14f))
 				{
 					cb.CreateNewDeck("", true);
-					s.DeckHubOpen = false;
 				}
 
 				string curLbl = s.Session is not null
-					? $"继续编辑 · {Truncate(s.Session.DeckName, 10)}"
-					: "进入牌组编辑";
+					? ViewText.Format("ui.deck.deck_hub.deck_hub.cur_lbl", ("truncate", Truncate(s.Session.DeckName, 10)))
+					: ViewText.Get("ui.deck.deck_hub.deck_hub.cur_lbl.2");
 				if (DeckEditorTheme.RenderChamferSlashButton(ui, "hub_ft_cur", curLbl, btnW, 40f, primary: true, fontSize: 14f))
 				{
 					s.DeckHubOpen = false;
@@ -368,7 +367,7 @@ public static class DeckHubViews
 			ui.Label("hub_plus_g", "+").Bold().FontSize(circleSz * 0.62f).Color(hov ? DeckEditorTheme.LimeBright : DeckEditorTheme.Lime);
 		}
 
-		ui.Label("hub_plus_t", "新建牌组").Bold().FontSize(13.5f).Color(hov ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
+		ui.Label("hub_plus_t", ViewText.Get("ui.deck.deck_hub.new_deck_plus_tile.hub_plus_t")).Bold().FontSize(13.5f).Color(hov ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
 
 		if (tile.Clicked())
 		{
@@ -433,7 +432,7 @@ public static class DeckHubViews
 			}
 			else if (isCur)
 			{
-				ui.Label("hdt_cur", "◆ 当前").Bold().FontSize(11.5f).Color(DeckEditorTheme.LimeBright);
+				ui.Label("hdt_cur", ViewText.Get("ui.deck.deck_hub.deck_hub_tile.hdt_cur")).Bold().FontSize(11.5f).Color(DeckEditorTheme.LimeBright);
 			}
 			else
 			{
@@ -462,7 +461,7 @@ public static class DeckHubViews
 		{
 			ui.Label("hdt_nm", d.Name).MaxWidth(cw - 28f).Ellipsis().MaxLines(1).Bold().FontSize(14f)
 				.Color(activeGlow ? (CyberTokens.IsLight ? DeckEditorTheme.LimeBright : EgoColor.White) : DeckEditorTheme.TextPrimary);
-			ui.Label("hdt_cnt", $"主{d.MainCount} · 额{d.ExtraCount} · 副{d.SideCount}")
+			ui.Label("hdt_cnt", ViewText.Format("ui.deck.deck_hub.deck_hub_tile.hdt_cnt", ("main_count", d.MainCount), ("extra_count", d.ExtraCount), ("side_count", d.SideCount)))
 				.MaxWidth(cw - 28f).Ellipsis().MaxLines(1).FontSize(11f).Color(activeGlow ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
 		}
 
@@ -544,7 +543,7 @@ public static class DeckHubViews
 			// Header: "牌组菜单" + Glowing Electric-Cyan Horizontal Divider
 			using (ui.Column("dmenu_hdr").Width(colW).Shrink(0f).Align(EgoAlign.Center).Gap(12f))
 			{
-				ui.Label("dmenu_ttl", "牌组菜单").Bold().FontSize(19f).Color(DeckEditorTheme.TextPrimary);
+				ui.Label("dmenu_ttl", ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_ttl")).Bold().FontSize(19f).Color(DeckEditorTheme.TextPrimary);
 				DeckEditorTheme.RenderCyanGlowDivider(ui, "dmenu_div", colW);
 			}
 
@@ -571,20 +570,20 @@ public static class DeckHubViews
 				DeckEditorTheme.RenderDeckShowcaseGraphic(ui, "dm_sh_fan", 104f, stripH, caseCol, target.PickupCodes, cb);
 
 				// Slot 1: Field / 场地
-				RenderAccessoryPreviewSlot(ui, "dm_acc_fld", smallSlotW, smallSlotW, "场地",
-					string.IsNullOrEmpty(ov.MatPath) ? "默认桌布" : "BYOD", DeckEditorTheme.CyanBright, null);
+				RenderAccessoryPreviewSlot(ui, "dm_acc_fld", smallSlotW, smallSlotW, ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_fld"),
+					string.IsNullOrEmpty(ov.MatPath) ? ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_fld.2") : "BYOD", DeckEditorTheme.CyanBright, null);
 
 				// Slot 2: Case / 卡盒
-				RenderAccessoryPreviewSlot(ui, "dm_acc_cs", smallSlotW, smallSlotW, "卡盒",
-					"定制盒", caseCol, null);
+				RenderAccessoryPreviewSlot(ui, "dm_acc_cs", smallSlotW, smallSlotW, ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_cs"),
+					ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_cs.2"), caseCol, null);
 
 				// Slot 3: Protector / 卡套 (with "EX" tag like Screenshot 1!)
-				RenderAccessoryPreviewSlot(ui, "dm_acc_pr", smallSlotW, smallSlotW, "卡套",
-					string.IsNullOrEmpty(ov.CardBackPath) ? "星辉背" : "BYOD", DeckEditorTheme.Gold, "EX");
+				RenderAccessoryPreviewSlot(ui, "dm_acc_pr", smallSlotW, smallSlotW, ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_pr"),
+					string.IsNullOrEmpty(ov.CardBackPath) ? ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_pr.2") : "BYOD", DeckEditorTheme.Gold, "EX");
 
 				// Slot 4: Mate / 搭档
-				RenderAccessoryPreviewSlot(ui, "dm_acc_mt", smallSlotW, smallSlotW, "搭档",
-					"徽记", DeckEditorTheme.Violet, null);
+				RenderAccessoryPreviewSlot(ui, "dm_acc_mt", smallSlotW, smallSlotW, ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_mt"),
+					ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dm_acc_mt.2"), DeckEditorTheme.Violet, null);
 
 				// Slot 5: Deck Counts Coin Badge
 				using (ui.Column("dm_acc_cnt").Size(smallSlotW, smallSlotW).Shrink(0f)
@@ -593,7 +592,7 @@ public static class DeckHubViews
 					.Border(1.4f, DeckEditorTheme.Gold).Radius(smallSlotW * 0.5f))
 				{
 					ui.Label("dmac_1", $"{target.MainCount}").Bold().FontSize(17f).Color(DeckEditorTheme.Gold);
-					ui.Label("dmac_2", $"额{target.ExtraCount}/副{target.SideCount}").FontSize(10f).Color(DeckEditorTheme.TextMuted);
+					ui.Label("dmac_2", ViewText.Format("ui.deck.deck_hub.deck_menu_overlay.dmac_2", ("extra_count", target.ExtraCount), ("side_count", target.SideCount))).FontSize(10f).Color(DeckEditorTheme.TextMuted);
 				}
 			}
 
@@ -604,14 +603,14 @@ public static class DeckHubViews
 			float pillW = MathF.Min(innerW - 24f, 470f);
 			using (ui.Column("dmenu_btns").Width(pillW).Shrink(0f).Gap(14f).Align(EgoAlign.Center))
 			{
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_edit", "编辑牌组", pillW, 48f, fontSize: 16f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_edit", ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_edit"), pillW, 48f, fontSize: 16f))
 				{
 					cb.OpenDeck(target.Id);
 					s.DeckMenuTargetId = "";
 					s.DeckHubOpen = false;
 				}
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_cosm", target.IsEditable ? "饰品变更" : "克隆到本地并变更饰品", pillW, 48f, fontSize: 16f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_cosm", target.IsEditable ? ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_cosm") : ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_cosm.2"), pillW, 48f, fontSize: 16f))
 				{
 					if (target.IsEditable)
 					{
@@ -625,14 +624,14 @@ public static class DeckHubViews
 					cb.OpenCosmetics();
 				}
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_view", "查看牌组 / 复制 / 删除", pillW, 48f, fontSize: 16f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_view", ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_view"), pillW, 48f, fontSize: 16f))
 				{
 					cb.PreviewDeck(target.Id);
 					s.DeckMenuTargetId = "";
 					s.DeckVisualPreviewOpen = true;
 				}
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_duel", "用此牌组开始决斗", pillW, 44f, borderOverride: DeckEditorTheme.Lime, fontSize: 15f, icon: CyberIcon.Swords))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "dmenu_duel", ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_duel"), pillW, 44f, borderOverride: DeckEditorTheme.Lime, fontSize: 15f, icon: CyberIcon.Swords))
 				{
 					cb.OpenDeck(target.Id);
 					s.DeckMenuTargetId = "";
@@ -643,7 +642,7 @@ public static class DeckHubViews
 
 			// Bottom Chamfered "取消" Button with Acid-Lime Top-Left Slash
 			using (ui.Div("dmenu_sp").Height(8f).Shrink(0f)) { }
-			if (DeckEditorTheme.RenderChamferSlashButton(ui, "dmenu_cancel", "取消", pillW, 44f, primary: false, fontSize: 15.5f))
+			if (DeckEditorTheme.RenderChamferSlashButton(ui, "dmenu_cancel", ViewText.Get("ui.deck.deck_hub.deck_menu_overlay.dmenu_cancel"), pillW, 44f, primary: false, fontSize: 15.5f))
 				s.DeckMenuTargetId = "";
 		}
 	}
@@ -722,7 +721,7 @@ public static class DeckHubViews
 			using (ui.Row("dvp_hdr").Width(innerW).Height(40f).Shrink(0f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("dvp_ttl", $"牌组全览 · {Truncate(pv.DisplayName, 24)}").Bold().FontSize(18f).Color(DeckEditorTheme.TextPrimary);
+				ui.Label("dvp_ttl", ViewText.Format("ui.deck.deck_hub.deck_visual_preview_modal.dvp_ttl", ("truncate", Truncate(pv.DisplayName, 24)))).Bold().FontSize(18f).Color(DeckEditorTheme.TextPrimary);
 				if (DeckEditorTheme.RenderCircleCloseButton(ui, "dvp_cls", 34f))
 					s.DeckVisualPreviewOpen = false;
 			}
@@ -734,9 +733,9 @@ public static class DeckHubViews
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 				.Bg(DeckEditorTheme.BgSteelDeep).Border(1f, DeckEditorTheme.SilverBorderDim).Radius(6f))
 			{
-				ui.Label("dvp_m1", $"主牌组 {b.MainTotal}（怪{b.MainMonsters} / 魔{b.MainSpells} / 陷{b.MainTraps}）  ·  额外 {b.ExtraTotal}  ·  副牌组 {b.SideTotal}")
+				ui.Label("dvp_m1", ViewText.Format("ui.deck.deck_hub.deck_visual_preview_modal.dvp_m1", ("main_total", b.MainTotal), ("main_monsters", b.MainMonsters), ("main_spells", b.MainSpells), ("main_traps", b.MainTraps), ("extra_total", b.ExtraTotal), ("side_total", b.SideTotal)))
 					.Bold().FontSize(13.5f).Color(DeckEditorTheme.CyanBright);
-				ui.Label("dvp_m2", pv.IsEditable ? "本地可写 (.ydk)" : "只读外部/预组")
+				ui.Label("dvp_m2", pv.IsEditable ? ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_m2") : ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_m2.2"))
 					.FontSize(12.5f).Color(pv.IsEditable ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
 			}
 
@@ -746,11 +745,11 @@ public static class DeckHubViews
 			{
 				using (u.Column("dvp_spr").Width(cw).Shrink(0f).Gap(12f))
 				{
-					RenderPreviewGrid(u, cb, "主牌组", DeckEditorTheme.CyanBright, pv.Main, cw);
+					RenderPreviewGrid(u, cb, ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_sc"), DeckEditorTheme.CyanBright, pv.Main, cw);
 					if (pv.Extra.Length > 0)
-						RenderPreviewGrid(u, cb, "额外牌组", DeckEditorTheme.Violet, pv.Extra, cw);
+						RenderPreviewGrid(u, cb, ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_sc.2"), DeckEditorTheme.Violet, pv.Extra, cw);
 					if (pv.Side.Length > 0)
-						RenderPreviewGrid(u, cb, "副牌组", DeckEditorTheme.Gold, pv.Side, cw);
+						RenderPreviewGrid(u, cb, ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_sc.3"), DeckEditorTheme.Gold, pv.Side, cw);
 				}
 			});
 
@@ -760,7 +759,7 @@ public static class DeckHubViews
 			{
 				if (pv.IsEditable)
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_del", "删除牌组", 142f, 40f, danger: true, fontSize: 13.5f, icon: CyberIcon.Trash2))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_del", ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_del"), 142f, 40f, danger: true, fontSize: 13.5f, icon: CyberIcon.Trash2))
 					{
 						cb.DeleteLocalDeck(pv.DeckId);
 						s.DeckVisualPreviewOpen = false;
@@ -773,14 +772,14 @@ public static class DeckHubViews
 
 				using (ui.Row("dvp_acts").Gap(10f).Align(EgoAlign.Center))
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_dup", pv.IsEditable ? "复制一份" : "克隆到本地", 148f, 40f, primary: false, fontSize: 14f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_dup", pv.IsEditable ? ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_dup") : ViewText.Get("deck_editor.clone_local"), 148f, 40f, primary: false, fontSize: 14f))
 					{
 						cb.DuplicateOrCloneDeck(pv.DeckId);
 						s.DeckVisualPreviewOpen = false;
 						s.DeckHubOpen = false;
 					}
 
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_open", "编辑此牌组", 156f, 40f, primary: true, fontSize: 14.5f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "dvp_open", ViewText.Get("ui.deck.deck_hub.deck_visual_preview_modal.dvp_open"), 156f, 40f, primary: true, fontSize: 14.5f))
 					{
 						cb.OpenDeck(pv.DeckId);
 						s.DeckVisualPreviewOpen = false;
@@ -844,10 +843,10 @@ public static class DeckHubViews
 			.Shadow(0f, 14f, 32f, MainLobbyViews.Shade).CapturePointer())
 		{
 			float innerW = w - 36f;
-			ui.Label("ndp_ttl", "新建牌组").Bold().FontSize(18f).Color(DeckEditorTheme.TextPrimary);
+			ui.Label("ndp_ttl", ViewText.Get("ui.deck.deck_hub.new_deck_prompt_modal.ndp_ttl")).Bold().FontSize(18f).Color(DeckEditorTheme.TextPrimary);
 			DeckEditorTheme.RenderCyanGlowDivider(ui, "ndp_div", innerW);
 
-			ui.Label("ndp_lbl", "输入新牌组名称（留空自动生成默认名称）：").FontSize(13f).Color(DeckEditorTheme.TextMuted);
+			ui.Label("ndp_lbl", ViewText.Get("ui.deck.deck_hub.new_deck_prompt_modal.ndp_lbl")).FontSize(13f).Color(DeckEditorTheme.TextMuted);
 			using (var slot = ui.Div("ndp_slot").Width(innerW).Height(38f)
 				.Bg(DeckEditorTheme.BgInputDark).Border(1.3f, DeckEditorTheme.Lime).Radius(6f))
 			{
@@ -856,25 +855,19 @@ public static class DeckHubViews
 
 			using (ui.Row("ndp_btns").Width(innerW).Height(42f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(10f))
 			{
-				if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_can", "取消", 112f, 38f, fontSize: 14f))
+				if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_can", ViewText.Get("ui.deck.deck_hub.new_deck_prompt_modal.ndp_can"), 112f, 38f, fontSize: 14f))
 					s.NewDeckPromptOpen = false;
 
 				using (ui.Row("ndp_r").Gap(10f))
 				{
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_clip", "剪贴板导入新建", 156f, 38f, fontSize: 13.5f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_clip", ViewText.Get("ui.deck.deck_hub.new_deck_prompt_modal.ndp_clip"), 156f, 38f, fontSize: 13.5f))
 					{
 						cb.CreateNewDeck(s.NewDeckNameText, true);
-						s.NewDeckNameText = "";
-						s.NewDeckPromptOpen = false;
-						s.DeckHubOpen = false;
 					}
 
-					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_ok", "新建空白牌组", 148f, 38f, primary: true, fontSize: 14f))
+					if (DeckEditorTheme.RenderChamferSlashButton(ui, "ndp_ok", ViewText.Get("ui.deck.deck_hub.new_deck_prompt_modal.ndp_ok"), 148f, 38f, primary: true, fontSize: 14f))
 					{
 						cb.CreateNewDeck(s.NewDeckNameText, false);
-						s.NewDeckNameText = "";
-						s.NewDeckPromptOpen = false;
-						s.DeckHubOpen = false;
 					}
 				}
 			}

@@ -1,0 +1,48 @@
+// ============================================================================
+// EgoAlterSphere Field Tiles & Cross-Field Adjacent Reactions (.erc · Xmake Scope DSL)
+// 100% Strongly-Typed EraScript Config (Zero JSON Config Files!)
+// Hot-Reloadable & Extensible by External Projects and Mods (mods/<id>/data/altersphere/*.erc).
+// Note: Neutral launcher uses original EgoAlterSphere domain titles & canonical semantic tags.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Field Tiles (field_tile)
+// ----------------------------------------------------------------------------
+
+field_tile("tile_grave_seal_valley")
+    set_name("王陵寂眠之谷")
+    set_subtitle("墓域封印 · 静谧禁地")
+    set_attribute("dark")
+    set_facility_kind("archive")
+    set_accent("#A78BFA")
+    set_icon("shield")
+    set_tags(["grave_seal", "ancient_ruins"])
+    set_base_dp_yield(70)
+    set_base_rep_yield(8)
+    set_base_prosperity(14)
+    set_hazard_level(2)
+    set_duel_field_hook("field_grave_seal_valley")
+    set_duel_field_summary("封印墓地干涉，守墓系与高星决斗者获得防御加成")
+    set_attracted_characters(["mira", "serena"])
+    set_preferred_time_slots(["dusk", "night"])
+    set_desc("古王陵封印结界笼罩的峡谷，镇压一切越界墓地苏生；与冥骸永夜界相邻将引爆墓地法则崩坏。")
+    set_order(1)
+
+field_tile("tile_undead_domain")
+    set_name("冥骸永夜界")
+    set_subtitle("不死灵域 · 亡魂回响")
+    set_attribute("dark")
+    set_facility_kind("hazard")
+    set_accent("#9333EA")
+    set_icon("skull")
+    set_tags(["undead_realm", "ancient_ruins"])
+    set_base_dp_yield(85)
+    set_base_rep_yield(6)
+    set_base_prosperity(12)
+    set_hazard_level(3)
+    set_duel_field_hook("field_undead_domain")
+    set_duel_field_summary("全场灵体化同化，不死/暗属性攻守波动并触发墓地异变")
+    set_attracted_characters(["serena", "scout_kairo"])
+    set_preferred_time_slots(["night", "dusk"])
+    set_desc("亡灵气息弥漫的永夜荒域；毗邻封印谷引发法则崩坏，毗邻融合门则铸就冥界炼成炉。")
+    set_order(2)

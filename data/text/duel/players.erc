@@ -1,0 +1,23 @@
+ui_text("duel.players.player")
+    set_text("决斗者")
+
+ui_text("duel.players.partner")
+    set_text("搭档")
+
+ui_text("duel.players.opponent")
+    set_text("对手")
+
+ui_text("duel.players.opponent_partner")
+    set_text("对手搭档")
+
+ui_text("duel.players.practice_target")
+    set_text("木桩标靶 (单人试手)")
+
+ui_text("duel.players.self")
+    set_text("我方")
+
+ui_text("duel.players.male")
+    set_text("男性")
+
+ui_text("duel.players.genderless")
+    set_text("无性别")

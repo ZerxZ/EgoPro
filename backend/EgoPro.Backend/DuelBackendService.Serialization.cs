@@ -8,7 +8,7 @@ public sealed partial class DuelBackendService
 	private Dictionary<string, object?> BuildBoardSnapshotPayload(AgentObservation obs, ActiveDuelInstance duel)
 	{
 		bool isTag = obs.IsTag || duel.IsTag;
-		int startLp = isTag ? 16000 : duel.StartLp;
+		int startLp = duel.StartLp;
 		string partnerName = isTag
 			? (obs.TagContext?.PartnerName
 				?? obs.TeammateName
@@ -26,13 +26,14 @@ public sealed partial class DuelBackendService
 				: (obs.LobbySlots.Count >= 4 && !string.IsNullOrWhiteSpace(obs.LobbySlots[3].PlayerName) ? obs.LobbySlots[3].PlayerName! : duel.Opponent2Name))
 			: "";
 
-		string turnRelation = obs.TagContext?.CurrentTurnRelation
-			?? (obs.CurrentTurnOwner == "self" ? "self" : "enemy");
-		int activeSeat = obs.TagContext?.CurrentActiveSeatIndex
-			?? (obs.CurrentTurnOwner == "self" ? 0 : (isTag ? 2 : 1));
-		string activeActorName = (activeSeat >= 0 && activeSeat < obs.LobbySlots.Count && !string.IsNullOrWhiteSpace(obs.LobbySlots[activeSeat].PlayerName))
-			? obs.LobbySlots[activeSeat].PlayerName!
-			: (turnRelation == "self" ? _playerProfile.Name : (turnRelation == "teammate" ? partnerName : opp1Name));
+		bool selfTurn = obs.CurrentTurnOwner == "self";
+		int activeSeat = isTag ? duel.PacketTracker.GetTagSeat(obs.TurnCount, selfTurn) : (selfTurn ? 0 : 1);
+		string turnRelation = activeSeat == 0 ? "self" : (isTag && activeSeat == 1 ? "teammate" : "enemy");
+		string SeatName(int seat) =>
+			seat >= 0 && seat < obs.LobbySlots.Count && !string.IsNullOrWhiteSpace(obs.LobbySlots[seat].PlayerName)
+				? obs.LobbySlots[seat].PlayerName!
+				: seat switch { 0 => duel.SeatZeroName, 1 when isTag => partnerName, 3 => opp2Name, _ => opp1Name };
+		string activeActorName = SeatName(activeSeat);
 
 		bool usePlayerDeckFallback = !isTag || obs.ActiveTagDeckIsMine;
 		bool preDuelTagLpFix = isTag && obs.State is not (AgentSessionState.InDuel or AgentSessionState.DuelEnded);
@@ -54,16 +55,16 @@ public sealed partial class DuelBackendService
 			["current_active_seat"] = activeSeat,
 			["active_actor_name"] = activeActorName,
 			["next_turn_hint"] = obs.TagContext?.NextTurnHint ?? "",
-			["next_turn_actor"] = obs.TagContext?.NextTurnActor?.PlayerName ?? "",
+			["next_turn_actor"] = isTag ? SeatName(duel.PacketTracker.GetTagSeat(obs.TurnCount + 1, !selfTurn)) : "",
 			["remaining_time_seconds"] = obs.RemainingTimeSeconds ?? -1,
 			["has_pending_action"] = obs.HasPendingAction,
 			["duel_result"] = obs.DuelResult ?? "",
 			["last_error"] = obs.LastError ?? "",
 			["chain_mode"] = duel.ChainMode,
 			["aria_favor"] = _cutinEngine.CurrentAriaFavor,
-			["player_name"] = _playerProfile.Name,
-			["player_gender"] = _playerProfile.Gender.ToKey(),
-			["player_gender_label"] = _playerProfile.Gender.ToDisplayName(),
+			["player_name"] = duel.SeatZeroName,
+			["player_gender"] = duel.SeatZeroGender.ToKey(),
+			["player_gender_label"] = duel.SeatZeroGender.ToDisplayName(),
 			["has_external_era_script"] = _cutinEngine.HasExternalScriptLoaded,
 			["self"] = BuildFieldSideDict(obs.SelfSide, isSelf: true, usePlayerDeckFallback, preDuelTagLpFix, duel),
 			["opponent"] = BuildFieldSideDict(obs.OpponentSide, isSelf: false, usePlayerDeckFallback: false, preDuelTagLpFix, duel),

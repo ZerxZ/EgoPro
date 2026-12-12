@@ -5,7 +5,7 @@ using EraScript.Semantics;
 namespace EgoPro.Backend;
 
 /// <summary>
-/// EgoPro <c>.erc</c> 角色编辑器标准归类元数据目录（纯 C# 无头模型，零 Godot 耦合，100% 由 <c>data/schema/character_schema.erc</c> 及启用 Mod 动态驱动）：
+/// EgoPro <c>.erc</c> 角色编辑器标准归类元数据目录（纯 C# 无头模型，零 Godot 耦合，100% 由 <c>data/schema/characters/ + data/schema/cast_traits/</c> 及启用 Mod 动态驱动）：
 /// <list type="bullet">
 ///   <item>角色大类归档、5 大特质分类目录、全量三态 <c>talent</c> 定义（直接映射 <see cref="EraTalentDefinition"/> 供 <c>EraCompiler</c> 静态类型校验）；</item>
 ///   <item>能力分类与 0–9 级 <c>F ~ Ex</c> 等级色阶评估器；</item>
@@ -315,7 +315,7 @@ public static class ErcCharacterSchemaCatalog
     {
         var sb = new StringBuilder();
         sb.AppendLine("// EgoPro 标准归类角色特质定义表 (chara_talents.erc)");
-        sb.AppendLine("// 由人物角色编辑器自动同步自 data/schema/character_schema.erc 及已启用 Mod");
+        sb.AppendLine("// 由人物角色编辑器自动同步自 data/schema/characters/ + data/schema/cast_traits/ 及已启用 Mod");
 
         var cats = TalentCategories;
         var talents = Talents;

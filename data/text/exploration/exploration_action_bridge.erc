@@ -1,0 +1,7 @@
+// ExplorationActionBridge 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.exploration.exploration_action_bridge.sync_action_view")
+    set_text("全部")
+ui_text("ui.exploration.exploration_action_bridge.sync_action_view.2")
+    set_text("行动总览")
+ui_text("ui.exploration.exploration_action_bridge.sync_action_view.3")
+    set_text("多人互动 · {value} 人")

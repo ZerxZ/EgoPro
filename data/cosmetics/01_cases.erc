@@ -1,0 +1,48 @@
+// ============================================================================
+// EgoPro Procedural Deck Cosmetics Presets (.erc · Xmake Scope DSL)
+// 100% Original Colors & Procedural Styles — Combined with BYOD Read-Only Scan.
+// ============================================================================
+
+// ── 1. 卡盒（Deck Cases） ──
+
+cosmetic("case_default_starlight")
+    set_numeric_id(0)
+    set_kind("case")
+    set_name("默认星辉蓝盒")
+    set_accent("#56CFE1")
+    set_order(0)
+
+cosmetic("case_crimson_flame")
+    set_numeric_id(1001)
+    set_kind("case")
+    set_name("绯红炽焰卡盒")
+    set_accent("#F06449")
+    set_order(1)
+
+cosmetic("case_golden_sanctum")
+    set_numeric_id(1002)
+    set_kind("case")
+    set_name("辉金圣殿卡盒")
+    set_accent("#E9C46A")
+    set_order(2)
+
+cosmetic("case_emerald_grove")
+    set_numeric_id(1003)
+    set_kind("case")
+    set_name("翡翠翠林卡盒")
+    set_accent("#52D18A")
+    set_order(3)
+
+cosmetic("case_amethyst_abyss")
+    set_numeric_id(1004)
+    set_kind("case")
+    set_name("紫晶星渊卡盒")
+    set_accent("#C084FC")
+    set_order(4)
+
+cosmetic("case_obsidian_gilt")
+    set_numeric_id(1005)
+    set_kind("case")
+    set_name("黑曜鎏金卡盒")
+    set_accent("#94A3B8")
+    set_order(5)

@@ -1,0 +1,107 @@
+ui_text("duel.prompt.selection")
+    set_text("已选 {selected} / {min}~{max}（点击确认）")
+
+ui_text("duel.prompt.place_many")
+    set_text("请点击棋盘上发光的空位（需选 {min}~{max} 格后点击确认）")
+
+ui_text("duel.prompt.effect_body")
+    set_text("✦ 本次发动效果：{effect}\n\n{description}")
+
+ui_text("duel.prompt.effect_question")
+    set_text("是否发动「{card}」的效果？")
+
+ui_text("duel.prompt.tribute_range")
+    set_text("需要至少 {required} 份祭品，最多选择 {maximum} 张卡。")
+
+ui_text("duel.prompt.tribute_value")
+    set_text("可作 {weight} 份祭品")
+
+ui_text("duel.prompt.card_range")
+    set_text("点击卡片勾选（共需 {min}~{max} 张），选好后点击【确认选择】")
+
+ui_text("duel.prompt.hover")
+    set_text("【{name}】{effect}\n{description}")
+
+ui_text("duel.prompt.dual_sum")
+    set_text("数值 {first} / {second}")
+
+ui_text("duel.prompt.sum")
+    set_text("数值 {value}")
+
+ui_text("duel.prompt.available_counters")
+    set_text("持有指示物 ×{count}")
+
+ui_text("duel.prompt.link_stats")
+    set_text("LINK-{link} · ATK {attack}")
+
+ui_text("duel.prompt.monster_stats")
+    set_text("{star}{level} · {attack}/{defense}")
+
+ui_text("duel.prompt.confirm")
+    set_text("确认选择")
+
+ui_text("duel.prompt.battle_controls")
+    set_text("战斗阶段 · 拖拽或点击发光怪兽攻击（按住 A/S/右键 控连锁 · P 切换阶段）")
+
+ui_text("duel.prompt.main_controls")
+    set_text("主要阶段 · 拖拽/双击发光手牌上场（V 2D/3D · G/E/B/D 区域 · A/S/C 连锁 · P 阶段）")
+
+ui_text("duel.prompt.place")
+    set_text("请点击棋盘上发光的空位落子")
+
+ui_text("duel.prompt.finish")
+    set_text("完成选择")
+
+ui_text("duel.prompt.target")
+    set_text("请点击棋盘上发光的目标卡片")
+
+ui_text("duel.prompt.action")
+    set_text("请选择操作")
+
+ui_text("duel.prompt.skip_effect")
+    set_text("不发动")
+
+ui_text("duel.prompt.yes")
+    set_text("是")
+
+ui_text("duel.prompt.effect_dialog")
+    set_text("◈ 效果确认")
+
+ui_text("duel.prompt.no")
+    set_text("否")
+
+ui_text("duel.prompt.up_attack")
+    set_text("表侧攻击表示")
+
+ui_text("duel.prompt.down_defense")
+    set_text("里侧守备盖放")
+
+ui_text("duel.prompt.up_defense")
+    set_text("表侧守备表示")
+
+ui_text("duel.prompt.down_attack")
+    set_text("里侧攻击表示")
+
+ui_text("duel.prompt.cancel")
+    set_text("取消")
+
+ui_text("duel.prompt.skip_chain")
+    set_text("不连锁")
+
+ui_text("duel.prompt.unselect_help")
+    set_text("点击卡片加入或取消选择，满足条件后点击【完成选择】")
+
+ui_text("duel.prompt.sum_help")
+    set_text("点击卡片凑出目标数值和（支持双星级 / 实时合法剪枝），达成后点击确认")
+
+ui_text("duel.prompt.card_help")
+    set_text("单击预览并定位场地卡片，双击或按【Enter / 数字键】确认")
+
+ui_text("duel.prompt.option_help")
+    set_text("点击选项或按数字键确认")
+
+ui_text("duel.prompt.pick_target")
+    set_text("请选择目标卡片")
+
+ui_text("duel.prompt.option")
+    set_text("选项")

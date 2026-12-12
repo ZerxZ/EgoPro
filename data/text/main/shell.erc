@@ -1,0 +1,17 @@
+ui_text("main.shell.preview")
+    set_text("@EVENT(\"{event}\") · 模拟 LP {lp} · T{turn}")
+
+ui_text("main.shell.complete")
+    set_text("✓ 实机剧情模式试玩完毕：@EVENT(\"{event}\")")
+
+ui_text("main.shell.loading")
+    set_text("正在后台加载外部素材...")
+
+ui_text("main.shell.mounted")
+    set_text("外部素材挂载已更新")
+
+ui_text("main.shell.invalid")
+    set_text("外部目录无效")
+
+ui_text("main.shell.no_story")
+    set_text("未找到可播放的事件")

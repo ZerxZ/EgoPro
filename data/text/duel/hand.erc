@@ -1,0 +1,29 @@
+ui_text("duel.hand.link")
+    set_text("ATK {attack} / L-{link}")
+
+ui_text("duel.hand.stats")
+    set_text("{attack} / {defense}")
+
+ui_text("duel.hand.trap")
+    set_text("【陷阱卡】")
+
+ui_text("duel.hand.spell")
+    set_text("【魔法卡】")
+
+ui_text("duel.hand.fixed_set")
+    set_text("▼ 里侧盖放")
+
+ui_text("duel.hand.fixed_faceup")
+    set_text("✦ 表侧上场")
+
+ui_text("duel.hand.touch_set")
+    set_text("▼ 里侧盖放（另一指轻点可切换）")
+
+ui_text("duel.hand.touch_faceup")
+    set_text("✦ 表侧上场（另一指轻点可切换）")
+
+ui_text("duel.hand.set_help")
+    set_text("▼ 里侧盖放（右键/空格翻回表侧）")
+
+ui_text("duel.hand.faceup_help")
+    set_text("✦ 表侧上场（右键/空格翻面盖放）")

@@ -410,8 +410,10 @@ public sealed class DuelBackendServiceTests
         }
     }
 
-    [Fact]
-    public async Task Tag2v2Duel_StartsWithFourSeats_16000Lp_AndReachesActivePlay()
+    [Theory]
+    [InlineData(0, 16000)]
+    [InlineData(23501, 23501)]
+    public async Task Tag2v2Duel_StartsWithFourSeats_AndPreservesSessionLp(int requested, int expected)
     {
         await using var svc = new DuelBackendService(allowAutoDetectExternal: false);
 
@@ -422,7 +424,7 @@ public sealed class DuelBackendServiceTests
             Opponent2Name: "凯尔 (WindBot)",
             AiVsAiSpectate: false,
             EnableInteractiveVn: false,
-            IsTag: true));
+            IsTag: true, StartLp: requested));
 
         IReadOnlyDictionary<string, object?>? activeBoard = null;
         bool sawTagSessionCreated = false;
@@ -434,7 +436,7 @@ public sealed class DuelBackendServiceTests
                 if (ev.Channel == BackendEventChannel.System && ev.EventType == "duel_session_created")
                 {
                     if (ev.Payload.TryGetValue("is_tag", out object? isTagObj) && Convert.ToBoolean(isTagObj)
-                        && ev.Payload.TryGetValue("start_lp", out object? slp) && Convert.ToInt32(slp) == 16000)
+                        && ev.Payload.TryGetValue("start_lp", out object? slp) && Convert.ToInt32(slp) == expected)
                     {
                         sawTagSessionCreated = true;
                     }
@@ -456,18 +458,18 @@ public sealed class DuelBackendServiceTests
             await Task.Delay(25);
         }
 
-        Assert.True(sawTagSessionCreated, "Expected duel_session_created with is_tag=true and start_lp=16000.");
+        Assert.True(sawTagSessionCreated, $"Expected duel_session_created with is_tag=true and start_lp={expected}.");
         Assert.NotNull(activeBoard);
         Assert.True(Convert.ToBoolean(activeBoard!["is_tag"]));
-        Assert.Equal(16000, Convert.ToInt32(activeBoard["start_lp"]));
+        Assert.Equal(expected, Convert.ToInt32(activeBoard["start_lp"]));
         Assert.Equal("搭档 · 艾莉娅", activeBoard["partner_name"]?.ToString());
         Assert.Equal("雷欧 (WindBot)", activeBoard["opponent_name"]?.ToString());
         Assert.Equal("凯尔 (WindBot)", activeBoard["opponent2_name"]?.ToString());
 
         var selfDict = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(activeBoard["self"]);
         var oppDict = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(activeBoard["opponent"]);
-        Assert.True(Convert.ToInt32(selfDict["lp"]) > 8000, "2v2 Tag LP should start at 16000.");
-        Assert.True(Convert.ToInt32(oppDict["lp"]) > 8000, "2v2 Tag Opponent LP should start at 16000.");
+        Assert.Equal(expected, Convert.ToInt32(selfDict["lp"]));
+        Assert.Equal(expected, Convert.ToInt32(oppDict["lp"]));
     }
 
     [Fact]

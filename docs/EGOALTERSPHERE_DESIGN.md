@@ -46,20 +46,21 @@
 
 ---
 
-## 三、 新档创建 -> Gal 引导 -> 建档任务 -> 开局危机选卡流程
+## 三、第一天与月账
 
-1. **新档创建（`WorldSaveSlotService.StartNewGame` -> `EraRpgWorldService.ResetForNewGame`）**：
-   - 在独立角色存档下初始化 `tushan_onboarding_stage = "pending_intro"`、`tushan_apartment_room = "tushan_apt_204"` 与 `tushan_legacy_shop_assigned = "true"`，并将涂山三姐妹驻锚在星辉决斗大厅迎接玩家。
-2. **Gal 引导与建档任务（`scripts/kojo/tushan_onboarding.erk` · `@EVENT("tushan_newgame_onboarding")`）**：
-   - 玩家进入新档后自动拉起原生 `EraVnTheaterEngine` 剧场：清芷、绯樱、若桃轮番出场办理红帽决斗者注册，移交遗产卡店与涂山公寓 204 室钥匙，交代 2 亿 DP 债务、可选经营与每月催债/利息滚动规则，埋下上一任失踪者与特异点伏笔，并调用 `World.complete_duelist_registration()` 创建开局任务（`tushan_register_duelist` / `tushan_crisis_deck_adapt` / `tushan_first_debt_payment`）。
-3. **开局危机事件与多变形态卡组适配（`World.adopt_crisis_starter_deck(deckId)`）**：
-   - 遗产卡店封存的「黑暗残响」突发裂隙暴走，掌心的「空白契约卡」响应特异点，由玩家在 3 套**完全原创多变形态本家**中三选一完成危机平息与卡组适配；后端原子化复制 40 张牌组进故事模式独立卡盒、全量解锁进角色持有卡池，并额外赠与 UR「空白契约卡 · 特异点未定原胚」与 +300 DP！
+磁浮列车驶过大厅时，玩家带着一封没有寄件人的信来到星辉。信封上的印记让柜台后的三姐妹认出了来客。街角那家卡店已经歇业，空桌却还在记录一场没人知道对手是谁的决斗。
+
+- 故事模式在建档时创建独立卡组。玩家可以听完前任店主的故事，直接签约选牌，或保留建档卡组快速启程。自由模式跳过引导并保留玩家的选择。
+- 登记会开启卡组选择并生成自动存档。从这里读档直接继续选牌。三套构筑都提供首回合引导。完成适配后可以试牌、邀请一位向导同行或独自出发。选择已有构筑或重温剧情不会重复发放卡牌和补贴。
+- 第一次上街可以先去[委托板](WORLD_COMMISSIONS.md)找人。采访、约战和复盘各自有顺序要求。完成后回到委托板领取 DP。也可以通过[伙伴调教](../mods/era_training/README.md)练习配合。
+- 月账到期后可以付款、抵扣或延期。首次偿债任务只在账本出现实际偿还时记录进度。单纯滚动利息不推进任务。余额不足时可以返回选项重新决定。
+- 故事、自由模式与已保存的分支分别处理。要换掉默认序章，可参考[清晨渡口](../mods/harbor_opening/README.md)。开局和月账分别支持 `story.opening` 与 `story.monthly` 路由。
 
 ---
 
 ## 四、 多变形态原创本家三件套 & Ego 觉醒 / 空白 / 黑暗体系
 
-全卡池声明于 [ego_triad_archetypes.erc](../data/cards/ego_triad_archetypes.erc)（卡号 `90000301–90000340`，全怪兽严格默认 `genderless`），全量配套真实可运行的 `.lua` 卡牌脚本（`data/cards/scripts/c900003xx.lua`），强类型规则模型位于 [EgoAwakeningModels.cs](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)：
+全卡池声明于 [原创卡牌系列](../data/cards/10_triad/)（卡号 `90000301–90000340`，全怪兽严格默认 `genderless`），全量配套真实可运行的 `.lua` 卡牌脚本（`data/cards/scripts/c900003xx.lua`），强类型规则模型位于 [EgoAwakeningModels.cs](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)：
 
 | 本家三件套 | Setcode & 内置 Deck ID | 多变形态体系 | Ego 觉醒王牌（场地/手牌/卡组叠合） | 黑暗卡牌 · 敌我同源体 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -74,11 +75,14 @@
 
 ## 五、 核心代码、脚本与测试索引
 
+- 实际开局参数由 [opening.ers](../scripts/story/opening.ers) 提供。剧场入口和站位见 [opening.erc](../data/story/opening.erc)，世界运行逻辑按职责拆在 [World](../backend/EgoPro.Backend/World/)。
+- [星域经济](../data/altersphere/economy.erc)、[访客](../data/altersphere/visitors/) 和 [访客规则](../data/altersphere/visitor_rules.erc) 与地图预览、后端结算共用配置。
+
 - 原创三本家多变形态与 Ego 觉醒模型：[EgoAwakeningModels.cs](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)
 - 自由改图、可选经营与月度催债/利息滚动后端：[AlterSphereModels.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereModels.cs) / [AlterSphereRecalcEngine.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereRecalcEngine.cs) / [AlterSphereService.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereService.cs)
-- 新档建档与危机适配流程：[EraRpgWorldService.cs](../backend/EgoPro.Backend/EraRpgWorldService.cs) / [DuelBackendService.cs](../backend/EgoPro.Backend/DuelBackendService.cs) / [EraWorldScriptApiModule.cs](../backend/EgoPro.Backend/Scripting/EraWorldScriptApiModule.cs)
-- 原创三件套卡池与 34 份卡效脚本：[ego_triad_archetypes.erc](../data/cards/ego_triad_archetypes.erc) & `data/cards/scripts/c90000301.lua`–`c90000340.lua`
-- 涂山三姐妹角色、公寓房间与开局任务：[cast.erc](../data/characters/cast.erc) / [open_world.erc](../data/world/open_world.erc) / [missions.erc](../data/missions/missions.erc)
+- 新档建档与危机适配流程：[新档进度](../backend/EgoPro.Backend/World/EraRpgWorldService.Onboarding.cs) / [DuelBackendService.cs](../backend/EgoPro.Backend/DuelBackendService.cs) / [EraWorldScriptApiModule.cs](../backend/EgoPro.Backend/Scripting/EraWorldScriptApiModule.cs)
+- 原创三件套卡池与 34 份卡效脚本：[原创卡牌系列](../data/cards/10_triad/) & `data/cards/scripts/c90000301.lua`–`c90000340.lua`
+- 涂山三姐妹角色、公寓房间与开局任务：[角色档案](../data/characters/10_tushan/) / [公寓地图](../data/world/maps/10_starlight/02_home_shop.erc) / [开局任务](../data/missions/02_opening.erc)
 - 涂山三姐妹 Gal 开局引导、危机选卡与月度催债剧本：[tushan_onboarding.erk](../scripts/kojo/tushan_onboarding.erk) & [altersphere_rules.ers](../scripts/altersphere_rules.ers)
-- 纯 2D UI 与新档向导：[MainLobbyWorldEntryViews.cs](../bridge/ui/lobby/MainLobbyWorldEntryViews.cs) / [ExplorationEgoUiHost.cs](../bridge/ui/ExplorationEgoUiHost.cs) / [ExplorationAlterSphereView.cs](../bridge/ui/exploration/ExplorationAlterSphereView.cs)
+- 探索舞台与新档向导：[MainLobbyWorldEntryViews.cs](../bridge/ui/lobby/MainLobbyWorldEntryViews.cs) / [ExplorationEgoUiHost.cs](../bridge/ui/ExplorationEgoUiHost.cs) / [ExplorationAlterSphereView.cs](../bridge/ui/exploration/ExplorationAlterSphereView.cs)
 - 自动化单元测试：[TushanOnboardingAndTriadTests.cs](../backend/EgoPro.Backend.Tests/TushanOnboardingAndTriadTests.cs) / [AlterSphereGridTests.cs](../backend/EgoPro.Backend.Tests/AlterSphereGridTests.cs)

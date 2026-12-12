@@ -68,7 +68,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		if (Engine.IsEditorHint())
 		{
 			_state.SettingsOpen = true;
-			_state.MountStatus = "编辑器预览 · 独立游戏设置面板";
+			_state.MountStatus = ViewText.Get("ui.hosts.game_settings_ego_ui.ready");
 			RequestEditorPreviewRefresh();
 		}
 		else
@@ -242,7 +242,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		int totalCards = ReadInt(cat, "total_card_count", 0);
 		string mountedRoot = ReadStr(cat, "mounted_root", "");
 		bool hasExt = ReadBool(cat, "has_external_data", false);
-		string clientKind = ReadStr(cat, "external_client_kind", "内置原创星光卡包");
+		string clientKind = ReadStr(cat, "external_client_kind", ViewText.Get("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.external_client_kind"));
 		int dbCnt = ReadInt(cat, "external_db_count", 0);
 		int arcCnt = ReadInt(cat, "external_archive_count", 0);
 		int sdirCnt = ReadInt(cat, "external_script_dir_count", 0);
@@ -253,14 +253,14 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		int bgmCnt = ReadInt(cat, "external_audio_bgm_count", 0);
 
 		_state.MountStatus = hasExt
-			? $"目录：{mountedRoot}（共 {totalCards} 张卡）"
-			: $"内置 100% 原创星光卡组（{totalCards} 张卡）· 打包本体零版权素材，可点下方导入本机 MDPro3 / YGOPro";
+			? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot", ("mounted_root", mountedRoot), ("total_cards", totalCards))
+			: ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.2", ("total_cards", totalCards));
 		string scriptPart = (sdirCnt > 0 && arcCnt > 0)
-			? $"脚本目录 {sdirCnt} + 扩展包 {arcCnt}"
-			: (sdirCnt > 0 ? $"散装脚本目录 {sdirCnt}" : $"扩展/脚本包 {arcCnt}");
-		string artPart = $"卡图目录 {artDirs}" + (fieldDirs > 0 ? " (含场地背景)" : (arcArts > 0 ? $" (包内卡图 {arcArts})" : ""));
-		string audioPart = (sfxCnt > 0 || bgmCnt > 0) ? $" · 音效 {sfxCnt} / BGM {bgmCnt}" : "";
-		_state.ExternalMountStats = hasExt ? $"卡库 {dbCnt} · {scriptPart} · {artPart}{audioPart}" : "";
+			? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.script_part", ("sdir_cnt", sdirCnt), ("arc_cnt", arcCnt))
+			: (sdirCnt > 0 ? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.script_part.2", ("sdir_cnt", sdirCnt)) : ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.script_part.3", ("arc_cnt", arcCnt)));
+		string artPart = ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.art_part", ("art_dirs", artDirs)) + (fieldDirs > 0 ? ViewText.Get("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.art_part.2") : (arcArts > 0 ? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.art_part.3", ("arc_arts", arcArts)) : ""));
+		string audioPart = (sfxCnt > 0 || bgmCnt > 0) ? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.audio_part", ("sfx_cnt", sfxCnt), ("bgm_cnt", bgmCnt)) : "";
+		_state.ExternalMountStats = hasExt ? ViewText.Format("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.3", ("db_cnt", dbCnt), ("script_part", scriptPart), ("art_part", artPart), ("audio_part", audioPart)) : "";
 
 		_state.HasExternalData = hasExt;
 		_state.ExternalClientKind = clientKind;
@@ -287,7 +287,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		if (!string.IsNullOrEmpty(warn)) _state.ExternalMountFeedback = warn;
 
 		_state.PlayerGender = ReadStr(cat, "player_gender", "male");
-		_state.PlayerGenderLabel = ReadStr(cat, "player_gender_label", "男性");
+		_state.PlayerGenderLabel = ReadStr(cat, "player_gender_label", ViewText.Get("ui.hosts.game_settings_ego_ui.sync_catalog_snapshot.player_gender_label"));
 		_state.TurnTimerSeconds = ReadInt(cat, "turn_timer_seconds", 0);
 		_state.SettingsTagMode = ReadBool(cat, "is_tag", false);
 		_state.SettingsMatchMode = !_state.SettingsTagMode && ReadBool(cat, "is_match", false);
@@ -398,7 +398,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 				"settings_deck_search",
 				_state.SettingsDeckSearchRect,
 				_state.SettingsDeckSearch,
-				"输入卡组名关键词筛选...",
+				ViewText.Get("ui.hosts.game_settings_ego_ui.sync_search_line_edit.settings_deck_search"),
 				onChanged: txt =>
 				{
 					_state.SettingsDeckSearch = txt;

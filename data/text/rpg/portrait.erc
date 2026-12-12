@@ -1,0 +1,26 @@
+ui_text("rpg.portrait.reset")
+    set_text("重新选择")
+
+ui_text("rpg.portrait.search_person")
+    set_text("搜索角色名或 ID")
+
+ui_text("rpg.portrait.search_portrait")
+    set_text("搜索立绘名称")
+
+ui_text("rpg.portrait.empty")
+    set_text("未找到匹配项")
+
+ui_text("rpg.portrait.error_image")
+    set_text("图片无法加载，请重新选择。")
+
+ui_text("rpg.portrait.error_apply")
+    set_text("选择未生效，请检查立绘是否仍可用。")
+
+ui_text("rpg.portrait.limit")
+    set_text("最多展示 {limit} 人，请先点选一位已选角色移除。")
+
+ui_text("rpg.portrait.order_hint")
+    set_text("按点选顺序展示，选一位可单人显示")
+
+ui_text("rpg.portrait.selection")
+    set_text("已选 {count} / {limit}    {detail}")

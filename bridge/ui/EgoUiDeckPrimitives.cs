@@ -60,16 +60,10 @@ public static class EgoVirtualGrid
 		state.LastMaxScroll = maxScroll;
 
 		// Handle pointer wheel inside viewport (strictly gated by allowScroll so overlays never bleed scroll behind!)
-		if (allowScroll && !state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas) && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f)
-		{
-			float wheelStepPx = Math.Clamp(rowStride * 0.48f, 40f, 62f);
-			state.ScrollY = Math.Clamp(state.ScrollY - host.RawScrollDeltaYThisFrame * wheelStepPx, 0f, maxScroll);
-			host.ScrollConsumedThisFrame = true;
-		}
-		else
-		{
-			state.ScrollY = Math.Clamp(state.ScrollY, 0f, maxScroll);
-		}
+		float deltaY = allowScroll && maxScroll > 0.5f
+			? host.ConsumeVerticalScroll(state.LastViewportRect, Math.Clamp(rowStride * 0.48f, 40f, 62f))
+			: 0f;
+		state.ScrollY = Math.Clamp(state.ScrollY - deltaY, 0f, maxScroll);
 
 		// Handle scrollbar drag
 		if (!allowScroll)
@@ -158,6 +152,7 @@ public static class EgoVirtualGrid
 
 				if (allowScroll && hoveringTrack && host.LeftPressedThisFrame)
 				{
+					host.CaptureScrollbarThumb();
 					float localY = host.PointerPosCanvas.Y - trackRect.Y;
 					if (localY >= thumbY && localY <= thumbY + thumbH)
 					{
@@ -222,19 +217,10 @@ public static class EgoClampedScroll
 		float maxScroll = MathF.Max(0f, state.LastContentHeight - MathF.Max(1f, viewportHeight));
 		state.LastMaxScroll = maxScroll;
 
-		bool hovered = !state.LastViewportRect.IsEmpty && state.LastViewportRect.Contains(host.PointerPosCanvas);
-		bool shouldWheel = allowScroll && MathF.Abs(host.RawScrollDeltaYThisFrame) > 0.001f &&
-			(hovered || (acceptUnconsumedGlobalWheel && !host.ScrollConsumedThisFrame));
-
-		if (shouldWheel && maxScroll > 0.5f)
-		{
-			state.ScrollY = Math.Clamp(state.ScrollY - host.RawScrollDeltaYThisFrame * wheelStepPx, 0f, maxScroll);
-			host.ScrollConsumedThisFrame = true;
-		}
-		else
-		{
-			state.ScrollY = Math.Clamp(state.ScrollY, 0f, maxScroll);
-		}
+		float deltaY = allowScroll && maxScroll > 0.5f
+			? host.ConsumeVerticalScroll(state.LastViewportRect, wheelStepPx, acceptUnconsumedGlobalWheel)
+			: 0f;
+		state.ScrollY = Math.Clamp(state.ScrollY - deltaY, 0f, maxScroll);
 
 		if (!allowScroll)
 			state.DraggingThumb = false;
@@ -306,6 +292,7 @@ public static class EgoClampedScroll
 
 			if (allowScroll && hoveringTrack && host.LeftPressedThisFrame)
 			{
+				host.CaptureScrollbarThumb();
 				float localY = host.PointerPosCanvas.Y - trackRect.Y;
 				if (localY >= thumbY && localY <= thumbY + thumbH)
 				{
@@ -346,6 +333,17 @@ public readonly record struct DeckDropCommit(
 /// </summary>
 public sealed class EgoDeckDragState
 {
+	// EgoGui.HoveredId 在帧末更新。触屏没有前一帧的鼠标悬停，按下和松手必须用当前指针
+	// 与上次实际绘制的卡片位置判定。逆序命中可保证压叠牌只操作最上面一张。
+	private readonly List<(EgoId Id, bool Catalog)> _tiles = new(144);
+	private EgoId _underPointer;
+
+	public EgoWidgetResult TrackTile(EgoWidgetResult tile, bool catalog = false)
+	{
+		_tiles.Add((tile.Id, catalog));
+		return tile with { Hovered = tile.Id == _underPointer };
+	}
+
 	public bool HasCandidate { get; private set; }
 	public bool IsDragging { get; private set; }
 	public DeckDragSourceKind SourceKind { get; private set; }
@@ -376,10 +374,32 @@ public sealed class EgoDeckDragState
 		PressPos = pointerPos;
 	}
 
-	public void ResetFrameTargets()
+	// 先用上一帧布局确定区域。绘制卡片时细化插入位置，松手时沿用同一目标。
+	public void BeginFrame(EgoGuiCanvasHost host, EgoRect catalogClip)
 	{
+		_underPointer = default;
+		for (int i = _tiles.Count - 1; i >= 0; i--)
+		{
+			var (id, catalog) = _tiles[i];
+			if (catalog && !catalogClip.Contains(host.PointerPosCanvas)) continue;
+			EgoRect rect = host.Ui.GetLastRect(id);
+			if (rect.IsEmpty || !rect.Contains(host.PointerPosCanvas)) continue;
+			_underPointer = id;
+			break;
+		}
+		_tiles.Clear();
 		HoveredInsertIndex = -1;
 		HoveredTargetKind = DeckDragSourceKind.None;
+		if (!HasCandidate) return;
+		EgoVec2 pos = host.PointerPosCanvas;
+		float dx = pos.X - PressPos.X;
+		float dy = pos.Y - PressPos.Y;
+		if (!IsDragging && (host.LeftDownThisFrame || host.LeftReleasedThisFrame))
+		{
+			float threshold = host.ActiveInputModality == EgoInputModality.Touch ? 14f : 8f;
+			IsDragging = dx * dx + dy * dy >= threshold * threshold;
+		}
+		if (IsDragging) HoveredTargetKind = ResolveZoneAt(pos);
 	}
 
 	public DeckDropCommit? Update(EgoGuiCanvasHost host)
@@ -387,44 +407,18 @@ public sealed class EgoDeckDragState
 		if (!HasCandidate && !IsDragging)
 			return null;
 
-		EgoVec2 pos = host.PointerPosCanvas;
-		if (HasCandidate && !IsDragging)
+		if (!host.LeftReleasedThisFrame)
 		{
-			if (!host.LeftDownThisFrame)
-			{
-				Cancel();
-				return null;
-			}
-
-			float dx = MathF.Abs(pos.X - PressPos.X);
-			float dy = MathF.Abs(pos.Y - PressPos.Y);
-			bool promote = host.IsTouchActive
-				? (dx > 14f && dx > dy * 1.15f)
-				: (dx * dx + dy * dy >= 64f);
-			if (promote)
-				IsDragging = true;
+			// 滚动接管、失焦或遮罩夺走按键不代表用户确认放置。
+			if (!host.LeftDownThisFrame) Cancel();
+			return null;
 		}
 
-		if (IsDragging)
-		{
-			DeckDragSourceKind target = ResolveZoneAt(pos);
-			if (HoveredTargetKind == DeckDragSourceKind.None)
-				HoveredTargetKind = target;
-
-			if (!host.LeftDownThisFrame || host.LeftReleasedThisFrame)
-			{
-				var commit = new DeckDropCommit(
-					SourceKind,
-					SourceIndex,
-					CardCode,
-					HoveredTargetKind != DeckDragSourceKind.None ? HoveredTargetKind : target,
-					HoveredInsertIndex);
-				Cancel();
-				return commit;
-			}
-		}
-
-		return null;
+		DeckDropCommit? commit = IsDragging && HoveredTargetKind != DeckDragSourceKind.None
+			? new DeckDropCommit(SourceKind, SourceIndex, CardCode, HoveredTargetKind, HoveredInsertIndex)
+			: null;
+		Cancel();
+		return commit;
 	}
 
 	public DeckDragSourceKind ResolveZoneAt(EgoVec2 pos)

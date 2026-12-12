@@ -1063,7 +1063,8 @@ public static class EgoDialogueResponsesMenu
         bool inputBlocked = false,
         EgoDialogueTheme? themeOverride = null,
         int baseZIndex = 220,
-        bool showBackdropPlate = false)
+        bool showBackdropPlate = false,
+        bool alignBottom = false)
     {
         EgoDialogueLine? line = state.CurrentLine;
         if (line is null || state.UiHidden || state.BacklogOpen || state.IsTyping || line.Responses.Count == 0)
@@ -1184,7 +1185,7 @@ public static class EgoDialogueResponsesMenu
         int shown = Math.Min(capacity, visible.Count - offset);
         float totalH = shown * itemH + (shown - 1) * gap;
         float startX = anchorArea.X + (anchorArea.Width - itemW) * 0.5f;
-        float startY = anchorArea.Y + (anchorArea.Height - pagerH - totalH) * 0.5f;
+        float startY = anchorArea.Y + MathF.Max(0f, anchorArea.Height - pagerH - totalH) * (alignBottom ? 1f : 0.5f);
         if (paged)
             ui.DrawBuffer.AddText(new EgoRect(anchorArea.Center.X - 46f, anchorArea.Bottom - 34f, 92f, 28f),
                 ui.TextArena.Alloc($"{state.ResponsePage + 1} / {pages}"), 14f, th.TextBright,

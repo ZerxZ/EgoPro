@@ -1,0 +1,6 @@
+ui_text("deck.custom.title")
+    set_text("沿用当前主战卡组（自由构筑）")
+ui_text("deck.custom.tag")
+    set_text("自由 BYOD")
+ui_text("deck.custom.description")
+    set_text("沿用大厅或卡组编辑器中选定的本地或外部卡组，不额外领取新手卡组补贴。")

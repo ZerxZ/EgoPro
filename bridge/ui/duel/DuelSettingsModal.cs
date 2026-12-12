@@ -125,7 +125,7 @@ public static class DuelSettingsModal
 						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsOpen = false;
 					}
-					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(shortSidebar ? 16.5f : 19f).Color(EgoColor.White).MinWidth(0f).Ellipsis(1);
+					ui.Label("set_sb_t", ViewText.Get("ui.duel.duel_settings_modal.render.set_sb_t")).Bold().FontSize(shortSidebar ? 16.5f : 19f).Color(EgoColor.White).MinWidth(0f).Ellipsis(1);
 				}
 
 				float tabW = sideW - (shortSidebar ? 28f : 32f);
@@ -151,25 +151,25 @@ public static class DuelSettingsModal
 
 					if (!s.SettingsIsWorldOverlayMode && !s.IsWorldDuel)
 					{
-						string startLbl = s.SettingsTagMode ? "应用并开 2v2" : (s.SettingsMatchMode ? "应用并开 Bo3" : "应用并开局");
+						string startLbl = s.SettingsTagMode ? ViewText.Get("ui.duel.duel_settings_modal.render.start_lbl") : (s.SettingsMatchMode ? ViewText.Get("ui.duel.duel_settings_modal.render.start_lbl.2") : ViewText.Get("ui.duel.duel_settings_modal.render.start_lbl.3"));
 						if (CyberPrimitives.ChamferSlashButton(ui, "set_apply_start", startLbl, tabW, shortSidebar ? 36f : 40f, primary: true, fontSize: 13.2f, icon: CyberIcon.Play))
 						{
 							if (s.SettingsIsLobbyMode)
 							{
 								s.SettingsActivePicker = "";
 								s.SettingsOpen = false;
-								string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
-								string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
+								string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : MainLobbyViews.PlayerDeck;
+								string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : MainLobbyViews.BotDeck;
 								cb.StartDuel(pid, bid, false);
 							}
 							else
 							{
-								s.RequestConfirm("restart_duel", "应用配置并重新开局？", "将使用新配置重新开始一局决斗，当前对局进度将被重置。", "重新开局", danger: false);
+								s.RequestConfirm("restart_duel", ViewText.Get("ui.duel.duel_settings_modal.render.restart_duel"), ViewText.Get("ui.duel.duel_settings_modal.render.restart_duel.2"), ViewText.Get("ui.duel.duel_settings_modal.render.restart_duel.3"), danger: false);
 							}
 						}
 					}
 
-					if (!s.IsWorldDuel && CyberPrimitives.OvalPillButton(ui, "set_open_deck", "卡组编辑器", tabW, shortSidebar ? 32f : 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
+					if (!s.IsWorldDuel && CyberPrimitives.OvalPillButton(ui, "set_open_deck", ViewText.Get("ui.duel.duel_settings_modal.render.set_open_deck"), tabW, shortSidebar ? 32f : 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
 					{
 						s.SettingsActivePicker = "";
 						s.CreditsPanel.CloseOverlayIfOpen();
@@ -177,7 +177,7 @@ public static class DuelSettingsModal
 						cb.EmitHudAction("open_deck_editor");
 					}
 
-					if (s.SettingsIsLobbyMode && !s.SettingsIsWorldOverlayMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", "游戏与 Mod 工作台", tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.2f, icon: CyberIcon.Pencil))
+					if (s.SettingsIsLobbyMode && !s.SettingsIsWorldOverlayMode && CyberPrimitives.OvalPillButton(ui, "set_open_chara", ViewText.Get("ui.duel.duel_settings_modal.render.set_open_chara"), tabW, 34f, borderOverride: CyberTokens.Mint, fontSize: 12.2f, icon: CyberIcon.Pencil))
 					{
 						s.SettingsActivePicker = "";
 						s.CreditsPanel.CloseOverlayIfOpen();
@@ -186,8 +186,8 @@ public static class DuelSettingsModal
 					}
 
 					string returnLabel = (s.SettingsIsWorldOverlayMode || s.IsWorldDuel)
-						? "返回星辉城"
-						: (s.SettingsIsLobbyMode ? "返回主大厅" : "返回主界面");
+						? ViewText.Get("ui.duel.duel_settings_modal.render.return_label")
+						: (s.SettingsIsLobbyMode ? ViewText.Get("ui.duel.duel_settings_modal.render.return_label.2") : ViewText.Get("ui.duel.duel_settings_modal.render.return_label.3"));
 					if (CyberPrimitives.OvalPillButton(ui, "set_open_lobby", returnLabel, tabW, shortSidebar ? 32f : 34f, borderOverride: CyberTokens.CyanRule, fontSize: 12.5f, icon: (s.SettingsIsLobbyMode || s.IsWorldDuel) ? CyberIcon.ArrowLeft : CyberIcon.Home))
 					{
 						if (s.SettingsIsLobbyMode)
@@ -203,28 +203,28 @@ public static class DuelSettingsModal
 						}
 						else if (s.IsWorldDuel && s.IsWorldStakesDuel)
 						{
-							string wTitle = string.IsNullOrWhiteSpace(s.WorldWagerLabel) ? "故事对局" : s.WorldWagerLabel;
-							string wRisk = string.IsNullOrWhiteSpace(s.WorldForfeitRiskNote) ? "将按战败结算" : s.WorldForfeitRiskNote;
-							s.RequestConfirm("open_main_lobby", "确认认输并撤回星辉城？", $"当前【{wTitle}】尚未结束，中途离开将直接按【认输战败】结算（{wRisk}）。", "认输并返回", danger: true);
+							string wTitle = string.IsNullOrWhiteSpace(s.WorldWagerLabel) ? ViewText.Get("ui.duel.duel_settings_modal.render.w_title") : s.WorldWagerLabel;
+							string wRisk = string.IsNullOrWhiteSpace(s.WorldForfeitRiskNote) ? ViewText.Get("ui.duel.duel_settings_modal.render.w_risk") : s.WorldForfeitRiskNote;
+							s.RequestConfirm("open_main_lobby", ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby"), ViewText.Format("ui.duel.duel_settings_modal.render.open_main_lobby.2", ("w_title", wTitle), ("w_risk", wRisk)), ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.3"), danger: true);
 						}
 						else if (s.IsWorldDuel)
 						{
-							s.RequestConfirm("open_main_lobby", "确认中止本次友好切磋？", "本局为无赌注友好切磋，中途返回将直接取消对局，不扣除任何赌注 DP 或体力。", "取消切磋并返回", danger: false);
+							s.RequestConfirm("open_main_lobby", ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.4"), ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.5"), ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.6"), danger: false);
 						}
 						else
 						{
-							s.RequestConfirm("open_main_lobby", "确认离开当前决斗？", "当前对局尚未结束，返回主界面将中止本次决斗进度。", "返回主界面", danger: true);
+							s.RequestConfirm("open_main_lobby", ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.7"), ViewText.Get("ui.duel.duel_settings_modal.render.open_main_lobby.8"), ViewText.Get("ui.duel.duel_settings_modal.render.return_label.3"), danger: true);
 						}
 					}
 
 					if (s.SettingsIsLobbyMode && !s.SettingsIsWorldOverlayMode)
 					{
-						if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战演示", tabW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
+						if (CyberPrimitives.OvalPillButton(ui, "set_spec", ViewText.Get("ui.duel.duel_settings_modal.render.set_spec"), tabW, 34f, fontSize: 12.5f, icon: CyberIcon.Eye))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
-							string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : "builtin:starlight_aria";
-							string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : "builtin:vanguard_leon";
+							string pid = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx].Id : MainLobbyViews.PlayerDeck;
+							string bid = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx].Id : MainLobbyViews.BotDeck;
 							cb.StartDuel(pid, bid, true);
 						}
 					}
@@ -235,23 +235,23 @@ public static class DuelSettingsModal
 							if (!s.IsWorldDuel)
 							{
 								float halfW = (tabW - 6f) * 0.5f;
-								if (CyberPrimitives.OvalPillButton(ui, "set_spec", "AI 观战", halfW, 34f, fontSize: 12.2f, icon: CyberIcon.Eye))
+								if (CyberPrimitives.OvalPillButton(ui, "set_spec", ViewText.Get("ui.duel.duel_settings_modal.render.set_spec.2"), halfW, 34f, fontSize: 12.2f, icon: CyberIcon.Eye))
 								{
-									s.RequestConfirm("spectate_duel", "切换为 AI 观战？", "将结束当前对局并开启一局 AI 观战演示。", "开启观战", danger: false);
+									s.RequestConfirm("spectate_duel", ViewText.Get("ui.duel.duel_settings_modal.render.spectate_duel"), ViewText.Get("ui.duel.duel_settings_modal.render.spectate_duel.2"), ViewText.Get("ui.duel.duel_settings_modal.render.spectate_duel.3"), danger: false);
 								}
-								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "投降", halfW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
+								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", ViewText.Get("ui.duel.duel_settings_modal.render.set_surr"), halfW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
 								{
-									s.RequestConfirm("surrender", "确认投降？", "投降将立即结束当前决斗并判负。确定要认输吗？", "确认投降", danger: true);
+									s.RequestConfirm("surrender", ViewText.Get("ui.duel.duel_settings_modal.render.surrender"), ViewText.Get("ui.duel.duel_settings_modal.render.surrender.2"), ViewText.Get("ui.duel.duel_settings_modal.render.surrender.3"), danger: true);
 								}
 							}
 							else if (!s.DuelResultRecorded)
 							{
 								string surrMsg = s.IsWorldStakesDuel && !string.IsNullOrWhiteSpace(s.WorldForfeitRiskNote)
-									? $"投降将立即结束当前对局并判负（{s.WorldForfeitRiskNote}）。确定要认输吗？"
-									: "投降将立即结束当前切磋对局并判负。确定要认输吗？";
-								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", "认输投降", tabW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
+									? ViewText.Format("ui.duel.duel_settings_modal.render.surr_msg", ("world_forfeit_risk_note", s.WorldForfeitRiskNote))
+									: ViewText.Get("ui.duel.duel_settings_modal.render.surr_msg.2");
+								if (CyberPrimitives.ChamferSlashButton(ui, "set_surr", ViewText.Get("ui.duel.duel_settings_modal.render.set_surr.2"), tabW, 34f, danger: true, fontSize: 12.2f, icon: CyberIcon.Flag))
 								{
-									s.RequestConfirm("surrender", "确认投降？", surrMsg, "确认投降", danger: true);
+									s.RequestConfirm("surrender", ViewText.Get("ui.duel.duel_settings_modal.render.surrender"), surrMsg, ViewText.Get("ui.duel.duel_settings_modal.render.surrender.3"), danger: true);
 								}
 							}
 						}
@@ -345,94 +345,94 @@ public static class DuelSettingsModal
 
 		CyberPrimitives.CyanGlowDivider(ui, "set_theme_div", w);
 
-		if (CyberPrimitives.SettingSliderCard(ui, "sl_bgm", "背景音乐", ref s.BgmVolume01, w))
+		if (CyberPrimitives.SettingSliderCard(ui, "sl_bgm", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.sl_bgm"), ref s.BgmVolume01, w))
 			cb.EmitHudAction($"set_bgm_volume:{s.BgmVolume01:0.00}");
 
-		if (CyberPrimitives.SettingSliderCard(ui, "sl_sfx", "音效", ref s.SfxVolume01, w))
+		if (CyberPrimitives.SettingSliderCard(ui, "sl_sfx", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.sl_sfx"), ref s.SfxVolume01, w))
 			cb.EmitHudAction($"set_sfx_volume:{s.SfxVolume01:0.00}");
 
-		if (CyberPrimitives.SettingSliderCard(ui, "sl_voice", "剧情与口上语音", ref s.VoiceVolume01, w))
+		if (CyberPrimitives.SettingSliderCard(ui, "sl_voice", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.sl_voice"), ref s.VoiceVolume01, w))
 			cb.EmitHudAction($"set_voice_volume:{s.VoiceVolume01:0.00}");
 
 		string fpsLabel = s.TargetMaxFps switch
 		{
-			30 => "30 FPS (低温省电)",
-			60 => "60 FPS (推荐)",
-			_ => "不限 (高刷)",
+			30 => ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.fps_label"),
+			60 => ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.fps_label.2"),
+			_ => ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.fps_label.3"),
 		};
-		if (CyberPrimitives.SettingValueCard(ui, "opt_fps", "帧率与功耗", fpsLabel, "调整画面最大帧率以平衡流畅度与发热", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_fps", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_fps"), fpsLabel, ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_fps.2"), w))
 			OpenRadioPicker(s, "fps");
 
 		string fontLabel = s.UiFontScale <= 0.05f
-			? "舒适 (推荐)"
+			? ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.font_label")
 			: $"{(int)MathF.Round(s.UiFontScale * 100f)}%";
-		if (CyberPrimitives.SettingValueCard(ui, "opt_font", "界面字体大小", fontLabel, "实时缩放全局卡片详情、弹窗与按钮文字尺寸", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_font", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_font"), fontLabel, ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_font.2"), w))
 			OpenRadioPicker(s, "font");
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_rm", "减弱动态效果", s.ReducedMotion, "开启", "关闭", "关闭震屏、闪白与剧烈弹跳，并在空闲画面启用零重绘省电", w))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_rm", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_rm"), s.ReducedMotion, ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_rm.2"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_rm.3"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_rm.4"), w))
 		{
 			s.ReducedMotion = !s.ReducedMotion;
 			EgoProThemes.SetReducedMotion(s.ReducedMotion, showToast: true, persist: true);
 		}
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", "决斗盘视角模式", s.Is2DView, "2D 俯视", "3D 决斗盘", "一键切换 3D 立体决斗场与经典 2D 平面决斗盘", w))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_view", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_view"), s.Is2DView, ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_view.2"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_view.3"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_view.4"), w))
 			cb.EmitHudAction("toggle_view_2d");
 
-		if (CyberPrimitives.SettingValueCard(ui, "opt_lang", "显示语言", FormatLocaleDisplay(s.ActiveLocale), "切换界面与外置本地化语言包（支持热重载）", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_lang", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_lang"), FormatLocaleDisplay(s.ActiveLocale), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_lang.2"), w))
 			OpenRadioPicker(s, "locale");
 
-		if (CyberPrimitives.SettingValueCard(ui, "opt_reload", "项目脚本与本地化热重载", "F5 立即重载", "重新扫描外部 scripts/ · data/ · localization/ · mods/ 目录", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_reload", ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_reload"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_reload.2"), ViewText.Get("ui.duel.duel_settings_modal.general_and_audio_tab.opt_reload.3"), w))
 			cb.EmitHudAction("hot_reload_project");
 	}
 
 	private static void RenderDuelRulesTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
-		string modeVal = s.SettingsTagMode ? "2v2 搭档双打" : (s.SettingsMatchMode ? "Match Bo3 (换备)" : "1v1 单局");
+		string modeVal = s.SettingsTagMode ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_val") : (s.SettingsMatchMode ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_val.2") : ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_val.3"));
 		string modeDesc = s.SettingsTagMode
-			? "你与 AI 搭档共享 16000 LP 与场面，轮流执子对抗敌方双人组"
+			? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_desc")
 			: (s.SettingsMatchMode
-				? "三局两胜制：每局结束后自动进入换副卡组界面并展示对手亮卡情报"
-				: "标准 8000 LP 经典单局对战");
-		if (CyberPrimitives.SettingValueCard(ui, "opt_dmode", "决斗模式", modeVal, modeDesc, w))
+				? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_desc.2")
+				: ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.mode_desc.3"));
+		if (CyberPrimitives.SettingValueCard(ui, "opt_dmode", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_dmode"), modeVal, modeDesc, w))
 			OpenRadioPicker(s, "duel_mode");
 
 		if (s.DeveloperMode)
 		{
 			bool isEgo = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-			if (CyberPrimitives.SettingValueCard(ui, "opt_engine", "OCG 规则核心 [实验性]",
-				isEgo ? "EgoOCG [实验性] (纯 C#)" : "OCGCore (原生 C++ · 推荐)",
+			if (CyberPrimitives.SettingValueCard(ui, "opt_engine", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine"),
+				isEgo ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.2") : ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.3"),
 				isEgo
-					? "实验性功能（开发者模式）：纯 C# 托管规则引擎开发中，如遇复杂 Lua 规则异常请切回原生 OCGCore"
-					: "开发者模式已解锁：默认使用原生 OCGCore，可按需切换实验性纯 C# EgoOCG 进行测试", w))
+					? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.4")
+					: ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.5"), w))
 				OpenRadioPicker(s, "engine");
 		}
 
-		string timerVal = s.TurnTimerSeconds <= 0 ? "无限 (默认)" : $"{s.TurnTimerSeconds} 秒";
-		if (CyberPrimitives.SettingValueCard(ui, "opt_timer", "回合思考计时器", timerVal, "开启后将在棋盘左侧显示倒计时圆环", w))
+		string timerVal = s.TurnTimerSeconds <= 0 ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.timer_val") : ViewText.Format("ui.duel.duel_settings_modal.duel_rules_tab.timer_val.2", ("turn_timer_seconds", s.TurnTimerSeconds));
+		if (CyberPrimitives.SettingValueCard(ui, "opt_timer", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_timer"), timerVal, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_timer.2"), w))
 			OpenRadioPicker(s, "timer");
 
 		string cutinVal = s.SummonCutinMode switch
 		{
-			"all" => "全部召唤",
-			"off" => "关闭 (极速)",
-			_ => "仅王牌 (推荐)",
+			"all" => ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.cutin_val"),
+			"off" => ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.cutin_val.2"),
+			_ => ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.cutin_val.3"),
 		};
-		if (CyberPrimitives.SettingValueCard(ui, "opt_cutin", "召唤名牌特写", cutinVal, "控制怪兽登场时是否播放横向斜切名牌特写", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_cutin", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_cutin"), cutinVal, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_cutin.2"), w))
 			OpenRadioPicker(s, "cutin");
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_place", "卡片配置位置", s.AutoPlaceZone, "自动居中", "手动", "控制怪兽或魔陷上场时是手动点选格位还是由系统居中自动落位", w))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_place", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_place"), s.AutoPlaceZone, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_place.2"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_place.3"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_place.4"), w))
 		{
 			s.AutoPlaceZone = !s.AutoPlaceZone;
 			cb.EmitHudAction(s.AutoPlaceZone ? "set_auto_place_zone:1" : "set_auto_place_zone:0");
 		}
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_smart", "智能免点确认", s.SmartAutoSelect, "有", "否", "当候选目标唯一或无需多选时自动快速确认，减少重复弹窗", w, indentPx: 30f))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_smart", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart"), s.SmartAutoSelect, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart.2"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart.3"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart.4"), w, indentPx: 30f))
 		{
 			s.SmartAutoSelect = !s.SmartAutoSelect;
 			cb.EmitHudAction(s.SmartAutoSelect ? "set_smart_auto_select:1" : "set_smart_auto_select:0");
 		}
 
-		if (CyberPrimitives.SettingToggleCard(ui, "opt_hold", "公开翻牌停留确认", s.ConfirmHoldPause, "有", "否", "对手检索或公开手牌时暂停演进，待阅读完毕后点击或按右键继续", w))
+		if (CyberPrimitives.SettingToggleCard(ui, "opt_hold", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_hold"), s.ConfirmHoldPause, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart.2"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_smart.3"), ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_hold.2"), w))
 		{
 			s.ConfirmHoldPause = !s.ConfirmHoldPause;
 			cb.EmitHudAction(s.ConfirmHoldPause ? "set_confirm_hold_pause:1" : "set_confirm_hold_pause:0");
@@ -441,38 +441,38 @@ public static class DuelSettingsModal
 
 	private static void RenderDecksAndAvatarsTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
-		if (CyberPrimitives.SettingValueCard(ui, "opt_gender", $"{s.SelfName}性别设定", s.PlayerGenderLabel,
-			"统一四性别体系（男性 / 女性 / 扶她 / 无性别）；所有怪兽卡默认无性别，可由外部 EraScript 覆写", w))
+		if (CyberPrimitives.SettingValueCard(ui, "opt_gender", ViewText.Format("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_gender", ("self_name", s.SelfName)), s.PlayerGenderLabel,
+			ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_gender.2"), w))
 			OpenRadioPicker(s, "gender");
 
 		// Visual Deck Box Pickers (click opens full Deck-Hub style 3D Deck Box Grid!)
 		DuelHudState.DeckItem? pDeck = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPlayerDeckIdx] : null;
-		if (CyberPrimitives.SettingValueCard(ui, "opt_pdeck", "我方出战卡组",
-			pDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(pDeck.Name) : "星光默认卡组",
+		if (CyberPrimitives.SettingValueCard(ui, "opt_pdeck", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_pdeck"),
+			pDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(pDeck.Name) : ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_pdeck.2"),
 			FormatDeckCardDesc(pDeck, s.PlayerDecks.Count), w))
 			OpenVisualDeckPicker(s, "deck_player");
 
 		if (s.SettingsTagMode)
 		{
 			DuelHudState.DeckItem? ptDeck = s.PlayerDecks.Count > 0 ? s.PlayerDecks[s.SelectedPartnerDeckIdx] : pDeck;
-			if (CyberPrimitives.SettingValueCard(ui, "opt_ptdeck", "2v2 AI 搭档卡组",
-				ptDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(ptDeck.Name) : "星光默认卡组",
-				FormatDeckCardDesc(ptDeck, s.PlayerDecks.Count, "2v2 搭档双打队友卡组 · "), w, indentPx: 30f))
+			if (CyberPrimitives.SettingValueCard(ui, "opt_ptdeck", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_ptdeck"),
+				ptDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(ptDeck.Name) : ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_pdeck.2"),
+				FormatDeckCardDesc(ptDeck, s.PlayerDecks.Count, ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_ptdeck.2")), w, indentPx: 30f))
 				OpenVisualDeckPicker(s, "deck_partner");
 		}
 
 		DuelHudState.DeckItem? bDeck = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedBotDeckIdx] : null;
-		if (CyberPrimitives.SettingValueCard(ui, "opt_bdeck", s.SettingsTagMode ? "对手 1 卡组" : "对手 AI 卡组",
-			bDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(bDeck.Name) : "试作型卡组",
+		if (CyberPrimitives.SettingValueCard(ui, "opt_bdeck", s.SettingsTagMode ? ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_bdeck") : ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_bdeck.2"),
+			bDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(bDeck.Name) : ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_bdeck.3"),
 			FormatDeckCardDesc(bDeck, s.BotDecks.Count), w))
 			OpenVisualDeckPicker(s, "deck_bot1");
 
 		if (s.SettingsTagMode)
 		{
 			DuelHudState.DeckItem? b2Deck = s.BotDecks.Count > 0 ? s.BotDecks[s.SelectedOpp2DeckIdx] : bDeck;
-			if (CyberPrimitives.SettingValueCard(ui, "opt_b2deck", "对手 2 卡组",
-				b2Deck is not null ? CyberDeckBoxCard.CleanDeckLabel(b2Deck.Name) : "试作型卡组",
-				FormatDeckCardDesc(b2Deck, s.BotDecks.Count, "2v2 搭档双打敌方搭档 · "), w, indentPx: 30f))
+			if (CyberPrimitives.SettingValueCard(ui, "opt_b2deck", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_b2deck"),
+				b2Deck is not null ? CyberDeckBoxCard.CleanDeckLabel(b2Deck.Name) : ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_bdeck.3"),
+				FormatDeckCardDesc(b2Deck, s.BotDecks.Count, ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opt_b2deck.2")), w, indentPx: 30f))
 				OpenVisualDeckPicker(s, "deck_bot2");
 		}
 
@@ -480,15 +480,15 @@ public static class DuelSettingsModal
 		using (ui.Column("set_av_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(10f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(3f))
 		{
-			ui.Label("sav_h", "决斗者头像自定义").Bold().FontSize(15.5f).Color(CyberTokens.TextPrimary);
-			ui.Label("sav_s", "支持导入本地 PNG / JPG / WEBP 图片（自动居中裁切并持久化保存）").FontSize(12.5f).Color(CyberTokens.TextMuted);
+			ui.Label("sav_h", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.sav_h")).Bold().FontSize(15.5f).Color(CyberTokens.TextPrimary);
+			ui.Label("sav_s", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.sav_s")).FontSize(12.5f).Color(CyberTokens.TextMuted);
 
 			using (ui.Grid("sav_grid", EgoGridTemplate.RepeatFr(4)).Width(w - 36f).Gap(10f))
 			{
-				RenderAvatarCard(ui, "player", "我方 · 决斗者", s.PlayerAvatarTexId, !string.IsNullOrWhiteSpace(s.PlayerAvatarPath), CyberTokens.CyanBright, in cb);
-				RenderAvatarCard(ui, "partner", "2v2 搭档", s.PartnerAvatarTexId, !string.IsNullOrWhiteSpace(s.PartnerAvatarPath), CyberTokens.Mint, in cb);
-				RenderAvatarCard(ui, "opp1", "对手 1", s.Opp1AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp1AvatarPath), CyberTokens.CrimsonStripe, in cb);
-				RenderAvatarCard(ui, "opp2", "2v2 对手 2", s.Opp2AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp2AvatarPath), CyberTokens.Violet, in cb);
+				RenderAvatarCard(ui, "player", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.player"), s.PlayerAvatarTexId, !string.IsNullOrWhiteSpace(s.PlayerAvatarPath), CyberTokens.CyanBright, in cb);
+				RenderAvatarCard(ui, "partner", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.partner"), s.PartnerAvatarTexId, !string.IsNullOrWhiteSpace(s.PartnerAvatarPath), CyberTokens.Mint, in cb);
+				RenderAvatarCard(ui, "opp1", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opp1"), s.Opp1AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp1AvatarPath), CyberTokens.CrimsonStripe, in cb);
+				RenderAvatarCard(ui, "opp2", ViewText.Get("ui.duel.duel_settings_modal.decks_and_avatars_tab.opp2"), s.Opp2AvatarTexId, !string.IsNullOrWhiteSpace(s.Opp2AvatarPath), CyberTokens.Violet, in cb);
 			}
 		}
 	}
@@ -496,9 +496,9 @@ public static class DuelSettingsModal
 	private static string FormatDeckCardDesc(DuelHudState.DeckItem? d, int totalCount, string prefix = "")
 	{
 		string cnt = d is not null && (d.MainCount + d.ExtraCount + d.SideCount) > 0
-			? $"主{d.MainCount} · 额{d.ExtraCount} · 副{d.SideCount}  |  "
+			? ViewText.Format("ui.duel.duel_settings_modal.deck_card_desc.cnt", ("main_count", d.MainCount), ("extra_count", d.ExtraCount), ("side_count", d.SideCount))
 			: "";
-		return $"{prefix}{cnt}点击打开 3D 卡盒可视化墙，从全部 {totalCount} 套卡组中挑选";
+		return ViewText.Format("ui.duel.duel_settings_modal.deck_card_desc", ("prefix", prefix), ("cnt", cnt), ("total_count", totalCount));
 	}
 
 	private static void RenderAssetsAndSystemTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
@@ -509,11 +509,11 @@ public static class DuelSettingsModal
 			.Bg(CyberTokens.BgSettingCard).Border(1.4f, extBorder).Radius(3f))
 		{
 			string badge = s.HasExternalData
-				? $"BYOD 多来源外部素材已挂载 · {s.ExternalClientKind}"
-				: "BYOD 多来源外部素材（MDPro3 / YGOPro / YGOMobile / DIY 目录 / .ypk / .cdb）· 当前内置原创";
+				? ViewText.Format("ui.duel.duel_settings_modal.assets_and_system_tab.badge", ("external_client_kind", s.ExternalClientKind))
+				: ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.badge.2");
 			ui.Label("sext_h", badge).Bold().FontSize(15.5f).Color(s.HasExternalData ? CyberTokens.LimeBright : CyberTokens.Gold);
 			ui.Label("sext_m", s.MountStatus).Width(innerW).FontSize(13f).Color(CyberTokens.TextPrimary);
-			ui.Label("sext_tip", "支持同时添加多个客户端/素材文件夹与独立 .ypk/.zip/.cdb 来源；列表靠前的来源在卡图/皮肤/音效冲突时优先覆盖（只读挂载，绝不改动原目录）。")
+			ui.Label("sext_tip", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.sext_tip"))
 				.Width(innerW).FontSize(12f).Color(CyberTokens.TextMuted);
 
 			if (s.IsAndroidPlatform)
@@ -523,8 +523,8 @@ public static class DuelSettingsModal
 					CyberIcons.Render(ui, "sext_ap_ic", s.AndroidHasStoragePermission ? CyberIcon.Check : CyberIcon.TriangleAlert, 15f,
 						s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
 					string permTxt = s.AndroidHasStoragePermission
-						? "Android「所有文件访问权限」已授予"
-						: "Android「所有文件访问权限」未授予（点击下方按钮授权）";
+						? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.perm_txt")
+						: ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.perm_txt.2");
 					ui.Label("sext_ap", permTxt).Bold().Width(innerW - 24f).FontSize(13f)
 						.Color(s.AndroidHasStoragePermission ? CyberTokens.Mint : CyberTokens.Gold);
 				}
@@ -540,7 +540,7 @@ public static class DuelSettingsModal
 			{
 				using (ui.Column("sext_src_list").Width(innerW).Gap(6f))
 				{
-					ui.Label("sext_src_hdr", $"已挂载 / 已配置外部来源（共 {s.ExternalSources.Count} 项 · 靠前优先覆盖）")
+					ui.Label("sext_src_hdr", ViewText.Format("ui.duel.duel_settings_modal.assets_and_system_tab.sext_src_hdr", ("count", s.ExternalSources.Count)))
 						.Bold().FontSize(12.5f).Color(CyberTokens.CyanBright);
 
 					for (int i = 0; i < s.ExternalSources.Count; i++)
@@ -549,9 +549,9 @@ public static class DuelSettingsModal
 						bool isAutoEntry = src.Id is "auto_detected" or "portable_expansions" or "portable_external_data";
 						string kindTag = src.Kind switch
 						{
-							"archive" => "[扩展包]",
-							"database" => "[卡库]",
-							_ => "[目录]",
+							"archive" => ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.kind_tag"),
+							"database" => ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.kind_tag.2"),
+							_ => ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.kind_tag.3"),
 						};
 						EgoColor rowBorder = !src.Enabled
 							? CyberTokens.SilverBorderDim
@@ -567,7 +567,7 @@ public static class DuelSettingsModal
 							{
 								using (ui.Column($"sext_si_{i}").Grow(1f).Gap(2f))
 								{
-									string stateTag = !src.Enabled ? " [已停用]" : (src.Available ? "" : " [不可用]");
+									string stateTag = !src.Enabled ? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.state_tag") : (src.Available ? "" : ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.state_tag.2"));
 									ui.Label($"sext_st_{i}", $"#{i + 1} {kindTag} {src.Label} · {src.DetectedKind}{stateTag}")
 										.Bold().FontSize(12.8f).Color(titleCol);
 									ui.Label($"sext_sp_{i}", src.Path).FontSize(11.5f).Color(CyberTokens.TextMuted);
@@ -579,14 +579,14 @@ public static class DuelSettingsModal
 								{
 									using (ui.Row($"sext_sa_{i}").Shrink(0f).Gap(6f).Align(EgoAlign.Center))
 									{
-										if (CyberPrimitives.OvalPillButton(ui, $"sext_tog_{i}", src.Enabled ? "停用" : "启用", 54f, 26f,
+										if (CyberPrimitives.OvalPillButton(ui, $"sext_tog_{i}", src.Enabled ? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab") : ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.2"), 54f, 26f,
 											borderOverride: src.Enabled ? CyberTokens.Mint : CyberTokens.Gold, fontSize: 11.5f))
 											cb.EmitHudAction("toggle_external_source:" + src.Id);
 										if (i > 0 && CyberPrimitives.OvalPillButton(ui, $"sext_up_{i}", "↑", 30f, 26f, fontSize: 12f))
 											cb.EmitHudAction("move_external_source_up:" + src.Id);
 										if (i < s.ExternalSources.Count - 1 && CyberPrimitives.OvalPillButton(ui, $"sext_dn_{i}", "↓", 30f, 26f, fontSize: 12f))
 											cb.EmitHudAction("move_external_source_down:" + src.Id);
-										if (CyberPrimitives.OvalPillButton(ui, $"sext_rm_{i}", "移除", 50f, 26f,
+										if (CyberPrimitives.OvalPillButton(ui, $"sext_rm_{i}", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.3"), 50f, 26f,
 											borderOverride: CyberTokens.Danger, fontSize: 11.5f))
 											cb.EmitHudAction("remove_external_source:" + src.Id);
 									}
@@ -599,21 +599,21 @@ public static class DuelSettingsModal
 
 			using (ui.Row("sext_btns").Wrap().Gap(10f).Align(EgoAlign.Center))
 			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "btn_pick_dir", "+ 添加来源文件夹...", 194f, 38f, primary: true, fontSize: 13.2f, icon: CyberIcon.FolderOpen))
+				if (CyberPrimitives.ChamferSlashButton(ui, "btn_pick_dir", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_pick_dir"), 194f, 38f, primary: true, fontSize: 13.2f, icon: CyberIcon.FolderOpen))
 					cb.EmitHudAction("pick_external_data_folder");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_src_file", "+ 外链 .ypk/.zip/.cdb...", 186f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_src_file", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_pick_src_file"), 186f, 36f, borderOverride: CyberTokens.CyanRule, fontSize: 12.8f))
 					cb.EmitHudAction("pick_external_source_file");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_ypk", "导入 .ypk 到本地...", 156f, 36f, borderOverride: CyberTokens.Mint, fontSize: 12.8f))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_pick_ypk", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_pick_ypk"), 156f, 36f, borderOverride: CyberTokens.Mint, fontSize: 12.8f))
 					cb.EmitHudAction("pick_external_archive");
-				if (!s.IsAndroidPlatform && CyberPrimitives.OvalPillButton(ui, "btn_open_byod", "打开 BYOD 目录与指南", 174f, 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.FolderOpen))
+				if (!s.IsAndroidPlatform && CyberPrimitives.OvalPillButton(ui, "btn_open_byod", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_open_byod"), 174f, 36f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.FolderOpen))
 					cb.EmitHudAction("open_external_data_dir");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_scan_ygo", s.IsAndroidPlatform ? "一键读取 YGOMobile" : "自动扫描本机客户端", 172f, 36f, borderOverride: CyberTokens.Lime, fontSize: 12.8f, icon: CyberIcon.Sparkles))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_scan_ygo", s.IsAndroidPlatform ? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_scan_ygo") : ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_scan_ygo.2"), 172f, 36f, borderOverride: CyberTokens.Lime, fontSize: 12.8f, icon: CyberIcon.Sparkles))
 					cb.EmitHudAction("scan_mobile_ygomobile");
-				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", "重新扫描", 104f, 36f, fontSize: 12.8f, icon: CyberIcon.RefreshCw))
+				if (CyberPrimitives.OvalPillButton(ui, "btn_rescan", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_rescan"), 104f, 36f, fontSize: 12.8f, icon: CyberIcon.RefreshCw))
 					cb.EmitHudAction("reload_external_data");
 				if ((s.HasExternalData || s.ExternalSources.Count > 0) &&
-					CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", "清空来源 · 恢复内置", 168f, 36f, danger: true, fontSize: 12.8f, icon: CyberIcon.Trash2))
-					s.RequestConfirm("clear_external_data", "确认清空所有外部来源？", "将移除全部已挂载的外部数据目录并恢复默认内置原创卡库（不删除本地磁盘文件）。", "确认清空", danger: true);
+					CyberPrimitives.ChamferSlashButton(ui, "btn_clear_ext", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.btn_clear_ext"), 168f, 36f, danger: true, fontSize: 12.8f, icon: CyberIcon.Trash2))
+					s.RequestConfirm("clear_external_data", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.clear_external_data"), ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.clear_external_data.2"), ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.clear_external_data.3"), danger: true);
 			}
 		}
 
@@ -621,13 +621,13 @@ public static class DuelSettingsModal
 		if (CyberPrimitives.SettingToggleCard(
 			ui,
 			"opt_dev_mode",
-			"开发者模式",
+			ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.opt_dev_mode"),
 			s.DeveloperMode,
-			"已开启",
-			"已关闭",
+			ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.opt_dev_mode.2"),
+			ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.opt_dev_mode.3"),
 			s.DeveloperMode
-				? "已开启开发者模式：已解锁实验性功能（可在「决斗规则」或模式台切换 EgoOCG [实验性] 规则核心）"
-				: "开启后将解锁实验性功能与开发调试选项（默认关闭，普通游玩无需开启）",
+				? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.opt_dev_mode.4")
+				: ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.opt_dev_mode.5"),
 			w))
 		{
 			s.DeveloperMode = !s.DeveloperMode;
@@ -643,13 +643,13 @@ public static class DuelSettingsModal
 		using (ui.Column("set_notice_card").Width(w).Shrink(0f).Pad(14f, 18f).Gap(8f)
 			.Bg(CyberTokens.BgSettingCard).Border(1.2f, CyberTokens.SilverBorderDim).Radius(3f))
 		{
-			ui.Label("snc_h", "关于 · 原作标注、许可与合规说明").Bold().FontSize(15f).Color(CyberTokens.Gold);
-			ui.Label("snc_e", "外部 EraScript 剧本状态：" + (s.HasExternalEraScript ? "已挂载外部项目" : "纯净启动器模式（无内置剧情）"))
+			ui.Label("snc_h", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.snc_h")).Bold().FontSize(15f).Color(CyberTokens.Gold);
+			ui.Label("snc_e", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.snc_e") + (s.HasExternalEraScript ? ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.snc_e.2") : ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.snc_e.3")))
 				.Width(innerW).FontSize(13f).Color(CyberTokens.CyanBright);
 			ui.Label("snc_b", s.LauncherNotice).Width(innerW).FontSize(12.5f).Color(CyberTokens.TextMuted);
 
 			if (CyberPrimitives.ChamferSlashButton(
-				ui, "snc_to_cred", "打开「关于与许可」完整声明与致谢",
+				ui, "snc_to_cred", ViewText.Get("ui.duel.duel_settings_modal.assets_and_system_tab.snc_to_cred"),
 				MathF.Min(346f, innerW), 36f, primary: true, fontSize: 13f, icon: CyberIcon.Scale))
 			{
 				s.SettingsActiveTab = 4;
@@ -674,9 +674,9 @@ public static class DuelSettingsModal
 			ui.Label($"sav_l_{slot}", label).Bold().FontSize(12f).Color(CyberTokens.TextPrimary);
 			using (ui.Row($"sav_b_{slot}").Gap(6f).Justify(EgoJustify.Center))
 			{
-				if (CyberPrimitives.OvalPillButton(ui, $"av_pk_{slot}", "更换", 54f, 24f, borderOverride: accent, fontSize: 11f))
+				if (CyberPrimitives.OvalPillButton(ui, $"av_pk_{slot}", ViewText.Get("ui.duel.duel_settings_modal.avatar_card"), 54f, 24f, borderOverride: accent, fontSize: 11f))
 					cb.EmitHudAction("pick_avatar:" + slot);
-				if (hasCustom && CyberPrimitives.OvalPillButton(ui, $"av_cl_{slot}", "默认", 50f, 24f, borderOverride: CyberTokens.Danger, fontSize: 11f))
+				if (hasCustom && CyberPrimitives.OvalPillButton(ui, $"av_cl_{slot}", ViewText.Get("ui.duel.duel_settings_modal.avatar_card.2"), 50f, 24f, borderOverride: CyberTokens.Danger, fontSize: 11f))
 					cb.EmitHudAction("clear_avatar:" + slot);
 			}
 		}
@@ -701,14 +701,14 @@ public static class DuelSettingsModal
 		};
 		string title = picker switch
 		{
-			"deck_player" => "选择我方出战卡组",
-			"deck_partner" => "选择 2v2 AI 搭档卡组",
-			"deck_bot2" => "选择对手 2 卡组",
-			_ => s.SettingsTagMode ? "选择对手 1 卡组" : "选择对手 AI 卡组",
+			"deck_player" => ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.title"),
+			"deck_partner" => ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.title.2"),
+			"deck_bot2" => ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.title.3"),
+			_ => s.SettingsTagMode ? ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.title.4") : ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.title.5"),
 		};
 		string currentDeckName = (currentIdx >= 0 && currentIdx < sourceList.Count)
 			? CyberDeckBoxCard.CleanDeckLabel(sourceList[currentIdx].Name)
-			: "未选择";
+			: ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.current_deck_name");
 
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
@@ -747,14 +747,14 @@ public static class DuelSettingsModal
 					{
 						if (!isCompact)
 						{
-							ui.Label("sdh_cur_l", $"当前：{currentDeckName}").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
+							ui.Label("sdh_cur_l", ViewText.Format("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_cur_l", ("current_deck_name", currentDeckName))).Bold().FontSize(14f).Color(CyberTokens.LimeBright);
 							using (ui.Row("sdh_cnt_r").Gap(5f).Align(EgoAlign.Center))
 							{
 								CyberIcons.Render(ui, "sdh_cnt_ic", CyberIcon.Layers, 15f, CyberTokens.CyanBright);
-								ui.Label("sdh_cnt", $"{sourceList.Count} 套").Bold().FontSize(15f).Color(CyberTokens.CyanBright);
+								ui.Label("sdh_cnt", ViewText.Format("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_cnt", ("count", sourceList.Count))).Bold().FontSize(15f).Color(CyberTokens.CyanBright);
 							}
 						}
-						if (CyberPrimitives.OvalPillButton(ui, "sdh_to_ed", "卡组编辑器", 118f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
+						if (CyberPrimitives.OvalPillButton(ui, "sdh_to_ed", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_to_ed"), 118f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12.8f, icon: CyberIcon.Layers))
 						{
 							s.SettingsActivePicker = "";
 							s.SettingsOpen = false;
@@ -799,8 +799,8 @@ public static class DuelSettingsModal
 					using (ui.Row("sdh_src_pills").Grow(1f).Height(34f).Gap(6f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 					{
 						(string Id, string Lbl)[] filterTabs = isPlayerList
-							? [("all", "全部卡组"), ("local", "★ 本地/决斗者"), ("ai", "AI 预组"), ("builtin", "内置原创")]
-							: [("all", "全部对手"), ("ai", "AI 预组"), ("builtin", "内置原创")];
+							? [("all", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs")), ("local", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.2")), ("ai", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.3")), ("builtin", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.4"))]
+							: [("all", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.5")), ("ai", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.3")), ("builtin", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.filter_tabs.4"))];
 
 						foreach ((string fid, string flbl) in filterTabs)
 						{
@@ -834,8 +834,8 @@ public static class DuelSettingsModal
 				{
 					using (ui.Column("sdh_empty").Size(usableW, gridH).Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(8f))
 					{
-						ui.Label("sdh_em_t", "未找到匹配的卡组").Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
-						ui.Label("sdh_em_s", "尝试清空搜索词或切换来源筛选标签").FontSize(13f).Color(CyberTokens.TextMuted);
+						ui.Label("sdh_em_t", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_em_t")).Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
+						ui.Label("sdh_em_s", ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_em_s")).FontSize(13f).Color(CyberTokens.TextMuted);
 					}
 				}
 				else
@@ -871,7 +871,7 @@ public static class DuelSettingsModal
 								d.PickupCodes ?? [],
 								cosmetics, resolveCard, cw, ch,
 								isSelected: isSel,
-								topLeftTag: isSel ? "◆ 当前出战" : null))
+								topLeftTag: isSel ? ViewText.Get("ui.duel.duel_settings_modal.visual_deck_picker_overlay.sdh_tile") : null))
 							{
 								pickedOrigIdx = origIdx;
 							}
@@ -929,22 +929,22 @@ public static class DuelSettingsModal
 		switch (s.SettingsActivePicker)
 		{
 			case "fps":
-				title = "帧率与功耗";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker");
 				currentKey = s.TargetMaxFps.ToString();
 				opts = FpsOptions;
 				break;
 			case "font":
-				title = "界面字体大小";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.2");
 				currentKey = s.UiFontScale <= 0.05f ? "0.00" : $"{s.UiFontScale:0.00}";
 				opts = FontScaleOptions;
 				break;
 			case "locale":
-				title = "请选择语言";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.3");
 				currentKey = s.ActiveLocale;
 				opts = s.AvailableLocales.Select(l => new CyberPrimitives.RadioOption(l, FormatLocaleDisplay(l), l)).ToList();
 				break;
 			case "duel_mode":
-				title = "决斗模式";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.4");
 				currentKey = s.SettingsTagMode ? "tag_2v2" : (s.SettingsMatchMode ? "match_bo3" : "single_1v1");
 				opts = DuelModeOptions;
 				break;
@@ -954,22 +954,22 @@ public static class DuelSettingsModal
 					s.SettingsActivePicker = "";
 					return;
 				}
-				title = "OCG 规则核心 [实验性]";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.5");
 				currentKey = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
 				opts = EngineOptions;
 				break;
 			case "timer":
-				title = "回合思考计时器";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.6");
 				currentKey = s.TurnTimerSeconds.ToString();
 				opts = TurnTimerOptions;
 				break;
 			case "cutin":
-				title = "召唤名牌特写";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.7");
 				currentKey = s.SummonCutinMode;
 				opts = CutinOptions;
 				break;
 			case "gender":
-				title = "决斗者四性别设定";
+				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.8");
 				currentKey = s.PlayerGender;
 				opts = GenderOptions;
 				break;
@@ -1036,7 +1036,7 @@ public static class DuelSettingsModal
 				break;
 			case "gender":
 				s.PlayerGender = picked;
-				s.PlayerGenderLabel = GenderOptions.FirstOrDefault(g => g.Key == picked).Label ?? "无性别";
+				s.PlayerGenderLabel = GenderOptions.FirstOrDefault(g => g.Key == picked).Label ?? ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.9");
 				cb.EmitHudAction("set_player_gender:" + picked);
 				break;
 		}

@@ -1,0 +1,68 @@
+// 林飒的橙色牌盒。日常交谈不直接推进约会。
+@EVENT("world_talk_rival_hayate", PRIORITY: 165)
+@KOJO hayate_hello
+    @IF World.has_flag("rival_hayate.dating")
+        rival_hayate.happy: 汽水我买了两瓶。你的放在背光那边，还凉着呢。今天也跑一圈？
+    @ELSEIF World.get_flag("rival_hayate.result") == "win"
+        rival_hayate.confident: 你上次收尾那一步，我跑了三圈才想明白。今天别想用第二次！
+    @ELSEIF World.get_flag("rival_hayate.result") == "lose"
+        rival_hayate.smile: 上回我赢得险。要是你把那张牌多捏一回合……嘿，试一局就知道了。
+    @ELSEIF World.get_flag("rival_hayate.result") == "draw"
+        rival_hayate.smile: 平局的汽水怎么算？我有个好办法。再来一局！
+    @ELSE
+        rival_hayate.confident: 还记得登记台上那三副牌吗？我把咱俩第一次交手的日期那一格留空了。今天填上？
+    @RETURN true
+
+@KOJO hayate_river
+    @IF World.has_flag("rival_hayate.dating")
+        rival_hayate.smile: 过桥就能看见你店里的灯了。再绕远一点吧。今天我想慢慢走。
+        @RETURN true
+    @IF World.has_flag("rival_hayate.run")
+        rival_hayate.blush: 我把你那张瓶盖收好了。你可别说你忘了那天许的愿啊。
+        @RETURN true
+    林飒带你跑到河堤。她从贩卖机里拿出两瓶橙子汽水，把先开的那瓶塞给了你。
+    rival_hayate.normal: 以前我只记第一名的时间。后来我发现，我每次冲过终点都在回头找你。
+    @CHOICE "walk_back" 把最后一段留给散步
+        @DO World.set_flag("rival_hayate.run", "1")
+        @DO Chara.add_favor("rival_hayate", 12)
+        rival_hayate.blush: 那就不计时了。瓶盖给我，我在背面写个愿望。下次见面才能问！
+        @RETURN true
+    @CHOICE "another_day" 先回店里，改天再约
+        rival_hayate.smile: 好，走小路。我知道哪条街最先亮灯。
+        @RETURN true
+
+@KOJO hayate_wish
+    @IF World.has_flag("rival_hayate.dating")
+        rival_hayate.happy: 愿望已经实现了。怎么，你想再听我说一遍喜欢你？
+        @RETURN true
+    @IF World.has_flag("rival_hayate.run")
+        林飒把瓶盖放进你的掌心。细小的字迹写着「想做你第一位想见的人」。
+        @CHOICE "accept" 我也喜欢你。下次是约会
+            @DO World.set_flag("rival_hayate.dating", "1")
+            rival_hayate.blush: 那就说定了！不过明天的比赛，你可不许为了哄我故意输。
+            @RETURN true
+        @CHOICE "friends" 我想继续做你的对手
+            rival_hayate.smile: 好啊。那我更得练快点，免得你跑到前头，把我忘了。
+            @RETURN true
+    rival_hayate.normal: 先陪我去一趟河堤吧。我想带你看看我每天练习的地方。
+    @RETURN true
+
+@EVENT("vn_theater_rival_hayate", PRIORITY: 210)
+@KOJO hayate_match
+    @IF World.get_flag("rival_hayate.result") == "win"
+        rival_hayate.confident: 上次那场算你赢。我连跑步的路线都改了，就为了早点到这里堵你。
+    @ELSEIF World.get_flag("rival_hayate.result") == "lose"
+        rival_hayate.smile: 要来雪耻？今天先攻让你。汽水我已经冰好了。
+    @ELSEIF World.get_flag("rival_hayate.result") == "draw"
+        rival_hayate.smile: 上次平局，咱俩各请了一瓶。要不要再赌一瓶？
+    @ELSE
+        rival_hayate.happy: 店主，今天的第一局留给我了吗？
+    @CHOICE "duel" 和林飒切磋
+        @DO Story.trigger_duel("rival_hayate", "", "friendly")
+        @RETURN true
+    @CHOICE "date" 陪她在河堤跑一圈 [LOCK: favor < 30, REASON: "好感达到 30"]
+        @JUMP hayate_river
+    @CHOICE "confess" 问问瓶盖背面的愿望 [LOCK: favor < 42, REASON: "好感达到 42"]
+        @JUMP hayate_wish
+    @CHOICE "leave" 改天再约
+        @RETURN true

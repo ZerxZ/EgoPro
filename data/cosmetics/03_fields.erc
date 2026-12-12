@@ -1,0 +1,43 @@
+// ── 3. 决斗场地（Duel Fields / Mats） ──
+
+cosmetic("field_default_global")
+    set_numeric_id(0)
+    set_kind("field")
+    set_name("跟随全局默认场地")
+    set_accent("#56CFE1")
+    set_order(20)
+
+cosmetic("field_starlight_corner")
+    set_numeric_id(3001)
+    set_kind("field")
+    set_name("星辉街角桌布")
+    set_accent("#4EA8DE")
+    set_order(21)
+
+cosmetic("field_ancient_temple")
+    set_numeric_id(3002)
+    set_kind("field")
+    set_name("古代神殿石台")
+    set_accent("#E9C46A")
+    set_order(22)
+
+cosmetic("field_astral_cyber")
+    set_numeric_id(3003)
+    set_kind("field")
+    set_name("星轨霓虹赛博场")
+    set_accent("#6FF2C6")
+    set_order(23)
+
+cosmetic("field_twilight_altar")
+    set_numeric_id(3004)
+    set_kind("field")
+    set_name("暮光绯红祭坛")
+    set_accent("#F0785C")
+    set_order(24)
+
+cosmetic("field_deep_space")
+    set_numeric_id(3005)
+    set_kind("field")
+    set_name("深空星渊棋盘")
+    set_accent("#B278F2")
+    set_order(25)

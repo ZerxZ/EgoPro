@@ -35,7 +35,7 @@ public sealed class EraScriptOpenWorldAndModApiTests
 		Assert.NotNull(snap.Project);
 		Assert.Equal("egopro_starlight", snap.Project!.Id);
 
-		// Cards & Starter Decks authored in data/cards/starlight_and_ego.erc + ego_triad_archetypes.erc
+		// Cards & Starter Decks authored in data/cards/20_starter/ + data/cards/10_triad/
 		Assert.Equal(59, snap.Cards.Count);
 		Assert.All(snap.Cards, c => Assert.Equal(EraGender.Genderless, c.Gender));
 		Assert.Equal(6, snap.StarterDecks.Count);
@@ -44,7 +44,7 @@ public sealed class EraScriptOpenWorldAndModApiTests
 		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:lyra_magica" && d.MainCardCodes.Count == 40);
 		Assert.Contains(snap.StarterDecks, d => d.Id == "builtin:chrono_dragon" && d.MainCardCodes.Count == 40);
 
-		// Multi-City Open World Free Node Graph authored in data/world/open_world.erc (3 cities · 28+ district nodes — zero 3×3 cap!)
+		// Multi-City Open World Free Node Graph authored in data/world/maps/ (3 cities · 28+ district nodes — zero 3×3 cap!)
 		Assert.True(snap.Cities.Count >= 3);
 		Assert.Contains(snap.Cities, c => c.CityId == "city_starlight");
 		Assert.Contains(snap.Cities, c => c.CityId == "city_aurora_port");
@@ -53,7 +53,7 @@ public sealed class EraScriptOpenWorldAndModApiTests
 		Assert.True(snap.Districts.Count(d => d.CityId == "city_starlight") >= 10);
 		Assert.True(snap.Rooms.Count >= 80);
 
-		// Characters & Card Spirits authored in data/characters/cast.erc
+		// Characters & Card Spirits authored in data/characters/
 		Assert.True(snap.Characters.Count >= 13);
 		Assert.Contains(snap.Characters, ch => ch.Id == "aria" && ch.Talents is { Count: >= 3 });
 		Assert.Contains(snap.Characters, ch => ch.Id == "marina" && ch.HomeCityId == "city_aurora_port");
@@ -317,7 +317,7 @@ public sealed class EraScriptOpenWorldAndModApiTests
 			ExplorationUiSnapshot snap = world.GetExplorationSnapshot();
 			Assert.Equal(5, snap.CommandCategories!.Count);
 			foreach (CommandCategorySnapshot cat in snap.CommandCategories)
-				Assert.Equal(15, cat.Commands.Count);
+				Assert.Equal(cat.Key is "all" or "explore" ? 16 : 15, cat.Commands.Count);
 
 			// Executing EraScript-registered button [601] 星轨占卜 calls on_cmd_star_fortune in scripts/world_story.ers (+45 DP)
 			int dpBefore = shop.GetEconomySummary().Coins;

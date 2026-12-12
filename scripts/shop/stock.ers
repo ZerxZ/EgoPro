@@ -1,0 +1,32 @@
+// 建档参数。脚本热加载不会对玩家存档追发库存或重置资金。
+export function shop_initial_coins(free_mode: bool) { return free_mode ? 1200 : 420 }
+export function shop_initial_reputation(free_mode: bool) { return free_mode ? 50 : 10 }
+export function shop_initial_rarities() { return "N,N,R,R,SR,R" }
+export function shop_initial_display_count() { return 2 }
+export function shop_starter_deck_rarity() { return "R" }
+export function shop_purchase_batch_limit() { return 10 }
+export function shop_purchase_batch_size() { return 5 }
+export function shop_reward_batch_limit() { return 20 }
+
+// 批发价、急件费、物流升级配额。
+export function shop_pack_cost(cost: int, logistics_lv: int, discount_percent: int) {
+    if (logistics_lv <= 0) { return cost }
+    const ratio = Math.clamp(1.0 - logistics_lv * discount_percent / 100.0, 0.70, 1.0)
+    return Math.max(20.0, Math.round(cost * ratio / 5.0) * 5)
+}
+
+export function shop_express_fee(logistics_lv: int) {
+    return Math.max(15, 40 - logistics_lv * 10)
+}
+
+export function shop_quota_bonus(logistics_lv: int) { return 2 * logistics_lv }
+export function shop_quota_minimum() { return 2 }
+export function shop_quota_limit() { return 20 }
+export function shop_recycle_keep() { return 2 }
+export function shop_recycle_max_rarity() { return "R" }
+
+export function calc_recycle_unit_price(market_price: int, logistics_lv: int) {
+    const buyback_ratio = 0.55 + logistics_lv * 0.08
+    const stepped = Math.round((market_price * buyback_ratio) / 5.0) * 5
+    return Math.round(Math.max(8.0, stepped))
+}

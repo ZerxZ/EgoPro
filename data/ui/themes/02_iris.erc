@@ -1,0 +1,23 @@
+ui_theme("iris")
+    extends("skyline")
+    set_name("鸢尾蓝")
+    set_subtitle("靛蓝主色 · 浅蓝阴影")
+    set_order(30)
+    set_colors({
+        "Accent": "#455CB1",
+        "AccentBright": "#394E9F",
+        "AccentDark": "#313F81",
+        "AccentGlow": "#658AE541",
+        "CyanRule": "#536CCB",
+        "CyanBright": "#445FA1",
+        "AccentTileTop": "#EEF3FF",
+        "AccentTileBot": "#D1DDFF",
+        "AccentSelectedTint": "#D9E3FF",
+        "PanelGlassHover": "#E0E7FFFA",
+        "BgBlackBtnHover": "#DDE6FF",
+        "BgSubmenuRowHover": "#EFF3FF",
+        "LobbySky": "#99CDFF",
+        "LobbyNavy": "#233866F5",
+        "Ribbon1Start": "#91A9FF48",
+        "TopGlowStart": "#85B9FFCB"
+    })

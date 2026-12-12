@@ -73,9 +73,9 @@ public static class CyberPrimitives
 				using (ui.Row($"{id}_hl").Gap(8f).Align(EgoAlign.Center))
 				{
 					CyberIcons.Render(ui, $"{id}_ico", CyberIcon.Sparkles, 18f, CyberTokens.AccentBright);
-					ui.Label($"{id}_t", "界面配色").Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
+					ui.Label($"{id}_t", ViewText.Get("ui.components.cyber_primitives.theme_preset_grid")).Bold().FontSize(16f).Color(CyberTokens.TextPrimary);
 				}
-				EgoBadge.Text(ui, $"{id}_cur", $"当前：{EgoProThemes.Current.Name}", EgoStatusIntent.Info, solid: false, size: EgoSize.Sm);
+				EgoBadge.Text(ui, $"{id}_cur", ViewText.Format("ui.components.cyber_primitives.theme_preset_grid.false", ("name", EgoProThemes.Current.Name)), EgoStatusIntent.Info, solid: false, size: EgoSize.Sm);
 			}
 
 			int rows = (presets.Count + cols - 1) / cols;
@@ -142,7 +142,7 @@ public static class CyberPrimitives
 								using (ui.Row($"{id}_bn_{idx}").Gap(5f).Align(EgoAlign.Center))
 								{
 									ui.Label($"{id}_nm_{idx}", p.Name).Bold().FontSize(14f).MinWidth(0).Ellipsis(1).Color(selected ? CyberTokens.CyanBright : CyberTokens.TextPrimary);
-									string status = selected ? "使用中" : "选用";
+									string status = selected ? ViewText.Get("ui.components.cyber_primitives.theme_preset_grid.status") : ViewText.Get("ui.components.cyber_primitives.theme_preset_grid.status.2");
 									if (ui.MeasureText(p.Name, 14f, bold: true).X + ui.MeasureText(status, 10f, bold: true).X + (selected ? 60f : 38f) <= cardW)
 									{
 										using (ui.Row($"{id}_md_{idx}").Pad(1f, 5f).Radius(999f)
@@ -966,7 +966,7 @@ public static class CyberPrimitives
 				.Bg(CyberTokens.BgHeaderBar)
 				.Border(1f, CyberTokens.CyanHairline))
 			{
-				if (ChamferSlashButton(ui, $"{id}_cancel", "取消", MathF.Min(340f, mw - 56f), 44f, primary: false, fontSize: 15f, keyHint: "ESC"))
+				if (ChamferSlashButton(ui, $"{id}_cancel", ViewText.Get("ui.components.cyber_primitives.radio_sheet_modal.false"), MathF.Min(340f, mw - 56f), 44f, primary: false, fontSize: 15f, keyHint: "ESC"))
 					cancelled = true;
 			}
 		}

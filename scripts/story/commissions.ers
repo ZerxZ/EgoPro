@@ -1,0 +1,7 @@
+// 接单时锁定本次委托的报酬。返回 0 或未定义的报价将停止接受新委托。
+export function world_commission_dp(id: string) {
+    if (id == "dispatch_intro") { return 50 }
+    if (id == "dispatch_scrim") { return 160 }
+    if (id == "dispatch_review") { return 120 }
+    return 0
+}

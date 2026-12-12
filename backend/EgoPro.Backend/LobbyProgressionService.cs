@@ -65,19 +65,20 @@ public sealed class LobbyProgressionSaveData
 	public Dictionary<string, int> MissionProgress { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 	public HashSet<string> ClaimedMissionIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 	public string LastPlayedSoloGateId { get; set; } = "";
-	public string PendingActiveSoloNodeId { get; set; } = "";
-	public List<string> PendingRewardToasts { get; set; } = [];
+	[JsonIgnore] public string PendingActiveSoloNodeId { get; set; } = "";
+	[JsonIgnore] public bool PracticeCountedOnLaunch { get; set; }
+	[JsonIgnore] public List<string> PendingRewardToasts { get; set; } = [];
 }
 
 /// <summary>
-/// 纯 C# 14 / .NET 10 大厅单人试炼篇章（<c>data/solo/gates.erc</c>）与任务墙（<c>data/missions/missions.erc</c>）权威进度与奖励持久化服务（零 Godot 依赖）：
+/// 纯 C# 14 / .NET 10 大厅单人试炼篇章（<c>data/solo/</c>）与任务墙（<c>data/missions/</c>）权威进度与奖励持久化服务（零 Godot 依赖）：
 /// <list type="bullet">
-///   <item>将单人模式通关节点与任务进度/领奖标记持久化至 <c>saves/lobby_progression.json</c>；</item>
+///   <item>随当前角色的存档保存通关节点、任务和领奖标记。独立工具可显式指定单文件路径。</item>
 ///   <item>首通单人节点或领取任务奖励时，真实发放 <c>.erc</c> 配置的 DP 星辉币、免费开启奖励补充包并注入王牌单卡至 <see cref="PlayerCardShopService"/> 个人卡池；</item>
 ///   <item>与故事模式「已持有卡池构筑限制」形成完整的「收集 → 构筑 → 决斗 → 奖励」游戏闭环。</item>
 /// </list>
 /// </summary>
-public sealed class LobbyProgressionService
+public sealed partial class LobbyProgressionService
 {
 	private static readonly JsonSerializerOptions s_jsonOptions = new()
 	{
@@ -87,7 +88,7 @@ public sealed class LobbyProgressionService
 	};
 
 	private readonly object _sync = new();
-	private readonly string _saveFilePath;
+	private readonly string? _saveFilePath;
 	private readonly PlayerCardShopService _cardShop;
 
 	private List<EraSoloGateDef> _gateDefs = [];
@@ -99,12 +100,10 @@ public sealed class LobbyProgressionService
 		string saveFilePath,
 		PlayerCardShopService cardShop,
 		EraGameContentSnapshot? initialContent = null)
+		: this(cardShop, initialContent ?? EraGameContentRegistry.GetOrLoadDefault())
 	{
 		_saveFilePath = saveFilePath ?? throw new ArgumentNullException(nameof(saveFilePath));
-		_cardShop = cardShop ?? throw new ArgumentNullException(nameof(cardShop));
-		ReloadFromContent(initialContent ?? EraGameContentRegistry.GetOrLoadDefault());
-		LoadStateSafe();
-		SeedInitialMissionProgressLocked();
+		RestoreProgress(ReadProgressionFile(saveFilePath));
 	}
 
 	public void ReloadFromContent(EraGameContentSnapshot? content)
@@ -112,6 +111,7 @@ public sealed class LobbyProgressionService
 		EraGameContentSnapshot effective = content ?? EraGameContentRegistry.GetOrLoadDefault();
 		lock (_sync)
 		{
+			_resumeRequired = effective.UiText("world.save.resume_required");
 			_gateDefs = effective.SoloGates
 				.OrderBy(static g => g.SortOrder)
 				.ThenBy(static g => g.Id, StringComparer.Ordinal)
@@ -229,6 +229,7 @@ public sealed class LobbyProgressionService
 
 		lock (_sync)
 		{
+			if (!_hasActiveSave) return;
 			string key = missionId.Trim();
 			int prev = _state.MissionProgress.GetValueOrDefault(key, 0);
 			int next = additive ? prev + valueOrDelta : Math.Max(prev, valueOrDelta);
@@ -247,15 +248,19 @@ public sealed class LobbyProgressionService
 	///   <item>Duel / Story nodes (<c>duel</c> / <c>story</c>) record <see cref="LobbyProgressionSaveData.PendingActiveSoloNodeId"/> and grant rewards upon duel victory in <see cref="NotifyDuelFinished"/>.</item>
 	/// </list>
 	/// </summary>
-	public LobbyRewardClaimResult? RecordSoloNodeLaunched(string nodeId)
-	{
-		if (string.IsNullOrWhiteSpace(nodeId))
-			return null;
+	public LobbyRewardClaimResult? RecordSoloNodeLaunched(string nodeId) =>
+		WithRewards(() => LaunchNode(nodeId));
 
+	private LobbyRewardClaimResult? LaunchNode(string nodeId)
+	{
 		EraSoloNodeDef? node;
 		bool firstPracticeClear = false;
 		lock (_sync)
 		{
+			_state.PendingActiveSoloNodeId = "";
+			_state.PracticeCountedOnLaunch = false;
+			if (string.IsNullOrWhiteSpace(nodeId))
+				return null;
 			node = _nodeDefs.FirstOrDefault(n => string.Equals(n.Id, nodeId.Trim(), StringComparison.OrdinalIgnoreCase));
 			if (node is null)
 				return null;
@@ -263,7 +268,7 @@ public sealed class LobbyProgressionService
 			_state.LastPlayedSoloGateId = node.GateId;
 			if (string.Equals(node.NodeKind, "practice", StringComparison.OrdinalIgnoreCase))
 			{
-				_state.PendingActiveSoloNodeId = "";
+				_state.PracticeCountedOnLaunch = true;
 				int prevPractice = _state.MissionProgress.GetValueOrDefault("solo_practice", 0);
 				_state.MissionProgress["solo_practice"] = prevPractice + 1;
 				firstPracticeClear = _state.CompletedSoloNodeIds.Add(node.Id);
@@ -286,22 +291,25 @@ public sealed class LobbyProgressionService
 	/// <summary>
 	/// Automatically invoked by <see cref="DuelBackendService"/> when any duel reaches <c>duel_ended</c>.
 	/// </summary>
-	public LobbyRewardClaimResult? NotifyDuelFinished(bool playerWon, bool isDraw, bool isSolitaire)
-	{
-		if (isSolitaire)
-		{
-			RecordMissionProgress("solo_practice", 1, additive: true);
-			return null;
-		}
+	public LobbyRewardClaimResult? NotifyDuelFinished(bool playerWon, bool isDraw, bool isSolitaire) =>
+		WithRewards(() => FinishDuel(playerWon, isDraw, isSolitaire));
 
+	private LobbyRewardClaimResult? FinishDuel(bool playerWon, bool isDraw, bool isSolitaire)
+	{
 		EraSoloNodeDef? clearedSoloNode = null;
 		bool isFirstClear = false;
 		lock (_sync)
 		{
-			bool dirty = false;
+			bool alreadyCounted = _state.PracticeCountedOnLaunch;
+			_state.PracticeCountedOnLaunch = false;
+			if (isSolitaire)
+			{
+				_state.PendingActiveSoloNodeId = "";
+				if (!alreadyCounted) RecordMissionProgress("solo_practice", 1, additive: true);
+				return null;
+			}
 			int prevDuels = _state.MissionProgress.GetValueOrDefault("play_duel", 0);
 			_state.MissionProgress["play_duel"] = prevDuels + 1;
-			dirty = true;
 
 			if (!string.IsNullOrWhiteSpace(_state.PendingActiveSoloNodeId))
 			{
@@ -324,8 +332,7 @@ public sealed class LobbyProgressionService
 				}
 			}
 
-			if (dirty)
-				SaveStateSafe();
+			SaveStateSafe();
 		}
 
 		if (isFirstClear && clearedSoloNode is not null)
@@ -334,7 +341,10 @@ public sealed class LobbyProgressionService
 		return null;
 	}
 
-	public LobbyRewardClaimResult ClaimMission(string missionId)
+	public LobbyRewardClaimResult ClaimMission(string missionId) =>
+		WithRewards(() => ClaimOne(missionId)) ?? NoSave;
+
+	private LobbyRewardClaimResult ClaimOne(string missionId)
 	{
 		if (string.IsNullOrWhiteSpace(missionId))
 			return new LobbyRewardClaimResult(false, 0, 0, 0, 0, "无效的任务 ID。");
@@ -360,7 +370,10 @@ public sealed class LobbyProgressionService
 		return GrantMissionRewardsOutsideLock([def]);
 	}
 
-	public LobbyRewardClaimResult ClaimAllMissions()
+	public LobbyRewardClaimResult ClaimAllMissions() =>
+		WithRewards(ClaimAll) ?? NoSave;
+
+	private LobbyRewardClaimResult ClaimAll()
 	{
 		var claimable = new List<EraMissionDef>();
 		lock (_sync)
@@ -471,36 +484,9 @@ public sealed class LobbyProgressionService
 		}
 	}
 
-	private void LoadStateSafe()
-	{
-		if (!File.Exists(_saveFilePath))
-			return;
-		try
-		{
-			string json = File.ReadAllText(_saveFilePath);
-			LobbyProgressionSaveData? loaded = JsonSerializer.Deserialize<LobbyProgressionSaveData>(json, s_jsonOptions);
-			if (loaded is not null)
-			{
-				_state = new LobbyProgressionSaveData
-				{
-					SchemaVersion = loaded.SchemaVersion,
-					CompletedSoloNodeIds = new HashSet<string>(loaded.CompletedSoloNodeIds ?? [], StringComparer.OrdinalIgnoreCase),
-					MissionProgress = new Dictionary<string, int>(loaded.MissionProgress ?? new(), StringComparer.OrdinalIgnoreCase),
-					ClaimedMissionIds = new HashSet<string>(loaded.ClaimedMissionIds ?? [], StringComparer.OrdinalIgnoreCase),
-					LastPlayedSoloGateId = loaded.LastPlayedSoloGateId ?? "",
-					PendingActiveSoloNodeId = loaded.PendingActiveSoloNodeId ?? "",
-					PendingRewardToasts = loaded.PendingRewardToasts ?? [],
-				};
-			}
-		}
-		catch
-		{
-			// Corrupted progression JSON falls back cleanly to empty progression
-		}
-	}
-
 	private void SaveStateSafe()
 	{
+		if (_saveFilePath is null || _onRewardCommitted is not null) return;
 		try
 		{
 			string? dir = Path.GetDirectoryName(_saveFilePath);

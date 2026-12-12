@@ -17,6 +17,7 @@ func _ready() -> void:
 	_zone_grid.zone_clicked.connect(func(zk: String, data: Dictionary) -> void: zone_clicked.emit(zk, data))
 	_zone_grid.zone_hovered.connect(func(data: Dictionary) -> void: zone_hovered.emit(data))
 	_vfx.camera_trauma_requested.connect(_camera_rig.add_trauma)
+	visibility_changed.connect(_clear_pointer_feedback)
 	if OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS":
 		_apply_mobile_quality_tier()
 
@@ -56,9 +57,6 @@ func _apply_mobile_quality_tier() -> void:
 	if fill != null:
 		fill.visible = false
 
-	# 移动端棋盘点击全部使用纯数学射线求交 pick_zone()，关闭无用的 3D 物理步进释放 CPU
-	PhysicsServer3D.set_active(false)
-
 
 func set_playable_guide_mode(mode: String) -> void:
 	if _arena_diorama != null and _arena_diorama.has_method("set_playable_guide_mode"):
@@ -95,8 +93,14 @@ func set_zone_highlights(highlight_map: Dictionary) -> void:
 	_zone_grid.set_highlights(highlight_map)
 
 
-func set_hovered_zone(_zone_key: String) -> void:
-	pass
+func set_hovered_zone(zone_key: String) -> void:
+	_zone_grid.set_hovered_zone(zone_key)
+
+
+func _clear_pointer_feedback() -> void:
+	if not is_visible_in_tree() and is_instance_valid(_zone_grid):
+		set_hovered_zone("")
+		_drag_ghost.hide_preview()
 
 
 func get_zone_screen_pos(zone_key: String) -> Vector2:
@@ -105,8 +109,8 @@ func get_zone_screen_pos(zone_key: String) -> Vector2:
 	return _camera_rig.camera.unproject_position(_zone_grid.get_zone_world_position(zone_key))
 
 
-func set_attack_drag(_active: bool, _attacker_zone: String, _cursor_pos: Vector2) -> void:
-	pass
+func set_attack_drag(active: bool, _attacker_zone: String, cursor_pos: Vector2) -> void:
+	set_hovered_zone(pick_zone_at_screen_pos(cursor_pos) if active else "")
 
 
 func _resolve_flight_anchor(zone_key: String, fallback_side: String) -> Vector3:
@@ -210,6 +214,7 @@ func get_zone_card_data(zone_key: String) -> Dictionary:
 
 
 func set_drag_hover_zone(zone_key: String, is_set_mode: bool, is_monster_zone: bool, card_data: Dictionary) -> void:
+	set_hovered_zone(zone_key)
 	if zone_key == "" or not _zone_grid.has_zone(zone_key):
 		_drag_ghost.hide_preview()
 		return

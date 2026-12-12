@@ -1,0 +1,78 @@
+// 客流和议价。返回 shop_customer 的 ID，宿主从项目表读取服饰、台词与卡组。
+export function shop_customer_kind(rarity: string, level: int, roll: int) {
+    if ((rarity == "UR" || rarity == "SER" || level >= 3) && roll < 34) { return "vip" }
+    if (roll < 60) { return "collector" }
+    if (roll < 84) { return "competitive" }
+    return "bargain"
+}
+
+export function shop_arrival_seconds(level: int, staff: int, signage: int, roll: double) {
+    const pace = Math.max(4.2, 10.5 - (level - 1) * 1.4)
+    const staffing = Math.max(0.65, 1.0 - staff * 0.11)
+    const sign = Math.max(0.55, 1.0 - signage / 100.0)
+    return pace * staffing * sign + roll * 3.2
+}
+
+export function shop_opening_delay() { return 1.2 }
+
+export function shop_patience_seconds(patience: double, staff: int, sign_level: int) {
+    return patience * (1.0 + staff * 0.18 + sign_level * 0.12)
+}
+
+export function shop_haggle_limit() { return 2 }
+
+export function shop_patience_after_offer(accepted: bool, remaining: double, patience: double) {
+    if (accepted) { return Math.max(12.0, remaining - 9.0) }
+    if (patience < 0.4) { return 0 }
+    return Math.max(10.0, remaining * 0.58)
+}
+
+export function calc_customer_max_willing(
+    market_price: int,
+    max_mult: double,
+    tier_bonus: double,
+    reputation: int,
+    staff_count: int,
+    showcase_lv: int
+) {
+    const rep_bonus = Math.min(0.16, reputation * 0.0008)
+    const staff_bonus = staff_count * 0.06
+    const showcase_bonus = showcase_lv * 0.06
+    const ratio = max_mult + tier_bonus + rep_bonus + staff_bonus + showcase_bonus
+    const stepped = Math.round((market_price * ratio) / 5.0) * 5
+    return Math.round(Math.max(15.0, stepped))
+}
+
+export function calc_customer_initial_offer(
+    market_price: int,
+    ask_price: int,
+    max_willing: int,
+    base_mult: double,
+    tier_bonus: double,
+    staff_count: int,
+    showcase_lv: int
+) {
+    const base_ratio = base_mult + tier_bonus * 0.5 + staff_count * 0.03 + showcase_lv * 0.03
+    const base_offer = Math.round(Math.max(15.0, Math.round((market_price * base_ratio) / 5.0) * 5))
+    if (ask_price <= base_offer) {
+        return ask_price
+    }
+    const floor_offer = Math.round((market_price * 0.86) / 5.0) * 5
+    const mid_offer = Math.floor((base_offer + ask_price) / 2.0)
+    const capped_mid = Math.min(max_willing, mid_offer)
+    const chosen = Math.min(ask_price, Math.max(floor_offer, capped_mid))
+    return Math.round(chosen)
+}
+
+export function calc_haggle_raise_price(current_offer: int) {
+    const raised = Math.round((current_offer * 1.15) / 5.0) * 5
+    return Math.round(Math.max(10.0, raised))
+}
+
+export function calc_sale_rep_gain(rarity: string) {
+    if (rarity == "SER") { return 18 }
+    if (rarity == "UR") { return 12 }
+    if (rarity == "SR") { return 8 }
+    if (rarity == "R") { return 5 }
+    return 3
+}

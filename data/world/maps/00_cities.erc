@@ -1,0 +1,54 @@
+// ============================================================================
+// EgoPro Multi-City Open-World Roguelike Grid-Node Map (EraScript .erc · Xmake DSL)
+// Unbounded Orthogonal Roguelike Grid Architecture (NO 3×3 cap · ZERO diagonal clutter!):
+//   - Cities, Districts & Rooms snap cleanly to integer grid cells (grid_x, grid_y)
+//   - Organic branching roguelike dungeon/sector silhouettes (5×4, 5×3, 4×4, 4×3...)
+//   - Crisp 90° horizontal/vertical orthogonal corridors via links([...])
+//   - Fully editable & hot-reloadable via EgoPro Studio Roguelike Grid Map Editor!
+// ============================================================================
+
+// ============================================================================
+// CITIES (开放世界多都市正交格子航线图 · 支持 Studio / Mod 无限扩格新建城市)
+//   (1,0) 苍穹学园浮城
+//             ║
+//   (1,1) ★星辉主城 ══ (2,1) 极光港城
+// ============================================================================
+
+city("city_starlight")
+    set_name("星辉主城")
+    set_subtitle("现代决斗核心都市 · 你的旗舰卡店与学院所在")
+    set_region("中央星轨环带")
+    set_accent("#38E1FF")
+    set_icon("star")
+    set_travel_minutes(0)
+    set_grid_x(1)
+    set_grid_y(1)
+    set_links(["city_aurora_port", "city_sky_citadel"])
+    set_order(0)
+    set_desc("以全息决斗馆、星辉学院与海滨灯塔闻名的现代化决斗之都，也是你开设旗舰卡店的起点。")
+
+city("city_aurora_port")
+    set_name("极光港城")
+    set_subtitle("远洋海市贸易港 · 跨海锦标赛与异画卡拍卖重镇")
+    set_region("东海极光湾")
+    set_accent("#2DD4BF")
+    set_icon("compass")
+    set_travel_minutes(35)
+    set_grid_x(2)
+    set_grid_y(1)
+    set_links(["city_starlight"])
+    set_order(1)
+    set_desc("霓虹栈桥与玻璃灯塔交错的海湾自由港，远洋决斗邮轮与珍稀单卡拍卖行昼夜不息。")
+
+city("city_sky_citadel")
+    set_name("苍穹学园浮城")
+    set_subtitle("云海浮空精英学府 · 古星轨圣殿与高阶试炼场")
+    set_region("高空云海浮岛")
+    set_accent("#E879F9")
+    set_icon("sparkles")
+    set_travel_minutes(45)
+    set_grid_x(1)
+    set_grid_y(0)
+    set_links(["city_starlight"])
+    set_order(2)
+    set_desc("漂浮于云海之上的精英决斗学府与古代星轨遗迹，汇聚了来自世界各地的顶尖构筑大师。")

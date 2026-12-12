@@ -45,7 +45,9 @@ public sealed class DuelHudState
 		int SumVal1 = 0,
 		int SumVal2 = 0,
 		int MaxCounters = 0,
-		string ShortEffect = "");
+		string ShortEffect = "",
+		int TributeWeight = 1,
+		string Position = "");
 	public sealed record SumMustItem(string Name, int Val1, int Val2, string Zone);
 	public sealed record LogItem(string Side, string CardTitle, string Summary, string ZoneTag, ulong TextureId, float TextureAspect, Godot.Collections.Dictionary CardData, bool IsHeader = false, bool IsChainIndent = false);
 	public sealed record PileItem(string Name, string Meta, ulong TextureId, float TextureAspect, bool IsHidden, Godot.Collections.Dictionary CardData, int CardType = 0);
@@ -150,6 +152,7 @@ public sealed class DuelHudState
 	public bool BoardPromptConfirmEnabled;
 	public int BoardPromptCancelIdx = -999;
 	public bool BoardPromptCanSwitchList;
+	public bool BoardUndoAvailable;
 	public string BoardPromptConfirmLabel = "确认选择";
 
 	// MDPro3 Boss / Extra Deck Summon Cut-In Banner
@@ -238,6 +241,7 @@ public sealed class DuelHudState
 	public int ContextPromptId;
 	public string ContextTitle = "";
 	public EgoVec2 ContextAnchor;
+	public Rect2 FlatActionRect;
 	public readonly List<ContextAction> ContextActions = [];
 
 	public bool PhaseModalOpen;
@@ -245,6 +249,11 @@ public sealed class DuelHudState
 	public readonly Dictionary<string, int> PhaseTransitions = new(StringComparer.Ordinal);
 
 	public bool ModalOpen;
+	public int ModalRevision;
+	public bool DecisionIsTopmost => ModalOpen && !ModalPeeking && !HasPendingConfirm && !SettingsOpen &&
+		!AndroidPermissionModalOpen && !CardDetailLightboxOpen && !DuelResultOpen;
+	public bool IsTabbedOption => ModalMode == "option_list" && ModalPromptType == "select_option" &&
+		!ModalMulti && ModalChoices.Count is >= 1 and <= 6;
 	public bool ModalPeeking;
 	public int ModalPromptId;
 	public string ModalMode = "card_strip"; // "effect_yn" | "yes_no" | "position" | "card_strip" | "option_list"
@@ -257,6 +266,18 @@ public sealed class DuelHudState
 	public bool ModalMulti;
 	public int ModalMinSel = 1;
 	public int ModalMaxSel = 1;
+	public int SelectionValue
+	{
+		get
+		{
+			if (ModalPromptType != "select_tribute") return ModalSelected.Count;
+			int total = 0;
+			foreach (var item in ModalChoices)
+				if (ModalSelected.Contains(item.ActionIndex)) total += item.TributeWeight;
+			return total;
+		}
+	}
+	public bool MeetsSelectionBounds => SelectionValue >= ModalMinSel && ModalSelected.Count <= ModalMaxSel;
 	public int ModalCancelIdx = -999;
 	public string ModalCancelLabel = "取消 / 跳过";
 	public int ModalFinishIdx = -999;
@@ -264,6 +285,7 @@ public sealed class DuelHudState
 	public int ModalSinglePickedIdx = -1; // For MDPro3 single-click preview + confirm / double-click fast submit
 	public int ModalOptionTabIdx; // Selected numbered tab index for Master-Duel style select_option effect picker
 	public string ModalLastHoveredZone = "";
+	public int ModalInspectedAction = -1;
 	public readonly List<ModalChoiceItem> ModalChoices = [];
 	public readonly List<int> ModalSelectedOrder = [];
 	public readonly HashSet<int> ModalSelected = [];
@@ -286,8 +308,10 @@ public sealed class DuelHudState
 	public bool ModalCounterActive;
 	public int ModalCounterType;
 	public int ModalCounterRequired;
+	public readonly Dictionary<int, int> CounterPreview = [];
 
 	public bool ModalSearchActive;
+	public int ModalResultsRevision;
 	public string ModalSearchQuery = "";
 	public EgoRect ModalSearchBoxRect;
 

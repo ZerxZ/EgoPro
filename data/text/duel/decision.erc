@@ -1,0 +1,53 @@
+ui_text("duel.decision.chain")
+    set_text("连锁响应确认")
+
+ui_text("duel.decision.effect")
+    set_text("是否发动卡片效果")
+
+ui_text("duel.decision.confirm")
+    set_text("效果确认")
+
+ui_text("duel.decision.card")
+    set_text("请选择卡片")
+
+ui_text("duel.decision.tribute")
+    set_text("选择上级召唤的解放祭品")
+
+ui_text("duel.decision.material")
+    set_text("选择素材 / 目标卡片")
+
+ui_text("duel.decision.sum")
+    set_text("选择卡片凑足等级 / 数值")
+
+ui_text("duel.decision.sort_card")
+    set_text("排列卡片顺序")
+
+ui_text("duel.decision.sort_chain")
+    set_text("排列连锁发动顺序")
+
+ui_text("duel.decision.counter")
+    set_text("选择取除指示物的卡片")
+
+ui_text("duel.decision.announce_card")
+    set_text("宣言卡名")
+
+ui_text("duel.decision.announce_attribute")
+    set_text("宣言属性")
+
+ui_text("duel.decision.announce_race")
+    set_text("宣言种族")
+
+ui_text("duel.decision.announce_number")
+    set_text("宣言数字")
+
+ui_text("duel.decision.position")
+    set_text("选择怪兽表示形式")
+
+ui_text("duel.decision.option")
+    set_text("选择发动的效果")
+
+ui_text("duel.decision.rps")
+    set_text("猜拳决定先后攻")
+
+ui_text("duel.decision.turn_order")
+    set_text("选择先攻 / 后攻")

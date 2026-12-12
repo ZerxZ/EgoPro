@@ -1,0 +1,18 @@
+// 对应 scripts/kojo/duel_spirit_talk.erk 的 duel_interact_<action>_<卡号、性格或 default>。
+ui_entry("spirit_call")
+    set_kind("duel_spirit_action")
+    set_order(10)
+    set_action("call")
+    set_label("呼唤")
+
+ui_entry("spirit_listen")
+    set_kind("duel_spirit_action")
+    set_order(20)
+    set_action("listen")
+    set_label("倾听")
+
+ui_entry("spirit_encourage")
+    set_kind("duel_spirit_action")
+    set_order(30)
+    set_action("encourage")
+    set_label("鼓励")

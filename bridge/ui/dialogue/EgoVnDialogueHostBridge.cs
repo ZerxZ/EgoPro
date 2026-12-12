@@ -10,99 +10,6 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class EgoVnDialogueHostBridge
 {
-    public const string DefaultVnErkRelativePath = "scripts/kojo/starlight_vn_theater.erk";
-
-    /// <summary>
-    /// 根据当前聚焦角色解析最匹配的 EraScript <c>.erk</c> 口上/剧场剧本与候选事件列表：
-    /// 优先加载角色专属 <c>KojoScript</c>（如 Mod 角色 <c>mods/ryugu_sisters/scripts/kojo/ryugu_sisters.erk</c>），
-    /// 并按 <c>vn_theater_&lt;id&gt; | world_talk_&lt;id&gt; | vn_theater | start</c> 顺序查找入口事件。
-    /// </summary>
-    public static (string SourceOrPath, bool IsFilePath) ResolveVnErkSourceForTarget(
-        BackendBridge? bridge,
-        EgoPro.Backend.TargetNpcSnapshot? focusedTarget,
-        out string preferredEvents)
-    {
-        preferredEvents = "vn_theater";
-        if (focusedTarget is not null && !string.IsNullOrWhiteSpace(focusedTarget.Id))
-        {
-            string id = focusedTarget.Id.Trim();
-            // 1. Character explicitly binds a custom .erk script (e.g. Mod characters like ryugu_aori/aone/aoya)
-            if (!string.IsNullOrWhiteSpace(focusedTarget.KojoScript) &&
-                !(string.Equals(id, "aria", StringComparison.OrdinalIgnoreCase) &&
-                  focusedTarget.KojoScript.EndsWith("starlight_world.erk", StringComparison.OrdinalIgnoreCase)))
-            {
-                string? kojoPath = bridge?.Service?.ResolveVnTheaterScriptPath(focusedTarget.KojoScript);
-                if (!string.IsNullOrWhiteSpace(kojoPath))
-                {
-                    preferredEvents = $"vn_theater_{id}|world_talk_{id}|vn_theater|start";
-                    return (kojoPath, true);
-                }
-            }
-
-            // 2. Base character (non-aria) with dedicated world_talk_<id> kojo in scripts/kojo/starlight_world.erk
-            if (!string.Equals(id, "aria", StringComparison.OrdinalIgnoreCase))
-            {
-                string? worldKojoPath = bridge?.Service?.ResolveVnTheaterScriptPath("scripts/kojo/starlight_world.erk");
-                if (!string.IsNullOrWhiteSpace(worldKojoPath) && System.IO.File.Exists(worldKojoPath))
-                {
-                    try
-                    {
-                        string text = System.IO.File.ReadAllText(worldKojoPath);
-                        if (text.Contains($"\"world_talk_{id}\"", StringComparison.OrdinalIgnoreCase) ||
-                            text.Contains($"\"vn_theater_{id}\"", StringComparison.OrdinalIgnoreCase))
-                        {
-                            preferredEvents = $"vn_theater_{id}|world_talk_{id}|world_talk_default";
-                            return (worldKojoPath, true);
-                        }
-                    }
-                    catch { }
-                }
-            }
-        }
-
-        return ResolveVnErkSource(bridge, DefaultVnErkRelativePath);
-    }
-
-    /// <summary>
-    /// 按外置项目目录（BYOD / Mod 覆盖）→ 仓库/工作目录 → Godot <c>res://</c> → 内置原创兜底的优先级
-    /// 解析 EraScript <c>.erk</c> 剧场剧本。
-    /// </summary>
-    public static (string SourceOrPath, bool IsFilePath) ResolveVnErkSource(
-        BackendBridge? bridge,
-        string relativePath = DefaultVnErkRelativePath)
-    {
-        // 1. Backend workspace / mounted BYOD project / local filesystem
-        string? resolvedPath = bridge?.Service?.ResolveVnTheaterScriptPath(relativePath);
-        if (!string.IsNullOrWhiteSpace(resolvedPath))
-            return (resolvedPath, true);
-
-        // 2. Exported .pck / Godot res:// fallback
-        string resPath = "res://" + relativePath.TrimStart('/');
-        if (Godot.FileAccess.FileExists(resPath))
-        {
-            using var fa = Godot.FileAccess.Open(resPath, Godot.FileAccess.ModeFlags.Read);
-            if (fa is not null)
-            {
-                string text = fa.GetAsText();
-                if (!string.IsNullOrWhiteSpace(text))
-                    return (text, false);
-            }
-        }
-
-        // 3. Safe 100% original Starlight City EraScript (.erk) fallback
-        const string fallbackErk = """
-@EVENT("vn_theater", PRIORITY: 200)
-@KOJO vn_theater_start
-    aria.smile: 欢迎来到[color=#F5C451]星辉城[/color]的互动剧场，[b]${player_name}[/b]！
-    @CHOICE "deck" 聊聊卡组构筑
-        aria.confident: 先手稳住资源曲线，再寻找展开契机哦！
-        @RETURN true
-    @CHOICE "bye" 稍后再来
-        @RETURN true
-""";
-        return (fallbackErk, false);
-    }
-
     /// <summary>
     /// 将 <see cref="EraVnLineState"/>（含 <c>@CHOICE [WHEN/LOCK/REASON]</c> 选项列表与 <c>also_say</c> 并发台词）转换为
     /// <see cref="EgoDialogueLine"/>，自动解析 EraScript <c>[-]</c>/<c>[&gt;]</c>/<c>[br]</c>/<c>[clear]</c>/<c>[shake]</c>/<c>[flash]</c>
@@ -131,7 +38,7 @@ public static class EgoVnDialogueHostBridge
                     NextId = "",
                     IsAllowed = c.IsAllowed,
                     ConditionAsText = c.LockReason,
-                    Text = c.Label,
+                    Text = c.WasSelected ? ViewText.Format("vn.visited", ("choice", c.Label)) : c.Label,
                     StaticId = $"erk_choice_{vn.Seq}_{c.Id}",
                     Tags = tags,
                 });

@@ -153,7 +153,7 @@ public static class StudioShellViews
 						cb.OnCloseStudio();
 
 					if (compact && leftMaxW > 44f)
-						ui.Label("st_short_title", "工作台").Bold().FontSize(16f).Color(EgoColor.White).NoWrap();
+						ui.Label("st_short_title", ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_short_title")).Bold().FontSize(16f).Color(EgoColor.White).NoWrap();
 					if (!compact)
 					using (ui.Column("st_ht").Grow(1f).MinWidth(0f).Gap(1f).Overflow(EgoOverflow.Hidden))
 					{
@@ -167,12 +167,12 @@ public static class StudioShellViews
 								using (ui.Row("st_dirty").Height(18f).Pad(0f, 6f).Shrink(0f).Align(EgoAlign.Center)
 									.Bg(CyberTokens.Gold.WithAlpha(0.18f)).Border(1f, CyberTokens.Gold).Radius(999f))
 								{
-									ui.Label("st_dt", "● 未保存").Bold().FontSize(9.8f).Color(MainLobbyViews.Highlight).NoWrap();
+									ui.Label("st_dt", ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_dt")).Bold().FontSize(9.8f).Color(MainLobbyViews.Highlight).NoWrap();
 								}
 							}
 						}
 						string scopeLabel = st.ActiveEditingScope == "core"
-							? $"主工程 ({st.ActiveProjectDisplayPath})"
+							? ViewText.Format("ui.studio.studio_shell_and_managers.global_top_bar.scope_label", ("active_project_display_path", st.ActiveProjectDisplayPath))
 							: $"Mod · mods/{st.ActiveEditingScope}";
 						ui.Label("st_scope", scopeLabel).FontSize(10.2f).Ellipsis().MaxLines(1)
 							.Color(MainLobbyViews.Sky);
@@ -197,11 +197,11 @@ public static class StudioShellViews
 						bool tight = compact && vpW - padL - padR < 880f;
 						string tabTitle = compact ? m.Module switch
 						{
-							StudioTopModule.ManifestManager => "清单",
-							StudioTopModule.AssetsAndCharacters => "角色",
-							StudioTopModule.WorldMapEditor => "地图",
-							StudioTopModule.ModWorkshop => "工坊",
-							StudioTopModule.ProjectSettings => "发布",
+							StudioTopModule.ManifestManager => ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.tab_title"),
+							StudioTopModule.AssetsAndCharacters => ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.tab_title.2"),
+							StudioTopModule.WorldMapEditor => ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.tab_title.3"),
+							StudioTopModule.ModWorkshop => ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.tab_title.4"),
+							StudioTopModule.ProjectSettings => ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.tab_title.5"),
 							_ => m.Label,
 						} : m.Label;
 						if (!tight) CyberIcons.Render(ui, $"st_mi_{i}", m.Icon, 13f, active ? CyberTokens.TextOnAccent : CyberTokens.TextMuted);
@@ -223,13 +223,13 @@ public static class StudioShellViews
 					if (!compact && vpW >= 1220f && CyberPrimitives.ThemeQuickPill(ui, "st_theme", 32f))
 						EgoProThemes.CycleNext(showToast: true, persist: true);
 
-					if (CyberPrimitives.OvalPillButton(ui, "st_rel", compact ? "热载" : "热重载", compact ? 74f : 86f, 40f, fontSize: 11.6f, icon: CyberIcon.RefreshCw))
+					if (CyberPrimitives.OvalPillButton(ui, "st_rel", compact ? ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_rel") : ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_rel.2"), compact ? 74f : 86f, 40f, fontSize: 11.6f, icon: CyberIcon.RefreshCw))
 						cb.OnHotReloadWorkspace();
 
-					if (CyberPrimitives.OvalPillButton(ui, "st_save", "保存", 74f, 40f, borderOverride: CyberTokens.Gold, fontSize: 11.8f, icon: CyberIcon.Save))
+					if (CyberPrimitives.OvalPillButton(ui, "st_save", ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_save"), 74f, 40f, borderOverride: CyberTokens.Gold, fontSize: 11.8f, icon: CyberIcon.Save))
 						cb.OnSaveActiveModule();
 
-					if (CyberPrimitives.ChamferSlashButton(ui, "st_play", compact ? "启动" : "启动游玩", compact ? 80f : 122f, 40f, primary: true, fontSize: 12.2f, icon: CyberIcon.Play))
+					if (CyberPrimitives.ChamferSlashButton(ui, "st_play", compact ? ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_play") : ViewText.Get("ui.studio.studio_shell_and_managers.global_top_bar.st_play.2"), compact ? 80f : 122f, 40f, primary: true, fontSize: 12.2f, icon: CyberIcon.Play))
 					{
 						var activeMf = st.ManifestStore.Manifests.FirstOrDefault(m => m.Id == st.SelectedManifestId)
 							?? st.ManifestStore.Manifests.FirstOrDefault()
@@ -266,10 +266,10 @@ public static class StudioShellViews
 			using (ui.Column("mf_cat_rail").Size(catRailW, height).Pad(10f, 8f).Gap(6f)
 				.Bg(CyberTokens.BgSteelDeep).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("mf_cr_t", "清单分类").Bold().FontSize(12.8f).Color(CyberTokens.CyanBright);
+				ui.Label("mf_cr_t", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_cr_t")).Bold().FontSize(12.8f).Color(CyberTokens.CyanBright);
 				using (ui.Div("mf_cr_sep").Width(catRailW - 18f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
 
-				RenderCategoryRailBtn(ui, "mf_cat_all", "全部清单", st.ManifestStore.Manifests.Count,
+				RenderCategoryRailBtn(ui, "mf_cat_all", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_cat_all"), st.ManifestStore.Manifests.Count,
 					st.ManifestCategoryFilter == "all", CyberTokens.CyanBright, catRailW - 18f,
 					() => { st.ManifestCategoryFilter = "all"; st.ManifestListScroll.ResetScroll(); });
 
@@ -285,11 +285,11 @@ public static class StudioShellViews
 				using (ui.Div("mf_cr_sp").Grow(1f)) { }
 				using (ui.Div("mf_cr_sep2").Width(catRailW - 18f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
 
-				if (CyberPrimitives.OvalPillButton(ui, "mf_new_proj", "+ 新建工程", catRailW - 18f, 32f, borderOverride: CyberTokens.LimeBright, fontSize: 11.6f))
+				if (CyberPrimitives.OvalPillButton(ui, "mf_new_proj", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_new_proj"), catRailW - 18f, 32f, borderOverride: CyberTokens.LimeBright, fontSize: 11.6f))
 					st.ShowNewProjectModal = true;
-				if (CyberPrimitives.OvalPillButton(ui, "mf_imp", "导入清单...", catRailW - 18f, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 11.4f))
+				if (CyberPrimitives.OvalPillButton(ui, "mf_imp", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_imp"), catRailW - 18f, 30f, borderOverride: CyberTokens.CyanRule, fontSize: 11.4f))
 					cb.OnImportManifestFile();
-				if (CyberPrimitives.OvalPillButton(ui, "mf_exp", "导出选中清单", catRailW - 18f, 30f, fontSize: 11.4f))
+				if (CyberPrimitives.OvalPillButton(ui, "mf_exp", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_exp"), catRailW - 18f, 30f, fontSize: 11.4f))
 					cb.OnExportSelectedManifest();
 			}
 
@@ -301,8 +301,8 @@ public static class StudioShellViews
 				float innerW = listW - 20f;
 				using (ui.Row("mf_lhdr").Width(innerW).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
-					ui.Label("mf_lt", "启动清单库").Bold().FontSize(13.8f).Color(CyberTokens.TextPrimary);
-					if (CyberPrimitives.OvalPillButton(ui, "mf_snap", "+ 保存当前为清单", 148f, 28f, activeLime: true, fontSize: 11.2f))
+					ui.Label("mf_lt", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_lt")).Bold().FontSize(13.8f).Color(CyberTokens.TextPrimary);
+					if (CyberPrimitives.OvalPillButton(ui, "mf_snap", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_snap"), 148f, 28f, activeLime: true, fontSize: 11.2f))
 						cb.OnCreateSnapshotManifest();
 				}
 
@@ -319,7 +319,7 @@ public static class StudioShellViews
 					{
 						if (filtered.Count == 0)
 						{
-							ui.Label("mf_emp", "该分类暂无清单。点击上方「+ 保存当前为清单」即可快速归档当前工程与 Mod 组合。")
+							ui.Label("mf_emp", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_emp"))
 								.FontSize(12f).Color(CyberTokens.TextMuted);
 							return;
 						}
@@ -353,7 +353,7 @@ public static class StudioShellViews
 									using (u.Row("__bdg").Height(20f).Pad(0f, 7f).Shrink(0f).Align(EgoAlign.Center)
 										.Bg(accent.WithAlpha(0.18f)).Border(1f, accent).Radius(999f))
 									{
-										u.Label("__bt", isActive ? "当前生效" : catMeta.ShortLabel).Bold().FontSize(10f).Color(accent).NoWrap();
+										u.Label("__bt", isActive ? ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_list_scr") : catMeta.ShortLabel).Bold().FontSize(10f).Color(accent).NoWrap();
 									}
 								}
 
@@ -369,7 +369,7 @@ public static class StudioShellViews
 									string relRoot = string.IsNullOrWhiteSpace(mf.ProjectRoot) ? "." : mf.ProjectRoot;
 									u.Label("__mt", $"{relRoot} · Mod {mf.EnabledModFolders.Count} · {mf.DefaultLocale}")
 										.Grow(1f).MinWidth(0f).FontSize(10.6f).Color(CyberTokens.CyanBright).Ellipsis().MaxLines(1);
-									if (CyberPrimitives.OvalPillButton(u, "__go", "▶ 启动", 72f, 24f, activeLime: true, fontSize: 10.6f))
+									if (CyberPrimitives.OvalPillButton(u, "__go", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.true"), 72f, 24f, activeLime: true, fontSize: 10.6f))
 									{
 										st.SelectManifest(mf);
 										cbLocal.OnApplyManifest(mf, true);
@@ -396,24 +396,24 @@ public static class StudioShellViews
 
 					using (u.Column("mf_det_in").Width(cardW).Gap(10f))
 					{
-						using (EgoPropertyCard.Begin(u, "mf_base", "清单配置与一键启动", cardW, CyberTokens.CyanBright,
-							subtitle: string.IsNullOrEmpty(mf.Id) ? "新建或选中左侧清单" : $"ID: {mf.Id}"))
+						using (EgoPropertyCard.Begin(u, "mf_base", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_base"), cardW, CyberTokens.CyanBright,
+							subtitle: string.IsNullOrEmpty(mf.Id) ? ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_base.2") : $"ID: {mf.Id}"))
 						{
 							float iw = cardW - 28f;
-							st.MfNameRect = RenderStudioInputSlot(u, "mf_in_nm", "清单名称", mf.Name, iw);
-							st.MfDescRect = RenderStudioInputSlot(u, "mf_in_ds", "清单说明（用途 / 剧情线 / Mod 组合说明）", mf.Description, iw);
+							st.MfNameRect = RenderStudioInputSlot(u, "mf_in_nm", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_in_nm"), mf.Name, iw);
+							st.MfDescRect = RenderStudioInputSlot(u, "mf_in_ds", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_in_ds"), mf.Description, iw);
 
 							using (u.Row("mf_r_root").Width(iw).Gap(8f).Align(EgoAlign.End))
 							{
-								st.MfRootRect = RenderStudioInputSlot(u, "mf_in_rt", "关联游戏工程目录（推荐相对路径：. 或 ../MyGame）", mf.ProjectRoot, iw - 106f);
-								if (CyberPrimitives.OvalPillButton(u, "mf_pick_dir", "浏览目录", 98f, 32f, borderOverride: CyberTokens.CyanRule, fontSize: 11.8f))
+								st.MfRootRect = RenderStudioInputSlot(u, "mf_in_rt", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_in_rt"), mf.ProjectRoot, iw - 106f);
+								if (CyberPrimitives.OvalPillButton(u, "mf_pick_dir", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_pick_dir"), 98f, 32f, borderOverride: CyberTokens.CyanRule, fontSize: 11.8f))
 									cbLocal.OnPickProjectFolderForManifest();
 							}
 
-							st.MfEntryRect = RenderStudioInputSlot(u, "mf_in_en", "入口口上 / 剧本相对路径（例如 scripts/duel_events.erk）", mf.EntryScript, iw);
+							st.MfEntryRect = RenderStudioInputSlot(u, "mf_in_en", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_in_en"), mf.EntryScript, iw);
 
 							// Category Picker Chips
-							u.Label("mf_cat_lbl", "清单归属分类").Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
+							u.Label("mf_cat_lbl", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_cat_lbl")).Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
 							using (u.Row("mf_cat_chips").Width(iw).Wrap().Gap(6f))
 							{
 								foreach (var cat in StudioCategories.ManifestCategories)
@@ -431,31 +431,31 @@ public static class StudioShellViews
 							// Pin + Save + Apply + Launch Action Row (generous widths -> zero clipping!)
 							using (u.Row("mf_acts").Width(iw).Wrap().Gap(8f).Align(EgoAlign.Center))
 							{
-								if (CyberPrimitives.OvalPillButton(u, "mf_pin", mf.Pinned ? "★ 已置顶" : "☆ 置顶清单", 104f, 34f, activeLime: mf.Pinned, fontSize: 11.8f))
+								if (CyberPrimitives.OvalPillButton(u, "mf_pin", mf.Pinned ? ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_pin") : ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_pin.2"), 104f, 34f, activeLime: mf.Pinned, fontSize: 11.8f))
 								{
 									mf.Pinned = !mf.Pinned;
 									st.ManifestDraftDirty = true;
 								}
-								if (CyberPrimitives.OvalPillButton(u, "mf_save_btn", "保存清单", 104f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12f, icon: CyberIcon.Save))
+								if (CyberPrimitives.OvalPillButton(u, "mf_save_btn", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_save_btn"), 104f, 34f, borderOverride: CyberTokens.Gold, fontSize: 12f, icon: CyberIcon.Save))
 									cbLocal.OnSaveCurrentManifestDraft();
-								if (CyberPrimitives.OvalPillButton(u, "mf_apply_btn", "应用到工作区", 128f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12f, icon: CyberIcon.Check))
+								if (CyberPrimitives.OvalPillButton(u, "mf_apply_btn", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_apply_btn"), 128f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12f, icon: CyberIcon.Check))
 									cbLocal.OnApplyManifest(mf, false);
-								if (CyberPrimitives.ChamferSlashButton(u, "mf_launch_btn", "按此清单启动游玩", 188f, 36f, primary: true, fontSize: 12.6f, icon: CyberIcon.Play))
+								if (CyberPrimitives.ChamferSlashButton(u, "mf_launch_btn", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_launch_btn"), 188f, 36f, primary: true, fontSize: 12.6f, icon: CyberIcon.Play))
 									cbLocal.OnApplyManifest(mf, true);
 								if (st.ManifestStore.Manifests.Count > 1 && !string.IsNullOrEmpty(mf.Id) &&
-									CyberPrimitives.OvalPillButton(u, "mf_del_btn", "删除", 68f, 34f, borderOverride: CyberTokens.Danger, fontSize: 11.8f))
+									CyberPrimitives.OvalPillButton(u, "mf_del_btn", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_del_btn"), 68f, 34f, borderOverride: CyberTokens.Danger, fontSize: 11.8f))
 									cbLocal.OnDeleteManifest(mf.Id);
 							}
 						}
 
 						// Included Mods Matrix (toggle which Mods belong to this launch manifest!)
-						using (EgoPropertyCard.Begin(u, "mf_mods_card", "此清单启用的 Mod 列表", cardW, CyberTokens.LimeBright,
-							subtitle: $"点击勾选要随此清单加载的模组（当前已选 {mf.EnabledModFolders.Count} 个）"))
+						using (EgoPropertyCard.Begin(u, "mf_mods_card", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_mods_card"), cardW, CyberTokens.LimeBright,
+							subtitle: ViewText.Format("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_mods_card.2", ("count", mf.EnabledModFolders.Count))))
 						{
 							float iw = cardW - 28f;
 							if (st.Mods.Count == 0)
 							{
-								u.Label("mf_nomods", "当前工程 mods/ 下暂无模组。可前往「Mod 工坊」一键创建开放目录模组。")
+								u.Label("mf_nomods", ViewText.Get("ui.studio.studio_shell_and_managers.manifest_manager_module.mf_nomods"))
 									.FontSize(12f).Color(CyberTokens.TextMuted);
 							}
 							else
@@ -531,13 +531,13 @@ public static class StudioShellViews
 				using (ui.Row("mod_lh").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 				{
 					int enCnt = st.Mods.Count(static m => m.Enabled);
-					ui.Label("mod_lt", $"Mod 工坊 ({enCnt}/{st.Mods.Count})").Bold().FontSize(13.4f).Color(CyberTokens.CyanBright);
+					ui.Label("mod_lt", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_lt", ("en_cnt", enCnt), ("count", st.Mods.Count))).Bold().FontSize(13.4f).Color(CyberTokens.CyanBright);
 					using (ui.Row("mod_lh_btns").Gap(5f).Align(EgoAlign.Center))
 					{
 						if (cb.OnImportModZip is not null &&
-							CyberPrimitives.OvalPillButton(ui, "mod_imp_zip", "导入 .zip", 74f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.0f))
+							CyberPrimitives.OvalPillButton(ui, "mod_imp_zip", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_imp_zip"), 74f, 28f, borderOverride: CyberTokens.CyanBright, fontSize: 11.0f))
 							cb.OnImportModZip();
-						if (CyberPrimitives.OvalPillButton(ui, "mod_add", "+ 新建", 64f, 28f, activeLime: true, fontSize: 11.0f))
+						if (CyberPrimitives.OvalPillButton(ui, "mod_add", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_add"), 64f, 28f, activeLime: true, fontSize: 11.0f))
 							st.ShowNewModModal = true;
 					}
 				}
@@ -545,13 +545,13 @@ public static class StudioShellViews
 				string modsDirHint = cb.GetModsRootPath?.Invoke() ?? "mods/";
 				using (ui.Row("mod_dir_bar").Width(iw).Pad(4f, 7f).Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.SilverBorderDim).Radius(5f))
 				{
-					ui.Label("mod_dir_lbl", $"目录：{modsDirHint}").FontSize(10.0f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
+					ui.Label("mod_dir_lbl", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dir_lbl", ("mods_dir_hint", modsDirHint))).FontSize(10.0f).Color(CyberTokens.TextMuted).Ellipsis().MaxLines(1);
 				}
 
 				// Category Filter Pills
 				using (ui.Row("mod_cats").Width(iw).Wrap().Gap(4f))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, "mc_all", "全部", 44f, 24f, activeLime: st.ModCategoryFilter == "all", fontSize: 10.6f))
+					if (CyberPrimitives.OvalPillButton(ui, "mc_all", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mc_all"), 44f, 24f, activeLime: st.ModCategoryFilter == "all", fontSize: 10.6f))
 						st.ModCategoryFilter = "all";
 					foreach (var cat in StudioCategories.ModCategories)
 					{
@@ -564,10 +564,10 @@ public static class StudioShellViews
 				using (ui.Row("mod_sc_row").Width(iw).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 					.Pad(5f, 8f).Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.CyanHairline).Radius(5f))
 				{
-					ui.Label("mod_sc_l", st.ActiveEditingScope == "core" ? "当前编辑：主工程 Core" : $"当前直编：{st.ActiveEditingScope}")
+					ui.Label("mod_sc_l", st.ActiveEditingScope == "core" ? ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_sc_l") : ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_sc_l.2", ("active_editing_scope", st.ActiveEditingScope)))
 						.FontSize(11.2f).Color(CyberTokens.LimeBright);
 					if (st.ActiveEditingScope != "core" &&
-						CyberPrimitives.OvalPillButton(ui, "mod_back_core", "切回主工程", 82f, 24f, fontSize: 10.6f))
+						CyberPrimitives.OvalPillButton(ui, "mod_back_core", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_back_core"), 82f, 24f, fontSize: 10.6f))
 						cb.OnSwitchEditScope("core");
 				}
 
@@ -578,7 +578,7 @@ public static class StudioShellViews
 					{
 						if (st.Mods.Count == 0)
 						{
-							u.Label("mod_emp", "mods/ 目录尚无模组。点击右上「+ 新建 Mod」一键生成标准 5 目录开放模组骨架。")
+							u.Label("mod_emp", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_emp"))
 								.FontSize(12f).Color(CyberTokens.TextMuted);
 							return;
 						}
@@ -622,7 +622,7 @@ public static class StudioShellViews
 								{
 									u.Label("__mn", m.Name).Bold().FontSize(12.5f)
 										.Color(m.Enabled ? CyberTokens.TextPrimary : CyberTokens.TextMuted).Ellipsis().MaxLines(1);
-									u.Label("__ms", $"{catMeta.ShortLabel} · v{m.Version} · 剧本 {m.ScriptFileCount} · 角色 {m.CharacterFileCount}")
+									u.Label("__ms", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_scr", ("short_label", catMeta.ShortLabel), ("version", m.Version), ("script_file_count", m.ScriptFileCount), ("character_file_count", m.CharacterFileCount)))
 										.FontSize(10.4f).Color(cCol).Ellipsis().MaxLines(1);
 								}
 
@@ -653,7 +653,7 @@ public static class StudioShellViews
 				}, allowScroll: !st.HasAnyStudioModalOpen);
 
 				if (CyberPrimitives.ChamferSlashButton(ui, "mod_save_order",
-					st.ModOrderDirty ? "保存加载序并热载 *" : "保存加载序并热载", iw, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Save))
+					st.ModOrderDirty ? ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_save_order") : ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_save_order.2"), iw, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Save))
 					cb.OnSaveModDraftAndOrder();
 			}
 
@@ -667,7 +667,7 @@ public static class StudioShellViews
 					float cardW = MathF.Max(220f, cw - 6f);
 					if (st.CurrentMod is null)
 					{
-						u.Label("mod_nosel", "在左侧选中一个模组以编辑 mod.json 清单、查看文件统计或进入其内部脚本/角色编辑器。")
+						u.Label("mod_nosel", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_nosel"))
 							.FontSize(13f).Color(CyberTokens.TextMuted);
 						return;
 					}
@@ -675,31 +675,31 @@ public static class StudioShellViews
 					var md = st.ModDraft;
 					using (u.Column("mod_din").Width(cardW).Gap(10f))
 					{
-						using (EgoPropertyCard.Begin(u, "mod_meta", $"Mod 清单编辑器 · {md.FolderName}/mod.json", cardW, CyberTokens.CyanBright,
-							subtitle: $"总计 {StudioScriptAndAssetService.FormatBytes(md.TotalBytes)} · 剧本 {md.ScriptFileCount} · 角色 {md.CharacterFileCount} · 资产 {md.AssetFileCount}"))
+						using (EgoPropertyCard.Begin(u, "mod_meta", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_meta", ("folder_name", md.FolderName)), cardW, CyberTokens.CyanBright,
+							subtitle: ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_meta.2", ("format_bytes", StudioScriptAndAssetService.FormatBytes(md.TotalBytes)), ("script_file_count", md.ScriptFileCount), ("character_file_count", md.CharacterFileCount), ("asset_file_count", md.AssetFileCount))))
 						{
 							float inW = cardW - 28f;
 							float halfW = (inW - 10f) * 0.5f;
 
 							using (u.Row("md_r1").Width(inW).Gap(10f))
 							{
-								st.ModNameRect = RenderStudioInputSlot(u, "md_nm", "模组名称 (name)", md.Name, halfW);
-								st.ModVersionRect = RenderStudioInputSlot(u, "md_ver", "版本号 (version)", md.Version, halfW);
+								st.ModNameRect = RenderStudioInputSlot(u, "md_nm", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_nm"), md.Name, halfW);
+								st.ModVersionRect = RenderStudioInputSlot(u, "md_ver", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_ver"), md.Version, halfW);
 							}
 							using (u.Row("md_r2").Width(inW).Gap(10f).Align(EgoAlign.End))
 							{
-								st.ModAuthorRect = RenderStudioInputSlot(u, "md_au", "作者 (author)", md.Author, halfW);
+								st.ModAuthorRect = RenderStudioInputSlot(u, "md_au", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_au"), md.Author, halfW);
 								int lo = md.LoadOrder;
-								if (EgoNumericStepper.Render(u, "md_lo", "默认优先级 (load_order)", ref lo, 1, 9999, 10, 50, halfW, accentOverride: CyberTokens.CyanBright))
+								if (EgoNumericStepper.Render(u, "md_lo", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_lo"), ref lo, 1, 9999, 10, 50, halfW, accentOverride: CyberTokens.CyanBright))
 								{
 									md.LoadOrder = lo;
 									st.ModDraftDirty = true;
 								}
 							}
 
-							st.ModDescRect = RenderStudioInputSlot(u, "md_ds", "模组简介 (description)", md.Description, inW);
+							st.ModDescRect = RenderStudioInputSlot(u, "md_ds", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_ds"), md.Description, inW);
 
-							u.Label("md_kl", "模组分类 (kind)").Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
+							u.Label("md_kl", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_kl")).Bold().FontSize(11.6f).Color(CyberTokens.TextMuted);
 							using (u.Row("md_ks").Width(inW).Wrap().Gap(6f))
 							{
 								foreach (var cat in StudioCategories.ModCategories)
@@ -715,21 +715,21 @@ public static class StudioShellViews
 
 							using (u.Row("md_acts").Width(inW).Wrap().Gap(8f).Align(EgoAlign.Center))
 							{
-								if (CyberPrimitives.ChamferSlashButton(u, "md_save", "保存 mod.json", 146f, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Save))
+								if (CyberPrimitives.ChamferSlashButton(u, "md_save", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_save"), 146f, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Save))
 									cbLocal.OnSaveModDraftAndOrder();
 
-								if (CyberPrimitives.OvalPillButton(u, "md_ed_sc", "编辑此 Mod 剧本", 148f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12f, icon: CyberIcon.ScrollText))
+								if (CyberPrimitives.OvalPillButton(u, "md_ed_sc", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_ed_sc"), 148f, 34f, borderOverride: CyberTokens.CyanBright, fontSize: 12f, icon: CyberIcon.ScrollText))
 								{
 									cbLocal.OnSwitchEditScope(md.FolderName);
 									st.ActiveModule = StudioTopModule.ScriptEditor;
 								}
-								if (CyberPrimitives.OvalPillButton(u, "md_ed_ch", "编辑此 Mod 角色", 148f, 34f, borderOverride: CyberTokens.LimeBright, fontSize: 12f, icon: CyberIcon.Users))
+								if (CyberPrimitives.OvalPillButton(u, "md_ed_ch", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_ed_ch"), 148f, 34f, borderOverride: CyberTokens.LimeBright, fontSize: 12f, icon: CyberIcon.Users))
 								{
 									cbLocal.OnSwitchEditScope(md.FolderName);
 									st.ActiveModule = StudioTopModule.AssetsAndCharacters;
 									st.AssetsSubTab = 0;
 								}
-								if (CyberPrimitives.OvalPillButton(u, "md_del", "删除模组", 92f, 34f, borderOverride: CyberTokens.Danger, fontSize: 11.8f))
+								if (CyberPrimitives.OvalPillButton(u, "md_del", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.md_del"), 92f, 34f, borderOverride: CyberTokens.Danger, fontSize: 11.8f))
 									st.ConfirmDeleteModModal = true;
 							}
 						}
@@ -737,15 +737,15 @@ public static class StudioShellViews
 						// Directory Structure Inspector Table
 						var dirRows = new EgoKeyValueTable.RowItem[]
 						{
-							new("scripts/", $"EraScript 剧本与口上 (.erk / .ers) — 共 {md.ScriptFileCount} 份", CyberTokens.CyanBright),
-							new("data/characters/", $"角色与设定档案 (.erc / .json) — 共 {md.CharacterFileCount} 份", CyberTokens.LimeBright),
-							new("assets/spine/", "自定义角色/怪兽 Spine 动态立绘目录（免 .pck 热加载）", CyberTokens.Violet),
-							new("localization/", "多语种 ParaTranz JSON / .po / .csv / .zip 语言包覆盖", CyberTokens.Gold),
-							new("package/", "可选 Godot .pck 资产包（按 mod_load_order 顺序挂载）", CyberTokens.Mint),
+							new("scripts/", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dscr", ("script_file_count", md.ScriptFileCount)), CyberTokens.CyanBright),
+							new("data/characters/", ViewText.Format("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dscr.2", ("character_file_count", md.CharacterFileCount)), CyberTokens.LimeBright),
+							new("assets/spine/", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dscr.3"), CyberTokens.Violet),
+							new("localization/", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dscr.4"), CyberTokens.Gold),
+							new("package/", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dscr.5"), CyberTokens.Mint),
 						};
-						using (EgoPropertyCard.Begin(u, "mod_dirs", "标准 5 目录结构规范", cardW, CyberTokens.Mint, subtitle: $"mods/{md.FolderName}"))
+						using (EgoPropertyCard.Begin(u, "mod_dirs", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dirs"), cardW, CyberTokens.Mint, subtitle: $"mods/{md.FolderName}"))
 						{
-							EgoKeyValueTable.Render(u, "mod_dir_tbl", "子目录", "用途与当前统计", dirRows, cardW - 28f, maxBodyHeight: 190f, minVisibleRows: 5);
+							EgoKeyValueTable.Render(u, "mod_dir_tbl", ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dir_tbl"), ViewText.Get("ui.studio.studio_shell_and_managers.mod_workshop_module.mod_dir_tbl.2"), dirRows, cardW - 28f, maxBodyHeight: 190f, minVisibleRows: 5);
 						}
 					}
 				}, allowScroll: !st.HasAnyStudioModalOpen);
@@ -774,12 +774,12 @@ public static class StudioShellViews
 			using (ui.Column("ps_rail").Size(railW, height).Pad(10f, 8f).Gap(6f)
 				.Bg(CyberTokens.BgSteelDeep).Border(1.2f, CyberTokens.CyanHairline).Radius(7f))
 			{
-				ui.Label("ps_rt", "项目设置与发布").Bold().FontSize(13f).Color(CyberTokens.CyanBright);
+				ui.Label("ps_rt", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_rt")).Bold().FontSize(13f).Color(CyberTokens.CyanBright);
 				using (ui.Div("ps_sep").Width(railW - 18f).Height(1f).Bg(CyberTokens.CyanHairline)) { }
 
-				RenderCategoryRailBtn(ui, "ps_t0", "基础信息清单", 0, st.ProjectSubTab == 0, CyberTokens.CyanBright, railW - 18f, () => st.ProjectSubTab = 0);
-				RenderCategoryRailBtn(ui, "ps_t1", "目录与热重载", 0, st.ProjectSubTab == 1, CyberTokens.LimeBright, railW - 18f, () => st.ProjectSubTab = 1);
-				RenderCategoryRailBtn(ui, "ps_t2", "打包发布游戏", 0, st.ProjectSubTab == 2, CyberTokens.Gold, railW - 18f, () => st.ProjectSubTab = 2);
+				RenderCategoryRailBtn(ui, "ps_t0", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_t0"), 0, st.ProjectSubTab == 0, CyberTokens.CyanBright, railW - 18f, () => st.ProjectSubTab = 0);
+				RenderCategoryRailBtn(ui, "ps_t1", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_t1"), 0, st.ProjectSubTab == 1, CyberTokens.LimeBright, railW - 18f, () => st.ProjectSubTab = 1);
+				RenderCategoryRailBtn(ui, "ps_t2", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_t2"), 0, st.ProjectSubTab == 2, CyberTokens.Gold, railW - 18f, () => st.ProjectSubTab = 2);
 			}
 
 			using (ui.Column("ps_body").Size(bodyW, height).Pad(14f).Gap(10f)
@@ -795,27 +795,27 @@ public static class StudioShellViews
 					{
 						if (st.ProjectSubTab == 0)
 						{
-							using (EgoPropertyCard.Begin(u, "ps_c0", "项目基础信息 (egopro.project.json)", cardW, CyberTokens.CyanBright,
-								subtitle: $"相对路径：{st.ActiveProjectDisplayPath}/egopro.project.json"))
+							using (EgoPropertyCard.Begin(u, "ps_c0", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_c0"), cardW, CyberTokens.CyanBright,
+								subtitle: ViewText.Format("ui.studio.studio_shell_and_managers.project_settings_module.ps_c0.2", ("active_project_display_path", st.ActiveProjectDisplayPath))))
 							{
 								float inW = cardW - 28f;
 								float halfW = (inW - 10f) * 0.5f;
 								using (u.Row("ps_r1").Width(inW).Gap(10f))
 								{
-									st.ProjTitleRect = RenderStudioInputSlot(u, "ps_ttl", "游戏标题 (title)", p.Title, halfW);
-									st.ProjIdRect = RenderStudioInputSlot(u, "ps_id", "工程标识 (project_id)", p.ProjectId, halfW);
+									st.ProjTitleRect = RenderStudioInputSlot(u, "ps_ttl", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_ttl"), p.Title, halfW);
+									st.ProjIdRect = RenderStudioInputSlot(u, "ps_id", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_id"), p.ProjectId, halfW);
 								}
 								using (u.Row("ps_r2").Width(inW).Gap(10f))
 								{
-									st.ProjVersionRect = RenderStudioInputSlot(u, "ps_ver", "版本号 (version)", p.Version, halfW);
-									st.ProjAuthorRect = RenderStudioInputSlot(u, "ps_au", "作者署名 (author)", p.Author, halfW);
+									st.ProjVersionRect = RenderStudioInputSlot(u, "ps_ver", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_ver"), p.Version, halfW);
+									st.ProjAuthorRect = RenderStudioInputSlot(u, "ps_au", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_au"), p.Author, halfW);
 								}
-								st.ProjDescRect = RenderStudioInputSlot(u, "ps_ds", "项目简介 (description)", p.Description, inW);
-								st.ProjEntryRect = RenderStudioInputSlot(u, "ps_en", "入口口上相对路径 (entry_kojo)", p.EntryKojo, inW);
+								st.ProjDescRect = RenderStudioInputSlot(u, "ps_ds", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_ds"), p.Description, inW);
+								st.ProjEntryRect = RenderStudioInputSlot(u, "ps_en", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_en"), p.EntryKojo, inW);
 
 								using (u.Row("ps_loc_row").Width(inW).Gap(8f).Align(EgoAlign.Center))
 								{
-									u.Label("ps_loc_l", "默认语种：").Bold().FontSize(12f).Color(CyberTokens.TextMuted);
+									u.Label("ps_loc_l", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_loc_l")).Bold().FontSize(12f).Color(CyberTokens.TextMuted);
 									foreach (string loc in new[] { "zh-CN", "en-US", "ja-JP" })
 									{
 										if (CyberPrimitives.OvalPillButton(u, $"ps_lc_{loc}", loc, 78f, 28f, activeLime: p.DefaultLocale == loc, fontSize: 11.4f))
@@ -826,17 +826,17 @@ public static class StudioShellViews
 									}
 								}
 
-								if (CyberPrimitives.ChamferSlashButton(u, "ps_save0", "保存 egopro.project.json", 224f, 36f, primary: true, fontSize: 12.6f, icon: CyberIcon.Save))
+								if (CyberPrimitives.ChamferSlashButton(u, "ps_save0", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_save0"), 224f, 36f, primary: true, fontSize: 12.6f, icon: CyberIcon.Save))
 									cbLocal.OnSaveProjectSettings();
 							}
 						}
 						else if (st.ProjectSubTab == 1)
 						{
-							using (EgoPropertyCard.Begin(u, "ps_c1", "外置 5 目录规范与热重载策略", cardW, CyberTokens.LimeBright))
+							using (EgoPropertyCard.Begin(u, "ps_c1", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_c1"), cardW, CyberTokens.LimeBright))
 							{
 								float inW = cardW - 28f;
-								if (CyberPrimitives.SettingToggleCard(u, "ps_hr_tog", "监听外部脚本与数据实时热重载", p.HotReloadEnabled, "开启", "关闭",
-									"修改 scripts/ · data/ · localization/ · mods/ 文件后自动重新编译并刷新，无需重启客户端", inW))
+								if (CyberPrimitives.SettingToggleCard(u, "ps_hr_tog", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_hr_tog"), p.HotReloadEnabled, ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_hr_tog.2"), ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_hr_tog.3"),
+									ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_hr_tog.4"), inW))
 								{
 									p.HotReloadEnabled = !p.HotReloadEnabled;
 									st.ProjectDraftDirty = true;
@@ -849,33 +849,33 @@ public static class StudioShellViews
 									new("localization_dir", p.LocalizationDir, CyberTokens.Gold),
 									new("package_dir", p.PackageDir, CyberTokens.Violet),
 									new("mods_dir", p.ModsDir, CyberTokens.Mint),
-									new("合规声明", "零 Konami 版权资产 · 四性别体系 (男/女/扶她/无性别) · 默认怪兽无性别", CyberTokens.Gold),
+									new(ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_scr"), ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_scr.2"), CyberTokens.Gold),
 								};
-								EgoKeyValueTable.Render(u, "ps_dir_tbl", "配置字段", "当前值 / 规范", rows, inW, maxBodyHeight: 200f, minVisibleRows: 6);
+								EgoKeyValueTable.Render(u, "ps_dir_tbl", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dir_tbl"), ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dir_tbl.2"), rows, inW, maxBodyHeight: 200f, minVisibleRows: 6);
 
-								if (CyberPrimitives.ChamferSlashButton(u, "ps_save1", "保存工程配置", 156f, 34f, primary: true, fontSize: 12.5f, icon: CyberIcon.Save))
+								if (CyberPrimitives.ChamferSlashButton(u, "ps_save1", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_save1"), 156f, 34f, primary: true, fontSize: 12.5f, icon: CyberIcon.Save))
 									cbLocal.OnSaveProjectSettings();
 							}
 						}
 						else
 						{
-							using (EgoPropertyCard.Begin(u, "ps_c2", "一键导出绿色游戏包 (Emuera / RPG Maker 模式)", cardW, CyberTokens.Gold,
-								subtitle: "明文外置脚本与 Mod + 自动过滤第三方版权卡库与临时文件"))
+							using (EgoPropertyCard.Begin(u, "ps_c2", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_c2"), cardW, CyberTokens.Gold,
+								subtitle: ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_c2.2")))
 							{
 								float inW = cardW - 28f;
 								using (u.Row("ps_dep_r1").Width(inW).Gap(8f).Align(EgoAlign.End))
 								{
-									st.DeployOutDirRect = RenderStudioInputSlot(u, "ps_dep_out", "导出目标目录（支持相对路径，如 ../EgoPro_Release）", st.DeployOutDir, inW - 106f);
-									if (CyberPrimitives.OvalPillButton(u, "ps_dep_pick", "选择目录", 98f, 32f, borderOverride: CyberTokens.CyanRule, fontSize: 11.8f))
+									st.DeployOutDirRect = RenderStudioInputSlot(u, "ps_dep_out", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_out"), st.DeployOutDir, inW - 106f);
+									if (CyberPrimitives.OvalPillButton(u, "ps_dep_pick", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_pick"), 98f, 32f, borderOverride: CyberTokens.CyanRule, fontSize: 11.8f))
 										cbLocal.OnPickDeployOutputDir();
 								}
-								st.DeployExeNameRect = RenderStudioInputSlot(u, "ps_dep_exe", "可执行文件名（不含 .exe）", st.DeployExeName, MathF.Min(320f, inW));
+								st.DeployExeNameRect = RenderStudioInputSlot(u, "ps_dep_exe", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_exe"), st.DeployExeName, MathF.Min(320f, inW));
 
-								if (CyberPrimitives.SettingToggleCard(u, "ps_dep_mods", "随包导出 mods/ 目录", st.DeployIncludeMods, "包含", "排除",
-									"以明文目录形式导出当前启用的外部模组（零 .pck，玩家解压即可继续扩写 Mod）", inW))
+								if (CyberPrimitives.SettingToggleCard(u, "ps_dep_mods", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_mods"), st.DeployIncludeMods, ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_mods.2"), ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_mods.3"),
+									ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_mods.4"), inW))
 									st.DeployIncludeMods = !st.DeployIncludeMods;
 
-								if (CyberPrimitives.ChamferSlashButton(u, "ps_dep_go", "📦 立即打包发布绿色游戏包", 252f, 38f, primary: true, fontSize: 12.8f))
+								if (CyberPrimitives.ChamferSlashButton(u, "ps_dep_go", ViewText.Get("ui.studio.studio_shell_and_managers.project_settings_module.ps_dep_go"), 252f, 38f, primary: true, fontSize: 12.8f))
 									cbLocal.OnDeployGreenPackage();
 
 								if (!string.IsNullOrWhiteSpace(st.LastDeploySummary))
@@ -919,29 +919,29 @@ public static class StudioShellViews
 			{
 				string toast = !string.IsNullOrWhiteSpace(st.Characters.StatusBanner)
 					? st.Characters.StatusBanner
-					: $"工作区：{st.ActiveProjectDisplayPath}";
+					: ViewText.Format("ui.studio.studio_shell_and_managers.global_status_bar.toast", ("active_project_display_path", st.ActiveProjectDisplayPath));
 				ui.Label("st_st_msg", toast).Grow(1f).MinWidth(0f).FontSize(11f)
 					.Color(st.Characters.StatusIsError ? CyberTokens.Danger : CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
 			}
 
 			using (ui.Row("st_str").Shrink(0f).Gap(12f).Align(EgoAlign.Center))
 			{
-				ui.Label("st_st_c", $"清单 {st.ManifestStore.Manifests.Count} · 剧本 {st.Scripts.Count} · 角色 {st.Characters.Roster.Count} · Mod {enabledMods}/{st.Mods.Count}")
+				ui.Label("st_st_c", ViewText.Format("ui.studio.studio_shell_and_managers.global_status_bar.st_st_c", ("count", st.ManifestStore.Manifests.Count), ("count2", st.Scripts.Count), ("count3", st.Characters.Roster.Count), ("enabled_mods", enabledMods), ("count4", st.Mods.Count)))
 					.FontSize(10.8f).Color(CyberTokens.CyanBright).NoWrap();
-				ui.Label("st_st_d", errs > 0 ? $"角色草稿 · {errs} 处错误" : "角色校验通过").Bold().FontSize(10.8f).Color(diagCol).NoWrap();
+				ui.Label("st_st_d", errs > 0 ? ViewText.Format("ui.studio.studio_shell_and_managers.global_status_bar.st_st_d", ("errs", errs)) : ViewText.Get("ui.studio.studio_shell_and_managers.global_status_bar.st_st_d.2")).Bold().FontSize(10.8f).Color(diagCol).NoWrap();
 				using (var cmdBtn = ui.Row("st_st_cmd").Height(20f).Pad(0f, 6f).Align(EgoAlign.Center)
 					.Bg(CyberTokens.BgBlackBtn).HoverBg(CyberTokens.BgSettingCardHover)
 					.Border(1f, CyberTokens.CyanHairline).Radius(4f)
 					.Transition(0.12f).ActiveScale(0.96f).Interactive())
 				{
-					ui.Label("st_st_cmdt", "⌘ Ctrl+K 命令面板").FontSize(10.2f).Color(CyberTokens.CyanBright).NoWrap();
+					ui.Label("st_st_cmdt", ViewText.Get("ui.studio.studio_shell_and_managers.global_status_bar.st_st_cmdt")).FontSize(10.2f).Color(CyberTokens.CyanBright).NoWrap();
 					if (cmdBtn.Clicked())
 					{
 						st.ShowCommandPalette = true;
 						st.CommandPaletteQuery = "";
 					}
 				}
-				ui.Label("st_st_hk", "Ctrl+S 保存 · F5 热载 · Esc 返回").FontSize(10.5f).Color(CyberTokens.TextMuted).NoWrap();
+				ui.Label("st_st_hk", ViewText.Get("ui.studio.studio_shell_and_managers.global_status_bar.st_st_hk")).FontSize(10.5f).Color(CyberTokens.TextMuted).NoWrap();
 			}
 		}
 	}
@@ -956,9 +956,9 @@ public static class StudioShellViews
 		if (st.Characters.ConfirmDeleteModalOpen)
 		{
 			CyberPrimitives.RenderConfirmDialog(
-				ui, "st_del_ch", "确认删除角色档案",
-				$"确定要删除角色「{st.Characters.Draft.Name}」({st.Characters.Draft.Key}.erc) 吗？",
-				"确认删除", "取消", out bool ok, out bool cancel, isErrorAlert: true, zIndex: 120);
+				ui, "st_del_ch", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch"),
+				ViewText.Format("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch.2", ("name", st.Characters.Draft.Name), ("key", st.Characters.Draft.Key)),
+				ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch.3"), ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch.4"), out bool ok, out bool cancel, isErrorAlert: true, zIndex: 120);
 			if (ok) { st.Characters.ConfirmDeleteModalOpen = false; cbLocal.CharaCallbacks.OnConfirmDeleteCurrent(); }
 			else if (cancel) st.Characters.ConfirmDeleteModalOpen = false;
 		}
@@ -966,20 +966,20 @@ public static class StudioShellViews
 		if (st.ConfirmDeleteModModal && st.CurrentMod is { } delMod)
 		{
 			CyberPrimitives.RenderConfirmDialog(
-				ui, "st_del_mod", "确认删除外部模组",
-				$"确定要永久删除模组目录 mods/{delMod.FolderName}（「{delMod.Name}」）吗？",
-				"确认删除", "取消", out bool ok, out bool cancel, isErrorAlert: true, zIndex: 120);
+				ui, "st_del_mod", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_mod"),
+				ViewText.Format("ui.studio.studio_shell_and_managers.studio_modals.st_del_mod.2", ("folder_name", delMod.FolderName), ("name", delMod.Name)),
+				ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch.3"), ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_del_ch.4"), out bool ok, out bool cancel, isErrorAlert: true, zIndex: 120);
 			if (ok) { st.ConfirmDeleteModModal = false; cbLocal.OnDeleteMod(delMod.FolderName); }
 			else if (cancel) st.ConfirmDeleteModModal = false;
 		}
 
 		if (st.ShowNewModModal)
 		{
-			RenderSimpleFormModal(ui, "st_new_mod_dlg", "新建开放目录 Mod 骨架", 460f, 340f, () =>
+			RenderSimpleFormModal(ui, "st_new_mod_dlg", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_mod_dlg"), 460f, 340f, () =>
 			{
-				st.NewModIdRect = RenderStudioInputSlot(ui, "nm_id", "模组目录标识 (英文/下划线，如 starlight_story)", st.NewModId, 420f);
-				st.NewModNameRect = RenderStudioInputSlot(ui, "nm_nm", "模组显示名", st.NewModName, 420f);
-				st.NewModAuthorRect = RenderStudioInputSlot(ui, "nm_au", "作者署名", st.NewModAuthor, 420f);
+				st.NewModIdRect = RenderStudioInputSlot(ui, "nm_id", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.nm_id"), st.NewModId, 420f);
+				st.NewModNameRect = RenderStudioInputSlot(ui, "nm_nm", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.nm_nm"), st.NewModName, 420f);
+				st.NewModAuthorRect = RenderStudioInputSlot(ui, "nm_au", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.nm_au"), st.NewModAuthor, 420f);
 				using (ui.Row("nm_ks").Width(420f).Wrap().Gap(5f))
 				{
 					foreach (var cat in StudioCategories.ModCategories)
@@ -989,7 +989,7 @@ public static class StudioShellViews
 					}
 				}
 			},
-			"创建模组", () =>
+			ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_mod_dlg.2"), () =>
 			{
 				st.ShowNewModModal = false;
 				cbLocal.OnCreateNewMod(st.NewModId, st.NewModName, st.NewModAuthor, st.NewModKind);
@@ -999,12 +999,12 @@ public static class StudioShellViews
 
 		if (st.ShowNewScriptModal)
 		{
-			RenderSimpleFormModal(ui, "st_new_sc_dlg", "新建可视化剧本章节 (.erk)", 440f, 250f, () =>
+			RenderSimpleFormModal(ui, "st_new_sc_dlg", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_sc_dlg"), 440f, 250f, () =>
 			{
-				st.NewScriptStemRect = RenderStudioInputSlot(ui, "ns_st", "文件名标识 (不含 .erk，如 chapter_02)", st.NewScriptStem, 400f);
-				st.NewScriptTitleRect = RenderStudioInputSlot(ui, "ns_tt", "章节标题", st.NewScriptTitle, 400f);
+				st.NewScriptStemRect = RenderStudioInputSlot(ui, "ns_st", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.ns_st"), st.NewScriptStem, 400f);
+				st.NewScriptTitleRect = RenderStudioInputSlot(ui, "ns_tt", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.ns_tt"), st.NewScriptTitle, 400f);
 			},
-			"创建剧本", () =>
+			ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_sc_dlg.2"), () =>
 			{
 				st.ShowNewScriptModal = false;
 				cbLocal.OnCreateNewScript(st.NewScriptStem, st.NewScriptTitle);
@@ -1014,13 +1014,13 @@ public static class StudioShellViews
 
 		if (st.ShowNewProjectModal)
 		{
-			RenderSimpleFormModal(ui, "st_new_proj_dlg", "新建独立外部游戏工程", 480f, 310f, () =>
+			RenderSimpleFormModal(ui, "st_new_proj_dlg", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_proj_dlg"), 480f, 310f, () =>
 			{
-				st.NewProjTitleRect = RenderStudioInputSlot(ui, "np_tt", "游戏工程标题", st.NewProjTitle, 440f);
-				st.NewProjAuthorRect = RenderStudioInputSlot(ui, "np_au", "作者名", st.NewProjAuthor, 440f);
-				st.NewProjDirRect = RenderStudioInputSlot(ui, "np_dr", "目标文件夹绝对路径（留空将创建在当前工作区旁）", st.NewProjDir, 440f);
+				st.NewProjTitleRect = RenderStudioInputSlot(ui, "np_tt", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.np_tt"), st.NewProjTitle, 440f);
+				st.NewProjAuthorRect = RenderStudioInputSlot(ui, "np_au", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.np_au"), st.NewProjAuthor, 440f);
+				st.NewProjDirRect = RenderStudioInputSlot(ui, "np_dr", ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.np_dr"), st.NewProjDir, 440f);
 			},
-			"创建并切换", () =>
+			ViewText.Get("ui.studio.studio_shell_and_managers.studio_modals.st_new_proj_dlg.2"), () =>
 			{
 				st.ShowNewProjectModal = false;
 				cbLocal.OnCreateNewExternalProject(st.NewProjDir, st.NewProjTitle, st.NewProjAuthor);
@@ -1052,7 +1052,7 @@ public static class StudioShellViews
 				using (ui.Div($"{id}_sp").Grow(1f)) { }
 				using (ui.Row($"{id}_ft").Width(w - 40f).Justify(EgoJustify.End).Gap(10f))
 				{
-					if (CyberPrimitives.OvalPillButton(ui, $"{id}_no", "取消", 84f, 34f, fontSize: 12.2f))
+					if (CyberPrimitives.OvalPillButton(ui, $"{id}_no", ViewText.Get("ui.studio.studio_shell_and_managers.simple_form_modal"), 84f, 34f, fontSize: 12.2f))
 						onCancel();
 					if (CyberPrimitives.ChamferSlashButton(ui, $"{id}_ok", confirmText, 124f, 34f, primary: true, fontSize: 12.5f))
 						onConfirm();
@@ -1069,7 +1069,7 @@ public static class StudioShellViews
 			ui.Label($"{id}_l", label).Bold().FontSize(11.4f).Color(CyberTokens.TextMuted);
 			using var box = ui.Row($"{id}_b").Size(width, 32f).Pad(0f, 9f).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgInputDark).Border(1.1f, CyberTokens.CyanHairline).Radius(4f);
-			ui.Label($"{id}_v", string.IsNullOrEmpty(previewValue) ? "点击输入..." : previewValue)
+			ui.Label($"{id}_v", string.IsNullOrEmpty(previewValue) ? ViewText.Get("ui.studio.studio_shell_and_managers.studio_input_slot") : previewValue)
 				.FontSize(12.2f).Color(string.IsNullOrEmpty(previewValue) ? CyberTokens.TextDim : CyberTokens.TextPrimary)
 				.Ellipsis().MaxLines(1);
 			rect = ui.GetLastRect(box.Id);

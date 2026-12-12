@@ -1,0 +1,20 @@
+// 只声明建档引导所需的房间、委托与奖励。进度和物品发放由世界服务校验。
+export function world_intro_value(key: string) {
+    if (key == "scene") { return "tushan_newgame_onboarding" }
+    if (key == "monthly_scene") { return "tushan_monthly_collection" }
+    if (key == "home") { return "tushan_apt_204" }
+    if (key == "registration") { return "tushan_register_duelist" }
+    if (key == "deck") { return "tushan_crisis_deck_adapt" }
+    if (key == "debt") { return "tushan_first_debt_payment" }
+    if (key == "reward_rarity") { return "UR" }
+    return ""
+}
+
+export function world_intro_amount(key: string) {
+    if (key == "guide_favor") { return 6 }
+    if (key == "deck_favor") { return 10 }
+    if (key == "reward_dp") { return 300 }
+    if (key == "reward_rep") { return 12 }
+    if (key == "reward_card") { return 90000337 }
+    return 0
+}

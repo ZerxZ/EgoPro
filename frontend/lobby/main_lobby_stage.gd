@@ -59,7 +59,7 @@ func _on_start_solitaire(deck_id: String) -> void:
 	BackendBridge.clear_staged_solitaire_deck()
 	if deck_id != "":
 		BackendBridge.set_selected_player_deck_id(deck_id)
-	SceneRouter.goto_solitaire(deck_id, false, 5, true, true)
+	SceneRouter.goto_solitaire(deck_id)
 
 
 func _on_lobby_action(action: String) -> void:

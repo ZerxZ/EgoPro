@@ -1,0 +1,7 @@
+// 试手为 0 表示继承单打数据。场次明确指定的参数优先，随后叠加世界修正。
+duel_defaults("default")
+    set_start_lp(8000)
+    set_tag_lp(16000)
+    set_start_hand(5)
+    set_practice_hand(0)
+    set_practice_lp(0)

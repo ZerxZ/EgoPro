@@ -60,6 +60,7 @@ public sealed class StudioScriptDocument
 	public List<string> Speakers { get; set; } = [];
 	public int BranchCount { get; set; }
 	public bool IsDirty { get; set; }
+	public bool IsPreview { get; set; }
 }
 
 public sealed record StudioMapNode(
@@ -281,29 +282,6 @@ public static partial class StudioScriptAndAssetService
 		string rel = Path.GetRelativePath(Path.GetFullPath(rootDir), Path.GetFullPath(filePath)).Replace('\\', '/');
 		var doc = BuildDocument(Path.GetFullPath(filePath), rel, ownerScope, starter);
 		return (true, doc, $"✓ 已新建剧本：{rel}");
-	}
-
-	public static (bool Success, string Message) SaveDocument(StudioScriptDocument doc, bool syncBlocksToSource = true)
-	{
-		if (string.IsNullOrWhiteSpace(doc.FilePath))
-			return (false, "剧本文件路径为空。");
-
-		if (syncBlocksToSource)
-			doc.RawSource = SerializeBlocks(doc.Blocks);
-
-		string? dir = Path.GetDirectoryName(doc.FilePath);
-		if (!string.IsNullOrWhiteSpace(dir))
-			Directory.CreateDirectory(dir);
-
-		File.WriteAllText(doc.FilePath, doc.RawSource, new UTF8Encoding(false));
-		doc.IsDirty = false;
-		doc.BranchCount = doc.Blocks.Count(static b => b.Kind == StudioBlockKind.Choice);
-		doc.Speakers = doc.Blocks
-			.Where(static b => b.Kind == StudioBlockKind.Dialogue && !string.IsNullOrWhiteSpace(b.Speaker))
-			.Select(static b => b.Speaker)
-			.Distinct(StringComparer.OrdinalIgnoreCase)
-			.ToList();
-		return (true, $"✓ 已保存剧本：{doc.RelativePath}");
 	}
 
 	public static List<StudioScriptBlock> ParseBlocks(string? source)
@@ -1254,8 +1232,8 @@ public static partial class StudioScriptAndAssetService
 	{
 		var list = new List<StudioVariableEntry>
 		{
-			new("player.name", "玩家名称", "文本", "系统变量", "当前存档", EraGenderRules.DefaultPlayerName, 1),
-			new("player.gender", "玩家性别", "文本", "系统变量", "当前存档", "male (四性别体系)", 1),
+			new("player.name", "决斗者名称", "文本", "系统变量", "当前存档", EraGenderRules.DefaultPlayerName, 1),
+			new("player.gender", "决斗者性别", "文本", "系统变量", "当前存档", "male (四性别体系)", 1),
 			new("duel.turn", "当前决斗回合", "数值", "系统变量", "实时状态", "1", 0),
 			new("duel.self_lp", "我方生命值 (LP)", "数值", "系统变量", "实时状态", "8000", 0),
 			new("duel.opp_lp", "敌方生命值 (LP)", "数值", "系统变量", "实时状态", "8000", 0),

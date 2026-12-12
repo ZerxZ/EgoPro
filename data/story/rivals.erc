@@ -1,0 +1,13 @@
+// 剧场根据角色 ID 选择入口，序章只借用 starter_rivals 的站位。
+vn_scene("starter_rivals")
+    set_cast("rival_hayate,rival_shiori")
+
+vn_scene("npc.rival_hayate")
+    set_script("scripts/kojo/rivals/hayate.erk")
+    set_entry("vn_theater_rival_hayate")
+    set_cast("rival_hayate")
+
+vn_scene("npc.rival_shiori")
+    set_script("scripts/kojo/rivals/shiori.erk")
+    set_entry("vn_theater_rival_shiori")
+    set_cast("rival_shiori")

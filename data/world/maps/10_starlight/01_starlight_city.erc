@@ -1,0 +1,73 @@
+// --- Starlight City Rooms (Orthogonal Roguelike Room Clusters, 4×3 / 3×3!) ---
+
+// dist_starlight_city: 7 rooms on a 4×3 roguelike cluster!
+//              (1,0)决斗馆 ══ (2,0)东星轨广场
+//                   ║               ║
+//   (0,1)工坊街 ══ (1,1)大厅 ══ (2,1)城区橱窗 ══ (3,1)磁浮车站
+//                   ║
+//              (1,2)南大门
+
+room("city_hall")
+    set_district("dist_starlight_city")
+    set_name("星辉决斗大厅")
+    set_desc("星辉城区的交通与社交枢纽。大屏幕实时滚动着街区排名与今日赏金委托，来往决斗者络绎不绝。")
+    set_grid_x(1)
+    set_grid_y(1)
+    set_links(["city_stadium", "city_atelier", "city_shop_branch", "city_south_gate"])
+    set_marker("D")
+
+room("city_stadium")
+    set_district("dist_starlight_city")
+    set_name("星辉决斗馆")
+    set_desc("挑高玻璃幕墙折射着柔和天光，全息卡盘在中央场地上泛起淡蓝波纹，空气里弥漫着决斗前特有的紧张与雀跃。")
+    set_grid_x(1)
+    set_grid_y(0)
+    set_links(["city_hall", "city_east_plaza"])
+    set_marker("D")
+
+room("city_east_plaza")
+    set_district("dist_starlight_city")
+    set_name("东星轨广场")
+    set_desc("开阔整洁的现代石板广场，抬头可见高轨决斗卫星划过的银白航迹，是星轨空投最常降落的区域。")
+    set_grid_x(2)
+    set_grid_y(0)
+    set_links(["city_stadium", "city_shop_branch"])
+    set_marker(".")
+
+room("city_atelier")
+    set_district("dist_starlight_city")
+    set_name("牌匠工坊街")
+    set_desc("橱窗里陈列着手工卡套、金属卡盒与最新期的「Ego」构筑杂志，决斗者们常在此交流组卡心得。")
+    set_grid_x(0)
+    set_grid_y(1)
+    set_links(["city_hall"])
+    set_marker("R")
+
+room("city_shop_branch")
+    set_district("dist_starlight_city")
+    set_name("卡店城区橱窗")
+    set_desc("面向主街的透明展示橱窗，实时同步着你的卡店货架行情，路过的收藏家总忍不住驻足打量。")
+    set_grid_x(2)
+    set_grid_y(1)
+    set_links(["city_hall", "city_east_plaza", "city_station"])
+    set_marker("$")
+    set_has_shop(true)
+
+room("city_south_gate")
+    set_district("dist_starlight_city")
+    set_name("星辉南大门")
+    set_desc("高耸的银灰拱门连接城外大道，来自外区的踢馆决斗者与远行旅人多半从这里踏入星辉城区。")
+    set_grid_x(1)
+    set_grid_y(2)
+    set_links(["city_hall"])
+    set_marker("!")
+
+room("city_station")
+    set_district("dist_starlight_city")
+    set_name("中央磁浮车站")
+    set_desc("干净明亮的无人磁浮站台，随时可以乘车快速往返开放都市群与跨城航线。")
+    set_grid_x(3)
+    set_grid_y(1)
+    set_links(["city_shop_branch"])
+    set_marker("T")
+    set_is_transit_hub(true)

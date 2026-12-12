@@ -13,6 +13,8 @@ public sealed partial class DuelBackendService
 	{
 		bool firedStartCutin = false;
 		bool firedAceCutin = false;
+		string sessionId = duel.Session.SessionId;
+		int handledRetries = 0;
 		bool firedLowLpVn = false;
 		bool firedEndCutin = false;
 		int prevSelfLp = duel.StartLp;
@@ -23,6 +25,7 @@ public sealed partial class DuelBackendService
 		{
 			while (!ct.IsCancellationRequested)
 			{
+				int retryCount = Volatile.Read(ref duel.PacketTracker.RetryCount);
 				AgentObservation obs = duel.Session.GetObservation(AgentObservationDetail.Full);
 				duel.LatestObservation = obs;
 
@@ -30,7 +33,7 @@ public sealed partial class DuelBackendService
 				{
 					firedStartCutin = true;
 					prevSelfLp = obs.SelfSide.LifePoints;
-					await EmitEraCutinsAsync("duel_start", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
+					await EmitEraCutinsAsync(sessionId, "duel_start", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
 				}
 
 				if (firedStartCutin && obs.State == AgentSessionState.InDuel)
@@ -38,7 +41,7 @@ public sealed partial class DuelBackendService
 					int lpDrop = prevSelfLp - obs.SelfSide.LifePoints;
 					prevSelfLp = obs.SelfSide.LifePoints;
 					if (lpDrop >= 1500)
-						await EmitEraCutinsAsync("duel_heavy_damage", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
+						await EmitEraCutinsAsync(sessionId, "duel_heavy_damage", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
 
 					if (_interactiveVnEnabled && !firedLowLpVn && obs.SelfSide.LifePoints > 0 && obs.SelfSide.LifePoints <= 3500)
 					{
@@ -50,7 +53,7 @@ public sealed partial class DuelBackendService
 					if (!firedAceCutin && obs.SelfSide.MonsterZone.Any(m => !m.IsHidden && (m.Code == OriginalStarlightPack.AriaAceCode || (m.Attack ?? 0) >= 2400)))
 					{
 						firedAceCutin = true;
-						await EmitEraCutinsAsync("duel_ace_summon", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
+						await EmitEraCutinsAsync(sessionId, "duel_ace_summon", CaptureDuelEraContext(obs), ct).ConfigureAwait(false);
 					}
 				}
 
@@ -59,7 +62,7 @@ public sealed partial class DuelBackendService
 				{
 					lastEmittedEventSeq = obs.LastEventSeq;
 					lastBoardDigest = digest;
-					EnqueuePresentation("board_updated", BuildBoardSnapshotPayload(obs, duel));
+					EnqueuePresentation(sessionId, "board_updated", BuildBoardSnapshotPayload(obs, duel));
 				}
 
 				if (obs.State == AgentSessionState.SideDecking)
@@ -74,6 +77,7 @@ public sealed partial class DuelBackendService
 
 						EnqueueSystem("side_decking_started", new Dictionary<string, object?>
 						{
+							["session_id"] = sessionId,
 							["duel_number"] = duel.MatchDuelNumber,
 							["timeout_seconds"] = 120,
 							["deck_name"] = duel.CurrentPlayerDeck.Name,
@@ -110,7 +114,20 @@ public sealed partial class DuelBackendService
 						}
 					}
 
-					if (string.Equals(pending.PromptType, "select_chain", StringComparison.OrdinalIgnoreCase))
+					bool retry = Interlocked.CompareExchange(ref duel.RetryPromptId, -1, pending.PromptId) == pending.PromptId;
+					// MSG_RETRY 可迟于 SubmitActionAsync 的短等待窗口，恢复的仍是同一个询问编号。
+					if (retryCount != handledRetries && obs.LastError is not null)
+					{
+						handledRetries = retryCount;
+						retry = true;
+						EnqueueSystem("duel_action_rejected", new Dictionary<string, object?>
+						{
+							["session_id"] = sessionId, ["prompt_id"] = pending.PromptId,
+							["message"] = _eraContent.UiText("duel.prompt.choose_manually"), ["stop_reason"] = "engine_retry",
+						});
+					}
+					if (retry) duel.ManualPromptId = pending.PromptId;
+					if (duel.ManualPromptId != pending.PromptId && string.Equals(pending.PromptType, "select_chain", StringComparison.OrdinalIgnoreCase))
 					{
 						int speCount = Volatile.Read(ref duel.PacketTracker.LastChainSpeCount);
 						bool hasForced = !pending.CanCancel;
@@ -123,18 +140,24 @@ public sealed partial class DuelBackendService
 							{
 								bool wasEmittedToUi = duel.LastEmittedPromptId == pending.PromptId;
 								duel.LastEmittedPromptId = pending.PromptId;
-								await duel.Session.SubmitActionAsync(
+								var pass = await duel.Session.SubmitActionAsync(
 									actionIndex: passChoice.ActionIndex,
 									indices: null,
 									expectedPromptId: pending.PromptId,
 									detail: AgentObservationDetail.Minimal,
 									waitSettleMs: 12,
 									cancellationToken: ct).ConfigureAwait(false);
+								if (!pass.Success)
+								{
+									RejectCurrentPrompt(duel, pending.PromptId, pass.Message, pass.StopReason ?? "");
+									continue;
+								}
 								if (wasEmittedToUi)
 								{
 									EnqueueSystem("prompt_dismissed", new Dictionary<string, object?>
 									{
 										["prompt_id"] = pending.PromptId,
+										["session_id"] = duel.Session.SessionId,
 										["reason"] = "chain_mode_auto_pass",
 									});
 								}
@@ -143,25 +166,32 @@ public sealed partial class DuelBackendService
 						}
 					}
 
-					EmitPromptEvent(duel, pending, forceReemit: false);
+					EmitPromptEvent(duel, pending, forceReemit: retry);
 				}
 
 				if (obs.State is AgentSessionState.DuelEnded or AgentSessionState.Disconnected)
 				{
-					string rawRes = obs.DuelResult ?? "Duel Ended";
-					bool isDraw = rawRes.Contains("Draw", StringComparison.OrdinalIgnoreCase) ||
-								  rawRes.Contains("平", StringComparison.OrdinalIgnoreCase);
-					bool won = !isDraw && (
-						rawRes.Contains("Win", StringComparison.OrdinalIgnoreCase) ||
-						rawRes.Contains("Victory", StringComparison.OrdinalIgnoreCase) ||
-						rawRes.Contains("胜", StringComparison.OrdinalIgnoreCase));
+					string? rawRes = obs.DuelResult;
+					if (rawRes is not ("Victory" or "Defeat" or "Draw"))
+					{
+						if (ct.IsCancellationRequested) return;
+						WorldDuels.Abort(sessionId);
+						EnqueueSystem("duel_runtime_error", new Dictionary<string, object?>
+						{
+							["session_id"] = sessionId, ["message"] = _eraContent.UiText("duel.launch.interrupted"),
+						});
+						break;
+					}
+					bool isDraw = rawRes == "Draw";
+					bool won = rawRes == "Victory";
+					WorldDuels.Complete(sessionId, won, isDraw, obs.TurnCount, obs.SelfSide.LifePoints);
 
 					if (!firedEndCutin)
 					{
 						firedEndCutin = true;
-						string endEvent = won ? "duel_victory" : "duel_defeat";
+						string endEvent = isDraw ? "duel_draw" : won ? "duel_victory" : "duel_defeat";
 						DuelEraContext endCtx = CaptureDuelEraContext(obs);
-						await EmitEraCutinsAsync(endEvent, endCtx, ct).ConfigureAwait(false);
+						await EmitEraCutinsAsync(sessionId, endEvent, endCtx, ct).ConfigureAwait(false);
 						if (_interactiveVnEnabled)
 							_ = Task.Run(() => _cutinEngine.RunInteractiveVnEventAsync(endEvent, endCtx, CancellationToken.None), CancellationToken.None);
 					}
@@ -169,8 +199,8 @@ public sealed partial class DuelBackendService
 					int winReasonCode = Volatile.Read(ref duel.PacketTracker.LastWinReason);
 					if (winReasonCode < 0) winReasonCode = Volatile.Read(ref duel.ChainTimingState.LastWinReason);
 					string detailedReason = FormatDuelEndReason(rawRes, won, isDraw, winReasonCode, duel.IsTag);
-					LobbyRewardClaimResult? soloReward = _lobbyProgression.NotifyDuelFinished(won, isDraw, duel.IsSolitaire);
-					EnqueuePresentation("duel_ended", new Dictionary<string, object?>
+					LobbyRewardClaimResult? soloReward = duel.IsSpectator ? null : _lobbyProgression.NotifyDuelFinished(won, isDraw, duel.IsSolitaire);
+					EnqueuePresentation(sessionId, "duel_ended", new Dictionary<string, object?>
 					{
 						["result"] = detailedReason,
 						["raw_result"] = rawRes,
@@ -197,427 +227,17 @@ public sealed partial class DuelBackendService
 		}
 		catch (Exception ex)
 		{
-			EnqueueSystem("duel_runtime_error", new Dictionary<string, object?> { ["message"] = ex.Message });
+			WorldDuels.Abort(sessionId);
+			EnqueueSystem("duel_runtime_error", new Dictionary<string, object?> { ["session_id"] = sessionId, ["message"] = ex.Message });
 		}
 	}
 
-	private void EmitPromptEvent(ActiveDuelInstance duel, AgentPendingPrompt prompt, bool forceReemit)
-	{
-		if (!forceReemit && duel.LastEmittedPromptId == prompt.PromptId)
-			return;
-
-		duel.LastEmittedPromptId = prompt.PromptId;
-
-		string ptypeLower = (prompt.PromptType ?? "").Trim().ToLowerInvariant();
-		DuelClientPacketTracker.SelectSumMeta? sumMeta = ptypeLower == "select_sum" ? duel.PacketTracker.GetLatestSelectSum() : null;
-		DuelClientPacketTracker.SortCardMeta? sortMeta = ptypeLower is "sort_card" or "sort_chain" ? duel.PacketTracker.GetLatestSortCard() : null;
-		DuelClientPacketTracker.SelectCounterMeta? counterMeta = ptypeLower == "select_counter" ? duel.PacketTracker.GetLatestSelectCounter() : null;
-
-		List<object?> choices = new(Math.Max(prompt.Choices.Count, sortMeta?.Cards.Count ?? 0));
-		if (sortMeta is not null && sortMeta.Cards.Count > 0)
-		{
-			// 还原真实的待排序卡片列表（0..N-1），提交 multiIndices 即可直接驱动上游自定义排序！
-			foreach (DuelClientPacketTracker.SortCardEntry sc in sortMeta.Cards)
-			{
-				NamedCard? snc = null;
-				string? sArt = null;
-				if (sc.Code > 0)
-				{
-					_namedCards.TryGetCard(sc.Code, out snc);
-					sArt = _mount.ResolveCardArtPath(sc.Code, snc?.Alias ?? 0);
-				}
-				choices.Add(new Dictionary<string, object?>
-				{
-					["action_index"] = sc.Index,
-					["kind"] = "sort_item",
-					["label"] = snc?.Name ?? $"#{sc.Code}",
-					["card_code"] = sc.Code,
-					["card_name"] = snc?.Name ?? $"#{sc.Code}",
-					["zone"] = sc.ZoneText,
-					["effect_description"] = 0,
-					["attack"] = snc is not null && (snc.Type & 0x1) != 0 ? snc.Attack : -1,
-					["defense"] = snc is not null && (snc.Type & 0x1) != 0 ? snc.Defense : -1,
-					["level"] = snc is not null ? (snc.Level & 0xFF) : 0,
-					["type"] = snc?.Type ?? 0,
-					["attribute"] = snc?.Attribute ?? 0,
-					["short_effect"] = $"原位 #{sc.Index + 1}",
-					["effect_text"] = snc?.Description ?? "",
-					["art_path"] = sArt ?? "",
-				});
-			}
-			// 附带默认保序快捷按钮（单选 actionIndex=0 -> 上游发送 -1 保持原序）
-			choices.Add(new Dictionary<string, object?>
-			{
-				["action_index"] = 0,
-				["kind"] = "sort_keep_default",
-				["label"] = "保持默认顺序",
-				["card_code"] = 0,
-				["card_name"] = "",
-				["zone"] = "",
-				["effect_description"] = 0,
-				["attack"] = -1,
-				["defense"] = -1,
-				["level"] = 0,
-				["type"] = 0,
-				["attribute"] = 0,
-				["short_effect"] = "",
-				["effect_text"] = "",
-				["art_path"] = "",
-			});
-		}
-		else
-		{
-			Dictionary<int, int>? chainCodeCounts = null;
-			if (ptypeLower == "select_chain")
-			{
-				chainCodeCounts = new Dictionary<int, int>();
-				foreach (AgentLegalActionChoice item in prompt.Choices)
-				{
-					if (item.CardCode is > 0 and int cc)
-						chainCodeCounts[cc] = chainCodeCounts.TryGetValue(cc, out int prev) ? prev + 1 : 1;
-				}
-			}
-
-			for (int ci = 0; ci < prompt.Choices.Count; ci++)
-			{
-				AgentLegalActionChoice c = prompt.Choices[ci];
-				string? artPath = null;
-				NamedCard? nc = null;
-				if (c.CardCode is > 0)
-				{
-					_namedCards.TryGetCard(c.CardCode.Value, out nc);
-					artPath = _mount.ResolveCardArtPath(c.CardCode.Value, nc?.Alias ?? 0);
-				}
-
-				string localizedLabel = ptypeLower switch
-				{
-					"announce_attrib" => DuelClientPacketTracker.LocalizeAttributeLabel(c.Label),
-					"announce_race" => DuelClientPacketTracker.LocalizeRaceLabel(c.Label),
-					_ => c.Label,
-				};
-
-				string resolvedZone = c.Zone ?? "";
-				int sumVal1 = 0;
-				int sumVal2 = 0;
-				int maxCounters = 0;
-				if (sumMeta is not null && c.ActionIndex >= 0 && c.ActionIndex < sumMeta.SelectableCards.Count)
-				{
-					DuelClientPacketTracker.SumCardMeta sm = sumMeta.SelectableCards[c.ActionIndex];
-					sumVal1 = sm.Val1;
-					sumVal2 = sm.Val2;
-					if (string.IsNullOrEmpty(resolvedZone)) resolvedZone = sm.ZoneText;
-				}
-				if (counterMeta is not null && c.ActionIndex >= 0 && c.ActionIndex < counterMeta.Cards.Count)
-				{
-					DuelClientPacketTracker.CounterCardMeta cm = counterMeta.Cards[c.ActionIndex];
-					maxCounters = cm.MaxCounters;
-					if (string.IsNullOrEmpty(resolvedZone)) resolvedZone = cm.ZoneText;
-				}
-
-				string resolvedName = !string.IsNullOrEmpty(c.CardName) ? c.CardName : (nc?.Name ?? "");
-				int effDesc = c.EffectDescription ?? 0;
-				bool multiEffectSameCard = chainCodeCounts is not null
-					&& c.CardCode is > 0 and int codeVal
-					&& chainCodeCounts.TryGetValue(codeVal, out int cnt)
-					&& cnt > 1;
-				string cleanShortEffect = SanitizeChoiceEffectTag(ptypeLower, effDesc, c.EffectText, resolvedName, nc?.Description, multiEffectSameCard);
-				string cleanEffectText = SanitizeEffectDetailText(effDesc, c.EffectText, resolvedName, nc?.Description);
-
-				choices.Add(new Dictionary<string, object?>
-				{
-					["action_index"] = c.ActionIndex,
-					["kind"] = c.Kind,
-					["label"] = localizedLabel,
-					["card_code"] = c.CardCode ?? 0,
-					["card_name"] = resolvedName,
-					["zone"] = resolvedZone,
-					["effect_description"] = effDesc,
-					["attack"] = c.Attack ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Attack : -1),
-					["defense"] = c.Defense ?? (nc is not null && (nc.Type & 0x1) != 0 ? nc.Defense : -1),
-					["level"] = nc is not null ? (nc.Level & 0xFF) : 0,
-					["type"] = nc?.Type ?? 0,
-					["attribute"] = nc?.Attribute ?? 0,
-					["short_effect"] = cleanShortEffect,
-					["effect_text"] = cleanEffectText,
-					["art_path"] = artPath ?? "",
-					["sum_val1"] = sumVal1,
-					["sum_val2"] = sumVal2,
-					["max_counters"] = maxCounters,
-				});
-			}
-		}
-
-		string rpsRecap = "";
-		if (ptypeLower == "rock_paper_scissors" &&
-			string.Equals(duel.RpsState.LastOutcome, "draw", StringComparison.Ordinal))
-		{
-			rpsRecap = $"第 {Volatile.Read(ref duel.RpsState.Round)} 轮平局：{duel.RpsState.LastReason} — 请再次出招！";
-		}
-		else if (ptypeLower == "select_turn_order" &&
-			string.Equals(duel.RpsState.LastOutcome, "win", StringComparison.Ordinal))
-		{
-			rpsRecap = $"猜拳获胜：{duel.RpsState.LastReason}";
-		}
-
-		int effectiveMin = sortMeta is not null && sortMeta.Cards.Count > 0 ? sortMeta.Cards.Count : prompt.MinSelect;
-		int effectiveMax = sortMeta is not null && sortMeta.Cards.Count > 0 ? sortMeta.Cards.Count : prompt.MaxSelect;
-
-		var payload = new Dictionary<string, object?>
-		{
-			["prompt_id"] = (int)prompt.PromptId,
-			["prompt_type"] = prompt.PromptType ?? "",
-			["hint_text"] = SanitizePlayerHint(prompt.PromptType ?? "", prompt.HintText),
-			["rps_recap"] = rpsRecap,
-			["can_cancel"] = prompt.CanCancel,
-			["min_select"] = effectiveMin,
-			["max_select"] = effectiveMax,
-			["supports_multi_select"] = prompt.SupportsMultiSelect || (sortMeta is not null && sortMeta.Cards.Count > 0),
-			["supports_card_search"] = ptypeLower is "announce_card" or "announce_card_filter",
-			["submit_field"] = prompt.SubmitField,
-			["after_seq_id"] = Volatile.Read(ref _presentationSeq),
-			["choices"] = choices,
-		};
-
-		if (sumMeta is not null)
-		{
-			var mustList = new List<object?>(sumMeta.MustCards.Count);
-			foreach (DuelClientPacketTracker.SumCardMeta mc in sumMeta.MustCards)
-			{
-				NamedCard? mnc = null;
-				if (mc.Code > 0) _namedCards.TryGetCard(mc.Code, out mnc);
-				mustList.Add(new Dictionary<string, object?>
-				{
-					["code"] = mc.Code,
-					["name"] = mnc?.Name ?? $"#{mc.Code}",
-					["zone"] = mc.ZoneText,
-					["val1"] = mc.Val1,
-					["val2"] = mc.Val2,
-					["art_path"] = mc.Code > 0 ? (_mount.ResolveCardArtPath(mc.Code, mnc?.Alias ?? 0) ?? "") : "",
-				});
-			}
-			payload["sum_meta"] = new Dictionary<string, object?>
-			{
-				["exact"] = sumMeta.Exact,
-				["target_sum"] = sumMeta.TargetSum,
-				["min_select"] = prompt.MinSelect,
-				["max_select"] = prompt.MaxSelect,
-				["must_cards"] = mustList,
-			};
-		}
-
-		if (counterMeta is not null)
-		{
-			payload["counter_meta"] = new Dictionary<string, object?>
-			{
-				["counter_type"] = counterMeta.CounterType,
-				["required_quantity"] = counterMeta.RequiredQuantity,
-			};
-		}
-
-		if (sortMeta is not null)
-		{
-			payload["sort_meta"] = new Dictionary<string, object?>
-			{
-				["is_chain_sort"] = sortMeta.IsChainSort,
-				["card_count"] = sortMeta.Cards.Count,
-			};
-		}
-
-		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPrompt, (int)prompt.PromptId, prompt.PromptType ?? "", payload));
-	}
-
-	public static string SanitizePlayerHint(string promptType, string? rawHint)
-	{
-		if (string.IsNullOrWhiteSpace(rawHint))
-			return "请选择操作";
-
-		string s = rawHint.Trim();
-
-		// 1. 剥离面向 AI Agent 的协议提示尾巴（如 "（可传 actionIndex ...）" / "（每次提交 1 个 actionIndex...）"）
-		string[] cutMarkers = ["（可传", "(可传", "（每次提交", "(每次提交"];
-		foreach (string m in cutMarkers)
-		{
-			int idx = s.IndexOf(m, StringComparison.Ordinal);
-			if (idx >= 0)
-				s = s[..idx].Trim();
-		}
-
-		// 2. 清理 select_unselect 裸标题
-		if (promptType.Equals("select_unselect", StringComparison.OrdinalIgnoreCase) && s == "逐步选卡")
-			return "请选择素材 / 目标卡片（点击增减，满足条件后点击完成）";
-
-		// 3. 参照 Master Duel / YGOPro2：精简 select_chain 冗余连锁上下文，严禁把上一环卡片全文和 @MonsterZone 塞进提示栏
-		if (promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase))
-		{
-			var chainMatch = System.Text.RegularExpressions.Regex.Match(
-				s,
-				@"上一环\s*Chain\s*(\d+)\s*为\s*(我方|对方)\s*发动\s*「([^」]+)」");
-			if (chainMatch.Success)
-			{
-				string prevChain = chainMatch.Groups[1].Value;
-				string side = chainMatch.Groups[2].Value;
-				string cardName = chainMatch.Groups[3].Value.Trim();
-				return $"响应 Chain {prevChain} {side}「{cardName}」发动 · 是否连锁？";
-			}
-
-			int evIdx = s.IndexOf("最近场面事件：", StringComparison.Ordinal);
-			if (evIdx >= 0)
-			{
-				string evBody = s[(evIdx + "最近场面事件：".Length)..].TrimEnd('）', ')', '。', ' ');
-				evBody = System.Text.RegularExpressions.Regex.Replace(evBody, @"\s*\[[^\]]*\]", "").Trim();
-				evBody = LocalizeRawZoneTokens(evBody);
-				evBody = LocalizePhaseTokens(evBody);
-				return string.IsNullOrWhiteSpace(evBody) ? "可发动连锁效果 · 是否连锁？" : $"可发动连锁效果 · {evBody}";
-			}
-			if (s.StartsWith("自由时点", StringComparison.Ordinal) || s.StartsWith("连锁响应询问", StringComparison.Ordinal))
-				return "可发动连锁效果 · 是否连锁？";
-		}
-
-		// 4. 将原始英文区域与阶段标识翻译为玩家自然中文
-		s = LocalizeRawZoneTokens(s);
-		s = LocalizePhaseTokens(s);
-
-		// 5. 修复重复问号与冗余后缀
-		s = s.Replace("：是否在该时点发动诱发效果？？", "？")
-			.Replace("：是否在该时点发动诱发效果？", "？")
-			.Replace("？？", "？")
-			.Replace("??", "？");
-
-		return string.IsNullOrWhiteSpace(s) ? "请选择操作" : s;
-	}
-
-	private static string LocalizeRawZoneTokens(string s)
-	{
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?MonsterZone\[(\d+)\]", m =>
-		{
-			int slot = int.TryParse(m.Groups[1].Value, out int n) ? n + 1 : 1;
-			string prefix = m.Value.StartsWith("我方.", StringComparison.Ordinal) ? "我方" : (m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方" : "");
-			return slot > 5 ? $"{prefix}额外怪兽区" : $"{prefix}怪兽区#{slot}";
-		});
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?SpellZone\[(\d+)\]", m =>
-		{
-			int slot = int.TryParse(m.Groups[1].Value, out int n) ? n + 1 : 1;
-			string prefix = m.Value.StartsWith("我方.", StringComparison.Ordinal) ? "我方" : (m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方" : "");
-			return slot == 6 ? $"{prefix}场地区" : $"{prefix}魔陷区#{slot}";
-		});
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Hand\[\d+\]", m =>
-			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方手牌" : "手牌");
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Grave\[\d+\]", m =>
-			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方墓地" : "墓地");
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Removed\[\d+\]", m =>
-			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方除外区" : "除外区");
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Extra\[\d+\]", m =>
-			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方额外卡组" : "额外卡组");
-		s = System.Text.RegularExpressions.Regex.Replace(s, @"(?:我方\.|对方\.)?Deck\[\d+\]", m =>
-			m.Value.StartsWith("对方.", StringComparison.Ordinal) ? "对方卡组" : "卡组");
-
-		// 清理裸 @MonsterZone / @SpellZone 等无索引区域标记
-		s = s.Replace("@MonsterZone", "（怪兽区）")
-			.Replace("@SpellZone", "（魔陷区）")
-			.Replace("@Hand", "（手牌）")
-			.Replace("@Grave", "（墓地）")
-			.Replace("@Removed", "（除外区）")
-			.Replace("@Extra", "（额外卡组）")
-			.Replace("@Deck", "（卡组）");
-		return s;
-	}
-
-	private static string LocalizePhaseTokens(string s) =>
-		s.Replace("进入阶段：Draw", "进入抽卡阶段")
-			.Replace("进入阶段：Standby", "进入准备阶段")
-			.Replace("进入阶段：Main1", "进入主要阶段1")
-			.Replace("进入阶段：BattleStart", "进入战斗阶段")
-			.Replace("进入阶段：Battle", "进入战斗阶段")
-			.Replace("进入阶段：Main2", "进入主要阶段2")
-			.Replace("进入阶段：End", "进入结束阶段");
-
-	/// <summary>
-	/// 参照 Master Duel / YGOPro2：仅在存在明确的卡片脚本效果标签（<c>str1..str16</c> 或同卡多效果区分）时返回短标签，
-	/// 绝不把卡面全文截断后重复贴在候选卡格或弹窗里（完整卡文统一在左侧卡详面板浏览）。
-	/// </summary>
-	public static string SanitizeChoiceEffectTag(
-		string promptType,
-		int effectDescription,
-		string? rawEffectText,
-		string? cardName,
-		string? cardDesc,
-		bool multiEffectSameCard = false)
-	{
-		if (!promptType.Equals("select_chain", StringComparison.OrdinalIgnoreCase) &&
-			!promptType.Equals("select_effect_yn", StringComparison.OrdinalIgnoreCase) &&
-			!promptType.Equals("select_effectyn", StringComparison.OrdinalIgnoreCase))
-			return "";
-
-		if (effectDescription <= 0 || string.IsNullOrWhiteSpace(rawEffectText))
-			return "";
-
-		string cleaned = ExtractDistinctEffectLabel(rawEffectText, cardName, cardDesc, out string? fallbackIndexTag);
-		if (!string.IsNullOrEmpty(cleaned))
-		{
-			cleaned = cleaned.Replace("\r", "").Replace("\n", " ").Trim();
-			return cleaned.Length > 26 ? cleaned[..26] + "…" : cleaned;
-		}
-
-		// 若 cards.cdb 无自定义 str1..str16 文本，仅在同一张卡有多个可发动效果时展示「效果 #1 / #2」以供区分
-		return multiEffectSameCard && !string.IsNullOrEmpty(fallbackIndexTag) ? fallbackIndexTag : "";
-	}
-
-	/// <summary>
-	/// 为 <c>select_effect_yn</c> 清洗明确脚本效果文本；若仅为卡文全文回退，返回空串由面板直接展示干净卡文，避免重复。
-	/// </summary>
-	public static string SanitizeEffectDetailText(int effectDescription, string? rawEffectText, string? cardName, string? cardDesc)
-	{
-		if (effectDescription <= 0 || string.IsNullOrWhiteSpace(rawEffectText))
-			return "";
-
-		string cleaned = ExtractDistinctEffectLabel(rawEffectText, cardName, cardDesc, out _);
-		return cleaned;
-	}
-
-	private static string ExtractDistinctEffectLabel(string rawEffectText, string? cardName, string? cardDesc, out string? fallbackIndexTag)
-	{
-		fallbackIndexTag = null;
-		string txt = rawEffectText.Trim();
-		if (string.IsNullOrEmpty(txt))
-			return "";
-
-		// 1. 识别 AgentDuelSession 的无 str 文本回退格式：「卡名」效果#1（卡文前80字...）
-		var fallbackMatch = System.Text.RegularExpressions.Regex.Match(txt, @"^「[^」]+」\s*效果\s*#\s*(\d+)\s*[（(]");
-		if (fallbackMatch.Success)
-		{
-			fallbackIndexTag = $"效果 #{fallbackMatch.Groups[1].Value}";
-			return "";
-		}
-
-		// 2. 剥离与卡名重复的「卡名」：前缀
-		if (!string.IsNullOrWhiteSpace(cardName))
-		{
-			string fullPrefix = $"「{cardName}」：";
-			string halfPrefix = $"「{cardName}」:";
-			if (txt.StartsWith(fullPrefix, StringComparison.Ordinal))
-				txt = txt[fullPrefix.Length..].Trim();
-			else if (txt.StartsWith(halfPrefix, StringComparison.Ordinal))
-				txt = txt[halfPrefix.Length..].Trim();
-		}
-
-		// 3. 若本身就是卡面全文（或其截断前缀），视为重复内容返回空串
-		if (!string.IsNullOrWhiteSpace(cardDesc))
-		{
-			string normDesc = cardDesc.Replace("\r", "").Replace("\n", "").Trim();
-			string normTxt = txt.Replace("\r", "").Replace("\n", "").Trim().TrimEnd('.', '…');
-			if (normTxt.Length >= 12 && normDesc.StartsWith(normTxt, StringComparison.Ordinal))
-				return "";
-		}
-
-		return txt;
-	}
-
-	private async Task EmitEraCutinsAsync(string eventName, DuelEraContext ctx, CancellationToken ct)
+	private async Task EmitEraCutinsAsync(string sessionId, string eventName, DuelEraContext ctx, CancellationToken ct)
 	{
 		IReadOnlyList<EraCutinMessage> cutins = await _cutinEngine.TriggerEventAsync(eventName, ctx, ct).ConfigureAwait(false);
 		foreach (EraCutinMessage msg in cutins)
 		{
-			EnqueuePresentation("era_duel_cutin", new Dictionary<string, object?>
+			EnqueuePresentation(sessionId, "era_duel_cutin", new Dictionary<string, object?>
 			{
 				["speaker_key"] = msg.SpeakerKey,
 				["speaker_name"] = msg.SpeakerName,
@@ -678,6 +298,7 @@ public sealed partial class DuelBackendService
 	}
 
 	private void HandleClientTransportPacket(
+		string sessionId,
 		byte[] packet,
 		RpsStateBox rpsState,
 		ChainTimingStateBox chainTimingState,
@@ -717,7 +338,7 @@ public sealed partial class DuelBackendService
 			for (int i = 0; i < atomicEvents.Count; i++)
 			{
 				IReadOnlyDictionary<string, object?> evPayload = atomicEvents[i].Payload;
-				EnqueuePresentation("duel_step", evPayload);
+				EnqueuePresentation(sessionId, "duel_step", evPayload);
 
 				// Feed GY/Banished card moves into EraDuelBridgeService for Specific-Material Summon Combos
 				if (evPayload.TryGetValue("step_kind", out var sk) &&
@@ -797,7 +418,7 @@ public sealed partial class DuelBackendService
 		rpsState.LastSelfLabel = selfLabel;
 		rpsState.LastOppLabel = oppLabel;
 
-		EnqueuePresentation("duel_step", new Dictionary<string, object?>
+		EnqueuePresentation(sessionId, "duel_step", new Dictionary<string, object?>
 		{
 			["step_kind"] = "rps_result",
 			["side"] = outcome == "lose" ? "oppo" : "self",
@@ -849,7 +470,7 @@ public sealed partial class DuelBackendService
 		_ => "未知",
 	};
 
-	private void HandleServerPublicDuelEvent(DuelPublicActionEventArgs e)
+	private void HandleServerPublicDuelEvent(string sessionId, DuelPublicActionEventArgs e, bool isTag)
 	{
 		string side = e.LobbyTeamId == 0 ? "self" : "oppo";
 		string actor = string.IsNullOrWhiteSpace(e.ActorName) ? (side == "self" ? "我方" : "对手") : e.ActorName!;
@@ -872,15 +493,28 @@ public sealed partial class DuelBackendService
 							? "我方猜拳获胜并选择先攻"
 							: "我方猜拳获胜并选择后攻");
 				}
-				bool isTeammateTurn = activeT?.IsTag == true && side == "self"
-					&& !string.Equals(actor, _playerProfile.Name, StringComparison.Ordinal);
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
+				// AI 观战首回合可能早于本地观察会话创建，首发席位仍可从公开队伍确定。
+				int seat = side == "self" ? 0 : (isTag ? 2 : 1);
+				if (isTag && activeT?.Session.SessionId == sessionId)
+				{
+					seat = activeT.PacketTracker.GetTagSeat(e.TurnCount, side == "self");
+					actor = seat switch
+					{
+						0 => activeT.SeatZeroName,
+						1 => activeT.PartnerName,
+						2 => activeT.OpponentName,
+						_ => activeT.Opponent2Name,
+					};
+				}
+				bool isTeammateTurn = isTag && seat == 1;
+				EnqueuePresentation(sessionId, "duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "turn_start",
 					["turn_count"] = e.TurnCount,
+					["current_active_seat"] = seat,
 					["side"] = side,
 					["actor_name"] = actor,
-					["is_tag"] = activeT?.IsTag ?? false,
+					["is_tag"] = isTag,
 					["is_teammate"] = isTeammateTurn,
 					["turn_order_note"] = turnOrderNote,
 					["duration_ms"] = 850,
@@ -892,7 +526,7 @@ public sealed partial class DuelBackendService
 			{
 				string phaseLabel = DecodePhaseMask(e.Value);
 				bool isDamageSub = phaseLabel is "BattleStep" or "Damage" or "DamageCal";
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
+				EnqueuePresentation(sessionId, "duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "phase_change",
 					["turn_count"] = e.TurnCount,
@@ -919,7 +553,7 @@ public sealed partial class DuelBackendService
 				string sumCategory = ClassifySummonCategory(sumType, st, lvl);
 				bool isAce = sumCategory is "fusion" or "synchro" or "xyz" or "link" or "ritual" or "tribute_high"
 					|| lvl >= 7 || atk >= 2500;
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
+				EnqueuePresentation(sessionId, "duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "summon",
 					["summon_type"] = sumType,
@@ -957,7 +591,7 @@ public sealed partial class DuelBackendService
 			case "duel.damage":
 			case "duel.pay_lp":
 			case "duel.recover":
-				EnqueuePresentation("duel_step", new Dictionary<string, object?>
+				EnqueuePresentation(sessionId, "duel_step", new Dictionary<string, object?>
 				{
 					["step_kind"] = "lp_change",
 					["lp_kind"] = e.Kind switch { "duel.recover" => "recover", "duel.pay_lp" => "cost", _ => "damage" },
@@ -1012,10 +646,12 @@ public sealed partial class DuelBackendService
 		return level >= 7 ? "special_high" : "special";
 	}
 
-	private void EnqueuePresentation(string eventType, IReadOnlyDictionary<string, object?> payload)
+	private void EnqueuePresentation(string sessionId, string eventType, IReadOnlyDictionary<string, object?> payload)
 	{
+		var packet = payload as Dictionary<string, object?> ?? new Dictionary<string, object?>(payload);
+		packet["session_id"] = sessionId;
 		int seq = Interlocked.Increment(ref _presentationSeq);
-		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPresentation, seq, eventType, payload));
+		_outbound.Enqueue(new BackendOutboundEvent(BackendEventChannel.DuelPresentation, seq, eventType, packet));
 	}
 
 	private void EnqueueSystem(string eventType, IReadOnlyDictionary<string, object?> payload)

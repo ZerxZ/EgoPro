@@ -1,0 +1,23 @@
+chara_stat("morning")
+    set_domain("schedule")
+    set_name("清晨 (Morning)")
+    set_default_place("duel_plaza")
+    set_order(50)
+
+chara_stat("afternoon")
+    set_domain("schedule")
+    set_name("午后 (Afternoon)")
+    set_default_place("card_shop")
+    set_order(51)
+
+chara_stat("evening")
+    set_domain("schedule")
+    set_name("傍晚 (Evening)")
+    set_default_place("starlight_cafe")
+    set_order(52)
+
+chara_stat("night")
+    set_domain("schedule")
+    set_name("夜间 (Night)")
+    set_default_place("player_room")
+    set_order(53)

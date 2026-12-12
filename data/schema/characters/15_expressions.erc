@@ -1,0 +1,49 @@
+chara_stat("normal")
+    set_domain("expression")
+    set_name("normal")
+    set_order(30)
+
+chara_stat("smile")
+    set_domain("expression")
+    set_name("smile")
+    set_order(31)
+
+chara_stat("happy")
+    set_domain("expression")
+    set_name("happy")
+    set_order(32)
+
+chara_stat("surprised")
+    set_domain("expression")
+    set_name("surprised")
+    set_order(33)
+
+chara_stat("shy")
+    set_domain("expression")
+    set_name("shy")
+    set_order(34)
+
+chara_stat("angry")
+    set_domain("expression")
+    set_name("angry")
+    set_order(35)
+
+chara_stat("serious")
+    set_domain("expression")
+    set_name("serious")
+    set_order(36)
+
+chara_stat("sad")
+    set_domain("expression")
+    set_name("sad")
+    set_order(37)
+
+chara_stat("thinking")
+    set_domain("expression")
+    set_name("thinking")
+    set_order(38)
+
+chara_stat("proud")
+    set_domain("expression")
+    set_name("proud")
+    set_order(39)

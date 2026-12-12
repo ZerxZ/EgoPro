@@ -1,0 +1,7 @@
+// DeckEditorState 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.deck.deck_editor_state.card_info_mode_label")
+    set_text("角标:详情")
+ui_text("ui.deck.deck_editor_state.card_info_mode_label.2")
+    set_text("角标:卡池")
+ui_text("ui.deck.deck_editor_state.card_info_mode_label.3")
+    set_text("角标:简洁")

@@ -1,6 +1,6 @@
 # 《EgoAlterSphere》涂山三姐妹新中式立绘与初遇 CG 美术档案
 
-> **角色配置**：[data/characters/cast.erc](../data/characters/cast.erc)  
+> **角色配置**：[data/characters/10_tushan/](../data/characters/10_tushan/)<br>
 > **开局 Gal 引导 / 危机选卡 / 月度催债剧本**：[scripts/kojo/tushan_onboarding.erk](../scripts/kojo/tushan_onboarding.erk)  
 > **事件 CG 注册表**：[data/cg/tushan_cg.erc](../data/cg/tushan_cg.erc)  
 > **合规声明**：全员 100% 原创角色与新中式设计，零第三方版权素材与商标，仅供学习与免费游玩，采用 EDOPro License 开放复用。
@@ -57,3 +57,7 @@
 ### 4. 开局初遇宽屏事件 CG（`assets/cg/cg_tushan_first_meeting.png` · `1216×832` · Seed `510901`）
 
 - **场景**：清晨金光穿透新中式与未来星辉融合的大厅穹顶，三姐妹齐立于雕花木韵玻璃登记台后（左：涂山绯樱 `x=0.22`；中：涂山清芷 `x=0.50` 持契约印与玉算盘；右：涂山若桃 `x=0.78` 笑递发光的 204 公寓门禁卡），台面整齐摆放着 2 亿 DP 账本、朱红印泥盒、卡店黄铜钥匙与玉算盘。
+
+## 剧场接入与本地化
+
+立绘与 CG 的角色 ID 要与 [角色配置](../data/characters/10_tushan/) 对齐。开场和月度事件的左右站位在 [opening.erc](../data/story/opening.erc) 中按顺序定义。对白与分支在 [剧场脚本](../scripts/kojo/tushan_onboarding.erk) 中维护。修改标题、角色介绍、锁定原因等显示内容时，按[本地化指南](../localization/README_LOCALIZATION.md)补充语言包，并用[剧场回归](STORY_RUNTIME.md)验证入场、选项与读档。

@@ -104,7 +104,7 @@ internal static class ExplorationCharacterDossierView
 
 		// Top-Right Single Canonical Header Actions (no duplicate footer close or duplicate [-1] player button)
 		float rx = modal.Right - padX;
-		string closeLbl = compact ? "关闭" : "关闭";
+		string closeLbl = compact ? ViewText.Get("ui.exploration.exploration_character_dossier_view.render.close_lbl") : ViewText.Get("ui.exploration.exploration_character_dossier_view.render.close_lbl");
 		float closeW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, closeLbl, hasIcon: true, btnH, minW: 76f);
 		rx -= closeW;
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ci_close"), new EgoRect(rx, hdrY, closeW, btnH), closeLbl, CyberIcons.PackTextureId(CyberIcon.X, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, state.DossierPortraitZoomOpen, zIndex: 326))
@@ -114,7 +114,7 @@ internal static class ExplorationCharacterDossierView
 			return;
 		}
 
-		string playerBtnLbl = compact ? "决斗者档案" : $"决斗者档案 · {snap.PlayerName}";
+		string playerBtnLbl = compact ? ViewText.Get("ui.exploration.exploration_character_dossier_view.render.player_btn_lbl") : ViewText.Format("ui.exploration.exploration_character_dossier_view.render.player_btn_lbl.2", ("player_name", snap.PlayerName));
 		float playerBtnW = MathF.Min(210f, ExplorationEgoUiViews.MeasureCompactPillWidth(ui, playerBtnLbl, hasIcon: true, btnH, minW: 106f));
 		rx -= (playerBtnW + 8f);
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ci_to_player"), new EgoRect(rx, hdrY, playerBtnW, btnH), playerBtnLbl, CyberIcons.PackTextureId(CyberIcon.UserRound, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, state.DossierPortraitZoomOpen, zIndex: 326))
@@ -136,8 +136,8 @@ internal static class ExplorationCharacterDossierView
 			EgoColor.White, default, 325);
 
 		string titleTxt = compact
-			? $"人物情报图鉴 ({unlockedTotal}人)"
-			: $"人物情报图鉴  ·  已收录 {unlockedTotal} 人  ·  卡灵 {snap.UnlockedSpiritCount}/{spiritTotal}";
+			? ViewText.Format("ui.exploration.exploration_character_dossier_view.render.title_txt", ("unlocked_total", unlockedTotal))
+			: ViewText.Format("ui.exploration.exploration_character_dossier_view.render.title_txt.2", ("unlocked_total", unlockedTotal), ("unlocked_spirit_count", snap.UnlockedSpiritCount), ("spirit_total", spiritTotal));
 		float titFz = compact ? 13.8f : 15.6f;
 		float titH = MathF.Max(titFz + 4f, ui.MeasureText(titleTxt.AsSpan(), titFz, bold: true).Y);
 		float titX = modal.X + padX + titleIconSz + 7f;
@@ -155,7 +155,7 @@ internal static class ExplorationCharacterDossierView
 
 		if (snap.PartyCount > 1 && state.DossierActiveTab != 1 && !compact)
 		{
-			string disLbl = $"全员解散 ({snap.PartyCount})";
+			string disLbl = ViewText.Format("ui.exploration.exploration_character_dossier_view.render.dis_lbl", ("party_count", snap.PartyCount));
 			float disW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, disLbl, hasIcon: true, tabH, minW: 108f);
 			if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ci_disband_top"), new EgoRect(rightEdge - disW, tabY, disW, tabH), disLbl, CyberIcons.PackTextureId(CyberIcon.Users, EgoOrbitalPalette.AlertCrimson), EgoOrbitalPalette.AlertCrimson, state.DossierPortraitZoomOpen, zIndex: 326))
 				cb.DismissAllCompanions();
@@ -164,10 +164,10 @@ internal static class ExplorationCharacterDossierView
 
 		ReadOnlySpan<(int TabId, string Label, CyberIcon Icon, EgoColor Accent)> pageTabs =
 		[
-			(0, compact ? "综合情报" : "综合情报 · 能力与特性", CyberIcon.BookOpen, EgoOrbitalPalette.ElectricCyan),
-			(2, compact ? "卡组羁绊" : "卡组 · 羁绊与剧情", CyberIcon.Layers, EgoOrbitalPalette.RoseOrbit),
-			(3, compact ? "台词配色" : "通用台词与配色", CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow),
-			(1, compact ? $"卡灵 ({snap.UnlockedSpiritCount})" : $"卡灵召唤与驻店 ({snap.UnlockedSpiritCount}/{spiritTotal})", CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold),
+			(0, compact ? ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs") : ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs.2"), CyberIcon.BookOpen, EgoOrbitalPalette.ElectricCyan),
+			(2, compact ? ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs.3") : ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs.4"), CyberIcon.Layers, EgoOrbitalPalette.RoseOrbit),
+			(3, compact ? ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs.5") : ViewText.Get("ui.exploration.exploration_character_dossier_view.render.page_tabs.6"), CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow),
+			(1, compact ? ViewText.Format("ui.exploration.exploration_character_dossier_view.render.page_tabs.7", ("unlocked_spirit_count", snap.UnlockedSpiritCount)) : ViewText.Format("ui.exploration.exploration_character_dossier_view.render.page_tabs.8", ("unlocked_spirit_count", snap.UnlockedSpiritCount), ("spirit_total", spiritTotal)), CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold),
 		];
 		float availTabsW = MathF.Max(220f, rightEdge - tx);
 		float maxPerTab = (availTabsW - tabGap * (pageTabs.Length - 1)) / pageTabs.Length;
@@ -343,7 +343,7 @@ internal static class ExplorationCharacterDossierView
 				EgoColor.White, default, 325);
 			ui.DrawBuffer.AddText(
 				new EgoRect(searchR.X + 25f, searchR.Y + 6f, searchR.Width - 30f, searchH - 10f),
-				ui.TextArena.Alloc("搜索角色 / ID / 特性..."), 11.0f,
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.false")), 11.0f,
 				EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false,
 				textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 		}
@@ -373,7 +373,7 @@ internal static class ExplorationCharacterDossierView
 		y += fh + 6f;
 
 		// C. Show-Locked Toggle + Roster Count Strip
-		string lockedLbl = state.DossierShowLocked ? "含未唤醒卡灵" : "仅显示已收录";
+		string lockedLbl = state.DossierShowLocked ? ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.locked_lbl") : ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.locked_lbl.2");
 		float togH = compact ? 21f : 23f;
 		CyberIcon lockIcon = state.DossierShowLocked ? CyberIcon.Eye : CyberIcon.Filter;
 		float togW = MathF.Min(w * 0.66f, ExplorationEgoUiViews.MeasureCompactPillWidth(ui, lockedLbl, hasIcon: true, togH, minW: 96f));
@@ -381,7 +381,7 @@ internal static class ExplorationCharacterDossierView
 			state.DossierShowLocked = !state.DossierShowLocked;
 		ui.DrawBuffer.AddText(
 			new EgoRect(x + togW + 4f, y + 3f, MathF.Max(36f, w - togW - 4f), 17f),
-			ui.TextArena.Alloc($"共 {roster.Count} 人"), 10.6f,
+			ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.left_roster_pane.true", ("count", roster.Count))), 10.6f,
 			EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: true, textAlign: EgoAlign.End, zIndex: 325);
 		y += togH + 7f;
 
@@ -401,7 +401,7 @@ internal static class ExplorationCharacterDossierView
 		{
 			ui.DrawBuffer.AddText(
 				new EgoRect(listVp.X + 8f, listVp.Y + 26f, listVp.Width - 16f, 40f),
-				ui.TextArena.Alloc("当前筛选下暂无角色\n可切换至「全部」或清空搜索条件"),
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.false.2")),
 				11.4f, EgoOrbitalPalette.TextDim.WithAlpha(p), bold: false,
 				textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Wrap, zIndex: 325);
 		}
@@ -525,9 +525,9 @@ internal static class ExplorationCharacterDossierView
 					}
 
 					string locSub = !npc.IsUnlocked
-						? "卡包或决斗共鸣唤醒"
+						? ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.loc_sub")
 						: (inRoom
-							? $"同室 · {npc.RoomName}"
+							? ViewText.Format("ui.exploration.exploration_character_dossier_view.left_roster_pane.loc_sub.2", ("room_name", npc.RoomName))
 							: $"{npc.CityName} · {(string.IsNullOrEmpty(npc.RoomName) ? "待命" : npc.RoomName)}");
 					EgoColor locCol = (inRoom && npc.IsUnlocked)
 						? EgoOrbitalPalette.EmeraldGlow.EnsureReadableOn(rowBg, 4.2f)
@@ -561,7 +561,7 @@ internal static class ExplorationCharacterDossierView
 		float legY = pane.Bottom - legendH - 3f;
 		ui.DrawBuffer.AddText(
 			new EgoRect(x, legY, w, legendH),
-			ui.TextArena.Alloc("支持滚轮或 ↑/↓ 方向键快速切换名册"),
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.left_roster_pane.false.3")),
 			9.8f, EgoOrbitalPalette.TextDim.WithAlpha(p),
 			bold: false, textAlign: EgoAlign.Center, zIndex: 325);
 	}
@@ -590,7 +590,7 @@ internal static class ExplorationCharacterDossierView
 			});
 			ui.DrawBuffer.AddText(
 				new EgoRect(rect.X + 2f, rect.Y + 2f, rect.Width - 4f, rect.Height - 4f),
-				ui.TextArena.Alloc("未唤醒"), 9.4f, EgoOrbitalPalette.TextDim.WithAlpha(p),
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.bond_rank_capsule.true")), 9.4f, EgoOrbitalPalette.TextDim.WithAlpha(p),
 				bold: true, textAlign: EgoAlign.Center, zIndex: zIndex + 1);
 			return;
 		}
@@ -687,7 +687,7 @@ internal static class ExplorationCharacterDossierView
 		{
 			ui.DrawBuffer.AddText(
 				new EgoRect(pane.X + 20f, pane.Center.Y - 12f, pane.Width - 40f, 24f),
-				ui.TextArena.Alloc("请在左侧角色名册选择任意角色查看情报档案。"),
+				ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.right_detail_pane.false")),
 				13.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textAlign: EgoAlign.Center, zIndex: 325);
 			return;
 		}
@@ -737,7 +737,7 @@ internal static class ExplorationCharacterDossierView
 		bool blocked = state.DossierPortraitZoomOpen;
 
 		float hdrH = compact ? 132f : (includeInlineActions ? 176f : 144f);
-		string bioText = string.IsNullOrWhiteSpace(npc.Bio) ? "外置 EraScript 角色档案。" : npc.Bio;
+		string bioText = string.IsNullOrWhiteSpace(npc.Bio) ? ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.bio_text") : npc.Bio;
 		float bioH = MathF.Max(56f, ui.MeasureText(bioText.AsSpan(), 11.6f, bold: false, maxWidth: cw - 24f).Y + 38f);
 		var traitGroups = npc.TraitGroups ?? [];
 		float traitsH = 32f + Math.Max(1, traitGroups.Count) * 30f + 12f;
@@ -812,7 +812,7 @@ internal static class ExplorationCharacterDossierView
 
 		// Top-Right of Character Card: Single Favorite Toggle Button + Bond Rank Pill
 		bool isFav = npc.IsFavorite || npc.FavoriteSlot > 0;
-		string favBtnLbl = isFav ? "已喜爱" : "喜爱";
+		string favBtnLbl = isFav ? ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.fav_btn_lbl") : ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.fav_btn_lbl.2");
 		EgoColor favAccent = isFav ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.RoseOrbit;
 		float favBtnH = 26f;
 		float favBtnW = ExplorationEgoUiViews.MeasureCompactPillWidth(ui, favBtnLbl, hasIcon: true, favBtnH, minW: 74f);
@@ -858,8 +858,8 @@ internal static class ExplorationCharacterDossierView
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 		iy += MathF.Max(nmH, favBtnH) + 4f;
 
-		string cardMeta = npc.LinkedCardCode > 0 ? $"王牌 #{npc.LinkedCardCode}" : "独立角色";
-		string subMeta = $"决斗评级 {npc.DuelRating}   ·   身高 {npc.HeightCm:0.0} cm   ·   {cardMeta}   ·   {npc.Origin}";
+		string cardMeta = npc.LinkedCardCode > 0 ? ViewText.Format("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.card_meta", ("linked_card_code", npc.LinkedCardCode)) : ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.card_meta.2");
+		string subMeta = ViewText.Format("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.sub_meta", ("duel_rating", npc.DuelRating), ("height_cm", $"{npc.HeightCm:0.0}"), ("card_meta", cardMeta), ("origin", npc.Origin));
 		ui.DrawBuffer.AddText(
 			new EgoRect(ix, iy, iw, 16f),
 			ui.TextArena.Alloc(subMeta), 10.6f,
@@ -870,11 +870,11 @@ internal static class ExplorationCharacterDossierView
 		// 2×2 Vital Bars (体力 / 精气 / 好感 / 心情)
 		float barGap = 12f;
 		float halfBw = (iw - barGap) * 0.5f;
-		DrawDossierProgressBar(ui, new EgoRect(ix, iy, halfBw, 28f), "体力", $"{npc.Stamina}/{npc.MaxStamina}", npc.Stamina / (float)Math.Max(1, npc.MaxStamina), EgoColor.FromHex("#F43F5E"), EgoColor.FromHex("#FB7185"), p);
-		DrawDossierProgressBar(ui, new EgoRect(ix + halfBw + barGap, iy, halfBw, 28f), "精气", $"{npc.Energy}/{npc.MaxEnergy}", npc.Energy / (float)Math.Max(1, npc.MaxEnergy), EgoOrbitalPalette.EmeraldGlow, EgoOrbitalPalette.ElectricCyan, p);
+		DrawDossierProgressBar(ui, new EgoRect(ix, iy, halfBw, 28f), ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll"), $"{npc.Stamina}/{npc.MaxStamina}", npc.Stamina / (float)Math.Max(1, npc.MaxStamina), EgoColor.FromHex("#F43F5E"), EgoColor.FromHex("#FB7185"), p);
+		DrawDossierProgressBar(ui, new EgoRect(ix + halfBw + barGap, iy, halfBw, 28f), ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.2"), $"{npc.Energy}/{npc.MaxEnergy}", npc.Energy / (float)Math.Max(1, npc.MaxEnergy), EgoOrbitalPalette.EmeraldGlow, EgoOrbitalPalette.ElectricCyan, p);
 		iy += 31f;
-		DrawDossierProgressBar(ui, new EgoRect(ix, iy, halfBw, 28f), "好感", $"{npc.Favorability} ({npc.FavorabilityPercent}%)", npc.FavorabilityRatio, EgoOrbitalPalette.RoseOrbit, EgoOrbitalPalette.ChampagneGold, p);
-		DrawDossierProgressBar(ui, new EgoRect(ix + halfBw + barGap, iy, halfBw, 28f), "心情", $"{npc.Mood}/100", Math.Clamp(npc.Mood / 100f, 0f, 1f), EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.EmeraldGlow, p);
+		DrawDossierProgressBar(ui, new EgoRect(ix, iy, halfBw, 28f), ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.3"), $"{npc.Favorability} ({npc.FavorabilityPercent}%)", npc.FavorabilityRatio, EgoOrbitalPalette.RoseOrbit, EgoOrbitalPalette.ChampagneGold, p);
+		DrawDossierProgressBar(ui, new EgoRect(ix + halfBw + barGap, iy, halfBw, 28f), ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.4"), $"{npc.Mood}/100", Math.Clamp(npc.Mood / 100f, 0f, 1f), EgoOrbitalPalette.ChampagneGold, EgoOrbitalPalette.EmeraldGlow, p);
 
 		// Narrow-screen fallback for contextual character interaction buttons when right portrait column is hidden
 		if (includeInlineActions && npc.IsUnlocked)
@@ -887,7 +887,7 @@ internal static class ExplorationCharacterDossierView
 
 		// --- B. Profile Bio Card ---
 		var bioCard = new EgoRect(x, y, cw, bioH);
-		DrawSectionCardShell(ui, bioCard, $"角色简介  ·  {npc.Title}", "", EgoOrbitalPalette.ChampagneGold, p);
+		DrawSectionCardShell(ui, bioCard, ViewText.Format("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.5", ("title", npc.Title)), "", EgoOrbitalPalette.ChampagneGold, p);
 		ui.DrawBuffer.AddText(
 			new EgoRect(bioCard.X + 14f, bioCard.Y + 30f, bioCard.Width - 28f, bioH - 36f),
 			ui.TextArena.Alloc(bioText), 11.6f, EgoOrbitalPalette.TextBody.WithAlpha(p),
@@ -896,7 +896,7 @@ internal static class ExplorationCharacterDossierView
 
 		// --- C. Categorized Trait Chips (clean rounded pills without raw "[...]" brackets) ---
 		var traitCard = new EgoRect(x, y, cw, traitsH);
-		DrawSectionCardShell(ui, traitCard, "羁绊定位与角色特质", "TRAITS", EgoOrbitalPalette.SoftCyan, p);
+		DrawSectionCardShell(ui, traitCard, ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.traits"), "TRAITS", EgoOrbitalPalette.SoftCyan, p);
 
 		float ty = traitCard.Y + 32f;
 		const float catColW = 84f;
@@ -939,7 +939,7 @@ internal static class ExplorationCharacterDossierView
 
 		// --- D. Multi-Column Ability Matrix (Letter-Only F~Ex Rank Badge, NO numeric tail!) ---
 		var abCard = new EgoRect(x, y, cw, abH);
-		DrawSectionCardShell(ui, abCard, "能力评级", "F ~ Ex", EgoOrbitalPalette.ChampagneGold, p);
+		DrawSectionCardShell(ui, abCard, ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.6"), "F ~ Ex", EgoOrbitalPalette.ChampagneGold, p);
 
 		float cellGap = 8f;
 		float cellW = (abCard.Width - 28f - cellGap * (abCols - 1)) / abCols;
@@ -994,7 +994,7 @@ internal static class ExplorationCharacterDossierView
 
 		// --- E. 6-Column Specialties Strip (Letter-Only Rank, NO numeric tail!) ---
 		var specCard = new EgoRect(x, y, cw, specH);
-		DrawSectionCardShell(ui, specCard, "专长技艺", "SPECIALTIES", EgoOrbitalPalette.EmeraldGlow, p);
+		DrawSectionCardShell(ui, specCard, ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.specialties"), "SPECIALTIES", EgoOrbitalPalette.EmeraldGlow, p);
 
 		var specs = npc.Specialties ?? [];
 		if (specs.Count > 0)
@@ -1029,7 +1029,7 @@ internal static class ExplorationCharacterDossierView
 
 		// --- F. Affinity-Gated Secret Dossier Notes ---
 		var secCard = new EgoRect(x, y, cw, secH);
-		DrawSectionCardShell(ui, secCard, "深度档案与个人剧情", $"解锁 {npc.StoryStageCompleted}/{npc.StoryStageTotal}", EgoOrbitalPalette.RoseOrbit, p);
+		DrawSectionCardShell(ui, secCard, ViewText.Get("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.7"), ViewText.Format("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.8", ("story_stage_completed", npc.StoryStageCompleted), ("story_stage_total", npc.StoryStageTotal)), EgoOrbitalPalette.RoseOrbit, p);
 
 		float sy = secCard.Y + 32f;
 		for (int i = 0; i < secrets.Count; i++)
@@ -1057,7 +1057,7 @@ internal static class ExplorationCharacterDossierView
 				new EgoRect(nr.X + 27f, nr.Y + 5f, nr.Width - 37f, 16f),
 				ui.TextArena.Alloc(note.Title), 10.8f, noteTitleCol.WithAlpha(p), bold: true, zIndex: 326);
 
-			string body = note.Unlocked ? note.Text : $"好感度达到 {note.RequiredFavor} 解锁（当前 {npc.Favorability}/{note.RequiredFavor}）";
+			string body = note.Unlocked ? note.Text : ViewText.Format("ui.exploration.exploration_character_dossier_view.print_state_dossier_scroll.body", ("required_favor", note.RequiredFavor), ("favorability", npc.Favorability), ("required_favor2", note.RequiredFavor));
 			ui.DrawBuffer.AddText(
 				new EgoRect(nr.X + 10f, nr.Y + 24f, nr.Width - 20f, 25f),
 				ui.TextArena.Alloc(body), 10.4f,
@@ -1194,14 +1194,14 @@ internal static class ExplorationCharacterDossierView
 			EgoColor.White, default, 327);
 		ui.DrawBuffer.AddText(
 			new EgoRect(zoomBadge.X + 22f, zoomBadge.Y + 3f, zoomBadge.Width - 26f, 16f),
-			ui.TextArena.Alloc("细看"), 10.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: 327);
+			ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.true")), 10.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: 327);
 
 		if (frameHov && ui.TryConsumePointerRelease())
 			state.DossierPortraitZoomOpen = true;
 
 		// 3 Portrait Mode Pills (立绘 / 头像 / 卡面)
 		float cy = frameR.Bottom + 7f;
-		string[] pModes = ["立绘", "头像", "卡面"];
+		string[] pModes = [ViewText.Get("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.p_modes"), ViewText.Get("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.p_modes.2"), ViewText.Get("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.p_modes.3")];
 		float pmW = (col.Width - 8f) / 3f;
 		for (int i = 0; i < 3; i++)
 		{
@@ -1212,7 +1212,7 @@ internal static class ExplorationCharacterDossierView
 		cy += 29f;
 
 		// Outfit Switcher Pill
-		string outfitBtn = pInfo.AvailableOutfitCount > 1 ? $"切换服装 ({pInfo.AvailableOutfitCount}套)" : $"服装 · {npc.OutfitLabel}";
+		string outfitBtn = pInfo.AvailableOutfitCount > 1 ? ViewText.Format("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.outfit_btn", ("available_outfit_count", pInfo.AvailableOutfitCount)) : ViewText.Format("ui.exploration.exploration_character_dossier_view.right_portrait_showcase.outfit_btn.2", ("outfit_label", npc.OutfitLabel));
 		if (ExplorationEgoUiViews.DrawCompactPill(ui, state, EgoId.Hash("ci_outfit_sw"), new EgoRect(col.X, cy, col.Width, 27f), outfitBtn, CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, blocked, zIndex: 326))
 			cb.CycleNpcOutfit(npc.Id);
 		cy += 32f;
@@ -1261,14 +1261,14 @@ internal static class ExplorationCharacterDossierView
 			float halfW = (row.Width - 6f) * 0.5f;
 			if (ExplorationEgoUiViews.DrawCompactPill(
 				ui, state, EgoId.Hash("ci_ft_foc"), new EgoRect(row.X, row.Y, halfW, row.Height),
-				"聚焦互动", CyberIcons.PackTextureId(CyberIcon.Eye, EgoOrbitalPalette.ElectricCyan),
+				ViewText.Get("ui.exploration.exploration_character_dossier_view.contextual_character_actions"), CyberIcons.PackTextureId(CyberIcon.Eye, EgoOrbitalPalette.ElectricCyan),
 				EgoOrbitalPalette.ElectricCyan, blocked, zIndex: 326))
 			{
 				cb.SelectTarget(npc.Id);
 				state.CharInfoOverlayOpen = false;
 			}
 
-			string compLbl = npc.IsFollowing ? "暂别同行" : "邀请同行";
+			string compLbl = npc.IsFollowing ? ViewText.Get("ui.exploration.exploration_character_dossier_view.contextual_character_actions.comp_lbl") : ViewText.Get("ui.exploration.exploration_character_dossier_view.contextual_character_actions.comp_lbl.2");
 			EgoColor compCol = npc.IsFollowing ? EgoOrbitalPalette.RoseOrbit : EgoOrbitalPalette.EmeraldGlow;
 			if (ExplorationEgoUiViews.DrawCompactPill(
 				ui, state, EgoId.Hash("ci_ft_comp"), new EgoRect(row.X + halfW + 6f, row.Y, halfW, row.Height),
@@ -1282,7 +1282,7 @@ internal static class ExplorationCharacterDossierView
 		{
 			if (ExplorationEgoUiViews.DrawCompactPill(
 				ui, state, EgoId.Hash("ci_ft_sum"), row,
-				"召唤至当前房间", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold),
+				ViewText.Get("ui.exploration.exploration_character_dossier_view.contextual_character_actions.2"), CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold),
 				EgoOrbitalPalette.ChampagneGold, blocked, zIndex: 326))
 			{
 				cb.SummonSpirit(npc.Id);
@@ -1293,7 +1293,7 @@ internal static class ExplorationCharacterDossierView
 		{
 			if (ExplorationEgoUiViews.DrawCompactPill(
 				ui, state, EgoId.Hash("ci_ft_goto"), row,
-				"前往并聚焦", CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan),
+				ViewText.Get("ui.exploration.exploration_character_dossier_view.contextual_character_actions.3"), CyberIcons.PackTextureId(CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan),
 				EgoOrbitalPalette.ElectricCyan, blocked, zIndex: 326))
 			{
 				state.CharInfoOverlayOpen = false;
@@ -1404,16 +1404,16 @@ internal static class ExplorationCharacterDossierView
 
 		float dx = aceR.Right + 14f;
 		float dw = MathF.Max(140f, deckBox.Right - dx - 14f);
-		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 10f, dw, 16f), ui.TextArena.Alloc("主战卡组与决斗履历"), 11.2f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
-		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 32f, dw, 22f), ui.TextArena.Alloc($"{npc.PreferredDeckName}   (决斗评级 {npc.DuelRating})"), 13.6f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 58f, dw, 18f), ui.TextArena.Alloc($"累计交手：{npc.DuelsFought} 场  ·  {(npc.LinkedCardCode > 0 ? $"绑定王牌卡号 #{npc.LinkedCardCode}" : "独立决斗者")}  ·  状态：{(npc.AssignedToShop ? "旗舰卡店值班中" : "街区活动")}"), 11.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 10f, dw, 16f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true")), 11.2f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 32f, dw, 22f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.2", ("preferred_deck_name", npc.PreferredDeckName), ("duel_rating", npc.DuelRating))), 13.6f, EgoOrbitalPalette.TextBright.WithAlpha(p), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(dx, deckBox.Y + 58f, dw, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.false", ("duels_fought", npc.DuelsFought), ("value", $"{(npc.LinkedCardCode > 0 ? $"绑定王牌卡号 #{npc.LinkedCardCode}" : "独立决斗者")}"), ("value2", $"{(npc.AssignedToShop ? "旗舰卡店值班中" : "街区活动")}"))), 11.0f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f).WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 
 		y = deckBox.Bottom + 14f;
 		float remainH = MathF.Max(120f, pane.Bottom - y - pad);
 		float halfW = (w - 14f) * 0.5f;
 
 		var leftCol = new EgoRect(x, y, halfW, remainH);
-		ui.DrawBuffer.AddText(new EgoRect(leftCol.X, leftCol.Y, leftCol.Width, 18f), ui.TextArena.Alloc("羁绊阶段阶梯"), 11.6f, EgoOrbitalPalette.RoseOrbit.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(leftCol.X, leftCol.Y, leftCol.Width, 18f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.3")), 11.6f, EgoOrbitalPalette.RoseOrbit.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		float ly = leftCol.Y + 26f;
 		float rowH = Math.Clamp((leftCol.Height - 28f - 5 * 6f) / 6f, 26f, 38f);
 		for (int i = 0; i < s_favorLadder.Length; i++)
@@ -1430,12 +1430,12 @@ internal static class ExplorationCharacterDossierView
 					EgoColor.White, default, 325);
 			}
 			ui.DrawBuffer.AddText(new EgoRect(r.X + (reached ? 28f : 14f), r.Center.Y - 8f, r.Width - 108f, 17f), ui.TextArena.Alloc(lbl), 11.2f, (reached ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextMuted).WithAlpha(p), bold: reached, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-			ui.DrawBuffer.AddText(new EgoRect(r.Right - 84f, r.Center.Y - 7f, 74f, 15f), ui.TextArena.Alloc($"好感 {minFav}"), 10.2f, (reached ? accent : EgoOrbitalPalette.TextDim).WithAlpha(p), bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: 325);
+			ui.DrawBuffer.AddText(new EgoRect(r.Right - 84f, r.Center.Y - 7f, 74f, 15f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.4", ("min_fav", minFav))), 10.2f, (reached ? accent : EgoOrbitalPalette.TextDim).WithAlpha(p), bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: 325);
 			ly += rowH + 6f;
 		}
 
 		var rightCol = new EgoRect(leftCol.Right + 14f, y, halfW, remainH);
-		ui.DrawBuffer.AddText(new EgoRect(rightCol.X, rightCol.Y, rightCol.Width - 60f, 18f), ui.TextArena.Alloc($"个人剧情里程碑 ({npc.StoryStageCompleted}/{npc.StoryStageTotal})"), 11.6f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(rightCol.X, rightCol.Y, rightCol.Width - 60f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.5", ("story_stage_completed", npc.StoryStageCompleted), ("story_stage_total", npc.StoryStageTotal))), 11.6f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		DrawGeometricStoryPips(ui, rightCol.Right - 4f, rightCol.Y + 9f, npc.StoryStageCompleted, npc.StoryStageTotal, p, zIndex: 325);
 
 		float sy = rightCol.Y + 26f;
@@ -1452,8 +1452,8 @@ internal static class ExplorationCharacterDossierView
 				CyberIcons.PackTextureId(stIcon, stCol.WithAlpha(p)),
 				EgoColor.White, default, 325);
 			ui.DrawBuffer.AddText(new EgoRect(sr.X + 29f, sr.Y + 6f, sr.Width - 104f, 17f), ui.TextArena.Alloc(s_storyStageTitles[i]), 11.4f, (done ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextMuted).WithAlpha(p), bold: done, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
-			ui.DrawBuffer.AddText(new EgoRect(sr.Right - 76f, sr.Y + 7f, 66f, 15f), ui.TextArena.Alloc(done ? "已达成" : $"好感 {s_storyStageReqs[i]}"), 10.0f, stCol.WithAlpha(p), bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: 325);
-			string hint = done ? "已达成该羁绊里程碑，可在历史回想中重温对话。" : $"通过日常交流、决斗切磋或同行探索提升好感度至 {s_storyStageReqs[i]} 解锁。";
+			ui.DrawBuffer.AddText(new EgoRect(sr.Right - 76f, sr.Y + 7f, 66f, 15f), ui.TextArena.Alloc(done ? ViewText.Get("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.6") : ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.true.7", ("value", s_storyStageReqs[i]))), 10.0f, stCol.WithAlpha(p), bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: 325);
+			string hint = done ? ViewText.Get("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.hint") : ViewText.Format("ui.exploration.exploration_character_dossier_view.deck_and_story_tab.hint.2", ("value", s_storyStageReqs[i]));
 			ui.DrawBuffer.AddText(new EgoRect(sr.X + 12f, sr.Y + 26f, sr.Width - 24f, 16f), ui.TextArena.Alloc(hint), 10.2f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 325);
 			sy += sRowH + 8f;
 		}
@@ -1479,7 +1479,7 @@ internal static class ExplorationCharacterDossierView
 		float y = pane.Y + pad;
 		float w = pane.Width - pad * 2f;
 
-		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc($"通用台词口上风格  ·  当前：{npc.SpeechStyleKey}"), 11.6f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.true", ("speech_style_key", npc.SpeechStyleKey))), 11.6f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		y += 24f;
 
 		int cols = w >= 620f ? 4 : 3;
@@ -1499,7 +1499,7 @@ internal static class ExplorationCharacterDossierView
 		int rows = (s_speechArchetypes.Length + cols - 1) / cols;
 		y += rows * (bh + 6f) + 14f;
 
-		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc($"对话专属主题色  ·  当前：{npc.AccentHex}"), 11.6f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
+		ui.DrawBuffer.AddText(new EgoRect(x, y, w, 18f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.true.2", ("accent_hex", npc.AccentHex))), 11.6f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f).WithAlpha(p), bold: true, zIndex: 325);
 		y += 24f;
 
 		int pCols = 5;
@@ -1522,14 +1522,14 @@ internal static class ExplorationCharacterDossierView
 		float prevH = MathF.Max(86f, pane.Bottom - y - pad);
 		var prevBox = new EgoRect(x, y, w, prevH);
 		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = prevBox, FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.84f * p), BorderColor = rawAccent.WithAlpha(0.70f * p), BorderWidth = 1.2f, Radius = EgoCornerRadii.All(12f), ZIndex = 324 });
-		ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Y + 10f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc($"实时台词配色预览  ·  {npc.Name} ({npc.SpeechStyleKey})"), 10.8f, accent.WithAlpha(p), bold: true, zIndex: 325);
-		string sampleQuote = $"「今天星辉城的卡片共鸣也格外清晰呢，{npc.ShortName} 已经准备好和你来一场精彩的决斗了！」";
+		ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Y + 10f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.true.3", ("name", npc.Name), ("speech_style_key", npc.SpeechStyleKey))), 10.8f, accent.WithAlpha(p), bold: true, zIndex: 325);
+		string sampleQuote = ViewText.Format("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.sample_quote", ("short_name", npc.ShortName));
 		ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Y + 32f, prevBox.Width - 28f, MathF.Max(22f, prevH - 62f)), ui.TextArena.Alloc(sampleQuote), 13.0f, accent.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 2, zIndex: 325);
 
 		if (!string.IsNullOrWhiteSpace(npc.KojoScript))
-			ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Bottom - 24f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc($"已绑定专属口上脚本：{npc.KojoScript}（支持 EraScript 热重载）"), 10.0f, EgoOrbitalPalette.EmeraldGlow.EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f).WithAlpha(p), bold: false, zIndex: 325);
+			ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Bottom - 24f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.false", ("kojo_script", npc.KojoScript))), 10.0f, EgoOrbitalPalette.EmeraldGlow.EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f).WithAlpha(p), bold: false, zIndex: 325);
 		else
-			ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Bottom - 24f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc("当前使用性格通用口上（可在外置 data/characters/*.erc 或 Mod 中绑定专属 .erk）"), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, zIndex: 325);
+			ui.DrawBuffer.AddText(new EgoRect(prevBox.X + 14f, prevBox.Bottom - 24f, prevBox.Width - 28f, 16f), ui.TextArena.Alloc(ViewText.Get("ui.exploration.exploration_character_dossier_view.speech_and_color_tab.false.2")), 10.0f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, zIndex: 325);
 	}
 
 	private static void RenderPortraitZoomLightbox(
@@ -1557,7 +1557,7 @@ internal static class ExplorationCharacterDossierView
 		else
 			ui.DrawBuffer.AddText(new EgoRect(imgR.X, imgR.Center.Y - 36f, imgR.Width, 72f), ui.TextArena.Alloc(npc.Monogram), 68f, EgoOrbitalPalette.ChampagneGold, bold: true, textAlign: EgoAlign.Center, zIndex: z + 2);
 
-		ui.DrawBuffer.AddText(new EgoRect(vp.X + 20f, imgR.Bottom + 14f, vp.Width - 40f, 22f), ui.TextArena.Alloc($"{npc.Name} · {npc.OutfitLabel}   （点击任意处或按 Esc 返回）"), 13.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: z + 2);
+		ui.DrawBuffer.AddText(new EgoRect(vp.X + 20f, imgR.Bottom + 14f, vp.Width - 40f, 22f), ui.TextArena.Alloc(ViewText.Format("ui.exploration.exploration_character_dossier_view.portrait_zoom_lightbox.true", ("name", npc.Name), ("outfit_label", npc.OutfitLabel))), 13.0f, EgoColor.White, bold: true, textAlign: EgoAlign.Center, zIndex: z + 2);
 
 		if (ui.TryConsumePointerRelease())
 			state.DossierPortraitZoomOpen = false;

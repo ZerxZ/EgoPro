@@ -72,7 +72,7 @@ public sealed record DuelSpiritCallout(
 ///   <item>Pre-duel Wager catalog &amp; settlement metadata for Exploration duels.</item>
 /// </list>
 /// </summary>
-public sealed class EraDuelBridgeService : IEraDuelBridgeScriptHost
+public sealed partial class EraDuelBridgeService : IEraDuelBridgeScriptHost
 {
 	private static readonly DuelWagerDefinition s_minimalFallbackWager = new(
 		DuelWagerKind.Friendly, "friendly", "切磋对局", "无赌注", "#38E1FF",
@@ -270,7 +270,7 @@ public sealed class EraDuelBridgeService : IEraDuelBridgeScriptHost
 				}
 			}
 
-			// Also auto-register any character in cast.erc that explicitly sets card_code > 0 and isn't already bound
+			// Also auto-register any character in data/characters/ that explicitly sets card_code > 0 and isn't already bound
 			foreach (EraCharaDef ch in content.Characters)
 			{
 				if (ch.LinkedCardCode > 0 && !_spiritsByCard.ContainsKey(ch.LinkedCardCode))
@@ -340,6 +340,7 @@ public sealed class EraDuelBridgeService : IEraDuelBridgeScriptHost
 		{
 			_recentMaterials.Clear();
 			_firedComboIdsThisDuel.Clear();
+			_monsterTalkCounts.Clear();
 			_lastCalloutTickMs = 0;
 		}
 	}

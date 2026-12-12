@@ -22,6 +22,8 @@ namespace EgoPro.GodotBridge.UI;
 [GlobalClass]
 public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 {
+	[Signal] public delegate void OpenStoryMissionsRequestedEventHandler();
+	[Signal] public delegate void OpenStorySoloRequestedEventHandler();
 	[Signal] public delegate void PlaySfxRequestedEventHandler(string sfxKey);
 	[Signal] public delegate void OpenCardShopRequestedEventHandler();
 	[Signal] public delegate void OpenDeckEditorRequestedEventHandler();
@@ -130,14 +132,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				_state.SafeStreamMode = _bridge.GetSafeStreamMode();
 				_state.OnboardingDismissed = _bridge.get_onboarding_completed();
 
-				// Fresh Save Opening Sequence: automatically launch Tushan Three Sisters Gal Onboarding & Crisis Deck Selection!
-				string tushanStage = _bridge.GetTushanOnboardingStage();
-				if (string.Equals(tushanStage, "pending_intro", StringComparison.OrdinalIgnoreCase) ||
-					string.Equals(tushanStage, "crisis_active", StringComparison.OrdinalIgnoreCase))
-				{
-
-					StartVnTheater("tushan_newgame_onboarding", scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
-				}
+				RestoreDialogueOrOpening();
 			}
 			else
 			{
@@ -157,7 +152,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			_vnEngine.StateChanged -= OnEraVnStateChanged;
 			_vnEngine.StageCueEmitted -= OnEraVnStageCueEmitted;
 			_vnEngine.SessionEnded -= OnEraVnSessionEnded;
-			_vnEngine.Stop();
+			_vnEngine.Stop(keepCheckpoint: true);
 			_subscribedToVnEngine = false;
 		}
 		if (_bridge is not null && _subscribedToBridge)
@@ -175,7 +170,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	public override void _Input(InputEvent @event)
 	{
 		// 打开地图后由 GDScript 的原生 Control 处理触摸、焦点和手柄。
-		if (!_state.TransitOverlayOpen && !_state.ActionDockExpanded) base._Input(@event);
+		if (!_state.TransitOverlayOpen && !_state.ActionDockExpanded && _state.PendingWagerLaunch is null)
+			base._Input(@event);
 	}
 
 	public override void _Process(double delta)
@@ -185,7 +181,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_state.SuppressChoiceInput = false;
 		_state.Tick(dt, ReducedMotion);
 		bool ctrlHeld = !Engine.IsEditorHint() && Input.IsKeyPressed(Key.Ctrl);
-		_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
+		if (!_state.OverlayStack.HasAnyOpen && !_state.ExternalOverlayActive && !_state.VnDialogue.BacklogOpen)
+			_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
 		if (_state.VnDialogue.IsTyping || _state.VnDialogue.AutoMode || _state.VnDialogue.SkipMode ||
 			_state.VnDialogue.StageShakeTimer > 0f || _state.VnDialogue.StageFlashAlpha > 0f)
 		{
@@ -214,7 +211,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				if (periodicAuto is { Success: true })
 				{
 					_state.WorldSaveCatalog = periodicAuto.Catalog;
-					_state.ShowToast("💾 定时自动存档完成（每 10 分钟 · 最多保留 10 份）", 2.4f);
+					_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.process"), 2.4f);
 					QueueRedraw();
 				}
 				else if (_state.SaveLoadOverlayOpen)
@@ -237,6 +234,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			SyncTransitView();
 			SyncActionView();
+			SyncDuelInvitation();
 		}
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree() && !_state.ExternalOverlayActive)
@@ -244,7 +242,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			if (!_state.HasModalOpen && !_state.SystemMenuOpen && FocusNavigator.FocusedId.IsValid)
 				_state.LastBaseFocusId = FocusNavigator.FocusedId;
 			SyncDossierSearchLineEdit();
-			if (_state.TransitOverlayOpen || _state.ActionDockExpanded) return;
+			if (_state.TransitOverlayOpen || _state.ActionDockExpanded || _state.PendingWagerLaunch is not null) return;
 			HandleRightClickRadialToggle();
 			HandleKeyboardShortcuts();
 		}
@@ -265,7 +263,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				"dossier_roster_search",
 				_state.DossierSearchInputRect,
 				_state.DossierSearchQuery,
-				"搜索角色名 / ID / 特性...",
+				ViewText.Get("ui.hosts.exploration_ego_ui.sync_dossier_search_line_edit.dossier_roster_search"),
 				onChanged: txt => { _state.DossierSearchQuery = txt; _state.DossierRosterScroll = 0f; MarkDirty(2); },
 				onSubmitted: _ => MarkDirty(2),
 				visible: true,
@@ -382,13 +380,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		else if (vnPreviewMode == 4 || vnPreviewMode == 5)
 		{
 
-			StartVnTheater("tushan_newgame_onboarding", instantFirstLine: true, waitSynchronously: true, scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
+			StartOpening(preview: true);
 			if (vnPreviewMode == 5)
 			{
 				// Advance past the First-Encounter CG to Tushan trio standing stage + fire a toast to verify zero face overlap!
 				for (int step = 0; step < 5; step++)
 					AdvanceVnTheaterOnceForPreview();
-				_state.ShowToast("危机平息！已适配「星钢机神 · 特摄多变形态」原创本家卡组（+300 DP）", 4.0f);
+				_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.set_preview_overlay_for_test"), 4.0f);
 			}
 		}
 		else if (showTransit)
@@ -438,7 +436,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			TargetNpcSnapshot src = basePool[idx % basePool.Count];
 			bool isExtra = idx >= basePool.Count;
-			string extraName = isExtra ? $"{src.ShortName}·分身{idx - basePool.Count + 1}" : src.ShortName;
+			string extraName = isExtra ? ViewText.Format("ui.hosts.exploration_ego_ui.set_crowd_preview_for_test.extra_name", ("short_name", src.ShortName), ("value", idx - basePool.Count + 1)) : src.ShortName;
 			roster.Add(src with
 			{
 				Id = isExtra ? $"{src.Id}_crowd_{idx}" : src.Id,
@@ -491,7 +489,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			{
 				DungeonRunSnapshot cur = _bridge.GetDungeonSnapshot();
 				if (forceNewRun || !cur.HasActiveRun)
-					cur = _bridge.DungeonStartRun("builtin:ego_resonance").Snapshot;
+					cur = _bridge.DungeonStartRun(MainLobbyViews.PlayerDeck).Snapshot;
 				_state.DungeonSnapshot = cur;
 			}
 			_state.DungeonOverlayOpen = true;
@@ -576,7 +574,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				Favorability: focused.Favorability,
 				Text: sampleLine,
 				HighlightQuote: "",
-				TagLabel: "对话"));
+				TagLabel: ViewText.Get("ui.hosts.exploration_ego_ui.set_cast_preview_for_test")));
 			logs = nextLogs;
 		}
 
@@ -615,6 +613,10 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			["roster"] = _state.RoomRosterDrawerOpen,
 			["dialogue"] = _state.DialogueActive,
 			["vn"] = _state.VnTheaterActive,
+			["vn_choices"] = _state.VnDialogue.CurrentLine?.Responses?.Count ?? 0,
+			["vn_saved"] = _vnEngine?.SavedCheckpoint is not null,
+			["vn_error"] = _vnEngine?.LastError ?? "",
+			["vn_script"] = _bridge?.Service?.ResolveDialogueScene("vn_theater").Script ?? "",
 			["ui_hidden"] = _state.VnDialogue.UiHidden,
 			["player_sheet"] = _state.PlayerSheetOverlayOpen,
 			["char_dossier"] = _state.CharInfoOverlayOpen,
@@ -811,7 +813,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			QueueRedraw();
 			return true;
 		}
-		if (_state.VnTheaterActive)
+		if (_state.VnTheaterActive && !_state.SaveLoadOverlayOpen)
 		{
 			StopVnTheater();
 			EmitSfx("cancel");
@@ -841,7 +843,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return true;
 		}
 
-		_bridge?.AutoSaveWorld("返回主大厅自动存档");
+		_bridge?.AutoSaveWorld(ViewText.Get("ui.hosts.exploration_ego_ui.handle_back_action"));
 		EmitSfx("cancel");
 		EmitSignal(SignalName.ReturnToLobbyRequested);
 		return true;
@@ -865,7 +867,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_state.DialogueActive && !_state.OverlayStack.HasAnyOpen)
 		{
 			if (_state.VnDialogue.BacklogOpen) return;
-			if (ConsumeShortcut(Key.L)) _state.VnDialogue.BacklogOpen = true;
+			if (_state.VnTheaterActive && ConsumeShortcut(Key.F5)) OnQuickAutoSaveWorld();
+			else if (_state.VnTheaterActive && ConsumeShortcut(Key.F9)) OnSaveProgress();
+			else if (ConsumeShortcut(Key.L)) _state.VnDialogue.BacklogOpen = true;
 			else if (ConsumeShortcut(Key.H)) _state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
 			else if (NavAcceptThisFrame || ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter))
 			{
@@ -957,6 +961,12 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				}
 				return;
 			}
+		}
+
+		if (!_state.OverlayStack.HasAnyOpen && !_state.SystemMenuOpen && !_state.VnDialogue.BacklogOpen)
+		{
+			if (ConsumeShortcut(Key.J)) { OpenStoryPanel(SignalName.OpenStoryMissionsRequested); return; }
+			if (ConsumeShortcut(Key.U)) { OpenStoryPanel(SignalName.OpenStorySoloRequested); return; }
 		}
 
 		if (ConsumeShortcut(Key.V))
@@ -1153,7 +1163,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		CycleNpcOutfit = OnCycleNpcOutfit,
 		OpenDungeonTower = OnOpenDungeonTower,
 		OpenSpiritChamber = OnOpenSpiritChamber,
-		ConfirmWagerLaunch = OnConfirmWagerLaunch,
 		SummonSpirit = OnSummonSpirit,
 		DismissSpirit = OnDismissSpirit,
 		BatchSummonFavorites = OnBatchSummonFavorites,
@@ -1207,6 +1216,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ResolveSceneBackgroundTextureId = ResolveSceneBackgroundTextureId,
 		ResolveSignatureCardTextureId = ResolveSignatureCardTextureId,
 		OpenCgGallery = OnOpenCgGallery,
+		OpenStoryMissions = () => OpenStoryPanel(SignalName.OpenStoryMissionsRequested),
+		OpenStorySolo = () => OpenStoryPanel(SignalName.OpenStorySoloRequested),
 		OpenAlterSphereGrid = OnOpenAlterSphereGrid,
 		GetAlterSphereCallbacks = BuildAlterSphereCallbacks,
 		DismissActiveEventCg = OnDismissActiveEventCg,
@@ -1216,6 +1227,16 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ResolveCgTexture = (path, fullRes) => CgImageTextureLoader.ResolveForHost(this, path, fullRes),
 		PlaySfx = EmitSfx,
 	};
+
+	private void OpenStoryPanel(StringName signal)
+	{
+		if (_state.DialogueActive || _state.ExternalOverlayActive) return;
+		_state.CloseAllOverlays();
+		ClearPendingPointerInput();
+		EmitSfx("button");
+		EmitSignal(signal);
+		MarkDirty();
+	}
 
 	private void OnOpenCgGallery()
 	{
@@ -1259,7 +1280,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		PreviewOperation = (handId, fx, fy, tx, ty) =>
 			_bridge is not null
 				? _bridge.AlterSpherePreviewOperation(handId, fx, fy, tx, ty)
-				: new AlterSphereHoverPreview(false, "", "桥接未就绪", tx, ty, false, false, false, false, AlterSphereResonanceTier.None, [], [], [], 0, 0, 0, []),
+				: new AlterSphereHoverPreview(false, "", ViewText.Get("ui.hosts.exploration_ego_ui.alter_sphere_callbacks"), tx, ty, false, false, false, false, AlterSphereResonanceTier.None, [], [], [], 0, 0, 0, []),
 		PlaceFromHand = (handId, x, y) =>
 		{
 			if (_bridge is not null)
@@ -1283,7 +1304,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ToggleTileLock = (x, y, locked) =>
 		{
 			if (_bridge is not null)
-				ApplyAlterSphereOutcomeUi(_bridge.AlterSphereSetTileLock(x, y, locked, locked ? "玩家手动锁定保护" : ""));
+				ApplyAlterSphereOutcomeUi(_bridge.AlterSphereSetTileLock(x, y, locked, locked ? ViewText.Get("ui.hosts.exploration_ego_ui.alter_sphere_callbacks.2") : ""));
 		},
 		ToggleHandPin = (handId, pinned) =>
 		{
@@ -1359,7 +1380,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			_state.AlterSphereOverlayOpen = false;
 
-			StartVnTheater("tushan_monthly_collection", scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
+			StartVnTheater(_bridge?.Service?.RpgWorld.GetMonthlySceneKey() ?? "");
 			EmitSfx("button");
 			QueueRedraw();
 		},
@@ -1370,9 +1391,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			AlterSphereDuelModifierBundle bundle = _bridge.AlterSpherePrepareDuelModifiers(x, y, partnerId ?? "");
 			AlterSphereCellSnapshot? cell = _state.AlterSphereSnapshot?.Cells.FirstOrDefault(c => c.X == x && c.Y == y);
 			AlterSphereAttractedCharacter? opp = cell?.AttractedCharacters.FirstOrDefault();
-			string oppName = opp is not null ? $"{opp.DisplayName}（{bundle.TileName}）" : $"星域守卫（{bundle.TileName}）";
-			string botDeckId = !string.IsNullOrWhiteSpace(opp?.PreferredDeckId) ? opp.PreferredDeckId : "builtin:vanguard_leon";
-			_state.ShowToast($"⚔ 载入星域决斗规则：{bundle.BuildCompactSummary()}", 3.0f);
+			string oppName = opp is not null ? $"{opp.DisplayName}（{bundle.TileName}）" : ViewText.Format("ui.hosts.exploration_ego_ui.alter_sphere_callbacks.opp_name", ("tile_name", bundle.TileName));
+			string botDeckId = !string.IsNullOrWhiteSpace(opp?.PreferredDeckId) ? opp.PreferredDeckId : MainLobbyViews.BotDeck;
+			_state.ShowToast(ViewText.Format("ui.hosts.exploration_ego_ui.alter_sphere_callbacks.3", ("build_compact_summary", bundle.BuildCompactSummary())), 3.0f);
 			_state.AlterSphereOverlayOpen = false;
 			EmitSfx("button");
 			EmitSignal(
@@ -1408,7 +1429,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (shown && entry is not null)
 		{
 			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-			_state.ShowToast($"✦ 舞台已投影 CG：{entry.Title}", 2.4f);
+			_state.ShowToast(ViewText.Format("ui.hosts.exploration_ego_ui.show_event_cg_on_stage", ("title", entry.Title)), 2.4f);
 		}
 		QueueRedraw();
 	}
@@ -1421,7 +1442,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (found)
 		{
 			_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-			_state.ShowToast(isFav ? "★ 已加入 CG 收藏夹" : "☆ 已取消 CG 收藏", 1.8f);
+			_state.ShowToast(isFav ? ViewText.Get("ui.hosts.exploration_ego_ui.toggle_cg_favorite") : ViewText.Get("ui.hosts.exploration_ego_ui.toggle_cg_favorite.2"), 1.8f);
 		}
 		QueueRedraw();
 	}
@@ -1432,7 +1453,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		int count = _bridge.UnlockAllCgs();
 		_state.CgGallerySnapshot = _bridge.GetCgGallerySnapshot();
-		_state.ShowToast(count > 0 ? $"✦ 已预览解锁全部 {count} 张未收集 CG！" : "全部 CG 均已解锁。", 2.6f);
+		_state.ShowToast(count > 0 ? ViewText.Format("ui.hosts.exploration_ego_ui.unlock_all_cgs", ("count", count)) : ViewText.Get("ui.hosts.exploration_ego_ui.unlock_all_cgs.2"), 2.6f);
 		QueueRedraw();
 	}
 
@@ -1513,7 +1534,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_state.Snapshot is not { } snap) return;
 		if (snap.PresentNpcs.Count < 2 && !snap.IsGroupInteractionMode)
 		{
-			_state.ShowToast("需要至少两位角色同处一室。", 2f);
+			_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.toggle_group_mode"), 2f);
 			return;
 		}
 		_state.CloseAllOverlays();
@@ -1594,7 +1615,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_bridge.Service.SetPlayerProfile(curName, gender);
 		_bridge.UserSettings.PlayerGender = gender.ToKey();
 		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
-		_state.ShowToast($"主角性别已切换为【{gender.ToDisplayName()}】", 2.4f);
+		_state.ShowToast(ViewText.Format("ui.hosts.exploration_ego_ui.change_player_gender", ("to_display_name", gender.ToDisplayName())), 2.4f);
 		EmitSfx("button");
 		QueueRedraw();
 	}
@@ -1664,6 +1685,14 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 
 		ExplorationActionOutcome outcome = _bridge.ExplorationExecuteCommand(code);
+		if (outcome.Success && outcome.OpenPanelKey is "commissions" or "partner_activity")
+		{
+			_state.CloseAllOverlays();
+			SyncActionView();
+			EmitSfx("button");
+			EmitSignal(SignalName.ActivityPanelRequested, outcome.OpenPanelKey, code);
+			return;
+		}
 		if (string.Equals(outcome.OpenPanelKey, "vn_theater", StringComparison.Ordinal))
 		{
 
@@ -1683,11 +1712,12 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			_state.CloseAllOverlays();
 			bool directLaunch = string.Equals(outcome.OpenPanelKey, "direct_wager_duel", StringComparison.Ordinal);
-			// Open crisp Pre-Duel Wager selector modal for standard [101]/[102] duels; launch directly for direct wager actions [120]..[123]/[127]
-			if (!directLaunch && string.IsNullOrEmpty(duel.IncidentId) && string.IsNullOrEmpty(duel.DungeonNodeId))
+			// 有风险的快捷指令也应先展示代价，玩家确认后才开启对局。
+			if ((!directLaunch || code is 121 or 122 or 123) && string.IsNullOrEmpty(duel.IncidentId) && string.IsNullOrEmpty(duel.DungeonNodeId))
 			{
 				_state.PendingWagerLaunch = duel;
 				EmitSfx("button");
+				MarkDirty();
 				return;
 			}
 			EmitSfx("duel_start");
@@ -1711,302 +1741,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		else if (!string.IsNullOrWhiteSpace(outcome.Message))
 			_state.ShowToast(outcome.Message, 2.8f);
 		EmitSfx(outcome.Success ? "button" : "cancel");
-	}
-
-	private void BindVnTheaterEngine(EraVnTheaterEngine engine)
-	{
-		if (ReferenceEquals(_vnEngine, engine) && _subscribedToVnEngine)
-			return;
-		if (_vnEngine is not null && _subscribedToVnEngine)
-		{
-			_vnEngine.StateChanged -= OnEraVnStateChanged;
-			_vnEngine.StageCueEmitted -= OnEraVnStageCueEmitted;
-			_vnEngine.SessionEnded -= OnEraVnSessionEnded;
-		}
-		_vnEngine = engine;
-		_vnEngine.StateChanged += OnEraVnStateChanged;
-		_vnEngine.StageCueEmitted += OnEraVnStageCueEmitted;
-		_vnEngine.SessionEnded += OnEraVnSessionEnded;
-		_subscribedToVnEngine = true;
-	}
-
-	private void DrainVnMainThreadQueue()
-	{
-		bool changed = false;
-		while (_vnMainThreadQueue.TryDequeue(out Action? action))
-		{
-			action();
-			changed = true;
-		}
-		if (changed)
-			QueueRedraw();
-	}
-
-	private void OnEraVnStateChanged(EraVnLineState vnLine)
-	{
-		_vnMainThreadQueue.Enqueue(() => ApplyEraVnLineOnMainThread(vnLine));
-	}
-
-	private void OnEraVnStageCueEmitted(EraVnStageCue cue)
-	{
-		_vnMainThreadQueue.Enqueue(() => ApplyEraVnStageCueOnMainThread(cue));
-	}
-
-	private void OnEraVnSessionEnded()
-	{
-		_vnMainThreadQueue.Enqueue(HandleEraVnSessionEndedOnMainThread);
-	}
-
-	private void ApplyEraVnLineOnMainThread(EraVnLineState vnLine)
-	{
-		if (!_state.VnTheaterActive)
-			return;
-
-		// Track active VN stage cast strictly from speakers participating in this scene (never unrelated room bystanders!)
-		RegisterVnStageSpeaker(vnLine.SpeakerKey, updateLastSpeaker: true);
-		if (vnLine.ConcurrentLines is { Count: > 0 })
-		{
-			for (int i = 0; i < vnLine.ConcurrentLines.Count; i++)
-				RegisterVnStageSpeaker(vnLine.ConcurrentLines[i].SpeakerKey, updateLastSpeaker: false);
-		}
-
-		EgoDialogueLine line = EgoVnDialogueHostBridge.ToEgoDialogueLine(vnLine, _state.VnLastLineId);
-		_state.VnLastLineId = line.Id;
-		bool instant = vnLine.IsChoicePromptUpdate || _vnInstantNextLine;
-		_vnInstantNextLine = false;
-		_state.VnDialogue.SetLine(line, instant: instant);
-
-		if (_bridge is not null)
-			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
-	}
-
-	private void RegisterVnStageSpeaker(string? speakerKey, bool updateLastSpeaker)
-	{
-		if (string.IsNullOrWhiteSpace(speakerKey) ||
-			string.Equals(speakerKey, "player", StringComparison.OrdinalIgnoreCase) ||
-			string.Equals(speakerKey, "narrator", StringComparison.OrdinalIgnoreCase) ||
-			string.Equals(speakerKey, "system", StringComparison.OrdinalIgnoreCase))
-		{
-			return;
-		}
-
-		if (updateLastSpeaker)
-			_state.VnLastSpeakerNpcId = speakerKey;
-
-		if (!_state.VnStageCastIds.Any(id => string.Equals(id, speakerKey, StringComparison.OrdinalIgnoreCase)) &&
-			_state.VnStageCastIds.Count < 4)
-		{
-			_state.VnStageCastIds.Add(speakerKey);
-		}
-	}
-
-	private void ApplyEraVnStageCueOnMainThread(EraVnStageCue cue)
-	{
-		switch (cue.Kind.ToLowerInvariant())
-		{
-			case "toast" when !string.IsNullOrWhiteSpace(cue.Value):
-				_state.ShowToast(cue.Value, 3.0f);
-				break;
-			case "sfx" or "se":
-				EmitSfx(string.IsNullOrWhiteSpace(cue.Value) ? "button" : cue.Value);
-				break;
-		}
-	}
-
-	private void HandleEraVnSessionEndedOnMainThread()
-	{
-		if (!_state.VnTheaterActive)
-			return;
-
-		StopVnTheater(stopEngine: false);
-		if (_bridge is not null)
-			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
-		_state.ShowToast("对话已结束。", 2.2f);
-	}
-
-	private void OnToggleVnTheater()
-	{
-		_state.ActionDockExpanded = false;
-		if (_state.VnTheaterActive)
-			StopVnTheater();
-		else
-			StartVnTheater("vn_theater");
-		EmitSfx("button");
-		QueueRedraw();
-	}
-
-	private void StartVnTheater(
-		string eventName = "vn_theater",
-		bool instantFirstLine = false,
-		bool waitSynchronously = false,
-		string? scriptRelativePath = null)
-	{
-		if (_vnEngine is null && _bridge?.Service is { } svc)
-			BindVnTheaterEngine(svc.VnTheater);
-
-		if (_vnEngine is null)
-		{
-			_state.ShowToast("EraScript 对话引擎尚未就绪。", 2.4f);
-			return;
-		}
-
-		string effectiveEvent = eventName;
-		(string srcOrPath, bool isFilePath) = !string.IsNullOrWhiteSpace(scriptRelativePath)
-			? EgoVnDialogueHostBridge.ResolveVnErkSource(_bridge, scriptRelativePath)
-			: (string.Equals(eventName, "vn_theater", StringComparison.OrdinalIgnoreCase) && !waitSynchronously
-				? EgoVnDialogueHostBridge.ResolveVnErkSourceForTarget(_bridge, _state.Snapshot?.FocusedTarget, out effectiveEvent)
-				: EgoVnDialogueHostBridge.ResolveVnErkSource(_bridge));
-		_state.VnTheaterActive = true;
-		_state.VnLastLineId = "";
-		_state.VnActiveEventKey = effectiveEvent;
-		_state.VnLastSpeakerNpcId = "";
-		_state.VnStageCastIds.Clear();
-		if (effectiveEvent.StartsWith("tushan_newgame_onboarding", StringComparison.OrdinalIgnoreCase) ||
-			effectiveEvent.StartsWith("tushan_monthly_collection", StringComparison.OrdinalIgnoreCase))
-		{
-			// Exact left-center-right trio cast matching cg_tushan_first_meeting (Feiying / Qingzhi / Ruotao)
-			_state.VnStageCastIds.Add("tushan_feiying");
-			_state.VnStageCastIds.Add("tushan_qingzhi");
-			_state.VnStageCastIds.Add("tushan_ruotao");
-		}
-		else if (effectiveEvent.StartsWith("vn_theater_ryugu_trinity", StringComparison.OrdinalIgnoreCase))
-		{
-			// Left-center-right trio cast matching cg_ryugu_family_hall (Aone / Aori / Aoya)
-			_state.VnStageCastIds.Add("ryugu_aone");
-			_state.VnStageCastIds.Add("ryugu_aori");
-			_state.VnStageCastIds.Add("ryugu_aoya");
-		}
-		else if (_state.Snapshot?.FocusedTarget is { } vnFocus && !string.IsNullOrWhiteSpace(vnFocus.Id) &&
-			effectiveEvent.Contains(vnFocus.Id, StringComparison.OrdinalIgnoreCase))
-		{
-			_state.VnStageCastIds.Add(vnFocus.Id);
-			_state.VnLastSpeakerNpcId = vnFocus.Id;
-		}
-		_state.ClearPendingGalKojoBeats();
-		_state.ShowBacklogHistory = false;
-		_state.VnDialogue.UiHidden = false;
-		_state.VnDialogue.NvlPageLines.Clear();
-		_vnInstantNextLine = instantFirstLine;
-
-		Task<EraVnLineState?> startTask = _vnEngine.StartEventAsync(srcOrPath, effectiveEvent, isFilePath);
-		if (waitSynchronously)
-		{
-			try
-			{
-				startTask.Wait(TimeSpan.FromSeconds(5));
-			}
-			catch
-			{
-				// Handled below via LastError / DrainVnMainThreadQueue
-			}
-			DrainVnMainThreadQueue();
-			if (!_vnEngine.IsActive && _state.VnDialogue.CurrentLine is null)
-			{
-				string err = _vnEngine.LastError;
-				StopVnTheater(stopEngine: false);
-				if (!string.IsNullOrWhiteSpace(err))
-					_state.ShowToast($"剧情脚本加载失败：{err}", 3.5f);
-			}
-			return;
-		}
-
-		_ = startTask.ContinueWith(t =>
-		{
-			if (t.IsFaulted || (t.IsCompletedSuccessfully && t.Result is null))
-			{
-				string err = t.Exception?.GetBaseException().Message ?? _vnEngine.LastError;
-				_vnMainThreadQueue.Enqueue(() =>
-				{
-					if (_state.VnTheaterActive && !_vnEngine.IsActive)
-					{
-						StopVnTheater(stopEngine: false);
-						if (!string.IsNullOrWhiteSpace(err))
-							_state.ShowToast($"剧情脚本加载失败：{err}", 3.5f);
-					}
-				});
-			}
-		}, TaskScheduler.Default);
-	}
-
-	private void AdvanceVnTheaterOnceForPreview()
-	{
-		if (_vnEngine is null || !_vnEngine.IsActive)
-			return;
-		try
-		{
-			_vnInstantNextLine = true;
-			_vnEngine.AdvanceAsync().Wait(TimeSpan.FromSeconds(3));
-			DrainVnMainThreadQueue();
-			_state.VnDialogue.SkipTyping();
-		}
-		catch
-		{
-			// Preview helper best-effort
-		}
-	}
-
-	private void AdvanceVnTheaterToChoicesForPreview()
-	{
-		if (_vnEngine is null || !_vnEngine.IsActive)
-			return;
-		for (int guard = 0; guard < 6 && _vnEngine.IsActive; guard++)
-		{
-			if (_vnEngine.CurrentLine is { Choices.Count: > 0 })
-				break;
-			AdvanceVnTheaterOnceForPreview();
-		}
-		DrainVnMainThreadQueue();
-		_state.VnDialogue.SkipTyping();
-	}
-
-	private void StopVnTheater(bool stopEngine = true)
-	{
-		if (stopEngine)
-			_vnEngine?.Stop();
-
-		_state.VnTheaterActive = false;
-		_state.VnLastLineId = "";
-		_state.VnActiveEventKey = "";
-		_state.VnLastSpeakerNpcId = "";
-		_state.VnStageCastIds.Clear();
-		_vnInstantNextLine = false;
-		_bridge?.HideEventCg();
-		if (_state.VnDialogue.BalloonStyle == EgoDialogueBalloonStyle.NvlFullscreen)
-			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.GalgameClassic;
-		if (_state.Snapshot is not null)
-			_state.SyncLatestNarrativeToVn(_state.Snapshot, forceInstant: true);
-	}
-
-	private void OnVnDialogueAdvanceRequested(string nextId)
-	{
-		if (!_state.VnTheaterActive || _vnEngine is null || !_vnEngine.IsActive)
-		{
-			if (_state.GalDialogueVisible)
-			{
-				if (_state.TryAdvancePendingGalKojoBeat())
-				{
-					EmitSfx("button");
-					QueueRedraw();
-					return;
-				}
-				_state.GalDialogueVisible = false;
-				EmitSfx("button");
-				QueueRedraw();
-			}
-			return;
-		}
-
-		EmitSfx("button");
-		_ = _vnEngine.AdvanceAsync();
-	}
-
-	private void OnVnResponseSelected(EgoDialogueResponse response)
-	{
-		if (!_state.VnTheaterActive || _vnEngine is null || !_vnEngine.IsActive)
-			return;
-
-		EmitSfx("button");
-		_ = _vnEngine.SelectChoiceAsync(response.Id);
 	}
 
 	private void OnToggleCompanion(string npcId)
@@ -2044,7 +1778,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		_bridge.ExplorationDismissAllCompanions();
-		_state.ShowToast("已与全部同行伙伴暂别。", 2.2f);
+		_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.dismiss_all_companions"), 2.2f);
 		EmitSfx("cancel");
 	}
 
@@ -2055,7 +1789,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_bridge.ExplorationCycleStoryteller();
 		string name = _state.Snapshot?.StorytellerName ?? "";
 		if (!string.IsNullOrEmpty(name))
-			_state.ShowToast($"叙事调度已切换为：{name}", 2.4f);
+			_state.ShowToast(ViewText.Format("ui.hosts.exploration_ego_ui.cycle_storyteller", ("name", name)), 2.4f);
 		EmitSfx("button");
 	}
 
@@ -2064,7 +1798,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		_bridge.ExplorationTriggerIncidentNow();
-		_state.ShowToast("已接收一条新的星辉城市通告。", 2.2f);
+		_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.trigger_incident_now"), 2.2f);
 		EmitSfx("button");
 	}
 
@@ -2099,7 +1833,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 
 		_bridge.ExplorationResolveIncident(inc.IncidentId, true);
-		_state.ShowToast($"已处理通告「{inc.Title}」。", 2.8f);
+		_state.ShowToast(ViewText.Format("ui.hosts.exploration_ego_ui.execute_incident_action", ("title", inc.Title)), 2.8f);
 		EmitSfx("button");
 	}
 
@@ -2115,7 +1849,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		bool next = !LowEffectsMode;
 		set_low_effects_mode(next);
-		_state.ShowToast(next ? "已开启低特效模式（原生几何降级渲染）" : "已开启高画质光学 SDF 材质模式", 2.4f);
+		_state.ShowToast(next ? ViewText.Get("ui.hosts.exploration_ego_ui.toggle_low_effects") : ViewText.Get("ui.hosts.exploration_ego_ui.toggle_low_effects.2"), 2.4f);
 		EmitSfx("button");
 	}
 
@@ -2125,8 +1859,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_bridge?.SetSafeStreamMode(_state.SafeStreamMode);
 		_state.ShowToast(
 			_state.SafeStreamMode
-				? "安心模式已开启：仅展示日常安全服装差分（主播/全年龄友好）。"
-				: "安心模式已关闭：已解锁泳装/礼服/自定义扩展服装差分。",
+				? ViewText.Get("ui.hosts.exploration_ego_ui.toggle_safe_stream_mode")
+				: ViewText.Get("ui.hosts.exploration_ego_ui.toggle_safe_stream_mode.2"),
 			2.6f);
 		EmitSfx("button");
 		QueueRedraw();
@@ -2140,7 +1874,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		List<OutfitVariantEntry> allowed = GetFilteredOutfitsForNpc(npcId);
 		if (allowed.Count == 0)
 		{
-			_state.ShowToast("当前角色暂无可切换的多套服装差分（可挂载外部立绘目录）。", 2.4f);
+			_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.cycle_npc_outfit"), 2.4f);
 			EmitSfx("cancel");
 			return;
 		}
@@ -2174,7 +1908,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (duel is null)
 			return;
 		string chosen = string.IsNullOrWhiteSpace(wagerKind) ? "friendly" : wagerKind;
-		_state.SelectedWagerKind = chosen;
 		_state.CloseAllOverlays();
 		EmitSfx("duel_start");
 		EmitSignal(
@@ -2424,7 +2157,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		if (_bridge is null)
 			return;
-		WorldSaveActionResult res = _bridge.CreateNewWorldManualSlot("手动存档");
+		WorldSaveActionResult res = _bridge.CreateNewWorldManualSlot(ViewText.Get("ui.hosts.exploration_ego_ui.create_new_manual_save_slot.res"));
 		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
 		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.8f);
@@ -2447,7 +2180,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		if (_bridge is null)
 			return;
-		WorldSaveActionResult res = _bridge.SaveWorldManualSlot(slotId, "手动存档");
+		WorldSaveActionResult res = _bridge.SaveWorldManualSlot(slotId, ViewText.Get("ui.hosts.exploration_ego_ui.save_to_world_slot.res"));
 		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
 		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.8f);
@@ -2459,7 +2192,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		if (_bridge is null)
 			return;
-		WorldSaveActionResult res = _bridge.AutoSaveWorld("手动刷新自动存档");
+		WorldSaveActionResult res = _bridge.AutoSaveWorld(ViewText.Get("ui.hosts.exploration_ego_ui.quick_auto_save_world.res"));
 		_state.SaveLoadSelectedCharacterId = res.Catalog.ActiveCharacterId;
 		_state.WorldSaveCatalog = res.Catalog;
 		_state.ShowToast(res.Message, 2.6f);
@@ -2493,7 +2226,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			_state.DungeonSnapshot = _bridge.GetDungeonSnapshot();
 			_state.SafeStreamMode = res.AppliedSafeStreamMode;
-			_state.CloseAllOverlays();
+			_state.CloseAllOverlays(snapProgress: true);
+			_vnMainThreadQueue.Clear();
+			ResetStagePresentation();
+			_state.VnTheaterActive = false;
+			_state.VnDialogue.AutoMode = _state.VnDialogue.SkipMode = false;
+			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
+			RestoreDialogueOrOpening();
 		}
 		_state.ShowToast(res.Message, 3.0f);
 		EmitSfx(res.Success ? "button" : "cancel");
@@ -2541,7 +2280,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null || string.IsNullOrWhiteSpace(portraitId))
 			return;
 		_bridge.SetPlayerPortrait(portraitId);
-		_state.ShowToast("已更新主角立绘。", 2.0f);
+		_state.ShowToast(ViewText.Get("ui.hosts.exploration_ego_ui.select_player_portrait"), 2.0f);
 		EmitSfx("button");
 		QueueRedraw();
 	}
@@ -2554,8 +2293,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		{
 			FileMode = FileDialog.FileModeEnum.OpenFile,
 			Access = FileDialog.AccessEnum.Filesystem,
-			Title = "导入自定义玩家立绘（PNG / JPG / WebP）",
-			Filters = ["*.png, *.jpg, *.jpeg, *.webp ; 立绘图片"],
+			Title = ViewText.Get("ui.hosts.exploration_ego_ui.import_custom_player_portrait.dlg"),
+			Filters = [ViewText.Get("ui.hosts.exploration_ego_ui.import_custom_player_portrait.dlg.2")],
 			UseNativeDialog = true,
 		};
 		dlg.FileSelected += path =>
@@ -2581,7 +2320,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void OnReturnToLobby()
 	{
-		_bridge?.AutoSaveWorld("返回主大厅自动存档");
+		_bridge?.AutoSaveWorld(ViewText.Get("ui.hosts.exploration_ego_ui.return_to_lobby"));
 		_state.CloseAllOverlays();
 		EmitSfx("cancel");
 		EmitSignal(SignalName.ReturnToLobbyRequested);
@@ -2894,19 +2633,19 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		// Strict whitelist of standing costume tags (NEVER indexes explicit event CGs!)
 		switch (tag)
 		{
-			case "BODY": label = "默认"; isSafeEveryday = true; return true;
-			case "MODN": label = "私服"; isSafeEveryday = true; return true;
-			case "MAID": label = "女仆"; isSafeEveryday = true; return true;
-			case "UNIF": label = "制服"; isSafeEveryday = true; return true;
-			case "SANT": label = "冬装"; isSafeEveryday = true; return true;
-			case "EVENT": label = "礼装"; isSafeEveryday = true; return true;
-			case "SUIT": label = "西装"; isSafeEveryday = true; return true;
-			case "IDOL": label = "偶像"; isSafeEveryday = true; return true;
-			case "MAGI": label = "魔导"; isSafeEveryday = true; return true;
-			case "SWIM": label = "泳装"; isSafeEveryday = false; return true;
-			case "BUNY": label = "兔装"; isSafeEveryday = false; return true;
-			case "COWB": label = "牛仔"; isSafeEveryday = false; return true;
-			case "GOLD": label = "金礼"; isSafeEveryday = false; return true;
+			case "BODY": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag"); isSafeEveryday = true; return true;
+			case "MODN": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.2"); isSafeEveryday = true; return true;
+			case "MAID": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.3"); isSafeEveryday = true; return true;
+			case "UNIF": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.4"); isSafeEveryday = true; return true;
+			case "SANT": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.5"); isSafeEveryday = true; return true;
+			case "EVENT": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.6"); isSafeEveryday = true; return true;
+			case "SUIT": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.7"); isSafeEveryday = true; return true;
+			case "IDOL": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.8"); isSafeEveryday = true; return true;
+			case "MAGI": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.9"); isSafeEveryday = true; return true;
+			case "SWIM": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.10"); isSafeEveryday = false; return true;
+			case "BUNY": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.11"); isSafeEveryday = false; return true;
+			case "COWB": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.12"); isSafeEveryday = false; return true;
+			case "GOLD": label = ViewText.Get("ui.hosts.exploration_ego_ui.try_classify_standing_outfit_tag.13"); isSafeEveryday = false; return true;
 			default:
 				label = "";
 				isSafeEveryday = false;
@@ -2924,24 +2663,24 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private static string FormatOutfitLabel(string tag, string? rawTag = null) => tag switch
 	{
-		"BODY" or "DEFAULT" or "默认" => "默认",
-		"DAILY" or "日常" or "日常形态" => "日常形态",
-		"HOME" or "STREAM" or "宅家" or "宅家形态" => "宅家形态",
-		"MODN" or "CASUAL" or "私服" => "私服",
-		"LOUNGE" or "居家" => "居家",
-		"QIPAO" or "CHEONGSAM" or "旗袍" or "旗袍装" => "旗袍装",
-		"WEDDING" or "BRIDAL" or "婚纱" or "嫁衣" or "婚礼装" => "婚礼装",
-		"SWIM" or "SWIMSUIT" or "泳装" => "泳装",
-		"MAID" => "女仆",
-		"UNIF" or "SCHOOL" => "制服",
-		"SANT" or "WINTER" => "冬装",
-		"EVENT" or "DRESS" or "礼装" => "礼装",
-		"SUIT" => "西装",
-		"IDOL" => "偶像",
-		"MAGI" => "魔导",
-		"BUNY" => "兔装",
-		"COWB" => "牛仔",
-		"GOLD" => "金礼",
+		"BODY" or "DEFAULT" or "默认" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label"),
+		"DAILY" or "日常" or "日常形态" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.2"),
+		"HOME" or "STREAM" or "宅家" or "宅家形态" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.3"),
+		"MODN" or "CASUAL" or "私服" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.4"),
+		"LOUNGE" or "居家" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.5"),
+		"QIPAO" or "CHEONGSAM" or "旗袍" or "旗袍装" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.6"),
+		"WEDDING" or "BRIDAL" or "婚纱" or "嫁衣" or "婚礼装" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.7"),
+		"SWIM" or "SWIMSUIT" or "泳装" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.8"),
+		"MAID" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.9"),
+		"UNIF" or "SCHOOL" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.10"),
+		"SANT" or "WINTER" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.11"),
+		"EVENT" or "DRESS" or "礼装" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.12"),
+		"SUIT" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.13"),
+		"IDOL" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.14"),
+		"MAGI" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.15"),
+		"BUNY" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.16"),
+		"COWB" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.17"),
+		"GOLD" => ViewText.Get("ui.hosts.exploration_ego_ui.outfit_label.18"),
 		_ => !string.IsNullOrWhiteSpace(rawTag)
 			? (rawTag.Length <= 6 ? rawTag : rawTag[..6])
 			: (tag.Length <= 6 ? tag : tag[..6]),
@@ -3488,7 +3227,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				TextureId: faceTex,
 				Aspect: aspect,
 				OutfitTag: "FACE",
-				OutfitLabel: "头像",
+				OutfitLabel: ViewText.Get("ui.hosts.exploration_ego_ui.portrait_info"),
 				AvailableOutfitCount: 0,
 				IsTallStanding: aspect < 0.85f,
 				HasTransparency: hasAlpha);
@@ -3500,7 +3239,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			TextureId: sigTex,
 			Aspect: 1.0f,
 			OutfitTag: "CARD",
-			OutfitLabel: "卡面",
+			OutfitLabel: ViewText.Get("ui.hosts.exploration_ego_ui.portrait_info.2"),
 			AvailableOutfitCount: 0,
 			IsTallStanding: false);
 	}
@@ -3681,23 +3420,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (Engine.IsEditorHint() || _cardArtLoader is null)
 			return 0UL;
 
-		// Map each NPC to an original EgoPro signature ace card (90000101+ / 90000201+, zero copyrighted assets)
-		int code = npc.Id switch
-		{
-			"aria" => OriginalStarlightPack.AriaAceCode,
-			"challenger_leo" => 90000102,
-			"craft_ren" => OriginalEgoArchetypePack.EgoAceDragonCode,
-			"architect_milo" => 90000103,
-			"shion" => 90000202,
-			"poet_lin" => 90000104,
-			"scout_kairo" => 90000203,
-			_ => npc.PreferredDeckId switch
-			{
-				"builtin:vanguard_leon" => 90000102,
-				"builtin:starlight_aria" => OriginalStarlightPack.AriaAceCode,
-				_ => OriginalEgoArchetypePack.EgoAceDragonCode,
-			},
-		};
+		int code = _bridge?.Service?.EraContent.SignatureCard(npc.Id, npc.PreferredDeckId) ?? 0;
+		if (code <= 0) return 0UL;
 
 		int alias = 0;
 		int ctype = 0x21;
@@ -3721,76 +3445,76 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		var npcs = new TargetNpcSnapshot[]
 		{
 			new(
-				Id: "aria", Name: "星辉导师 · 艾莉亚", ShortName: "艾莉亚", Monogram: "艾",
-				Title: "星辉城首席决斗导师", GenderLabel: "女性", AvatarKey: "aria", AccentHex: "#38BDF8",
-				PreferredDeckId: "builtin:starlight_aria", PreferredDeckName: "星光魔导均衡",
-				RoomId: "city_hall", RoomName: "星辉决斗大厅",
-				Favorability: 85, FavorabilityRatio: 0.85f, FavorabilityPercent: 85, FavorRank: "星辰挚友",
-				Mood: 88, MoodIconKey: "sparkles", StatusText: "在决斗台旁整理构筑笔记",
+				Id: "aria", Name: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs"), ShortName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.2"), Monogram: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.3"),
+				Title: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.4"), GenderLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.5"), AvatarKey: "aria", AccentHex: "#38BDF8",
+				PreferredDeckId: MainLobbyViews.PlayerDeck, PreferredDeckName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.6"),
+				RoomId: "city_hall", RoomName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"),
+				Favorability: 85, FavorabilityRatio: 0.85f, FavorabilityPercent: 85, FavorRank: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.8"),
+				Mood: 88, MoodIconKey: "sparkles", StatusText: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.9"),
 				DuelsFought: 4, IsSelected: true, IsFollowing: true, CompanionOrder: 0, IsLeadPartner: true),
 			new(
-				Id: "craft_ren", Name: "炼卡工匠 · 莲", ShortName: "莲", Monogram: "莲",
-				Title: "定制箔膜与卡垫匠人", GenderLabel: "女性", AvatarKey: "craft_ren", AccentHex: "#F59E0B",
-				PreferredDeckId: "builtin:ego_resonance", PreferredDeckName: "自我共鸣原典",
-				RoomId: "city_hall", RoomName: "星辉决斗大厅",
-				Favorability: 52, FavorabilityRatio: 0.52f, FavorabilityPercent: 52, FavorRank: "熟悉伙伴",
-				Mood: 76, MoodIconKey: "sun", StatusText: "调校星轨箔膜样品",
+				Id: "craft_ren", Name: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.10"), ShortName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.11"), Monogram: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.11"),
+				Title: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.12"), GenderLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.5"), AvatarKey: "craft_ren", AccentHex: "#F59E0B",
+				PreferredDeckId: "builtin:ego_resonance", PreferredDeckName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.13"),
+				RoomId: "city_hall", RoomName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"),
+				Favorability: 52, FavorabilityRatio: 0.52f, FavorabilityPercent: 52, FavorRank: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.14"),
+				Mood: 76, MoodIconKey: "sun", StatusText: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.15"),
 				DuelsFought: 2, IsSelected: false, IsFollowing: false, CompanionOrder: -1, IsLeadPartner: false),
 			new(
-				Id: "challenger_leo", Name: "见习决斗者 · 雷欧", ShortName: "雷欧", Monogram: "雷",
-				Title: "星辉城热血见习生", GenderLabel: "男性", AvatarKey: "challenger_leo", AccentHex: "#F97316",
-				PreferredDeckId: "builtin:vanguard_leon", PreferredDeckName: "星辉先锋快攻",
-				RoomId: "city_hall", RoomName: "星辉决斗大厅",
-				Favorability: 38, FavorabilityRatio: 0.38f, FavorabilityPercent: 38, FavorRank: "友好同伴",
-				Mood: 82, MoodIconKey: "flame", StatusText: "等待下一场决斗切磋",
+				Id: "challenger_leo", Name: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.16"), ShortName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.17"), Monogram: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.18"),
+				Title: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.19"), GenderLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.20"), AvatarKey: "challenger_leo", AccentHex: "#F97316",
+				PreferredDeckId: MainLobbyViews.BotDeck, PreferredDeckName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.21"),
+				RoomId: "city_hall", RoomName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"),
+				Favorability: 38, FavorabilityRatio: 0.38f, FavorabilityPercent: 38, FavorRank: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.22"),
+				Mood: 82, MoodIconKey: "flame", StatusText: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.23"),
 				DuelsFought: 1, IsSelected: false, IsFollowing: false, CompanionOrder: -1, IsLeadPartner: false),
 		};
 
 		var commands = new CommandButtonSnapshot[]
 		{
-			new(100, "100", "talk", "日常对话", "与艾莉亚交流", "message", true, false, "#38BDF8", true),
-			new(101, "101", "duel_1v1", "1v1 决斗", "单挑星光魔导", "swords", true, true, "#E8C57B", true),
-			new(102, "102", "duel_2v2", "2v2 双打", "携艾莉亚联手", "shield", true, true, "#E8C57B", true),
-			new(103, "103", "companion", "暂别同行", "管理同行队伍", "user", true, false, "#34D399", true),
-			new(104, "104", "gift", "赠送卡包", "60 DP · 提升好感", "gift", true, false, "#F472B6", true),
-			new(200, "200", "transit", "区域移动", "切换星辉城片区", "compass", true, false, "#818CF8", true),
-			new(300, "300", "deck_editor", "卡组构筑", "编辑参战卡组", "layers", true, false, "#38BDF8", true),
-			new(400, "400", "char_info", "角色情报", "同室与同行档案", "book", true, false, "#A78BFA", true),
+			new(100, "100", "talk", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.2"), "message", true, false, "#38BDF8", true),
+			new(101, "101", "duel_1v1", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.3"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.4"), "swords", true, true, "#E8C57B", true),
+			new(102, "102", "duel_2v2", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.5"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.6"), "shield", true, true, "#E8C57B", true),
+			new(103, "103", "companion", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.7"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.8"), "user", true, false, "#34D399", true),
+			new(104, "104", "gift", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.9"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.10"), "gift", true, false, "#F472B6", true),
+			new(200, "200", "transit", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.11"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.12"), "compass", true, false, "#818CF8", true),
+			new(300, "300", "deck_editor", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.13"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.14"), "layers", true, false, "#38BDF8", true),
+			new(400, "400", "char_info", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.15"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.commands.16"), "book", true, false, "#A78BFA", true),
 		};
 
 		var cells = new MinimapCellSnapshot[]
 		{
-			new(0, 0, true, "city_alley", "星辉后巷", "?", true, true, false, false, 0, false, false, "", "#A78BFA"),
-			new(1, 0, true, "city_academy", "星辉研习室", "D", true, true, false, true, 1, false, false, "", "#38BDF8"),
-			new(2, 0, true, "city_shop", "星辉卡店", "$", true, true, false, false, 1, false, false, "", "#E8C57B"),
-			new(0, 1, true, "city_cafe", "星轨咖啡厅", "?", true, true, false, true, 1, false, false, "", "#34D399"),
-			new(1, 1, true, "city_hall", "星辉决斗大厅", "@", true, true, true, false, 3, true, true, "邀战", "#38BDF8"),
-			new(2, 1, true, "city_plaza", "星辉中庭", "D", true, true, false, true, 1, false, false, "", "#F97316"),
+			new(0, 0, true, "city_alley", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells"), "?", true, true, false, false, 0, false, false, "", "#A78BFA"),
+			new(1, 0, true, "city_academy", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.2"), "D", true, true, false, true, 1, false, false, "", "#38BDF8"),
+			new(2, 0, true, "city_shop", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.3"), "$", true, true, false, false, 1, false, false, "", "#E8C57B"),
+			new(0, 1, true, "city_cafe", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.4"), "?", true, true, false, true, 1, false, false, "", "#34D399"),
+			new(1, 1, true, "city_hall", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"), "@", true, true, true, false, 3, true, true, ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.5"), "#38BDF8"),
+			new(2, 1, true, "city_plaza", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.6"), "D", true, true, false, true, 1, false, false, "", "#F97316"),
 			new(0, 2, false, "", "", "", false, false, false, false, 0, false, false, "", "#334155"),
-			new(1, 2, true, "city_arena_gate", "星辉角斗场", "B", false, true, false, true, 1, false, false, "", "#F43F5E"),
+			new(1, 2, true, "city_arena_gate", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.cells.7"), "B", false, true, false, true, 1, false, false, "", "#F43F5E"),
 			new(2, 2, false, "", "", "", false, false, false, false, 0, false, false, "", "#334155"),
 		};
 
 		var logs = new ExplorationLogEntrySnapshot[]
 		{
-			new(1, "narration", "08:30", "", "星辉城晨报", "#94A3B8", 0,
-				"清晨的星轨光柱点亮了穹顶。同室的艾莉亚、莲与雷欧正围绕决斗台交流卡组构筑。", "", "日常"),
-			new(2, "npc", "08:32", "aria", "星辉导师 · 艾莉亚", "#38BDF8", 85,
-				"早安，搭档。今天无论选 1v1 切磋还是 2v2 双打，我都随时待命。", "星轨同步完成", "对话"),
+			new(1, "narration", "08:30", "", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs"), "#94A3B8", 0,
+				ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs.2"), "", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs.3")),
+			new(2, "npc", "08:32", "aria", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs"), "#38BDF8", 85,
+				ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs.4"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs.5"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.logs.6")),
 		};
 
 		return new ExplorationUiSnapshot(
 			Revision: 1,
 			Day: 1,
-			Weekday: "周一",
+			Weekday: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot"),
 			ClockText: "08:30",
-			TimeSlotLabel: "清晨",
+			TimeSlotLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.2"),
 			DayCycleRatio: (8f * 60f + 30f) / 1440f,
-			WeatherLabel: "晴朗",
+			WeatherLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.3"),
 			WeatherIconKey: "sun",
 			IsNight: false,
 			PlayerName: EraGenderRules.DefaultPlayerName,
-			PlayerGenderLabel: "男性",
+			PlayerGenderLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.20"),
 			Stamina: 82,
 			MaxStamina: 100,
 			Spirit: 90,
@@ -3803,12 +3527,12 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			DuelsWon: 3,
 			DuelsPlayed: 4,
 			DistrictId: "zone_starlight_city",
-			DistrictName: "星辉城区",
-			DistrictSubtitle: "星辉城核心决斗商圈",
+			DistrictName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.4"),
+			DistrictSubtitle: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.5"),
 			DistrictAccentHex: "#38BDF8",
 			RoomId: "city_hall",
-			RoomName: "星辉决斗大厅",
-			RoomDescription: "星辉城最热闹的中心决斗大厅，高悬的星环屏幕滚动播放着本日赛程与街区通告。",
+			RoomName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"),
+			RoomDescription: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.6"),
 			GridX: 1,
 			GridY: 1,
 			CanSleepHere: false,
@@ -3818,8 +3542,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			PartyCount: 1,
 			MaxPartySize: 0,
 			StorytellerId: "order_cass",
-			StorytellerName: "星轨司书 · 维拉",
-			StorytellerShortLabel: "维拉",
+			StorytellerName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.7"),
+			StorytellerShortLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.8"),
 			ResonanceBuffSeconds: 0,
 			FocusedTarget: npcs[0],
 			LeadCompanion: npcs[0],
@@ -3830,34 +3554,34 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			MinimapCells: cells,
 			TransitDistricts: new[]
 			{
-				new TransitDistrictSnapshot("zone_starlight_city", "星辉城区", "核心商圈与卡店", "#38BDF8", 0.30f, 0.50f, "city_hall", true, true, 5, 1, new[] { "zone_starlight_harbor", "zone_crystal_observatory" }),
-				new TransitDistrictSnapshot("zone_starlight_harbor", "星港码头", "海风卡市与擂台", "#22D3EE", 0.72f, 0.36f, "harbor_pier", false, true, 2, 0, new[] { "zone_starlight_city" }),
-				new TransitDistrictSnapshot("zone_crystal_observatory", "晶塔观测台", "高阶研习与星象殿", "#A78BFA", 0.70f, 0.72f, "obs_hall", false, true, 2, 0, new[] { "zone_starlight_city" }),
+				new TransitDistrictSnapshot("zone_starlight_city", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.4"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.9"), "#38BDF8", 0.30f, 0.50f, "city_hall", true, true, 5, 1, new[] { "zone_starlight_harbor", "zone_crystal_observatory" }),
+				new TransitDistrictSnapshot("zone_starlight_harbor", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.10"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.11"), "#22D3EE", 0.72f, 0.36f, "harbor_pier", false, true, 2, 0, new[] { "zone_starlight_city" }),
+				new TransitDistrictSnapshot("zone_crystal_observatory", ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.12"), ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.13"), "#A78BFA", 0.70f, 0.72f, "obs_hall", false, true, 2, 0, new[] { "zone_starlight_city" }),
 			},
 			NarrativeLogs: logs,
 			Incidents: new[]
 			{
 				new ExplorationIncidentSnapshot(
 					IncidentId: "preview_inc_1",
-					Title: "星辉邀战函",
-					ShortLabel: "星辉邀战",
-					Body: "一名巡游决斗者在星辉决斗大厅发出了公开挑战。",
+					Title: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.14"),
+					ShortLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.15"),
+					Body: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.16"),
 					Urgency: "challenge",
 					AccentHex: "#E8C57B",
 					RoomId: "city_hall",
-					RoomName: "星辉决斗大厅",
+					RoomName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.npcs.7"),
 					DistrictId: "zone_starlight_city",
-					DistrictName: "星辉城区",
+					DistrictName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.4"),
 					IsInCurrentRoom: true,
 					RequiresDuel: true,
-					OpponentName: "巡游决斗者",
-					BotDeckId: "builtin:vanguard_leon",
+					OpponentName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.17"),
+					BotDeckId: MainLobbyViews.BotDeck,
 					RewardDp: 120,
 					RewardReputation: 4,
-					RewardCardName: "星轨龙骑",
+					RewardCardName: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.18"),
 					RewardCardRarity: "SR",
-					ActionLabel: "发起迎战"),
+					ActionLabel: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.19")),
 			},
-			LastStatusMessage: "欢迎来到星辉城。");
+			LastStatusMessage: ViewText.Get("ui.hosts.exploration_ego_ui.editor_preview_snapshot.20"));
 	}
 }

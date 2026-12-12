@@ -10,6 +10,8 @@ const GAME_SETTINGS_SCENE := preload("res://frontend/main/game_settings_overlay.
 @onready var _ui_host: Control = $ExplorationEgoUiHost
 
 var _audio: DuelAudioPlayer = null
+var _stage_music: String = ""
+var _bgm_catalog: Dictionary = {}
 var _shop_ui: Control = null
 var _settings_ui: Control = null
 var _ui_font_scale: float = 0.0
@@ -42,6 +44,26 @@ func _ready() -> void:
 	add_child(actions)
 	actions.theme = world_map.theme
 	actions.bind(_ui_host)
+	var invitation := preload("res://frontend/rpg/duel_invitation.gd").new()
+	add_child(invitation)
+	invitation.theme = world_map.theme
+	invitation.bind(_ui_host)
+	var board := preload("res://frontend/rpg/commission_board.gd").new()
+	add_child(board)
+	board.bind(_ui_host, world_map)
+	var missions := preload("res://frontend/rpg/story_missions.gd").new()
+	add_child(missions)
+	missions.bind(_ui_host, world_map)
+	_ui_host.connect("OpenStorySoloRequested", SceneRouter.goto_story_challenges, CONNECT_DEFERRED)
+	var activity := preload("res://frontend/rpg/partner_activity.gd").new()
+	add_child(activity)
+	activity.bind(_ui_host, world_map)
+	_ui_host.connect("ActivityPanelRequested", func(key: String, code: int):
+		if key == "commissions":
+			board.open_panel.call_deferred()
+		elif key == "partner_activity":
+			activity.open_panel.call_deferred(code)
+	)
 	_setup_card_shop_overlay()
 	_setup_game_settings_overlay(cat)
 	_connect_ui_host_signals()
@@ -53,19 +75,13 @@ func _ready() -> void:
 	# 处理从 1v1 / 2v2 / 天穹塔决斗舞台返回时的胜负、赌约与搭档好感结算
 	var duel_ctx: Dictionary = SceneRouter.consume_world_duel_return()
 	if not duel_ctx.is_empty() and _ui_host != null and _ui_host.has_method("apply_duel_return"):
+		# 未收到结算快照时 LP 为 -1，由后端处理；0 是有效的牌局结果。
 		_ui_host.call(
 			"apply_duel_return",
-			bool(duel_ctx.get("won", true)),
-			bool(duel_ctx.get("is_draw", false)),
-			int(duel_ctx.get("turns", 1)),
-			String(duel_ctx.get("npc_id", "")),
-			String(duel_ctx.get("partner_npc_id", "")),
-			bool(duel_ctx.get("is_tag_duel", false)),
-			String(duel_ctx.get("incident_id", "")),
-			String(duel_ctx.get("shop_customer_id", "")),
-			String(duel_ctx.get("wager_kind", "friendly")),
-			String(duel_ctx.get("dungeon_node_id", "")),
-			int(duel_ctx.get("remaining_lp", 8000))
+			duel_ctx.won, duel_ctx.is_draw, duel_ctx.turns,
+			duel_ctx.npc_id, duel_ctx.partner_npc_id, duel_ctx.is_tag_duel,
+			duel_ctx.incident_id, duel_ctx.shop_customer_id, duel_ctx.wager_kind, duel_ctx.dungeon_node_id,
+			duel_ctx.remaining_lp
 		)
 
 
@@ -110,6 +126,11 @@ func _apply_mobile_content_scale() -> void:
 
 
 func _handle_back_request() -> void:
+	for key in ["StoryMissions", "CommissionBoard", "PartnerActivity"]:
+		var active_panel := get_node_or_null(key) as Control
+		if active_panel and active_panel.visible:
+			active_panel.call("handle_back_action")
+			return
 	var picker := get_node_or_null("PortraitPicker") as Control
 	if picker != null and picker.visible:
 		picker.call("close_panel")
@@ -188,6 +209,8 @@ func _sync_all_hosts_with_catalog(cat: Dictionary, rescan_assets: bool = false) 
 		var sfx_dict: Dictionary = cat.get("audio_sfx", {}) if cat.get("audio_sfx", {}) is Dictionary else {}
 		var bgm_dict: Dictionary = cat.get("audio_bgm", {}) if cat.get("audio_bgm", {}) is Dictionary else {}
 		_audio.configure_catalog(sfx_dict, bgm_dict)
+		_bgm_catalog = bgm_dict
+		_on_stage_bgm_requested(_stage_music)
 	if _ui_host != null:
 		if _ui_host.has_method("set_ui_font_scale"):
 			_ui_host.call("set_ui_font_scale", _ui_font_scale)
@@ -206,6 +229,8 @@ func _sync_all_hosts_with_catalog(cat: Dictionary, rescan_assets: bool = false) 
 func _connect_ui_host_signals() -> void:
 	if _ui_host == null:
 		return
+	if _ui_host.has_signal("PlayStageBgmRequested"):
+		_ui_host.connect("PlayStageBgmRequested", _on_stage_bgm_requested)
 	if _ui_host.has_signal("PlaySfxRequested"):
 		_ui_host.connect("PlaySfxRequested", _on_play_sfx_requested)
 	if _ui_host.has_signal("OpenCardShopRequested"):
@@ -218,6 +243,19 @@ func _connect_ui_host_signals() -> void:
 		_ui_host.connect("ReturnToLobbyRequested", _on_return_to_lobby_requested)
 	if _ui_host.has_signal("LaunchExplorationDuelRequested"):
 		_ui_host.connect("LaunchExplorationDuelRequested", _on_launch_exploration_duel_requested)
+
+
+func _on_stage_bgm_requested(key: String) -> void:
+	_stage_music = key
+	if _audio == null:
+		return
+	if key == "none" or key == "stop":
+		_audio.stop_bgm()
+		return
+	# 剧本只能指定已挂载目录中的音乐分类，缺失时使用普通探索音乐。
+	var tracks: Variant = _bgm_catalog.get(key, [])
+	var known := tracks is Array and not (tracks as Array).is_empty()
+	_audio.play_bgm(key if known else "menu")
 
 
 func _on_play_sfx_requested(sfx_key: String) -> void:
@@ -269,7 +307,7 @@ func _on_game_settings_closed() -> void:
 
 
 func _on_shop_customer_duel_requested(customer_id: String, customer_name: String) -> void:
-	var customer_bot_deck: String = "builtin:vanguard_leon"
+	var customer_bot_deck := ""
 	if _shop_ui != null:
 		if _shop_ui.has_method("get_last_customer_bot_deck_id"):
 			var resolved_deck: String = String(_shop_ui.call("get_last_customer_bot_deck_id")).strip_edges()
@@ -284,7 +322,7 @@ func _on_shop_customer_duel_requested(customer_id: String, customer_name: String
 		"mode_key": "single_1v1",
 		"player_deck_id": active_world_deck,
 		"bot_deck_id": customer_bot_deck,
-		"opponent_name": customer_name if customer_name != "" else "星辉卡店访客",
+		"opponent_name": customer_name if customer_name != "" else BackendBridge.ui_text("rpg.stage.customer"),
 		"has_stakes_incident_or_customer": true,
 		"start_vn": false,
 		"return_to_world": true,
@@ -309,8 +347,8 @@ func _on_launch_exploration_duel_requested(
 	var launch_args: Dictionary = {
 		"mode_key": mode_key if mode_key != "" else "single_1v1",
 		"player_deck_id": active_world_deck,
-		"bot_deck_id": bot_deck_id if bot_deck_id != "" else "builtin:starlight_aria",
-		"opponent_name": opponent_name if opponent_name != "" else "星辉城决斗者",
+		"bot_deck_id": bot_deck_id,
+		"opponent_name": opponent_name if opponent_name != "" else BackendBridge.ui_text("rpg.stage.opponent"),
 		"wager_kind": wager_kind if wager_kind != "" else "friendly",
 		"has_stakes_incident_or_customer": incident_id != "",
 		"dungeon_node_id": dungeon_node_id,
@@ -318,7 +356,7 @@ func _on_launch_exploration_duel_requested(
 		"return_to_world": true,
 	}
 	if is_tag:
-		launch_args["partner_deck_id"] = partner_deck_id if partner_deck_id != "" else "builtin:starlight_aria"
+		launch_args["partner_deck_id"] = partner_deck_id
 		launch_args["opp2_deck_id"] = opp2_deck_id if opp2_deck_id != "" else launch_args["bot_deck_id"]
 		if partner_npc_id != "" and BackendBridge.has_method("get_rpg_npc_display_name"):
 			var p_disp: String = String(BackendBridge.call("get_rpg_npc_display_name", partner_npc_id)).strip_edges()
@@ -472,17 +510,17 @@ func _on_system_event_emitted(ev_type: String, payload: Dictionary) -> void:
 				_shop_ui.call("refresh_from_bridge", payload)
 		"external_data_loading":
 			if _settings_ui != null:
-				_settings_ui.call("set_external_mount_feedback", "⏳ " + String(payload.get("message", "正在后台加载外部素材...")))
+				_settings_ui.call("set_external_mount_feedback", "⏳ " + String(payload.get("message", BackendBridge.ui_text("rpg.stage.mount_loading"))))
 		"external_data_changed":
 			_awaiting_android_storage_permission = false
 			CardTextureCache.clear_art_cache()
 			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot(), true)
 			if _settings_ui != null:
 				_settings_ui.call("refresh_after_external_data_change")
-				_settings_ui.call("set_external_mount_feedback", "✓ " + String(payload.get("message", "外部素材挂载已更新")))
+				_settings_ui.call("set_external_mount_feedback", "✓ " + String(payload.get("message", BackendBridge.ui_text("rpg.stage.mount_done"))))
 		"external_data_error":
 			if _settings_ui != null:
-				_settings_ui.call("set_external_mount_feedback", "✖ " + String(payload.get("message", "外部目录无效")))
+				_settings_ui.call("set_external_mount_feedback", "✖ " + String(payload.get("message", BackendBridge.ui_text("rpg.stage.mount_error"))))
 		"project_hot_reloaded":
 			_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot(), true)
 		"deck_catalog_updated", "avatar_changed", "player_profile_changed", "duel_mode_changed", "ocg_engine_changed", "developer_mode_changed", "locale_changed":

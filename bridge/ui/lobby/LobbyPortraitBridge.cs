@@ -45,7 +45,7 @@ public partial class MainLobbyEgoUiHost
 			list.Add(new GDict { ["id"] = key, ["label"] = string.IsNullOrWhiteSpace(name) ? id : name });
 		}
 		return new GDict { ["safe"] = SafeAreaInsets, ["scale"] = UiFontScale, ["colors"] = ExplorationEgoUiHost.StageColors(),
-			["options"] = list, ["chosen"] = _state.LobbyPortraits, ["limit"] = 3, ["title"] = "首页换人" };
+			["options"] = list, ["chosen"] = _state.LobbyPortraits, ["limit"] = 3, ["title"] = ViewText.Get("ui.lobby.lobby_portrait_bridge.portrait_options") };
 	}
 
 	public Texture2D? portrait_preview(string target, string key, int maxSize) =>

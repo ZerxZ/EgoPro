@@ -159,7 +159,7 @@ public static class CardShopEgoUiViews
 
 		// Shop Name + Level Pill
 		ui.DrawBuffer.AddText(new EgoRect(lx, r.Y + 10f, MathF.Max(0f, titleW - 68f), 22f), ui.TextArena.Alloc(state.ShopName), 18.0f, EgoColor.White, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(lx, r.Y + 34f, MathF.Max(0f, titleW - 76f), 16f), ui.TextArena.Alloc($"{state.TierTitle} · 连通 {state.PlayableCardPoolCount} 张卡池"), 11.2f, sky, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(lx, r.Y + 34f, MathF.Max(0f, titleW - 76f), 16f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header", ("tier_title", state.TierTitle), ("playable_card_pool_count", state.PlayableCardPoolCount))), 11.2f, sky, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 		lx += 268f;
 
 		// Daily Market Hot Trend Ticker Pill (visible on medium/wide viewports)
@@ -181,7 +181,7 @@ public static class CardShopEgoUiViews
 					ZIndex = 22,
 				});
 				ui.DrawBuffer.AddImage(new EgoRect(trendPill.X + 10f, cy - 9f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.TrendingUp, trendCol), EgoColor.White, zIndex: 23);
-				ui.DrawBuffer.AddText(new EgoRect(trendPill.X + 34f, trendPill.Y + 4f, trendPill.Width - 42f, 15f), ui.TextArena.Alloc($"今日行情：{state.MarketTrendTitle}"), 11.4f, trendCol, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
+				ui.DrawBuffer.AddText(new EgoRect(trendPill.X + 34f, trendPill.Y + 4f, trendPill.Width - 42f, 15f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header.true", ("market_trend_title", state.MarketTrendTitle))), 11.4f, trendCol, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
 				ui.DrawBuffer.AddText(new EgoRect(trendPill.X + 34f, trendPill.Y + 20f, trendPill.Width - 42f, 14f), ui.TextArena.Alloc(state.MarketTrendDetail), 10.4f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
 			}
 		}
@@ -190,7 +190,7 @@ public static class CardShopEgoUiViews
 		float rx = r.Right - 14f;
 
 		var closeRect = new EgoRect(rx - 108f, cy - 18f, 108f, 36f);
-		if (DrawActionPill(ui, "shp_hdr_close", closeRect, "返回街区", CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 23))
+		if (DrawActionPill(ui, "shp_hdr_close", closeRect, ViewText.Get("ui.shop.card_shop_ego_ui.top_command_header.shp_hdr_close"), CyberIcon.ArrowLeft, CyberTokens.SilverBorder, filled: false, zIndex: 23))
 		{
 			cb.Close();
 			return;
@@ -199,8 +199,8 @@ public static class CardShopEgoUiViews
 
 		EgoColor openCol = state.IsOpen ? CyberTokens.Mint : CyberTokens.Accent;
 		string openLabel = state.IsOpen
-			? $"营业中 ({state.Customers.Count}/{state.MaxCustomers}客)"
-			: "打烊中 · 开始营业";
+			? ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header.open_label", ("count", state.Customers.Count), ("max_customers", state.MaxCustomers))
+			: ViewText.Get("ui.shop.card_shop_ego_ui.top_command_header.open_label.2");
 		var openRect = new EgoRect(rx - 168f, cy - 19f, 168f, 38f);
 		if (DrawActionPill(ui, "shp_hdr_open", openRect, openLabel, state.IsOpen ? CyberIcon.Pause : CyberIcon.Play, openCol, filled: true, zIndex: 23))
 		{
@@ -212,7 +212,7 @@ public static class CardShopEgoUiViews
 		if (rx - lx >= 136f)
 		{
 			var repBox = new EgoRect(rx - 128f, cy - 19f, 128f, 38f);
-			DrawHeaderKpiTile(ui, repBox, CyberIcon.Award, CyberTokens.ReadableAccent(CyberTokens.CyanBright), $"声望 {state.Reputation}", $"累计 {state.TotalSales} 单");
+			DrawHeaderKpiTile(ui, repBox, CyberIcon.Award, CyberTokens.ReadableAccent(CyberTokens.CyanBright), ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header.2", ("reputation", state.Reputation)), ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header.3", ("total_sales", state.TotalSales)));
 			rx = repBox.X - 10f;
 		}
 
@@ -220,7 +220,7 @@ public static class CardShopEgoUiViews
 		if (rx - lx >= 146f)
 		{
 			var coinBox = new EgoRect(rx - 146f, cy - 19f, 146f, 38f);
-			DrawHeaderKpiTile(ui, coinBox, CyberIcon.Coins, gold, $"{state.Coins} DP", $"今日 +{state.TodayRevenue} DP");
+			DrawHeaderKpiTile(ui, coinBox, CyberIcon.Coins, gold, $"{state.Coins} DP", ViewText.Format("ui.shop.card_shop_ego_ui.top_command_header.4", ("today_revenue", state.TodayRevenue)));
 		}
 	}
 
@@ -246,10 +246,10 @@ public static class CardShopEgoUiViews
 		bool compact = r.Width < 1220f;
 		ReadOnlySpan<(string Label, string Badge, CyberIcon Icon)> tabs =
 		[
-			(compact ? "营业展厅" : "营业展厅与收银台", $"{state.OccupiedShelfCount}/{state.ShelfCapacity} 柜", CyberIcon.Store),
-			(compact ? "拆包鉴赏" : "拆包鉴赏台", $"已拆 {state.PacksOpened} 包", CyberIcon.Package),
-			(compact ? "藏卡金库" : "藏卡金库与行情", $"{state.Inventory.Count} 款藏卡", CyberIcon.Layers),
-			(compact ? "店铺升级" : "店铺升级与装潢蓝图", $"Lv.{state.ShopLevel}/{state.MaxShopLevel}", CyberIcon.Sparkles),
+			(compact ? ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs") : ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.2"), ViewText.Format("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.3", ("occupied_shelf_count", state.OccupiedShelfCount), ("shelf_capacity", state.ShelfCapacity)), CyberIcon.Store),
+			(compact ? ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.4") : ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.5"), ViewText.Format("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.6", ("packs_opened", state.PacksOpened)), CyberIcon.Package),
+			(compact ? ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.7") : ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.8"), ViewText.Format("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.9", ("count", state.Inventory.Count)), CyberIcon.Layers),
+			(compact ? ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.10") : ViewText.Get("ui.shop.card_shop_ego_ui.navigation_tabs.tabs.11"), $"Lv.{state.ShopLevel}/{state.MaxShopLevel}", CyberIcon.Sparkles),
 		];
 
 		float gap = 10f;
@@ -309,12 +309,12 @@ public static class CardShopEgoUiViews
 		DrawSurfacePanel(ui, leftPanel, CyberTokens.BgModalTop, CyberTokens.BgModalBot, CyberTokens.SilverBorderDim, 16f, zIndex: 20);
 
 		ui.DrawBuffer.AddImage(new EgoRect(leftPanel.X + 18f, leftPanel.Y + 15f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Gem, CyberTokens.ReadableAccent(CyberTokens.Gold)), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(leftPanel.X + 44f, leftPanel.Y + 14f, leftPanel.Width - 320f, 22f), ui.TextArena.Alloc(leftPanel.Width < 480f ? "展柜" : $"商品展柜  {state.OccupiedShelfCount}/{state.ShelfCapacity}"), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(leftPanel.X + 44f, leftPanel.Y + 14f, leftPanel.Width - 320f, 22f), ui.TextArena.Alloc(leftPanel.Width < 480f ? ViewText.Get("ui.shop.card_shop_ego_ui.showroom_and_counter_view.true") : ViewText.Format("ui.shop.card_shop_ego_ui.showroom_and_counter_view.true.2", ("occupied_shelf_count", state.OccupiedShelfCount), ("shelf_capacity", state.ShelfCapacity))), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
 
-		if (DrawActionPill(ui, "shw_auto_stock", new EgoRect(leftPanel.Right - 270f, leftPanel.Y + 11f, 132f, 30f), "一键智能满架", CyberIcon.Sparkles, CyberTokens.ReadableAccent(CyberTokens.Accent), filled: true, zIndex: 23))
+		if (DrawActionPill(ui, "shw_auto_stock", new EgoRect(leftPanel.Right - 270f, leftPanel.Y + 11f, 132f, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.showroom_and_counter_view.shw_auto_stock"), CyberIcon.Sparkles, CyberTokens.ReadableAccent(CyberTokens.Accent), filled: true, zIndex: 23))
 			cb.AutoStockShelves();
 
-		if (DrawActionPill(ui, "shw_goto_packs", new EgoRect(leftPanel.Right - 130f, leftPanel.Y + 11f, 114f, 30f), "拆包补货", CyberIcon.Package, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
+		if (DrawActionPill(ui, "shw_goto_packs", new EgoRect(leftPanel.Right - 130f, leftPanel.Y + 11f, 114f, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.showroom_and_counter_view.shw_goto_packs"), CyberIcon.Package, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
 			state.ActiveTab = 1;
 
 		var shelfScrollArea = new EgoRect(leftPanel.X + 16f, leftPanel.Y + 52f, leftPanel.Width - 32f, leftPanel.Height - 66f);
@@ -347,11 +347,11 @@ public static class CardShopEgoUiViews
 			? CyberTokens.ReadableAccent(CyberTokens.Mint)
 			: CyberTokens.ReadableAccent(CyberTokens.Gold);
 		ui.DrawBuffer.AddImage(new EgoRect(rightPanel.X + 18f, rightPanel.Y + 15f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Users, statusCol), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(rightPanel.X + 44f, rightPanel.Y + 14f, rightPanel.Width - 210f, 22f), ui.TextArena.Alloc(rightPanel.Width < 345f ? "收银台" : $"收银台  {state.Customers.Count}/{state.MaxCustomers} 人"), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(rightPanel.X + 44f, rightPanel.Y + 14f, rightPanel.Width - 210f, 22f), ui.TextArena.Alloc(rightPanel.Width < 345f ? ViewText.Get("ui.shop.card_shop_ego_ui.showroom_and_counter_view.true.3") : ViewText.Format("ui.shop.card_shop_ego_ui.showroom_and_counter_view.true.4", ("count", state.Customers.Count), ("max_customers", state.MaxCustomers))), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
 
 		// Staff Shift Pill
 		var staffTag = new EgoRect(rightPanel.Right - 156f, rightPanel.Y + 12f, 140f, 28f);
-		if (DrawActionPill(ui, "shw_staff_pill", staffTag, $"驻店店员 {state.AssignedStaffCount}/{state.MaxStaff}", CyberIcon.UserRound, CyberTokens.ReadableAccent(CyberTokens.Violet), filled: false, zIndex: 23))
+		if (DrawActionPill(ui, "shw_staff_pill", staffTag, ViewText.Format("ui.shop.card_shop_ego_ui.showroom_and_counter_view.shw_staff_pill", ("assigned_staff_count", state.AssignedStaffCount), ("max_staff", state.MaxStaff)), CyberIcon.UserRound, CyberTokens.ReadableAccent(CyberTokens.Violet), filled: false, zIndex: 23))
 		{
 			state.ActiveTab = 3; // Jump to Upgrade & Staff roster!
 		}
@@ -404,8 +404,8 @@ public static class CardShopEgoUiViews
 				ZIndex = 21,
 			});
 			ui.DrawBuffer.AddImage(new EgoRect(box.X + (box.Width - 26f) * 0.5f, box.Y + 46f, 26f, 26f), CyberIcons.PackTextureId(CyberIcon.Plus, hov ? accent : CyberTokens.TextMuted), EgoColor.White, zIndex: 22);
-			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 80f, box.Width - 24f, 20f), ui.TextArena.Alloc($"{slot.SlotIndex + 1} 号空置展柜"), 13.4f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, zIndex: 22);
-			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 102f, box.Width - 24f, 18f), ui.TextArena.Alloc("点击前往藏卡金库挑选上架"), 11.2f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
+			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 80f, box.Width - 24f, 20f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.glass_showcase_slot.true", ("value", slot.SlotIndex + 1))), 13.4f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, zIndex: 22);
+			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 102f, box.Width - 24f, 18f), ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.glass_showcase_slot")), 11.2f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
 
 			if (hov && ui.TryConsumePointerRelease(true))
 			{
@@ -436,12 +436,12 @@ public static class CardShopEgoUiViews
 		float infoW = MathF.Max(80f, box.Right - infoX - 12f);
 
 		// Top Row: Slot Badge + Rarity Pill + Hot Trend Tag
-		DrawSmallTag(ui, new EgoRect(infoX, box.Y + 12f, 44f, 20f), $"#{slot.SlotIndex + 1} 柜", CyberTokens.TextMuted, CyberTokens.RecessedTrackBg, zIndex: 22);
+		DrawSmallTag(ui, new EgoRect(infoX, box.Y + 12f, 44f, 20f), ViewText.Format("ui.shop.card_shop_ego_ui.glass_showcase_slot.2", ("value", slot.SlotIndex + 1)), CyberTokens.TextMuted, CyberTokens.RecessedTrackBg, zIndex: 22);
 		DrawSmallTag(ui, new EgoRect(infoX + 48f, box.Y + 12f, 66f, 20f), slot.Rarity, rarCol, rarCol.WithAlpha(0.16f), zIndex: 22);
 		if (slot.IsHotTrend)
 		{
 			EgoColor hotCol = CyberTokens.ReadableAccent(CyberTokens.Gold);
-			DrawSmallTag(ui, new EgoRect(infoX + 118f, box.Y + 12f, 62f, 20f), "▲热销", hotCol, hotCol.WithAlpha(0.18f), zIndex: 22);
+			DrawSmallTag(ui, new EgoRect(infoX + 118f, box.Y + 12f, 62f, 20f), ViewText.Get("ui.shop.card_shop_ego_ui.glass_showcase_slot.3"), hotCol, hotCol.WithAlpha(0.18f), zIndex: 22);
 		}
 
 		// Card Name
@@ -450,26 +450,26 @@ public static class CardShopEgoUiViews
 		// Market Price vs Asking Price Delta
 		int diffPct = slot.MarketPrice > 0 ? (int)MathF.Round((slot.AskPrice - slot.MarketPrice) * 100f / slot.MarketPrice) : 0;
 		string deltaTag = diffPct > 0 ? $"+{diffPct}%" : $"{diffPct}%";
-		ui.DrawBuffer.AddText(new EgoRect(infoX, box.Y + 63f, infoW, 17f), ui.TextArena.Alloc($"今日市价：{slot.MarketPrice} DP"), 11.4f, CyberTokens.TextMuted, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(infoX, box.Y + 63f, infoW, 17f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.glass_showcase_slot.4", ("market_price", slot.MarketPrice))), 11.4f, CyberTokens.TextMuted, maxLines: 1, zIndex: 22);
 
 		EgoColor priceCol = CyberTokens.ReadableAccent(CyberTokens.Gold);
-		ui.DrawBuffer.AddText(new EgoRect(infoX, box.Y + 83f, infoW, 20f), ui.TextArena.Alloc($"展柜标价：{slot.AskPrice} DP ({deltaTag})"), 13.0f, priceCol, bold: true, monospace: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(infoX, box.Y + 83f, infoW, 20f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.glass_showcase_slot.true.2", ("ask_price", slot.AskPrice), ("delta_tag", deltaTag))), 13.0f, priceCol, bold: true, monospace: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
-		// Bottom Quick Price Stepper Row (-10% | 平市价 | +15% | 收回)
+		// 快捷调价沿用后端计算的有效报价。
 		float btnY = box.Bottom - 34f;
 		float btnGap = 6f;
 		float btnW = (box.Width - 24f - btnGap * 3f) / 4f;
 
-		if (DrawMicroButton(ui, new EgoRect(box.X + 12f, btnY, btnW, 24f), "-10%", CyberTokens.TextPrimary, clipArea))
-			cb.RepriceShelf(slot.SlotIndex, Math.Max(10, (int)MathF.Round(slot.AskPrice * 0.90f / 5f) * 5));
+		if (DrawMicroButton(ui, new EgoRect(box.X + 12f, btnY, btnW, 24f), (slot.PriceDown - slot.AskPrice).ToString("+0;-0;0"), CyberTokens.TextPrimary, clipArea) && slot.PriceDown != slot.AskPrice)
+			cb.RepriceShelf(slot.SlotIndex, slot.PriceDown);
 
-		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + (btnW + btnGap), btnY, btnW, 24f), "平市价", CyberTokens.ReadableAccent(CyberTokens.CyanBright), clipArea))
+		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + (btnW + btnGap), btnY, btnW, 24f), ViewText.Get("ui.shop.card_shop_ego_ui.glass_showcase_slot.5"), CyberTokens.ReadableAccent(CyberTokens.CyanBright), clipArea))
 			cb.RepriceShelf(slot.SlotIndex, slot.MarketPrice);
 
-		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + 2 * (btnW + btnGap), btnY, btnW, 24f), "+15%", priceCol, clipArea))
-			cb.RepriceShelf(slot.SlotIndex, Math.Max(15, (int)MathF.Round(slot.AskPrice * 1.15f / 5f) * 5));
+		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + 2 * (btnW + btnGap), btnY, btnW, 24f), (slot.PriceUp - slot.AskPrice).ToString("+0;-0;0"), priceCol, clipArea) && slot.PriceUp != slot.AskPrice)
+			cb.RepriceShelf(slot.SlotIndex, slot.PriceUp);
 
-		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + 3 * (btnW + btnGap), btnY, btnW, 24f), "下架", CyberTokens.ReadableAccent(CyberTokens.Danger), clipArea))
+		if (DrawMicroButton(ui, new EgoRect(box.X + 12f + 3 * (btnW + btnGap), btnY, btnW, 24f), ViewText.Get("ui.shop.card_shop_ego_ui.glass_showcase_slot.6"), CyberTokens.ReadableAccent(CyberTokens.Danger), clipArea))
 			cb.RemoveShelf(slot.SlotIndex);
 	}
 
@@ -486,13 +486,13 @@ public static class CardShopEgoUiViews
 		ui.DrawBuffer.AddImage(new EgoRect(crest.X + 13f, crest.Y + 13f, 26f, 26f), CyberIcons.PackTextureId(ic, col), EgoColor.White, zIndex: 23);
 
 		string title = !state.IsOpen
-			? "尚未营业"
-			: (state.OccupiedShelfCount == 0 ? "展柜上还没有陈列任何单卡" : "霓虹招牌点亮中 · 牌客即将进店");
+			? ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.title")
+			: (state.OccupiedShelfCount == 0 ? ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.title.2") : ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.title.3"));
 		string desc = !state.IsOpen
-			? "请先核对展柜标价。营业后，顾客会进店议价，也可能发起决斗。"
+			? ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.desc")
 			: (state.OccupiedShelfCount == 0
-				? "点击左侧【一键智能满架】或前往【藏卡金库】挑选稀有单卡摆上展柜，牌客才会进店选购。"
-				: "星辉城街区的收藏家、竞技决斗者与贵宾正在赶来，升级【星轨霓虹导流招牌】或派遣驻店伙伴可大幅加快客流！");
+				? ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.desc.2")
+				: ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.desc.3"));
 
 		ui.DrawBuffer.AddText(new EgoRect(card.X + 20f, card.Y + 86f, card.Width - 40f, 24f), ui.TextArena.Alloc(title), 16.0f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, zIndex: 22);
 		ui.DrawBuffer.AddText(new EgoRect(card.X + 24f, card.Y + 114f, card.Width - 48f, 46f), ui.TextArena.Alloc(desc), 12.0f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
@@ -500,13 +500,13 @@ public static class CardShopEgoUiViews
 		if (!state.IsOpen)
 		{
 			var btn = new EgoRect(card.X + (card.Width - 190f) * 0.5f, card.Bottom - 54f, 190f, 38f);
-			if (DrawActionPill(ui, "shw_empty_open", btn, "立即挂牌营业", CyberIcon.Play, col, filled: true, zIndex: 23))
+			if (DrawActionPill(ui, "shw_empty_open", btn, ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.shw_empty_open"), CyberIcon.Play, col, filled: true, zIndex: 23))
 				cb.ToggleOpen();
 		}
 		else if (state.OccupiedShelfCount == 0)
 		{
 			var btn = new EgoRect(card.X + (card.Width - 190f) * 0.5f, card.Bottom - 54f, 190f, 38f);
-			if (DrawActionPill(ui, "shw_empty_stock", btn, "一键智能满架", CyberIcon.Sparkles, col, filled: true, zIndex: 23))
+			if (DrawActionPill(ui, "shw_empty_stock", btn, ViewText.Get("ui.shop.card_shop_ego_ui.empty_counter_notice.shw_empty_stock"), CyberIcon.Sparkles, col, filled: true, zIndex: 23))
 				cb.AutoStockShelves();
 		}
 	}
@@ -543,7 +543,7 @@ public static class CardShopEgoUiViews
 		EgoColor patCol = pat > 0.52f
 			? CyberTokens.ReadableAccent(CyberTokens.Mint)
 			: (pat > 0.25f ? CyberTokens.ReadableAccent(CyberTokens.Gold) : CyberTokens.ReadableAccent(CyberTokens.Danger));
-		ui.DrawBuffer.AddText(new EgoRect(box.Right - 134f, box.Y + 11f, 120f, 16f), ui.TextArena.Alloc($"等候耐心 {(int)MathF.Round(pat * 100f)}%"), 10.8f, patCol, bold: true, textAlign: EgoAlign.End, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(box.Right - 134f, box.Y + 11f, 120f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.customer_checkout_card.true", ("value", (int)MathF.Round(pat * 100f)))), 10.8f, patCol, bold: true, textAlign: EgoAlign.End, zIndex: 22);
 		var patTrack = new EgoRect(box.Right - 134f, box.Y + 31f, 120f, 7f);
 		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = patTrack, FillColor = CyberTokens.RecessedTrackBg, Radius = EgoCornerRadii.All(3.5f), ZIndex = 22 });
 		if (pat > 0.01f)
@@ -560,12 +560,12 @@ public static class CardShopEgoUiViews
 			ZIndex = 22,
 		});
 		EgoColor rarCol = ResolveRarityColor(cust.Rarity);
-		ui.DrawBuffer.AddText(new EgoRect(speechBox.X + 10f, speechBox.Y + 5f, speechBox.Width - 20f, 17f), ui.TextArena.Alloc($"求购 #{cust.TargetSlotIndex + 1} 柜 · [{cust.Rarity}] {cust.CardName}（标价 {cust.AskPrice} DP）"), 11.6f, rarCol, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
+		ui.DrawBuffer.AddText(new EgoRect(speechBox.X + 10f, speechBox.Y + 5f, speechBox.Width - 20f, 17f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.customer_checkout_card.true.2", ("value", cust.TargetSlotIndex + 1), ("rarity", cust.Rarity), ("card_name", cust.CardName), ("ask_price", cust.AskPrice))), 11.6f, rarCol, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
 		ui.DrawBuffer.AddText(new EgoRect(speechBox.X + 10f, speechBox.Y + 25f, speechBox.Width - 20f, 17f), ui.TextArena.Alloc($"「{cust.Speech}」"), 11.4f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
 
 		// Price Offer & 4 Checkout Action Buttons
 		EgoColor gold = CyberTokens.ReadableAccent(CyberTokens.Gold);
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, box.Y + 111f, box.Width - 28f, 18f), ui.TextArena.Alloc($"顾客当前出价：{cust.OfferPrice} DP  （市场估价 {cust.MarketPrice} DP）"), 12.4f, gold, bold: true, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, box.Y + 111f, box.Width - 28f, 18f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.customer_checkout_card.true.3", ("offer_price", cust.OfferPrice), ("market_price", cust.MarketPrice))), 12.4f, gold, bold: true, maxLines: 1, zIndex: 22);
 
 		float btnY = box.Bottom - 40f;
 		float gap = 7f;
@@ -575,19 +575,19 @@ public static class CardShopEgoUiViews
 		float wRefuse = (box.Width - 28f - gap * 3f) * 0.18f;
 		float bx = box.X + 14f;
 
-		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wAccept, 30f), "成交收款", CyberIcon.Check, CyberTokens.Accent, filled: true, clipArea))
+		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wAccept, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.customer_checkout_card.true.4"), CyberIcon.Check, CyberTokens.Accent, filled: true, clipArea))
 			cb.ServeCustomer(cust.CustomerId, "accept", cust.Name);
 		bx += wAccept + gap;
 
-		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wHaggle, 30f), "抬价+15%", CyberIcon.TrendingUp, gold, filled: false, clipArea))
+		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wHaggle, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.customer_checkout_card.false"), CyberIcon.TrendingUp, gold, filled: false, clipArea))
 			cb.ServeCustomer(cust.CustomerId, "haggle", cust.Name);
 		bx += wHaggle + gap;
 
-		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wDuel, 30f), "以牌促单+25%", CyberIcon.Swords, CyberTokens.ReadableAccent(EgoColor.FromHex("#EC4899")), filled: false, clipArea))
+		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wDuel, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.customer_checkout_card.false.2"), CyberIcon.Swords, CyberTokens.ReadableAccent(EgoColor.FromHex("#EC4899")), filled: false, clipArea))
 			cb.ServeCustomer(cust.CustomerId, "duel", cust.Name);
 		bx += wDuel + gap;
 
-		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wRefuse, 30f), "送客", CyberIcon.X, CyberTokens.TextMuted, filled: false, clipArea))
+		if (DrawClippedActionButton(ui, new EgoRect(bx, btnY, wRefuse, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.customer_checkout_card.false.3"), CyberIcon.X, CyberTokens.TextMuted, filled: false, clipArea))
 			cb.ServeCustomer(cust.CustomerId, "refuse", cust.Name);
 	}
 
@@ -604,9 +604,9 @@ public static class CardShopEgoUiViews
 		// ── TOP: FOIL BOOSTER PACK WHOLESALE RACK ──
 		DrawSurfacePanel(ui, packRack, CyberTokens.BgModalTop, CyberTokens.BgModalBot, CyberTokens.SilverBorderDim, 16f, zIndex: 20);
 		ui.DrawBuffer.AddImage(new EgoRect(packRack.X + 18f, packRack.Y + 14f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Package, CyberTokens.ReadableAccent(CyberTokens.Gold)), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(packRack.X + 44f, packRack.Y + 13f, packRack.Width - 280f, 22f), ui.TextArena.Alloc("星轨批发卡箱专柜（支持单包鉴赏与 5 连畅爽拆包 · 就寝次日免费补满配额）"), 14.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(packRack.X + 44f, packRack.Y + 13f, packRack.Width - 280f, 22f), ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view.true")), 14.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
-		if (DrawActionPill(ui, "pck_restock_all", new EgoRect(packRack.Right - 196f, packRack.Y + 10f, 180f, 30f), "紧急物流补满全部箱柜", CyberIcon.RefreshCw, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
+		if (DrawActionPill(ui, "pck_restock_all", new EgoRect(packRack.Right - 196f, packRack.Y + 10f, 180f, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view.pck_restock_all"), CyberIcon.RefreshCw, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
 			cb.RestockBoxes();
 
 		int pCount = Math.Max(1, state.Packs.Count);
@@ -626,8 +626,8 @@ public static class CardShopEgoUiViews
 		ui.DrawBuffer.AddImage(new EgoRect(revealStage.X + 18f, revealStage.Y + 14f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Sparkles, CyberTokens.ReadableAccent(CyberTokens.Accent)), EgoColor.White, zIndex: 22);
 
 		string revTitle = state.LastPulledCards.Count > 0
-			? $"拆包鉴赏展台 · 本轮出货 {state.LastPulledCards.Count} 张 · 市场总估值 {state.LastPullTotalValuation} DP"
-			: "拆包鉴赏展台 · 点击上方任意卡包即可揭晓高罕闪卡与觉醒卡灵";
+			? ViewText.Format("ui.shop.card_shop_ego_ui.pack_opening_stage_view.rev_title", ("count", state.LastPulledCards.Count), ("last_pull_total_valuation", state.LastPullTotalValuation))
+			: ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view.rev_title.2");
 		ui.DrawBuffer.AddText(new EgoRect(revealStage.X + 44f, revealStage.Y + 13f, revealStage.Width - 360f, 22f), ui.TextArena.Alloc(revTitle), 14.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 		if (!string.IsNullOrEmpty(state.LastPullSpiritBanner))
@@ -636,7 +636,7 @@ public static class CardShopEgoUiViews
 			DrawSmallTag(ui, new EgoRect(revealStage.Right - 430f, revealStage.Y + 13f, 246f, 24f), state.LastPullSpiritBanner, spCol, spCol.WithAlpha(0.16f), zIndex: 23);
 		}
 
-		if (DrawActionPill(ui, "rev_auto_shelf", new EgoRect(revealStage.Right - 172f, revealStage.Y + 10f, 156f, 30f), "一键上架高价好卡", CyberIcon.Store, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: true, zIndex: 23))
+		if (DrawActionPill(ui, "rev_auto_shelf", new EgoRect(revealStage.Right - 172f, revealStage.Y + 10f, 156f, 30f), ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view.rev_auto_shelf"), CyberIcon.Store, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: true, zIndex: 23))
 		{
 			cb.AutoStockShelves();
 			state.ActiveTab = 0;
@@ -645,7 +645,7 @@ public static class CardShopEgoUiViews
 		var stageInner = new EgoRect(revealStage.X + 16f, revealStage.Y + 48f, revealStage.Width - 32f, revealStage.Height - 60f);
 		if (state.LastPulledCards.Count == 0)
 		{
-			ui.DrawBuffer.AddText(stageInner, ui.TextArena.Alloc("尚未拆开补充包 — 试试拆一包【Ego 箱庭共鸣主题包】或【星辉传说典藏礼盒】吧！"), 13.5f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
+			ui.DrawBuffer.AddText(stageInner, ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view")), 13.5f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
 			return;
 		}
 
@@ -697,11 +697,11 @@ public static class CardShopEgoUiViews
 			if (c.IsHotTrend)
 			{
 				EgoColor hotCol = CyberTokens.ReadableAccent(CyberTokens.Gold);
-				DrawSmallTag(ui, new EgoRect(cell.Right - 56f, cell.Y + 7f, 48f, 18f), "▲热销", hotCol, hotCol.WithAlpha(0.18f), zIndex: 25);
+				DrawSmallTag(ui, new EgoRect(cell.Right - 56f, cell.Y + 7f, 48f, 18f), ViewText.Get("ui.shop.card_shop_ego_ui.pack_opening_stage_view.2"), hotCol, hotCol.WithAlpha(0.18f), zIndex: 25);
 			}
 
 			ui.DrawBuffer.AddText(new EgoRect(cell.X + 8f, cardRect.Bottom + 5f, cell.Width - 16f, 18f), ui.TextArena.Alloc(c.Name), 11.8f, CyberTokens.TextPrimary, bold: true, textAlign: EgoAlign.Center, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 23);
-			ui.DrawBuffer.AddText(new EgoRect(cell.X + 8f, cardRect.Bottom + 23f, cell.Width - 16f, 16f), ui.TextArena.Alloc($"估价 {c.MarketPrice} DP"), 11.0f, CyberTokens.ReadableAccent(CyberTokens.Gold), bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: 23);
+			ui.DrawBuffer.AddText(new EgoRect(cell.X + 8f, cardRect.Bottom + 23f, cell.Width - 16f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.pack_opening_stage_view.true.2", ("market_price", c.MarketPrice))), 11.0f, CyberTokens.ReadableAccent(CyberTokens.Gold), bold: true, monospace: true, textAlign: EgoAlign.Center, zIndex: 23);
 		}
 		ui.DrawBuffer.PopClip();
 	}
@@ -741,7 +741,7 @@ public static class CardShopEgoUiViews
 
 		// Box Stock Progress Bar + Daily Quota Stepper (- / +)
 		float stockRatio = pack.RestockQuota > 0 ? Math.Clamp(pack.BoxStock / (float)pack.RestockQuota, 0f, 1f) : 0f;
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 62f, box.Width - 88f, 16f), ui.TextArena.Alloc($"箱内余量：{pack.BoxStock} / {pack.RestockQuota} 包"), 11.0f, pack.BoxStock > 0 ? CyberTokens.TextPrimary : CyberTokens.ReadableAccent(CyberTokens.Danger), bold: true, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 62f, box.Width - 88f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.foil_booster_pack_card.true", ("box_stock", pack.BoxStock), ("restock_quota", pack.RestockQuota))), 11.0f, pack.BoxStock > 0 ? CyberTokens.TextPrimary : CyberTokens.ReadableAccent(CyberTokens.Danger), bold: true, zIndex: 22);
 
 		// Quota - / + micro buttons
 		if (DrawMicroButton(ui, new EgoRect(box.Right - 64f, box.Y + 60f, 24f, 20f), "-", CyberTokens.TextMuted, box))
@@ -757,22 +757,23 @@ public static class CardShopEgoUiViews
 		if (pack.Cost < pack.BaseCost)
 		{
 			EgoColor discCol = CyberTokens.ReadableAccent(CyberTokens.Mint);
-			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 95f, box.Width - 24f, 15f), ui.TextArena.Alloc($"物流批发折后：{pack.Cost} DP/包（原价 {pack.BaseCost}）"), 10.2f, discCol, bold: true, zIndex: 22);
+			ui.DrawBuffer.AddText(new EgoRect(box.X + 12f, box.Y + 95f, box.Width - 24f, 15f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.foil_booster_pack_card.true.2", ("cost", pack.Cost), ("base_cost", pack.BaseCost))), 10.2f, discCol, bold: true, zIndex: 22);
 		}
 
-		// Bottom Dual Pull Buttons: [拆 1 包] & [5 连拆]
+		// 商品售价、库存和可负担的批量报价来自同一后端快照。
 		float btnY = box.Bottom - 38f;
 		float halfW = (box.Width - 30f) * 0.5f;
-		bool canOne = pack.BoxStock >= 1 && state.Coins >= pack.Cost;
-		int batchCount = Math.Min(5, Math.Max(1, pack.BoxStock));
-		bool canBatch = pack.BoxStock >= 2 && state.Coins >= pack.Cost * 2;
+		bool canOne = pack.CanOpen;
+		bool canBatch = pack.BatchCount > 1;
 
-		if (DrawActionPill(ui, $"pck_1_{pack.Id}", new EgoRect(box.X + 12f, btnY, halfW, 28f), $"拆1包 ({pack.Cost})", CyberIcon.Package, accent, filled: canOne, enabled: canOne, zIndex: 23))
+		if (DrawActionPill(ui, $"pck_1_{pack.Id}", new EgoRect(box.X + 12f, btnY, halfW, 28f), ViewText.Format("ui.shop.card_shop_ego_ui.foil_booster_pack_card", ("cost", pack.Cost)), CyberIcon.Package, accent, filled: canOne, enabled: canOne, zIndex: 23))
 			cb.BuyPackBatch(pack.Id, 1);
 
-		int displayBatch = Math.Max(2, batchCount);
-		if (DrawActionPill(ui, $"pck_5_{pack.Id}", new EgoRect(box.X + 18f + halfW, btnY, halfW, 28f), $"{displayBatch}连拆 ({pack.Cost * displayBatch})", CyberIcon.Sparkles, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: false, enabled: canBatch, zIndex: 23))
-			cb.BuyPackBatch(pack.Id, displayBatch);
+		string batchLabel = canBatch
+			? ViewText.Format("ui.shop.card_shop_ego_ui.foil_booster_pack_card.false", ("display_batch", pack.BatchCount), ("value", pack.BatchCost))
+			: ViewText.Get("ui.shop.card_shop_ego_ui.batch_unavailable");
+		if (DrawActionPill(ui, $"pck_5_{pack.Id}", new EgoRect(box.X + 18f + halfW, btnY, halfW, 28f), batchLabel, CyberIcon.Sparkles, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: false, enabled: canBatch, zIndex: 23))
+			cb.BuyPackBatch(pack.Id, pack.BatchCount);
 	}
 
 	// =========================================================================
@@ -787,7 +788,7 @@ public static class CardShopEgoUiViews
 		float fx = area.X + 16f;
 		float fy = area.Y + 12f;
 
-		ReadOnlySpan<string> rarFilters = ["全部", "SER", "UR", "SR", "R", "N"];
+		ReadOnlySpan<string> rarFilters = [ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.rar_filters"), "SER", "UR", "SR", "R", "N"];
 		for (int i = 0; i < rarFilters.Length; i++)
 		{
 			var pill = new EgoRect(fx, fy, 52f, 28f);
@@ -803,7 +804,7 @@ public static class CardShopEgoUiViews
 
 		// Hot Trend Filter Chip
 		var hotChip = new EgoRect(fx + 4f, fy, 98f, 28f);
-		if (DrawFilterChip(ui, hotChip, "▲ 今日热销", state.VaultOnlyHotTrend, CyberTokens.ReadableAccent(CyberTokens.Gold)))
+		if (DrawFilterChip(ui, hotChip, ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view"), state.VaultOnlyHotTrend, CyberTokens.ReadableAccent(CyberTokens.Gold)))
 		{
 			state.VaultOnlyHotTrend = !state.VaultOnlyHotTrend;
 			state.InventoryScroll = 0f;
@@ -811,7 +812,7 @@ public static class CardShopEgoUiViews
 		fx = hotChip.Right + 10f;
 
 		// Sort Mode Toggle
-		string sortLabel = state.VaultSortMode switch { 1 => "排序：罕贵度", 2 => "排序：持有数", _ => "排序：市价" };
+		string sortLabel = state.VaultSortMode switch { 1 => ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.sort_label"), 2 => ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.sort_label.2"), _ => ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.sort_label.3") };
 		var sortChip = new EgoRect(fx, fy, 108f, 28f);
 		if (DrawFilterChip(ui, sortChip, sortLabel, false, CyberTokens.ReadableAccent(CyberTokens.CyanBright)))
 		{
@@ -820,7 +821,7 @@ public static class CardShopEgoUiViews
 		fx = sortChip.Right + 10f;
 
 		// Target Shelf Slot Selector
-		string targetLabel = state.SelectedTargetShelf < 0 ? "上架至：自动空柜" : $"上架至：#{state.SelectedTargetShelf + 1} 号柜";
+		string targetLabel = state.SelectedTargetShelf < 0 ? ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.target_label") : ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.target_label.2", ("value", state.SelectedTargetShelf + 1));
 		if (fx + 132f < area.Right - 240f)
 		{
 			var shelfChip = new EgoRect(fx, fy, 132f, 28f);
@@ -832,7 +833,7 @@ public static class CardShopEgoUiViews
 
 		// Right Bulk Recycle Surplus N/R Button
 		bool canRecycle = state.RecyclableSurplusCount > 0;
-		string recTxt = canRecycle ? $"回收富余 N/R ({state.RecyclableSurplusCount}张)" : "暂无富余 N/R 可回收";
+		string recTxt = canRecycle ? ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.rec_txt", ("recyclable_surplus_count", state.RecyclableSurplusCount)) : ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.rec_txt.2");
 		if (DrawActionPill(ui, "vlt_recycle", new EgoRect(area.Right - 210f, fy - 1f, 194f, 30f), recTxt, CyberIcon.Coins, CyberTokens.ReadableAccent(CyberTokens.Gold), filled: canRecycle, enabled: canRecycle, zIndex: 23))
 		{
 			cb.RecycleSurplus();
@@ -859,7 +860,7 @@ public static class CardShopEgoUiViews
 		var gridArea = new EgoRect(area.X + 16f, area.Y + 52f, area.Width - 32f, area.Height - 66f);
 		if (filtered.Count == 0)
 		{
-			ui.DrawBuffer.AddText(gridArea, ui.TextArena.Alloc("当前筛选条件下暂无藏卡 — 可前往【拆包鉴赏台】拆开补充包扩充库存！"), 13.6f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
+			ui.DrawBuffer.AddText(gridArea, ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.2")), 13.6f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, zIndex: 22);
 			return;
 		}
 
@@ -907,21 +908,21 @@ public static class CardShopEgoUiViews
 			if (item.IsHotTrend)
 			{
 				EgoColor hotCol = CyberTokens.ReadableAccent(CyberTokens.Gold);
-				DrawSmallTag(ui, new EgoRect(ix + 94f, box.Y + 10f, 52f, 18f), "▲热销", hotCol, hotCol.WithAlpha(0.18f), zIndex: 22);
+				DrawSmallTag(ui, new EgoRect(ix + 94f, box.Y + 10f, 52f, 18f), ViewText.Get("ui.shop.card_shop_ego_ui.card_vault_and_market_view.3"), hotCol, hotCol.WithAlpha(0.18f), zIndex: 22);
 			}
 
 			ui.DrawBuffer.AddText(new EgoRect(ix, box.Y + 34f, iw, 20f), ui.TextArena.Alloc(item.Name), 13.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
-			ui.DrawBuffer.AddText(new EgoRect(ix, box.Y + 58f, iw, 18f), ui.TextArena.Alloc($"实时市价：{item.MarketPrice} DP"), 12.0f, CyberTokens.ReadableAccent(CyberTokens.Gold), bold: true, monospace: true, zIndex: 22);
-			ui.DrawBuffer.AddText(new EgoRect(ix, box.Y + 78f, iw, 15f), ui.TextArena.Alloc($"目标展柜：#{targetSlot + 1} 号柜"), 10.4f, CyberTokens.TextMuted, zIndex: 22);
+			ui.DrawBuffer.AddText(new EgoRect(ix, box.Y + 58f, iw, 18f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.true", ("market_price", item.MarketPrice))), 12.0f, CyberTokens.ReadableAccent(CyberTokens.Gold), bold: true, monospace: true, zIndex: 22);
+			ui.DrawBuffer.AddText(new EgoRect(ix, box.Y + 78f, iw, 15f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.4", ("value", targetSlot + 1))), 10.4f, CyberTokens.TextMuted, zIndex: 22);
 
 			float btnY = box.Bottom - 32f;
 			float halfW = (box.Width - 26f) * 0.5f;
-			int premiumPrice = Math.Max(15, (int)MathF.Round(item.MarketPrice * 1.15f / 5f) * 5);
+			int premiumPrice = item.PremiumPrice;
 
-			if (DrawMicroButton(ui, new EgoRect(box.X + 10f, btnY, halfW, 24f), $"平价上架 ({item.MarketPrice})", CyberTokens.ReadableAccent(CyberTokens.CyanBright), gridArea))
-				cb.ListCard(targetSlot, item.CardCode, item.Rarity, item.MarketPrice);
+			if (DrawMicroButton(ui, new EgoRect(box.X + 10f, btnY, halfW, 24f), ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.5", ("market_price", item.ListingPrice)), CyberTokens.ReadableAccent(CyberTokens.CyanBright), gridArea))
+				cb.ListCard(targetSlot, item.CardCode, item.Rarity, item.ListingPrice);
 
-			if (DrawMicroButton(ui, new EgoRect(box.X + 16f + halfW, btnY, halfW, 24f), $"精品+15% ({premiumPrice})", CyberTokens.ReadableAccent(CyberTokens.Gold), gridArea))
+			if (DrawMicroButton(ui, new EgoRect(box.X + 16f + halfW, btnY, halfW, 24f), ViewText.Format("ui.shop.card_shop_ego_ui.card_vault_and_market_view.6", ("premium_price", premiumPrice)), CyberTokens.ReadableAccent(CyberTokens.Gold), gridArea))
 				cb.ListCard(targetSlot, item.CardCode, item.Rarity, premiumPrice);
 		}
 		ui.DrawBuffer.PopClip();
@@ -940,12 +941,12 @@ public static class CardShopEgoUiViews
 
 		EgoColor gold = CyberTokens.ReadableAccent(CyberTokens.Gold);
 		ui.DrawBuffer.AddImage(new EgoRect(tierPanel.X + 18f, tierPanel.Y + 14f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Crown, gold), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(tierPanel.X + 44f, tierPanel.Y + 13f, tierPanel.Width - 360f, 22f), ui.TextArena.Alloc($"旗舰店铺规模扩建蓝图（当前：{state.TierTitle}）"), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(tierPanel.X + 44f, tierPanel.Y + 13f, tierPanel.Width - 360f, 22f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.true", ("tier_title", state.TierTitle))), 15.2f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
 
 		if (state.HasNextTier)
 		{
 			bool canUpgrade = state.Coins >= state.NextTierCost && state.Reputation >= state.NextTierRep;
-			string upgLabel = $"扩建至 Lv.{state.ShopLevel + 1}（{state.NextTierCost} DP / {state.NextTierRep} 声望）";
+			string upgLabel = ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.upg_label", ("value", state.ShopLevel + 1), ("next_tier_cost", state.NextTierCost), ("next_tier_rep", state.NextTierRep));
 			if (DrawActionPill(ui, "upg_tier_cta", new EgoRect(tierPanel.Right - 310f, tierPanel.Y + 10f, 294f, 32f), upgLabel, CyberIcon.ArrowUp, gold, filled: canUpgrade, enabled: canUpgrade, zIndex: 23))
 			{
 				cb.UpgradeTier();
@@ -953,7 +954,7 @@ public static class CardShopEgoUiViews
 		}
 		else
 		{
-			DrawSmallTag(ui, new EgoRect(tierPanel.Right - 186f, tierPanel.Y + 13f, 170f, 26f), "已登顶星辉殿堂级总店", gold, gold.WithAlpha(0.18f), zIndex: 23);
+			DrawSmallTag(ui, new EgoRect(tierPanel.Right - 186f, tierPanel.Y + 13f, 170f, 26f), ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view"), gold, gold.WithAlpha(0.18f), zIndex: 23);
 		}
 
 		// 5-Stage Milestone Cards
@@ -982,11 +983,11 @@ public static class CardShopEgoUiViews
 				ZIndex = 21,
 			});
 
-			string statusBadge = tier.IsCurrent ? "当前规模" : (tier.IsUnlocked ? "已建成" : (isNext ? "下一目标" : "待解锁"));
+			string statusBadge = tier.IsCurrent ? ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.status_badge") : (tier.IsUnlocked ? ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.status_badge.2") : (isNext ? ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.status_badge.3") : ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.status_badge.4")));
 			DrawSmallTag(ui, new EgoRect(tBox.X + 10f, tBox.Y + 10f, 68f, 18f), statusBadge, tAccent, tAccent.WithAlpha(0.16f), zIndex: 22);
 			ui.DrawBuffer.AddText(new EgoRect(tBox.X + 10f, tBox.Y + 34f, tBox.Width - 20f, 20f), ui.TextArena.Alloc(tier.Title), 13.4f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
-			string metrics = $"{tier.ShelfCapacity} 格展柜 · 接待 {tier.MaxCustomers} 客 · 溢价 +{tier.PriceTolerancePct}%";
+			string metrics = ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.metrics", ("shelf_capacity", tier.ShelfCapacity), ("max_customers", tier.MaxCustomers), ("price_tolerance_pct", tier.PriceTolerancePct));
 			ui.DrawBuffer.AddText(new EgoRect(tBox.X + 10f, tBox.Y + 58f, tBox.Width - 20f, 17f), ui.TextArena.Alloc(metrics), 11.2f, tAccent, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 			if (isNext)
@@ -994,12 +995,12 @@ public static class CardShopEgoUiViews
 				// Show dual progress meters for Coins & Reputation!
 				float coinPct = tier.UpgradeCost > 0 ? Math.Clamp(state.Coins / (float)tier.UpgradeCost, 0f, 1f) : 1f;
 				float repPct = tier.RequiredRep > 0 ? Math.Clamp(state.Reputation / (float)tier.RequiredRep, 0f, 1f) : 1f;
-				DrawMiniRequirementBar(ui, new EgoRect(tBox.X + 10f, tBox.Bottom - 46f, tBox.Width - 20f, 16f), $"资金 {state.Coins}/{tier.UpgradeCost}", coinPct, gold);
-				DrawMiniRequirementBar(ui, new EgoRect(tBox.X + 10f, tBox.Bottom - 24f, tBox.Width - 20f, 16f), $"声望 {state.Reputation}/{tier.RequiredRep}", repPct, CyberTokens.ReadableAccent(CyberTokens.CyanBright));
+				DrawMiniRequirementBar(ui, new EgoRect(tBox.X + 10f, tBox.Bottom - 46f, tBox.Width - 20f, 16f), ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.2", ("coins", state.Coins), ("upgrade_cost", tier.UpgradeCost)), coinPct, gold);
+				DrawMiniRequirementBar(ui, new EgoRect(tBox.X + 10f, tBox.Bottom - 24f, tBox.Width - 20f, 16f), ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.3", ("reputation", state.Reputation), ("required_rep", tier.RequiredRep)), repPct, CyberTokens.ReadableAccent(CyberTokens.CyanBright));
 			}
 			else
 			{
-				string reqNote = tier.UpgradeCost > 0 ? $"扩建条件：{tier.UpgradeCost} DP · {tier.RequiredRep} 声望" : tier.Perk;
+				string reqNote = tier.UpgradeCost > 0 ? ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.req_note", ("upgrade_cost", tier.UpgradeCost), ("required_rep", tier.RequiredRep)) : tier.Perk;
 				ui.DrawBuffer.AddText(new EgoRect(tBox.X + 10f, tBox.Y + 80f, tBox.Width - 20f, tBox.Height - 88f), ui.TextArena.Alloc(tier.IsUnlocked ? tier.Perk : reqNote), 10.6f, CyberTokens.TextMuted, maxLines: 3, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 			}
 		}
@@ -1014,7 +1015,7 @@ public static class CardShopEgoUiViews
 		// 1. 2×2 Interior Facility Blueprint Cards
 		DrawSurfacePanel(ui, facPanel, CyberTokens.BgModalTop, CyberTokens.BgModalBot, CyberTokens.SilverBorderDim, 16f, zIndex: 20);
 		ui.DrawBuffer.AddImage(new EgoRect(facPanel.X + 18f, facPanel.Y + 14f, 20f, 20f), CyberIcons.PackTextureId(CyberIcon.Settings, CyberTokens.ReadableAccent(CyberTokens.CyanBright)), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(facPanel.X + 44f, facPanel.Y + 13f, facPanel.Width - 60f, 22f), ui.TextArena.Alloc("店内专项装潢与经营设施升级树（永久被动加成）"), 15.0f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(facPanel.X + 44f, facPanel.Y + 13f, facPanel.Width - 60f, 22f), ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.true.2")), 15.0f, CyberTokens.TextPrimary, bold: true, maxLines: 1, zIndex: 22);
 
 		var facGrid = new EgoRect(facPanel.X + 16f, facPanel.Y + 46f, facPanel.Width - 32f, facPanel.Height - 60f);
 		int fCols = 2;
@@ -1037,9 +1038,9 @@ public static class CardShopEgoUiViews
 		DrawSurfacePanel(ui, signPanel, CyberTokens.BgModalTop, CyberTokens.BgModalBot, CyberTokens.SilverBorderDim, 16f, zIndex: 20);
 
 		ui.DrawBuffer.AddImage(new EgoRect(signPanel.X + 16f, signPanel.Y + 13f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.Pencil, gold), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(signPanel.X + 40f, signPanel.Y + 12f, signPanel.Width - 200f, 20f), ui.TextArena.Alloc("门头招牌定制与据点传送"), 14.2f, CyberTokens.TextPrimary, bold: true, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(signPanel.X + 40f, signPanel.Y + 12f, signPanel.Width - 200f, 20f), ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.true.3")), 14.2f, CyberTokens.TextPrimary, bold: true, zIndex: 22);
 
-		if (DrawActionPill(ui, "upg_go_home", new EgoRect(signPanel.Right - 148f, signPanel.Y + 9f, 134f, 28f), "返回卡店据点", CyberIcon.Home, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
+		if (DrawActionPill(ui, "upg_go_home", new EgoRect(signPanel.Right - 148f, signPanel.Y + 9f, 134f, 28f), ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.upg_go_home"), CyberIcon.Home, CyberTokens.ReadableAccent(CyberTokens.CyanBright), filled: false, zIndex: 23))
 		{
 			cb.Close();
 			cb.ReturnToHomeShopDistrict();
@@ -1059,7 +1060,7 @@ public static class CardShopEgoUiViews
 			ZIndex = 22,
 		});
 
-		if (DrawActionPill(ui, "upg_btn_rename", new EgoRect(inputRect.Right + 10f, inputRect.Y, 92f, 38f), "更换招牌", CyberIcon.Check, gold, filled: true, zIndex: 23))
+		if (DrawActionPill(ui, "upg_btn_rename", new EgoRect(inputRect.Right + 10f, inputRect.Y, 92f, 38f), ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.upg_btn_rename"), CyberIcon.Check, gold, filled: true, zIndex: 23))
 			cb.RenameShop();
 
 		// Staff Roster Assignment Panel
@@ -1068,12 +1069,12 @@ public static class CardShopEgoUiViews
 
 		EgoColor stCol = CyberTokens.ReadableAccent(CyberTokens.Violet);
 		ui.DrawBuffer.AddImage(new EgoRect(staffPanel.X + 16f, staffPanel.Y + 13f, 18f, 18f), CyberIcons.PackTextureId(CyberIcon.Users, stCol), EgoColor.White, zIndex: 22);
-		ui.DrawBuffer.AddText(new EgoRect(staffPanel.X + 40f, staffPanel.Y + 12f, staffPanel.Width - 56f, 20f), ui.TextArena.Alloc($"驻店伙伴与卡灵排班（{state.AssignedStaffCount}/{state.MaxStaff} 人 · 客流+{state.AssignedStaffCount * 11}% / 溢价+{state.AssignedStaffCount * 6}%）"), 13.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(staffPanel.X + 40f, staffPanel.Y + 12f, staffPanel.Width - 56f, 20f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.true.4", ("assigned_staff_count", state.AssignedStaffCount), ("max_staff", state.MaxStaff), ("value", state.AssignedStaffCount * 11), ("value2", state.AssignedStaffCount * 6))), 13.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 		var staffListArea = new EgoRect(staffPanel.X + 14f, staffPanel.Y + 42f, staffPanel.Width - 28f, staffPanel.Height - 54f);
 		if (state.StaffCandidates.Count == 0)
 		{
-			ui.DrawBuffer.AddText(staffListArea, ui.TextArena.Alloc("在星辉城结识伙伴或通过拆包唤醒卡灵后，可直接在此委派他们驻店值班并每日自动创收！"), 12.0f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 3, zIndex: 22);
+			ui.DrawBuffer.AddText(staffListArea, ui.TextArena.Alloc(ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.4")), 12.0f, CyberTokens.TextMuted, textAlign: EgoAlign.Center, maxLines: 3, zIndex: 22);
 		}
 		else
 		{
@@ -1108,10 +1109,10 @@ public static class CardShopEgoUiViews
 
 				int dailyIncome = 55 + Math.Clamp(sc.Favorability / 10, 0, 75);
 				ui.DrawBuffer.AddText(new EgoRect(orb.Right + 10f, rowR.Y + 8f, rowR.Width - 168f, 18f), ui.TextArena.Alloc($"{sc.Name} {(sc.IsCardSpirit ? "[卡灵]" : "[伙伴]")}"), 12.8f, CyberTokens.TextPrimary, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
-				ui.DrawBuffer.AddText(new EgoRect(orb.Right + 10f, rowR.Y + 28f, rowR.Width - 168f, 16f), ui.TextArena.Alloc($"好感 {sc.Favorability} · 代班分红 +{dailyIncome} DP/日"), 10.8f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+				ui.DrawBuffer.AddText(new EgoRect(orb.Right + 10f, rowR.Y + 28f, rowR.Width - 168f, 16f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.5", ("favorability", sc.Favorability), ("daily_income", dailyIncome))), 10.8f, CyberTokens.TextMuted, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 				bool canAssign = sc.AssignedToShop || state.AssignedStaffCount < state.MaxStaff;
-				string btnTxt = sc.AssignedToShop ? "调离岗位" : "派遣驻店";
+				string btnTxt = sc.AssignedToShop ? ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.btn_txt") : ViewText.Get("ui.shop.card_shop_ego_ui.upgrade_and_blueprint_view.btn_txt.2");
 				if (DrawClippedActionButton(ui, new EgoRect(rowR.Right - 96f, rowR.Y + 12f, 84f, 30f), btnTxt, sc.AssignedToShop ? CyberIcon.X : CyberIcon.Check, sc.AssignedToShop ? CyberTokens.TextMuted : cAcc, filled: !sc.AssignedToShop && canAssign, staffListArea, enabled: canAssign))
 				{
 					cb.ToggleStaff(sc.NpcId);
@@ -1169,21 +1170,21 @@ public static class CardShopEgoUiViews
 		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, box.Y + 58f, box.Width - 28f, 30f), ui.TextArena.Alloc(fac.Subtitle), 11.0f, CyberTokens.TextMuted, maxLines: 2, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 		// Bottom Bonus Label + Upgrade CTA
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, box.Bottom - 34f, box.Width - 166f, 22f), ui.TextArena.Alloc($"当前：{fac.CurrentBonusLabel}"), 11.6f, accent, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
+		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, box.Bottom - 34f, box.Width - 166f, 22f), ui.TextArena.Alloc(ViewText.Format("ui.shop.card_shop_ego_ui.facility_blueprint_card.true", ("current_bonus_label", fac.CurrentBonusLabel))), 11.6f, accent, bold: true, maxLines: 1, textOverflow: EgoTextOverflow.Ellipsis, zIndex: 22);
 
 		var btnR = new EgoRect(box.Right - 144f, box.Bottom - 39f, 130f, 28f);
 		if (!fac.IsUnlocked)
 		{
-			DrawActionPill(ui, $"fac_lk_{fac.Id}", btnR, $"需店铺 Lv.{fac.UnlockShopLevel}", CyberIcon.Lock, CyberTokens.TextMuted, filled: false, enabled: false, zIndex: 23);
+			DrawActionPill(ui, $"fac_lk_{fac.Id}", btnR, ViewText.Format("ui.shop.card_shop_ego_ui.facility_blueprint_card.false", ("unlock_shop_level", fac.UnlockShopLevel)), CyberIcon.Lock, CyberTokens.TextMuted, filled: false, enabled: false, zIndex: 23);
 		}
 		else if (maxed)
 		{
-			DrawActionPill(ui, $"fac_mx_{fac.Id}", btnR, "已满级建成", CyberIcon.Check, accent, filled: false, enabled: false, zIndex: 23);
+			DrawActionPill(ui, $"fac_mx_{fac.Id}", btnR, ViewText.Get("ui.shop.card_shop_ego_ui.facility_blueprint_card.false.2"), CyberIcon.Check, accent, filled: false, enabled: false, zIndex: 23);
 		}
 		else
 		{
 			bool canAfford = state.Coins >= fac.NextCost;
-			if (DrawActionPill(ui, $"fac_up_{fac.Id}", btnR, $"升级 ({fac.NextCost} DP)", CyberIcon.ArrowUp, accent, filled: canAfford, enabled: canAfford, zIndex: 23))
+			if (DrawActionPill(ui, $"fac_up_{fac.Id}", btnR, ViewText.Format("ui.shop.card_shop_ego_ui.facility_blueprint_card", ("next_cost", fac.NextCost)), CyberIcon.ArrowUp, accent, filled: canAfford, enabled: canAfford, zIndex: 23))
 			{
 				cb.UpgradeFacility(fac.Id);
 			}

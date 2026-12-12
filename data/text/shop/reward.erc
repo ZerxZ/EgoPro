@@ -1,0 +1,29 @@
+ui_text("shop.reward.card")
+    set_text("、获得 [{rarity}]「{name}」×1")
+
+ui_text("shop.reward.event_title")
+    set_text("叙事事件结算")
+
+ui_text("shop.reward.event")
+    set_text("{title}：星辉币 +{coins}、口碑 +{reputation}{card}！")
+
+ui_text("shop.reward.coins")
+    set_text("+{coins} DP")
+
+ui_text("shop.reward.packs")
+    set_text("免费开启「{name}」×{count}（获 {cards} 张新卡）")
+
+ui_text("shop.reward.pack")
+    set_text("「{name}」×{count}")
+
+ui_text("shop.reward.single")
+    set_text("[{rarity}]「{name}」×1")
+
+ui_text("shop.reward.task_title")
+    set_text("试炼与任务奖励")
+
+ui_text("shop.reward.progress")
+    set_text("进度已记录")
+
+ui_text("shop.reward.task")
+    set_text("🎁 {title}：{details}！")

@@ -1,0 +1,49 @@
+// 以下趋势编号对应 data/text/shop/market.erc 中的 trend_N 和 detail_N。
+export function shop_trend(day: int) { return Math.abs(day) % 6 }
+
+export function shop_surge_percent(trend: int, family: string, light: bool, dark: bool, attack: int) {
+    if (trend == 0 && light) { return 28 }
+    if (trend == 1 && family == "extra") { return 30 }
+    if (trend == 2 && family == "spell") { return 26 }
+    if (trend == 3 && (family == "monster" || family == "extra") && attack >= 2400) { return 28 }
+    if (trend == 4 && dark) { return 28 }
+    if (trend == 5 && family == "trap") { return 26 }
+    return 0
+}
+
+function shop_rarity_value(rarity: string) {
+    if (rarity == "SER") { return 820 }
+    if (rarity == "UR") { return 390 }
+    if (rarity == "SR") { return 175 }
+    if (rarity == "R") { return 72 }
+    return 28
+}
+
+// variation 是宿主依据卡号、日期和罕贵度生成的非负哈希，不消耗对局随机数。
+export function shop_card_price(rarity: string, family: string, attack: int, level: int, variation: int, heat: int, surge: int) {
+    let price = shop_rarity_value(rarity)
+    if (family == "extra") {
+        price = Math.round(Math.floor(price * 1.24))
+    } else if (family == "spell" || family == "trap") {
+        price = Math.round(Math.floor(price * 1.08))
+    }
+    if (family == "monster" || family == "extra") {
+        if (attack >= 2400) { price = Math.round(Math.floor(price * 1.18)) }
+        else if (level >= 7) { price = Math.round(Math.floor(price * 1.12)) }
+    }
+    const ratio = (0.90 + (variation % 240) / 1000.0) * (1.0 + heat * 0.025) * (1.0 + surge / 100.0)
+    return Math.max(15.0, Math.round(price * ratio / 5.0) * 5)
+}
+
+export function shop_ask_minimum() { return 10 }
+export function shop_ask_step() { return 10 }
+
+export function shop_premium_ask(market_price: int) {
+    return Math.max(15.0, Math.round(market_price * 1.15 / 5.0) * 5)
+}
+
+export function calc_shelf_smart_price(market_price: int, showcase_lv: int) {
+    const premium_ratio = 1.10 + showcase_lv * 0.04
+    const stepped = Math.round((market_price * premium_ratio) / 5.0) * 5
+    return Math.round(Math.max(15.0, stepped))
+}

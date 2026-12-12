@@ -112,15 +112,16 @@ public partial class ExplorationEgoUiHost
 			rooms.Add(new GDict
 			{
 				["image"] = cell.IsRevealed || cell.IsCurrent ? MapArt(cell.RoomId, snap.DistrictId) : default,
-				["id"] = cell.RoomId, ["name"] = cell.IsRevealed || cell.IsCurrent ? cell.RoomName : "未知建筑",
-				["detail"] = cell.IsCurrent ? snap.RoomDescription : cell.IsVisited ? "已探索" : "前往后记录此处情报",
+				["id"] = cell.RoomId, ["name"] = cell.IsRevealed || cell.IsCurrent ? cell.RoomName : ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view"),
+				["detail"] = cell.IsCurrent ? snap.RoomDescription : cell.IsVisited ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.2") : ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.3"),
 				["x"] = cell.GridX, ["y"] = cell.GridY, ["links"] = cell.ConnectedRoomIds?.ToArray() ?? [],
-				["caption"] = cell.IsCurrent ? "所在位置" : cell.IsVisited ? "已探索" : "未探索",
+				["caption"] = cell.IsCurrent ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.4") : cell.IsVisited ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.2") : ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.5"),
 				["events"] = cell.HasIncident ? 1 : 0, ["people"] = cell.NpcCount
 			});
 		var sites = new GArray();
 		var hand = new GArray();
 		var world = _bridge?.Service?.RpgWorld;
+		var prices = _bridge?.Service?.AlterSphere.GetMapPrices() ?? default;
 		string residence = world?.ResidenceRoomId ?? "";
 		var loadedRooms = world?.GetLoadedRooms();
 		RpgRoomDef? home = loadedRooms?.FirstOrDefault(r => r.Id == residence) ?? loadedRooms?.FirstOrDefault(r => r.CanSleepHere);
@@ -141,10 +142,10 @@ public partial class ExplorationEgoUiHost
 					["image"] = cell is null ? MapArt(home?.Id ?? "home", home?.DistrictId ?? snap.DistrictId)
 						: cell.HasTile ? MapArt(cell.TileDefId, MainLobbyViews.Entry("map_" + cell.FacilityKind)?.Art ?? snap.DistrictId) : default,
 					["id"] = n.Id, ["x"] = n.X, ["y"] = n.Y, ["links"] = n.Links,
-					["name"] = cell is null ? "我的住家" : cell.HasTile ? cell.TileName : "＋ 建设",
-					["caption"] = cell is null ? "出发点" : !cell.HasTile ? "空地" : $"Lv.{cell.Level} · {cell.ProjectedDpYield} DP",
-					["detail"] = cell is null ? $"繁荣 {sphere.TotalProsperity} · 预计收益 {sphere.TotalProjectedDpYield} DP" :
-						cell.HasTile ? $"{cell.TileSubtitle} · 风险 {cell.EffectiveHazardLevel} · 待收 {cell.PendingYieldDp} DP" : "选择一张建筑卡，向外扩展可探索区域。",
+					["name"] = cell is null ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.6") : cell.HasTile ? cell.TileName : ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.7"),
+					["caption"] = cell is null ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.8") : !cell.HasTile ? ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.9") : $"Lv.{cell.Level} · {cell.ProjectedDpYield} DP",
+					["detail"] = cell is null ? ViewText.Format("ui.exploration.exploration_transit_bridge.sync_transit_view.10", ("total_prosperity", sphere.TotalProsperity), ("total_projected_dp_yield", sphere.TotalProjectedDpYield)) :
+						cell.HasTile ? ViewText.Format("ui.exploration.exploration_transit_bridge.sync_transit_view.11", ("tile_subtitle", cell.TileSubtitle), ("effective_hazard_level", cell.EffectiveHazardLevel), ("pending_yield_dp", cell.PendingYieldDp)) : ViewText.Get("ui.exploration.exploration_transit_bridge.sync_transit_view.12"),
 					["built"] = cell?.HasTile == true, ["locked"] = cell?.IsLocked == true, ["reachable"] = n.Reachable,
 					["tx"] = cell?.X ?? -1, ["ty"] = cell?.Y ?? -1, ["visitors"] = guests, ["events"] = 0
 				});
@@ -154,7 +155,7 @@ public partial class ExplorationEgoUiHost
 		{
 			["housing"] = residence.Length > 0, ["sites"] = sites, ["hand"] = hand, ["rooms"] = rooms, ["room"] = snap.RoomId, ["home"] = home?.Id ?? "",
 			["notice"] = _mapNotice, ["pending"] = sphere?.TotalPendingDpYield ?? 0, ["mode"] = sphere?.ManagementModeLabel ?? "",
-			["reforge_cost"] = AlterSphereService.LowCostReforgeDpCost,
+			["reforge_cost"] = prices.ReforgeCost, ["gift_cost"] = prices.GiftCost, ["repay_amount"] = prices.Repayment,
 			["debt"] = sphere?.DebtLedger?.RemainingDebtDp ?? 0L,
 			["cities"] = cities, ["districts"] = districts, ["roster"] = roster,
 			["city"] = snap.CurrentCityId, ["district"] = snap.DistrictId, ["location"] = snap.RoomName,
@@ -170,7 +171,7 @@ public partial class ExplorationEgoUiHost
 		var node = Neighborhood.Build(sky).FirstOrDefault(n => n.Site is { } tile && tile.X == x && tile.Y == y);
 		if (action is "place" or "explore" or "duel" && node?.Reachable != true)
 		{
-			_mapNotice = "请先连通住家与该建筑。";
+			_mapNotice = ViewText.Get("ui.exploration.exploration_transit_bridge.site_action");
 			_mapThemeRevision = -1;
 			return;
 		}
@@ -196,7 +197,7 @@ public partial class ExplorationEgoUiHost
 			"pin" or "unpin" => _bridge.AlterSphereSetHandCardPinned(key, action == "pin"),
 			"reforge" => _bridge.AlterSphereLowCostReforgeTile(key),
 			"rescue" => _bridge.AlterSphereClaimEmergencySupplyRescue(),
-			"repay" => _bridge.AlterSphereRepayDebtFromWallet(100),
+			"repay" => _bridge.AlterSphereRepayDebtFromWallet(_bridge.Service!.AlterSphere.GetMapPrices().Repayment),
 			"mode" => _bridge.AlterSphereSetManagementMode((AlterSphereManagementMode)(((int)sky.ManagementMode + 1) % 3)),
 			"visit" => _bridge.AlterSphereInteractWithCharacter(x, y, key, AlterSphereGalActionKind.Talk),
 			"work" => _bridge.AlterSphereCompleteBondCommission(x, y, key),

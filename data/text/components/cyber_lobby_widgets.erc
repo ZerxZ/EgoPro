@@ -1,0 +1,5 @@
+// CyberLobbyWidgets 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.components.cyber_lobby_widgets.progress_milestone_row")
+    set_text("已达成")
+ui_text("ui.components.cyber_lobby_widgets.progress_milestone_row.2")
+    set_text("可领取")

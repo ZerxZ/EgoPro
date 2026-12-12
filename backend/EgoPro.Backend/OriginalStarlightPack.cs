@@ -7,7 +7,7 @@ namespace EgoPro.Backend;
 
 /// <summary>
 /// 100% 原创演示卡包与卡组加载适配器（遵循 AGENTS.md 第 3 节零科乐美素材铁律，卡号段 90000101+）。
-/// 所有卡片定义由 <c>data/cards/*.erc</c>（及启用 Mod）提供，全部卡片效果脚本由 <c>data/cards/scripts/*.lua</c> 动态加载，
+/// 所有卡片定义由 <c>data/cards/**/*.erc</c>（及启用 Mod）提供，全部卡片效果脚本由 <c>data/cards/scripts/*.lua</c> 动态加载，
 /// C# 源码内零硬编码卡表、零硬编码卡组、零内嵌 Lua 字符串。
 /// </summary>
 public static class OriginalStarlightPack

@@ -1,0 +1,3 @@
+// CardShopEgoUiHost 的文案。键名参与翻译与 Mod 覆盖。
+ui_text("ui.hosts.card_shop_ego_ui.sync_rename_line_edit.shop_rename_input")
+    set_text("输入新招牌名（2~18 字）...")

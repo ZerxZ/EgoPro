@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoPro.Backend;
 using EgoPro.Backend.Content;
 
 namespace EgoPro.GodotBridge.UI;
@@ -74,9 +75,9 @@ public static partial class MainLobbyViews
 			}
 			using (ui.Row("tools").Gap(12))
 			{
-				if (LobbyButton(ui, "ttl_data", CyberIcon.FolderOpen, "外部素材", 160, 50))
+				if (LobbyButton(ui, "ttl_data", CyberIcon.FolderOpen, ViewText.Get("ui.lobby.main_lobby_home.title_screen.ttl_data"), 160, 50))
 					cb.EmitLobbyAction("open_external_settings");
-				if (LobbyButton(ui, "ttl_settings", CyberIcon.Settings, "设置", 114, 50))
+				if (LobbyButton(ui, "ttl_settings", CyberIcon.Settings, ViewText.Get("ui.lobby.main_lobby_home.title_screen.ttl_settings"), 114, 50))
 					cb.OpenSettings();
 				if (LobbyButton(ui, "ttl_menu", CyberIcon.Menu, "", 56, 50))
 					s.SubmenuOpen = !s.SubmenuOpen;
@@ -98,7 +99,7 @@ public static partial class MainLobbyViews
 			.Align(EgoAlign.Center).Justify(EgoJustify.Center).Gap(20).Interactive().InitialFocus())
 		{
 			CyberIcons.Render(ui, "go", CyberIcon.Play, 24, CyberTokens.CyanBright);
-			ui.Label("prompt", "点击进入大厅").Bold().FontSize(21).Color(Ink);
+			ui.Label("prompt", ViewText.Get("ui.lobby.main_lobby_home.title_screen.prompt")).Bold().FontSize(21).Color(Ink);
 			CyberIcons.Render(ui, "chev", CyberIcon.ChevronRight, 24, CyberTokens.CyanBright);
 			if (start.Clicked()) s.NavigateTo(LobbyScreen.Home);
 		}
@@ -108,7 +109,7 @@ public static partial class MainLobbyViews
 			.Bg(Navy).Radius(8).Interactive())
 		{
 			CyberIcons.Render(ui, "about", CyberIcon.Info, 20, Sky);
-			ui.Label("text", "仅供学习与免费游玩   ·   关于与许可").FontSize(13).Color(EgoColor.White);
+			ui.Label("text", ViewText.Get("ui.lobby.main_lobby_home.title_screen.text")).FontSize(13).Color(EgoColor.White);
 			if (notice.Clicked()) OpenCredits(s);
 		}
 		if (CyberPrimitives.ThemeQuickPill(ui, "ttl_theme", 42f)) CycleTheme(in cb);
@@ -177,15 +178,7 @@ public static partial class MainLobbyViews
 
 		using (ui.Column("hm_tools").Position(EgoPosition.Absolute).Inset(area.Y + topH + 2 * gap, area.X).Gap(gap))
 		{
-			if (LobbyButton(ui, "top_mis", CyberIcon.Award, "任务", rail, rail, true, s.CountClaimableMissions()))
-				s.NavigateTo(LobbyScreen.MissionBoard);
-			if (LobbyButton(ui, "top_cg", CyberIcon.Sparkles, "画廊", rail, rail, true))
-			{
-				cb.RefreshCgGallery?.Invoke();
-				s.CgGallery.GridScrollY = 0f;
-				s.NavigateTo(LobbyScreen.CgGallery);
-			}
-			if (s.CanChoosePortraits && LobbyButton(ui, "hm_swap", CyberIcon.Users, "换人", rail, rail, true))
+			if (s.CanChoosePortraits && LobbyButton(ui, "hm_swap", CyberIcon.Users, ViewText.Get("ui.lobby.main_lobby_home.home_screen.hm_swap"), rail, rail, true))
 			{
 				cb.OpenPortraitPicker?.Invoke();
 				cb.PlaySfx?.Invoke("button");
@@ -195,7 +188,7 @@ public static partial class MainLobbyViews
 		float bannerW = MathF.Min(420f, area.Width * (compact ? 0.32f : 0.295f));
 		float bannerH = compact ? 92f : 126f;
 		float bannerY = baseY - bannerH - gap;
-		if (HighlightCount > 0 && bannerY >= area.Y + topH + 3 * rail + 5 * gap)
+		if (HighlightCount > 0 && bannerY >= area.Y + topH + rail + 3 * gap)
 			RenderHomeBanner(ui, s, area.X, bannerY, bannerW, bannerH, in cb);
 
 		float dockW = MathF.Min(rightX - gap - area.X, 930f);
@@ -204,18 +197,15 @@ public static partial class MainLobbyViews
 		{
 			float itemW = (dockW - 4f) / 5f;
 			bool shortLabels = itemW < (large ? 142f : 96f);
-			if (DockItem(ui, "nav_deck", CyberIcon.Layers, shortLabels ? "卡组" : "卡组编辑", itemW, dockH))
-			{
-				s.MarkMissionProgress("open_deck_editor", 1);
+			if (DockItem(ui, "nav_deck", CyberIcon.Layers, shortLabels ? ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_deck") : ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_deck.2"), itemW, dockH))
 				cb.OpenDeckEditor();
-			}
-			if (DockItem(ui, "nav_solo", CyberIcon.BookOpen, shortLabels ? "单人" : "单人挑战", itemW, dockH, s.SoloGates.Any(static g => g.HasNewAlert)))
-				s.NavigateTo(LobbyScreen.SoloHub);
-			if (DockItem(ui, "top_spec", CyberIcon.Eye, "观战", itemW, dockH))
+			if (DockItem(ui, "nav_practice", CyberIcon.Play, ViewText.Get("lobby.practice"), itemW, dockH))
+				cb.StartSolitairePractice(GetSelectedPlayerDeck(s)?.Id ?? PlayerDeck);
+			if (DockItem(ui, "top_spec", CyberIcon.Eye, ViewText.Get("ui.lobby.main_lobby_home.home_screen.top_spec"), itemW, dockH))
 				LaunchSpectateDuel(s, in cb);
-			if (DockItem(ui, "nav_chara", CyberIcon.Pencil, shortLabels ? "工坊" : "创作工坊", itemW, dockH))
+			if (DockItem(ui, "nav_chara", CyberIcon.Pencil, shortLabels ? ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_chara") : ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_chara.2"), itemW, dockH))
 				cb.OpenCharacterEditor();
-			if (DockItem(ui, "nav_byod", CyberIcon.Package, shortLabels ? "素材" : "外部素材", itemW, dockH, last: true))
+			if (DockItem(ui, "nav_byod", CyberIcon.Package, shortLabels ? ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_byod") : ViewText.Get("ui.lobby.main_lobby_home.home_screen.nav_byod.2"), itemW, dockH, last: true))
 				cb.EmitLobbyAction("open_external_settings");
 		}
 
@@ -232,33 +222,48 @@ public static partial class MainLobbyViews
 			.Align(EgoAlign.Center).Bg(Navy).HoverBg(NavyHover).Chamfer(3, 14, 3, 14)
 			.Shadow(0, 3, 8, Shade).Interactive())
 		{
+			var current = s.WorldSaveCatalog?.CurrentSlot;
 			float avatar = h - 16;
 			using (ui.Row("avatar").Size(avatar, avatar).Shrink(0).Align(EgoAlign.Center).Justify(EgoJustify.Center)
 				.Bg(Navy).Border(2, Sky).Radius(10).Overflow(EgoOverflow.Hidden))
 			{
-				if (s.PlayerAvatarTexId != 0) ui.Image("face", s.PlayerAvatarTexId).Size(avatar - 4, avatar - 4);
+				var (face, aspect) = current is null ? default :
+					cb.ResolvePlayerPortrait?.Invoke(current.PlayerPortraitId, current.PlayerGender) ?? default;
+				if (face != 0 && aspect > 0)
+				{
+					float w = (avatar - 4) * MathF.Max(1f, aspect);
+					float height = w / aspect;
+					using var crop = ui.Div("crop").Position(EgoPosition.Absolute)
+						.Inset(2f - (height - avatar + 4f) * 0.1f, (avatar - w) / 2f).Size(w, height);
+					ui.Image("face", face).Size(w, height);
+				}
 				else CyberIcons.Render(ui, "user", CyberIcon.UserRound, 28, Sky);
 			}
 			using (ui.Column("identity").Width(profileW - avatar - 42).Gap(1))
 			{
-				ui.Label("name", s.PlayerName).Bold().FontSize(18).Color(EgoColor.White).Ellipsis(1);
+				ui.Label("name", current?.PlayerName ?? ViewText.Get("lobby.profile.empty")).Bold().FontSize(18).Color(EgoColor.White).Ellipsis(1);
 				if (!large)
-					ui.Label("role", $"决斗者  /  {s.PlayerGenderLabel}").FontSize(12).Color(Sky).Ellipsis(1);
+					ui.Label("role", current is null ? ViewText.Get("lobby.profile.create") :
+						ViewText.Format("lobby.profile.status", ("gender", current.PlayerGenderLabel), ("day", current.Day), ("dp", current.DpCoins))).FontSize(12).Color(Sky).Ellipsis(1);
 			}
-			if (profile.Clicked()) cb.OpenSettings();
+			if (profile.Clicked())
+			{
+				if (current is null) MainLobbyWorldEntryViews.EnterNewGameWizard(s, in cb);
+				else OpenCurrentSaveList(s, in cb);
+			}
 		}
 		using (ui.Row("tools").Gap(gap).Align(EgoAlign.Center))
 		{
 			if (area.Width >= (large ? 1080 : 880))
 			{
-				if (Counter(ui, "hm_library", CyberIcon.SquareStack, $"{s.TotalCardCount:N0} 卡"))
+				if (Counter(ui, "hm_library", CyberIcon.SquareStack, ViewText.Format("ui.lobby.main_lobby_home.home_header.hm_library", ("total_card_count", $"{s.TotalCardCount:N0}"))))
 					cb.EmitLobbyAction("open_external_settings");
-				if (Counter(ui, "hm_cards_pill", CyberIcon.Layers, $"{s.PlayerDecks.Count} 牌组"))
+				if (Counter(ui, "hm_cards_pill", CyberIcon.Layers, ViewText.Format("ui.lobby.main_lobby_home.home_header.hm_cards_pill", ("count", s.PlayerDecks.Count))))
 					OpenEmbeddedDeckPicker(s, "player");
 			}
-			if (LobbyButton(ui, "top_rel", CyberIcon.RefreshCw, compact || large ? "" : "热载", compact || large ? 54 : 108, 50))
+			if (LobbyButton(ui, "top_rel", CyberIcon.RefreshCw, compact || large ? "" : ViewText.Get("ui.lobby.main_lobby_home.home_header.top_rel"), compact || large ? 54 : 108, 50))
 				cb.EmitLobbyAction("hot_reload_project");
-			if (LobbyButton(ui, "top_set", CyberIcon.Settings, compact || large ? "" : "设置", compact || large ? 54 : 108, 50))
+			if (LobbyButton(ui, "top_set", CyberIcon.Settings, compact || large ? "" : ViewText.Get("ui.lobby.main_lobby_home.home_header.top_set"), compact || large ? 54 : 108, 50))
 				cb.OpenSettings();
 			if (LobbyButton(ui, "top_sub", CyberIcon.Menu, "", 60, 50))
 			{
@@ -303,7 +308,7 @@ public static partial class MainLobbyViews
 	private static void RenderHomeActions(EgoUi ui, MainLobbyState s, float x, float bottom,
 		float w, float gap, bool compact, bool large, in Callbacks cb)
 	{
-		var latest = s.WorldSaveCatalog?.LatestSlot;
+		var latest = s.WorldSaveCatalog?.CurrentSlot;
 		bool resume = s.WorldSaveCatalog is { HasAnySave: true } && latest is not null;
 		float h = compact ? 86f : 110f;
 		float auxH = compact ? 50f : 58f;
@@ -316,7 +321,7 @@ public static partial class MainLobbyViews
 		{
 			CyberIcons.Render(ui, "cards", CyberIcon.Layers, 23, Sky);
 			var active = GetSelectedPlayerDeck(s);
-			string title = active is null ? "选择出战卡组" : CyberDeckBoxCard.CleanDeckLabel(active.Name);
+			string title = active is null ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.title") : CyberDeckBoxCard.CleanDeckLabel(active.Name);
 			ui.Label("title", title).Width(w - 96).Bold().FontSize(14).Color(EgoColor.White).Ellipsis(1);
 			CyberIcons.Render(ui, "switch", CyberIcon.ArrowLeftRight, 22, Sky);
 			if (deck.Clicked()) OpenEmbeddedDeckPicker(s, "player");
@@ -324,9 +329,9 @@ public static partial class MainLobbyViews
 		using (ui.Row("modes").Gap(gap))
 		{
 			float modeH = compact ? 56 : 68;
-			if (LobbyButton(ui, "nav_duel", CyberIcon.Swords, large && compact ? "模式" : "决斗模式", rowW, modeH))
+			if (LobbyButton(ui, "nav_duel", CyberIcon.Swords, large && compact ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.nav_duel") : ViewText.Get("ui.lobby.main_lobby_home.home_actions.nav_duel.2"), rowW, modeH))
 				s.NavigateTo(LobbyScreen.DuelModeHub);
-			if (LobbyButton(ui, "hm_quick_cta", CyberIcon.Zap, s.SelectedDuelModeIdx == 3 ? "观战" : large && compact ? "决斗" : "快速决斗",
+			if (LobbyButton(ui, "hm_quick_cta", CyberIcon.Zap, s.SelectedDuelModeIdx == 3 ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.hm_quick_cta") : large && compact ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.hm_quick_cta.2") : ViewText.Get("ui.lobby.main_lobby_home.home_actions.hm_quick_cta.3"),
 				rowW, modeH, primary: true))
 				LaunchCurrentModeDuel(s, in cb);
 		}
@@ -339,10 +344,10 @@ public static partial class MainLobbyViews
 			CyberIcons.Render(ui, "world", CyberIcon.Compass, compact ? 46 : 58, CyberTokens.TextOnAccent);
 			using (ui.Column("worldText").Width(w - (compact ? 140 : 166)).Gap(1))
 			{
-				ui.Label("play", resume ? "继续游戏" : "开始游戏").Bold().FontSize(compact ? 24 : 30).Color(CyberTokens.TextOnAccent).Ellipsis(1);
+				ui.Label("play", resume ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.play") : ViewText.Get("ui.lobby.main_lobby_home.home_actions.play.2")).Bold().FontSize(compact ? 24 : 30).Color(CyberTokens.TextOnAccent).Ellipsis(1);
 				if (!large)
 				{
-					string detail = resume ? $"第 {latest!.Day} 日  ·  {latest.LocationLabel}" : "新建角色  ·  星辉城";
+					string detail = resume ? ViewText.Format("ui.lobby.main_lobby_home.home_actions.detail", ("day", latest!.Day), ("location_label", latest.LocationLabel)) : ViewText.Get("ui.lobby.main_lobby_home.home_actions.detail.2");
 					ui.Label("detail", detail).Bold().FontSize(13).Color(CyberTokens.TextOnAccent).Ellipsis(1);
 				}
 			}
@@ -355,16 +360,20 @@ public static partial class MainLobbyViews
 		}
 		using (ui.Row("world_tools").Gap(gap))
 		{
-			if (resume && LobbyButton(ui, "nav_new_world", CyberIcon.Plus, "新游戏", rowW, auxH))
+			if (resume && LobbyButton(ui, "nav_new_world", CyberIcon.Plus, ViewText.Get("ui.lobby.main_lobby_home.home_actions.nav_new_world"), rowW, auxH))
 				MainLobbyWorldEntryViews.EnterNewGameWizard(s, in cb);
-			if (LobbyButton(ui, "nav_load_saves", CyberIcon.FolderOpen, large && compact ? "读档" : "读取存档", resume ? rowW : w, auxH))
-			{
-				cb.RefreshWorldSaves();
-				s.LoadSaveAreaTab = 0;
-				s.WorldSaveListScroll.ResetScroll();
-				s.NavigateTo(LobbyScreen.WorldLoadGame);
-			}
+			if (LobbyButton(ui, "nav_load_saves", CyberIcon.FolderOpen, large && compact ? ViewText.Get("ui.lobby.main_lobby_home.home_actions.nav_load_saves") : ViewText.Get("ui.lobby.main_lobby_home.home_actions.nav_load_saves.2"), resume ? rowW : w, auxH))
+				OpenCurrentSaveList(s, in cb);
 		}
+	}
+
+	private static void OpenCurrentSaveList(MainLobbyState s, in Callbacks cb)
+	{
+		cb.RefreshWorldSaves();
+		s.SelectedSaveCharacterId = s.WorldSaveCatalog?.CurrentSlot?.CharacterId ?? "";
+		s.LoadSaveAreaTab = s.WorldSaveCatalog?.CurrentSlot?.IsAutoSlot == true ? 1 : 0;
+		s.WorldSaveListScroll.ResetScroll();
+		s.NavigateTo(LobbyScreen.WorldLoadGame);
 	}
 
 	private static EraUiEntryDef[] Highlights = [];
@@ -372,14 +381,26 @@ public static partial class MainLobbyViews
 	private static Dictionary<string, EraUiEntryDef> Entries = new(StringComparer.OrdinalIgnoreCase);
 	internal static EraUiEntryDef[] StageDock { get; private set; } = [];
 	internal static EraUiEntryDef? Entry(string key) => Entries.GetValueOrDefault(key);
+	internal static string PlayerDeck { get; private set; } = "";
+	internal static string BotDeck { get; private set; } = "";
+	internal static string StoryDeck { get; private set; } = "";
+	internal static IReadOnlyList<WorldStarterDeckPreset> StarterDecks { get; private set; } = [];
 
 	internal static void LoadCatalog(EraGameContentSnapshot content)
 	{
-		StageDock = content.UiEntries.Where(e => e.Kind == "stage_dock").ToArray();
-		Entries = content.UiEntries.ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase);
-		Highlights = content.UiEntries.Where(e => e.Kind == "banner" &&
-			e.Action is "world" or "duo" or "solo" or "deck" or "credits").ToArray();
-		Portraits = content.UiEntries.Where(e => e.Kind is "portrait" or "guide" && e.Art.Length > 0)
+		PlayerDeck = content.PlayerDeckId;
+		BotDeck = content.BotDeckId;
+		StoryDeck = content.StoryStarterDeckId;
+		StarterDecks = WorldSaveSlotService.BuildStarterPresets(content);
+		var entries = content.UiEntries.Select(e => e with {
+			Label = content.UiText($"ui.entry.{e.Id}.label", e.Label),
+			Detail = content.UiText($"ui.entry.{e.Id}.detail", e.Detail)
+		}).ToArray();
+		StageDock = entries.Where(e => e.Kind == "stage_dock").ToArray();
+		Entries = entries.ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase);
+		Highlights = entries.Where(e => e.Kind == "banner" &&
+			e.Action is "world" or "duo" or "practice" or "deck" or "credits").ToArray();
+		Portraits = entries.Where(e => e.Kind is "portrait" or "guide" && e.Art.Length > 0)
 			.Select(e => e.Art).Distinct(StringComparer.Ordinal).ToArray();
 	}
 	internal static string? PortraitLabel(string key) =>
@@ -417,7 +438,7 @@ public static partial class MainLobbyViews
 				{
 					case "world": cb.RefreshWorldSaves(); s.NavigateTo(LobbyScreen.WorldEntry); break;
 					case "duo": s.SelectedDuelModeIdx = 2; s.NavigateTo(LobbyScreen.DuelModeHub); break;
-					case "solo": s.NavigateTo(LobbyScreen.SoloHub); break;
+					case "practice": cb.StartSolitairePractice(GetSelectedPlayerDeck(s)?.Id ?? PlayerDeck); break;
 					case "deck": cb.OpenDeckEditor(); break;
 					case "credits": OpenCredits(s); break;
 				}
