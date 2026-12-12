@@ -8,7 +8,7 @@ namespace EgoPro.GodotBridge.UI;
 /// 统一复用于「卡组编辑器」与「决斗舞台」的高清卡图详情灯箱：
 /// <para>
 /// • 透底半透明遮罩（柔和透出底层卡组编辑器或决斗场）+ 右上角关闭钮 <c>✕</c> + 左右切卡大箭头；<br/>
-/// • 左侧：支持「完整原创程序化合成卡面 / 原画卡图」一键切换、左上禁限红圈、鼠标微倾斜光泽，以及下方斜切高亮「保存卡图」PNG 导出按钮；<br/>
+/// • 左侧支持切换卡面预览和原图。卡面包图层仅用于预览，保存仍使用原有导出器。<br/>
 /// • 右侧：三段科技角标框（<c>┌ ┐ └ ┘</c>）+ 卡种同色高光分隔线 + <c>OCG / TCG / 简中 / 原创 / G:xx</c> 彩色徽章 + 滚轮穿透效果文区。
 /// </para>
 /// </summary>
@@ -190,7 +190,7 @@ public static class CyberCardLightbox
 									FoilRarity: m.FoilRarity,
 									FoilTiltX: normX,
 									FoilTiltY: normY);
-								CyberProceduralCardRenderer.RenderInEgoGui(ui, "ccl_proc", cardW, cardH, in spec);
+								CyberProceduralCardRenderer.RenderInEgoGui(ui, "ccl_proc", cardW, cardH, in spec, host);
 							}
 							else
 							{
@@ -202,8 +202,8 @@ public static class CyberCardLightbox
 								{
 									if (m.ArtTextureId != 0UL)
 									{
-										ui.Image("ccl_raw_img", m.ArtTextureId).Size(cardW, cardH)
-											.Foil(m.FoilRarity, frameBorder, m.ArtAspect >= 0.85f, normX, normY);
+										CardPreviewArt.Fit(ui, "ccl_raw_img", cardW, cardH, m.ArtTextureId,
+											m.ArtAspect, m.FoilRarity, frameBorder, normX, normY);
 									}
 									else
 									{
@@ -279,6 +279,10 @@ public static class CyberCardLightbox
 				// =============================================================
 				float infoW = MathF.Max(260f, stageW - cardW - (wide ? 54f : 36f));
 				float totalInfoH = MathF.Min(stageH, cardH + 92f);
+				// 详情沿用界面字体。浅色主题的正文色通常很深，需按面板实际底色校正。
+				EgoColor detailText = CyberTokens.TextPrimary.EnsureReadableOn(MainLobbyViews.Navy, 7f);
+				EgoColor detailMuted = CyberTokens.TextMuted.EnsureReadableOn(MainLobbyViews.Navy);
+				EgoColor detailAccent = CyberTokens.CyanBright.EnsureReadableOn(MainLobbyViews.Navy);
 
 				using (ui.Column("ccl_info").Width(infoW).Height(totalInfoH).Gap(10f))
 				{
@@ -317,7 +321,7 @@ public static class CyberCardLightbox
 								CyberIcon lvIcon = isLink ? CyberIcon.Link2 : (isXyz ? CyberIcon.Sparkles : CyberIcon.Star);
 								EgoColor lvBg = isLink ? EgoColor.FromHex("#1458A8") : (isXyz ? EgoColor.FromHex("#181C26") : EgoColor.FromHex("#C83E1A"));
 								EgoColor lvNumCol = (m.BaseLevel > 0 && lv != m.BaseLevel)
-									? (lv > m.BaseLevel ? CyberTokens.CyanBright : EgoColor.FromHex("#FF7868"))
+									? (lv > m.BaseLevel ? detailAccent : EgoColor.FromHex("#FF7868"))
 									: EgoColor.White;
 
 								// Sub-Row 1: Star/Rank/Link + Original Race Emblem Crest + Gender Pill + Right Context Hint
@@ -352,7 +356,7 @@ public static class CyberCardLightbox
 									}
 
 									if (!string.IsNullOrWhiteSpace(m.ContextRightHint))
-										ui.Label("ccl_ctx_r", m.ContextRightHint).FontSize(12.2f).Color(CyberTokens.TextMuted);
+										ui.Label("ccl_ctx_r", m.ContextRightHint).FontSize(12.2f).Color(detailMuted);
 								}
 
 								// Card-Type-Colored Luminous Horizontal Divider (matches screenshot's amber/frame bar!)
@@ -378,7 +382,7 @@ public static class CyberCardLightbox
 											{
 												CyberIcons.Render(ui, "ccl_atk_i", CyberIcon.Swords, 14f, EgoColor.White);
 											}
-											ui.Label("ccl_atk", atk).Bold().Monospace().FontSize(22f).Color(atkCol);
+											ui.Label("ccl_atk", atk).Bold().Monospace().FontSize(22f).Color(atkCol.EnsureReadableOn(MainLobbyViews.Navy));
 										}
 
 										if (isLink)
@@ -386,8 +390,8 @@ public static class CyberCardLightbox
 											string arr = DeckEditorViews.FormatLinkArrowsCompact(m.LinkMarker);
 											using (ui.Row("ccl_def_r").Gap(7f).Align(EgoAlign.Center))
 											{
-												CyberIcons.Render(ui, "ccl_def_i", CyberIcon.Link2, 18f, CyberTokens.CyanBright);
-												ui.Label("ccl_def", $"LINK-{lv}  {arr}").Bold().Monospace().FontSize(17.5f).Color(CyberTokens.CyanBright);
+												CyberIcons.Render(ui, "ccl_def_i", CyberIcon.Link2, 18f, detailAccent);
+												ui.Label("ccl_def", $"LINK-{lv}  {arr}").Bold().Monospace().FontSize(17.5f).Color(detailAccent);
 											}
 										}
 										else
@@ -405,12 +409,12 @@ public static class CyberCardLightbox
 												{
 													CyberIcons.Render(ui, "ccl_def_i", CyberIcon.Shield, 14f, EgoColor.White);
 												}
-												ui.Label("ccl_def", def).Bold().Monospace().FontSize(22f).Color(defCol);
+												ui.Label("ccl_def", def).Bold().Monospace().FontSize(22f).Color(defCol.EnsureReadableOn(MainLobbyViews.Navy));
 											}
 										}
 
 										if ((m.CardType & (int)CardType.Pendulum) != 0)
-											ui.Label("ccl_psc", ViewText.Format("ui.components.cyber_card_lightbox.render.ccl_psc", ("lscale", m.LScale), ("rscale", m.RScale))).Bold().Monospace().FontSize(15f).Color(CyberTokens.CyanBright);
+											ui.Label("ccl_psc", ViewText.Format("ui.components.cyber_card_lightbox.render.ccl_psc", ("lscale", m.LScale), ("rscale", m.RScale))).Bold().Monospace().FontSize(15f).Color(detailAccent);
 									}
 
 									RenderFormatAndGenesysBadges(ui, "ccl_fmt", m.Ot, m.GenesysPoints);
@@ -420,7 +424,7 @@ public static class CyberCardLightbox
 							{
 								using (ui.Row("ccl_st_st").Width(infoW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 								{
-									ui.Label("ccl_st_t", CyberTokens.FormatRaceBracket(m.CardType, m.Race)).Bold().FontSize(16.5f).Color(hdrBorder);
+									ui.Label("ccl_st_t", CyberTokens.FormatRaceBracket(m.CardType, m.Race)).Bold().FontSize(16.5f).Color(hdrBorder.EnsureReadableOn(MainLobbyViews.Navy));
 									RenderFormatAndGenesysBadges(ui, "ccl_fmt_st", m.Ot, m.GenesysPoints);
 								}
 							}
@@ -445,7 +449,7 @@ public static class CyberCardLightbox
 							{
 								string raceBracket = CyberTokens.FormatRaceBracket(m.CardType, m.Race);
 								if (!string.IsNullOrEmpty(raceBracket))
-									ui.Label("ccl_race_t", raceBracket).Bold().FontSize(15.2f).Color(EgoColor.White);
+									ui.Label("ccl_race_t", raceBracket).Bold().FontSize(16.5f).Color(EgoColor.White.EnsureReadableOn(MainLobbyViews.Navy));
 
 								if (m.ArchetypeNames is { Count: > 0 })
 								{
@@ -464,13 +468,13 @@ public static class CyberCardLightbox
 										}
 										else
 										{
-											ui.Label($"ccl_set_l_{i}", $"【{sn}】").Bold().FontSize(14.5f).Color(CyberTokens.CyanBright);
+											ui.Label($"ccl_set_l_{i}", $"【{sn}】").Bold().FontSize(14.5f).Color(detailAccent);
 										}
 									}
 								}
 
 								if (m.Code > 0)
-									ui.Label("ccl_code_t", $"【{m.Code}】").Bold().Monospace().FontSize(14.5f).Color(CyberTokens.TextPrimary);
+									ui.Label("ccl_code_t", $"【{m.Code}】").Bold().Monospace().FontSize(14.5f).Color(detailMuted);
 							}
 
 							// Card-Type-Colored Horizontal Divider
@@ -483,14 +487,14 @@ public static class CyberCardLightbox
 								using (ui.Row("ccl_st_ban").Width(infoW - 32f).Pad(4f, 8f).Shrink(0f)
 									.Bg(MainLobbyViews.Navy).Border(1f, CyberTokens.CyanRule.WithAlpha(0.6f)).Radius(4f))
 								{
-									ui.Label("ccl_st_bt", m.StatusBanner).Bold().FontSize(12.2f).Color(CyberTokens.CyanBright);
+									ui.Label("ccl_st_bt", m.StatusBanner).Bold().FontSize(12.2f).Color(detailAccent);
 								}
 							}
 
 							float scH = MathF.Max(70f, descBoxH - 76f - (string.IsNullOrWhiteSpace(m.StatusBanner) ? 0f : 32f));
 							EgoClampedScroll.Render(ui, host, "ccl_desc_sc", descScroll, infoW - 32f, scH, (u, cw) =>
 							{
-								u.Label("ccl_desc_t", desc).Width(cw).FontSize(15.6f).Color(CyberTokens.TextPrimary);
+								u.Label("ccl_desc_t", desc).Width(cw).FontSize(16f).Color(detailText);
 							});
 						}
 						CyberPrimitives.TechCornerBrackets(ui, "ccl_br3", infoW, descBoxH);

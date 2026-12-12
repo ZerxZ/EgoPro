@@ -22,7 +22,7 @@ on:
         type: boolean
         default: true
       rebuild_android_native:
-        description: '从源码重新用 NDK 编译 libocgcore.so（默认若上游已带则直接复用，不存在自动编译）'
+        description: '用 NDK 重编 Classic、EDO、KCG 三个 Android 核心（默认只补编缺失的库）'
         type: boolean
         default: false
       allow_debug_signing_fallback:
@@ -57,6 +57,7 @@ env:
   ANDROID_NDK_VERSION: '27.2.12479018'
   ANDROID_BUILD_TOOLS: '35.0.0'
   EXPORT_NAME: 'EgoPro'
+  OCG_NATIVE_CORES: 'YGOProSharp.Native:ocgcore YGOProSharp.Native.Edo:ocgcore_edo YGOProSharp.Native.Kcg:ocgcore_kcg'
   # 规避 Godot 4 Windows *_console.exe Job Object 等待 Roslyn/MSBuild 常驻编译服务导致导出后永久挂起（godotengine/godot#110101）
   UseSharedCompilation: 'false'
   MSBUILDDISABLENODEREUSE: '1'
@@ -65,7 +66,7 @@ env:
 
 jobs:
   # ============================================================================
-  # 1. 计算确定性版本号、单调递增 Android versionCode，并执行后端单测 + 工程校验门禁
+  # 1. 计算版本号与 Android versionCode，执行后端和 EgoGui 测试及工程检查
   # ============================================================================
   version-and-test:
     name: 📌 Version & Quality Gate
@@ -75,7 +76,7 @@ jobs:
       android_version_code: ${{ steps.ver.outputs.ANDROID_VERSION_CODE }}
       is_tag_release: ${{ steps.ver.outputs.IS_TAG_RELEASE }}
     steps:
-      - name: Compute deterministic version & monotonic Android versionCode
+      - name: Compute release version and Android versionCode
         id: ver
         shell: bash
         run: |
@@ -92,9 +93,9 @@ jobs:
             IS_TAG="false"
           fi
 
-          # 计算严格单调递增的 Android versionCode，确保新版本永远可以无卸载覆盖安装：
-          # 语义化 Tag vX.Y.Z -> X*1000000 + Y*10000 + Z*100 + (run_number % 100)
-          # 非语义化/手动构建  -> 100000 + run_number
+          # 日期版本和语义版本都会匹配三段数字。切换格式或尾数回绕时要与上次发行值核对。
+          # X.Y.Z 开头 -> X*1000000 + Y*10000 + Z*100 + (run_number % 100)
+          # 其他格式 -> 100000 + run_number
           CLEAN="${RV#v}"
           if [[ "$CLEAN" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
             MAJ="${BASH_REMATCH[1]}"
@@ -147,7 +148,7 @@ jobs:
 
   # ============================================================================
   # 1.5 独立前置 Job：可选 BYOD 外部数据包拉取与预打包（只 git clone 一次，供 4 端复用）
-  #     默认关闭（零版权公开发行）；开启后仅从仓库 Secrets 拉取，内置到桌面端 external_data/ 与 Android APK
+  #     默认关闭。启用前确认所选数据可随构建产物分发。
   # ============================================================================
   prepare-byod-pack:
     name: 📦 Prepare Optional BYOD Pack
@@ -183,7 +184,7 @@ jobs:
           fi
 
           if [[ "$SHOULD_RUN" != "true" ]]; then
-            echo "Optional BYOD data pack staging is disabled (default zero-copyright public build)."
+            echo "Optional BYOD data pack staging is disabled."
             echo "HAS_BYOD_PACK=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -477,7 +478,7 @@ jobs:
           name: ${{ needs.prepare-byod-pack.outputs.artifact_name }}
           path: ${{ runner.temp }}/byod_external_data
 
-      - name: Stage portable open-folder package & Zero-Konami Audit
+      - name: Stage portable package, include license texts and check external data paths
         shell: bash
         env:
           REL_VER: ${{ needs.version-and-test.outputs.release_version }}
@@ -486,9 +487,19 @@ jobs:
           set -euo pipefail
           mkdir -p out_artifacts
           BYOD_STAGED_DIR="${RUNNER_TEMP}/byod_external_data"
+          stage_native_cores() {
+            local rid="$1" prefix="$2" ext="$3" pair file src
+            for pair in $OCG_NATIVE_CORES; do
+              file="${prefix}${pair#*:}.${ext}"
+              src="YGOProSharp/${pair%:*}/lib/$rid/$file"
+              test -s "$src" || { echo "::error::Missing native library $src"; exit 1; }
+              cp "$src" "$STAGE/$file"
+            done
+          }
           if [[ "${{ matrix.platform_name }}" == "Windows-x64" ]]; then
             STAGE="EgoPro/dist/windows"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            cp -R EgoPro/{LICENSE,COPYING,THIRD_PARTY_NOTICES.md,notices} "$STAGE/"
             cp -r EgoPro/data/. "$STAGE/data/"
             cp -r EgoPro/scripts/. "$STAGE/scripts/"
             cp -r EgoPro/localization/. "$STAGE/localization/"
@@ -496,13 +507,10 @@ jobs:
               cp -r "${BYOD_STAGED_DIR}/." "$STAGE/external_data/"
               rm -f "$STAGE/external_data/byod_manifest.json"
             fi
-            # 确保便携绿色包根目录自带 ocgcore.dll（若尚未复制）
-            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" ]] && [[ ! -f "$STAGE/ocgcore.dll" ]]; then
-              cp "YGOProSharp/YGOProSharp.Native/lib/win-x64/ocgcore.dll" "$STAGE/ocgcore.dll"
-            fi
-            # 零科乐美合规审计（默认公开发行强制 0 违规）
+            stage_native_cores win-x64 '' dll
+            # 仅检查常见外部数据路径。资源授权仍需单独核实。
             if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
-              echo "::error::Forbidden third-party copyrighted asset found in Windows export!"
+              echo "::error::Unexpected external data path in Windows export!"
               exit 1
             fi
             (cd "$STAGE" && 7z a -tzip "../../../out_artifacts/${EXPORT_NAME}-Windows-x64-${REL_VER}.zip" .)
@@ -510,6 +518,7 @@ jobs:
           elif [[ "${{ matrix.platform_name }}" == "Linux-x64" ]]; then
             STAGE="EgoPro/dist/linux"
             mkdir -p "$STAGE"/{scripts,data,localization,package,mods,saves,external_data,avatars}
+            cp -R EgoPro/{LICENSE,COPYING,THIRD_PARTY_NOTICES.md,notices} "$STAGE/"
             cp -r EgoPro/data/. "$STAGE/data/"
             cp -r EgoPro/scripts/. "$STAGE/scripts/"
             cp -r EgoPro/localization/. "$STAGE/localization/"
@@ -518,11 +527,9 @@ jobs:
               rm -f "$STAGE/external_data/byod_manifest.json"
             fi
             chmod +x "$STAGE/EgoPro.x86_64"
-            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" ]] && [[ ! -f "$STAGE/libocgcore.so" ]]; then
-              cp "YGOProSharp/YGOProSharp.Native/lib/linux-x64/libocgcore.so" "$STAGE/libocgcore.so"
-            fi
+            stage_native_cores linux-x64 lib so
             if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
-              echo "::error::Forbidden third-party copyrighted asset found in Linux export!"
+              echo "::error::Unexpected external data path in Linux export!"
               exit 1
             fi
             tar -czf "out_artifacts/${EXPORT_NAME}-Linux-x64-${REL_VER}.tar.gz" -C "$STAGE" .
@@ -531,17 +538,19 @@ jobs:
             STAGE="${RUNNER_TEMP}/macos_stage"
             rm -rf "$STAGE" && mkdir -p "$STAGE"
             unzip -q "EgoPro/dist/macos/EgoPro.zip" -d "$STAGE"
+            cp -R EgoPro/{LICENSE,COPYING,THIRD_PARTY_NOTICES.md,notices} "$STAGE/"
             APP_BUNDLE="$(find "$STAGE" -maxdepth 2 -name '*.app' | head -n 1)"
-            # 若存在 arm64 + x64 双架构 libocgcore.dylib，则用 lipo 合并为 Universal dylib 放入 Frameworks
+            test -n "$APP_BUNDLE" || { echo "::error::Missing macOS app bundle"; exit 1; }
             mkdir -p "$APP_BUNDLE/Contents/Frameworks"
-            if [[ -f "YGOProSharp/YGOProSharp.Native/lib/osx-arm64/libocgcore.dylib" ]] && [[ -f "YGOProSharp/YGOProSharp.Native/lib/osx-x64/libocgcore.dylib" ]]; then
-              lipo -create \
-                "YGOProSharp/YGOProSharp.Native/lib/osx-arm64/libocgcore.dylib" \
-                "YGOProSharp/YGOProSharp.Native/lib/osx-x64/libocgcore.dylib" \
-                -output "$APP_BUNDLE/Contents/Frameworks/libocgcore.dylib"
-            fi
+            for pair in $OCG_NATIVE_CORES; do
+              src="YGOProSharp/${pair%:*}/lib"
+              file="lib${pair#*:}.dylib"
+              target="$APP_BUNDLE/Contents/Frameworks/$file"
+              lipo -create "$src/osx-arm64/$file" "$src/osx-x64/$file" -output "$target"
+              lipo "$target" -verify_arch arm64 x86_64
+            done
             if [[ "$HAS_BYOD" != "true" ]] && find "$STAGE" \( -iname 'cards.cdb' -o -iname '*.ypk' -o -iname 'pics.zip' -o -type d -iname 'pics' \) | grep -q .; then
-              echo "::error::Forbidden third-party copyrighted asset found in macOS export!"
+              echo "::error::Unexpected external data path in macOS export!"
               exit 1
             fi
             # macOS Apple Silicon 本地 ad-hoc 签名，防止无签名 .app 启动直接报已损坏
@@ -668,19 +677,23 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}" >> "$GITHUB_PATH"
 
-      - name: Build Android libocgcore.so (arm64-v8a) via xmake if missing or requested
+      - name: Build Classic, EDO and KCG (arm64-v8a) via xmake if missing or requested
         shell: bash
         run: |
           set -euo pipefail
-          SO_PATH="YGOProSharp/YGOProSharp.Native/lib/android-arm64/libocgcore.so"
-          if [[ "${{ inputs.rebuild_android_native }}" == "true" ]] || [[ ! -f "$SO_PATH" ]]; then
-            curl -fsSL https://xmake.io/shget.text | bash
-            export PATH="$HOME/.local/bin:$PATH"
-            pushd YGOProSharp/YGOProSharp.Native
-            xmake pack-android --ndk="$ANDROID_NDK_HOME" --abis=arm64-v8a --sdkver=24 -m release
-            popd
-          fi
-          ls -lh "$SO_PATH"
+          for pair in $OCG_NATIVE_CORES; do
+            project="YGOProSharp/${pair%:*}"
+            so="$project/lib/android-arm64/lib${pair#*:}.so"
+            if [[ "${{ inputs.rebuild_android_native }}" == "true" || ! -s "$so" ]]; then
+              if ! command -v xmake >/dev/null; then
+                curl -fsSL https://xmake.io/shget.text | bash
+                export PATH="$HOME/.local/bin:$PATH"
+              fi
+              (cd "$project" && xmake pack-android --ndk="$ANDROID_NDK_HOME" --abis=arm64-v8a --sdkver=24 -m release)
+            fi
+            test -s "$so" || { echo "::error::Missing native library $so"; exit 1; }
+            ls -lh "$so"
+          done
 
       - name: Cache Godot ${{ env.GODOT_TAG }} Mono Linux & Export Templates
         id: godot-android-cache
@@ -722,10 +735,13 @@ jobs:
           printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/.build_version
           printf '%s' "${GODOT_TEMPLATE_DIR}" > EgoPro/android/build/.build_version
 
-          # 将编译好的 libocgcore.so 写入 Gradle jniLibs (libs/release/arm64-v8a & libs/debug/arm64-v8a)
+          # 将三个核心写入 Gradle 的 jniLibs 目录。
           for bt in debug release; do
-            mkdir -p "EgoPro/android/build/libs/${bt}/arm64-v8a"
-            cp "YGOProSharp/YGOProSharp.Native/lib/android-arm64/libocgcore.so" "EgoPro/android/build/libs/${bt}/arm64-v8a/libocgcore.so"
+            dest="EgoPro/android/build/libs/$bt/arm64-v8a"
+            mkdir -p "$dest"
+            for pair in $OCG_NATIVE_CORES; do
+              cp "YGOProSharp/${pair%:*}/lib/android-arm64/lib${pair#*:}.so" "$dest/"
+            done
           done
 
           cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
@@ -788,7 +804,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import struct, sys, zipfile
+          import os, struct, sys, zipfile
 
           apk_path = "EgoPro/dist/EgoPro_unsigned.apk"
           errors = []
@@ -796,15 +812,16 @@ jobs:
               names = z.namelist()
               arm64_sos = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
               print(f"Found {len(arm64_sos)} arm64-v8a native libraries:")
+              cores = [pair.split(":")[1] for pair in os.environ["OCG_NATIVE_CORES"].split()]
               for req in (
-                  "lib/arm64-v8a/libocgcore.so",
+                  *(f"lib/arm64-v8a/lib{core}.so" for core in cores),
                   "lib/arm64-v8a/libe_sqlite3.so",
                   "lib/arm64-v8a/libgodot_android.so",
                   "lib/arm64-v8a/libmonosgen-2.0.so",
                   "lib/arm64-v8a/libSystem.Native.so",
               ):
-                  if req not in names:
-                      errors.append(f"Missing required native library: {req}")
+                  if names.count(req) != 1:
+                      errors.append(f"Missing or duplicate required native library: {req}")
 
               for so in sorted(arm64_sos):
                   data = z.read(so)
@@ -839,7 +856,8 @@ jobs:
                       errors.append(f"{so}: linked against desktop Linux glibc ({bad_deps}) instead of Android Bionic!")
                   print(f"  [OK] {so} ({len(data)} B, aarch64, needed={needed})")
 
-              leaked = [n for n in names if "runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64", "android-x64"))]
+              leaked = [n for n in names if (n.startswith("lib/") and n.endswith(".so") and not n.startswith("lib/arm64-v8a/"))
+                        or ("runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64", "android-x64", "android-arm", "android-x86")))]
               if leaked:
                   errors.append(f"Foreign desktop/x64 runtime binaries leaked into Android APK: {leaked[:8]}")
 
@@ -919,11 +937,16 @@ jobs:
             echo "[OK] APK 签名 SHA-256 指纹与锁定值 100% 一致：$CERT_SHA"
           fi
 
-          # 校验 APK 内 libocgcore.so 存在；默认公开发行严格校验 0 科乐美资产，BYOD 模式校验 byod_pack 已成功内嵌
-          unzip -l "$FINAL_APK" | grep -q 'lib/arm64-v8a/libocgcore.so' || { echo "::error::Missing lib/arm64-v8a/libocgcore.so in APK!"; exit 1; }
+          # 检查原生库及常见外部数据路径。启用 BYOD 时检查清单。
+          apk_files="$RUNNER_TEMP/apk-files.txt"
+          unzip -Z1 "$FINAL_APK" > "$apk_files"
+          for pair in $OCG_NATIVE_CORES; do
+            file="lib/arm64-v8a/lib${pair#*:}.so"
+            grep -Fxq "$file" "$apk_files" || { echo "::error::Missing $file in APK!"; exit 1; }
+          done
           if [[ "$HAS_BYOD" != "true" ]]; then
             if unzip -l "$FINAL_APK" | grep -Ei '(cards\.cdb|\.ypk$|/pics/|pics\.zip|byod_pack/)'; then
-              echo "::error::Forbidden third-party copyrighted asset found inside APK!"
+              echo "::error::Unexpected external data path inside APK!"
               exit 1
             fi
           else
@@ -932,12 +955,20 @@ jobs:
             unzip -l "$FINAL_APK" | grep -q 'byod_pack/byod_manifest.json' || { echo "::error::Expected byod_pack/byod_manifest.json inside BYOD APK!"; exit 1; }
           fi
           ls -lh "$FINAL_APK"
+          # 许可文本与 APK 同批上传，保持已签名的 APK 不变。
+          cp EgoPro/{LICENSE,COPYING,THIRD_PARTY_NOTICES.md} out_android/
+          (cd EgoPro && zip -q ../out_android/notices.zip notices/*.txt)
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v7
         with:
           name: EgoPro-Android-arm64
-          path: out_android/*.apk
+          path: |
+            out_android/*.apk
+            out_android/LICENSE
+            out_android/COPYING
+            out_android/THIRD_PARTY_NOTICES.md
+            out_android/notices.zip
           retention-days: 14
 
   # ============================================================================
@@ -979,26 +1010,38 @@ jobs:
           cat SHA256SUMS.txt
 
           if [[ "$HAS_BYOD" == "true" ]]; then
-            COMPLIANCE_NOTE="本次构建由仓库私有 BYOD Secrets 驱动，已在桌面端 \`external_data/\` 与 Android APK 内嵌用户自备数据包（Android 首次启动自动流式释放到 \`external_data/\`）；仅供个人学习与免费游玩，严禁商用。"
+            DATA_NOTE="本次构建包含额外的 BYOD 数据包。转发前请逐项核实其授权。"
           else
-            COMPLIANCE_NOTE="本启动器与规则模拟器仅供个人学习与免费游玩（严禁商用），打包产物**零科乐美/第三方版权素材**，所有卡库/卡图/外部 EraScript 剧本均通过 BYOD 目录外挂。"
+            DATA_NOTE="本次构建未通过 CI 添加可选 BYOD 数据包。可将自备数据挂载到 \`external_data/\`。"
           fi
 
           cat > ../release_notes.md <<EOF
-          ## EgoPro ${REL_VER} 全平台发行包
+          ## EgoPro ${REL_VER}
 
-          > **说明**：${COMPLIANCE_NOTE}
+          EgoPro 自有代码采用 [AGPL-3.0-or-later](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/COPYING)。
+          [本次构建的项目源码](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}) · [授权范围](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/LICENSE) · [第三方声明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/THIRD_PARTY_NOTICES.md)
 
-          ### 平台下载说明
-          - **Windows (x64)**：解压 \`EgoPro-Windows-x64-${REL_VER}.zip\` 即可便携运行；可将自备卡库放入同级 \`external_data/\` 或在设置页选择 MDPro3/YGOPro 目录。
-          - **Linux (x64)**：解压 \`EgoPro-Linux-x64-${REL_VER}.tar.gz\` 后运行 \`./EgoPro.x86_64\`。
-          - **macOS (Universal · Apple Silicon & Intel)**：解压 \`EgoPro-macOS-Universal-${REL_VER}.zip\` 打开 \`EgoPro.app\`（首次运行如遇 Gatekeeper 提示，可在终端执行 \`xattr -cr EgoPro.app\` 或右键→打开）。
-          - **Android (arm64-v8a)**：安装 \`EgoPro-Android-arm64-${REL_VER}.apk\`（\`versionCode=${VC}\`）；开放数据目录位于 \`Android/data/org.egopro.launcher/files/\`。
+          第三方依赖、素材和外部数据各自适用其授权。桌面压缩包内含许可文件。Android 版请同时下载 \`LICENSE\`、\`COPYING\`、\`THIRD_PARTY_NOTICES.md\` 和 \`notices.zip\`。
+          ${DATA_NOTE}
 
-          ### Android 签名指纹（覆盖升级校验）
-          - 签名模式：\`${SIGN_MODE:-N/A}\`
-          - 证书 SHA-256：\`${CERT_SHA:-N/A}\`
+          ### 下载与运行
+
+          以本次附件为准。用同一发布页的 \`SHA256SUMS.txt\` 核对下载文件。
+
+          - Windows x64 解压后运行 \`EgoPro.exe\`。
+          - Linux x64 解压后运行 \`./EgoPro.x86_64\`。
+          - macOS Universal 解压后打开 \`EgoPro.app\`。
           EOF
+          if [[ -n "$SIGN_MODE" ]]; then
+            cat >> ../release_notes.md <<EOF
+
+          ### Android arm64-v8a
+
+          - \`versionCode=${VC}\`
+          - 签名模式 \`${SIGN_MODE}\`
+          - 证书 SHA-256 \`${CERT_SHA:-N/A}\`
+          EOF
+          fi
 
       - name: Create or Update Versioned GitHub Release
         if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease == true)
@@ -1033,6 +1076,7 @@ jobs:
           fi
           for apk in release_assets/${EXPORT_NAME}-Android-arm64-*.apk; do
             cp "$apk" "latest_assets/${EXPORT_NAME}-Android-arm64.apk"
+            cp release_assets/{LICENSE,COPYING,THIRD_PARTY_NOTICES.md,notices.zip} latest_assets/
             break
           done
 

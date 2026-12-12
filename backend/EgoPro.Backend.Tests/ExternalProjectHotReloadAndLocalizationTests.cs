@@ -325,28 +325,31 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
     }
 
     [Fact]
-    public void AboutNoticeAndLocalization_ContainOriginalWorkAttributionAndEdoProLicenseAcrossLocales()
+    public void AboutNoticeAndLocalization_ContainOriginalWorkAttributionAndAgplAcrossLocales()
     {
-        // 1. 验证纯 C# 后端真源：原作归属、无官方关联、EDOPro License、零官方素材与非商用声明
+        // 1. 验证纯 C# 后端真源：原作归属、无官方关联、AGPL-3.0-or-later、素材授权范围
         var about = OpenSourceCreditsCatalog.About;
         Assert.Contains("高桥和希", about.PlainTextNotice);
         Assert.Contains("Studio Dice", about.PlainTextNotice);
         Assert.Contains("集英社", about.PlainTextNotice);
         Assert.Contains("KONAMI", about.PlainTextNotice);
-        Assert.Contains("EDOPro License", about.PlainTextNotice);
+        Assert.Contains("AGPL-3.0-or-later", about.PlainTextNotice);
         Assert.Contains("无任何官方关联", about.PlainTextNotice);
-        Assert.Contains("严禁用于任何商业用途", about.PlainTextNotice);
+        Assert.Contains("第三方素材", about.PlainTextNotice);
         Assert.DoesNotContain("归创作者所有", about.PlainTextNotice);
         Assert.DoesNotContain("官方授权", about.PlainTextNotice);
         Assert.DoesNotContain("正版同人", about.PlainTextNotice);
 
         Assert.Contains("高桥和希", EraGenderRules.LauncherComplianceNotice);
-        Assert.Contains("EDOPro License", EraGenderRules.LauncherComplianceNotice);
+        Assert.Contains("AGPL-3.0-or-later", EraGenderRules.LauncherComplianceNotice);
 
         var egoLicense = OpenSourceCreditsCatalog.FindLicenseById("lic_egopro");
         Assert.NotNull(egoLicense);
-        Assert.Equal("EDOPro License", egoLicense!.SpdxIdentifier);
-        Assert.DoesNotContain("归创作者所有", egoLicense.FullLicenseText);
+        Assert.Equal("AGPL-3.0-or-later", egoLicense!.SpdxIdentifier);
+        Assert.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", egoLicense.FullLicenseText);
+        Assert.Contains("END OF TERMS AND CONDITIONS", egoLicense.FullLicenseText);
+        Assert.Equal("AGPL-3.0-or-later", OpenSourceCreditsCatalog.FindLicenseById("lic_edopro_core_notice")?.SpdxIdentifier);
+        Assert.Equal("AGPL-3.0-or-later", OpenSourceCreditsCatalog.FindLicenseById("lic_kcg_core")?.SpdxIdentifier);
 
         // 2. 验证仓库多语种 localization/ 目录（zh-CN / en-US / ja-JP）同步加载关于与许可词条
         string? repoRoot = FindRepoRootWithLocalization();
@@ -374,17 +377,17 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
         Assert.Contains("Kazuki Takahashi", loc.Translate("about.original_work", null, "en-US"));
         Assert.Contains("高橋和希", loc.Translate("about.original_work", null, "ja-JP"));
 
-        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "zh-CN"));
-        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "en-US"));
-        Assert.Contains("EDOPro License", loc.Translate("about.license", null, "ja-JP"));
+        Assert.Contains("AGPL-3.0-or-later", loc.Translate("about.license", null, "zh-CN"));
+        Assert.Contains("AGPL-3.0-or-later", loc.Translate("about.license", null, "en-US"));
+        Assert.Contains("AGPL-3.0-or-later", loc.Translate("about.license", null, "ja-JP"));
 
         Assert.Contains("无任何官方关联", loc.Translate("about.non_affiliated", null, "zh-CN"));
         Assert.Contains("no official affiliation", loc.Translate("about.non_affiliated", null, "en-US"));
         Assert.Contains("公式な関係", loc.Translate("about.non_affiliated", null, "ja-JP"));
 
-        Assert.Contains("严禁用于任何商业用途", loc.Translate("about.assets_and_noncommercial", null, "zh-CN"));
-        Assert.Contains("non-commercial", loc.Translate("about.assets_and_noncommercial", null, "en-US"));
-        Assert.Contains("商用利用は厳禁", loc.Translate("about.assets_and_noncommercial", null, "ja-JP"));
+        Assert.Contains("第三方素材", loc.Translate("about.assets_and_noncommercial", null, "zh-CN"));
+        Assert.Contains("third-party assets", loc.Translate("about.assets_and_noncommercial", null, "en-US"));
+        Assert.Contains("第三者の素材", loc.Translate("about.assets_and_noncommercial", null, "ja-JP"));
     }
 
     private static string? FindRepoRootWithLocalization()

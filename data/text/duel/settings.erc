@@ -89,7 +89,7 @@ ui_text("duel.settings.dev_disabled")
     set_text("已关闭（实验性功能已隐藏）")
 
 ui_text("duel.settings.experimental_core")
-    set_text("EgoOCG [实验性] 纯 C# 引擎")
+    set_text("EgoOCG · 实验")
 
 ui_text("duel.settings.native_core")
-    set_text("OCGCore 原生 C++")
+    set_text("原生 OCGCore")

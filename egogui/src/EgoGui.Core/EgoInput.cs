@@ -211,6 +211,12 @@ public interface IEgoTextMeasurer
 
     EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace) =>
         MeasureText(text, fontSize, bold, maxWidth);
+
+    EgoVec2 MeasureStyledText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, EgoFontRole role) =>
+        MeasureText(text, fontSize, bold, maxWidth);
+
+    float MeasureStyledLineHeight(ReadOnlySpan<char> text, float fontSize, bool bold, EgoFontRole role) =>
+        MeasureStyledText("M", fontSize, bold, float.PositiveInfinity, role).Y;
 }
 
 /// <summary>

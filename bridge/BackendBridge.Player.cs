@@ -68,9 +68,8 @@ public partial class BackendBridge
 	{
 		EnsureBackendInitialized();
 		_userSettings.DeveloperMode = enabled;
-		if (!enabled && string.Equals(_userSettings.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase))
-			_userSettings.OcgEngine = "native";
 		_service!.SetDeveloperMode(enabled);
+		_userSettings.OcgEngine = _service.OcgEngine;
 		SaveUserSettingsSafe();
 	}
 
@@ -93,6 +92,9 @@ public partial class BackendBridge
 		EnsureBackendInitialized();
 		return _service!.OcgEngine;
 	}
+
+	public string get_ocg_engine_label(string engine) =>
+		EgoPro.GodotBridge.UI.DuelEngineOptions.Label(engine);
 
 	public void set_avatar_path(string slot, string filePath)
 	{

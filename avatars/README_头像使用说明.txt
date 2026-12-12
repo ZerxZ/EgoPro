@@ -1,6 +1,9 @@
-=== avatars/ 自定义决斗者头像目录 ===
-支持 PNG / JPG / WEBP 格式图片，放入本目录后会自动识别（也可在「设置 → 卡组与头像」点选导入）：
-- player.png   ：玩家头像（我方）
-- partner.png  ：2v2 Tag Force 搭档头像
-- opp1.png     ：对手 1 头像
-- opp2.png     ：2v2 对手 2 头像
+决斗者头像
+
+将 PNG、JPG 或 WebP 图片放在本目录。文件名按对局席位区分。
+player.png   当前决斗者
+partner.png  双打搭档
+opp1.png     对手一
+opp2.png     对手二
+
+同一席位建议仅留一张图片。对局头像与故事角色立绘分别管理。

@@ -1,2 +1,4 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+# Keep the locally supplied skin and its checksums byte-identical across checkouts.
+assets/card_skins/dataeditory/** -text

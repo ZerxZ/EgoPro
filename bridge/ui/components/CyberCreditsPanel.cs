@@ -5,7 +5,7 @@ using Godot;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// EgoPro / EgoAlterSphere 可复用「关于、版权归属、参考项目与开源许可证」赛博电竞风组件（<see cref="OpenSourceCreditsCatalog"/> 视图层）：
+/// EgoPro / EgoAlterSphere 可复用「关于、版权归属、参考项目与许可与声明」赛博电竞风组件（<see cref="OpenSourceCreditsCatalog"/> 视图层）：
 /// 同时复用于主界面独立全屏「关于与许可」子页面（<see cref="MainLobbyViews"/>）与游戏设置第 5 分类页（<see cref="DuelSettingsModal"/>）。
 /// 支持分类筛选、复制声明/链接/全文、安全打开上游主页，以及内置独立 <see cref="EgoClampedScroll"/> 的许可证全文检视弹窗（零滚轮穿透）。
 /// </summary>
@@ -17,12 +17,12 @@ public static class CyberCreditsPanel
 		("about", "关于与版权"),
 		("gratitude", "特别致谢"),
 		("references", $"参考与致敬 ({OpenSourceCreditsCatalog.ReferenceProjects.Count})"),
-		("licenses", $"开源许可证 ({OpenSourceCreditsCatalog.Licenses.Count})"),
+		("licenses", $"许可与声明 ({OpenSourceCreditsCatalog.Licenses.Count})"),
 	];
 
 	public sealed class State
 	{
-		public int ActiveSectionIdx; // 0=全部总览, 1=关于与版权, 2=特别致谢, 3=参考与致敬, 4=开源许可证
+		public int ActiveSectionIdx; // 0=全部总览, 1=关于与版权, 2=特别致谢, 3=参考与致敬, 4=许可与声明
 		public string ReferenceGroupFilter = "all";
 		public string LicenseCategoryFilter = "all";
 		public string SelectedLicenseId = "";
@@ -92,7 +92,7 @@ public static class CyberCreditsPanel
 		bool showReferences = state.ActiveSectionIdx is 0 or 3;
 		bool showLicenses = state.ActiveSectionIdx is 0 or 4;
 
-		// 3. About / Original Work Attribution & EDOPro License Declaration
+		// 3. About / Original Work Attribution & AGPL-3.0-or-later Declaration
 		if (showAbout)
 			RenderAboutAttributionSection(ui, $"{idPrefix}_about", state, innerW);
 
@@ -142,9 +142,9 @@ public static class CyberCreditsPanel
 
 			using (ui.Row($"{id}_stats").Width(width - 40f).Wrap().Gap(10f).Align(EgoAlign.Center))
 			{
-				RenderStatPill(ui, $"{id}_sp0", CyberIcon.Scale, "EDOPro License", CyberTokens.LimeBright);
+				RenderStatPill(ui, $"{id}_sp0", CyberIcon.Scale, ProjectLicense.Id, CyberTokens.LimeBright);
 				RenderStatPill(ui, $"{id}_sp1", CyberIcon.Star, $"{OpenSourceCreditsCatalog.ReferenceProjects.Count} 个参考与致敬项目", CyberTokens.CyanBright);
-				RenderStatPill(ui, $"{id}_sp2", CyberIcon.BookOpen, $"{OpenSourceCreditsCatalog.Licenses.Count} 项开源组件许可", CyberTokens.Mint);
+				RenderStatPill(ui, $"{id}_sp2", CyberIcon.BookOpen, $"{OpenSourceCreditsCatalog.Licenses.Count} 项许可与声明", CyberTokens.Mint);
 				RenderStatPill(ui, $"{id}_sp3", CyberIcon.Shield, "非官方学习向 · 零官方版权素材", CyberTokens.Gold);
 			}
 		}
@@ -167,7 +167,7 @@ public static class CyberCreditsPanel
 
 			using (ui.Row($"{id}_sum_act").Width(innerW).Wrap().Gap(8f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label($"{id}_sum_note", "本声明可随时复制用于仓库与打包附注；代码与框架遵循 EDOPro License。")
+				ui.Label($"{id}_sum_note", ProjectLicense.Terms)
 					.FontSize(11.8f).Color(CyberTokens.TextMuted);
 				if (CyberPrimitives.OvalPillButton(ui, $"{id}_cp_about", "复制完整关于声明", 136f, 28f, borderOverride: CyberTokens.Gold, fontSize: 11.8f))
 				{
@@ -261,7 +261,7 @@ public static class CyberCreditsPanel
 			}
 		}
 
-		// Compliance & Non-Commercial Pledge Card (theme-adaptive!)
+		// License and content notices (theme-adaptive!)
 		using (ui.Column($"{id}_pledge").Width(width).Shrink(0f).Pad(14f, 18f).Gap(6f)
 			.Bg(CyberTokens.BgSettingCard)
 			.Border(1.4f, CyberTokens.Gold)
@@ -464,7 +464,7 @@ public static class CyberCreditsPanel
 	}
 
 	/// <summary>
-	/// 渲染居中高对比度「开源许可证全文检视弹窗」（内置独立 <see cref="EgoClampedScroll"/>，完全阻断底部滚轮穿透）。
+	/// 渲染居中高对比度「许可与声明全文检视弹窗」（内置独立 <see cref="EgoClampedScroll"/>，完全阻断底部滚轮穿透）。
 	/// </summary>
 	public static void RenderLicenseDetailModal(
 		EgoUi ui,

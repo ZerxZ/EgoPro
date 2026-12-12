@@ -1,23 +1,16 @@
-using EgoGui.Codegen;
 using EgoGui.Core;
 using EgoGui.Markup;
 using EgoGui.Widgets;
 
 namespace EgoGui.Designer;
 
-/// <summary>
-/// Full 4-pane WYSIWYG Visual UI Designer built 100% with EgoGui itself (Dogfooding!):
-/// • Left: Component Palette + Interactive Hierarchy Tree
-/// • Center: Live Interactive Preview Canvas (powered by EgoBlueprintRunner)
-/// • Right: CSS/Style/Binding Inspector + Live Multi-Language Code Preview (C# / ImGui / EraScript / Lua / Luau / .egox)
-/// Embeddable inside Godot 4.7 (EgoGuiCanvasHost), Dear ImGui (EgoImGuiBridge), or Standalone desktop apps!
-/// </summary>
+/// <summary>在组件箱、层级树、预览画布和属性面板之间共享一个蓝图文档。</summary>
 public sealed class EgoDesignerView
 {
     private readonly EgoDockSpace _dock;
 
     public EgoDesignerDocument Document { get; }
-    public Action<EgoCodegenTarget, string>? OnExportRequested { get; set; }
+    public Action<string>? OnSaveRequested { get; set; }
     public string LastStatusMessage { get; private set; } = "就绪 — 点击左侧组件箱拼装界面";
 
     public EgoDesignerView(EgoDesignerDocument? document = null)
@@ -34,8 +27,7 @@ public sealed class EgoDesignerView
             new EgoDockPane("canvas", "实时画布", canClose: false));
 
         var rightPanel = EgoDockNode.CreateTabs(
-            new EgoDockPane("inspector", "样式与绑定", canClose: false),
-            new EgoDockPane("code", "实时生成代码", canClose: false));
+            new EgoDockPane("inspector", "样式与绑定", canClose: false));
 
         var midRight = EgoDockNode.Split(EgoDockNodeKind.SplitHorizontal, 0.58f, centerCanvas, rightPanel);
         _dock = new EgoDockSpace(EgoDockNode.Split(EgoDockNodeKind.SplitHorizontal, 0.24f, leftTree, midRight));
@@ -80,32 +72,13 @@ public sealed class EgoDesignerView
                 }
             }
 
-            ui.Div("spacer").Grow(1f).Dispose();
-
-            // Target language selector
-            RenderLangButton(ui, "C#", EgoCodegenTarget.CSharpPartial);
-            RenderLangButton(ui, "ImGui", EgoCodegenTarget.CSharpImGui);
-            RenderLangButton(ui, "EraScript", EgoCodegenTarget.EraScript);
-            RenderLangButton(ui, "Lua", EgoCodegenTarget.Lua);
-            RenderLangButton(ui, "Luau", EgoCodegenTarget.Luau);
-            RenderLangButton(ui, ".egox", EgoCodegenTarget.Egox);
-
-            if (ui.Button("export", "导出代码").Bg(ui.Theme.GetColor("--accent-gold", EgoColor.FromHex("#E9C46A"))).Clicked())
+            if (OnSaveRequested is { } save)
             {
-                var code = Document.GetGeneratedCode();
-                OnExportRequested?.Invoke(Document.PreviewTarget, code);
-                LastStatusMessage = $"已生成 {Document.PreviewTarget} ({code.Length} 字符)";
+                ui.Div("spacer").Grow(1f).Dispose();
+                if (ui.Button("save_egox", "保存蓝图").Clicked())
+                    save(Document.SaveToEgox());
             }
         }
-    }
-
-    private void RenderLangButton(EgoUi ui, string label, EgoCodegenTarget target)
-    {
-        var btn = ui.Button(label, label).Pad(4f);
-        if (Document.PreviewTarget == target)
-            btn.Bg(ui.Theme.GetColor("--accent-primary", EgoColor.FromHex("#4EA8DE")));
-        if (btn.Clicked())
-            Document.PreviewTarget = target;
     }
 
     private void RenderDockPane(EgoUi ui, string paneId)
@@ -116,7 +89,6 @@ public sealed class EgoDesignerView
             case "hierarchy": RenderHierarchyPane(ui); break;
             case "canvas": RenderCanvasPane(ui); break;
             case "inspector": RenderInspectorPane(ui); break;
-            case "code": RenderCodePreviewPane(ui); break;
         }
     }
 
@@ -240,18 +212,6 @@ public sealed class EgoDesignerView
             if (ui.Button("bg_acc", "星蓝").Pad(4f).Bg(EgoColor.FromHex("#2B6CB0")).Clicked()) Document.SetSelectedStyle("background", "#2B6CB0");
             if (ui.Button("bg_gold", "金边").Pad(4f).Bg(EgoColor.FromHex("#B7791F")).Clicked()) Document.SetSelectedStyle("border", "2px #E9C46A");
         }
-    }
-
-    private void RenderCodePreviewPane(EgoUi ui)
-    {
-        var lines = Document.GetGeneratedCodeLines();
-        ui.Label("code_hdr", $"实时生成 ({Document.PreviewTarget} · {lines.Length} 行)").Bold().FontSize(13f);
-
-        EgoVirtualList.Render(ui, "code_vlist", lines.Length, rowHeight: 20f, viewportHeight: 420f, lines, static (u, idx, arr) =>
-        {
-            u.Label("ln", $"{idx + 1,3} | ").Width(44f).FontSize(13f).Color(EgoColor.FromHex("#6B7D9E"));
-            u.Label("src", arr[idx]).FontSize(13f).Grow(1f);
-        });
     }
 
     private void RenderStatusBar(EgoUi ui)

@@ -31,9 +31,6 @@ public partial class BackendBridge
 		string partnerName = ReadString(options, "partner_name", "");
 		string opponent2DeckId = ReadString(options, "opponent2_deck_id", "");
 		string opponent2Name = ReadString(options, "opponent2_name", "");
-		string ocgEngine = _userSettings.DeveloperMode
-			? ReadString(options, "ocg_engine", svc.OcgEngine)
-			: "native";
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -50,7 +47,7 @@ public partial class BackendBridge
 			PartnerName: partnerName,
 			Opponent2DeckId: string.IsNullOrWhiteSpace(opponent2DeckId) ? null : opponent2DeckId,
 			Opponent2Name: opponent2Name,
-			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine,
+			OcgEngine: ReadDuelEngine(options, svc),
 			StartLp: ReadInt(options, "start_lp", 0),
 			StartHand: ReadInt(options, "start_hand", 0),
 			IsMatch: isMatch,
@@ -102,9 +99,6 @@ public partial class BackendBridge
 		int startHand = ReadInt(options, "start_hand", 0);
 		int startLp = ReadInt(options, "start_lp", 0);
 		bool goFirst = ReadBool(options, "solitaire_go_first", true);
-		string ocgEngine = _userSettings.DeveloperMode
-			? ReadString(options, "ocg_engine", svc.OcgEngine)
-			: "native";
 
 		var req = new StartDuelRequest(
 			PlayerName: playerName,
@@ -115,7 +109,7 @@ public partial class BackendBridge
 			PlayerGender: playerGender,
 			TurnTimerSeconds: 0,
 			IsTag: false,
-			OcgEngine: string.IsNullOrWhiteSpace(ocgEngine) ? null : ocgEngine,
+			OcgEngine: ReadDuelEngine(options, svc),
 			SolitaireHandTest: true,
 			NoShuffleDeck: noShuffle,
 			StartHand: startHand,
@@ -143,6 +137,14 @@ public partial class BackendBridge
 				}).CallDeferred();
 			}
 		});
+	}
+
+	private string ReadDuelEngine(Godot.Collections.Dictionary options, DuelBackendService service)
+	{
+		string requested = ReadString(options, "ocg_engine", "");
+		return DuelBackendService.ResolveOcgEngine(
+			string.IsNullOrWhiteSpace(requested) ? service.OcgEngine : requested,
+			_userSettings.DeveloperMode);
 	}
 
 	public Godot.Collections.Dictionary get_duel_stage_colors() =>

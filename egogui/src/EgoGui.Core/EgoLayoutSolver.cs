@@ -211,15 +211,17 @@ public sealed class EgoLayoutSolver
             var wrapWidth = style.TextOverflow == EgoTextOverflow.NoWrap
                 ? float.PositiveInfinity
                 : (innerAvailW > 0f ? innerAvailW : float.PositiveInfinity);
-            var textSize = style.Monospace
-                ? measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth, monospace: true)
-                : measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth);
+            bool styled = style.FontRole != EgoFontRole.Default;
+            var textSize = styled
+                ? measurer.MeasureStyledText(span, style.FontSize, style.Bold, wrapWidth, style.FontRole)
+                : measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth, style.Monospace);
             if (style.MaxLines > 0)
             {
-                // Use the same scaled line metrics as the host. A raw font size clips
-                // single-line labels when accessibility scaling is enabled.
-                var line = measurer.MeasureText("M", style.FontSize, style.Bold, float.PositiveInfinity, style.Monospace);
-                var maxTextH = style.MaxLines * line.Y;
+                // Pick the line height of the actual script and face, including accessibility scaling.
+                float lineHeight = styled
+                    ? measurer.MeasureStyledLineHeight(span, style.FontSize, style.Bold, style.FontRole)
+                    : measurer.MeasureText("M", style.FontSize, style.Bold, float.PositiveInfinity, style.Monospace).Y;
+                var maxTextH = style.MaxLines * lineHeight;
                 if (textSize.Y > maxTextH)
                     textSize = new EgoVec2(textSize.X, maxTextH);
             }
@@ -1154,7 +1156,7 @@ public sealed class EgoLayoutSolver
             var textCol = isDisabled && style.DisabledTextColor.A > 0 ? style.DisabledTextColor : style.TextColor;
             if (opacity < 0.999f)
                 textCol = textCol.WithAlpha(textCol.Af * opacity);
-            drawBuffer.AddText(textRect, node.Text, style.FontSize, textCol, style.Bold, style.ZIndex, style.TextAlign, style.TextOverflow, style.MaxLines, style.Monospace);
+            drawBuffer.AddText(textRect, node.Text, style.FontSize, textCol, style.Bold, style.ZIndex, style.TextAlign, style.TextOverflow, style.MaxLines, style.Monospace, style.FontRole);
         }
 
         var pushedClip = style.Overflow != EgoOverflow.Visible;

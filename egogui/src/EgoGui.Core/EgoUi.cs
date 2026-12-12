@@ -849,6 +849,9 @@ public readonly ref partial struct EgoLeafHandle
     public EgoLeafHandle FontSize(float px) { Style.FontSize = px; return this; }
     public EgoLeafHandle Bold(bool bold = true) { Style.Bold = bold; return this; }
     public EgoLeafHandle Monospace(bool mono = true) { Style.Monospace = mono; return this; }
+    /// <summary>Use the host's short display typeface. Hosts without one retain their normal bold font.</summary>
+    public EgoLeafHandle DisplayFace() => Typeface(EgoFontRole.Display).Bold();
+    public EgoLeafHandle Typeface(EgoFontRole role) { Style.FontRole = role; return this; }
     public EgoLeafHandle Color(EgoColor c) { Style.TextColor = c; return this; }
     public EgoLeafHandle Tint(EgoColor c) { Style.ImageTint = c; return this; }
     public EgoLeafHandle Foil(byte rarity, EgoColor frameTint = default, bool isSquareArt = false, float tiltX = 0f, float tiltY = 0f)

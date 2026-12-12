@@ -70,6 +70,41 @@ func _check_edit(host: Node, slot: String, emulate_mouse: bool) -> LineEdit:
 	return edit
 
 
+func _check_engine_settings(lobby: Control, settings: Control) -> void:
+	var api := root.get_node("BackendBridge")
+	var initial: Dictionary = api.call("get_catalog_snapshot")
+	_check(initial.ocg_engine == "native" and not initial.developer_mode, "全新项目应默认使用原生核心")
+	lobby.emit_signal("LobbyActionRequested", "open_engine_picker")
+	await _frames()
+	_check(settings.call("is_settings_open") and not lobby.visible, "大厅核心选择入口未打开设置")
+	settings.call("handle_back_action")
+	await _frames()
+	_check(settings.call("is_settings_open"), "普通模式应可选择核心，返回先关闭选择器")
+
+	var save_dir: String = api.call("get_workspace_info").saves_root
+	for engine in ["edo", "kcg"]:
+		settings.emit_signal("SettingsActionRequested", "set_ocg_engine:" + engine)
+		await _frames()
+		_check(api.call("get_ocg_engine") == engine and api.call("get_catalog_snapshot").ocg_engine == engine, "核心选项未同步到目录 " + engine)
+		var json := FileAccess.get_file_as_string(save_dir.path_join("launcher_settings.json")).trim_prefix("\uFEFF")
+		var saved = JSON.parse_string(json)
+		_check(saved is Dictionary and saved.get("ocg_engine") == engine, "核心选项未写入隔离项目设置 " + engine)
+
+	settings.emit_signal("SettingsActionRequested", "set_ocg_engine:ego_ocg")
+	_check(api.call("get_ocg_engine") == "native", "普通模式不应启用实验核心")
+	settings.emit_signal("SettingsActionRequested", "set_developer_mode:1")
+	settings.emit_signal("SettingsActionRequested", "set_ocg_engine:ego_ocg")
+	_check(api.call("get_ocg_engine") == "ego_ocg", "开发者模式未能启用实验核心")
+	settings.emit_signal("SettingsActionRequested", "set_ocg_engine:kcg")
+	settings.emit_signal("SettingsActionRequested", "set_developer_mode:0")
+	_check(api.call("get_ocg_engine") == "kcg", "关闭开发者模式后丢失了正式核心选择")
+	api.call("set_developer_mode", initial.developer_mode)
+	api.call("set_ocg_engine", initial.ocg_engine)
+	settings.call("handle_back_action")
+	await _frames()
+	_check(lobby.visible and not settings.call("is_settings_open"), "关闭核心设置后未返回大厅")
+
+
 func _run() -> void:
 	var workspace := OS.get_environment("EGOPRO_PROJECT_DIR").replace("\\", "/").simplify_path()
 	var current: String = root.get_node("BackendBridge").call("get_workspace_info").game_root
@@ -89,6 +124,7 @@ func _run() -> void:
 	await _press(KEY_ENTER)
 	await _frames()
 	_check(not lobby.call("is_on_title_screen"), "标题页确认未进入大厅")
+	await _check_engine_settings(lobby, main.get_node("UILayer/GameSettingsOverlay"))
 
 	var picker = main.get_node("UILayer/PortraitPicker")
 	lobby.emit_signal("PortraitPickerRequested", "")

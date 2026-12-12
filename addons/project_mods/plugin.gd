@@ -1,15 +1,22 @@
 @tool
 extends EditorPlugin
 
+const CardSkinExport := preload("res://addons/project_mods/card_skin_export.gd")
+
 var _exporter: EditorExportPlugin
+var _card_skins: EditorExportPlugin
 
 
 func _enter_tree() -> void:
 	_exporter = ProjectMods.new()
+	_card_skins = CardSkinExport.new()
 	add_export_plugin(_exporter)
+	add_export_plugin(_card_skins)
 
 
 func _exit_tree() -> void:
+	remove_export_plugin(_card_skins)
+	_card_skins = null
 	remove_export_plugin(_exporter)
 	_exporter = null
 

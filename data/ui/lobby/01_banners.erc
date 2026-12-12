@@ -13,7 +13,7 @@ ui_entry("team")
     set_order(20)
     set_label("搭档决斗")
     set_detail("组队挑战 2v2")
-    set_art("bg:registration")
+    set_art("bg:duel_partners")
     set_action("duo")
 
 ui_entry("practice")

@@ -65,7 +65,6 @@ var _chain_mode: String = "auto"
 var _player_gender: String = "male"
 var _turn_timer_seconds: int = 0
 var _is_tag_mode: bool = false
-var _ocg_engine: String = "native"
 @onready var _partner_name: String = BackendBridge.ui_text("duel.players.partner")
 var _has_external_era_script: bool = false
 @onready var _opp_name: String = BackendBridge.ui_text("duel.players.opponent")
@@ -446,6 +445,7 @@ func _reset_stage_for_launch() -> void:
 		_summon_overlay.clear_summon_showcase()
 	_event_queue.clear()
 	_session_id = ""
+	_hud.call("set_active_ocg_engine", "")
 	_pending_ack_seq_id = 0
 	_is_paused = false
 	_hand_fan.rebuild_hand([])
@@ -492,8 +492,6 @@ func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool, d
 	_hud.call("set_flank_orbs_hidden", false)
 	_hud.call("set_turn_timer_ui", 0)
 	_is_tag_mode = false
-	_ocg_engine = String(_hud.call("get_ocg_engine_setting"))
-	_hud.call("set_active_ocg_engine", _ocg_engine)
 	_reset_stage_for_launch()
 	_practice_target = BackendBridge.ui_text("duel.players.practice_target")
 
@@ -503,7 +501,7 @@ func _launch_solitaire_duel(no_shuffle: bool, start_hand: int, go_first: bool, d
 		"no_shuffle_deck": no_shuffle,
 		"chain_mode": _chain_mode,
 		"solitaire_go_first": go_first,
-		"ocg_engine": _ocg_engine,
+		"ocg_engine": _hud.call("get_ocg_engine_setting"),
 	}
 	if start_hand > 0:
 		sol_opts["start_hand"] = start_hand
@@ -1136,7 +1134,6 @@ func _load_catalog_and_decks() -> void:
 	_is_tag_mode = bool(cat.get("is_tag", false))
 	var dev_mode: bool = bool(cat.get("developer_mode", false))
 	_hud.call("set_developer_mode_ui", dev_mode)
-	_ocg_engine = String(cat.get("ocg_engine", "native")) if dev_mode else "native"
 	_summon_cutin_mode = String(cat.get("summon_cutin_mode", "ace"))
 	_smart_auto_select = bool(cat.get("smart_auto_select", true))
 	_auto_place_zone = bool(cat.get("auto_place_zone", false))
@@ -1148,7 +1145,7 @@ func _load_catalog_and_decks() -> void:
 	_is_match_mode = bool(cat.get("is_match", false))
 	_hud.call("set_duel_mode_setting", _is_tag_mode)
 	_hud.call("set_match_mode_setting", _is_match_mode)
-	_hud.call("set_ocg_engine_setting", _ocg_engine)
+	_hud.call("set_ocg_engine_setting", String(cat.get("ocg_engine", "native")))
 	_hud.call("set_external_sources_ui", cat.get("external_sources", []), String(cat.get("byod_guide_path", "")))
 	_hud.call("set_p1_ux_settings", _summon_cutin_mode, _smart_auto_select, _auto_place_zone)
 	_hud.call("set_p2_ux_settings", _ui_font_scale, _confirm_hold_pause)
@@ -1186,8 +1183,6 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool, en
 	_is_tag_mode = use_tag
 	_is_match_mode = use_match
 	_hud.call("set_active_match_duel", use_match)
-	_ocg_engine = String(_hud.call("get_ocg_engine_setting"))
-	_hud.call("set_active_ocg_engine", _ocg_engine)
 	_reset_stage_for_launch()
 
 	var partner_deck_id: String = String(_hud.call("get_selected_partner_deck_id"))
@@ -1204,7 +1199,7 @@ func _start_duel(player_deck_id: String, bot_deck_id: String, spectate: bool, en
 		"partner_name": _partner_name,
 		"opponent2_deck_id": _world_tag_decks.get("opp2", opp2_deck_id),
 		"opponent2_name": _opp2_name,
-		"ocg_engine": _ocg_engine,
+		"ocg_engine": _hud.call("get_ocg_engine_setting"),
 		"chain_mode": _chain_mode,
 		"turn_timer_seconds": _turn_timer_seconds,
 		"spectate": spectate,
@@ -1336,20 +1331,17 @@ func _on_hud_action(action: String) -> void:
 		var dev_on: bool = (action.substr(19).strip_edges() == "1")
 		BackendBridge.set_developer_mode(dev_on)
 		_hud.call("set_developer_mode_ui", dev_on)
-		if not dev_on:
-			_ocg_engine = "native"
-			_hud.call("set_ocg_engine_setting", _ocg_engine)
+		_hud.call("set_ocg_engine_setting", BackendBridge.get_ocg_engine())
 		_hud.call("flash_step_banner", BackendBridge.format_ui_text("duel.settings.dev_mode", {
 			"state": (BackendBridge.ui_text("duel.settings.dev_enabled") if dev_on else BackendBridge.ui_text("duel.settings.dev_disabled")),
 		}), 1.8)
 		return
 	if action.begins_with("set_ocg_engine:"):
-		var estr := action.substr(15)
-		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
-		_ocg_engine = String(BackendBridge.get_ocg_engine())
-		_hud.call("set_ocg_engine_setting", _ocg_engine)
+		BackendBridge.set_ocg_engine(action.trim_prefix("set_ocg_engine:"))
+		var next_engine: String = BackendBridge.get_ocg_engine()
+		_hud.call("set_ocg_engine_setting", next_engine)
 		_hud.call("flash_step_banner", BackendBridge.format_ui_text("duel.settings.core", {
-			"engine": (BackendBridge.ui_text("duel.settings.experimental_core") if _ocg_engine == "ego_ocg" else BackendBridge.ui_text("duel.settings.native_core")),
+			"engine": BackendBridge.get_ocg_engine_label(next_engine),
 		}), 1.8)
 		return
 	if action.begins_with("toggle_external_source:"):
@@ -1563,8 +1555,7 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 			for i in range(_event_queue.size() - 1, -1, -1):
 				if _event_queue[i].payload.get("session_id", _session_id) != _session_id:
 					_event_queue.remove_at(i)
-			var eng_key: String = String(payload.get("ocg_engine", _ocg_engine))
-			_ocg_engine = eng_key
+			var eng_key: String = String(payload.get("ocg_engine", BackendBridge.get_ocg_engine()))
 			_hud.call("set_active_ocg_engine", eng_key)
 			var is_match_sess: bool = bool(payload.get("is_match", false))
 			_hud.call("set_active_match_duel", is_match_sess)
@@ -1580,11 +1571,9 @@ func _on_system_event_emitted(event_type: String, payload: Dictionary) -> void:
 		"developer_mode_changed":
 			var dev_on: bool = bool(payload.get("developer_mode", false))
 			_hud.call("set_developer_mode_ui", dev_on)
-			_ocg_engine = String(payload.get("ocg_engine", "native")) if dev_on else "native"
-			_hud.call("set_ocg_engine_setting", _ocg_engine)
+			_hud.call("set_ocg_engine_setting", BackendBridge.get_ocg_engine())
 		"ocg_engine_changed":
-			_ocg_engine = String(payload.get("ocg_engine", _ocg_engine))
-			_hud.call("set_ocg_engine_setting", _ocg_engine)
+			_hud.call("set_ocg_engine_setting", BackendBridge.get_ocg_engine())
 		"prompt_dismissed":
 			var dpid: int = int(payload.get("prompt_id", 0))
 			# 连锁被后端自动跳过时，尚在等待演出结束的询问也必须撤下。

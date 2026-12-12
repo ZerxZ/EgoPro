@@ -2,14 +2,16 @@ extends RefCounted
 ## 无状态的决斗表现标签。每次渲染时向桥接层获取当前语言的译文。
 
 static func session_title(session: Dictionary, player: String, go_first: bool, engine: String) -> String:
+	var engine_tag: String = BackendBridge.format_ui_text("duel.engine.session_tag", {
+		"engine": BackendBridge.get_ocg_engine_label(engine),
+	})
 	if session.get("solitaire_hand_test", false):
 		var fixed_order := bool(session.get("no_shuffle_deck", false))
 		return BackendBridge.format_ui_text("duel.launch.practice", {
 			"shuffle": BackendBridge.ui_text("duel.launch.unshuffled" if fixed_order else "duel.launch.shuffled"),
 			"order": BackendBridge.ui_text("duel.launch.first" if go_first else "duel.launch.second"),
 			"count": session.get("start_hand", "—"),
-		})
-	var engine_tag: String = BackendBridge.ui_text("duel.launch.experimental") if engine == "ego_ocg" else ""
+		}) + engine_tag
 	if session.get("is_tag", false):
 		return BackendBridge.format_ui_text("duel.launch.tag", {
 			"engine": engine_tag,

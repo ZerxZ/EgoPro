@@ -117,7 +117,7 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("duel_mode")]
     public string DuelMode { get; set; } = "single_1v1";
 
-    /// <summary>OCG 规则引擎核心："native" (原生 C++ ocgcore，默认推荐) 或 "ego_ocg" (纯 C# 实验性引擎，仅开发者模式可用)。</summary>
+    /// <summary>OCG 规则引擎核心："native" (原生 C++ ocgcore，默认推荐) 、"edo"、"kcg" 或 "ego_ocg" (纯 C# 实验性引擎，仅开发者模式可用)。</summary>
     [JsonPropertyName("ocg_engine")]
     public string OcgEngine { get; set; } = "native";
 

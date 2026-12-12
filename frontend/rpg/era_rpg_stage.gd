@@ -451,8 +451,7 @@ func _on_settings_action(action: String) -> void:
 		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
 		return
 	if action.begins_with("set_ocg_engine:"):
-		var estr := action.substr(15)
-		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
+		BackendBridge.set_ocg_engine(action.trim_prefix("set_ocg_engine:"))
 		_sync_all_hosts_with_catalog(BackendBridge.get_catalog_snapshot())
 		return
 	if action.begins_with("toggle_external_source:"):

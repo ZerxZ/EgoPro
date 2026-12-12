@@ -44,6 +44,10 @@ public static partial class EgoMarkupParser
             if (!string.IsNullOrWhiteSpace(nameAttr))
                 blueprint.Name = nameAttr.Trim();
 
+            var namespaceAttr = rootEl.Attribute("namespace")?.Value;
+            if (!string.IsNullOrWhiteSpace(namespaceAttr))
+                blueprint.Namespace = namespaceAttr.Trim();
+
             var propsAttr = rootEl.Attribute("props")?.Value;
             if (!string.IsNullOrWhiteSpace(propsAttr))
                 ParsePropsDeclaration(propsAttr, blueprint.Props);

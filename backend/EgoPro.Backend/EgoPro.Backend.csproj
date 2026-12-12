@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -13,6 +14,8 @@
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Core\YGOProSharp.Core.csproj" />
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Protocol\YGOProSharp.Protocol.csproj" />
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.NativeApi\YGOProSharp.NativeApi.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.NativeApi.Edo\YGOProSharp.NativeApi.Edo.csproj" />
+    <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.NativeApi.Kcg\YGOProSharp.NativeApi.Kcg.csproj" />
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.EgoOcg\YGOProSharp.EgoOcg.csproj" />
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\..\YGOProSharp\YGOProSharp.Server\YGOProSharp.Server.csproj" />
@@ -27,6 +30,17 @@
 
   <ItemGroup>
     <PackageReference Include="GoRogue" Version="2.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EgoPro.Backend.Tests" />
+    <EmbeddedResource Include="../../LICENSE;../../COPYING;../../THIRD_PARTY_NOTICES.md"
+                      LogicalName="Distribution.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../docs/CARD_SKIN_CREDITS.md" LogicalName="Distribution.notices/CARD_SKIN_CREDITS.md" />
+    <EmbeddedResource Include="../../notices/*.txt" LogicalName="Distribution.notices/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../localization/common.csv" LogicalName="Templates.common.csv" />
+    <EmbeddedResource Include="../../avatars/README*.txt;../../decks/README*.txt;../../data/README_DATA.txt;../../scripts/README_SCRIPTS.txt;../../package/README_PACKAGE.txt;../../mods/README_MODS.txt;../../localization/README_LOCALIZATION.md"
+                      LogicalName="Templates.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

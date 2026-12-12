@@ -26,12 +26,8 @@ public static class EraGenderRules
     public const EraGender DefaultPlayerGender = EraGender.Male;
     public const EraGender DefaultMonsterGender = EraGender.Genderless;
 
-    public const string LauncherComplianceNotice =
-        "EgoPro / EgoAlterSphere 为受《游戏王》系列启发的非官方纯 2D 规则模拟器与外部 EraScript 项目启动器。" +
-        "《游戏王》漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有；" +
-        "本项目与原作者、原版权方及关联公司无任何官方关联或授权关系。" +
-        "本项目不作个人归属宣示，代码与框架的开放与复用采用 EDOPro License（上游依赖如 EraScript、YGOProSharp 等各自遵守其自身许可）。" +
-        "本仓库与打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本，仅供个人学习与免费体验，严禁用于任何商业用途。";
+    // 兼容旧宿主，声明统一由许可模块维护。
+    public const string LauncherComplianceNotice = ProjectLicense.Notice;
 
     public static readonly IReadOnlyList<EraGender> AllGenders =
     [

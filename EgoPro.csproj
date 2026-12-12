@@ -1,5 +1,6 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
   <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <LangVersion>latest</LangVersion>
@@ -20,20 +21,13 @@
     <ProjectReference Include="..\YGOProSharp\YGOProSharp.Native\YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <!-- Godot 4.7 Android 导出时，将 xmake pack-android 编好的 libocgcore.so 随发布目录输出，供导出管线打入 APK lib/<abi>/ -->
-  <ItemGroup Condition=" '$(GodotTargetPlatform)' == 'android' and '$(RuntimeIdentifier)' == 'android-arm64' ">
-    <None Include="..\YGOProSharp\YGOProSharp.Native\lib\android-arm64\libocgcore.so"
-          Condition="Exists('..\YGOProSharp\YGOProSharp.Native\lib\android-arm64\libocgcore.so')"
-          Link="libocgcore.so"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(GodotTargetPlatform)' == 'android' and '$(RuntimeIdentifier)' == 'android-x64' ">
-    <None Include="..\YGOProSharp\YGOProSharp.Native\lib\android-x64\libocgcore.so"
-          Condition="Exists('..\YGOProSharp\YGOProSharp.Native\lib\android-x64\libocgcore.so')"
-          Link="libocgcore.so"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest" />
+  <!-- Android 只发布目标 ABI 的三个原生库。桌面由各 Native 项目复制到对应输出目录。 -->
+  <ItemGroup Condition="'$(GodotTargetPlatform)' == 'android' and ('$(RuntimeIdentifier)' == 'android-arm64' or '$(RuntimeIdentifier)' == 'android-x64')">
+    <_OcgAndroid Include="../YGOProSharp/YGOProSharp.Native/lib/$(RuntimeIdentifier)/libocgcore.so" />
+    <_OcgAndroid Include="../YGOProSharp/YGOProSharp.Native.Edo/lib/$(RuntimeIdentifier)/libocgcore_edo.so" />
+    <_OcgAndroid Include="../YGOProSharp/YGOProSharp.Native.Kcg/lib/$(RuntimeIdentifier)/libocgcore_kcg.so" />
+    <None Include="@(_OcgAndroid)" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- 关键修复：YGOProSharp.Native.csproj 会把全平台 runtimes/*/native/*（含 linux-x64/linux-arm64/android-x64/win-*/osx-*）一并打入发布目录；
@@ -49,7 +43,7 @@
     </PropertyGroup>
     <ItemGroup>
       <_ForeignResolvedPublish Include="@(ResolvedFileToPublish)"
-                               Condition=" ( $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/$(_AndroidExpectedRid)/')) ) or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ocgcore.dll' " />
+                               Condition=" ( $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/$(_AndroidExpectedRid)/')) ) or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ocgcore.dll' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ocgcore_edo.dll' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ocgcore_kcg.dll' " />
       <ResolvedFileToPublish Remove="@(_ForeignResolvedPublish)" />
     </ItemGroup>
   </Target>
@@ -66,6 +60,6 @@
     <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-arm64' " Directories="$(PublishDir)runtimes\android-arm64" />
     <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-arm' " Directories="$(PublishDir)runtimes\android-arm" />
     <RemoveDir Condition=" '$(_AndroidExpectedRid)' != 'android-x86' " Directories="$(PublishDir)runtimes\android-x86" />
-    <Delete Files="$(PublishDir)ocgcore.dll" />
+    <Delete Files="$(PublishDir)ocgcore.dll;$(PublishDir)ocgcore_edo.dll;$(PublishDir)ocgcore_kcg.dll" />
   </Target>
 </Project>

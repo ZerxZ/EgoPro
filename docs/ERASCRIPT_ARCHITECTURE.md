@@ -1,14 +1,17 @@
 # EraScript 内容分层与扩展
 
-修改一个数值、名称或剧情时，先从下面的表定位其来源。编辑原文和配置用 UTF-8。使用独立测试项目启动，避免改动玩家存档。
+用 UTF-8 编辑项目或 Mod。配置和原文放在 `data/*.erc`，数值函数与宿主钩子放在 `scripts/*.ers`，台词、分支和演出提示放在 `scripts/*.erk`。各目录可按功能分层。原生卡片效果脚本另由决斗核心加载。
+
+## 按功能查找文件
 
 | 目标 | 内容入口 | 校验与运行 |
 | --- | --- | --- |
-| 默认卡组、初始地点、角色和签名卡 | [project.erc](../data/project.erc)、[characters](../data/characters/)、[opening.ers](../scripts/story/opening.ers) | [Content](../backend/EgoPro.Backend/Content/)、[World](../backend/EgoPro.Backend/World/) |
+| 默认卡组、初始地点、角色和签名卡 | [project.erc](../data/project.erc)、[角色](../data/characters/)、[预组](../data/cards/)、[opening.ers](../scripts/story/opening.ers) | [Content](../backend/EgoPro.Backend/Content/)、[World](../backend/EgoPro.Backend/World/) |
+| 城市、片区和房间 | [地图数据](../data/world/maps/)、[地图背景](../data/ui/map/) | [地图界面](../frontend/rpg/world_map.gd) |
 | 选择角色、演出和剧情分支 | [dialogue.erc](../data/story/dialogue.erc)、[kojo](../scripts/kojo/)、[story](../scripts/story/) | [剧场运行时](STORY_RUNTIME.md)、[脚本宿主](../backend/EgoPro.Backend/Scripting/) |
-| 自定义序章 | [开局场景](../data/story/opening.erc)、[渡口示例](../mods/harbor_opening/README.md) | [登记与发牌](../backend/EgoPro.Backend/World/EraRpgWorldService.Onboarding.cs) |
+| 自定义序章 | [开局场景](../data/story/opening.erc)、[初遇素材](TUSHAN_SISTERS_ART_AND_DESIGN.md)、[渡口示例](../mods/harbor_opening/README.md) | [登记与发牌](../backend/EgoPro.Backend/World/EraRpgWorldService.Onboarding.cs) |
 | 选牌与宿敌 | [分配规则](../scripts/story/rivals.ers)、[站位](../data/story/rivals.erc)、[个人剧本](../scripts/kojo/rivals/) | [宿敌数据、关系与图像](RIVAL_ART_AND_STORY.md) |
-| 角色委托与伙伴成长 | [委托配置](WORLD_COMMISSIONS.md)、[共鸣教室](../mods/era_training/README.md) | [世界服务](../backend/EgoPro.Backend/World/)、[剧场面板](../frontend/rpg/) |
+| 角色委托与伙伴成长 | [委托配置](#添加剧场委托)、[共鸣教室](../mods/era_training/README.md) | [世界服务](../backend/EgoPro.Backend/World/)、[剧场面板](../frontend/rpg/) |
 | 场上怪兽互动 | [动作](../data/ui/duel_spirits.erc)、[口上](../scripts/kojo/duel_spirit_talk.erk) | [决斗指南](DUEL_CONTROLS.md#场上伙伴) |
 | 剧场、地图、住家和主题 | [界面数据](../data/ui/README.md)、[原文](../data/text/) | [GDScript 视图](../frontend/rpg/)、[EgoGui 宿主](../bridge/ui/) |
 | 卡店供货、报价、店员和公共店面 | [商品](../data/shop/)、[经营规则](../scripts/shop/)、[住家规则](../scripts/housing/) | 后端 PlayerCardShopService 分文件与 World 下的住宅模块 |
@@ -19,13 +22,28 @@
 | 卡组编辑、回退与试手 | [卡组原文](../data/text/deck/) | [编辑会话、导入、历史和校验](../backend/EgoPro.Backend/Decks/) |
 | 玩家存档和卡组 | 玩家工作区的 saves 目录 | [存档服务](../backend/EgoPro.Backend/Saves/) |
 
-## 从修改内容到游戏生效
+## 创建和启用 Mod
 
-1. 在项目的 `data/` 或已启用 Mod 的 `data/` 新建对应模块的 `.erc` 文件。相同 ID 的后续配置可以覆盖已声明的字段。保持原始 ID 稳定，避免存档、跳转和翻译失去对应关系。
-2. 需要计算时在 `scripts/` 的功能子目录写 `.ers` 导出函数。需要演出时在 `.erk` 编写事件与分支。脚本通过已注册宿主申请扣款、改变好感或发放奖励。宿主负责核验余额、目标、状态和重复执行。
-3. 后端从默认内容、项目和启用的 Mod 构建快照。使用 `EraGameContentSnapshot.WithLocalization` 绑定当前语言。外部项目热重载会先检查配置解析与脚本编译。配置语法错误或脚本编译失败时沿用上一次生效的内容。新代码发布涉及配置类型或宿主 API 时需要重新构建。
-4. `BackendBridge` 在主线程转换事件，按职责拆在 `bridge/BackendBridge.*.cs`。GDScript 收集输入并渲染。已有 EgoGui 页面对接同一快照。交互命令发送稳定的 ID、卡位或选项序号，不发送翻译后的标题充当指令。
-5. 回归时比较更改前后同一项目的数值、语言切换、关闭后重开和保存恢复结果。参见 [回归清单](TESTING.md)。
+建议先在隔离工作区复制一个最接近的例子。下表给出仓库中 `mod.json` 的默认值，本地启用状态可能已在工坊中更改。
+
+| 示例 | 默认启用 | Godot 内置导出 | 学习重点 |
+| --- | --- | --- | --- |
+| [共鸣教室](../mods/era_training/README.md) | 是 | 是 | 自定义行动、预览与持久化 |
+| [清晨渡口](../mods/harbor_opening/README.md) | 否 | 否 | 替换故事序章，保持签约和选牌进度 |
+| [龙宫三姐妹](../mods/ryugu_sisters/README.md) | 是 | 是 | 按角色拆分档案、多人事件、换装与图鉴 |
+
+1. 建立 `mods/<目录名>/mod.json`，使用独立的 `id`。复制示例后先把 `bundle` 设为 `false`，再调整角色、事件 ID 和所有包含目录名的路径。仅需改价时，写一份同 ID 的字段覆盖即可。
+2. 在工坊启用 Mod，检查 `mods/mod_load_order.json`。当前[扫描器](../backend/EgoPro.Backend/Studio/StudioManifestService.cs)按**目录名**处理本地禁用和排序。禁用列表优先，显式排序的其余项启用并先加载，剩余项依次按清单 `load_order` 和目录名排序。不要依赖 `dependencies` 字段自动排好覆盖顺序。
+3. 在 Mod 下按需创建 `data/`、`scripts/`、`localization/`、`package/` 及立绘等目录。工作区根目录名称可由 [egopro.project.json](../egopro.project.json) 指定。Mod 内仍使用约定的子目录名。
+4. 单独决定是否随 **Godot** 导出。导出预设排除本地 `mods/`，[项目 Mod 插件](../addons/project_mods/plugin.gd)只收集 `bundle: true` 的清单及指定子目录、扩展名。插件不打包本地排序、存档、符号链接和 ZIP 语言包。随 Mod 导出的译文使用 JSON、PO、CSV 或 TSV 散文件。
+
+## 从文件到游戏画面
+
+- **配置**由 [EraGameContentRegistry](../backend/EgoPro.Backend/Content/EraGameContentRegistry.cs) 依次读取可探测到的默认目录、工作区和启用的 Mod。各目录递归按路径排序，重复的绝对路径只读一次。同类型同 ID 的后续声明增量覆盖已提供的字段。`extends` 的父项应先加载。移动配置文件时保留实体 ID，移除旧汇总文件中的重复声明。
+- **脚本**由[工作区](../backend/EgoPro.Backend/EgoProWorkspaceLocator.cs)按项目及启用的 Mod 枚举。每个脚本目录先读 `.ers` 再读 `.erk`。部分玩法服务还会通过 [EraScriptFileLocator](../backend/EgoPro.Backend/Scripting/EraScriptFileLocator.cs) 先探测默认脚本。数值查询可能反复执行，避免在报价或预览阶段扣款、发奖。不同服务按各自接口分派钩子，见[脚本目录说明](../scripts/README_SCRIPTS.txt)。
+- **执行**由 C# 宿主限制脚本可用接口和资源，校验目标、余额、状态与重复提交，再更新世界和存档。`BackendBridge` 在主线程派发视图事件。GDScript 和已有的 EgoGui 页面显示快照，提交稳定 ID、卡位或选项序号。译文只用于展示。
+- **热重载**可在桌面开启 `hot_reload_enabled`，移动端可手动重载。检查 [project_hot_reloaded](../backend/EgoPro.Backend/DuelBackendService.Workspace.cs) 的 `success` 和诊断。配置或前置脚本编译被拒绝时保留原快照，随后各玩法服务另行装入脚本，仍需实际触发目标事件。修改较长剧情前先结束对话并另存，恢复时会核对剧本摘要。
+- **资源刷新**有单独的边界。[文件监听器](../backend/EgoPro.Backend/ExternalProjectHotReloader.cs)不监听普通图片。新增立绘后手动刷新并重开面板。替换已挂载的同路径 `.pck` 后重新启动，详见[资源包说明](../package/README_PACKAGE.txt)。
 
 ## 例子
 
@@ -35,12 +53,11 @@
 
 ```text
 duel_defaults("default")
-    set_tag_lp(20000)
     set_practice_hand(7)
     set_practice_lp(0)
 ```
 
-场次明确传入的值优先。试手参数为零时继承单打，普通和双打共用默认手牌数。世界修正随后叠加，后端将 LP 限制在 500 到 99999，手牌限制在 1 到 15。界面以场次创建事件和实际棋盘快照为准。改动影响后续新局。
+[场次参数解析](../backend/EgoPro.Backend/Content/Duel/DuelDefaults.cs)优先使用请求中明确给出的正值。试手参数为零时继承单打，普通和双打共用默认手牌数。世界修正随后叠加，后端将 LP 限制在 500 到 99999，手牌限制在 1 到 15。界面以场次创建事件和实际棋盘快照为准。改动影响后续新局。
 
 ### 修改星域建设价格
 
@@ -52,6 +69,39 @@ field_economy("default")
 ```
 
 地图通过同一个价格查询显示可用报价，实际操作仍需后端核验。余额严格低于免费阈值才免收重铸费用。
+
+### 添加剧场委托
+
+接单、结算和存档规则见[剧场委托](EGOALTERSPHERE_DESIGN.md#剧场委托)。
+1. 在项目或 Mod 的 `data/` 下创建 `.erc`，使用独立且长期稳定的 `ui_entry` ID。委托使用 `commission` 类型。步骤用 `+` 连接 `talk` 和 `duel`，区分大小写，长度上限为 80 个字符。非法步骤会使该条目不可用。
+
+```ers
+ui_entry("dispatch_repeat")
+    set_kind("commission")
+    set_label("再约一局")
+    set_detail("同一位对手，打完两局再回来登记。")
+    set_action("duel+duel")
+    set_order(40)
+```
+
+2. 在项目的 `world_commission_dp(id)` 函数中、最终 `return 0` 之前加入以下分支。Mod 通过同名导出函数覆盖时要保留其他仍需开放的委托报价。
+
+```ers
+if (id == "dispatch_repeat") { return 200 }
+```
+
+3. 报酬函数返回 1 至 1,000,000 的整数 DP。无有效报价的委托暂停接单。已接取的对象、步骤和报酬会保留到领取或放弃。停用提供该委托的 Mod 时，这笔委托不再显示或推进，恢复同一 ID 后可以继续。
+4. 译名使用 `ui.entry.dispatch_repeat.label` 和 `ui.entry.dispatch_repeat.detail`。缺译时使用原文。操作与状态的原文在 [界面文案](../data/text/rpg/commissions.erc)。
+
+#### 委托回归
+
+```powershell
+dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj --filter FullyQualifiedName~WorldCommissionTests
+dotnet build EgoPro.csproj
+./tools/test_ui.ps1 -Godot $Godot -Cases commission_smoke
+```
+
+`$Godot` 指向 Godot .NET 可执行文件，参见[隔离测试](TESTING.md)。重点检查错误目标不推进、重复领取被拒绝、存读档后仍按接单时的报酬结算。需要图形渲染时为最后一条命令追加 `-Rendered`。
 
 ### 新增配置类型
 
@@ -65,15 +115,6 @@ field_economy("default")
 
 ## 交互参考
 
-以下目录相对 EgoPro 仓库根目录，供本机开发时只读对照。它们不参与构建和分发。目录名相近的客户端有各自独立的实现。
+剧场分支、事件候选和恢复规则见[剧场运行时](STORY_RUNTIME.md)。决斗选区和连锁的操作约定见[决斗与卡组编辑](DUEL_CONTROLS.md)，输入实现位于 [duel_chain_input.gd](../frontend/duel/duel_chain_input.gd) 与 [duel_board_selection.gd](../frontend/duel/duel_board_selection.gd)，协议适配见[后端监视器](../backend/EgoPro.Backend/DuelBackendService.Monitor.cs)。
 
-| 工程与本地版本 | 源码目录 | 交互入口 |
-| --- | --- | --- |
-| MDPro3，Unity 6000.0.24f1 | `../YGOProSharp/.external/MDPro3-master/MDPro3-master/Assets/Scripts/MDPro3/` | `Duel/Message/DuelMessage.cs` 的 `GameMessage_SelectChain`、`GameMessage_SelectPlace`，`UI/ServantUI/OcgCoreUI.cs` 的选卡弹窗与三档连锁，`UI/ServantUI/DeckEditorUI.cs` 的拖放、换副、试手 |
-| YGOPro，C++ 客户端，`nanahira/ygopro`，`f90d5bb08` | `../YGOProSharp/.external/ygopro-scripting-workflow/ygopro/gframe/` | `duelclient.cpp` 的消息解析和应答，`event_handler.cpp` 的 `ClientField::CancelOrFinish`，`deck_con.cpp` 的卡组编辑与筛选 |
-| YGOPro v2，Unity 5.6.7f1，`lllyasviel/YGOProUnity_V2`，`b90f5bb` | `.external/YGOProUnity_V2/Assets/SibylSystem/` | `Ocgcore/Ocgcore.cs` 的 `realizeCardsForSelect`、`ES_placeSelected`、`ES_mouseUpRight`，`deckManager/DeckManager.cs` 的拖放与 YDK 存取 |
-| YGOPro3，Vue / Tauri，`jwyxym/YGOPro3`，`e97495e` | `.external/YGOPro3/src/pages/` | `duel/scene/activate.ts` 的点选、`duel/selecter/cards.vue` 的确认条件及 `deck/drag.vue` 的分区拖放 |
-
-MDPro3 的源码包有两层同名目录，Unity 版本以 `ProjectSettings/ProjectVersion.txt` 为准。本机实际对照的客户端来自启动器 BYOD 目录设置，分别为 MDPro3 v1.4.0 与 YGOPro2 v2.4.d 1036.2。隔离验证包含各自的卡组编辑与一局本地人机对战。源码目录与本机安装版不要求一一对应。EgoPro 自身的连锁按键和选区状态分别在 [duel_chain_input.gd](../frontend/duel/duel_chain_input.gd) 与 [duel_board_selection.gd](../frontend/duel/duel_board_selection.gd)。协议数据由 [后端监视器](../backend/EgoPro.Backend/DuelBackendService.Monitor.cs) 适配。
-
-分支锁定和进度恢复的交互参考 [Naninovel 的选项说明](https://naninovel.com/guide/choices) 与 [状态管理](https://naninovel.com/guide/state-management)。项目使用现有的 EraScript 语法、C# 运行时及原创界面，未引入上述项目的脚本、运行库或美术。
+改完内容后在隔离项目中依次检查新档、已有存档、Mod 同键覆盖、缺译、越界和热重载失败后的恢复。执行步骤见[回归清单](TESTING.md)。

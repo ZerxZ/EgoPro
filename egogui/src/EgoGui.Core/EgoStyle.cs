@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 
 namespace EgoGui.Core;
 
+/// <summary>Semantic typography. A host may map roles to local fonts or use its default family.</summary>
+public enum EgoFontRole : byte { Default, Display, Heading, Subtitle, Body, Italic, Numeric, Rating, Serial }
+
 public enum EgoDisplay : byte { Flex = 0, Grid = 1, None = 2 }
 public enum EgoFlexDirection : byte { Row = 0, Column = 1 }
 public enum EgoFlexWrap : byte { NoWrap = 0, Wrap = 1 }
@@ -207,6 +210,7 @@ public struct EgoNodeStyle
     public float FontSize;
     public bool Bold;
     public bool Monospace;
+    public EgoFontRole FontRole;
     public EgoAlign TextAlign;
     public EgoTextOverflow TextOverflow;
     public byte MaxLines;

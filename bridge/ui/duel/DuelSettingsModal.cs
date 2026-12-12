@@ -27,12 +27,6 @@ public static class DuelSettingsModal
 		new("tag_2v2", "2v2 搭档双打", "共享 16000 LP 与场面 · 与 AI 搭档联手作战"),
 	];
 
-	private static readonly CyberPrimitives.RadioOption[] EngineOptions =
-	[
-		new("native", "OCGCore (原生 C++ · 推荐)", "完整兼容全部传统 OCG Lua 卡脚（含接触融合、规则特召、战伤自肃、手动选格与超量素材同步）"),
-		new("ego_ocg", "EgoOCG [实验性] (纯 C# · 开发者测试)", "实验性功能（仅开发者模式可见；开发中，部分复杂 OCG Lua 规则、手动选格与超量素材事件仍在持续补全）"),
-	];
-
 	private static readonly CyberPrimitives.RadioOption[] TurnTimerOptions =
 	[
 		new("0", "无限 (默认)", "不限思考时间，适合练习展开与阅读卡文"),
@@ -319,7 +313,7 @@ public static class DuelSettingsModal
 			DuelHudViews.RenderPendingConfirmDialog(ui, s, in cb);
 	}
 
-	private static void OpenRadioPicker(DuelHudState s, string pickerKey)
+	internal static void OpenRadioPicker(DuelHudState s, string pickerKey)
 	{
 		s.SettingsActivePicker = pickerKey;
 		s.SettingsRadioScroll.ResetScroll();
@@ -396,16 +390,9 @@ public static class DuelSettingsModal
 		if (CyberPrimitives.SettingValueCard(ui, "opt_dmode", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_dmode"), modeVal, modeDesc, w))
 			OpenRadioPicker(s, "duel_mode");
 
-		if (s.DeveloperMode)
-		{
-			bool isEgo = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-			if (CyberPrimitives.SettingValueCard(ui, "opt_engine", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine"),
-				isEgo ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.2") : ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.3"),
-				isEgo
-					? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.4")
-					: ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine.5"), w))
-				OpenRadioPicker(s, "engine");
-		}
+		if (CyberPrimitives.SettingValueCard(ui, "opt_engine", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_engine"),
+			DuelEngineOptions.Label(s.SettingsOcgEngine), DuelEngineOptions.SettingsHint(s), w))
+			OpenRadioPicker(s, "engine");
 
 		string timerVal = s.TurnTimerSeconds <= 0 ? ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.timer_val") : ViewText.Format("ui.duel.duel_settings_modal.duel_rules_tab.timer_val.2", ("turn_timer_seconds", s.TurnTimerSeconds));
 		if (CyberPrimitives.SettingValueCard(ui, "opt_timer", ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_timer"), timerVal, ViewText.Get("ui.duel.duel_settings_modal.duel_rules_tab.opt_timer.2"), w))
@@ -631,12 +618,7 @@ public static class DuelSettingsModal
 			w))
 		{
 			s.DeveloperMode = !s.DeveloperMode;
-			if (!s.DeveloperMode)
-			{
-				s.SettingsOcgEngine = "native";
-				if (s.SettingsActivePicker == "engine")
-					s.SettingsActivePicker = "";
-			}
+			s.SettingsOcgEngine = DuelBackendService.ResolveOcgEngine(s.SettingsOcgEngine, s.DeveloperMode);
 			cb.EmitHudAction(s.DeveloperMode ? "set_developer_mode:1" : "set_developer_mode:0");
 		}
 
@@ -949,14 +931,9 @@ public static class DuelSettingsModal
 				opts = DuelModeOptions;
 				break;
 			case "engine":
-				if (!s.DeveloperMode)
-				{
-					s.SettingsActivePicker = "";
-					return;
-				}
 				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.5");
-				currentKey = string.Equals(s.SettingsOcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
-				opts = EngineOptions;
+				currentKey = s.SettingsOcgEngine;
+				opts = DuelEngineOptions.Choices(s.DeveloperMode);
 				break;
 			case "timer":
 				title = ViewText.Get("ui.duel.duel_settings_modal.active_radio_picker.6");

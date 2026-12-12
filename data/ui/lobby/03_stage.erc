@@ -12,3 +12,8 @@ ui_entry("title_logo")
     set_kind("stage")
     set_order(120)
     set_art("brand:title")
+
+ui_entry("duel_showcase")
+    set_kind("stage")
+    set_order(130)
+    set_art("bg:duel_partners")

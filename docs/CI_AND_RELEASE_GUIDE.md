@@ -1,84 +1,89 @@
-# EgoPro 全平台 CI/CD 打包与 Android 固定签名指南
+# 构建、签名与发布
 
-本仓库通过 [release.yml](file:///C:/RiderProject/EgoPro/.github/workflows/release.yml) 实现 **Windows x64 / Linux x64 / macOS Universal / Android arm64-v8a** 一键全自动构建、零版权合规审计与 GitHub Release 发布。
+**只要测试包时，在普通分支上手动运行，关闭 `publish_prerelease` 和 `update_release_latest`。** 后者默认开启。发布前先运行[完整回归](TESTING.md)，检查 [LICENSE](../LICENSE)、[COPYING](../COPYING)、[第三方声明](../THIRD_PARTY_NOTICES.md) 与[原生核说明](OCG_CORES.md)。
 
----
+## 谁会发布什么
 
-## 1. 彻底解决 Android 签名唯一性问题（更新无需卸载重装）
+[release.yml](../.github/workflows/release.yml) 的发布任务在质量检查和所选平台构建成功后运行。
 
-Android 系统校验「覆盖安装更新」必须同时满足 **3 个条件**：
-1. **包名固定**：`org.egopro.launcher`（已在 `export_presets.cfg` 锁定）；
-2. **签名证书完全一致**（SHA-256 指纹永恒不变，绝不使用 CI 每次随机生成的临时 `debug.keystore`）；
-3. **`versionCode` 严格单调递增**（Workflow 自动按语义化版本或 `github.run_number` 单调递增计算）。
+| 触发方式 | 构建 | 发布结果 |
+| --- | --- | --- |
+| 推送 `main` | 桌面三平台和 Android | 重建 `release-latest` |
+| 推送匹配 `v*` 或 `*.*.*` 的标签 | 桌面三平台和 Android | 创建或更新标签对应的正式发行版，同时重建 `release-latest` |
+| 在普通分支手动运行 | `build_desktop` 和 `build_android` 分别选择，默认均开启 | `publish_prerelease` 创建预发行，`update_release_latest` 重建滚动发行版。关闭两者只上传 Actions 产物 |
+| 在标签上手动运行 | 按选择构建 | 一旦进入发布任务，会按该标签发布正式版，另按 `update_release_latest` 更新滚动版 |
 
-### 一次性配置步骤（只需做一次，长期有效）
+更新滚动版会删除原发行版和对应标签，再使用本次产物创建。只选一个平台组时，其他平台的旧附件不会保留。版本发行版的文件名包含版本号，滚动版使用固定文件名。两者各有自己的 `SHA256SUMS.txt`。
 
-1. 在本机执行密钥生成脚本（自动生成 25 年有效期的 RSA-4096 PKCS12 密钥库，已被 `.gitignore` 保护绝不会提交到 Git）：
-   ```powershell
-   .\tools\generate_android_keystore.ps1 -Password "替换为你的高强度密码"
-   ```
-2. 进入 GitHub 仓库 **Settings → Secrets and variables → Actions**：
-   - 在 **Secrets** 中新增 4 项：
-     - `ANDROID_KEYSTORE_BASE64`：粘贴脚本生成的 `egopro-release.jks.base64.txt` 全部内容；
-     - `ANDROID_KEYSTORE_PASSWORD`：第 1 步设置的密码；
-     - `ANDROID_KEY_ALIAS`：`egopro`；
-     - `ANDROID_KEY_PASSWORD`：同上密码；
-     - （若上游依赖仓库 `EraScript` / `YGOProSharp` / `EgoGui` 中存在私有仓库，再额外配置一个只读 PAT：`DEPS_READ_TOKEN`）。
-   - 在 **Variables** 中可选新增 1 项防篡改指纹锁：
-     - `ANDROID_CERT_SHA256`：粘贴脚本输出的 64 位小写 SHA-256 指纹。Workflow 每次签名完毕都会用 `apksigner verify --print-certs` 强校验指纹是否完全一致。
-3. **本机本地打包复用同一把密钥**：
-   ```powershell
-   .\tools\build_android.ps1 -KeystorePath ".\egopro-release.jks" -KeyAlias "egopro" -KeystorePassword "你的密码"
-   ```
-   本地包与 GitHub Actions 产出的 Release 包使用**完全相同的证书**，可在手机上自由互相覆盖升级。
+### 工作流实际检查范围
 
----
+1. `version-and-test` 计算版本，签出同级的 EraScript 和带子模块的 YGOProSharp。EgoGui 位于本仓库。私有依赖可通过 `DEPS_READ_TOKEN` 提供读取权限。工作流对两个上游没有指定固定提交，复现时记录各构建任务实际使用的提交和子模块版本。
+2. 质量检查运行 Release 配置的 EgoGui 与后端 xUnit 测试，以及 Godot 场景资源链接检查。文案、Godot 交互回归、真机验证由发布者另行执行。
+3. `prepare-byod-pack` 按配置准备外部数据。随后桌面和 Android 分别使用 [Godot 导出预设](../export_presets.cfg) 构建，成功的构建产物在 Actions 保留 14 天。
+4. `release` 汇总附件、计算校验和并生成发行说明。说明链接到本次 EgoPro 提交，缺少的外部依赖源码、修改、构建和安装说明仍需按实际分发内容补齐。
 
-## 2. 触发多平台发版
+## 各平台产物
 
-- **正式发版（推荐）**：推送语义化 Tag 即可自动触发 4 平台构建并创建正式 GitHub Release：
-  ```bash
-  git tag v0.1.0
-  git push origin v0.1.0
-  ```
-- **手动触发测试 / Pre-Release**：在 GitHub Actions 页面点击 **Build & Release EgoPro → Run workflow**，可按需勾选仅构建桌面端或安卓端，以及是否发布 Pre-Release。
+工作流使用 Godot 4.7.2 .NET 和 .NET 10 SDK。桌面平台将 `data/`、`scripts/` 和 `localization/` 另行复制到开放目录。每个平台都要携带三份原生库。工作流变量 `OCG_NATIVE_CORES` 将 `YGOProSharp` 中的 `YGOProSharp.Native`、`YGOProSharp.Native.Edo` 和 `YGOProSharp.Native.Kcg` 分别映射到 `ocgcore`、`ocgcore_edo`、`ocgcore_kcg`。下表从各工程的 `lib/` 目录起算，`<核>` 代指上述库名。
 
----
+| 平台 | 产物 | 原生库处理 |
+| --- | --- | --- |
+| Windows x64 | ZIP，运行 `EgoPro.exe` | 复制 `win-x64/<核>.dll` 到程序同级目录 |
+| Linux x64 | tar.gz，运行 `./EgoPro.x86_64` | 复制 `linux-x64/lib<核>.so` 到程序同级目录 |
+| macOS Universal | ZIP，打开 `EgoPro.app` | 用 `lipo` 将 `osx-arm64`、`osx-x64` 下的 `lib<核>.dylib` 逐一合并到 `Contents/Frameworks`，核对双架构后做 ad-hoc 签名 |
+| Android arm64-v8a | APK，包名 `org.egopro.launcher` | 缺少 `android-arm64/lib<核>.so` 时分工程调用 xmake 补编，`rebuild_android_native` 强制重编全部三个核心 |
 
-## 3. 桌面端各系统产物说明
+Android 工作流把三个核心放入 Gradle 的 `libs/{debug,release}/arm64-v8a/`。签名前检查 APK 的 `lib/arm64-v8a/` 是否含每个必需库各一份，校验 ELF64 AArch64、常见桌面 glibc 依赖及其他平台残留。签名之后再次核对三个核心的路径。各平台还须按[对局测试](TESTING.md)验证实际加载的引擎、接口和版本。
 
-| 平台 | 导出预设 | 产物格式 | 原生引擎库 & 便携目录 |
-| :--- | :--- | :--- | :--- |
-| **Windows x64** | `EgoPro Player (Windows x64 - Emuera Mode)` | `.zip` | 内嵌 `ocgcore.dll` + 便携 `external_data/`、`mods/`、`scripts/` |
-| **Linux x64** | `EgoPro Linux (x86_64)` | `.tar.gz` | 内嵌 `libocgcore.so` + 可执行权限 + 若只读目录自动回退 `~/.local/share/godot/app_userdata/EgoPro` |
-| **macOS Universal** | `EgoPro macOS (Universal)` | `.zip` (`EgoPro.app`) | `lipo` 合并 arm64+x64 `libocgcore.dylib` + ad-hoc `codesign` + `.app` 同级或 `~/Library/Application Support/EgoPro` 自动回退 |
-| **Android arm64-v8a** | `EgoPro Android (arm64-v8a)` | `.apk` | NDK r27 `libocgcore.so` + `zipalign` + `apksigner` v1/v2/v3 固定签名 + 开放目录 `Android/data/org.egopro.launcher/files/` |
+桌面包根目录附 `LICENSE`、`COPYING`、`THIRD_PARTY_NOTICES.md` 和 `notices/`。Android 的 Actions 产物和发行页在 APK 旁提供三份文件及 `notices.zip`。这些文件独立于已签名的 APK，请一并分发。
 
----
+## Android 签名与升级
 
-## 4. 独立前置任务：`prepare-byod-pack`（单次 Git 拉取、4 端复用）
+- 已发过正式版时沿用原证书和包名。首次发版可用 [generate_android_keystore.ps1](../tools/generate_android_keystore.ps1) 在受控环境生成密钥，显式指定仓库外的 `-OutputPath`。脚本会打印密码，并在密钥库旁写入 `.base64.txt`，避免在共享终端或 CI 中运行。离线备份后妥善处理临时副本。
+- 在 Actions Secrets 配置 `ANDROID_KEYSTORE_BASE64` 和 `ANDROID_KEYSTORE_PASSWORD`。`ANDROID_KEY_ALIAS` 默认为 `egopro`，`ANDROID_KEY_PASSWORD` 默认沿用库密码。可在 Variables 设置 `ANDROID_CERT_SHA256`，令正式签名步骤比对预期证书指纹。
+- 标签构建和推送 `main` 都需要固定签名。无密钥时仅手动非标签测试可开启 `allow_debug_signing_fallback`。同时关闭全部发布选项，避免临时签名版进入滚动下载。
+- 发布前核对实际 `versionCode` 大于上一发布版本。工作流解析版本开头的三段数字，按 `主版本 × 1000000 + 次版本 × 10000 + 修订号 × 100 + run_number % 100` 计算，其他格式使用 `100000 + run_number`，最低为 1。默认日期版本也会匹配三段数字。切换命名方式或运行号尾数回绕时，数值可能下降。
+- 使用 Android SDK 的 `apksigner verify --verbose --print-certs` 检查最终 APK，核对证书和实际版本，再在有旧版本的测试设备上做保留数据升级验证。
 
-在 [release.yml](file:///C:/RiderProject/EgoPro/.github/workflows/release.yml) 中，BYOD 外部数据包拉取被拆分为**夹在测试门禁与全平台打包之间的独立 Job**（`version-and-test → prepare-byod-pack → build-desktop & build-android → release`），彻底避免 Windows / Linux / macOS / Android 4 端重复 `git clone`：
+## 本地构建
 
-- **默认公开发行（零第三方版权资产）**：`prepare-byod-pack` 几秒内直接跳过，所有产物执行严格零违规审计。
-- **可选私有 BYOD 内置模式**：在仓库 **Settings → Secrets and variables → Actions** 配置自己的数据源后：
-  - **Secrets**（按需填任意一项或多项）：
-    - `BYOD_PICS_REPO`：自备卡图 Git 仓库地址（打包为 0 压缩高速直读 `pics.zip`）
-    - `BYOD_SCRIPTS_REPO`：自备 Lua 脚本 Git 仓库地址（打包为 `scripts.zip`）
-    - `BYOD_DB_REPO`：自备卡库与本地化仓库地址（整理为 `Data/locales/*/cards.cdb`、`cards.cdb`、`lflist.conf`、`strings.conf`）
-    - `BYOD_PACK_ARCHIVE_URL`（可选）：自备预打包 `.zip` / `.tar.gz` 直链
-    - `BYOD_SSH_PRIVATE_KEY` / `BYOD_REPO_TOKEN`（可选）：访问私有仓库所需的 SSH 私钥或 HTTPS Token
-  - **启用开关**：手动触发工作流时勾选 `stage_private_byod_pack`，或在仓库 **Variables** 中新增 `ENABLE_PRIVATE_BYOD_PACK=true` 让每次自动构建均自动拉取并内置。
-  - **全平台自动内置**：桌面端自动写入同级 `external_data/`；Android 端内嵌至 `res://byod_pack/`，首次启动由 `BackendBridge` 流式解压到 `Android/data/org.egopro.launcher/files/external_data/`（后续启动按字节长度跳过已解压文件）。
+在 Windows 的仓库根目录执行。以下命令假设 Godot .NET 控制台程序在 PATH 中且命名为 `godot`，对应导出模板已安装。为每次发布选用新的输出目录，脚本会复用已存在的文件夹。
 
-## 项目内置 Mod
+```powershell
+$godot = (Get-Command godot -CommandType Application).Source
+$out = Join-Path $PWD ("dist/build-" + [guid]::NewGuid().ToString("N"))
+./tools/build_release.ps1 -GodotExe $godot -OutputRoot $out
+./tools/build_android.ps1 -GodotExe $godot -CheckOnly
+```
 
-在项目 Mod 的 `mod.json` 根对象中加入 `"bundle": true`，并确认所有文件均可分发。启用状态仍由项目及玩家的 Mod 加载设置决定。保留 Godot 的 `EgoPro Project Mods` 导出插件，使用原有导出预设。导出日志的 `[ProjectMods]` 行列出收录的目录和文件数。
+[Windows 脚本](../tools/build_release.ps1) 在 `EgoPro_Player_win64/` 组装玩家包，包含项目清单和开放目录。`-SkipGodotExport` 依赖现有模板，空目录下只会生成部分内容。复用模板时仍会从同级 YGOProSharp 仓库更新三个 win-x64 DLL。
 
-预设排除本地 `mods/*`，插件只将主动标记的 Mod 清单及受支持的内容原文件写入资源包。立绘和 CG 保持原始图片及文件名。个人加载顺序、存档、编辑器导入缓存、DIY 目录及自备卡库均不跟随。内置工作区首次启动时，启动器将缺失内容释放到可写的 `mods/<目录>/`，已有文件不覆盖。用 `--project` 或 `EGOPRO_PROJECT_DIR` 指定的独立项目保留自己的内容。
+[Android 脚本](../tools/build_android.ps1) 的 `-CheckOnly` 发现缺项也可能返回 0，务必阅读提示。CI 使用 .NET Android workload、JDK 17、SDK 35/36、Build Tools 35.0.0 和 NDK 27.2.12479018。本地还要安装 xmake 与 Godot Android Gradle 模板。可先验证调试构建。
 
-验收时，桌面端使用独立解压目录启动并比对释放文件，再修改测试副本并重启，确认修改仍在。Android 检查 APK 的 `assets/mods/` 条目，用 UTF-8 读取中文文件名，并使用 Android SDK 的 `apksigner verify` 验证签名。
+```powershell
+./tools/build_android.ps1 -GodotExe $godot -DebugBuild -OutputApk (Join-Path $out "test.apk")
+```
 
-## 内容与回归检查
+本地默认只准备 arm64-v8a 库。`-Abis "arm64-v8a,x86_64"` 还会向 Gradle 同步 x86_64 库，导出预设仍只生成 arm64-v8a APK。`-RebuildNative` 强制重编。脚本检查 APK 内三个核心及 Godot 的 ELF 架构，并将许可复制到 `<输出文件名>.licenses/`。
 
-打包前按 [测试说明](TESTING.md) 运行后端、EgoGui、Godot 及文案检查。分发目录需要递归包含 `data/text/`、`data/story/`、`scripts/` 的分模块文件和 `localization/` 译文。翻译工作模板写到临时目录。请分别验证无 Mod 启动、清单指定的项目 Mod、跨版本旧存档及缺失剧本提示，避免覆盖玩家自行维护的外部项目或存档。构建通过与实际安装验证分开记录。
+正式构建去掉 `-DebugBuild` 并通过受控环境提供 `EGOPRO_ANDROID_KEYSTORE`、`EGOPRO_ANDROID_KEYSTORE_PASSWORD` 和匹配的 `-KeyAlias`。缺少密钥或库密码会回退到调试导出。脚本会临时改写导出预设，请确认已恢复，并单独检查签名与版本号。本地流程不会套用 CI 的版本号公式。
+
+## 本地卡面包
+
+[导出插件](../addons/project_mods/card_skin_export.gd)按 [index.json](../assets/card_skins/index.json) 校验并添加 215 份卡面文件。导出预设需启用 `addons/project_mods`。素材原样写入 PCK，不经过图片或字体导入器。丢失文件、路径异常或摘要错误会使批处理导出失败。更新时核对[来源、附加图层和许可](CARD_SKIN_CREDITS.md)。有待查图片与单机授权字体，当前本地版本未获得整包公开再分发许可，勿将私人包直接上传到公开发布渠道。
+
+独立验包时用一份空的 Godot 工程运行 [card_skin_pack_smoke.gd](../tools/card_skin_pack_smoke.gd)，避免从源码目录补读缺失文件。将脚本、PCK、源清单三个参数都写为绝对路径。
+
+```powershell
+godot --headless --path $EmptyProject --script $CheckScript -- $PackPath $IndexPath
+```
+
+## 项目 Mod 与外部数据
+
+**项目 Mod** 由 [ProjectMods 插件](../addons/project_mods/plugin.gd) 收集。预设排除 `mods/*`，插件只收录 `mod.json` 根对象标有 `"bundle": true` 的目录。清单的 `enabled` 独立控制启用状态。支持的子目录和文件类型见插件的 `CONTENT`、`EXTENSIONS`。核对导出日志中的 `[ProjectMods]`，尤其检查图片、音频、字体和嵌套 PCK 的来源。
+
+内置工作区按[释放逻辑](../bridge/BackendBridge.BundledContent.cs)补齐缺失的内容和 Mod 文件，跳过同名已有文件。使用 `--project` 或 `EGOPRO_PROJECT_DIR` 指定的项目跳过这一步。验收时用独立目录验证首次启动、修改后重启以及新旧版本升级。
+
+**可选 BYOD 数据包** 由手动输入 `stage_private_byod_pack` 或仓库变量 `ENABLE_PRIVATE_BYOD_PACK=true` 启用。任一生效即可触发。数据源包括 `BYOD_PICS_REPO`、`BYOD_SCRIPTS_REPO`、`BYOD_DB_REPO` 和 `BYOD_PACK_ARCHIVE_URL`。准备任务上传的共享数据包保留 7 天，随后复制到桌面 `external_data/` 或 Android `res://byod_pack/`。
+
+**私有数据源不会限制发布范围。** 在可公开下载的工作流中保持两个开关关闭，不上传无分发许可的文件。默认路径检查只匹配部分文件名和目录，不能鉴别图片内容、嵌套包或使用权。发布前应清点最终压缩包、APK、Mod、原生库和对应源码，确认许可、来源、构建方式以及重新分发范围。

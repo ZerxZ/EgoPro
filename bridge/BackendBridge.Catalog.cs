@@ -29,8 +29,6 @@ public partial class BackendBridge
 		dict["selected_opp2_deck_id"] = _userSettings.SelectedOpp2DeckId ?? "";
 		dict["active_banlist_id"] = _userSettings.ActiveBanlistId ?? "";
 		dict["developer_mode"] = _userSettings.DeveloperMode;
-		dict["ocg_engine"] = _userSettings.DeveloperMode ? _service!.OcgEngine : "native";
-		dict["ocg_engine_label"] = DuelBackendService.FormatOcgEngineLabel(_userSettings.DeveloperMode ? _service!.OcgEngine : "native");
 		dict["is_match"] = _service!.IsMatchMode;
 		dict["duel_mode"] = _service.IsTagMode ? "tag_2v2" : (_service.IsMatchMode ? "match_bo3" : "single_1v1");
 		dict["byod_guide_path"] = _workspace is not null

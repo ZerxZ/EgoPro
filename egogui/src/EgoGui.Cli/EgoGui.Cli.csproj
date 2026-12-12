@@ -6,6 +6,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\EgoGui.Markup\EgoGui.Markup.csproj" />
-    <ProjectReference Include="..\EgoGui.Codegen\EgoGui.Codegen.csproj" />
   </ItemGroup>
 </Project>

@@ -133,10 +133,7 @@ public static class GameDeployService
         string locReadme = Path.Combine(dstLoc, "README_LOCALIZATION.md");
         if (!File.Exists(locReadme))
         {
-            File.WriteAllText(locReadme,
-                "# localization/ 本地化目录（支持散文件与 .zip 语言包）\r\n" +
-                "可放入 `en-US/*.json`、`ja-JP/*.po`、`common.csv` 或任意 `.zip` 语言包，修改后支持实时热重载。\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(locReadme);
         }
 
         string srcPackage = Path.Combine(srcRoot, manifest.PackageDir);
@@ -147,11 +144,7 @@ public static class GameDeployService
         string pkgReadme = Path.Combine(dstPackage, "README_PACKAGE.txt");
         if (!File.Exists(pkgReadme))
         {
-            File.WriteAllText(pkgReadme,
-                "=== package/ 资源包目录（Godot .pck）===\r\n" +
-                "将原创场景/模型/立绘/音频 .pck 放入本目录，启动器加载项目时会自动按序挂载。\r\n" +
-                "严禁放入任何科乐美（Konami）或第三方受版权保护素材。\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(pkgReadme);
         }
 
         // 向后兼容旧版 content/ 目录（若源工程存在则一并过滤复制）
@@ -175,11 +168,7 @@ public static class GameDeployService
             string modsReadme = Path.Combine(dstMods, "README_MODS.txt");
             if (!File.Exists(modsReadme))
             {
-                File.WriteAllText(modsReadme,
-                    "=== EgoPro 开放 Mod 目录（支持热重载）===\r\n" +
-                    "将任意 Mod 文件夹放入 mods/<mod_id>/，支持 scripts/（.ers/.erk）、data/（.erc/.json）、package/（.pck）。\r\n" +
-                    "修改 scripts/ 与 data/ 后保存即可热重载生效，无需重新打包。\r\n",
-                    Encoding.UTF8);
+                WorkspaceTemplates.Write(modsReadme);
             }
         }
 
@@ -213,31 +202,11 @@ public static class GameDeployService
             warnings.Add("未检测到预构建 Player 运行时模板（templates/windows_x64/），已输出完整 Emuera 绿包工程数据；运行 tools/build_release.ps1 生成一次模板后即可一键产出独立 .exe。");
         }
 
-        // 7. 生成玩家使用说明与非商业合规声明 README_PLAYER.txt
+        // 启动器和独立游戏项目可能使用不同的授权。保留内容包自己的许可。
+        if (hasExe)
+            DistributionNotices.Export(Path.Combine(outRoot, "licenses", "EgoPro"));
         string exeName = SanitizeExeName(options.ExecutableBaseName);
-        File.WriteAllText(Path.Combine(outRoot, "README_PLAYER.txt"),
-            $"=== {manifest.Title} (v{manifest.Version}) ===\r\n" +
-            $"作者：{manifest.Author}\r\n" +
-            $"运行定位：EgoPro 开源启动器 / 规则模拟器打包壳（{manifest.PackageMode} · 零 .pck 外置脚本架构）\r\n\r\n" +
-            $"【原作、许可与合规声明】\r\n" +
-            $"- 本项目受《游戏王》系列启发；漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。\r\n" +
-            $"- 本项目与原作者、原版权方及关联公司无任何官方关联或授权关系。\r\n" +
-            $"- 本启动器代码与框架不作个人归属宣示，开放与复用采用 EDOPro License（上游依赖如 EraScript、YGOProSharp 等需各自遵守其自身许可）。\r\n" +
-            $"- 本打包物严格不包含、不分发任何第三方受版权保护的卡库、脚本、卡图、商标、角色立绘、音频或官方文本；仅供个人学习与免费体验，严禁用于任何商业用途。\r\n" +
-            $"- 所有具体 EraScript 游戏剧本（.erc / .erk / .ers）均属于外部独立项目，本启动器仅提供中立运行环境与模拟器外壳。\r\n\r\n" +
-            $"【决斗者与性别规则】\r\n" +
-            $"- 决斗者拥有独立档案，不可绑定为固定 NPC。\r\n" +
-            $"- 统一支持四类性别：男性 (male)、女性 (female)、扶她 (futanari)、无性别 (genderless)；默认所有怪兽卡片均为「无性别」。\r\n\r\n" +
-            $"【如何导入本机 MDPro3 / YGOPro 素材（BYOD，无需手动改环境变量）】\r\n" +
-            $"- 双击 {exeName}.exe 启动后，点击右上角「设置」→「选择 MDPro3 / YGOPro 目录...」选择本机客户端目录（只读挂载，绝不改动原目录），\r\n" +
-            $"  或点击「导入 .ypk / .zip 卡包...」单独导入扩展卡包；路径会自动保存在 saves/launcher_settings.json，下次启动自动生效。\r\n\r\n" +
-            $"【如何挂载外部 EraScript 项目与游玩】\r\n" +
-            $"- 双击 {exeName}.exe 即可启动中立模拟器。\r\n" +
-            $"- 像 Emuera 一样，直接将任意外部 EraScript 项目文件夹拖放到 {exeName}.exe 上，或通过命令行运行：\r\n" +
-            $"  {exeName}.exe --project \"外部项目目录路径\"\r\n" +
-            $"- 也可将外部脚本/Mod 放入 mods/<mod_id>/ 目录，无需重新打包即可加载。\r\n" +
-            $"- saves/ 目录保存本地进度，整包复制到任意目录即可便携迁移。\r\n",
-            Encoding.UTF8);
+        PlayerGuide.Write(outRoot, manifest, exeName, hasExe);
 
         string summary = hasExe
             ? $"打包成功（含独立可执行运行时 {exeName}.exe）：内容 {copiedContent} 个，Mod {copiedMods} 个，运行时 {copiedRuntime} 个 -> {outRoot}"

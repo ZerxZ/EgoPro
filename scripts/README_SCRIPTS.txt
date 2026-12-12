@@ -1,5 +1,7 @@
 EgoPro 外部 EraScript 脚本指南
 
+以下使用示例项目目录名。自建项目按需提供脚本，实际目录由 egopro.project.json 指定。
+
 一、先选文件类型
 
   .erc   项目或 mods/<id>/data/ 下的声明式配置，包含角色、商品目录、界面入口、主题和带 ID 的文本。
@@ -13,8 +15,13 @@ EgoPro 外部 EraScript 脚本指南
 
   world_story.ers             世界初始化、进城、进房与新的一天。会触发多次的奖励可用 World.has_flag 和 World.set_flag 记录。
   world_gameplay.ers          日常行动、多人聊天和赠礼，含 calc_gift_cost、on_action_group_chat 与 on_action_group_gift。
+  story/opening.ers           开局和月账的默认场景、任务及奖励。vn_scene("story.opening") 和 vn_scene("story.monthly") 可分别替换入口。
+  story/rivals.ers            开局宿敌席位、相遇地点、停留时间与预组分配。
+  story/commissions.ers       剧场委托板的 world_commission_dp。此处与星域建筑的 field_commission 分开。
   story/commands.ers          data/actions/commands/07_story.erc 注册的自定义行动处理函数。
-  kojo/world_journey.erk      新游戏和同行事件。角色日常、剧情分支与决斗口上参见 kojo/ 其他 .erk。
+  kojo/tushan_onboarding.erk  默认故事登记、选牌和月账。签约后从 crisis_active 继续，避免重复发牌。
+  kojo/world_journey.erk      新游戏和同行事件。通用交谈见 kojo/world_generic.erk。
+  *.activity.ers              伙伴活动的专用规则沙箱，预览和提交共用计算。通过 partner_activity 指令关联入口。
   altersphere_rules.ers       地块联动、周期结算与债务。地块、访客及经营参数见 data/altersphere/。
   altersphere/opening.ers     field_initial_tile(destination, index) 设定新游戏的住家周边建筑和手牌。
   altersphere/economy.ers     field_cycle 设置周期产出。field_commission 设定每日委托的好感、DP、口碑和经验。
@@ -64,7 +71,11 @@ export function on_cmd_garden_notice(code: int, room_id: string, target_id: stri
     Story.narrate(Story.text("garden.notice"))
 }
 
-在 mods/<id>/localization/en-US/garden.json 写入 {"garden.notice":"The weekend class has moved to the ground floor."}。启用该 Mod，热载后在行动总览测试按钮，再切换语言核对显示。需要和特定角色交谈时，先检查 target_id，再调用 Story.say(target_id, Story.text("garden.notice"))。
+在 mods/<id>/localization/en-US/garden.json 同时翻译按钮和提示。
+
+{"command.garden_notice.label":"Read notice","garden.notice":"The weekend class has moved to the ground floor."}
+
+启用该 Mod，热载后在行动总览测试按钮，再切换语言核对显示。需要和特定角色交谈时，先检查 target_id，再调用 Story.say(target_id, Story.text("garden.notice"))。
 
 四、宿主接口和覆盖顺序
 
@@ -83,6 +94,6 @@ export function on_cmd_garden_notice(code: int, room_id: string, target_id: stri
 
 五、热载与排查
 
-桌面端开启 egopro.project.json 中的 hot_reload_enabled 后，工作区监听已有的 scripts、data、localization、package、mods 目录并合并短时间内的连续保存。手动热载可从工坊触发，工坊支持 F5。Android 和 iOS 使用手动热载。更改工作区根路径后应重新打开项目。
+桌面端可开启 hot_reload_enabled，移动端在工坊手动重载。检查 Mod 启用状态、加载顺序、导出函数名和参数。重载后查看编译诊断，再实际触发一次事件。不同服务分别装载脚本，需核对出错的文件和服务。
 
-检查 Mod 是否启用、加载顺序是否正确、export 名称和参数是否与调用方一致。查看脚本编译诊断和 project_hot_reloaded 结果，再实际触发一次事件。不同服务分别加载脚本，单个文件出错时应核对具体文件和服务。使用独立测试项目验证新游戏和存档，避免在玩家进度上试运行奖励脚本。
+测试开局或发奖事件前，请在隔离项目中建档。剧场续读时核对脚本的相对路径和源码摘要。发布剧情更新前先在当前对话结束处另存，保留原版脚本以便恢复旧检查点。

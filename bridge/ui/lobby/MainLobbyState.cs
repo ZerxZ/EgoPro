@@ -108,6 +108,8 @@ public sealed class MainLobbyState
 
 	// Duel Mode Hub (Image 4): 0=1v1, 1=Match Bo3, 2=2v2 Tag, 3=AI Spectate
 	public int SelectedDuelModeIdx;
+	public bool SpectateTag;
+	public float DuelModeIndicator { get; private set; }
 	public bool SubmenuOpen;
 	public bool NoticeDialogOpen;
 	public string NoticeDialogTitle = "";
@@ -309,6 +311,11 @@ public sealed class MainLobbyState
 	public void Tick(float dt, bool rotateBanner)
 	{
 		PulseClock += dt;
+		// 只有下划线跟随动画移动，选中态与点击区域始终按当前模式计算。
+		float distance = SelectedDuelModeIdx - DuelModeIndicator;
+		DuelModeIndicator = CurrentScreen == LobbyScreen.DuelModeHub && rotateBanner && MathF.Abs(distance) > 0.001f
+			? SelectedDuelModeIdx - distance * MathF.Exp(-24f * dt)
+			: SelectedDuelModeIdx;
 		if (rotateBanner && MainLobbyViews.HighlightCount > 1 && CurrentScreen == LobbyScreen.Home && !HasAnyModalOverlay)
 		{
 			CarouselTimer += dt;

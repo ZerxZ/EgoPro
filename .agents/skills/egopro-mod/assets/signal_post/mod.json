@@ -1,0 +1,13 @@
+{
+  "id": "signal_post",
+  "name": "信号台 · 一封迟到的信",
+  "description": "在星辉决斗大厅与邮差知羽交谈，决定一封未署名的信该寄往哪里。",
+  "version": "1.0.0",
+  "author": "EgoPro",
+  "kind": "character",
+  "api_version": "1",
+  "enabled": true,
+  "bundle": false,
+  "load_order": 110,
+  "dependencies": []
+}

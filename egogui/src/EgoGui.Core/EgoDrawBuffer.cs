@@ -107,6 +107,7 @@ public struct EgoDrawCmd
     public float FontSize;
     public bool Bold;
     public bool Monospace;
+    public EgoFontRole FontRole;
     public EgoAlign TextAlign;
     public EgoTextOverflow TextOverflow;
     public byte MaxLines;
@@ -334,7 +335,8 @@ public sealed class EgoDrawBuffer
         EgoAlign textAlign = EgoAlign.Auto,
         EgoTextOverflow textOverflow = EgoTextOverflow.Wrap,
         byte maxLines = 0,
-        bool monospace = false)
+        bool monospace = false,
+        EgoFontRole fontRole = EgoFontRole.Default)
     {
         if (text.IsEmpty || color.A == 0)
             return;
@@ -348,6 +350,7 @@ public sealed class EgoDrawBuffer
             FillColor = color,
             Bold = bold,
             Monospace = monospace,
+            FontRole = fontRole,
             TextAlign = textAlign,
             TextOverflow = textOverflow,
             MaxLines = maxLines,

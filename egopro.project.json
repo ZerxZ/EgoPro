@@ -4,7 +4,7 @@
   "title": "EgoPro 启动器与规则模拟器",
   "version": "0.2.0",
   "author": "EgoPro Contributors",
-  "description": "开源卡牌规则模拟器与外部 EraScript 项目启动器（仅供学习与免费游玩，零科乐美素材；外部项目统一采用 scripts/ + data/ + localization/ + package/ + mods/ 结构并支持热重载与 .zip 语言包）",
+  "description": "EgoPro 规则模拟器与 EraScript 启动器。项目源码采用 AGPL-3.0-or-later，外部项目与素材授权独立。",
   "scripts_dir": "scripts",
   "data_dir": "data",
   "localization_dir": "localization",
@@ -28,5 +28,5 @@
     "genderless"
   ],
   "zero_konami_compliant": true,
-  "non_commercial_learning_only": true
+  "non_commercial_learning_only": false
 }

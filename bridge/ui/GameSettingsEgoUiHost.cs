@@ -165,6 +165,14 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		QueueRedraw();
 	}
 
+	public void open_engine_picker()
+	{
+		if (!is_settings_open()) return;
+		_state.SettingsRightScroll.ResetScroll();
+		DuelSettingsModal.OpenRadioPicker(_state, "engine");
+		MarkDirty(2);
+	}
+
 	public void close_settings()
 	{
 		CloseInternal(emitClosed: false);
@@ -292,9 +300,7 @@ public partial class GameSettingsEgoUiHost : EgoGuiCanvasHost
 		_state.SettingsTagMode = ReadBool(cat, "is_tag", false);
 		_state.SettingsMatchMode = !_state.SettingsTagMode && ReadBool(cat, "is_match", false);
 		_state.DeveloperMode = ReadBool(cat, "developer_mode", false);
-		_state.SettingsOcgEngine = _state.DeveloperMode ? ReadStr(cat, "ocg_engine", "native") : "native";
-		if (!_state.DeveloperMode && _state.SettingsActivePicker == "engine")
-			_state.SettingsActivePicker = "";
+		_state.SettingsOcgEngine = DuelBackendService.ResolveOcgEngine(ReadStr(cat, "ocg_engine", "native"), _state.DeveloperMode);
 		_state.SummonCutinMode = ReadStr(cat, "summon_cutin_mode", "ace");
 		_state.SmartAutoSelect = ReadBool(cat, "smart_auto_select", true);
 		_state.AutoPlaceZone = ReadBool(cat, "auto_place_zone", false);

@@ -2,13 +2,22 @@
 
 剧场从当前项目及已启用 Mod 的脚本目录读取内容。EraScript 定义事件、台词、分支和奖励条件。C# 负责编译与沙箱执行、校验选项、修改世界和保存进度。桥接把对话、选项和演出事件交给视图，玩家输入只提交推进意图或选项 ID。
 
-## 替换开局或从剧情进入决斗
+## 替换开局和月度事件
 
-默认序章与月度事件在 [opening.erc](../data/story/opening.erc)。[opening.ers](../scripts/story/opening.ers) 提供默认场景 ID、住所、任务与奖励。故事模式优先使用已挂载内容的 `story.opening` 场景。新档与签约后的自动存档都会经过这个入口。已有对话挂起点先按原来源恢复，自由模式无需登记。
+[场景路由](../backend/EgoPro.Backend/World/EraRpgWorldService.Onboarding.cs)先找已合并的 `vn_scene`，缺少整个入口时才使用 [opening.ers](../scripts/story/opening.ers) 的 `world_intro_value`。默认场景和站位见 [opening.erc](../data/story/opening.erc)。
+
+| 用途 | Mod 可提供的场景 ID | 默认事件 ID |
+| --- | --- | --- |
+| 故事登记与选牌 | `story.opening` | `tushan_newgame_onboarding` |
+| 月账事件 | `story.monthly` | `tushan_monthly_collection` |
+
+只声明了站位的同名入口也会被选中。替换剧情时请同时提供可读的 `set_script` 和正确的 `set_entry`。新故事与签约后的自动存档都会经过开局流程，已有对话挂起点优先按原来源恢复。自由模式无需登记。
 
 [清晨渡口示例](../mods/harbor_opening/README.md) 展示了只用声明和剧本替换序章的做法。保留分支 ID 有助于记录重访。修改脚本内容会使原剧本摘要失效，更新前建议在一场对话结束后另存。
 
-在 `.erk` 内使用 `@DO Story.trigger_duel("guide", "", "friendly")` 可请求与已解锁的 `guide` 切磋。空卡组 ID 使用该角色的偏好卡组。建议每个分支只请求一次。剧场正常结束后再打开筹备面板，玩家可以取消或编辑故事卡组。中断和脚本报错均不启动决斗。存读档回放不会重复发起邀约。
+## 从剧情进入决斗
+
+在 `.erk` 内使用 `@DO Story.trigger_duel("tushan_feiying", "", "friendly")` 可请求与已解锁的涂山绯樱切磋。空卡组 ID 使用该角色的偏好卡组。建议每个分支只请求一次。剧场正常结束后再打开筹备面板，玩家可以取消或编辑故事卡组。中断和脚本报错均不启动决斗。存读档回放不会重复发起邀约。
 
 ### 在同一场对话里切换站位
 
@@ -22,7 +31,7 @@
 
 ## 新建一场对话
 
-在项目的 `data/story/` 或 Mod 的 `data/` 下声明场景。在对应的 `scripts/kojo/` 中编写剧本。下面的角色 ID 假定已在当前项目声明。
+在项目的 `data/story/` 或 Mod 的 `data/` 下声明场景，在对应的 `scripts/kojo/` 中编写剧本。下例假定项目已经声明 `guide` 和 `clerk` 两个角色。示例使用项目相对路径。若文件属于 Mod，将两处 `set_script` 改成 `mods/<目录名>/scripts/kojo/platform.erk`，使存档能定位到同一份来源。
 
 ```ers
 vn_scene("npc.guide")
@@ -32,6 +41,7 @@ vn_scene("npc.guide")
 
 vn_scene("platform_visit")
     set_script("scripts/kojo/platform.erk")
+    set_entry("platform_visit")
     set_cast("guide,clerk")
 ```
 
@@ -65,7 +75,7 @@ vn_scene("platform_visit")
 
 [通用口上脚本](../scripts/kojo/world_generic.erk) 提供六种性格与默认分支。Mod 可用更高的 `PRIORITY` 覆盖同名事件。返回 `true` 后本次处理结束。新增性格时可以只编写常用动作，其余动作由默认事件接手。
 
-## 翻译与玩家身份
+## 翻译与决斗者身份
 
 常用词条可以在 `data/text/world/*.erc` 中用 `ui_text` 声明。口上和事件可调用 `Story.text("world.companion.reply")`，先按当前语言查找，再用当前项目原文补齐。命名变量包含 `{player}`、`{target_name}` 等。世界开局与同行事件可参考 [world_journey.erk](../scripts/kojo/world_journey.erk)。
 
@@ -133,10 +143,10 @@ vn_scene("platform_visit")
 
 ## 回归测试
 
-[剧场续读测试](../backend/EgoPro.Backend.Tests/VnCheckpointTests.cs) 覆盖手动与自动槽位、重复奖励、重访、条件与锁定、不同版本剧本、事件候选和舞台信号。[世界与本地化测试](../backend/EgoPro.Backend.Tests/WorldDialogueContentTests.cs) 覆盖语言切换、角色配置、玩家身份、选项翻译及 Mod 覆盖。[工作台往返测试](../backend/EgoPro.Backend.Tests/StudioRoundTripTests.cs) 覆盖预览隔离、共享文件编辑、角色复制及 Mod 扩展字段。测试使用临时目录中的独立存档。
+[开局流程测试](../backend/EgoPro.Backend.Tests/OnboardingFlowTests.cs)和[开局恢复测试](../backend/EgoPro.Backend.Tests/OpeningCheckpointRecoveryTests.cs)验证签约、发牌、Mod 替换和入口变更。[剧场续读测试](../backend/EgoPro.Backend.Tests/VnCheckpointTests.cs) 覆盖手动与自动槽位、重复奖励、重访、条件与锁定、不同版本剧本、事件候选和舞台信号。[世界与本地化测试](../backend/EgoPro.Backend.Tests/WorldDialogueContentTests.cs) 覆盖语言切换、角色配置、玩家身份、选项翻译及 Mod 覆盖。[工作台往返测试](../backend/EgoPro.Backend.Tests/StudioRoundTripTests.cs) 覆盖预览隔离、共享文件编辑、角色复制及 Mod 扩展字段。测试使用临时目录中的独立存档。
 
 ```powershell
-dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj --filter "FullyQualifiedName~VnCheckpointTests|FullyQualifiedName~WorldDialogueContentTests|FullyQualifiedName~StudioRoundTripTests"
+dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj --filter "FullyQualifiedName~OnboardingFlowTests|FullyQualifiedName~OpeningCheckpointRecoveryTests|FullyQualifiedName~VnCheckpointTests|FullyQualifiedName~WorldDialogueContentTests|FullyQualifiedName~StudioRoundTripTests"
 ```
 
 ## 设计参考

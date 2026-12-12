@@ -94,6 +94,13 @@ public sealed class PackagingTests
             Assert.True(Directory.Exists(Path.Combine(outDir, "mods")));
             Assert.True(Directory.Exists(Path.Combine(outDir, "saves")));
             Assert.True(File.Exists(Path.Combine(outDir, "external_data", "README_BYOD.txt")));
+            string notices = Path.Combine(outDir, "licenses", "EgoPro");
+            Assert.Contains("AGPL-3.0-or-later", File.ReadAllText(Path.Combine(notices, "LICENSE")));
+            Assert.Contains("END OF TERMS AND CONDITIONS", File.ReadAllText(Path.Combine(notices, "COPYING")));
+            Assert.True(File.Exists(Path.Combine(notices, "THIRD_PARTY_NOTICES.md")));
+            Assert.True(File.Exists(Path.Combine(notices, "notices", "OCG-EDO-KCG.txt")));
+            Assert.Contains("Godot Engine contributors", File.ReadAllText(Path.Combine(notices, "notices", "Godot.txt")));
+            Assert.Contains("License: Expat", File.ReadAllText(Path.Combine(notices, "notices", "Godot-Third-Party.txt")));
             Assert.True(File.Exists(Path.Combine(outDir, "README_PLAYER.txt")));
 
             // 版权与编辑器缓存文件必须被彻底拦截

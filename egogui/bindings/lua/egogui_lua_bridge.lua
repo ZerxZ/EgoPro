@@ -1,10 +1,9 @@
--- EgoGui LuaJIT FFI Bridge — matches EgoGui.Codegen Lua output 1:1!
+-- EgoGui LuaJIT FFI Bridge
 -- Usage:
 --   local egogui = require("egogui_lua_bridge")
 --   local ui = egogui.new("egogui_native")
---   local hud = require("duel_status_hud.gen")
 --   ui.begin_frame({ viewport_width = 1280, viewport_height = 720, delta_time = 1/60 })
---   hud.render(ui, props, handlers)
+--   ui.label("title", "EgoGui")
 --   local view = ui.end_frame()
 
 local ffi = require("ffi")

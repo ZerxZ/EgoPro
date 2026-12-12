@@ -3,6 +3,7 @@ extends SceneTree
 var _failure := ""
 var _session := ""
 var _finished := false
+var _expected_core := "native"
 
 
 func _initialize() -> void:
@@ -18,6 +19,9 @@ func _run() -> void:
 		quit(1)
 		return
 	var router := root.get_node("SceneRouter")
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty(): _expected_core = args[0]
+	bridge.call("set_ocg_engine", _expected_core)
 	bridge.connect("SystemEventEmitted", _on_system)
 	bridge.connect("DuelPresentationEmitted", _on_step)
 	Engine.max_fps = 40
@@ -58,7 +62,7 @@ func _run() -> void:
 		push_error("%s / %s" % [_failure, kinds])
 		quit(1)
 		return
-	print("Duel match UI smoke OK / turns=", stage._current_turn, " / prompts=", seen.size(), " / ", kinds)
+	print("Duel match UI smoke OK / core=", _expected_core, " / turns=", stage._current_turn, " / prompts=", seen.size(), " / ", kinds)
 	router.call("goto_main_menu")
 	for i in 4: await process_frame
 	quit(0)
@@ -67,6 +71,8 @@ func _run() -> void:
 func _on_system(kind: String, data: Dictionary) -> void:
 	if kind == "duel_session_created":
 		_session = data.session_id
+		if data.get("ocg_engine") != _expected_core:
+			_failure = "实际对局核心与备战选择不符，期望 %s，实际 %s" % [_expected_core, data.get("ocg_engine")]
 	elif kind in ["duel_start_failed", "duel_runtime_error", "duel_action_rejected"]:
 		_failure = data.get("message", kind)
 

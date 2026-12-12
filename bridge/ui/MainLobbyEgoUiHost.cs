@@ -334,7 +334,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		_state.LoadedScriptsCount = ReadInt(cat, "loaded_scripts_count", 0);
 		_state.ModsCount = ReadInt(cat, "mods_count", 0);
 		_state.DeveloperMode = ReadBool(cat, "developer_mode", false);
-		_state.OcgEngine = _state.DeveloperMode ? ReadStr(cat, "ocg_engine", "native") : "native";
+		_state.OcgEngine = DuelBackendService.ResolveOcgEngine(ReadStr(cat, "ocg_engine", "native"), _state.DeveloperMode);
 		_state.TurnTimerSeconds = ReadInt(cat, "turn_timer_seconds", 0);
 
 		string notice = ReadStr(cat, "launcher_notice", "");
@@ -594,6 +594,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		{
 			string resPath = _lobbyArtPaths.TryGetValue(key, out string? portraitPath) ? portraitPath : key switch
 			{
+				"bg:duel_partners" => "res://assets/backgrounds/duel_partners.png",
 				"bg:academy" => "res://assets/backgrounds/dist_academy.jpg",
 				"bg:observatory" => "res://assets/backgrounds/dist_observatory.jpg",
 				"brand:title" => "res://assets/branding/egoaltersphere_logo_zh.png",

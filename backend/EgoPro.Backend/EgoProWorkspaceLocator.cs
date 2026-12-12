@@ -94,7 +94,7 @@ public sealed class EgoProProjectManifest
     public bool ZeroKonamiCompliant { get; set; } = true;
 
     [JsonPropertyName("non_commercial_learning_only")]
-    public bool NonCommercialLearningOnly { get; set; } = true;
+    public bool NonCommercialLearningOnly { get; set; }
 }
 
 /// <summary>
@@ -425,7 +425,7 @@ public sealed class EgoProWorkspaceLocator
             EntryKojo = "scripts/duel_events.erk",
             HotReloadEnabled = true,
             ZeroKonamiCompliant = true,
-            NonCommercialLearningOnly = true,
+            NonCommercialLearningOnly = false,
         };
         SaveManifest(root, manifest);
 
@@ -491,25 +491,13 @@ public sealed class EgoProWorkspaceLocator
         string pkgReadme = Path.Combine(packageDir, "README_PACKAGE.txt");
         if (!File.Exists(pkgReadme))
         {
-            File.WriteAllText(pkgReadme,
-                "=== package/ 资源包目录（Godot .pck）===\r\n" +
-                "将外部原创场景、体素模型、立绘或音频打包为 .pck 放入本目录，EgoPro 启动器加载项目时会自动按字母顺序挂载。\r\n" +
-                "注意：EraScript 脚本请留在 scripts/、数据留在 data/、模组留在 mods/，以保持明文热重载与零 .pck 锁死体验。\r\n" +
-                "合规红线：严禁在 .pck 中夹带任何科乐美（Konami）或第三方受版权保护素材。\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(pkgReadme);
         }
 
         string modsReadme = Path.Combine(modsDir, "README_MODS.txt");
         if (!File.Exists(modsReadme))
         {
-            File.WriteAllText(modsReadme,
-                "=== mods/ 开放模组目录（支持热重载）===\r\n" +
-                "每个模组放在独立子目录 mods/<mod_id>/ 下，可包含：\r\n" +
-                "- scripts/       模组 EraScript 脚本（.ers / .erk）\r\n" +
-                "- data/          模组数据与 monster_genders.json 覆写\r\n" +
-                "- localization/  模组多语种翻译（散文件或 .zip 语言包，自动覆盖基础词条）\r\n" +
-                "- package/       模组资源包（.pck）\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(modsReadme);
         }
 
         WriteStarterLocalizationFiles(localizationDir);
@@ -530,37 +518,13 @@ public sealed class EgoProWorkspaceLocator
         string readmePath = Path.Combine(localizationDir, "README_LOCALIZATION.md");
         if (!File.Exists(readmePath))
         {
-            File.WriteAllText(readmePath,
-                "# localization/ 本地化与 `.zip` 语言包使用指南\r\n\r\n" +
-                "本目录支持**散文件**与 **`.zip` 语言压缩包** 直接热加载，修改保存或拖入新 `.zip` 即可实时生效（也可按 `F5` 手动热载）：\r\n\r\n" +
-                "1. **散文件结构**：\r\n" +
-                "   - `localization/zh-CN/ui.json`（扁平 Key-Value JSON）\r\n" +
-                "   - `localization/en-US/ui.json`（ParaTranz JSON 数组示例）\r\n" +
-                "   - `localization/ja-JP/ui.po`（GNU Gettext `.po` 日语示例）\r\n" +
-                "   - `localization/common.csv`（多语种 `keys,zh-CN,en-US,ja-JP` 表格示例）\r\n" +
-                "2. **`.zip` 语言包结构**：直接将 `localization/ja-JP-pack.zip` 或 `localization/en-US.zip` 放入 `localization/` 或 `mods/<id>/localization/` 即可免解压挂载，包内可包含 `manifest.json` 与 `en-US/*.json`、`ja-JP/*.po`、`common.csv` 等任意支持格式。\r\n" +
-                "3. **覆盖优先级**：`localization/*.zip` < `localization/**` 散文件 < `mods/*/localization/*.zip` < `mods/*/localization/**` 散文件。\r\n" +
-                "4. **EraScript 调用方式**：在 `.erk` / `.ers` 中使用 `${tr(\"duel.welcome\", \"默认中文文本\")}` 与 `${current_locale()}`。\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(readmePath);
         }
 
         string commonCsv = Path.Combine(localizationDir, "common.csv");
         if (!File.Exists(commonCsv))
         {
-            File.WriteAllText(commonCsv,
-                "keys,zh-CN,en-US,ja-JP\r\n" +
-                "role.player,决斗者,Duelist,デュエリスト\r\n" +
-                "gender.male,男性,Male,男性\r\n" +
-                "gender.female,女性,Female,女性\r\n" +
-                "gender.futanari,扶她,Futanari,ふたなり\r\n" +
-                "gender.genderless,无性别,Genderless,無性別\r\n" +
-                "rule.monster_default_gender,默认所有怪兽均为无性别,All monsters default to Genderless,デフォルトではすべてのモンスターが無性別です\r\n" +
-                "notice.free_learning_only,仅供个人学习与免费体验，零官方版权素材，严禁商用,For personal learning and free non-commercial use only (Zero copyrighted official assets),個人学習・無料体験専用（公式素材不使用・商用厳禁）\r\n" +
-                "about.original_work,\"灵感源自《游戏王》系列。漫画原作为高桥和希，相关原作与知识产权归高桥和希 / Studio Dice、集英社、KONAMI（科乐美）等原权利方所有。\",\"Inspired by the Yu-Gi-Oh! series. Original manga by Kazuki Takahashi; all original works and IP belong to Kazuki Takahashi / Studio Dice, Shueisha, KONAMI, and their respective rights holders.\",\"『遊☆戯☆王』シリーズに着想を得た非公式シミュレーターです。原作漫画は高橋和希氏によるものであり、原作および知的財産権は高橋和希／スタジオ・ダイス、集英社、KONAMI等の各権利者に帰属します。\"\r\n" +
-                "about.non_affiliated,\"本项目与原作者、原版权方及关联公司无任何官方关联、背书或授权关系。\",\"This project has no official affiliation with, endorsement by, or license from the original author, rights holders, or affiliated companies.\",\"本プロジェクトは原作者・各権利者および関連企業とは一切の公式な関係・提携・許諾を有しません。\"\r\n" +
-                "about.license,\"本项目不作个人归属宣示，代码与框架采用 EDOPro License 开放与复用；上游依赖（如 EraScript、YGOProSharp 等）请分别遵守其各自许可。\",\"This project makes no personal proprietary ownership claim; its code and framework are made available under the EDOPro License. Upstream dependencies (such as EraScript and YGOProSharp) remain subject to their respective licenses.\",\"本プロジェクトは個人による独占的帰属を主張せず、コードとフレームワークには EDOPro License を適用します。EraScript・YGOProSharp などの上流依存は各ライセンスに従ってください。\"\r\n" +
-                "about.assets_and_noncommercial,\"本仓库及打包发行物不包含、不分发任何第三方受版权保护的卡图、音频、立绘或官方文本；仅供个人学习与免费体验，严禁用于任何商业用途。\",\"This repository and its packaged releases neither include nor distribute any third-party copyrighted card artwork, audio, character illustrations, or official text. Strictly for personal study and free non-commercial use.\",\"本リポジトリおよび配布パッケージには、第三者の著作権で保護されたカード画像・音声・立ち絵・公式テキストは一切含まれておらず再配布も行いません。個人の学習および無料体験専用であり商用利用は厳禁です。\"\r\n",
-                Encoding.UTF8);
+            WorkspaceTemplates.Write(commonCsv);
         }
 
         string zhJson = Path.Combine(localizationDir, "zh-CN", "ui.json");

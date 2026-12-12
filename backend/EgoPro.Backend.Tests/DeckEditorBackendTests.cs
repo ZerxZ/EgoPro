@@ -629,8 +629,11 @@ public sealed class DeckEditorBackendTests
 		}
 	}
 
-	[Fact]
-	public async Task P2MatchBo3EntersChangeSideAfterGame1AndResumesGame2AfterSwap()
+	[Theory]
+	[InlineData("native")]
+	[InlineData("edo")]
+	[InlineData("kcg")]
+	public async Task P2MatchBo3EntersChangeSideAfterGame1AndResumesGame2AfterSwap(string engine)
 	{
 		await using var svc = new DuelBackendService(allowAutoDetectExternal: false);
 		var main = Enumerable.Repeat(OriginalStarlightPack.AriaAceCode, 20)
@@ -640,7 +643,8 @@ public sealed class DeckEditorBackendTests
 		var matchDeck = new YdkDeckData("Match原创测试", main, [], side, []);
 
 		await svc.StartDuelAsync(new StartDuelRequest(
-			PlayerName: "玩家",
+			PlayerName: "决斗者",
+			OcgEngine: engine,
 			IsMatch: true,
 			InlinePlayerDeck: matchDeck));
 

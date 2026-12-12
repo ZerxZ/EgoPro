@@ -1,0 +1,42 @@
+// 核心 ID 与后端约定一致。选择只影响下一场，当前核心以会话创建事件为准。
+ui_text("duel.engine.edo")
+    set_text("EDO OCG")
+
+ui_text("duel.engine.kcg")
+    set_text("KCG OCG")
+
+ui_text("duel.engine.native_hint")
+    set_text("默认原生核心，沿用原有对局配置。")
+
+ui_text("duel.engine.edo_hint")
+    set_text("使用 EDO 核心。需要对应平台的核心库和匹配的卡片脚本。")
+
+ui_text("duel.engine.kcg_hint")
+    set_text("使用 KCG 核心。需要对应平台的核心库和匹配的卡片脚本。")
+
+ui_text("duel.engine.experimental_hint")
+    set_text("仅开发者模式可用。纯 C# 实验核心，部分规则尚未支持。")
+
+ui_text("duel.engine.next_hint")
+    set_text("用于下一场决斗或试手。缺少所选核心时会提示启动失败。")
+
+ui_text("duel.engine.active_hint")
+    set_text("本局使用 {engine}。更改将在下一场决斗或试手生效。")
+
+ui_text("duel.engine.session_tag")
+    set_text(" · {engine}")
+
+ui_text("duel.launch.bot_seat_timeout")
+    set_text("WindBot 未能加入第 {seat} 个席位。")
+
+ui_text("duel.launch.ready_timeout")
+    set_text("其他席位未能完成卡组提交和准备。")
+
+ui_text("duel.launch.observer_failed")
+    set_text("观战客户端未能加入房间。")
+
+ui_text("duel.launch.join_failed")
+    set_text("决斗者未能加入本地房间。")
+
+ui_text("duel.launch.practice_failed")
+    set_text("试手对手未能加入本地房间。")

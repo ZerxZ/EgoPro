@@ -1,8 +1,10 @@
 param(
     [string]$Godot = "godot",
     [switch]$Rendered,
-    [ValidateSet("ui_smoke", "world_ui_smoke", "commission_smoke", "partner_activity_smoke", "opening_smoke", "story_start_smoke", "rival_invitation_smoke", "story_missions_smoke", "lobby_profile_smoke", "world_duel_smoke", "duel_interaction_smoke", "duel_hand_smoke", "duel_board_2d_smoke", "duel_modal_smoke", "duel_live_smoke", "duel_match_smoke", "deck_interaction_smoke", "deck_banlist_smoke", "deck_scroll_smoke", "screen_smoke")]
-    [string[]]$Cases = @("ui_smoke", "screen_smoke", "world_ui_smoke", "commission_smoke", "partner_activity_smoke", "world_duel_smoke", "duel_interaction_smoke", "duel_hand_smoke", "duel_board_2d_smoke", "duel_modal_smoke", "duel_live_smoke", "duel_match_smoke", "deck_interaction_smoke", "deck_banlist_smoke", "deck_scroll_smoke", "opening_smoke", "story_start_smoke", "rival_invitation_smoke", "story_missions_smoke", "lobby_profile_smoke")
+    [ValidateSet("native", "edo", "kcg")]
+    [string]$DuelCore = "native",
+    [ValidateSet("ui_smoke", "world_ui_smoke", "commission_smoke", "partner_activity_smoke", "opening_smoke", "story_start_smoke", "rival_invitation_smoke", "story_missions_smoke", "lobby_profile_smoke", "world_duel_smoke", "duel_interaction_smoke", "duel_hand_smoke", "duel_board_2d_smoke", "duel_modal_smoke", "duel_live_smoke", "duel_match_smoke", "deck_interaction_smoke", "deck_banlist_smoke", "deck_scroll_smoke", "screen_smoke", "duel_hub_smoke", "card_skin_smoke")]
+    [string[]]$Cases = @("ui_smoke", "screen_smoke", "duel_hub_smoke", "card_skin_smoke", "world_ui_smoke", "commission_smoke", "partner_activity_smoke", "world_duel_smoke", "duel_interaction_smoke", "duel_hand_smoke", "duel_board_2d_smoke", "duel_modal_smoke", "duel_live_smoke", "duel_match_smoke", "deck_interaction_smoke", "deck_banlist_smoke", "deck_scroll_smoke", "opening_smoke", "story_start_smoke", "rival_invitation_smoke", "story_missions_smoke", "lobby_profile_smoke")
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -61,7 +63,11 @@ ui_entry("venue_fixture")
         }
         $ErrorActionPreference = 'Continue'
         $frames = if ($test -in @("duel_match_smoke", "world_duel_smoke")) { 4000 } else { 1600 }
-        $messages = & $Godot @displayArgs @timing --path $root --audio-driver Dummy --resolution 1280x720 --quit-after $frames -s "res://tools/$test.gd" 2>&1
+        $testArgs = @()
+        if ($test -in @("duel_live_smoke", "duel_match_smoke")) {
+            $testArgs = @("--", $DuelCore)
+        }
+        $messages = & $Godot @displayArgs @timing --path $root --audio-driver Dummy --resolution 1280x720 --quit-after $frames -s "res://tools/$test.gd" @testArgs 2>&1
         $exitCode = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         $log = $messages | ForEach-Object { "$_" }

@@ -19,6 +19,8 @@ namespace EgoPro.GodotBridge.UI;
 public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 {
 	private readonly EgoUi _ui;
+	private CardSkinAssets? _cardSkin;
+	internal CardSkinAssets CardSkin => _cardSkin ??= new CardSkinAssets(this);
 	private readonly EgoGuiLowLevelDrawer _drawer = new();
 	private readonly Dictionary<ulong, Texture2D> _textures = new(64);
 	private readonly Dictionary<string, ulong> _textureKeyToId = new(StringComparer.Ordinal);
@@ -51,7 +53,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	private Font? _monoFont;
 	private Font? _monoBoldFont;
 	private readonly TextParagraph _measurePara = new();
-	private readonly Dictionary<long, Dictionary<string, EgoVec2>> _measureCacheBuckets = new(16);
+	private readonly Dictionary<(Font Font, int Size, int Width), Dictionary<string, EgoVec2>> _measureCacheBuckets = new(16);
 	private int _measureCacheTotalCount;
 	private EgoUiBlueprint? _loadedBlueprint;
 	private DateTime _blueprintLastWriteUtc;
@@ -568,6 +570,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		EgoProThemes.ReducedMotionChanged -= OnGlobalReducedMotionChanged;
 		s_activeHosts.Remove(this);
 		_drawer.DisposeCachedResources();
+		_cardSkin?.Dispose();
+		_cardSkin = null;
 		ClearDynamicLruTextures();
 		_measureCacheBuckets.Clear();
 		_measureCacheTotalCount = 0;
@@ -1467,6 +1471,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 
 	public override void _Process(double delta)
 	{
+		_cardSkin?.Pump();
 		if (!IsVisibleInTree())
 		{
 			ResetPerFrameSnapshots();
@@ -1598,7 +1603,28 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth = float.PositiveInfinity) =>
 		MeasureText(text, fontSize, bold, maxWidth, monospace: false);
 
-	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace)
+	public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace) =>
+		MeasureRun(text, fontSize, bold, maxWidth, monospace, EgoFontRole.Default);
+
+	public EgoVec2 MeasureStyledText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, EgoFontRole role) =>
+		MeasureRun(text, fontSize, bold, maxWidth, false, role);
+
+	public float MeasureStyledLineHeight(ReadOnlySpan<char> text, float fontSize, bool bold, EgoFontRole role)
+	{
+		EnsureFonts();
+		Font? font = ResolveTypeface(role, text, (bold ? _boldFont : _defaultFont) ?? ThemeDB.FallbackFont);
+		int size = ResolveScaledFontPx(fontSize, _uiFontScale);
+		return MathF.Ceiling(MathF.Max(size * 1.32f, font?.GetHeight(size) ?? 0));
+	}
+
+	internal Font? ResolveTypeface(EgoFontRole role, ReadOnlySpan<char> text, Font? fallback) => role switch
+	{
+		EgoFontRole.Default => fallback,
+		EgoFontRole.Display => EgoGuiDisplayFont.Resolve(text, fallback),
+		_ => CardSkin.Fonts.Resolve(role, text, fallback)
+	};
+
+	private EgoVec2 MeasureRun(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth, bool monospace, EgoFontRole role)
 	{
 		if (text.IsEmpty)
 			return new EgoVec2(0f, fontSize * 1.32f);
@@ -1606,13 +1632,15 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		Font? font = monospace
 			? ((bold ? _monoBoldFont : _monoFont) ?? _defaultFont ?? ThemeDB.FallbackFont)
 			: ((bold ? _boldFont : _defaultFont) ?? ThemeDB.FallbackFont);
+		font = ResolveTypeface(role, text, font);
 		if (font is null)
 			return DefaultTextMeasurer.Instance.MeasureText(text, fontSize, bold, maxWidth);
 
 		int fsize = ResolveScaledFontPx(fontSize, _uiFontScale);
 		bool bounded = float.IsFinite(maxWidth) && maxWidth > 1f && maxWidth < 100_000f;
 		int widthKey = bounded ? Math.Max(8, (int)MathF.Round(maxWidth)) : 0;
-		long bucketKey = ((long)fsize << 33) | ((monospace ? 1L : 0L) << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthKey;
+		// 以实际字库为键。外部字体异步就绪、切换语言后不能复用旧字形的宽度。
+		var bucketKey = (font, fsize, widthKey);
 
 		// .NET 10 零分配 ReadOnlySpan<char> 缓存查找：彻底消除每帧 50~150 次 HarfBuzz CJK 排版与 string 堆分配！
 		if (_measureCacheBuckets.TryGetValue(bucketKey, out Dictionary<string, EgoVec2>? bucket))

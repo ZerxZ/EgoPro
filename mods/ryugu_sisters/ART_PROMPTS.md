@@ -1,16 +1,13 @@
-# 龙宫三姐妹（`ryugu_sisters`）NovelAI V5 绘画 Tag 与美术制作手册
+# 龙宫三姐妹美术制作档案
 
-> **配套人设与模组总文档**：[README.md](README.md)  
-> 本手册完整收录龙宫三姐妹（`ryugu_aori` / `ryugu_aone` / `ryugu_aoya`）在 **NovelAI Diffusion V5**（`NovelAI Diffusion V5 0ADF9AB7`）下的统一画风词、防串脸锁定词、负面提示词、已实装全部 17 张立绘/CG 的精确 Prompt 与坐标参数，以及后续扩画新服装、表情差分与事件 CG 的实操模板。
+本档案保留历史制作参数。第 4 节记录原始 17 张图（12 张个人立绘、1 张合照、4 张事件插画），第 6 节另收录 9 张换装立绘。运行时读取现有 PNG，事件和图鉴配置见 [Mod 指南](README.md)。
 
----
-
-## 一、 全局出图参数规范（NovelAI V5 · Opus 免费小图档）
+## 一、历史参数
 
 | 参数项 | 透明立绘 / 全家福（Portrait） | 宽屏事件 CG（Event CG） | 说明 |
 | --- | --- | --- | --- |
 | **Model** | `NovelAI Diffusion V5` | `NovelAI Diffusion V5` | 启用 V4/V5 Multi-Character 角色框（`v4_prompt.char_captions`） |
-| **Resolution** | `832 × 1216`（竖图） | `1216 × 832`（宽屏） | 严格落在 1,048,576 像素（Opus 免费档）内 |
+| **Resolution** | `832 × 1216`（竖图） | `1216 × 832`（宽屏） | 原始导出尺寸 |
 | **Steps** | `28` | `28` | 标准精细步数，无需盲目堆高 |
 | **CFG Scale** | `7.0` | `7.0` | 兼顾画风贴合度与色彩锐利度 |
 | **Sampler** | `k_euler_ancestral` | `k_euler_ancestral` | 最适合二次元赛璐璐清晰线稿 |
@@ -127,7 +124,7 @@ glasses, hair bun, hair over one eye, school uniform
 
 ---
 
-## 四、 已实装全部 17 张立绘与 CG 精确 Prompt 档案
+## 四、首批 17 张素材的制作记录
 
 ### 1. 全家福透明立绘
 
@@ -296,10 +293,9 @@ girl, teenage girl, alluring, playful, voluptuous, curvy, 1.3::gigantic breasts 
 
 ---
 
-## 六、 新增三套高定主题服装 Prompt 档案（`旗袍装` / `泳装` / `婚礼装` · 9 张透明立绘）
+## 六、三组换装立绘（9 张）
 
-> **与涂山三姐妹防撞车设计原则**：涂山三姐妹走**传统/新中式暖色（竹青/绯红/蜜桃 + 中式正红织金凤冠霞帔嫁衣）**；龙宫三姐妹全套坚持**现代轻奢银白冰蓝高定美学 + 西式纯白冰蓝高定婚纱**，在发色、体型、配色与礼服形制上 100% 错位零撞车。  
-> 所有新增立绘均使用 `NovelAI Diffusion V5` + `straight_alpha: true`（`832×1216`，`steps=28`，`scale=7.0`，`k_euler_ancestral`，`karras`）原生输出无黑边 RGBA 透明通道。
+> 这批服装以银白、冰蓝为主，婚礼装采用西式轮廓。[涂山三姐妹](../../docs/TUSHAN_SISTERS_ART_AND_DESIGN.md)采用新中式服装与红金配色。
 
 ### 1. 大姐：龙宫青璃（`portraits/ryugu_aori/`）
 
@@ -345,13 +341,3 @@ girl, teenage girl, alluring, playful, voluptuous, curvy, 1.3::gigantic breasts 
   ```text
   <AOYA_LOCK>, deep cleavage, taut bridal corset, radiant playful blushing smile, slight shyness, glamorous S-curve standing pose with one hand on hip, modern western high-low couture wedding dress, pure white and shimmering icy blue starry tulle off-shoulder ruffled mini-front bridal gown with flowing sheer train, crystal bridal veil draped behind sleek white dragon horns tiara headband, white lace bridal thighhighs
   ```
-
----
-
-## 七、 后续扩图待办灵感（Checklist）
-
-- [x] **全员主题三装扩充**：龙宫青璃 / 青音 / 青夜全部实装 `旗袍装.png`、`泳装.png`、`婚礼装.png`（纯白冰蓝高定西式风格，与涂山新中式红金系零撞车）
-- [ ] **大姐青璃**：新增 `卡手破防` 表情差分
-- [ ] **二姐青音**：新增 `失焦重女` 表情差分、`雨夜撑伞共行` 事件 CG
-- [ ] **三妹青夜**：新增 `居家睡衣.png`（宽松冰蓝衬衫滑肩 + 长直发披肩）、`直播间弹幕刷屏破防` 表情差分
-- [ ] **三人合体事件 CG**：新增「星辉海滩假日」「龙宫宅邸年夜饭 / 牌桌团战」宽屏 CG

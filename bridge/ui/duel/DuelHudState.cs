@@ -75,7 +75,7 @@ public sealed class DuelHudState
 	public bool SettingsMatchMode;
 	public bool DeveloperMode;
 	public string SettingsOcgEngine = "native";
-	public string ActiveOcgEngine = "native";
+	public string ActiveOcgEngine = "";
 	public int StartLp = 8000;
 	public bool ActiveTagDeckIsMine = true;
 	public string CurrentTurnRelation = "self"; // "self" | "teammate" | "enemy"

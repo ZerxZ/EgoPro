@@ -18,14 +18,23 @@ public static class OcgNativeResolver
             return;
 
         NativeLibrary.SetDllImportResolver(typeof(NativeOcgRuntime).Assembly, ResolveNativeLibrary);
+        NativeLibrary.SetDllImportResolver(typeof(YGOProSharp.NativeApi.Edo.EdoDuelSession).Assembly, ResolveNativeLibrary);
+        NativeLibrary.SetDllImportResolver(typeof(YGOProSharp.NativeApi.Kcg.KcgDuelSession).Assembly, ResolveNativeLibrary);
     }
 
     private static IntPtr ResolveNativeLibrary(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
-        if (!string.Equals(libraryName, "ocgcore", StringComparison.OrdinalIgnoreCase))
+        if (libraryName is not ("ocgcore" or "ocgcore_edo" or "ocgcore_kcg"))
             return IntPtr.Zero;
 
-        (string rid, string fileName) = GetPlatformNativeInfo();
+        (string rid, string pattern) = GetPlatformNativeInfo();
+        string fileName = pattern.Replace("ocgcore", libraryName, StringComparison.Ordinal);
+        string project = libraryName switch
+        {
+            "ocgcore_edo" => "YGOProSharp.Native.Edo",
+            "ocgcore_kcg" => "YGOProSharp.Native.Kcg",
+            _ => "YGOProSharp.Native"
+        };
 
         // Android APK 的原生 .so 位于 nativeLibraryDir，必须优先由系统 dlopen 按短名加载
         if (OperatingSystem.IsAndroid())
@@ -34,7 +43,7 @@ public static class OcgNativeResolver
                 return androidHandle;
             if (NativeLibrary.TryLoad(fileName, out androidHandle))
                 return androidHandle;
-            if (NativeLibrary.TryLoad("ocgcore", assembly, searchPath, out androidHandle))
+            if (NativeLibrary.TryLoad(libraryName, assembly, searchPath, out androidHandle))
                 return androidHandle;
         }
 
@@ -47,8 +56,7 @@ public static class OcgNativeResolver
             Path.GetFullPath(Path.Combine(baseDir, "..", "Frameworks", fileName)),
             Path.GetFullPath(Path.Combine(baseDir, "..", "..", "Frameworks", fileName)),
             Path.GetFullPath(Path.Combine(baseDir, "..", "MacOS", fileName)),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "YGOProSharp", "YGOProSharp.Native", "lib", rid, fileName)),
-            @"C:\RiderProject\YGOProSharp\YGOProSharp.Native\lib\" + rid + @"\" + fileName,
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "YGOProSharp", project, "lib", rid, fileName)),
         ];
 
         foreach (string candidate in candidates)

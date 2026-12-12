@@ -18,7 +18,8 @@ namespace EgoPro.GodotBridge.UI;
 public sealed class EgoGuiLowLevelDrawer
 {
 	public const TextServer.LineBreakFlag CjkBreakFlags =
-		TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.GraphemeBound;
+		TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive |
+		TextServer.LineBreakFlag.TrimStartEdgeSpaces | TextServer.LineBreakFlag.TrimEndEdgeSpaces;
 	public const float LineGapPx = 3f;
 
 	private readonly List<Vector2> _verts = new(1024);
@@ -29,7 +30,7 @@ public sealed class EgoGuiLowLevelDrawer
 	private readonly List<Vector2> _innerContour = new(48);
 	private readonly List<(Vector2 Pos, Color Col)> _polyA = new(64);
 	private readonly List<(Vector2 Pos, Color Col)> _polyB = new(64);
-	private readonly Dictionary<long, Dictionary<string, TextParagraph>> _paraCache = new(16);
+	private readonly Dictionary<(Font Font, int Size, int Width, int Lines), Dictionary<string, TextParagraph>> _paraCache = new(16);
 	private int _paraCacheCount;
 	private readonly HashSet<string> _stringPool = new(256, StringComparer.Ordinal);
 	private readonly GodotSpineCanvasLayerPool _layerPool = new();
@@ -306,6 +307,8 @@ public sealed class EgoGuiLowLevelDrawer
 					Font? font = cmd.Monospace
 						? ((cmd.Bold ? monoBoldFont : monoFont) ?? monoFont ?? regularFont ?? boldFont)
 						: ((cmd.Bold ? boldFont : regularFont) ?? regularFont ?? boldFont);
+					if (cmd.FontRole != EgoFontRole.Default && target is EgoGuiCanvasHost host)
+						font = host.ResolveTypeface(cmd.FontRole, txt, font);
 					if (!txt.IsEmpty && font is not null)
 					{
 						FlushTriangles(activeUiRid);
@@ -823,10 +826,11 @@ public sealed class EgoGuiLowLevelDrawer
 		return created;
 	}
 
-	private TextParagraph GetOrShapeParagraph(ReadOnlySpan<char> txt, Font font, int fsize, bool bold, bool monospace, float availW)
+	private TextParagraph GetOrShapeParagraph(ReadOnlySpan<char> txt, Font font, int fsize, in EgoDrawCmd cmd, float availW)
 	{
 		int widthInt = Math.Max(8, (int)MathF.Round(availW));
-		long key = ((long)fsize << 33) | ((monospace ? 1L : 0L) << 32) | ((bold ? 1L : 0L) << 31) | (uint)widthInt;
+		int maxLines = cmd.TextOverflow == EgoTextOverflow.Ellipsis && cmd.MaxLines > 0 ? cmd.MaxLines : -1;
+		var key = (font, fsize, widthInt, maxLines);
 		if (_paraCache.TryGetValue(key, out Dictionary<string, TextParagraph>? bucket))
 		{
 			var lookup = bucket.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -858,6 +862,8 @@ public sealed class EgoGuiLowLevelDrawer
 			BreakFlags = CjkBreakFlags,
 			JustificationFlags = TextServer.JustificationFlag.None,
 			Width = widthInt,
+			MaxLinesVisible = maxLines,
+			TextOverrunBehavior = maxLines > 0 ? TextServer.OverrunBehavior.TrimWordEllipsis : TextServer.OverrunBehavior.NoTrimming,
 		};
 		para.AddString(str, font, fsize);
 		bucket[str] = para;
@@ -898,7 +904,7 @@ public sealed class EgoGuiLowLevelDrawer
 
 		if (multiLine)
 		{
-			TextParagraph para = GetOrShapeParagraph(txt, font, fsize, cmd.Bold, cmd.Monospace, availW);
+			TextParagraph para = GetOrShapeParagraph(txt, font, fsize, in cmd, availW);
 			int lines = para.GetLineCount();
 			if (cmd.MaxLines > 0 && lines > cmd.MaxLines)
 				lines = cmd.MaxLines;

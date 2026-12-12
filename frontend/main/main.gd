@@ -372,6 +372,10 @@ func _on_settings_start_duel(player_deck_id: String, bot_deck_id: String, specta
 
 
 func _on_lobby_action(action: String) -> void:
+	if action == "open_engine_picker":
+		_on_open_settings(1)
+		_settings.call("open_engine_picker")
+		return
 	if action == "open_external_settings":
 		_on_open_settings(3)
 		return
@@ -458,8 +462,7 @@ func _on_settings_action(action: String) -> void:
 		_refresh_catalog_all()
 		return
 	if action.begins_with("set_ocg_engine:"):
-		var estr := action.substr(15)
-		BackendBridge.set_ocg_engine("ego_ocg" if estr == "ego_ocg" else "native")
+		BackendBridge.set_ocg_engine(action.trim_prefix("set_ocg_engine:"))
 		_refresh_catalog_all()
 		return
 	if action.begins_with("toggle_external_source:"):

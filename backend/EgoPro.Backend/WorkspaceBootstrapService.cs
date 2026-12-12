@@ -109,59 +109,9 @@ public static class WorkspaceBootstrapService
             Path.Combine(extRoot, "README_BYOD外挂使用指南.md"),
             BuildByodGuideMarkdown());
 
-        EnsureGuide(
-            Path.Combine(avatarsRoot, "README_头像使用说明.txt"),
-            "=== avatars/ 自定义决斗者头像目录 ===\r\n" +
-            "支持 PNG / JPG / WEBP 格式图片，放入本目录后会自动识别（也可在「设置 → 卡组与头像」点选导入）：\r\n" +
-            "- player.png   ：决斗者头像（我方）\r\n" +
-            "- partner.png  ：2v2 双打搭档头像\r\n" +
-            "- opp1.png     ：对手 1 头像\r\n" +
-            "- opp2.png     ：2v2 对手 2 头像\r\n");
+        foreach (var (directory, file) in WorkspaceTemplates.Guides(workspace, avatarsRoot))
+            EnsureGuide(Path.Combine(directory, file), WorkspaceTemplates.Read(file));
 
-        EnsureGuide(
-            Path.Combine(workspace.DecksRoot, "README_卡组目录说明.txt"),
-            "=== decks/ 决斗者本地卡组目录 ===\r\n" +
-            "在游戏内「卡组编辑器」新建或保存的 .ydk 卡组都会存放在本目录。\r\n" +
-            "你也可以直接把标准 YGOPro / MDPro3 的 .ydk 文件复制进本目录，重启或在设置中重新扫描即可出战。\r\n");
-
-        EnsureGuide(
-            Path.Combine(workspace.ScriptsRoot, "README_SCRIPTS.txt"),
-            "=== scripts/ EraScript 外部剧本与口上目录（支持实时热重载）===\r\n" +
-            "将外部独立项目的 .ers（逻辑脚本）或 .erk（剧情/决斗口上脚本）放入本目录，保存后按 F5 或自动热重载即可生效。\r\n" +
-            "规范提示：\r\n" +
-            "- player / self 始终指向「决斗者」本人，支持四性别：male / female / futanari / genderless；\r\n" +
-            "- 所有怪兽默认无性别（genderless），可在 data/monster_genders.json 中按卡号覆写；\r\n" +
-            "- 外部脚本运行于零内置库沙箱中，安全隔离 os / io / debug / package。\r\n");
-
-        EnsureGuide(
-            Path.Combine(workspace.DataRoot, "README_DATA.txt"),
-            "=== data/ 静态数据与角色档案目录 ===\r\n" +
-            "1. *.erc                       ：原创角色与地点档案（可在主大厅「角色与剧本工作台」可视化编辑）\r\n" +
-            "2. monster_genders.json        ：按卡号覆写怪兽四性别（male / female / futanari / genderless）\r\n" +
-            "3. lflist.conf / strings.conf  ：可选自定义禁限表与系列名覆写。\r\n");
-
-        EnsureGuide(
-            Path.Combine(workspace.PackageRoot, "README_PACKAGE.txt"),
-            "=== package/ Godot 资源包目录（.pck）===\r\n" +
-            "将外部原创场景、立绘或音频打包为 .pck 放入本目录，启动器加载时会自动按字母顺序挂载。\r\n" +
-            "合规红线：严禁夹带任何科乐美（Konami）或第三方受版权保护素材。\r\n");
-
-        EnsureGuide(
-            Path.Combine(workspace.ModsRoot, "README_MODS.txt"),
-            "=== mods/ 开放模组目录（支持热重载）===\r\n" +
-            "每个模组放在独立子目录 mods/<mod_id>/ 下，可按需包含：\r\n" +
-            "- mod.json       模组元信息与启停配置\r\n" +
-            "- scripts/       模组 EraScript 脚本（.ers / .erk）\r\n" +
-            "- data/          模组角色 .erc 与 monster_genders.json 覆写\r\n" +
-            "- localization/  模组多语种翻译（散文件或 .zip 语言包，自动覆盖基础词条）\r\n" +
-            "- package/       模组 .pck 资源包\r\n");
-
-        EnsureGuide(
-            Path.Combine(workspace.LocalizationRoot, "README_LOCALIZATION.md"),
-            "# localization/ 本地化与 `.zip` 语言包使用指南\r\n\r\n" +
-            "将多语种散文件（`.json` / `.po` / `.csv` / `.tsv`）或 `.zip` 语言包放入本目录或 `mods/<id>/localization/` 即可热加载生效。\r\n");
-
-        // 仅在非代码仓库根目录（即绿包发行目录 / 用户数据目录 / 外部独立项目目录）写根目录总览指南，避免污染开发源码根目录
         bool isSourceCodeRepoRoot = workspace.ResolutionSource is "godot_project" &&
                                     File.Exists(Path.Combine(root, "EgoPro.csproj"));
         if (!isSourceCodeRepoRoot)
@@ -181,7 +131,7 @@ public static class WorkspaceBootstrapService
 
     private static string BuildByodGuideMarkdown() =>
         "# EgoPro BYOD 外部卡牌素材外挂使用指南（支持多来源叠加）\r\n\r\n" +
-        "> **合规声明**：EgoPro 本体仅为中立启动器与规则模拟器，仅供个人学习与免费游玩，不含任何科乐美（Konami）或第三方受版权保护的卡库、脚本、卡图或音频。所有外部数据均由决斗者自行通过 BYOD 只读挂载。\r\n\r\n" +
+        "> EgoPro 源码遵循 AGPL-3.0-or-later。请使用有权加载的外部数据，分发前单独核对授权。\r\n\r\n" +
         "## 一、推荐方式：在游戏内添加多个外挂来源（无需拷贝大文件）\r\n\r\n" +
         "打开游戏 → 进入 **「设置 → 素材与系统」** → **「BYOD 多来源外部素材」**：\r\n\r\n" +
         "1. **添加多个来源文件夹（`+ 添加来源文件夹...`）**：\r\n" +

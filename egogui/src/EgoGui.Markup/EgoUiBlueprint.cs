@@ -1,13 +1,6 @@
-using EgoGui.Core;
-
 namespace EgoGui.Markup;
 
-/// <summary>
-/// Canonical, language-neutral UI Blueprint IR shared by:
-/// 1. Visual drag-and-drop UI Designer (EgoGui.Designer),
-/// 2. Runtime hot-reload HTML/UXML/CSS runner (EgoBlueprintRunner),
-/// 3. Multi-target code generator (EgoGui.Codegen -> C# / EraScript / Lua / .egox / .html / .uxml).
-/// </summary>
+/// <summary>设计器、运行时预览和 .egox 文件共用的界面蓝图。</summary>
 public sealed class EgoUiBlueprint
 {
     public string Name { get; set; } = "UntitledView";

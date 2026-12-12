@@ -1,88 +1,67 @@
-# 《EgoAlterSphere（自我异界箱庭）》世界观、涂山三姐妹与核心玩法设计规范
+# EgoAlterSphere · 星辉城的箱庭设计
 
-> **架构与合规基准**：基于 **EgoPro**（Godot 4.7.2 .NET + 纯 2D / `EgoGui` 视图 + 极薄 C# 桥接层 + 纯 C# 14 / .NET 10 后端 + `EraScript` `.ers`/`.erc`/`.erk` 热重载），**不使用 3D Voxel / HD-2D 方案**，**不依赖 JSON 配置文件驱动核心规则**。灵感源于《游戏王》系列（漫画原作：**高桥和希**，原作权利归 **高桥和希 / Studio Dice、集英社、KONAMI（科乐美）** 等原权利方所有），无官方关联或授权；放弃个人排他归属宣示，代码与框架遵循 **EDOPro License** 开放复用，全卡组、本家与素材坚持 100% 原创、零官方版权素材、纯非商用。
+这份文档说明默认项目怎样把开局选牌、探索、经营和还账串在一起。它记录示例的创作背景和当前规则。Mod 可以替换其中的角色、剧本和接受覆盖的配置。玩家身份始终来自独立的决斗者档案。
 
----
+## 第一日的三个选择
 
-## 一、 世界观与主角定位
+上一任店主失踪，留下街角卡店、一封信和两亿 DP 的契约。涂山清芷管理账本，绯樱负责试炼，若桃安排住处和委托。创作时可以从两层理解 E.G.O.，一层是 Entity、Genesis、Odyssey，代表地块、重建与旅程。另一层是 Empathy、Gate、Origin，代表伙伴、跨界与同源。
 
-### 1. 世界观：《EgoAlterSphere（自我异界箱庭）》
-- 独立于历代原作时间线之外的异界箱庭空间，允许原创角色、外部 Mod 客串角色与自定义玩家档案在统一规则框架中共存。
-- **`E.G.O.` 双重释义**：
-  - **系统运转层**：`Entity`（实体与场地拼图）/ `Genesis`（创生与构筑重铸）/ `Odyssey`（漫游探索与跨界旅程）
-  - **羁绊跨界层**：`Empathy`（共情好感与角色委托）/ `Gate`（跨界之门与客串邂逅）/ `Origin`（原典共鸣与敌我同源）
+- **要不要听完故事**。故事模式可以跟随介绍、直接登记，或沿用建档卡组快速开始。自由模式跳过这段引导。路由与站位见[开局配置](../data/story/opening.erc)，任务、住址与奖励键见[开局规则](../scripts/story/opening.ers)。具体台词在[序章与月账](../scripts/kojo/tushan_onboarding.erk)。
+- **选哪副牌**。确认预组后两位宿敌按[轮选规则](../scripts/story/rivals.ers)分配剩余构筑。沿用其他卡组时两人选择星钢与星咏。缺少任一宿敌、会面地点或所需构筑时保留角色原档案。角色与剧情入口见[宿敌记录](RIVAL_ART_AND_STORY.md)。
+- **先往哪里去**。可以接[街区委托](#剧场委托)、探索、约战或回店营业。[住家地图](../data/world/maps/10_starlight/02_home_shop.erc)中的 `home_shop_floor` 是一楼营业厅，`home_bedroom` 是店长公寓 201 室。若桃安排的 `tushan_apt_204` 是另一个可就寝的剧情地点。三者有独立的房间 ID。
 
-### 2. 主角身份与“2 亿 DP 债务 · 多路线自由还债”
-- **主角定位**：表面是略显寒酸的红帽**路人决斗者**（支持自定义姓名、四性别切换与立绘选择），内里是唯一能随时改写箱庭场地拼图的**特异点**。
-- **开局处境**：承接上一任失踪决斗者遗留的街角**遗产卡店（`home_shop_floor`）**与 **200,000,000 DP（2 亿决斗信用点）**债务，同时由涂山若桃安排入住**涂山公寓 204 室（`tushan_apt_204`）**，埋下遗产与特异点伏笔。
-- **经营彻底改为可选路线，绝不绑死玩家**：
-  1. **打牌 / 赏金流（`DuelBounty`）**：场地决斗、踢馆对决、实战抵息与悬赏委托赢取 DP 冲抵债务。
-  2. **探索 / 淘金流（`Exploration`）**：携搭档探索险域地块节点，回收重构碎片与稀有遗物自动折价还债。
-  3. **Gal / 羁绊委托流（`BondCommission`）**：与涂山三姐妹及城内原创伙伴/客串互动、接委托与触发抵息担保。
-  4. **箱庭经营流（`Management` · 可选 SLG）**：按需切换「经营可选 / 轻松托管 / 深度经营」，空场或零经营亦有基础运转保底绝不卡死。
-  5. **钱包直还（`DirectWallet`）**：随时动用可用 DP 主动偿还本息。
+## 开局构筑与觉醒
 
----
+| 系列 | 构筑 ID | 系列码 | 原型 / 觉醒 / 黑暗同源 |
+| --- | --- | --- | --- |
+| [星钢机神](../data/cards/10_triad/01_astral_mecha.erc) | `builtin:astral_mecha` | `0x0E61` | 90000301 / 90000305 / 90000306 |
+| [星咏契约](../data/cards/10_triad/02_lyra_magica.erc) | `builtin:lyra_magica` | `0x0E62` | 90000313 / 90000317 / 90000318 |
+| [宙隙时龙](../data/cards/10_triad/03_chrono_dragon.erc) | `builtin:chrono_dragon` | `0x0E63` | 90000325 / 90000329 / 90000330 |
 
-## 二、 涂山三姐妹设定、差异化边界与月度催债机制
+[共享特异点系列](../data/cards/10_triad/04_shared.erc)使用 `0x0E60`，覆盖空白契约、觉醒、反噬与同源四张卡。修改[预组清单](../data/cards/10_triad/decks/)时同步核对卡号和[卡效脚本](../data/cards/scripts/)。普通怪兽无需为此设置性别。
 
-### 1. 差异化铁律（完全独立原创）
-涂山三姐妹（`tushan_qingzhi` / `tushan_feiying` / `tushan_ruotao`）作为本体主线**引导人 + 可攻略角色 + 2 亿债务掌管者**，在发色穿搭、体型比例、性格内核、萌点反差与牌风上与外部 Mod 角色完全区隔，三人各自拥有鲜明的**不同体型、不同发型、不同穿搭风格、刀子嘴豆腐心与笨拙萌点**：
+[C# 觉醒模型](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)中的 `ValidateEgoAwakeningSummon` 检查目标形态、素材数量、允许区域、系列或共鸣条件和等级总和。当前三套觉醒目标要求至少两枚素材、等级合计 8，至多一枚来自卡组。该方法有独立单元测试。实战结算还需逐个核对所选决斗核心与 Lua 卡效，模型校验通过不代表对局已经验证。
 
-| 角色 ID | 姓名与分工 | 发型与体型/穿搭特征 | 性格与刀子嘴豆腐心 | 笨拙萌点 | 专属抵息途径 & 卡组 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `tushan_qingzhi` | **涂山清芷**<br>账本核销 · 契约规则 · 遗产债务 | **低马尾 + 斜刘海**<br>高挑纤秾、匀称修长；知性克制、清冷账房/契约风（`#34D399`） | 嘴硬心软、公事公办；还不上债时悄悄批下**利息重组与账房杂务抵扣**留活路 | 较真算账时易盖错红章、拨飞算盘珠子，或查旧档案睡着 | `QingzhiInterestRestructure`<br>「宙隙时龙 · 契约核销轴」 |
-| `tushan_feiying` | **涂山绯樱**<br>催收裁决 · 危机评估 · 实战试炼 | **高马尾 + 利落碎发**<br>中等偏高、紧致健美、腰臀线条利落；明艳飒爽、热辣催收/实战风（`#FB7185`） | 说话带刺却极护短；还不上债时准你用**决斗胜场直接抵息** | 生活技能堪忧、方向感极差常拿倒地图；被正面夸奖瞬间炸毛红脸 | `FeiyingDuelOffset`<br>「星钢机神 · 炽烈裁决轴」 |
-| `tushan_ruotao` | **涂山若桃**<br>公寓住宿 · 资金流转 · 委托情报 | **双马尾 + 齐刘海**<br>娇小玲珑、偏娇俏圆润感；甜美灵动、俏皮流转/情报风（`#FBBF24`） | 笑里藏刀把账算清，暗地里却常往 204 室门缝塞高薪委托与补贴，允许**委托/日常折算利息** | 小算盘偶尔反被自己绊住，遇直球夸奖或凑近会愣住结巴 | `RuotaoCommissionOffset`<br>「星咏契约 · 灵动流转轴」 |
+## 建设、访客与收益
 
-### 2. 每月上门催债与利息滚动（绝无破产死局）
-- **催债周期**：每 30 天（`DebtCycleDays = 30`，第 30 / 60 / 90 日…）触发涂山三姐妹月度上门催债（`MonthlyBillDuePending = true`），基准应还由 `scripts/altersphere_rules.ers` 的 `calc_monthly_debt_bill(...)` 热重载计算（默认月息 1.5%，带柔和上限）。
-- **5 种零卡死处置路径（`AlterSphereDebtReliefKind`）**：
-  1. **`QingzhiInterestRestructure`**：涂山清芷减免 45% 滚存息 + 账房杂务核销本金 + 清芷好感；
-  2. **`FeiyingDuelOffset`**：涂山绯樱核销 55% 滚存息 + 决斗战绩冲抵本金 + 绯樱好感；
-  3. **`RuotaoCommissionOffset`**：涂山若桃折免 50% 滚存息 + 委托抵债 + 附赠 120 DP 应急补贴 + 若桃好感；
-  4. **`PayFromWallet`**：动用当前钱包 DP 支付账单（不足额部分自动温和滚存）；
-  5. **`InterestRolloverExtend`**：纯利息滚动顺延 30 天（累计滚存息设有本金 20% 软顶上限，彻底杜绝雪球死局）。
+在同一张地图上查看住家周边地块与实际房间。房间里的人来自世界位置快照。建筑吸引的访客由场地规则另行匹配。两份名单分别维护。地图操作、建筑配图和公共区扩展见[界面指南](../data/ui/README.md)。
 
----
+| 内容 | 修改位置 |
+| --- | --- |
+| 起始布局与手中的建筑卡 | [field_initial_tile](../scripts/altersphere/opening.ers) |
+| 地块、共鸣与场地反应 | [fields](../data/altersphere/fields/) 和[布局重算](../backend/EgoPro.Backend/AlterSphere/AlterSphereRecalcEngine.cs) |
+| 重铸、赠礼、地图快捷还款 | [field_economy](../data/altersphere/economy.erc) |
+| 指定访客与通用匹配 | [visitors](../data/altersphere/visitors/)、[visitor_rules](../data/altersphere/visitor_rules.erc) |
+| 周期收益与访客委托 | [field_cycle 和 field_commission](../scripts/altersphere/economy.ers) |
 
-## 三、第一天与月账
+## 还款和月账
 
-磁浮列车驶过大厅时，玩家带着一封没有寄件人的信来到星辉。信封上的印记让柜台后的三姐妹认出了来客。街角那家卡店已经歇业，空桌却还在记录一场没人知道对手是谁的决斗。
+[存档模型](../backend/EgoPro.Backend/AlterSphere/AlterSphereModels.cs)设置初始债务 200,000,000 DP 和 30 天账期。账本按经营、决斗赏金、探索、羁绊委托和钱包直付分别记账。前四种可经 [calc_altersphere_debt_repayment](../scripts/altersphere_rules.ers) 折算，钱包直付按实际扣款入账。
 
-- 故事模式在建档时创建独立卡组。玩家可以听完前任店主的故事，直接签约选牌，或保留建档卡组快速启程。自由模式跳过引导并保留玩家的选择。
-- 登记会开启卡组选择并生成自动存档。从这里读档直接继续选牌。三套构筑都提供首回合引导。完成适配后可以试牌、邀请一位向导同行或独自出发。选择已有构筑或重温剧情不会重复发放卡牌和补贴。
-- 第一次上街可以先去[委托板](WORLD_COMMISSIONS.md)找人。采访、约战和复盘各自有顺序要求。完成后回到委托板领取 DP。也可以通过[伙伴调教](../mods/era_training/README.md)练习配合。
-- 月账到期后可以付款、抵扣或延期。首次偿债任务只在账本出现实际偿还时记录进度。单纯滚动利息不推进任务。余额不足时可以返回选项重新决定。
-- 故事、自由模式与已保存的分支分别处理。要换掉默认序章，可参考[清晨渡口](../mods/harbor_opening/README.md)。开局和月账分别支持 `story.opening` 与 `story.monthly` 路由。
+首次账单在第 30 天到期。尚有欠款且没有待处理账单时才会挂账。`calc_monthly_debt_bill` 的第一个参数以万 DP 为单位，返回值为 DP。默认按约 1.5% 计算最低应还额，另计延期次数的加成，再限制在 50,000 至 3,000,000 DP 之间。最终金额不超过剩余债务。
 
----
+- 钱包有余额时可部分缴付，未付部分产生滚存利息。扣款失败时账单保留。
+- 清芷的利息重组、绯樱的决斗抵扣、若桃的委托抵扣分别配置联系人、免息比例、最低减免额、折算基数和补贴。见 [bills.ers](../scripts/altersphere/bills.ers)。减免额不会超过已累计利息。
+- 纯延期不产生实际还款。滚存利息累计上限为初始债务的 20%。结算成功才推进下个账期。[债务服务](../backend/EgoPro.Backend/AlterSphere/AlterSphereService.Debt.cs)负责校验、扣款、记账和里程碑。
 
-## 四、 多变形态原创本家三件套 & Ego 觉醒 / 空白 / 黑暗体系
+修改后用独立测试项目检查登记中断后读档、重复领奖、账单部分缴付、延期与清偿。自动化用例见[开局流程](../backend/EgoPro.Backend.Tests/OnboardingFlowTests.cs)、[三套卡组与月账](../backend/EgoPro.Backend.Tests/TushanOnboardingAndTriadTests.cs)、[地块](../backend/EgoPro.Backend.Tests/AlterSphereGridTests.cs)和[探索](../backend/EgoPro.Backend.Tests/AlterSphereJourneyTests.cs)。
 
-全卡池声明于 [原创卡牌系列](../data/cards/10_triad/)（卡号 `90000301–90000340`，全怪兽严格默认 `genderless`），全量配套真实可运行的 `.lua` 卡牌脚本（`data/cards/scripts/c900003xx.lua`），强类型规则模型位于 [EgoAwakeningModels.cs](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)：
+## 剧场委托
 
-| 本家三件套 | Setcode & 内置 Deck ID | 多变形态体系 | Ego 觉醒王牌（场地/手牌/卡组叠合） | 黑暗卡牌 · 敌我同源体 |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. 特摄机甲本家「星钢机神」** | `0x0E61`<br>`builtin:astral_mecha` | 素体核心 (`90000301`) + 突击 (`302`) / 重炮 (`303`) / 苍穹疾风 (`304`) 武装换装 + 必杀爆裂斩 (`307`) | **星钢合体巨神 · 黎明裁决者** (`90000305`, ATK 3100) | **失控黑钢 · 噬星暴走体** (`90000306`, 支付 1000 LP 破敌) |
-| **2. 魔法少女本家「星咏契约」** | `0x0E62`<br>`builtin:lyra_magica` | 契约初响 (`90000313`) + 晨光咏唱 (`314`) / 绯月剑舞 (`315`) / 苍穹圣歌 (`316`) 灵动连锁变招 | **星咏圣歌姬 · 终焉共鸣体** (`90000317`, ATK 2900) | **蚀月堕咏 · 镜面反噬体** (`90000318`, 承受 900 LP 反噬清场) |
-| **3. 时空龙族本家「宙隙时龙」** | `0x0E63`<br>`builtin:chrono_dragon` | 时序观测体 (`90000325`) + 过去回溯 (`326`) / 现世斩界 (`327`) / 未来观测 (`328`) 三相位法则干涉 | **宙隙终焉龙 · 逆时主宰** (`90000329`, ATK 3200) | **崩坏悖论龙 · 零时噬界体** (`90000330`, 消耗 1200 LP 强破) |
+在剧场按 `A`，从「全部」或「探索」打开[委托板](../data/actions/commissions.erc)。选中委托后先看人物、地点、步骤和 DP，再按「接受委托」。同一人可以同时参与几项不同的委托。
 
-- **特异点共用核心（`0x0E60`）**：`90000337` 空白契约卡 · 特异点未定原胚（Blank Card）、`90000338` Ego 觉醒共鸣阵（Ego Awakening 媒介）、`90000339` 黑暗残响 · 异界反噬（Dark Card）、`90000340` 敌我同源 · 镜界呼应（Shared Origin）。
-- **Ego 觉醒召唤校验（`EgoOriginalTriadCatalog.ValidateEgoAwakeningSummon`）**：严格校验**同调式等级总和对齐（8 星）** + **超量式素体叠加（≥2 枚且含本家/共鸣/空白卡）** + **跨区素材调动（支持场地 / 手牌 / 卡组，单次卡组调动上限 1 枚）**。
+[委托定义](../data/ui/commissions.erc)决定步骤与排序，[报价函数](../scripts/story/commissions.ers)决定接单时锁定的 DP。下表为默认项目值，星域建筑的访客委托另走 `field_commission`。
 
----
+| 委托 | ID | 步骤 | 默认 DP |
+| --- | --- | --- | ---: |
+| 街区采访 | `dispatch_intro` | 与目标对话一次。多人群聊要把对方勾进名单 | 50 |
+| 约一场练习赛 | `dispatch_scrim` | 先对话，再向同一人发起一场剧场决斗 | 160 |
+| 赛后复盘 | `dispatch_review` | 先与目标完成决斗，再见面聊一次 | 120 |
 
-## 五、 核心代码、脚本与测试索引
+要指定对象，先在剧场选中同室角色。未选人时优先推荐同室角色，空房间则推荐有已知位置的角色。接单后，「选中角色」或「前往见面」会沿用地图的移动与耗时规则，并切换为该角色的单人互动。人物换房间后可以重新定位。
 
-- 实际开局参数由 [opening.ers](../scripts/story/opening.ers) 提供。剧场入口和站位见 [opening.erc](../data/story/opening.erc)，世界运行逻辑按职责拆在 [World](../backend/EgoPro.Backend/World/)。
-- [星域经济](../data/altersphere/economy.erc)、[访客](../data/altersphere/visitors/) 和 [访客规则](../data/altersphere/visitor_rules.erc) 与地图预览、后端结算共用配置。
+决斗以剧场的实际对手为准，胜负不限。仅打开决斗菜单、未打出回合、对战店内顾客、处理突发事件或作为双打搭档均不推进对手目标。每次行动在每个匹配的委托上最多前进一步。
 
-- 原创三本家多变形态与 Ego 觉醒模型：[EgoAwakeningModels.cs](../backend/EgoPro.Backend/AlterSphere/EgoAwakeningModels.cs)
-- 自由改图、可选经营与月度催债/利息滚动后端：[AlterSphereModels.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereModels.cs) / [AlterSphereRecalcEngine.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereRecalcEngine.cs) / [AlterSphereService.cs](../backend/EgoPro.Backend/AlterSphere/AlterSphereService.cs)
-- 新档建档与危机适配流程：[新档进度](../backend/EgoPro.Backend/World/EraRpgWorldService.Onboarding.cs) / [DuelBackendService.cs](../backend/EgoPro.Backend/DuelBackendService.cs) / [EraWorldScriptApiModule.cs](../backend/EgoPro.Backend/Scripting/EraWorldScriptApiModule.cs)
-- 原创三件套卡池与 34 份卡效脚本：[原创卡牌系列](../data/cards/10_triad/) & `data/cards/scripts/c90000301.lua`–`c90000340.lua`
-- 涂山三姐妹角色、公寓房间与开局任务：[角色档案](../data/characters/10_tushan/) / [公寓地图](../data/world/maps/10_starlight/02_home_shop.erc) / [开局任务](../data/missions/02_opening.erc)
-- 涂山三姐妹 Gal 开局引导、危机选卡与月度催债剧本：[tushan_onboarding.erk](../scripts/kojo/tushan_onboarding.erk) & [altersphere_rules.ers](../scripts/altersphere_rules.ers)
-- 探索舞台与新档向导：[MainLobbyWorldEntryViews.cs](../bridge/ui/lobby/MainLobbyWorldEntryViews.cs) / [ExplorationEgoUiHost.cs](../bridge/ui/ExplorationEgoUiHost.cs) / [ExplorationAlterSphereView.cs](../bridge/ui/exploration/ExplorationAlterSphereView.cs)
-- 自动化单元测试：[TushanOnboardingAndTriadTests.cs](../backend/EgoPro.Backend.Tests/TushanOnboardingAndTriadTests.cs) / [AlterSphereGridTests.cs](../backend/EgoPro.Backend.Tests/AlterSphereGridTests.cs)
+按顺序完成后，从委托板领取报酬。每项委托每个游戏日只能领取一次，隔天重新开放。进行中和待领取的委托会跨日保留。中途放弃会清空该项的当前进度。世界存档保存委托状态，卡店保存 DP。
+
+添加自己的委托可参考[委托配置](ERASCRIPT_ARCHITECTURE.md#添加剧场委托)。

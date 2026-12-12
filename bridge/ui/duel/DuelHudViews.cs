@@ -86,8 +86,8 @@ public static class DuelHudViews
 		bool elevateInspectorForModal = s.ModalOpen && !s.ModalPeeking && !s.SettingsOpen && !s.DuelResultOpen && !s.CardDetailLightboxOpen;
 		if (!s.SettingsOpen)
 		{
-			if (layout.Docked) RenderInspectorDrawer(ui, s, in cb, dock: layout.Inspector);
-			else if (!elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb);
+			if (layout.Docked) RenderInspectorDrawer(ui, host, s, in cb, dock: layout.Inspector);
+			else if (!elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, host, s, in cb);
 			if (s.PileSlide01 > 0.02f) RenderCardListDrawer(ui, s, in cb);
 			if (!s.DuelResultOpen && s.LogSlide01 > 0.02f) RenderLogDrawer(ui, s, in cb);
 		}
@@ -99,7 +99,7 @@ public static class DuelHudViews
 		if (s.PhaseModalOpen) RenderPhaseModal(ui, s, in cb);
 		if (s.ModalOpen) DuelHudPrompts.RenderDecisionModal(ui, s, in cb);
 		// Master Duel / YGOPro2: keep Left Card Detail Inspector crisp & scrollable above modal scrim (ZIndex 94 > scrim 92)
-		if (!layout.Docked && elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, s, in cb, zIndexOverride: 94);
+		if (!layout.Docked && elevateInspectorForModal && s.InspectorSlide01 > 0.02f) RenderInspectorDrawer(ui, host, s, in cb, zIndexOverride: 94);
 		if (s.SettingsOpen) DuelSettingsModal.Render(ui, host, s, in cb);
 		if (s.AndroidPermissionModalOpen) RenderAndroidPermissionModal(ui, s, in cb);
 		if (s.CardDetailLightboxOpen) RenderCardDetailLightbox(ui, host, s, in cb);
@@ -1467,7 +1467,7 @@ public static class DuelHudViews
 		return false;
 	}
 
-	private static void RenderInspectorDrawer(EgoUi ui, DuelHudState s, in Callbacks cb, int zIndexOverride = 60, Rect2 dock = default)
+	private static void RenderInspectorDrawer(EgoUi ui, EgoGuiCanvasHost host, DuelHudState s, in Callbacks cb, int zIndexOverride = 60, Rect2 dock = default)
 	{
 		float vpH = ui.Input.ViewportSize.Y;
 		EgoEdges sa = ui.Input.SafeArea;
@@ -1565,7 +1565,7 @@ public static class DuelHudViews
 			var cbLocal = cb;
 			using (ui.Column("insp_body_wrap").Grow(1f).Pad(8f).Gap(7f))
 			{
-				float fullCardHeight = docked ? DuelFlatCard.Render(ui, s, detailModel, drawerW - 16f, drawerH - 16f) : 0f;
+				float fullCardHeight = docked ? DuelFlatCard.Render(ui, host, s, detailModel, drawerW - 16f, drawerH - 16f) : 0f;
 				if (fullCardHeight > 0f) detailModel.ArtTexId = 0;
 				CyberCardDetailPanel.Interaction inter = CyberCardDetailPanel.Render(
 					ui,

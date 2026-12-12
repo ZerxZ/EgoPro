@@ -1,16 +1,16 @@
 ﻿<#
 .SYNOPSIS
-    EgoPro Android (arm64-v8a) 一键环境体检、原生 libocgcore.so 编译、固定签名与 APK 打包脚本。
+    EgoPro Android (arm64-v8a) 一键环境体检、原生核心编译、固定签名与 APK 打包脚本。
 .DESCRIPTION
     1. 校验本机 Android 工具链：.NET android workload、JDK 17+、Android SDK/NDK、xmake、Godot 4.7.2 Android 导出模板；
-    2. 调用上游 YGOProSharp.Native 的 xmake pack-android 编译 android-arm64/libocgcore.so；
+    2. 调用上游 xmake pack-android 补编 Classic、EDO、KCG 缺失的 Android 原生库；
     3. 自动解压安装 Godot 4.7.2 android_source.zip 到 android/build/（已加入 .gitignore，不污染仓库）；
-    4. 编译 net10.0-android 桥接程序集并导出不含任何第三方版权素材的纯净 APK；
-    5. 支持固定 Release Keystore 签名（确保每次更新签名唯一一致、可覆盖安装），并自动执行 apksigner 与合规校验。
+    4. 编译 Android 桥接程序集，导出 APK 并检查常见外部数据路径。
+    5. 可指定固定发布密钥。另附许可和第三方声明，分发前核实签名与资源授权。
 .EXAMPLE
     .\tools\build_android.ps1 -CheckOnly
     .\tools\build_android.ps1
-    .\tools\build_android.ps1 -KeystorePath ".\egopro-release.jks" -KeyAlias "egopro" -KeystorePassword "..."
+    .\tools\build_android.ps1 -KeystorePath $env:EGOPRO_ANDROID_KEYSTORE -KeyAlias "egopro"
 #>
 [CmdletBinding()]
 param(
@@ -29,7 +29,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$NativeRepo = Join-Path (Split-Path -Parent $RepoRoot) "YGOProSharp\YGOProSharp.Native"
+$nativeRoot = Join-Path (Split-Path -Parent $RepoRoot) "YGOProSharp"
+$cores = [ordered]@{
+    "YGOProSharp.Native"     = "ocgcore"
+    "YGOProSharp.Native.Edo" = "ocgcore_edo"
+    "YGOProSharp.Native.Kcg" = "ocgcore_kcg"
+}
+# 导出预设固定为 arm64-v8a。-Abis 还可指定为模拟器准备 x86_64 原生库。
+$nativeRids = [ordered]@{ "arm64-v8a" = "android-arm64" }
+foreach ($abi in ($Abis -split ",")) {
+    switch -CaseSensitive ($abi.Trim()) {
+        "arm64-v8a" { }
+        "x86_64"    { $nativeRids["x86_64"] = "android-x64" }
+        default     { throw "不支持的 Android ABI：$abi（可选 arm64-v8a,x86_64）" }
+    }
+}
+$Abis = $nativeRids.Keys -join ","
 
 Write-Host "=== [1/5] 检查 Android 构建环境 ===" -ForegroundColor Cyan
 $missing = @()
@@ -108,7 +123,7 @@ if ([string]::IsNullOrWhiteSpace($resolvedNdk) -or -not (Test-Path $resolvedNdk)
 
 # 4. xmake
 if (-not (Get-Command xmake -ErrorAction SilentlyContinue)) {
-    $missing += "缺少 xmake (用于编译 libocgcore.so) -> winget install xmake-io.xmake"
+    $missing += "缺少 xmake (用于编译 Android 原生核心) -> winget install xmake-io.xmake"
 } else {
     Write-Host "  [OK] xmake 已安装" -ForegroundColor Green
 }
@@ -137,19 +152,28 @@ if ($CheckOnly) {
     exit 0
 }
 
-Write-Host "`n=== [2/5] 编译 Android 原生 libocgcore.so ($Abis) ===" -ForegroundColor Cyan
-$arm64So = Join-Path $NativeRepo "lib\android-arm64\libocgcore.so"
-if ($RebuildNative -or -not (Test-Path $arm64So)) {
-    Push-Location $NativeRepo
-    try {
-        xmake pack-android "--ndk=$resolvedNdk" "--abis=$Abis" "--sdkver=24" -m release
-        if ($LASTEXITCODE -ne 0) { throw "xmake pack-android 编译失败。" }
+Write-Host "`n=== [2/5] 编译 Android 原生核心 ($Abis) ===" -ForegroundColor Cyan
+foreach ($core in $cores.GetEnumerator()) {
+    $project = Join-Path $nativeRoot $core.Key
+    $needBuild = $RebuildNative
+    foreach ($rid in $nativeRids.Values) {
+        $so = Join-Path $project "lib\$rid\lib$($core.Value).so"
+        if (-not (Test-Path -LiteralPath $so -PathType Leaf) -or (Get-Item -LiteralPath $so).Length -eq 0) {
+            $needBuild = $true
+        }
     }
-    finally {
-        Pop-Location
+    if ($needBuild) {
+        Push-Location -LiteralPath $project
+        try {
+            xmake pack-android "--ndk=$resolvedNdk" "--abis=$Abis" "--sdkver=24" -m release
+            if ($LASTEXITCODE -ne 0) { throw "$project 的 xmake pack-android 编译失败。" }
+        }
+        finally {
+            Pop-Location
+        }
+    } else {
+        Write-Host "  复用 $($core.Value) ($Abis)，可用 -RebuildNative 强制重编。" -ForegroundColor DarkCyan
     }
-} else {
-    Write-Host "  已存在 $arm64So，跳过重复编译（加 -RebuildNative 可强制重编）。" -ForegroundColor DarkCyan
 }
 
 Write-Host "`n=== [3/5] 准备 Godot Android Gradle 构建模板 (android/build) ===" -ForegroundColor Cyan
@@ -174,18 +198,15 @@ if ($needInstallTemplate) {
     Write-Host "  [OK] android/build (4.7.2.stable.mono) 已就绪" -ForegroundColor Green
 }
 
-# 将编译好的 libocgcore.so 同步放入 Gradle sourceSets.jniLibs 目录 (libs/debug & libs/release)
+# 将每个 ABI 对应的三个核心放入 Gradle 的 jniLibs 目录。
 foreach ($bt in @("debug", "release")) {
-    $armDest = Join-Path $androidBuildDir "libs\$bt\arm64-v8a"
-    New-Item -ItemType Directory -Force -Path $armDest | Out-Null
-    if (Test-Path $arm64So) {
-        Copy-Item -Path $arm64So -Destination (Join-Path $armDest "libocgcore.so") -Force
-    }
-    $x64So = Join-Path $NativeRepo "lib\android-x64\libocgcore.so"
-    if (Test-Path $x64So) {
-        $x64Dest = Join-Path $androidBuildDir "libs\$bt\x86_64"
-        New-Item -ItemType Directory -Force -Path $x64Dest | Out-Null
-        Copy-Item -Path $x64So -Destination (Join-Path $x64Dest "libocgcore.so") -Force
+    foreach ($abi in $nativeRids.Keys) {
+        $dest = Join-Path $androidBuildDir "libs\$bt\$abi"
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        foreach ($core in $cores.GetEnumerator()) {
+            $so = Join-Path $nativeRoot "$($core.Key)\lib\$($nativeRids[$abi])\lib$($core.Value).so"
+            Copy-Item -LiteralPath $so -Destination $dest -Force
+        }
     }
 }
 
@@ -198,7 +219,7 @@ Write-Host "`n=== [5/5] 导出并校验 EgoPro Android APK ===" -ForegroundColor
 $outDir = Split-Path -Parent $OutputApk
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-# 解析固定正式签名密钥（优先参数 -> 环境变量 -> 本地 egopro-release.jks）
+# 优先使用显式参数，其次读取环境变量。
 if ([string]::IsNullOrWhiteSpace($KeystorePath)) { $KeystorePath = $env:EGOPRO_ANDROID_KEYSTORE }
 if ([string]::IsNullOrWhiteSpace($KeystorePassword)) { $KeystorePassword = $env:EGOPRO_ANDROID_KEYSTORE_PASSWORD }
 if ([string]::IsNullOrWhiteSpace($KeyPassword)) { $KeyPassword = $env:EGOPRO_ANDROID_KEY_PASSWORD }
@@ -231,20 +252,33 @@ finally {
     Set-Content -Path $presetsPath -Value $presetsBackup -NoNewline -Encoding UTF8
 }
 
-# 合规与原生库校验
+# 列出原生库，检查常见外部数据路径。
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($OutputApk)
 try {
-    $hasOcgCore = $zip.Entries | Where-Object { $_.FullName -eq "lib/arm64-v8a/libocgcore.so" }
-    $hasGodotSo = $zip.Entries | Where-Object { $_.FullName -eq "lib/arm64-v8a/libgodot_android.so" }
+    foreach ($name in (@($cores.Values) + "godot_android")) {
+        $path = "lib/arm64-v8a/lib$name.so"
+        $entry = $zip.GetEntry($path)
+        if ($null -eq $entry) { throw "APK 缺少必需库：$path" }
+        $reader = [System.IO.BinaryReader]::new($entry.Open())
+        try {
+            # ELF64、小端、AArch64 (EM_AARCH64 = 183)。
+            $header = $reader.ReadBytes(20)
+            if ($header.Length -lt 20 -or [BitConverter]::ToUInt32($header, 0) -ne 0x464C457F -or
+                $header[4] -ne 2 -or $header[5] -ne 1 -or [BitConverter]::ToUInt16($header, 18) -ne 183) {
+                throw "APK 内的库并非 arm64-v8a ELF：$path"
+            }
+        } finally { $reader.Dispose() }
+        Write-Host "  [OK] $path ($($entry.Length) bytes)" -ForegroundColor Green
+    }
+    $foreign = $zip.Entries | Where-Object { $_.FullName -match '(^lib/(?!arm64-v8a/).+\.so$|/runtimes/(?:win|linux|osx)-|/runtimes/android-(?:x64|x86|arm)/)' }
+    if ($foreign) { throw "APK 含有其他平台的原生库：$($foreign.FullName -join ', ')" }
     $forbidden = $zip.Entries | Where-Object { $_.FullName -match '(?i)(cards\.cdb|\.ypk$|/pics/)' }
     Write-Host ("  APK 大小          : {0:N2} MB" -f ((Get-Item $OutputApk).Length / 1MB)) -ForegroundColor Cyan
-    Write-Host ("  libocgcore.so     : {0}" -f $(if ($hasOcgCore) { "已内嵌 ($($hasOcgCore.Length) bytes)" } else { "未找到!" })) -ForegroundColor $(if ($hasOcgCore) { "Green" } else { "Red" })
-    Write-Host ("  libgodot_android  : {0}" -f $(if ($hasGodotSo) { "已内嵌" } else { "未找到!" })) -ForegroundColor $(if ($hasGodotSo) { "Green" } else { "Red" })
     if ($forbidden) {
-        throw "合规校验失败：APK 中检测到禁止包含的第三方资产：$($forbidden.FullName -join ', ')"
+        throw "APK 中检测到意外的外部数据路径 $($forbidden.FullName -join ', ')"
     }
-    Write-Host "  零科乐美合规审计  : 通过 (0 违规文件)" -ForegroundColor Green
+    Write-Host "  未发现 cards.cdb、.ypk 或 pics/ 条目。资源授权需另行核实。" -ForegroundColor Green
 }
 finally {
     $zip.Dispose()
@@ -260,5 +294,12 @@ if ($null -ne $apksigner) {
     $sigInfo.Trim().Split("`n") | ForEach-Object { Write-Host "    $_" -ForegroundColor Gray }
 }
 
+# 许可文件独立放在 APK 旁，避免改写已签名的安装包。
+$noticeDir = "$OutputApk.licenses"
+New-Item -ItemType Directory -Force -Path $noticeDir | Out-Null
+foreach ($item in @("LICENSE", "COPYING", "THIRD_PARTY_NOTICES.md", "notices")) {
+    Copy-Item -LiteralPath (Join-Path $RepoRoot $item) -Destination $noticeDir -Recurse -Force
+}
 Write-Host "`nAndroid APK 构建完成：$OutputApk" -ForegroundColor Green
+Write-Host "分发时请一并提供 $noticeDir 中的许可文件。" -ForegroundColor Cyan
 Write-Host "提示：安装到手机后，可在 Android/data/org.egopro.launcher/files/ 中放入 external_data/ 与 avatars/。" -ForegroundColor Cyan

@@ -109,8 +109,6 @@ ui_text("duel.launch.permission_missing")
 ui_text("duel.launch.no_project")
     set_text("纯净启动器模式：请通过 --project 挂载外部 EraScript 项目以启用剧情")
 
-ui_text("duel.launch.experimental")
-    set_text(" [EgoOCG · 实验性]")
 
 ui_text("duel.launch.avatar_changed")
     set_text("✦ 决斗者头像已更新")

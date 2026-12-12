@@ -2,9 +2,9 @@
 .SYNOPSIS
     一键构建 EgoPro（Emuera 绿色直跑玩家包）。
 .DESCRIPTION
-    1. 仅将引擎壳子（UI / Shader / 3D 棋盘 / 桥接程序集）打入薄 .pck；
-    2. EraScript 和本体数据随开放目录分发。清单启用 bundle 的项目 Mod 内嵌到包中，首次启动释放；
-    3. 严格遵循 AGENTS.md 第 3 节零科乐美版权合规红线，严禁打入 cards.cdb / *.ypk / pics/。
+    1. 用 Windows 玩家预设导出运行时与资源包。
+    2. 另附开放目录、EgoPro 许可和第三方声明。项目 Mod 是否内嵌由 bundle 控制。
+    3. 分发前核对资源来源和授权，检查输出目录有无残留的自备数据。
 #>
 [CmdletBinding()]
 param(
@@ -43,12 +43,6 @@ if (-not $SkipGodotExport) {
         Write-Warning "Godot 导出模板未安装或导出失败。请在 Godot 编辑器顶部点击：编辑器 -> 管理导出模板 -> 下载并安装 4.7.2.stable.mono 后重试。"
         exit 1
     }
-
-    # 拷贝 ocgcore.dll（若存在）至运行时目录
-    $ocgDll = Get-ChildItem -Path "$RepoRoot\backend\EgoPro.Backend\bin\Release" -Filter "ocgcore.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $ocgDll) {
-        Copy-Item $ocgDll.FullName -Destination $TemplateDir -Force
-    }
 }
 
 Write-Host "=== [3/3] 组装 Emuera 开放绿包 ===" -ForegroundColor Cyan
@@ -56,6 +50,9 @@ Write-Host "=== [3/3] 组装 Emuera 开放绿包 ===" -ForegroundColor Cyan
 function Copy-OpenContent {
     param([string]$TargetDir)
     New-Item -ItemType Directory -Force -Path "$TargetDir\content", "$TargetDir\mods", "$TargetDir\saves", "$TargetDir\external_data" | Out-Null
+    foreach ($item in @("LICENSE", "COPYING", "THIRD_PARTY_NOTICES.md", "notices")) {
+        Copy-Item -LiteralPath (Join-Path $RepoRoot $item) -Destination $TargetDir -Recurse -Force
+    }
     Copy-Item "$RepoRoot\egopro.project.json" -Destination "$TargetDir\egopro.project.json" -Force
     foreach ($directory in @("data", "scripts", "localization")) {
         Copy-Item -LiteralPath (Join-Path $RepoRoot $directory) -Destination $TargetDir -Recurse -Force -Exclude "*.import","*.uid",".gdignore","cards.cdb","*.ypk"
@@ -65,7 +62,8 @@ function Copy-OpenContent {
     }
     Set-Content -Path "$TargetDir\external_data\README_BYOD.txt" -Encoding UTF8 -Value @(
         "=== BYOD（Bring Your Own Data）外部卡库挂载说明 ==="
-        "本发行包 100% 仅包含原创演示卡组与开源引擎框架，不含任何第三方受版权保护卡库、卡图或脚本。"
+        "EgoPro 自有代码采用 AGPL-3.0-or-later。请查阅发行目录中的 LICENSE、COPYING 和 THIRD_PARTY_NOTICES.md。"
+        "外部卡库、卡图、脚本与其他素材各自适用其授权。请勿将未获分发许可的数据随包转发。"
         "如需挂载本地外部卡库（如 MDPro3 / YGOPro 数据目录），可放入本目录或设置环境变量 EGOPRO_EXTERNAL_DATA。"
     )
     Set-Content -Path "$TargetDir\mods\README_MODS.txt" -Encoding UTF8 -Value @(
@@ -75,6 +73,18 @@ function Copy-OpenContent {
 }
 
 if (Test-Path "$TemplateDir\EgoPro.exe") {
+    # 即使复用模板也重新同步 win-x64，避免递归搜索误取 win-arm64。
+    $nativeRoot = Join-Path (Split-Path -Parent $RepoRoot) "YGOProSharp"
+    $cores = [ordered]@{
+        "YGOProSharp.Native"     = "ocgcore"
+        "YGOProSharp.Native.Edo" = "ocgcore_edo"
+        "YGOProSharp.Native.Kcg" = "ocgcore_kcg"
+    }
+    foreach ($core in $cores.GetEnumerator()) {
+        $dll = Join-Path $nativeRoot "$($core.Key)\lib\win-x64\$($core.Value).dll"
+        if ((Get-Item -LiteralPath $dll).Length -eq 0) { throw "原生库为空：$dll" }
+        Copy-Item -LiteralPath $dll -Destination $TemplateDir -Force
+    }
     Copy-Item "$TemplateDir\*" -Destination $PlayerOut -Recurse -Force
 }
 Copy-OpenContent -TargetDir $PlayerOut

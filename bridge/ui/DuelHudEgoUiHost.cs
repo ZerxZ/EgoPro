@@ -1,4 +1,5 @@
 using EgoGui.Core;
+using EgoPro.Backend;
 using Godot;
 
 namespace EgoPro.GodotBridge.UI;
@@ -655,12 +656,7 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	public void set_developer_mode_ui(bool enabled)
 	{
 		_state.DeveloperMode = enabled;
-		if (!enabled)
-		{
-			_state.SettingsOcgEngine = "native";
-			if (_state.SettingsActivePicker == "engine")
-				_state.SettingsActivePicker = "";
-		}
+		_state.SettingsOcgEngine = DuelBackendService.ResolveOcgEngine(_state.SettingsOcgEngine, enabled);
 	}
 	public void set_external_sources_ui(Godot.Collections.Array sources, string byodGuidePath = "")
 	{
@@ -683,13 +679,12 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 	}
 	public void set_ocg_engine_setting(string engine)
 	{
-		string norm = _state.DeveloperMode && string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
-		_state.SettingsOcgEngine = norm;
+		_state.SettingsOcgEngine = DuelBackendService.ResolveOcgEngine(engine, _state.DeveloperMode);
 	}
 	public void set_active_ocg_engine(string engine)
 	{
-		string norm = string.Equals(engine, "ego_ocg", StringComparison.OrdinalIgnoreCase) ? "ego_ocg" : "native";
-		_state.ActiveOcgEngine = norm;
+		// 只记录已创建的会话。切换开发者模式也不能改写当前对局的核心。
+		_state.ActiveOcgEngine = string.IsNullOrWhiteSpace(engine) ? "" : DuelBackendService.NormalizeOcgEngine(engine);
 	}
 	public string get_ocg_engine_setting() => _state.SettingsOcgEngine;
 	public void set_avatar_paths(Godot.Collections.Dictionary avatarMap)

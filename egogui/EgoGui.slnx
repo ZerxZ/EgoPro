@@ -3,7 +3,6 @@
     <Project Path="src/EgoGui.Backend.ImGui/EgoGui.Backend.ImGui.csproj" />
     <Project Path="src/EgoGui.Backend.Standalone/EgoGui.Backend.Standalone.csproj" />
     <Project Path="src/EgoGui.Cli/EgoGui.Cli.csproj" />
-    <Project Path="src/EgoGui.Codegen/EgoGui.Codegen.csproj" />
     <Project Path="src/EgoGui.Core/EgoGui.Core.csproj" />
     <Project Path="src/EgoGui.Designer/EgoGui.Designer.csproj" />
     <Project Path="src/EgoGui.Diagrams/EgoGui.Diagrams.csproj" />

@@ -1,13 +1,8 @@
-# 《EgoAlterSphere》涂山三姐妹新中式立绘与初遇 CG 美术档案
+# 涂山三姐妹立绘与初遇插画
 
-> **角色配置**：[data/characters/10_tushan/](../data/characters/10_tushan/)<br>
-> **开局 Gal 引导 / 危机选卡 / 月度催债剧本**：[scripts/kojo/tushan_onboarding.erk](../scripts/kojo/tushan_onboarding.erk)  
-> **事件 CG 注册表**：[data/cg/tushan_cg.erc](../data/cg/tushan_cg.erc)  
-> **合规声明**：全员 100% 原创角色与新中式设计，零第三方版权素材与商标，仅供学习与免费游玩，采用 EDOPro License 开放复用。
+[角色档案](../data/characters/10_tushan/)按角色拆分。默认故事由[序章](../scripts/kojo/tushan_onboarding.erk)在首次登记前显示 `cg_tushan_first_meeting`，从签约存档继续时会直接进入选牌。[图鉴](../data/cg/tushan_cg.erc)将这张插画设为默认解锁。替换序章的 Mod 可以使用自己的演出。
 
----
-
-## 一、 涂山三姐妹 vs 龙宫三姐妹 风格防撞车对照
+## 配色与服装
 
 | 维度 | 涂山三姐妹（本体引导人 · 新中式暖色体系） | 龙宫三姐妹（外部模组 · 现代轻奢银蓝体系） |
 | --- | --- | --- |
@@ -20,7 +15,7 @@
 
 ---
 
-## 二、 全局生成参数（NovelAI Diffusion V5 · Opus 免费小图档）
+## 历史生成参数
 
 - **Model**：`nai-diffusion-5-full`（`NovelAI Diffusion V5`）
 - **Resolution**：透明立绘 `832 × 1216`（启用原生 `straight_alpha: true`，输出无黑边 RGBA 透明通道）；初遇宽屏事件 CG `1216 × 832`
@@ -28,7 +23,9 @@
 
 ---
 
-## 三、 资产索引与锁定 Prompt 档案（12 张立绘 + 1 张初遇宽屏 CG）
+## 素材索引
+
+[立绘目录](../assets/portraits/npc/)内每人有默认、旗袍装、泳装和婚礼装四个标签，另有一张[初遇 CG](../assets/cg/cg_tushan_first_meeting.png)。文件名是资源标识，替换图像时请保持现有标签。
 
 ### 1. 大姐：涂山清芷（`assets/portraits/npc/tushan_qingzhi/`）
 

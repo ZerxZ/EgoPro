@@ -35,7 +35,7 @@ public sealed partial class DuelBackendService
 	public int TurnTimerSeconds => _turnTimerSeconds;
 	public bool IsTagMode => _isTagMode;
 	public bool DeveloperMode => _developerMode;
-	public string OcgEngine => _developerMode ? _ocgEngine : "native";
+	public string OcgEngine => ResolveOcgEngine(_ocgEngine, _developerMode);
 	public string OcgEngineLabel => FormatOcgEngineLabel(OcgEngine);
 	public string ActiveLocale => _localization.ActiveLocale;
 	public bool HasExternalEraScript => _cutinEngine.HasExternalScriptLoaded;
@@ -78,21 +78,10 @@ public sealed partial class DuelBackendService
 		});
 	}
 
-	public static string NormalizeOcgEngine(string? raw) => (raw ?? "native").Trim().ToLowerInvariant() switch
-	{
-		"ego_ocg" or "egoocg" or "ego" or "csharp" or "managed" => "ego_ocg",
-		_ => "native",
-	};
-
-	public static string FormatOcgEngineLabel(string? engine) =>
-		NormalizeOcgEngine(engine) == "ego_ocg"
-			? "EgoOCG [实验性] (纯 C# 规则引擎)"
-			: "OCGCore (原生 C++)";
-
 	public void SetDeveloperMode(bool enabled)
 	{
 		_developerMode = enabled;
-		if (!_developerMode && _ocgEngine != "native")
+		if (!_developerMode && _ocgEngine == "ego_ocg")
 		{
 			_ocgEngine = "native";
 			EnqueueSystem("ocg_engine_changed", new Dictionary<string, object?>

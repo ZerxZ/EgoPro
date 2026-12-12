@@ -1,16 +1,10 @@
-using EgoGui.Codegen;
-using EgoGui.Core;
 using EgoGui.Markup;
 
 namespace EgoGui.Designer;
 
 public readonly record struct EgoViewportPreset(string Label, float Width, float Height);
 
-/// <summary>
-/// Interactive visual UI designer document backed by canonical <see cref="EgoUiBlueprint"/>.
-/// Provides lossless Undo/Redo, palette assembly, hierarchy reordering, live CSS editing,
-/// and cached multi-language code generation (C# / ImGui / EraScript / Lua / Luau / .egox).
-/// </summary>
+/// <summary>管理界面蓝图的编辑、撤销、重做与预览状态。</summary>
 public sealed class EgoDesignerDocument
 {
     public static readonly EgoViewportPreset[] ViewportPresets =
@@ -26,14 +20,9 @@ public sealed class EgoDesignerDocument
 
     private int _nextIdSeq = 1;
     private int _version = 1;
-    private int _cachedCodeVersion = -1;
-    private EgoCodegenTarget _cachedCodeTarget;
-    private string _cachedCode = string.Empty;
-    private string[] _cachedCodeLines = Array.Empty<string>();
 
     public EgoUiBlueprint Blueprint { get; private set; }
     public EgoBlueprintNode SelectedNode { get; private set; }
-    public EgoCodegenTarget PreviewTarget { get; set; } = EgoCodegenTarget.CSharpPartial;
     public int ActivePresetIndex { get; set; } = 1;
     public Dictionary<string, object?> MockBindings { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -73,8 +62,9 @@ public sealed class EgoDesignerDocument
 
     public void LoadFromEgox(string egoxSource)
     {
+        var loaded = EgoMarkupParser.ParseEgox(egoxSource, Blueprint.Name);
         PushUndo();
-        Blueprint = EgoMarkupParser.ParseEgox(egoxSource, Blueprint.Name);
+        Blueprint = loaded;
         SelectedNode = Blueprint.Root;
         MarkChanged();
     }
@@ -235,7 +225,7 @@ public sealed class EgoDesignerDocument
     public bool Undo()
     {
         if (_undoStack.Count == 0) return false;
-        _redoStack.Push(SerializeSnapshot());
+        _redoStack.Push(SaveToEgox());
         RestoreSnapshot(_undoStack.Pop());
         MarkChanged();
         return true;
@@ -244,39 +234,13 @@ public sealed class EgoDesignerDocument
     public bool Redo()
     {
         if (_redoStack.Count == 0) return false;
-        _undoStack.Push(SerializeSnapshot());
+        _undoStack.Push(SaveToEgox());
         RestoreSnapshot(_redoStack.Pop());
         MarkChanged();
         return true;
     }
 
-    public string GetGeneratedCode(EgoCodegenTarget? target = null)
-    {
-        var effectiveTarget = target ?? PreviewTarget;
-        if (_cachedCodeVersion != _version || _cachedCodeTarget != effectiveTarget)
-        {
-            _cachedCode = EgoCodeGenerator.Generate(Blueprint, new EgoCodegenOptions(effectiveTarget));
-            _cachedCodeLines = _cachedCode.Replace("\r\n", "\n").Split('\n');
-            _cachedCodeVersion = _version;
-            _cachedCodeTarget = effectiveTarget;
-        }
-        return _cachedCode;
-    }
-
-    public string[] GetGeneratedCodeLines(EgoCodegenTarget? target = null)
-    {
-        GetGeneratedCode(target);
-        return _cachedCodeLines;
-    }
-
-    public void ExportToFile(string filePath, EgoCodegenTarget? target = null)
-    {
-        var code = GetGeneratedCode(target);
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-        File.WriteAllText(filePath, code);
-    }
+    public string SaveToEgox() => EgoMarkupWriter.WriteEgox(Blueprint);
 
     private void EnsurePropExists(string typeName, string name)
     {
@@ -286,12 +250,9 @@ public sealed class EgoDesignerDocument
 
     private void PushUndo()
     {
-        _undoStack.Push(SerializeSnapshot());
+        _undoStack.Push(SaveToEgox());
         _redoStack.Clear();
     }
-
-    private string SerializeSnapshot() =>
-        EgoCodeGenerator.Generate(Blueprint, new EgoCodegenOptions(EgoCodegenTarget.Egox));
 
     private void RestoreSnapshot(string egox)
     {

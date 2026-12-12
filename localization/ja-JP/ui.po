@@ -24,20 +24,20 @@ msgid "关于 EgoPro / EgoAlterSphere"
 msgstr "EgoPro / EgoAlterSphere について"
 
 msgctxt "about.subtitle"
-msgid "纯 2D 规则模拟器 · 外部 EraScript 项目启动器 · EDOPro License"
-msgstr "2D ルールシミュレーター・外部 EraScript ランチャー・EDOPro License"
+msgid "规则模拟器 · 外部 EraScript 项目启动器 · AGPL-3.0-or-later"
+msgstr "ルールシミュレーター・外部 EraScript ランチャー・AGPL-3.0-or-later"
 
 msgctxt "about.original_work_heading"
 msgid "原作灵感与权利归属"
 msgstr "原作の着想元および権利帰属"
 
 msgctxt "about.license_heading"
-msgid "开放许可（EDOPro License）"
-msgstr "オープンライセンス（EDOPro License）"
+msgid "开放许可（AGPL-3.0-or-later）"
+msgstr "オープンライセンス（AGPL-3.0-or-later）"
 
 msgctxt "about.compliance_heading"
-msgid "零第三方版权素材与非商用声明"
-msgstr "公式素材不使用および非商用に関する宣言"
+msgid "外部项目与素材授权"
+msgstr "外部プロジェクトと素材の権利"
 
 msgctxt "duel.welcome"
 msgid "外部项目脚本已载入！祝决斗顺利！"
@@ -46,3 +46,75 @@ msgstr "外部プロジェクトのスクリプトを読み込みました！良
 msgctxt "duel.turn_banner"
 msgid "我方回合"
 msgstr "自分のターン"
+
+msgctxt "duel.engine.edo"
+msgid "EDO OCG"
+msgstr "EDO OCG"
+
+msgctxt "duel.engine.kcg"
+msgid "KCG OCG"
+msgstr "KCG OCG"
+
+msgctxt "duel.engine.native_hint"
+msgid "默认原生核心，沿用原有对局配置。"
+msgstr "標準のネイティブコアです。従来の対戦設定を使用します。"
+
+msgctxt "duel.engine.edo_hint"
+msgid "使用 EDO 核心。需要对应平台的核心库和匹配的卡片脚本。"
+msgstr "この環境用の EDO ライブラリと対応するカードスクリプトが必要です。"
+
+msgctxt "duel.engine.kcg_hint"
+msgid "使用 KCG 核心。需要对应平台的核心库和匹配的卡片脚本。"
+msgstr "この環境用の KCG ライブラリと対応するカードスクリプトが必要です。"
+
+msgctxt "duel.engine.experimental_hint"
+msgid "仅开发者模式可用。纯 C# 实验核心，部分规则尚未支持。"
+msgstr "開発者モード専用の試験的な C# コアです。一部のルールは未対応です。"
+
+msgctxt "duel.engine.next_hint"
+msgid "用于下一场决斗或试手。缺少所选核心时会提示启动失败。"
+msgstr "次のデュエルまたは初手テストから適用されます。コアが見つからない場合は開始できません。"
+
+msgctxt "duel.engine.active_hint"
+msgid "本局使用 {engine}。更改将在下一场决斗或试手生效。"
+msgstr "現在は {engine} を使用中です。変更は次のデュエルまたは初手テストから適用されます。"
+
+msgctxt "duel.engine.session_tag"
+msgid " · {engine}"
+msgstr " · {engine}"
+
+msgctxt "duel.launch.bot_seat_timeout"
+msgid "WindBot 未能加入第 {seat} 个席位。"
+msgstr "WindBot が時間内に席 {seat} に着けませんでした。"
+
+msgctxt "duel.launch.ready_timeout"
+msgid "其他席位未能完成卡组提交和准备。"
+msgstr "他の参加者のデッキ提出と準備が時間内に完了しませんでした。"
+
+msgctxt "duel.launch.observer_failed"
+msgid "观战客户端未能加入房间。"
+msgstr "観戦者として入室できませんでした。"
+
+msgctxt "duel.launch.join_failed"
+msgid "决斗者未能加入本地房间。"
+msgstr "デュエリストがローカルルームに入室できませんでした。"
+
+msgctxt "duel.launch.practice_failed"
+msgid "试手对手未能加入本地房间。"
+msgstr "初手テストの対戦相手がローカルルームに入室できませんでした。"
+
+msgctxt "duel.settings.experimental_core"
+msgid "EgoOCG · 实验"
+msgstr "EgoOCG · 試験版"
+
+msgctxt "duel.settings.native_core"
+msgid "原生 OCGCore"
+msgstr "標準 OCGCore"
+
+msgctxt "ui.duel.duel_settings_modal.duel_rules_tab.opt_engine"
+msgid "下局规则核心"
+msgstr "次の対戦コア"
+
+msgctxt "ui.duel.duel_settings_modal.active_radio_picker.5"
+msgid "选择下局规则核心"
+msgstr "次の対戦コアを選択"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "EgoPro 模组创作"
+  short_description: "编写并在隔离工作区验证 EgoPro 人物、剧情、主题和卡组模组"
+  default_prompt: "用 $egopro-mod 创建一位可在大厅交谈的原创角色，并在隔离项目中验证两条对话分支。"

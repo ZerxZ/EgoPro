@@ -1,6 +1,7 @@
 extends SceneTree
 ## 使用一次性项目和真实后端试手，不指定卡组、卡号或 LP。
 var _session: Dictionary = {}
+var _expected_core := "native"
 var _failure := ""
 var _placed := false
 var _idle_frames := 0
@@ -24,6 +25,9 @@ func _run() -> void:
 		return
 
 	var router := root.get_node("SceneRouter")
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty(): _expected_core = args[0]
+	bridge.call("set_ocg_engine", _expected_core)
 	bridge.connect("SystemEventEmitted", _on_backend_event)
 	Engine.max_fps = 40
 	root.size = Vector2i(1280, 720)
@@ -89,7 +93,7 @@ func _run() -> void:
 			if restored.call("export_deck_text") != draft:
 				_failure = "刷新外部数据后草稿丢失。"
 	if _placed and _failure.is_empty():
-		print("Duel live UI smoke OK / LP=", _session.start_lp, " / hand=", _session.start_hand, " / zone=", _target, " / 3D + 2D spirit talk / draft restored")
+		print("Duel live UI smoke OK / core=", _expected_core, " / LP=", _session.start_lp, " / hand=", _session.start_hand, " / zone=", _target, " / 3D + 2D spirit talk / draft restored")
 		router.call("goto_main_menu")
 		for i in 3: await process_frame
 		quit(0)
@@ -101,6 +105,8 @@ func _run() -> void:
 func _on_backend_event(kind: String, data: Dictionary) -> void:
 	if kind == "duel_session_created":
 		_session = data
+		if data.get("ocg_engine") != _expected_core:
+			_failure = "试手使用的核心与设置不符，期望 %s，实际 %s" % [_expected_core, data.get("ocg_engine")]
 	elif kind in ["duel_start_failed", "duel_runtime_error", "duel_action_rejected"]:
 		_failure = data.get("message", kind)
 

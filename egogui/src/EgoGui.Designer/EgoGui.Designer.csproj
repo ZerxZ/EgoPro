@@ -5,7 +5,6 @@
   <ItemGroup>
     <ProjectReference Include="..\EgoGui.Core\EgoGui.Core.csproj" />
     <ProjectReference Include="..\EgoGui.Markup\EgoGui.Markup.csproj" />
-    <ProjectReference Include="..\EgoGui.Codegen\EgoGui.Codegen.csproj" />
     <ProjectReference Include="..\EgoGui.Widgets\EgoGui.Widgets.csproj" />
   </ItemGroup>
 </Project>

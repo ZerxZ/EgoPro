@@ -33,6 +33,7 @@ func _run() -> void:
 	root.add_child(_stage)
 	_hud = _stage.get_node("UILayer/DuelHudEgoUiHost")
 	await _frames()
+	await _check_engine_switch()
 	await _check_selection()
 	_check_special_prompts()
 	await _check_search()
@@ -42,6 +43,27 @@ func _run() -> void:
 	await _frames()
 	if not _failed: print("Duel modal UI smoke OK")
 	quit(1 if _failed else 0)
+
+
+func _check_engine_switch() -> void:
+	var api := root.get_node("BackendBridge")
+	var initial: String = api.call("get_ocg_engine")
+	var labels = load("res://frontend/duel/duel_labels.gd")
+	for engine in ["edo", "kcg"]:
+		_hud.emit_signal("HudActionRequested", "set_ocg_engine:" + engine)
+		await _frames()
+		_check(_hud.call("get_ocg_engine_setting") == engine and api.call("get_ocg_engine") == engine, "决斗设置未切换核心 " + engine)
+		var label: String = api.call("get_ocg_engine_label", engine)
+		_check(label.contains(engine.to_upper()), "核心标签未区分 " + engine)
+		for session in [{}, {"is_tag":true}, {"is_match":true}, {"solitaire_hand_test":true}]:
+			var title: String = labels.session_title(session, "决斗者", true, engine)
+			_check(title.contains(label), "对局或试手标题缺少核心名称 " + title)
+	_hud.call("set_active_ocg_engine", "edo")
+	_check(_hud.call("get_ocg_engine_setting") == "kcg", "本局核心覆盖了下局选择")
+	_hud.call("set_active_ocg_engine", "")
+	api.call("set_ocg_engine", initial)
+	await _frames()
+	_check(_hud.call("get_ocg_engine_setting") == initial, "核心变更事件未刷新 HUD")
 
 
 func _open(kind: String, data: Array, minimum := 1, maximum := 1, multi := false, cancel := -999, finish := -999, mode := "card_strip") -> void:
