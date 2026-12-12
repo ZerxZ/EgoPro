@@ -183,7 +183,7 @@ public static class CyberLobbyWidgets
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = EgoColor.Lerp(CyberTokens.LimeBright, EgoColor.White, 0.16f);
+			st.Background = CyberTokens.AccentHover;
 			st.BorderColor = EgoColor.White;
 			st.Shadow = new EgoShadow(0f, 0f, 30f, 0f, CyberTokens.LimeGlow);
 		}
@@ -235,7 +235,7 @@ public static class CyberLobbyWidgets
 		const float hdrH = 30f;
 		using (ui.Row($"{id}_h").Size(width, hdrH).Pad(0f, hasAlert ? 32f : 10f, 0f, 10f).Gap(8f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgHeaderBar))
+			.Bg(selected ? CyberTokens.Accent : CyberTokens.BgHeaderBar))
 		{
 			ui.Label($"{id}_t", title).Bold().FontSize(13f)
 				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary).Grow(1f).MinWidth(0).Ellipsis(1);
@@ -372,7 +372,7 @@ public static class CyberLobbyWidgets
 				.Shadow(0f, 0f, claimable ? 14f : 0f, CyberTokens.LimeGlow))
 			{
 				using (ui.Row($"{id}_rw_h").Size(rewardW, 23f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(claimable ? CyberTokens.LimeBright : CyberTokens.BgTabInactive))
+					.Bg(claimable ? CyberTokens.Accent : CyberTokens.BgTabInactive))
 				{
 					ui.Label($"{id}_rw_ht", claimed ? "已达成" : (claimable ? "可领取" : $"{target}"))
 						.Bold().FontSize(10.5f).Color(claimable ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);
@@ -420,7 +420,7 @@ public static class CyberLobbyWidgets
 		// Top Kind Header Bar
 		using (ui.Row($"{id}_top").Size(width, 26f).Pad(0f, 8f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgTabInactive))
+			.Bg(selected ? CyberTokens.Accent : CyberTokens.BgTabInactive))
 		{
 			ui.Label($"{id}_k", kindLabel).Bold().FontSize(12f)
 				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary);

@@ -7,7 +7,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// EgoPro 多主题可复用组件库（融合 EgoGui HeroUI v3 原语与电竞斜切美学，零第三方素材）：
 /// 包含圆形返回/关闭/图标球、45° 主题强调斜切按钮、椭圆胶囊、左侧分类栏、右侧副菜单行、
-/// 设置页主题滑块卡 / 值选择卡 / 物理弹簧开关卡、6 主题外观工坊选择墙、快捷键帽（Kbd）、
+/// 设置页主题滑块卡 / 值选择卡 / 物理弹簧开关卡、主题外观工坊选择墙、快捷键帽（Kbd）、
 /// 居中满高单选列表弹窗（RadioSheet）与科技角标确认框。
 /// </summary>
 public static class CyberPrimitives
@@ -54,7 +54,7 @@ public static class CyberPrimitives
 		return pill.Clicked();
 	}
 
-	/// <summary>设置页可视化「主题外观工坊」卡片网格（带实时双色预览条、3 色色板、暗/亮徽标与勾选高亮）。</summary>
+	/// <summary>设置页可视化「主题外观工坊」卡片网格（带实时双色预览条、3 色色板、使用状态与勾选高亮）。</summary>
 	public static bool ThemePresetGrid(EgoUi ui, string id, float width, out string? pickedThemeId)
 	{
 		pickedThemeId = null;
@@ -62,8 +62,8 @@ public static class CyberPrimitives
 		string activeId = EgoProThemes.ActiveId;
 
 		float minCard = MathF.Max(184f, ui.MeasureText("晴空蓝主题预览".AsSpan(), 14f, bold: true).X + 52f);
-		int cols = Math.Clamp((int)((width + 10f) / (minCard + 10f)), 1, 3);
 		const float gap = 10f;
+		int cols = Math.Clamp((int)((width + gap) / (minCard + gap)), 1, 4);
 		float cardW = MathF.Floor((width - gap * (cols - 1)) / cols);
 
 		using (ui.Column(id).Width(width).Gap(10f).Shrink(0f))
@@ -128,8 +128,8 @@ public static class CyberPrimitives
 							// 强调色预览
 							using (ui.Row($"{id}_sw_{idx}").Gap(4f).Align(EgoAlign.Center))
 							{
-								using (ui.Div($"{id}_d1_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.AccentBright).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
-								using (ui.Div($"{id}_d2_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.CyanRule).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
+								using (ui.Div($"{id}_d1_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.Accent).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
+								using (ui.Div($"{id}_d2_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.PanelGlass).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
 								using (ui.Div($"{id}_d3_{idx}").Size(11f, 11f).Radius(5.5f).Bg(p.Gold).Border(1f, p.TextPrimary.WithAlpha(0.45f))) { }
 							}
 						}
@@ -141,17 +141,21 @@ public static class CyberPrimitives
 							{
 								using (ui.Row($"{id}_bn_{idx}").Gap(5f).Align(EgoAlign.Center))
 								{
-									ui.Label($"{id}_nm_{idx}", p.Name).Bold().FontSize(14f).Color(selected ? CyberTokens.AccentBright : CyberTokens.TextPrimary);
-									using (ui.Row($"{id}_md_{idx}").Pad(1f, 5f).Radius(999f)
-										.Bg(p.AccentSelectedTint))
+									ui.Label($"{id}_nm_{idx}", p.Name).Bold().FontSize(14f).MinWidth(0).Ellipsis(1).Color(selected ? CyberTokens.CyanBright : CyberTokens.TextPrimary);
+									string status = selected ? "使用中" : "选用";
+									if (ui.MeasureText(p.Name, 14f, bold: true).X + ui.MeasureText(status, 10f, bold: true).X + (selected ? 60f : 38f) <= cardW)
 									{
-										ui.Label($"{id}_ml_{idx}", selected ? "使用中" : "选用").FontSize(10f).Bold().Color(CyberTokens.TextMuted);
+										using (ui.Row($"{id}_md_{idx}").Pad(1f, 5f).Radius(999f)
+											.Bg(p.AccentSelectedTint))
+										{
+											ui.Label($"{id}_ml_{idx}", status).FontSize(10f).Bold().Color(p.TextPrimary);
+										}
 									}
 								}
 								if (selected)
 								{
 									using (ui.Row($"{id}_ck_{idx}").Size(18f, 18f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-										.Radius(9f).Bg(CyberTokens.AccentBright))
+										.Radius(9f).Bg(CyberTokens.Accent))
 									{
 										CyberIcons.Render(ui, $"{id}_cki_{idx}", CyberIcon.Check, 11f, CyberTokens.TextOnAccent);
 									}
@@ -417,7 +421,7 @@ public static class CyberPrimitives
 		if (hov)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(btn.NodeIndex).Style;
-			st.Background = danger ? CyberTokens.DangerBg : emphasized ? CyberTokens.AccentBright : CyberTokens.BgBlackBtnHover;
+			st.Background = danger ? CyberTokens.DangerBg : emphasized ? CyberTokens.AccentHover : CyberTokens.BgBlackBtnHover;
 			st.BorderColor = danger ? CyberTokens.Danger : CyberTokens.Accent;
 		}
 		if (enabled)
@@ -458,7 +462,7 @@ public static class CyberPrimitives
 		using var btn = ui.Row(id).Size(finalW, finalH).Shrink(0f)
 			.Pad(0f, padH).Gap(gap)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(activeLime ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
+			.Bg(activeLime ? CyberTokens.Accent : CyberTokens.BgBlackBtn)
 			.Border(1f, activeLime ? CyberTokens.Accent : CyberTokens.SilverBorderDim)
 			.Radius(radius)
 			.HoverScale(1.02f).ActiveScale(0.97f).Transition(0.14f, EgoEase.OutCubic)
@@ -503,7 +507,7 @@ public static class CyberPrimitives
 		bool hov = row.Result().Hovered;
 		if (active)
 		{
-			row.Grad(ui, CyberTokens.AccentBright, 15f);
+			row.Grad(ui, CyberTokens.AccentDark, 15f);
 			ref EgoNodeStyle st = ref ui.Arena.Get(row.NodeIndex).Style;
 			st.Shadow = new EgoShadow(0f, 3f, 7f, 0f, MainLobbyViews.Shade);
 		}
@@ -818,7 +822,7 @@ public static class CyberPrimitives
 		float radius = height * 0.5f;
 		using var row = ui.Row(id).Size(width, height).Shrink(0f)
 			.Pad(0f, 14f).Align(EgoAlign.Center)
-			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
+			.Bg(selected ? CyberTokens.Accent : CyberTokens.BgBlackBtn)
 			.Border(selected ? 2f : 1.3f, selected ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
 			.Radius(radius)
 			.InitialFocus(selected)

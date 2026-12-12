@@ -50,6 +50,7 @@ public static class CyberTokens
 	public static EgoColor LimeTextDark => Theme.TextOnAccent;
 	public static EgoColor Accent => Theme.Accent;
 	public static EgoColor AccentBright => Theme.AccentBright;
+	public static EgoColor AccentHover => Theme.AccentHover;
 	public static EgoColor AccentDark => Theme.AccentDark;
 	public static EgoColor AccentGlow => Theme.AccentGlow;
 	public static EgoColor TextOnAccent => Theme.TextOnAccent;

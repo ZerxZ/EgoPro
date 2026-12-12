@@ -18,6 +18,12 @@ func _check(ok: bool, message: String) -> void:
 		push_error(message)
 
 
+func _contrast(a: Color, b: Color) -> float:
+	var l1 := a.srgb_to_linear().get_luminance() + 0.05
+	var l2 := b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(l1, l2) / minf(l1, l2)
+
+
 func _tap(point: Vector2, emulate_mouse := true) -> void:
 	for down in [true, false]:
 		var touch := InputEventScreenTouch.new()
@@ -148,12 +154,18 @@ func _run() -> void:
 	await _key(KEY_Q)
 	var bridge := root.get_node("BackendBridge")
 	var original: Color = drawer._colors.primary
-	bridge.call("set_ui_theme", "lagoon")
-	await _frames(8)
-	_check(drawer.visible and drawer._tab == 1 and drawer._colors.primary != original, "切换配色未刷新已打开的行动总览或丢失了当前分类")
+	_check(original.is_equal_approx(Color("#69A5D3")) and drawer._colors.sky.is_equal_approx(Color("#ADD8E6")), "默认浅空蓝未应用到剧场")
+	for id in ["skyline", "azure", "lagoon", "iris", "midnight", "dusk", "pine"]:
+		bridge.call("set_ui_theme", id)
+		await _frames(5)
+		var colors: Dictionary = drawer._colors
+		_check(bridge.call("get_ui_theme") == id and drawer.visible and drawer._tab == 1, id + " 切换失败或丢失当前分类")
+		_check((colors.primary == original) == (id == "skyline"), id + " 未刷新行动总览")
+		_check(_contrast(colors.ink, colors.paper) >= 4.5 and _contrast(colors.ink, colors.wash) >= 4.5, id + " 面板文字对比度不足")
+		_check(_contrast(colors.on_primary, colors.primary) >= 4.5 and _contrast(colors.on_primary, colors.primary_hover) >= 4.5, id + " 按钮文字对比度不足")
 	bridge.call("set_ui_theme", "cyber_lime")
 	await _frames(8)
-	_check(bridge.call("get_ui_theme") == "skyline" and drawer._colors.primary == original, "旧配色未回退到晴空蓝")
+	_check(bridge.call("get_ui_theme") == "skyline" and drawer._colors.primary == original, "旧配色未回退到浅空蓝")
 	await _key(KEY_ESCAPE)
 	_check(not drawer.visible, "行动面板未关闭")
 	await _key(KEY_A)

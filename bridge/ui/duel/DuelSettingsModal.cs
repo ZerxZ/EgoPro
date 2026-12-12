@@ -338,7 +338,8 @@ public static class DuelSettingsModal
 		// EraScript 配色与已加载的 Mod 共用实时预览。
 		if (CyberPrimitives.ThemePresetGrid(ui, "set_theme_grid", w, out string? pickedTheme) && !string.IsNullOrEmpty(pickedTheme))
 		{
-			EgoProThemes.SetActive(pickedTheme, showToast: true);
+			// 当前配色和勾选状态在网格内即时更新，连续试色时不叠加遮挡卡片的提示。
+			EgoProThemes.SetActive(pickedTheme);
 			cb.EmitHudAction($"set_ui_theme:{pickedTheme}");
 		}
 

@@ -1337,7 +1337,7 @@ public static class DuelHudPrompts
 							using (ui.Key(i))
 							using (var tab = ui.Row("ott_t").Size(tabW, active ? 38f : 33f).Shrink(0f)
 								.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-								.Bg(active ? CyberTokens.LimeBright : CyberTokens.BgBlackBtn)
+								.Bg(active ? CyberTokens.Accent : CyberTokens.BgBlackBtn)
 								.Border(active ? 1.8f : 1.2f, active ? CyberTokens.LimeBright : CyberTokens.SilverBorder)
 								.Chamfer(10f, 10f, 0f, 0f).Interactive())
 							{

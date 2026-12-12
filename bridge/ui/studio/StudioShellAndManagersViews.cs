@@ -190,7 +190,7 @@ public static class StudioShellViews
 						using var tabBtn = ui.Row($"st_m_{i}")
 							.Height(40f).Pad(0f, compact ? 6f : 10f).Gap(4f).Shrink(0f).Align(EgoAlign.Center)
 							.Bg(active ? CyberTokens.Accent : EgoColor.Transparent)
-							.HoverBg(active ? CyberTokens.AccentBright : CyberTokens.BgSettingCardHover)
+							.HoverBg(active ? CyberTokens.AccentHover : CyberTokens.BgSettingCardHover)
 							.Border(active ? 1.2f : 0f, active ? CyberTokens.CyanBright : EgoColor.Transparent)
 							.Radius(6f).Interactive();
 

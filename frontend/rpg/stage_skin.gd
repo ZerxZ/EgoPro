@@ -22,7 +22,7 @@ static func raised(fill: Color, c: Dictionary, edge: Color, width := 1) -> Style
 static func style(btn: Button, c: Dictionary, active := false, quiet := false) -> void:
 	var bg: Color = c.primary if active else c.paper
 	var ink: Color = c.on_primary if active else c.ink
-	var hover: Color = bg.lerp(c.navy, 0.22) if active else c.ice
+	var hover: Color = c.primary_hover if active else c.ice
 	var normal := raised(bg, c, c.primary if active else c.line)
 	if quiet:
 		normal = box(Color.TRANSPARENT)
@@ -30,7 +30,7 @@ static func style(btn: Button, c: Dictionary, active := false, quiet := false) -
 	btn.add_theme_stylebox_override("hover", raised(hover, c, c.primary))
 	btn.add_theme_stylebox_override("pressed", box(hover, c.primary, 2))
 	btn.add_theme_stylebox_override("disabled", box(c.surface, c.line, 1))
-	var focus := box(Color.TRANSPARENT, c.sky if active else c.primary, 3, 8)
+	var focus := box(Color.TRANSPARENT, c.accent, 3, 8)
 	focus.set_expand_margin_all(2)
 	btn.add_theme_stylebox_override("focus", focus)
 	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:

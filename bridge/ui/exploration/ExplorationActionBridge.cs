@@ -27,6 +27,7 @@ public partial class ExplorationEgoUiHost
 			["surface"] = Paint(t.BgModalTop), ["line"] = Paint(t.SilverBorderDim),
 			["wash"] = Paint(t.AccentSelectedTint), ["shade"] = Paint(MainLobbyViews.Shade),
 			["primary"] = Paint(MainLobbyViews.Ocean), ["on_primary"] = Paint(t.TextOnAccent),
+			["primary_hover"] = Paint(t.AccentHover),
 			["accent"] = Paint(t.CyanBright), ["navy"] = Paint(MainLobbyViews.Navy),
 			["sky"] = Paint(MainLobbyViews.Sky), ["ice"] = Paint(MainLobbyViews.HoverIce),
 			["highlight"] = Paint(MainLobbyViews.Highlight), ["scrim"] = Paint(t.BackdropDim),

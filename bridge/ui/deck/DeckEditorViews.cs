@@ -1280,7 +1280,7 @@ public static class DeckEditorViews
 				bool active = s.CatalogTab == idx;
 				using var tbtn = ui.Row($"ctab_{idx}").Grow(grow).Height(active ? tabH : tabH - 3f).Gap(5f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(active ? DeckEditorTheme.LimeBright : DeckEditorTheme.BgTabInactive)
+					.Bg(active ? DeckEditorTheme.Lime : DeckEditorTheme.BgTabInactive)
 					.Border(active ? 1.4f : 1f, active ? DeckEditorTheme.LimeBright : DeckEditorTheme.SilverBorderDim)
 					.Chamfer(10f, 10f, 0f, 0f).Interactive();
 

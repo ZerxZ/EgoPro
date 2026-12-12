@@ -8,13 +8,14 @@ public static partial class MainLobbyViews
 	// 标题与大厅共用明亮的舞台。仅背景出血，所有交互控件按安全区排版。
 	internal static EgoColor Ink => EgoProThemes.Color("LobbyInk", CyberTokens.TextPrimary);
 	internal static EgoColor Ocean => EgoProThemes.Color("LobbyOcean", CyberTokens.Accent);
-	internal static EgoColor Sky => EgoProThemes.Color("LobbySky", EgoColor.FromHex("#60E1FF"));
+	internal static EgoColor Sky => EgoProThemes.Color("LobbySky", EgoColor.FromHex("#ADD8E6"));
 	internal static EgoColor Glass => EgoProThemes.Color("LobbyGlass", CyberTokens.PanelGlass);
-	internal static EgoColor Navy => EgoProThemes.Color("LobbyNavy", EgoColor.FromHex("#15395AF5"));
-	internal static EgoColor Shade => EgoProThemes.Color("LobbyShade", EgoColor.FromHex("#123D662F"));
+	internal static EgoColor Navy => EgoProThemes.Color("LobbyNavy", EgoColor.FromHex("#153552F7"));
+	private static EgoColor NavyHover => EgoColor.Lerp(Navy, Sky, 0.12f);
+	internal static EgoColor Shade => EgoProThemes.Color("LobbyShade", EgoColor.FromHex("#123D6638"));
 	internal static EgoColor HoverIce => EgoProThemes.Color("LobbyHoverIce", CyberTokens.PanelGlassHover);
 
-	internal static EgoColor Highlight => EgoProThemes.Color("Highlight", EgoColor.FromHex("#FFE35F"));
+	internal static EgoColor Highlight => EgoProThemes.Color("Highlight", EgoColor.FromHex("#FFE575"));
 
 	private static void Cover(EgoUi ui, string id, string key, float w, float h, in Callbacks cb)
 	{
@@ -96,9 +97,9 @@ public static partial class MainLobbyViews
 			.Bg(Glass).HoverBg(HoverIce).Shadow(0, 5, 14, Shade).Chamfer(16, 2, 16, 2)
 			.Align(EgoAlign.Center).Justify(EgoJustify.Center).Gap(20).Interactive().InitialFocus())
 		{
-			CyberIcons.Render(ui, "go", CyberIcon.Play, 24, Ocean);
+			CyberIcons.Render(ui, "go", CyberIcon.Play, 24, CyberTokens.CyanBright);
 			ui.Label("prompt", "点击进入大厅").Bold().FontSize(21).Color(Ink);
-			CyberIcons.Render(ui, "chev", CyberIcon.ChevronRight, 24, Ocean);
+			CyberIcons.Render(ui, "chev", CyberIcon.ChevronRight, 24, CyberTokens.CyanBright);
 			if (start.Clicked()) s.NavigateTo(LobbyScreen.Home);
 		}
 		using var footer = ui.Row("ttl_footer").Position(EgoPosition.Absolute).Inset(area.Bottom - 50, area.X)
@@ -228,12 +229,12 @@ public static partial class MainLobbyViews
 		using var bar = ui.Row("hm_top").Position(EgoPosition.Absolute).Inset(area.Y, area.X)
 			.Size(area.Width, h).Align(EgoAlign.Center).Justify(EgoJustify.SpaceBetween);
 		using (var profile = ui.Row("hm_prof").Size(profileW, h).Pad(0, 12).Gap(12)
-			.Align(EgoAlign.Center).Bg(Navy).HoverBg(Ink).Chamfer(3, 14, 3, 14)
+			.Align(EgoAlign.Center).Bg(Navy).HoverBg(NavyHover).Chamfer(3, 14, 3, 14)
 			.Shadow(0, 3, 8, Shade).Interactive())
 		{
 			float avatar = h - 16;
 			using (ui.Row("avatar").Size(avatar, avatar).Shrink(0).Align(EgoAlign.Center).Justify(EgoJustify.Center)
-				.Bg(Ink).Border(2, Sky).Radius(10).Overflow(EgoOverflow.Hidden))
+				.Bg(Navy).Border(2, Sky).Radius(10).Overflow(EgoOverflow.Hidden))
 			{
 				if (s.PlayerAvatarTexId != 0) ui.Image("face", s.PlayerAvatarTexId).Size(avatar - 4, avatar - 4);
 				else CyberIcons.Render(ui, "user", CyberIcon.UserRound, 28, Sky);
@@ -270,7 +271,7 @@ public static partial class MainLobbyViews
 	private static bool Counter(EgoUi ui, string id, CyberIcon icon, string value)
 	{
 		using var pill = ui.Row(id).Height(44).Pad(0, 16).Gap(10)
-			.Align(EgoAlign.Center).Bg(Navy).HoverBg(Ink).Radius(22).Interactive();
+			.Align(EgoAlign.Center).Bg(Navy).HoverBg(NavyHover).Radius(22).Interactive();
 		CyberIcons.Render(ui, "icon", icon, 22, Sky);
 		ui.Label("value", value).Bold().FontSize(15).Color(EgoColor.White);
 		return pill.Clicked();
@@ -283,7 +284,7 @@ public static partial class MainLobbyViews
 		using (var item = ui.Column(id).Size(w, h).Shrink(0).Gap(3)
 			.Align(EgoAlign.Center).Justify(EgoJustify.Center).Radius(10).HoverBg(HoverIce).Interactive())
 		{
-			CyberIcons.Render(ui, "icon", icon, h * 0.39f, Ocean);
+			CyberIcons.Render(ui, "icon", icon, h * 0.39f, CyberTokens.CyanBright);
 			ui.Label("text", title).Bold().FontSize(14.5f).Color(Ink).Ellipsis(1);
 			if (alert)
 			{
@@ -311,7 +312,7 @@ public static partial class MainLobbyViews
 
 		using var actions = ui.Column("hm_actions").Position(EgoPosition.Absolute).Inset(top, x).Width(w).Gap(gap);
 		using (var deck = ui.Row("hm_hero_stage").Size(w, auxH).Pad(0, 14).Gap(10)
-			.Align(EgoAlign.Center).Bg(Navy).HoverBg(Ink).Radius(9).Interactive())
+			.Align(EgoAlign.Center).Bg(Navy).HoverBg(NavyHover).Radius(9).Interactive())
 		{
 			CyberIcons.Render(ui, "cards", CyberIcon.Layers, 23, Sky);
 			var active = GetSelectedPlayerDeck(s);
@@ -332,20 +333,20 @@ public static partial class MainLobbyViews
 		using (var play = ui.Row(resume ? "nav_continue_world" : "nav_new_world")
 			.Size(w, h).Pad(0, compact ? 16 : 22).Gap(16).Align(EgoAlign.Center)
 			.Bg(Ocean).Grad(ui, CyberTokens.AccentDark, 115)
-			.HoverBg(CyberTokens.AccentBright).Border(2, EgoColor.White)
+			.HoverBg(CyberTokens.AccentHover).Border(2, EgoColor.White)
 			.Chamfer(18, 3, 18, 3).Shadow(0, 5, 12, Shade).Interactive().InitialFocus())
 		{
-			CyberIcons.Render(ui, "world", CyberIcon.Compass, compact ? 46 : 58, EgoColor.White);
+			CyberIcons.Render(ui, "world", CyberIcon.Compass, compact ? 46 : 58, CyberTokens.TextOnAccent);
 			using (ui.Column("worldText").Width(w - (compact ? 140 : 166)).Gap(1))
 			{
-				ui.Label("play", resume ? "继续游戏" : "开始游戏").Bold().FontSize(compact ? 24 : 30).Color(EgoColor.White).Ellipsis(1);
+				ui.Label("play", resume ? "继续游戏" : "开始游戏").Bold().FontSize(compact ? 24 : 30).Color(CyberTokens.TextOnAccent).Ellipsis(1);
 				if (!large)
 				{
 					string detail = resume ? $"第 {latest!.Day} 日  ·  {latest.LocationLabel}" : "新建角色  ·  星辉城";
-					ui.Label("detail", detail).Bold().FontSize(13).Color(EgoColor.White).Ellipsis(1);
+					ui.Label("detail", detail).Bold().FontSize(13).Color(CyberTokens.TextOnAccent).Ellipsis(1);
 				}
 			}
-			CyberIcons.Render(ui, "next", CyberIcon.ChevronRight, 30, EgoColor.White);
+			CyberIcons.Render(ui, "next", CyberIcon.ChevronRight, 30, CyberTokens.TextOnAccent);
 			if (play.Clicked())
 			{
 				if (resume) { cb.RefreshWorldSaves(); cb.QuickContinueWorld(); }

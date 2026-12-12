@@ -73,6 +73,11 @@ public sealed record EgoProThemePalette(
 	EgoColor TopGlowStart,
 	EgoColor TopGlowEnd)
 {
+	// AccentBright 也用于正文高亮。只在它能衬托按钮文字时用于悬停底色。
+	public EgoColor AccentHover { get; } = EgoColor.ContrastRatio(AccentBright, TextOnAccent) >= 4.5f
+		? AccentBright
+		: EgoColor.Lerp(Accent, TextOnAccent.RelativeLuminance() < Accent.RelativeLuminance() ? EgoColor.White : EgoColor.Black, 0.18f);
+
 	public EgoThemeVars BuildEgoThemeVars()
 	{
 		EgoThemeVars vars = IsLight ? EgoThemeVars.CreateDefaultLight() : EgoThemeVars.CreateDefaultDark();
@@ -102,15 +107,15 @@ public sealed record EgoProThemePalette(
 			.SetColor("--default-hover", BgBlackBtnHover)
 			.SetColor("--default-foreground", TextPrimary)
 			.SetColor("--accent", Accent)
-			.SetColor("--accent-hover", AccentBright)
+			.SetColor("--accent-hover", AccentHover)
 			.SetColor("--accent-foreground", TextOnAccent)
 			.SetColor("--accent-soft", AccentSelectedTint)
 			.SetColor("--success", Mint)
-			.SetColor("--success-foreground", TextOnAccent)
+			.SetColor("--success-foreground", TextOnAccent.EnsureReadableOn(Mint))
 			.SetColor("--warning", Gold)
-			.SetColor("--warning-foreground", EgoColor.FromHex("#1A1202"))
+			.SetColor("--warning-foreground", EgoColor.FromHex("#1A1202").EnsureReadableOn(Gold))
 			.SetColor("--danger", Danger)
-			.SetColor("--danger-foreground", EgoColor.White)
+			.SetColor("--danger-foreground", EgoColor.White.EnsureReadableOn(Danger))
 			.SetColor("--danger-soft", DangerBg)
 			.SetColor("--info", CyanBright)
 			.SetColor("--info-foreground", IsLight ? EgoColor.White : EgoColor.FromHex("#041926"))
@@ -147,65 +152,65 @@ public static class EgoProThemes
 {
 	public const string DefaultThemeId = EgoPro.Backend.LauncherUserSettings.DefaultUiTheme;
 
-	// 未挂载数据目录时使用晴空蓝。正常启动时由外部 EraScript 覆盖。
+	// 未挂载数据目录时使用浅空蓝。正常启动时由外部 EraScript 覆盖。
 	private static readonly EgoProThemePalette Fallback = new(
 		Id: DefaultThemeId,
-		Name: "晴空蓝",
-		Subtitle: "晴蓝主色 · 明亮白底",
+		Name: "浅空蓝",
+		Subtitle: "浅蓝底色 · 墨蓝文字",
 		IsLight: true,
-		BgVoid: EgoColor.FromHex("#DFEEFA"),
-		BgCyberTop: EgoColor.FromHex("#EFF9FF"),
-		BgCyberBot: EgoColor.FromHex("#D0E6F7"),
-		BgSteelTop: EgoColor.FromHex("#FFFFFF"),
-		BgSteelBot: EgoColor.FromHex("#E8F3FC"),
-		BgSteelDeep: EgoColor.FromHex("#D8E9F7"),
-		BgModalTop: EgoColor.FromHex("#F8FCFF"),
-		BgModalBot: EgoColor.FromHex("#E3F1FC"),
-		BgHeaderBar: EgoColor.FromHex("#F8FCFFFA"),
-		BgBlackBtn: EgoColor.FromHex("#FFFFFFF7"),
-		BgBlackBtnHover: EgoColor.FromHex("#CEF0FF"),
-		BgInputDark: EgoColor.FromHex("#F1F7FB"),
-		BgTabInactive: EgoColor.FromHex("#E1EDF6"),
-		BgSubmenuPanel: EgoColor.FromHex("#F3FAFFFC"),
-		BgSubmenuRow: EgoColor.FromHex("#FFFFFF"),
-		BgSubmenuRowHover: EgoColor.FromHex("#DDF5FF"),
-		BgSettingCard: EgoColor.FromHex("#FFFFFFFA"),
-		BgSettingCardHover: EgoColor.FromHex("#ECF9FF"),
-		BackdropDim: EgoColor.FromHex("#102D5094"),
-		PanelGlass: EgoColor.FromHex("#FAFDFFF5"),
-		PanelGlassHover: EgoColor.FromHex("#CDF2FFFA"),
-		RailTrackBg: EgoColor.FromHex("#C1D8EA"),
-		Accent: EgoColor.FromHex("#006EAD"),
-		AccentBright: EgoColor.FromHex("#005F9E"),
-		AccentDark: EgoColor.FromHex("#164D83"),
-		AccentGlow: EgoColor.FromHex("#1998DD46"),
-		AccentTileTop: EgoColor.FromHex("#EAF9FF"),
-		AccentTileBot: EgoColor.FromHex("#C3E8FF"),
-		AccentSelectedTint: EgoColor.FromHex("#D2EFFF"),
-		TextOnAccent: EgoColor.FromHex("#FFFFFF"),
-		CyanRule: EgoColor.FromHex("#0083BE"),
-		CyanBright: EgoColor.FromHex("#006798"),
-		CyanGlow: EgoColor.FromHex("#27BCF239"),
-		CyanHairline: EgoColor.FromHex("#ACD4E9"),
-		SilverBorder: EgoColor.FromHex("#86AECF"),
-		SilverBorderDim: EgoColor.FromHex("#B8D3E5"),
-		Gold: EgoColor.FromHex("#935607"),
-		Mint: EgoColor.FromHex("#00705F"),
-		Violet: EgoColor.FromHex("#525A9B"),
-		Danger: EgoColor.FromHex("#BF304E"),
-		DangerBg: EgoColor.FromHex("#FFE8EC"),
-		CrimsonStripe: EgoColor.FromHex("#DD3D58"),
-		TextPrimary: EgoColor.FromHex("#183858"),
-		TextMuted: EgoColor.FromHex("#425F7C"),
-		TextDim: EgoColor.FromHex("#526B80"),
-		Ribbon1Start: EgoColor.FromHex("#65CCFA3A"),
-		Ribbon1End: EgoColor.FromHex("#D7F3FF00"),
+		BgVoid: EgoColor.FromHex("#B8D0E1"),
+		BgCyberTop: EgoColor.FromHex("#ADD8E6"),
+		BgCyberBot: EgoColor.FromHex("#B8D0E1"),
+		BgSteelTop: EgoColor.FromHex("#F4FBFF"),
+		BgSteelBot: EgoColor.FromHex("#D5EAF3"),
+		BgSteelDeep: EgoColor.FromHex("#C0D9E9"),
+		BgModalTop: EgoColor.FromHex("#F1FAFD"),
+		BgModalBot: EgoColor.FromHex("#D2E8F2"),
+		BgHeaderBar: EgoColor.FromHex("#ADD8E6FA"),
+		BgBlackBtn: EgoColor.FromHex("#EAF6FB"),
+		BgBlackBtnHover: EgoColor.FromHex("#C2E8F5"),
+		BgInputDark: EgoColor.FromHex("#F6FBFE"),
+		BgTabInactive: EgoColor.FromHex("#D4E7F1"),
+		BgSubmenuPanel: EgoColor.FromHex("#E5F3FAFC"),
+		BgSubmenuRow: EgoColor.FromHex("#E4F3FA"),
+		BgSubmenuRowHover: EgoColor.FromHex("#CDE9F5"),
+		BgSettingCard: EgoColor.FromHex("#9FBFDC"),
+		BgSettingCardHover: EgoColor.FromHex("#B7DDED"),
+		BackdropDim: EgoColor.FromHex("#0D263F94"),
+		PanelGlass: EgoColor.FromHex("#ADD8E6F7"),
+		PanelGlassHover: EgoColor.FromHex("#C8ECF7FA"),
+		RailTrackBg: EgoColor.FromHex("#92B2CA"),
+		Accent: EgoColor.FromHex("#69A5D3"),
+		AccentBright: EgoColor.FromHex("#16446B"),
+		AccentDark: EgoColor.FromHex("#5F99C8"),
+		AccentGlow: EgoColor.FromHex("#4087BE46"),
+		AccentTileTop: EgoColor.FromHex("#E0F3FA"),
+		AccentTileBot: EgoColor.FromHex("#B8D0E1"),
+		AccentSelectedTint: EgoColor.FromHex("#9FBFDC"),
+		TextOnAccent: EgoColor.FromHex("#071B2E"),
+		CyanRule: EgoColor.FromHex("#28638C"),
+		CyanBright: EgoColor.FromHex("#113F60"),
+		CyanGlow: EgoColor.FromHex("#69A5D34A"),
+		CyanHairline: EgoColor.FromHex("#8EB5CE"),
+		SilverBorder: EgoColor.FromHex("#668FAB"),
+		SilverBorderDim: EgoColor.FromHex("#86A9C3"),
+		Gold: EgoColor.FromHex("#643700"),
+		Mint: EgoColor.FromHex("#004737"),
+		Violet: EgoColor.FromHex("#413978"),
+		Danger: EgoColor.FromHex("#8B1536"),
+		DangerBg: EgoColor.FromHex("#FFE8EE"),
+		CrimsonStripe: EgoColor.FromHex("#BB264B"),
+		TextPrimary: EgoColor.FromHex("#13283B"),
+		TextMuted: EgoColor.FromHex("#253F56"),
+		TextDim: EgoColor.FromHex("#304760"),
+		Ribbon1Start: EgoColor.FromHex("#69A5D340"),
+		Ribbon1End: EgoColor.FromHex("#E4FAFF00"),
 		Ribbon2Start: EgoColor.FromHex("#FFFFFF99"),
 		Ribbon2End: EgoColor.FromHex("#FFFFFF07"),
-		Ribbon3Start: EgoColor.FromHex("#65B4EF3D"),
-		Ribbon3End: EgoColor.FromHex("#A3DBFF0C"),
-		TopGlowStart: EgoColor.FromHex("#39CAFFCB"),
-		TopGlowEnd: EgoColor.FromHex("#78DEFF27"));
+		Ribbon3Start: EgoColor.FromHex("#9FBFDC70"),
+		Ribbon3End: EgoColor.FromHex("#ADD8E600"),
+		TopGlowStart: EgoColor.FromHex("#ADD8E6D9"),
+		TopGlowEnd: EgoColor.FromHex("#C3EDF62A"));
 
 	private static EgoProThemePalette[] s_presets = [Fallback];
 	private static IReadOnlyDictionary<string, string>? s_colors;

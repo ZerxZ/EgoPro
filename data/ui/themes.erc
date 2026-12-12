@@ -1,5 +1,6 @@
 // 主界面、战斗、剧场及所有窗口共享一套视觉规范。派生主题仅覆盖配色。
 // 玩家可以在 mods/<id>/data/ui/ 中扩展或覆盖各字段。
+// 以下是基础配色。themes_palette.erc 将这份白底配色保留为 azure，并更新默认 skyline。
 ui_theme("skyline")
     set_is_light(true)
     set_name("晴空蓝")

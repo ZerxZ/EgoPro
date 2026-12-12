@@ -15,18 +15,25 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		Assert.Empty(snap.Diagnostics);
 		var sky = Assert.Single(snap.UiThemes, t => t.Id == LauncherUserSettings.DefaultUiTheme);
 		Assert.True(sky.IsLight && sky.Colors.Count >= 53);
-		var night = Assert.Single(snap.UiThemes, t => t.Id == "midnight");
-		Assert.False(night.IsLight);
-		Assert.NotEqual(sky.Colors["TextPrimary"], night.Colors["TextPrimary"]);
-		Assert.NotEqual(sky.Colors["BgModalTop"], night.Colors["BgModalTop"]);
+		Assert.Equal("#ADD8E6", sky.Colors["BgCyberTop"]);
+		Assert.Equal("#B8D0E1", sky.Colors["BgCyberBot"]);
+		Assert.Equal("#9FBFDC", sky.Colors["BgSettingCard"]);
+		Assert.Equal("#69A5D3", sky.Colors["Accent"]);
+		var white = Assert.Single(snap.UiThemes, t => t.Id == "azure");
+		Assert.True(white.IsLight);
+		Assert.Equal("#006EAD", white.Colors["Accent"]);
+		var dark = snap.UiThemes.Where(t => t.Id is "midnight" or "dusk" or "pine").ToArray();
+		Assert.All(dark, t => Assert.False(t.IsLight));
+		Assert.Equal(3, dark.Select(t => t.Colors["BgModalTop"]).Distinct().Count());
+		Assert.Equal(3, dark.Select(t => t.Colors["Accent"]).Distinct().Count());
 		Assert.Contains(snap.UiEntries, e => e.Kind == "map_art" && e.Art == "dist_home_shop");
 		foreach (string id in new[] { "lagoon", "iris" })
 		{
 			var accent = Assert.Single(snap.UiThemes, t => t.Id == id);
 			Assert.True(accent.IsLight);
-			Assert.Equal(sky.Colors["TextPrimary"], accent.Colors["TextPrimary"]);
-			Assert.Equal(sky.Colors["BgModalTop"], accent.Colors["BgModalTop"]);
-			Assert.NotEqual(sky.Colors["Accent"], accent.Colors["Accent"]);
+			Assert.Equal(white.Colors["TextPrimary"], accent.Colors["TextPrimary"]);
+			Assert.Equal(white.Colors["BgModalTop"], accent.Colors["BgModalTop"]);
+			Assert.NotEqual(white.Colors["Accent"], accent.Colors["Accent"]);
 		}
 		Assert.Contains(snap.UiEntries, e => e.Kind == "banner" && e.Action == "deck");
 		Assert.Equal(59, snap.Cards.Count);

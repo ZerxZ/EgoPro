@@ -4,7 +4,14 @@
 
 ## 在游戏中选色
 
-打开设置的「常规与画面 → 界面配色」。晴空蓝（`skyline`）、海盐青（`lagoon`）、鸢尾蓝（`iris`）和深夜蓝（`midnight`）共用同一套 BA 风格控件。选色会同时更新大厅、建档、剧场、行动总览、地图、卡组、决斗 HUD 和工坊。旧版预设 ID 找不到时使用晴空蓝，不需要删设置文件或重新建档。
+打开「设置 → 常规与画面 → 界面配色」。选色会同时更新大厅、建档、剧场、行动总览、地图、卡组、决斗 HUD 和工坊。已选主题按 ID 保存，找不到时回退到默认的浅空蓝。
+
+| 外观 | 主题与 ID |
+| --- | --- |
+| 浅色 | 浅空蓝 `skyline`（默认）、晴空蓝 `azure`（原白底）、海盐青 `lagoon`、鸢尾蓝 `iris` |
+| 深色 | 深夜蓝 `midnight`、暮影紫 `dusk`、松夜青 `pine` |
+
+浅空蓝以 `#ADD8E6` 为主色，背景用 `#B8D0E1`，卡片用 `#9FBFDC`，主按钮用 `#69A5D3` 搭配深色文字。已有四套基础配色的外部项目可将 `themes_palette.erc` 放在原 `themes.erc` 旁边，热载后即可选用。原先选用 `skyline` 的玩家会看到新版浅空蓝，喜欢原白底时可切换到晴空蓝。
 
 ## 从现有主题派生
 
@@ -18,6 +25,7 @@ ui_theme("ice")
         "Accent": "#006588",
         "AccentBright": "#005275",
         "AccentDark": "#063B5A",
+        "TextOnAccent": "#FFFFFF",
         "AccentSelectedTint": "#D2F2FF",
         "TextPrimary": "#163654",
         "PanelGlass": "#F5FBFFF2",
@@ -29,7 +37,7 @@ ui_theme("ice")
 
 `LobbySky` 负责青色装饰，`LobbyNavy` 负责深蓝标题和字幕底色，`Highlight` 负责黄色提示，`LobbyShade` 负责阴影。可选的 `LobbyInk`、`LobbyOcean`、`LobbyGlass`、`LobbyHoverIce` 分别回退到 `TextPrimary`、`Accent`、`PanelGlass`、`PanelGlassHover`。这些字段供首页、剧场及原生面板共用。
 
-深色配色可以继承 `midnight` 并显式声明 `set_is_light(false)`。使用 `CyanBright` 标注价格和选中项，主按钮底色与正文高亮色分别配置。切换配色时，剧情分支保留当前同台角色，通知会避开选项。
+深色配色可以继承 `midnight`、`dusk` 或 `pine` 并显式声明 `set_is_light(false)`。使用 `CyanBright` 标注价格和选中项。主按钮的渐变两端 `Accent` 和 `AccentDark` 都要能衬托 `TextOnAccent`。如果 `AccentBright` 与按钮文字对比度不足，界面会自动从 `Accent` 派生悬停色。切换配色时，剧情分支保留当前同台角色，通知会避开选项。
 
 ## 调整剧场与首页
 

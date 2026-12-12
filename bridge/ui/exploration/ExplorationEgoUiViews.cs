@@ -1680,7 +1680,7 @@ public static class ExplorationEgoUiViews
 			float nameH = ui.MeasureText(npc.ShortName.AsSpan(), 11f, bold: isSel).Y;
 			ui.DrawBuffer.AddText(
 				new EgoRect(avR.Right + 5f, cr.Center.Y - nameH * 0.5f, MathF.Max(22f, cr.Right - avR.Right - 10f), nameH),
-				ui.TextArena.Alloc(npc.ShortName), 11.0f, isSel ? EgoColor.White : MainLobbyViews.Ink,
+				ui.TextArena.Alloc(npc.ShortName), 11.0f, isSel ? CyberTokens.TextOnAccent : MainLobbyViews.Ink,
 				bold: isSel, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
 
 			if (hov && ui.TryConsumePointerRelease())
@@ -2404,7 +2404,7 @@ public static class ExplorationEgoUiViews
 			? EgoOrbitalPalette.ElectricCyan
 			: (isLight ? EgoColor.FromRgba(18, 138, 250, 90) : EgoOrbitalPalette.ElectricCyan.WithAlpha(0.40f));
 		EgoColor icCol = isLight
-			? (hov ? MainLobbyViews.Ocean : MainLobbyViews.Ink)
+			? (hov ? CyberTokens.CyanBright : MainLobbyViews.Ink)
 			: (hov ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextBright);
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -2584,7 +2584,7 @@ public static class ExplorationEgoUiViews
 				bold: true, textAlign: EgoAlign.Center, zIndex: z + 3);
 		}
 
-		EgoColor heroTop = heroHov || heroActive ? CyberTokens.AccentBright : MainLobbyViews.Ocean;
+		EgoColor heroTop = heroHov || heroActive ? CyberTokens.AccentHover : MainLobbyViews.Ocean;
 		EgoColor heroBot = CyberTokens.AccentDark;
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -2611,7 +2611,7 @@ public static class ExplorationEgoUiViews
 		float hIcSz = compact ? 18f : 22f;
 		ui.DrawBuffer.AddImage(
 			new EgoRect(heroR.X + 18f, heroR.Center.Y - hIcSz * 0.5f, hIcSz, hIcSz),
-			CyberIcons.PackTextureId(heroActive ? CyberIcon.ChevronDown : CyberIcon.LayoutGrid, EgoColor.White),
+			CyberIcons.PackTextureId(heroActive ? CyberIcon.ChevronDown : CyberIcon.LayoutGrid, CyberTokens.TextOnAccent),
 			EgoColor.White, default, z + 1);
 
 		string heroTitle = heroActive ? "收起行动" : MainLobbyViews.Entry("stage_actions")?.Label ?? "行动总览";
@@ -3524,7 +3524,7 @@ public static class ExplorationEgoUiViews
 				});
 
 				EgoColor capNameCol = (isLight ? MainLobbyViews.Ink : EgoColor.White).WithAlpha(alpha);
-				EgoColor capSubCol = (isLight ? MainLobbyViews.Ocean : EgoColor.FromHex("#62CEFF")).WithAlpha(alpha);
+				EgoColor capSubCol = CyberTokens.CyanBright.WithAlpha(alpha);
 				float nmX = card.X + 18f;
 				float nmMaxW = MathF.Max(60f, bondR.X - nmX - 8f);
 				float nmW = MathF.Min(nmMaxW, ui.MeasureText(npc.ShortName.AsSpan(), 14.2f, bold: true).X + 6f);
