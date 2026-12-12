@@ -212,7 +212,10 @@ public sealed class EgoLayoutSolver
                 : measurer.MeasureText(span, style.FontSize, style.Bold, wrapWidth);
             if (style.MaxLines > 0)
             {
-                var maxTextH = style.MaxLines * style.FontSize * 1.35f;
+                // Use the same scaled line metrics as the host. A raw font size clips
+                // single-line labels when accessibility scaling is enabled.
+                var line = measurer.MeasureText("M", style.FontSize, style.Bold, float.PositiveInfinity, style.Monospace);
+                var maxTextH = style.MaxLines * line.Y;
                 if (textSize.Y > maxTextH)
                     textSize = new EgoVec2(textSize.X, maxTextH);
             }

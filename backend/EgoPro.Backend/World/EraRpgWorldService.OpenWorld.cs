@@ -105,7 +105,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		{
 			_openWorld.LoadFromContent(content);
 			LoadEraCommandsAndStorytellersLocked(content);
-			SyncDynamicWorldTablesLocked();
+			RestoreBuildings();
 			bool migrated = MigrateLegacyRenamedNpcIdsLocked();
 			bool merged = MergeMissingCharactersFromCatalogLocked();
 			RebuildOverworldLayoutInternal();
@@ -125,6 +125,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 
 	private void LoadEraCommandsAndStorytellersLocked(EraGameContentSnapshot content)
 	{
+		ReadHousingCatalog(content);
 		_eraCommandCategories.Clear();
 		_eraCommands.Clear();
 		foreach (EraCommandCategoryDef cat in content.CommandCategories)
@@ -216,9 +217,9 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			switch (actionKey)
 			{
 				case "talk":
-					label = _state.IsGroupInteractionMode ? "全员畅谈" : cmd.Label;
+					label = _state.IsGroupInteractionMode ? "多人畅谈" : cmd.Label;
 					sub = _state.IsGroupInteractionMode
-						? $"同室 {presentCount} 人"
+						? $"已选 {presentCount} 人"
 						: (hasTarget ? $"与 {focusedSnap!.ShortName} 聊" : "同室无人");
 					icon = _state.IsGroupInteractionMode ? "users" : icon;
 					enabled = canTalk;
@@ -237,15 +238,21 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 					enabled = hasTarget;
 					break;
 				case "gift":
-					sub = _state.IsGroupInteractionMode ? $"全员 {60 * Math.Max(1, presentCount)}DP" : cmd.Subtitle;
-					enabled = _state.IsGroupInteractionMode ? presentCount > 0 : hasTarget;
+					if (_state.IsGroupInteractionMode)
+					{
+						int cost = GiftCostLocked() * presentCount;
+						label = "多人赠礼";
+						sub = $"{presentCount} 人 · {cost} DP";
+						enabled = presentCount >= 2 && coins >= cost;
+					}
+					else enabled = hasTarget;
 					break;
 				case "dismiss_party":
 					sub = partyCount > 0 ? $"暂别 {partyCount} 人" : "当前无同行";
 					enabled = partyCount > 0;
 					break;
 				case "toggle_group":
-					label = _state.IsGroupInteractionMode ? "全员 · 开" : cmd.Label;
+					label = _state.IsGroupInteractionMode ? "切回单人" : cmd.Label;
 					break;
 				case "tackle_incident":
 					sub = hasAnyInc ? $"直奔处理 ({incidentCount})" : "暂无活跃电报";
@@ -343,7 +350,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		{
 			lock (_sync)
 			{
-				_lastStatusMessage = "✦ 已展开 VN / Gal 剧情剧场模式！";
+				_lastStatusMessage = "正在进入剧情对话。";
 				_snapshotRevision++;
 				return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal(), OpenPanelKey: "vn_theater");
 			}
@@ -452,6 +459,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 				"drop" or "drop_pod" or "drop_pod_spot" or "droppodspot" => RpgRoomPoiKind.DropPodSpot,
 				"arena" or "arena_court" or "arenacourt" or "duel" => RpgRoomPoiKind.ArenaCourt,
 				"shop" or "shop_counter" or "shopcounter" => RpgRoomPoiKind.ShopCounter,
+				"shelter_rest" => RpgRoomPoiKind.ShelterRest,
 				"caravan" or "caravan_plaza" or "caravanplaza" or "transit" => RpgRoomPoiKind.CaravanPlaza,
 				"bedroom" or "home_bedroom" or "homebedroom" or "sleep" => RpgRoomPoiKind.HomeBedroom,
 				"rest" or "shelter" or "shelter_rest" or "shelterrest" => RpgRoomPoiKind.ShelterRest,
@@ -945,6 +953,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 		lock (_sync)
 		{
 			_state.Day++;
+			SettleProperties();
 			_state.MinuteOfDay = 8 * 60;
 			_state.WeatherIndex = _rng.Next(s_weathers.Length);
 			_state.Stamina = _state.MaxStamina;
@@ -961,7 +970,7 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 				{
 					npc.CurrentRoomId = _state.CurrentRoomId;
 				}
-				else if (!npc.IsCardSpirit && !npc.AssignedToShop && npc.IsUnlocked && _rng.Next(100) < 65)
+				else if (!npc.IsCardSpirit && !npc.AssignedToShop && npc.IsUnlocked && (Lease(npc.Id).Building != null || _rng.Next(100) < 65))
 				{
 					string? preferredHome = ResolveCanonicalHomeRoomLocked(npc);
 					if (!string.IsNullOrEmpty(preferredHome))
@@ -1374,6 +1383,26 @@ public sealed partial class EraRpgWorldService : IEraWorldScriptHost
 			.OrderByDescending(static n => n.IsFollowingPlayer)
 			.ThenBy(static n => n.CompanionOrder)
 			.ToList();
+	}
+
+	int IEraWorldScriptHost.GetInteractionCount()
+	{
+		lock (_sync) return InteractionIdsLocked().Length;
+	}
+
+	string IEraWorldScriptHost.GetInteractionIdAt(int index)
+	{
+		lock (_sync) return index < 0 ? "" : InteractionIdsLocked().ElementAtOrDefault(index) ?? "";
+	}
+
+	string IEraWorldScriptHost.GetInteractionNames()
+	{
+		lock (_sync)
+		{
+			var ids = InteractionIdsLocked();
+			var names = ids.Take(4).Select(id => _state.Npcs.First(n => n.Id == id).Name.Split('·')[^1].Trim());
+			return string.Join("、", names) + (ids.Length > 4 ? $" 等 {ids.Length} 人" : "");
+		}
 	}
 
 	int IEraWorldScriptHost.GetRoomNpcCount(string roomId)

@@ -21,6 +21,17 @@ public partial class BackendBridge : Node
 	public delegate void SystemEventEmittedEventHandler(string eventType, Godot.Collections.Dictionary payload);
 
 	private DuelBackendService? _service;
+	private EgoPro.Backend.Content.EraGameContentSnapshot? _uiContent;
+
+	// 热重载和切换工作区均会发布新快照。Godot 控件和主题只在主线程更新。
+	private void SyncUiContent()
+	{
+		var content = _service?.EraContent;
+		if (content is null || ReferenceEquals(content, _uiContent)) return;
+		_uiContent = content;
+		EgoPro.GodotBridge.UI.MainLobbyViews.LoadCatalog(content);
+		EgoPro.GodotBridge.UI.EgoProThemes.LoadCatalog(content, _userSettings.UiTheme);
+	}
 	private EgoPro.GodotBridge.Spine.GodotSpineAssetService? _spineService;
 	private EgoProWorkspaceLocator? _workspace;
 	private LauncherUserSettings _userSettings = new();
@@ -84,6 +95,7 @@ public partial class BackendBridge : Node
 		if (_service is null)
 			return;
 
+		SyncUiContent();
 		// 每帧按上限在主线程安全消费后台队列，防止高并发连锁阻塞渲染帧
 		const int maxPerFrame = 32;
 		for (int i = 0; i < maxPerFrame && _service.TryDequeueEvent(out BackendOutboundEvent? ev); i++)
@@ -794,6 +806,49 @@ public partial class BackendBridge : Node
 		return ToGodotDict(_service!.CardShop.GetSnapshot());
 	}
 
+	public Godot.Collections.Dictionary housing_view(string buildingId, int floor)
+	{
+		EnsureBackendInitialized();
+		return ToGodotDict(_service!.RpgWorld.GetHousingView(buildingId, floor));
+	}
+
+	public Godot.Collections.Dictionary housing_action(string action, string id, int slot, string target)
+	{
+		EnsureBackendInitialized();
+		var outcome = DispatchExplorationOutcome(_service!.RpgWorld.ManageBuilding(action, id, slot, target));
+		return new Godot.Collections.Dictionary { ["success"] = outcome.Success, ["message"] = outcome.Message };
+	}
+
+	public Godot.Collections.Dictionary shop_market_view()
+	{
+		EnsureBackendInitialized();
+		var view = _service!.CardShop.GetMarketView();
+		view["decks"] = _service.GetNpcDeckOptions().Select(d => new Dictionary<string, object?>
+		{
+			["id"] = d.Id, ["name"] = d.DisplayName, ["source"] = d.SourceKind
+		}).ToArray();
+		return ToGodotDict(view);
+	}
+
+	public Godot.Collections.Dictionary shop_trade(string action, string id)
+	{
+		EnsureBackendInitialized();
+		return EmitCardShopResult(_service!.CardShop.Trade(action, id));
+	}
+
+	public Godot.Collections.Dictionary shop_social(string action, string npc, string item)
+	{
+		EnsureBackendInitialized();
+		var outcome = action switch
+		{
+			"gift" => DispatchExplorationOutcome(_service!.RpgWorld.GiveShopItem(npc, item)),
+			"deck" => DispatchExplorationOutcome(_service!.AssignNpcDeck(npc, item)),
+			"staff" => ExplorationToggleShopStaff(npc),
+			_ => throw new ArgumentException(nameof(action))
+		};
+		return new Godot.Collections.Dictionary { ["success"] = outcome.Success, ["message"] = outcome.Message };
+	}
+
 	public Godot.Collections.Dictionary shop_set_open(bool isOpen)
 	{
 		EnsureBackendInitialized();
@@ -1255,6 +1310,12 @@ public partial class BackendBridge : Node
 	{
 		EnsureBackendInitialized();
 		return DispatchExplorationOutcome(_service!.RpgWorld.SelectTargetNpcTyped(npcId));
+	}
+
+	public ExplorationActionOutcome ExplorationSetGroup(string[] ids)
+	{
+		EnsureBackendInitialized();
+		return DispatchExplorationOutcome(_service!.RpgWorld.SetInteractionGroup(ids));
 	}
 
 	public ExplorationActionOutcome ExplorationToggleGroupMode()
@@ -3177,6 +3238,12 @@ public partial class BackendBridge : Node
 		ActiveBanlistId = src.ActiveBanlistId,
 	};
 
+	internal void SaveLobbyPortraits(string[] ids)
+	{
+		_userSettings.LobbyPortraits = ids;
+		SaveUserSettingsSafe();
+	}
+
 	private void SaveUserSettingsSafe()
 	{
 		if (_workspace is null)
@@ -3405,7 +3472,6 @@ public partial class BackendBridge : Node
 			_userSettings.UiTheme = EgoPro.GodotBridge.UI.EgoProThemes.NormalizeId(tid);
 			SaveUserSettingsSafe();
 		};
-		EgoPro.GodotBridge.UI.EgoProThemes.SetActive(_userSettings.UiTheme, showToast: false, persist: false);
 		EgoPro.GodotBridge.UI.EgoProThemes.PersistReducedMotionCallback = enabled =>
 		{
 			if (_exitingTree) return;
@@ -3432,6 +3498,7 @@ public partial class BackendBridge : Node
 				extraExpansionsDir: null);
 		}
 
+		SyncUiContent();
 		_service.Mount.ScanAdditionalSpineRoot(ws.GameRoot);
 		_service.Mount.ScanAdditionalSpineRoot(ws.ExternalDataRoot);
 

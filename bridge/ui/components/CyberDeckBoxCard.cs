@@ -108,7 +108,7 @@ public static class CyberDeckBoxCard
 
 		// Center: 3-Card Fan + Procedural 3D Deck Case Showcase
 		float showcaseW = cw - 24f;
-		float showcaseH = MathF.Max(78f, ch - 82f);
+		float showcaseH = MathF.Max(40f, ch - 108f);
 		EgoColor caseCol = ResolveDeckCaseColor(cosmetics, deckId);
 		RenderShowcaseGraphic(ui, $"{id}_gfx", showcaseW, showcaseH, caseCol, pickupCodes, resolveCard);
 
@@ -116,14 +116,14 @@ public static class CyberDeckBoxCard
 		using (ui.Column($"{id}_bot").Width(cw - 16f).Shrink(0f).Align(EgoAlign.Center).Gap(1f))
 		{
 			string cleanName = CleanDeckLabel(displayName);
-			ui.Label($"{id}_nm", Truncate(cleanName, cw < 185f ? 11 : 13)).Bold().FontSize(13.8f)
-				.Color(activeGlow ? EgoColor.White : CyberTokens.TextPrimary);
+			ui.Label($"{id}_nm", cleanName).Bold().FontSize(13.8f).MaxWidth(cw - 20f).Ellipsis(1)
+				.Color(CyberTokens.TextPrimary);
 
 			string cntStr = (mainCount + extraCount + sideCount) > 0
 				? $"主{mainCount} · 额{extraCount} · 副{sideCount}"
 				: "点击立即选用";
 			ui.Label($"{id}_cnt", cntStr)
-				.FontSize(11f).Color(activeGlow ? CyberTokens.LimeBright : CyberTokens.TextMuted);
+				.FontSize(11f).MaxWidth(cw - 20f).Ellipsis(1).Color(activeGlow ? CyberTokens.LimeBright : CyberTokens.TextMuted);
 		}
 
 		return interactive && res.Clicked;
@@ -249,7 +249,4 @@ public static class CyberDeckBoxCard
 			s = s[(end + 1)..].Trim();
 		return string.IsNullOrEmpty(s) ? (raw ?? "未命名牌组") : s;
 	}
-
-	private static string Truncate(string s, int maxLen) =>
-		string.IsNullOrEmpty(s) ? "" : (s.Length <= maxLen ? s : s[..Math.Max(1, maxLen - 1)] + "…");
 }

@@ -4,9 +4,7 @@ using EgoPro.Backend;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// Master Duel 风格全屏双栏「游戏设置」组件：
-/// - 左侧深钢蓝分类导航栏（圆形酸柠绿返回钮 + 4 大分类选项卡 + 底部快捷开局/卡组/投降区）
-/// - 右侧赛博黑曜石滚动设置卡片区（<see cref="EgoClampedScroll"/> 严格阻断弹窗下滚轮穿透 + 荧光绿音量滑块卡 + 缩进子项）
+/// 全屏双栏设置。左栏为分类与快捷操作，右栏使用 <see cref="EgoClampedScroll"/> 隔离滚动输入。
 /// - 选卡组弹出与卡组编辑器「我的牌组」完全同源的 4–5 列 3D 卡盒 + 3 卡扇形封面可视化选择墙（<see cref="CyberDeckBoxCard"/> + <see cref="EgoVirtualGrid"/>）
 /// - 其余选项弹出居中满高单选列表（<see cref="CyberPrimitives.RenderRadioSheetModal"/>）
 /// </summary>
@@ -119,7 +117,7 @@ public static class DuelSettingsModal
 				.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 				.Border(1f, CyberTokens.CyanHairline))
 			{
-				using (ui.Row("set_sb_hdr").Height(shortSidebar ? 38f : 46f).Shrink(0f).Gap(10f).Align(EgoAlign.Center))
+				using (CyberPrimitives.SectionRibbon(ui, "set_sb_hdr", shortSidebar ? 40f : 46f).Shrink(0f))
 				{
 					if (CyberPrimitives.CircleBackButton(ui, "set_back", shortSidebar ? 34f : 38f))
 					{
@@ -127,7 +125,7 @@ public static class DuelSettingsModal
 						s.CreditsPanel.CloseOverlayIfOpen();
 						s.SettingsOpen = false;
 					}
-					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(shortSidebar ? 16.5f : 19f).Color(CyberTokens.TextPrimary);
+					ui.Label("set_sb_t", "游戏设置").Bold().FontSize(shortSidebar ? 16.5f : 19f).Color(EgoColor.White).MinWidth(0f).Ellipsis(1);
 				}
 
 				float tabW = sideW - (shortSidebar ? 28f : 32f);
@@ -337,7 +335,7 @@ public static class DuelSettingsModal
 
 	private static void RenderGeneralAndAudioTab(EgoUi ui, DuelHudState s, float w, in DuelHudViews.Callbacks cb)
 	{
-		// HeroUI-style Visual Theme Appearance Studio (6 built-in Dark & Light themes, instant live preview!)
+		// EraScript 配色与已加载的 Mod 共用实时预览。
 		if (CyberPrimitives.ThemePresetGrid(ui, "set_theme_grid", w, out string? pickedTheme) && !string.IsNullOrEmpty(pickedTheme))
 		{
 			EgoProThemes.SetActive(pickedTheme, showToast: true);

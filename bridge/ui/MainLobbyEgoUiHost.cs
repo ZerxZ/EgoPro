@@ -90,7 +90,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	public override void _Process(double delta)
 	{
 		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
-		_state.Tick(dt);
+		_state.Tick(dt, IsVisibleInTree() && !ReducedMotion && !LowEffectsMode && !LeftDownThisFrame);
 
 		Vector4 sa = SafeAreaInsets;
 		_state.SafeLeft = sa.X;
@@ -217,7 +217,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		}
 
 		if (_state.CurrentScreen == LobbyScreen.Title &&
-			!_state.SubmenuOpen && !_state.NoticeDialogOpen &&
+			!_state.HasAnyModalOverlay && !FocusNavigator.ActivatedId.IsValid &&
 			(NavAcceptThisFrame || ConsumeShortcut(Key.Enter) || ConsumeShortcut(Key.KpEnter) || ConsumeShortcut(Key.Space)))
 		{
 			_state.NavigateTo(LobbyScreen.Home);
@@ -386,6 +386,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 	public void sync_catalog_snapshot(Godot.Collections.Dictionary cat)
 	{
 		if (cat.Count == 0) return;
+		RefreshLobbyCast();
 
 		_state.PlayerName = ReadStr(cat, "player_name", EraGenderRules.DefaultPlayerName);
 		_playerGenderKey = ReadStr(cat, "player_gender", "male");
@@ -711,6 +712,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		},
 		ResolveCgTexture: (path, fullRes) => CgImageTextureLoader.ResolveForHost(this, path, fullRes),
 		ResolveStaticArt: ResolveLobbyStaticArt,
+		OpenPortraitPicker: () => EmitSignal(SignalName.PortraitPickerRequested, ""),
 		PlaySfx: EmitSfx);
 
 	private (ulong TextureId, float Aspect) ResolveLobbyStaticArt(string key)
@@ -720,13 +722,13 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 
 		if (!_staticArtCache.TryGetValue(key, out var cached))
 		{
-			string resPath = key switch
+			string resPath = _lobbyArtPaths.TryGetValue(key, out string? portraitPath) ? portraitPath : key switch
 			{
+				"bg:academy" => "res://assets/backgrounds/dist_academy.jpg",
+				"bg:observatory" => "res://assets/backgrounds/dist_observatory.jpg",
+				"brand:title" => "res://assets/branding/egoaltersphere_logo_zh.png",
 				"bg:registration" => "res://assets/backgrounds/dist_starlight_city.jpg",
 				"cg:tushan_first_meeting" => "res://assets/cg/cg_tushan_first_meeting.png",
-				"npc:tushan_qingzhi" => "res://assets/portraits/npc/tushan_qingzhi/默认.png",
-				"npc:tushan_feiying" => "res://assets/portraits/npc/tushan_feiying/默认.png",
-				"npc:tushan_ruotao" => "res://assets/portraits/npc/tushan_ruotao/默认.png",
 				_ => "",
 			};
 
@@ -736,7 +738,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 			{
 				try
 				{
-					string abs = ProjectSettings.GlobalizePath(resPath);
+					string abs = System.IO.Path.IsPathRooted(resPath) ? resPath : ProjectSettings.GlobalizePath(resPath);
 					if (System.IO.File.Exists(abs))
 					{
 						byte[] bytes = System.IO.File.ReadAllBytes(abs);
@@ -897,6 +899,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		BeginNativeLineEditSync();
 		bool showNewGameName = IsVisibleInTree()
 			&& _state.CurrentScreen == LobbyScreen.WorldNewGame
+			&& !_state.HasAnyModalOverlay
 			&& _state.NewGameStep == 1
 			&& _state.NewGameNameInputRect.Width > 20f;
 		if (showNewGameName)
@@ -905,13 +908,14 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 				"newgame_player_name",
 				_state.NewGameNameInputRect,
 				_state.NewGamePlayerName,
-				"输入主角姓名（默认：决斗者）...",
+				$"输入姓名（默认{EraGenderRules.DefaultPlayerName}）",
 				onChanged: txt => _state.NewGamePlayerName = txt,
 				visible: true,
 				fontSize: 14f);
 		}
 		bool showDeckSearch = IsVisibleInTree()
 			&& !string.IsNullOrEmpty(_state.ActiveDeckPickerSeat)
+			&& !_state.NoticeDialogOpen
 			&& _state.DeckPickerSearchRect.Width > 20f;
 		if (showDeckSearch)
 		{
@@ -930,7 +934,7 @@ public partial class MainLobbyEgoUiHost : EgoGuiCanvasHost
 		}
 		bool showSpineSearch = IsVisibleInTree()
 			&& _state.CurrentScreen == LobbyScreen.SpineGallery
-			&& !_state.SubmenuOpen
+			&& !_state.HasAnyModalOverlay
 			&& _state.SpineGallery.SearchBoxRect.Width > 20f;
 		if (showSpineSearch)
 		{

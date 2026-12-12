@@ -11,6 +11,30 @@ public sealed class AlterSphereGridTests
 		new(initialContent: content, initialScripts: scripts ?? [], width: 4, height: 4, rngSeed: 42, seedDefaultBoard: false);
 
 	[Fact]
+	public void HomeRoutes_StopAtFirstVacantSite_AndReconnectExistingBuildings()
+	{
+		using var svc = CreateEmptyService();
+		var initial = Neighborhood.Build(svc.GetSnapshot());
+		Assert.Equal(5, initial.Count);
+		Assert.Equal(4, initial.Single(n => n.Id == "home").Links.Length);
+		void BuildAt(int x, int y)
+		{
+			var card = svc.GrantTileCardToHand(AlterSphereCatalog.TileAzureOcean);
+			Assert.True(svc.PlaceFromHand(card.InstanceId, x, y).Success);
+		}
+		BuildAt(0, 0);
+		BuildAt(1, 1);
+		var before = Neighborhood.Build(svc.GetSnapshot());
+		Assert.True(before.Single(n => n.Id == "0,1").Reachable);
+		Assert.False(before.Single(n => n.Id == "0,0").Reachable);
+		BuildAt(0, 1);
+		var after = Neighborhood.Build(svc.GetSnapshot());
+		Assert.True(after.Single(n => n.Id == "0,0").Reachable);
+		Assert.All(after, n => Assert.All(n.Links, link =>
+			Assert.Contains(n.Id, after.Single(other => other.Id == link).Links)));
+	}
+
+	[Fact]
 	public void MoveAndSwap_PreservesTileLevelProgressAndRecalculatesAdjacency()
 	{
 		using AlterSphereService svc = CreateEmptyService();

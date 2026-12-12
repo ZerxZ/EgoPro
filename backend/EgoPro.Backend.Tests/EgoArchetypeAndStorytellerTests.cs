@@ -236,6 +236,39 @@ public sealed class EgoArchetypeAndStorytellerTests
     }
 
     [Fact]
+    public void SelectedInteractionGroup_UpdatesOnlyParticipantsAndChargesOncePerPerson()
+    {
+        using var temp = new TemporaryGroupWorld();
+        var shop = new PlayerCardShopService(Path.Combine(temp.Path, "shop.json"), OriginalStarlightPack.CreateNamedCardRepository(), static (_, _) => null);
+        var rpg = new EraRpgWorldService(Path.Combine(temp.Path, "rpg.json"), shop, new EgoDuelStorytellerService(shop, seed: 101),
+            () => new EraPlayerProfile(Name: "玩家", Gender: EraGender.Male), seed: 202);
+        var initial = rpg.GetExplorationSnapshot();
+        var ids = initial.PresentNpcs.Take(2).Select(n => n.Id).ToArray();
+        Assert.False(rpg.SetInteractionGroup([ids[0], ids[0]]).Success);
+        Assert.False(rpg.SetInteractionGroup([ids[0], "absent"]).Success);
+        Assert.True(rpg.SetInteractionGroup(ids).Success);
+        var talk = rpg.ExecuteCommandByCode(100);
+        Assert.True(talk.Success, talk.Message);
+        Assert.Equal(ids, talk.Snapshot.InteractionMemberIds);
+        var gift = rpg.ExecuteCommandByCode(104);
+        Assert.True(gift.Success, gift.Message);
+        Assert.Equal(talk.Snapshot.DpCoins - 120, gift.Snapshot.DpCoins);
+        foreach (var npc in initial.PresentNpcs)
+        {
+            bool member = ids.Contains(npc.Id);
+            Assert.Equal(npc.Favorability + (member ? 16 : 0), talk.Snapshot.PresentNpcs.Single(n => n.Id == npc.Id).Favorability);
+            Assert.Equal(npc.Favorability + (member ? 44 : 0), gift.Snapshot.PresentNpcs.Single(n => n.Id == npc.Id).Favorability);
+        }
+        Assert.False(rpg.SelectTargetNpcTyped(ids[0]).Snapshot.IsGroupInteractionMode);
+    }
+
+    private sealed class TemporaryGroupWorld : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("egopro_group_").FullName;
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+
+    [Fact]
     public void ExplorationUiSnapshot_SupportsMultiCharacterGroupModeFogOfWarNumberedCommandsAndTagDuel()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"egopro_exp_snap_{Guid.NewGuid():N}");

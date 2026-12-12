@@ -36,6 +36,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		public string LastText = "";
 	}
 	private readonly Dictionary<string, NativeLineEditSlot> _nativeLineEdits = new(StringComparer.Ordinal);
+	private bool _nativeMouseDown;
 
 	private static SystemFont? _sharedRegularFont;
 	private static SystemFont? _sharedBoldFont;
@@ -318,6 +319,12 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 	/// </summary>
 	protected void ClearPendingPointerInput()
 	{
+		_nativeMouseDown = false;
+		_activeTouchIndex = -1;
+		_touchCapturedByHud = false;
+		_touchIsScrolling = false;
+		_clearTouchHoverNextFrame = false;
+		_typedChar = '\0';
 		_leftDown = false;
 		_leftPressed = false;
 		_leftReleased = false;
@@ -544,6 +551,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		base._Notification(what);
 		if (what is (int)NotificationResized or (int)NotificationVisibilityChanged)
 		{
+			if (what == (int)NotificationVisibilityChanged && !IsVisibleInTree())
+			{
+				ClearPendingPointerInput();
+				ReleaseAllNativeLineEditFocus();
+			}
 			if (Engine.IsEditorHint() && RenderInEditor)
 				BuildUiFrame(0.016f);
 			QueueRedraw();
@@ -665,6 +677,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Name = $"EgoLineEdit_{slotId}",
 				Visible = false,
 				ClearButtonEnabled = clearButton,
+				VirtualKeyboardEnabled = true,
+				VirtualKeyboardShowOnFocus = true,
 				ZIndex = 130,
 			};
 			ApplyThemeToLineEdit(le);
@@ -679,12 +693,14 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				if (slot.SuppressSignal) return;
 				slot.LastText = newText ?? "";
 				slot.OnChanged?.Invoke(slot.LastText);
+				MarkDirty();
 			};
 			le.TextSubmitted += submittedText =>
 			{
 				if (slot.SuppressSignal) return;
 				slot.LastText = submittedText ?? "";
 				slot.OnSubmitted?.Invoke(slot.LastText);
+				MarkDirty();
 			};
 			AddChild(le);
 			_nativeLineEdits[slotId] = slot;
@@ -694,7 +710,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		slot.OnSubmitted = onSubmitted;
 		slot.TouchedThisFrame = true;
 
-		bool shouldShow = visible && rect.Width > 16f && rect.Height > 12f;
+		bool shouldShow = visible && rect.Width > 16f && rect.Height > 12f && !IsInputBlockedByHigherHost();
 		if (!shouldShow)
 		{
 			if (slot.Control.Visible)
@@ -705,8 +721,16 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			return;
 		}
 
-		slot.Control.Position = new Vector2(rect.X, rect.Y);
 		slot.Control.Size = new Vector2(rect.Width, rect.Height);
+		float y = rect.Y;
+		int keyboardHeight = s_isMobilePlatform && slot.Control.IsEditing() ? DisplayServer.VirtualKeyboardGetHeight() : 0;
+		if (keyboardHeight > 0)
+		{
+			// 键盘高度是窗口像素。仅在遮住当前输入框时上移，收起后恢复布局位置。
+			float keyboardTop = Size.Y * (1f - keyboardHeight / (float)Math.Max(1, DisplayServer.WindowGetSize().Y));
+			y = MathF.Max(SafeAreaInsets.Y, MathF.Min(y, keyboardTop - slot.Control.Size.Y - 8f));
+		}
+		slot.Control.Position = new Vector2(rect.X, y);
 		slot.Control.PlaceholderText = placeholder ?? "";
 		slot.Control.AddThemeFontSizeOverride("font_size", ResolveScaledFontPx(fontSize, _uiFontScale));
 
@@ -732,7 +756,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			slot.Control.Visible = true;
 		if (requestFocus && !slot.Control.HasFocus())
 		{
-			slot.Control.GrabFocus();
+			slot.Control.Edit();
 			slot.Control.CaretColumn = slot.Control.Text.Length;
 		}
 	}
@@ -762,6 +786,17 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 			if (slot.Control.HasFocus())
 				slot.Control.ReleaseFocus();
 		}
+	}
+
+	private LineEdit? HitNativeEdit(Vector2 localPosition)
+	{
+		foreach (NativeLineEditSlot slot in _nativeLineEdits.Values)
+		{
+			LineEdit edit = slot.Control;
+			if (edit.Visible && edit.Editable && edit.GetRect().HasPoint(localPosition))
+				return edit;
+		}
+		return null;
 	}
 
 	public ulong GetTextureId(string key) =>
@@ -949,7 +984,7 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		// strictly block pointer, keyboard, and gamepad input from leaking into background stages!
 		if (IsInputBlockedByHigherHost())
 		{
-			if (_leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None)
+			if (_nativeMouseDown || _activeTouchIndex >= 0 || _leftDown || _rightDown || _middleDown || _joyHeldDir != EgoNavDir.None)
 				ClearPendingPointerInput();
 			if (HasAnyNativeLineEditFocus())
 				ReleaseAllNativeLineEditFocus();
@@ -974,8 +1009,19 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				Vector2 pos = GetGlobalTransformWithCanvas().AffineInverse() * st.Position;
 				if (st.Pressed)
 				{
+					// _Input 先于 Godot GUI。原生输入框独占本次触摸，不创建 EgoGui 点击或滚动。
+					// 没有模拟鼠标事件的设备也需要进入编辑态，单独 GrabFocus 不会开始输入。
+					if (HitNativeEdit(pos) is { } edit)
+					{
+						_touchScrollVelocity = _smoothScrollRemaining = Vector2.Zero;
+						_ui.FocusRingVisible = false;
+						if (!edit.IsEditing())
+							edit.Edit();
+						return;
+					}
 					if (_activeTouchIndex < 0 || _activeTouchIndex == st.Index)
 					{
+						ReleaseAllNativeLineEditFocus();
 						_activeTouchIndex = st.Index;
 						_touchStartPos = pos;
 						_touchIsScrolling = false;
@@ -1089,16 +1135,29 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 				break;
 			}
 			case InputEventMouseButton mb:
+				Vector2 mpos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
+				if (mb.ButtonIndex == MouseButton.Left)
+				{
+					// 让 LineEdit 收到完整的按下/释放序列（包括触摸模拟的鼠标），保留光标、选择和清空按钮。
+					if (mb.Pressed)
+						_nativeMouseDown = HitNativeEdit(mpos) is not null;
+					if (_nativeMouseDown)
+					{
+						if (!mb.Pressed) _nativeMouseDown = false;
+						return;
+					}
+					if (mb.Pressed && mb.Device != -1)
+						ReleaseAllNativeLineEditFocus();
+				}
 				if (mb.Device == -1)
 				{
 					// 当触摸命中 HUD 时同步吞掉系统模拟的鼠标事件，避免穿透到 3D 棋盘或误关闭操作菜单
-					Vector2 mpos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
 					if (_touchCapturedByHud || IsPointOverHud(mpos))
 						GetViewport()?.SetInputAsHandled();
 					break;
 				}
 				_clearTouchHoverNextFrame = false;
-				_mousePos = GetGlobalTransformWithCanvas().AffineInverse() * mb.Position;
+				_mousePos = mpos;
 				if (mb.ButtonIndex == MouseButton.Left)
 				{
 					_leftDown = mb.Pressed;
@@ -1151,6 +1210,10 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 					QueueSmoothWheelImpulse(-ResolveWheelFactor(mb.Factor), 0f);
 				}
 				break;
+			case InputEventKey key when key.Pressed && !key.CtrlPressed && !key.MetaPressed
+				&& key.Keycode is not (Key.Escape or Key.F5) && HasAnyNativeLineEditFocus():
+				// 输入法候选确认、空格及方向键只交给 LineEdit，不能同时激活背景控件。
+				return;
 			case InputEventKey key when key.Pressed && !key.Echo:
 				_activeModality = EgoInputModality.MouseKeyboard;
 				_modifiers = MapModifiers(key);
@@ -1452,7 +1515,8 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		if (!_hasFrameData && (RenderCallback is not null || _loadedBlueprint is not null))
 			BuildUiFrame(0.016f);
 
-		if (!_hasFrameData)
+		// 无头环境仍生成完整布局和输入帧，Dummy 渲染器没有可提交的材质。
+		if (!_hasFrameData || DisplayServer.GetName() == "headless")
 			return;
 
 		Vector2 vp = ResolveHostViewportSize();
@@ -1719,8 +1783,11 @@ public partial class EgoGuiCanvasHost : Control, IEgoTextMeasurer
 		return false;
 	}
 
+	protected virtual bool SuppressToasts => false;
+
 	private bool IsTopMostVisibleToastHost()
 	{
+		if (SuppressToasts) return false;
 		Viewport? myVp = IsInsideTree() ? GetViewport() : null;
 		EgoGuiCanvasHost? top = null;
 		for (int i = 0; i < s_activeHosts.Count; i++)

@@ -11,18 +11,18 @@ namespace EgoPro.GodotBridge.UI;
 /// </summary>
 public static class DeckTestHandModal
 {
-	private static readonly EgoColor Backdrop = EgoColor.FromRgba(4, 8, 16, 184);
-	private static readonly EgoColor ModalBg = EgoColor.FromRgba(12, 18, 32, 250);
-	private static readonly EgoColor PanelBg = EgoColor.FromRgba(18, 28, 46, 240);
-	private static readonly EgoColor CardBg = EgoColor.FromRgba(24, 36, 56, 244);
-	private static readonly EgoColor BtnBg = EgoColor.FromHex("#243652");
-	private static readonly EgoColor BtnActiveBg = EgoColor.FromHex("#1A5D75");
-	private static readonly EgoColor BtnBorder = EgoColor.FromHex("#5C84B8");
-	private static readonly EgoColor BorderCyan = EgoColor.FromHex("#54C4EE");
-	private static readonly EgoColor BorderGold = EgoColor.FromHex("#E9C46A");
-	private static readonly EgoColor BorderMint = EgoColor.FromHex("#6FF2C6");
-	private static readonly EgoColor BorderDanger = EgoColor.FromHex("#E76F51");
-	private static readonly EgoColor TextMuted = EgoColor.FromHex("#C2D6F2");
+	private static EgoColor Backdrop => CyberTokens.BackdropDim;
+	private static EgoColor ModalBg => CyberTokens.BgModalTop;
+	private static EgoColor PanelBg => CyberTokens.BgSteelBot;
+	private static EgoColor CardBg => CyberTokens.BgSettingCard;
+	private static EgoColor BtnBg => CyberTokens.BgBlackBtn;
+	private static EgoColor BtnActiveBg => CyberTokens.LimeSelectedTint;
+	private static EgoColor BtnBorder => CyberTokens.SilverBorderDim;
+	private static EgoColor BorderCyan => CyberTokens.Accent;
+	private static EgoColor BorderGold => CyberTokens.Gold;
+	private static EgoColor BorderMint => CyberTokens.Mint;
+	private static EgoColor BorderDanger => CyberTokens.Danger;
+	private static EgoColor TextMuted => CyberTokens.TextMuted;
 
 	public static void Render(EgoUi ui, EgoGuiCanvasHost host, DeckEditorState s, DeckEditorViews.Callbacks cb)
 	{
@@ -44,7 +44,7 @@ public static class DeckTestHandModal
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(modalW, modalH).Pad(16f).Gap(10f).ZIndex(78)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.6f, DeckEditorTheme.CyanRule).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 36f, MainLobbyViews.Shade).CapturePointer())
 		{
 			float innerW = modalW - 32f;
 
@@ -157,7 +157,7 @@ public static class DeckTestHandModal
 									cardInfoMode: s.CardInfoMode,
 									topRightTag: i >= 5 ? tag : null);
 								ui.Label("th_cnm", Truncate(card?.Name ?? $"#{code}", 9)).Width(cardW).Height(20f).Shrink(0f).Bold().FontSize(12.5f)
-									.Color(i >= 5 ? BorderGold : EgoColor.White);
+									.Color(i >= 5 ? BorderGold : CyberTokens.TextPrimary);
 							}
 						}
 					}
@@ -166,7 +166,7 @@ public static class DeckTestHandModal
 
 			// Section B: Mode B — Playable Solitaire Hand Test (In-Memory OCG Server + Passive Zero-Disruption Dummy)
 			using (ui.Column("th_sol_box").Width(width).Grow(1f).Pad(14f).Gap(10f)
-				.Bg(EgoColor.FromRgba(16, 36, 48, 240)).Border(1.6f, BorderMint).Radius(10f))
+				.Bg(CardBg).Border(1.6f, BorderMint).Radius(10f))
 			{
 				float innerW = width - 28f;
 				ui.Label("th_sol_ttl", "✦ 模式 B：可实操单人展开试手（内嵌 OCG 规则引擎 · 零干扰木桩对手）")
@@ -251,7 +251,7 @@ public static class DeckTestHandModal
 
 					float chartH = 104f;
 					using (ui.Row("an_bars").Size(cw, chartH).Shrink(0f).Gap(6f).Align(EgoAlign.End)
-						.Pad(6f, 8f).Bg(EgoColor.FromRgba(8, 13, 24, 224)).Border(1f, BtnBorder).Radius(7f))
+						.Pad(6f, 8f).Bg(CardBg).Border(1f, BtnBorder).Radius(7f))
 					{
 						int buckets = rep.MainLevelCurve.Count;
 						float colW = MathF.Max(24f, (cw - 16f - 6f * Math.Max(0, buckets - 1)) / Math.Max(1, buckets));
@@ -333,7 +333,7 @@ public static class DeckTestHandModal
 
 							using var row = u.Row("od_row").Size(cw, ch).Shrink(0f).Pad(4f, 8f).Gap(8f)
 								.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-								.Bg(selected ? EgoColor.FromRgba(24, 64, 86, 246) : CardBg)
+								.Bg(selected ? BtnActiveBg : CardBg)
 								.Border(1.2f, selected ? BorderMint : EgoColor.FromRgba(70, 96, 136, 180))
 								.Radius(6f).Interactive();
 
@@ -355,7 +355,7 @@ public static class DeckTestHandModal
 									DuelHudPrompts.GetCardFrameBorder(nc?.Type ?? 0),
 									3, -1, -1, borderW: 1f);
 
-								u.Label("od_nm", item.Name).Bold().FontSize(13.5f).Color(selected ? BorderMint : EgoColor.White);
+								u.Label("od_nm", item.Name).Bold().FontSize(13.5f).Color(selected ? BorderMint : CyberTokens.TextPrimary);
 							}
 
 							using (u.Row("od_r").Shrink(0f).Gap(16f).Align(EgoAlign.Center))
@@ -383,7 +383,7 @@ public static class DeckTestHandModal
 		CustomGroupOdds odds = DeckAnalyticsService.ComputeCustomGroupOdds(deckSize, groupCopies);
 
 		using (ui.Column("an_grp_box").Size(width, height).Pad(10f).Gap(8f)
-			.Bg(EgoColor.FromRgba(18, 30, 50, 244)).Border(1.4f, BorderGold).Radius(9f))
+			.Bg(CardBg).Border(1.4f, BorderGold).Radius(9f))
 		{
 			float innerW = width - 20f;
 			using (ui.Row("an_ghdr").Width(innerW).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center).Gap(6f))
@@ -392,7 +392,7 @@ public static class DeckTestHandModal
 				using (ui.Row("an_gacts").Gap(5f))
 				{
 					if (ui.Button("an_sel3", "全选满3").Height(26f).Pad(5f).Bold().FontSize(11.5f)
-						.Bg(BtnBg).Border(1.1f, BorderCyan).Color(EgoColor.White).Radius(5f).Clicked())
+						.Bg(BtnBg).Border(1.1f, BorderCyan).Color(CyberTokens.TextPrimary).Radius(5f).Clicked())
 					{
 						s.CustomOddsCodes.Clear();
 						foreach (CardOpeningOddsEntry e in rep.MainCardOdds)
@@ -401,7 +401,7 @@ public static class DeckTestHandModal
 					if (s.CustomOddsCodes.Count > 0)
 					{
 						if (ui.Button("an_sclr", "清空").Height(26f).Pad(5f).FontSize(11.5f)
-							.Bg(EgoColor.FromHex("#522430")).Border(1.1f, BorderDanger).Color(EgoColor.FromHex("#FFE0D6")).Radius(5f).Clicked())
+							.Bg(CyberTokens.DangerBg).Border(1.1f, BorderDanger).Color(CyberTokens.Danger).Radius(5f).Clicked())
 							s.CustomOddsCodes.Clear();
 					}
 				}
@@ -427,7 +427,7 @@ public static class DeckTestHandModal
 	{
 		using (ui.Row($"om_{key}").Width(width).Height(68f).Shrink(0f).Pad(8f, 10f).Gap(10f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(10, 16, 28, 232)).Border(1.2f, EgoColor.FromRgba(accent.R, accent.G, accent.B, 160)).Radius(7f))
+			.Bg(CardBg).Border(1.2f, EgoColor.FromRgba(accent.R, accent.G, accent.B, 160)).Radius(7f))
 		{
 			ui.Label($"oml_{key}", label).Width(74f).Shrink(0f).Bold().FontSize(13.5f).Color(accent);
 
@@ -451,9 +451,9 @@ public static class DeckTestHandModal
 
 	private static bool RenderToggleChip(EgoUi ui, string id, string label, bool active, EgoColor accent) =>
 		ui.Button(id, label).Height(32f).Pad(7f).Bold().FontSize(13f)
-			.Bg(active ? EgoColor.FromRgba(accent.R, accent.G, accent.B, 84) : CardBg)
+			.Bg(active ? CyberTokens.LimeSelectedTint : CardBg)
 			.Border(active ? 1.5f : 1.1f, active ? accent : BtnBorder)
-			.Color(active ? EgoColor.White : TextMuted).Radius(6f).Clicked();
+			.Color(active ? CyberTokens.TextPrimary : TextMuted).Radius(6f).Clicked();
 
 	private static string Truncate(string s, int maxChars) =>
 		string.IsNullOrEmpty(s) || s.Length <= maxChars ? s : s[..Math.Max(1, maxChars - 1)] + "…";

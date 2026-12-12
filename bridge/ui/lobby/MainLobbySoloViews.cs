@@ -8,8 +8,8 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// 单人模式 / 剧本与挑战组件化视图集（对齐参考图 5 / 图 6 / 图 7 / 图 8 / 图 9）：
 /// - <see cref="RenderSoloHub"/>（推荐挑战 + 上次游玩 + 剧情一览 / 训练试手入口）
-/// - <see cref="RenderSoloGateList"/>（左侧 3 列传送门方卡网格 + 右侧大图预览、传送门概述与荧光酸柠绿「玩」）
-/// - <see cref="RenderSoloGateDetail"/>（横向酸柠绿连线章节节点轨 + 右侧节点详情面板与「登场卡片」入口）
+/// - <see cref="RenderSoloGateList"/>（左侧 3 列传送门方卡网格 + 右侧大图预览、传送门概述与「玩」按钮）
+/// - <see cref="RenderSoloGateDetail"/>（横向连线章节节点轨 + 右侧节点详情面板与「登场卡片」入口）
 /// - <see cref="RenderFeaturedCardsScreen"/>（登场卡片高清横排/网格展墙 + 点击复用 <see cref="CyberCardDetailPanel"/> 检视）
 /// </summary>
 public static class MainLobbySoloViews
@@ -31,7 +31,7 @@ public static class MainLobbySoloViews
 
 		using (ui.Div("solo_hub_root")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(70)
-			.Bg(EgoColor.FromHex("#140C28")).Grad(ui, CyberTokens.BgCyberBot, 135f)
+			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
 			.CapturePointer())
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "sh_bg");
@@ -63,8 +63,8 @@ public static class MainLobbySoloViews
 				{
 					// Left: Purple-tinted "推荐" Box
 					using (ui.Column("sh_rec_box").Size(recBoxW, topBoxH).Pad(14f, 16f).Gap(10f)
-						.Bg(EgoColor.FromRgba(62, 24, 96, 130))
-						.Border(1.4f, EgoColor.FromRgba(168, 108, 224, 175)).Radius(10f))
+						.Bg(CyberTokens.PanelGlass)
+						.Border(1.4f, CyberTokens.SilverBorderDim).Radius(10f))
 					{
 						ui.Label("sh_rec_l", "推荐").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
 
@@ -90,7 +90,7 @@ public static class MainLobbySoloViews
 
 					// Right: "上次玩的" Box
 					using (ui.Column("sh_last_box").Size(lastBoxW, topBoxH).Pad(14f, 16f).Gap(10f)
-						.Bg(EgoColor.FromRgba(34, 30, 56, 160))
+						.Bg(CyberTokens.PanelGlass)
 						.Border(1.3f, CyberTokens.SilverBorderDim).Radius(10f))
 					{
 						ui.Label("sh_last_l", "上次玩的").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
@@ -119,7 +119,7 @@ public static class MainLobbySoloViews
 					if (CyberLobbyWidgets.BannerFeatureCard(
 						ui, "sh_all_stories", "剧情与剧本一览",
 						$"浏览全部 {s.SoloGates.Count} 个原创挑战传送门与外置 EraScript 剧本章节",
-						botW, botH, EgoColor.FromRgba(20, 44, 78, 236), EgoColor.FromRgba(10, 18, 38, 248),
+						botW, botH, CyberTokens.LimeTileTop, CyberTokens.LimeTileBot,
 						artTexId: cb.ResolveCardArt(cover0).TexId,
 						tag: $"{s.SoloGates.Count} 篇章", hasAlert: s.SoloGates.Any(static g => g.HasNewAlert)))
 					{
@@ -132,7 +132,7 @@ public static class MainLobbySoloViews
 					if (CyberLobbyWidgets.BannerFeatureCard(
 						ui, "sh_practice_all", "训练和单人展开试手",
 						"零对手干扰起手试手、自由连招演练与自定义 3D 决斗盘规则验证",
-						botW, botH, EgoColor.FromRgba(24, 54, 46, 236), EgoColor.FromRgba(8, 22, 26, 248),
+						botW, botH, CyberTokens.LimeTileTop, CyberTokens.LimeTileBot,
 						artTexId: cb.ResolveCardArt(cover1).TexId,
 						tag: "SOLITAIRE"))
 					{
@@ -259,7 +259,7 @@ public static class MainLobbySoloViews
 						float heroH = MathF.Min(230f, bodyH * 0.38f);
 						ulong coverTex = cb.ResolveCardArt(gate.CoverCardCode).TexId;
 						using (ui.Row("sgl_hero").Size(rightW, heroH).Shrink(0f).Pad(16f, 20f).Gap(16f).Align(EgoAlign.Center)
-							.Bg(gate.AccentTop).Grad(ui, gate.AccentBot, 135f)
+							.Bg(CyberTokens.BgSettingCard).Grad(ui, CyberTokens.LimeSelectedTint, 135f)
 							.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
 							.Overflow(EgoOverflow.Hidden))
 						{
@@ -276,7 +276,7 @@ public static class MainLobbySoloViews
 							using (ui.Column("sgl_htxt").Grow(1f).Gap(6f))
 							{
 								ui.Label("sgl_htag", gate.CategoryTag).Bold().FontSize(12f).Color(CyberTokens.LimeBright);
-								ui.Label("sgl_htitle", gate.Title).Bold().FontSize(22f).Color(EgoColor.White);
+								ui.Label("sgl_htitle", gate.Title).Bold().FontSize(22f).Color(CyberTokens.TextPrimary);
 								ui.Label("sgl_hsub", gate.ShortSubtitle).Width(MathF.Max(120f, rightW - 200f)).FontSize(13f).Color(CyberTokens.TextPrimary);
 							}
 						}
@@ -289,7 +289,7 @@ public static class MainLobbySoloViews
 						{
 							using (ui.Row("sgl_ov_tab").Width(MathF.Min(240f, rightW * 0.56f)).Height(34f).Pad(0f, 14f).Gap(7f).Shrink(0f)
 								.Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(216, 228, 244, 240)).Chamfer(0f, 16f, 0f, 0f))
+								.Bg(CyberTokens.Accent).Chamfer(0f, 16f, 0f, 0f))
 							{
 								CyberIcons.Render(ui, "sgl_ov_ic", CyberIcon.BookOpen, 15f, CyberTokens.LimeTextDark);
 								ui.Label("sgl_ov_tt", "传送门概述").Bold().FontSize(14f).Color(CyberTokens.LimeTextDark);
@@ -339,7 +339,7 @@ public static class MainLobbySoloViews
 
 		using (ui.Div("sgd_root")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(70)
-			.Bg(gate.AccentBot).Grad(ui, CyberTokens.BgCyberBot, 135f)
+			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
 			.CapturePointer())
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "sgd_bg");
@@ -415,7 +415,7 @@ public static class MainLobbySoloViews
 					.Pad(0f).Gap(0f)
 					.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 					.Border(1.4f, CyberTokens.CyanHairline)
-					.Shadow(-14f, 0f, 36f, EgoColor.FromRgba(0, 0, 0, 220))
+					.Shadow(-14f, 0f, 36f, MainLobbyViews.Shade)
 					.CapturePointer())
 				{
 					// Drawer Header ("剧情 / 练习 / 决斗" + Golden "COMPLETE!!")
@@ -441,9 +441,9 @@ public static class MainLobbySoloViews
 						ulong artTex = cb.ResolveCardArt(gate.CoverCardCode).TexId;
 						using (ui.Column("sgd_art_col").Width(artW).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
 						using (ui.Div("sgd_art_fr").Size(artW, artH).Pad(4f)
-							.Bg(gate.AccentTop).Grad(ui, gate.AccentBot, 135f)
+							.Bg(CyberTokens.BgSettingCard).Grad(ui, CyberTokens.LimeSelectedTint, 135f)
 							.Border(1.6f, CyberTokens.SilverBorder).Radius(6f)
-							.Shadow(0f, 10f, 26f, EgoColor.FromRgba(0, 0, 0, 195)))
+							.Shadow(0f, 10f, 26f, MainLobbyViews.Shade))
 						{
 							if (artTex != 0UL)
 								ui.Image("sgd_art_i", artTex).Size(artW - 8f, artH - 8f);
@@ -453,7 +453,7 @@ public static class MainLobbySoloViews
 									.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(8f))
 								{
 									ui.Label("sgd_aph_g", activeNode.Glyph).Bold().FontSize(60f).Color(CyberTokens.LimeBright);
-									ui.Label("sgd_aph_t", gate.Title).Bold().FontSize(18f).Color(EgoColor.White);
+									ui.Label("sgd_aph_t", gate.Title).Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
 								}
 							}
 						}
@@ -630,7 +630,7 @@ public static class MainLobbySoloViews
 			.Pad(12f).Gap(8f)
 			.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 			.Border(1.6f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 40f, EgoColor.FromRgba(0, 0, 0, 230))
+			.Shadow(0f, 16f, 40f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			bool isMon = nc is not null && nc.HasType(CardType.Monster);

@@ -4,20 +4,7 @@ using EgoPro.Backend;
 
 namespace EgoPro.GodotBridge.UI;
 
-/// <summary>
-/// Pure <see cref="EgoGui"/> low-level 16:9 renderer for EgoPro's Exploration &amp; Daily Life stage
-/// modeled faithfully on <b>eraOCG2</b> (text-first continuous narrative &amp; numbered command workflow)
-/// harmonized with <see cref="MainLobbyEgoUiHost"/>'s deep royal-indigo visual system:
-/// <para>
-/// • <b>Zero awkward placeholder mannequins</b>: the left 72% is dedicated to the spacious scrollable
-///   eraOCG2 story &amp; dialogue log, framed above by the active room &amp; same-room target bar and below by
-///   the <c>[100]</c>–<c>[400]</c> Era numbered command dock.<br/>
-/// • <b>Right 28% eraOCG2 Status Column</b>: compact MASTER vital bars (体力/气力/DP/口碑, strictly zero Duel LP),
-///   TARGET profile panel with compact card-art portrait slot (custom <c>avatars/</c> PNG or signature ace card),
-///   clickable 3×3 fog-of-war tile map, and Starlight city dispatches.<br/>
-/// • <b>120Hz Zero-GC</b>: zero per-frame string/array/closure allocations; respects <c>LowEffectsMode</c>.
-/// </para>
-/// </summary>
+/// <summary>探索舞台。立绘互动、对话和事件 CG 共享同一份探索快照。</summary>
 public static class ExplorationEgoUiViews
 {
 	private const float HalfPi = MathF.PI * 0.5f;
@@ -35,6 +22,8 @@ public static class ExplorationEgoUiViews
 	{
 		public required Action<string> SelectTarget { get; init; }
 		public required Action ToggleGroupMode { get; init; }
+		public required Action<int> BrowseCast { get; init; }
+		public required Action ChatWithCast { get; init; }
 		public required Action<string> MoveToRoom { get; init; }
 		public Action<string, string>? MoveToRoomAndFocus { get; init; }
 		public required Action<int, int> StepCompass { get; init; }
@@ -52,8 +41,7 @@ public static class ExplorationEgoUiViews
 		public required Action<ExplorationIncidentSnapshot, bool> ExecuteIncidentAction { get; init; }
 		public required Action<string> DismissIncident { get; init; }
 		public required Action ToggleLowEffects { get; init; }
-		public required Action TogglePresentationMode { get; init; }
-		public required Action<ExplorationInteractionMode> SetInteractionMode { get; init; }
+
 		public required Action ToggleVnTheater { get; init; }
 		public required Action ToggleSafeStreamMode { get; init; }
 		public required Action<string> CycleNpcOutfit { get; init; }
@@ -138,13 +126,12 @@ public static class ExplorationEgoUiViews
 		}
 
 		bool modalBlocksBase = state.HasModalOpen;
+		bool drawerBlocksHeader = state.ActionDockExpanded || state.RoomRosterDrawerOpen;
 		bool stageBlocked = modalBlocksBase || state.SystemMenuOpen;
-		bool isGalSlg = state.InteractionMode == ExplorationInteractionMode.GalSlg;
+		// 只有真正的台词、分支事件和 CG 覆盖探索。移动、选人和系统提示留在日志里。
 		bool hasActiveEventCg = !string.IsNullOrEmpty(snap.ActiveCgId) && !string.IsNullOrEmpty(snap.ActiveCgImagePath);
-		bool galPureStoryOrCg = isGalSlg && (hasActiveEventCg || state.VnTheaterActive || state.VnDialogue.UiHidden || (state.GalDialogueProgress > 0.02f && !state.ShowBacklogHistory && !state.IsNvlOverlayOpen));
-
-		// 0. Full-Bleed 16:9 / 21:9 Starlight City Scenery Backdrop (or Active Event CG!) + Atmospheric Readability Scrims
-		RenderUnifiedBackdrop(ui, state, snap, w, h, in cb, airyLobbyScrim: isGalSlg, suppressScrims: galPureStoryOrCg, hasActiveEventCg: hasActiveEventCg);
+		bool showDialogue = state.DialogueActive || hasActiveEventCg;
+		RenderUnifiedBackdrop(ui, state, snap, w, h, in cb, airyLobbyScrim: true, suppressScrims: showDialogue, hasActiveEventCg: hasActiveEventCg);
 
 		// Ultrawide ergonomic HUD shell: background stays 100% full-bleed while HUD centers comfortably on 21:9 / 32:9 monitors!
 		float hudMaxW = MathF.Min(safeW, MathF.Max(1600f, safeH * 1.66f));
@@ -152,54 +139,24 @@ public static class ExplorationEgoUiViews
 
 		bool compactViewport = safeH < 520f || hudMaxW < 1040f;
 		float pad = compactViewport ? 6f : 10f;
-		const float colGap = 12f;
-		float topH = compactViewport ? 42f : 46f;
+		float topH = state.LargeText ? 66f : compactViewport ? 42f : 46f;
 
-		// 1. Top Header Bar:
-		//    - In GalSlg Story Dialogue / Pure CG mode: completely hidden for 100% unobstructed Galgame immersion!
-		//    - In GalSlg Idle Lobby mode: airy Blue Archive segmented slanted ribbons (open sky center gap!).
-		//    - In Chronicle / Classic modes: unified full-width single-row tactical header bar.
 		var topRect = new EgoRect(hudX + pad, safeY + pad, hudMaxW - pad * 2f, topH);
-		if (!galPureStoryOrCg)
-		{
-			if (isGalSlg)
-				RenderBlueArchiveTopHeader(ui, state, snap, topRect, modalBlocksBase, in cb);
-			else
-				RenderTopHeaderBar(ui, state, snap, topRect, modalBlocksBase, in cb);
-		}
+		if (!showDialogue)
+			RenderBlueArchiveTopHeader(ui, state, snap, topRect, modalBlocksBase || drawerBlocksHeader, in cb);
 
-		// 2. Three Interaction Modes (1-Click Top-Bar Switcher):
-		//    - Mode 1 (GalSlg): Blue Archive Lobby × Galgame Story Stage (full-height portraits, airy corner zoning, borderless gradient dialogue)
-		//    - Mode 2 (ThreeColumnChronicle): Lilith's Throne 3-column dark novel reader + 5×3 hotkey grid + bottom-left roguelike minimap
-		//    - Mode 3 (EraClassic): eraOCG2 2-column classic text terminal + [100]..[400] Era command matrix
 		float bodyGap = compactViewport ? 5f : 8f;
-		float bodyY = galPureStoryOrCg ? (safeY + pad) : (topRect.Bottom + bodyGap);
+		float bodyY = showDialogue ? (safeY + pad) : (topRect.Bottom + bodyGap);
 		float bodyH = MathF.Max(220f, (safeY + safeH) - bodyY - pad);
 
-		if (isGalSlg)
-		{
-			var stageArea = new EgoRect(hudX + pad, bodyY, hudMaxW - pad * 2f, bodyH);
-			RenderGalgamePortraitStage(ui, state, snap, stageArea, stageBlocked, in cb);
-		}
-		else if (state.InteractionMode == ExplorationInteractionMode.ThreeColumnChronicle)
-		{
-			var stageArea = new EgoRect(hudX + pad, bodyY, hudMaxW - pad * 2f, bodyH);
-			ExplorationThreeColumnChronicleView.Render(ui, state, snap, stageArea, stageBlocked, in cb);
-		}
+		var stageArea = new EgoRect(hudX + pad, bodyY, hudMaxW - pad * 2f, bodyH);
+		if (showDialogue)
+			RenderDialogueOverlay(ui, state, snap, stageArea, stageBlocked, in cb);
 		else
-		{
-			float rightW = Math.Clamp(hudMaxW * 0.275f, 280f, 412f);
-			float leftW = MathF.Max(300f, hudMaxW - pad * 2f - rightW - colGap);
-
-			var leftArea = new EgoRect(hudX + pad, bodyY, leftW, bodyH);
-			var rightArea = new EgoRect(leftArea.Right + colGap, bodyY, rightW, bodyH);
-
-			RenderEraLeftStage(ui, state, snap, leftArea, stageBlocked, in cb);
-			RenderEraRightSidebar(ui, state, snap, rightArea, stageBlocked, in cb);
-		}
+			RenderGalgamePortraitStage(ui, state, snap, stageArea, stageBlocked, in cb);
 
 		// 2.4 Non-blocking 3-Step First-Run Onboarding Banner (auto-dismissed once completed or skipped)
-		if (!state.OnboardingDismissed && !stageBlocked && !state.VnTheaterActive && !compactViewport)
+		if (!state.OnboardingDismissed && !drawerBlocksHeader && !stageBlocked && !showDialogue && !compactViewport)
 		{
 			ExplorationEgoUiModals.RenderOnboardingBanner(ui, state, topRect, in cb);
 		}
@@ -213,11 +170,6 @@ public static class ExplorationEgoUiViews
 		// 3. Interactive Decoupled Modal Overlays (wrapped in PushOpacityScope so child pills fade cleanly with ZERO ghost bleed;
 		//    suppresses fading-out overlays immediately if another modal or VN Theater took focus!)
 		bool anyNewFocus = state.HasModalOpen || state.VnTheaterActive;
-		if (state.TransitOverlayProgress > 0.01f && (state.TransitOverlayOpen || !anyNewFocus))
-		{
-			using (ui.DrawBuffer.PushOpacityScope(state.TransitOverlayProgress))
-				ExplorationOverworldMapView.Render(ui, state, snap, w, h, in cb);
-		}
 		if (state.CharInfoOverlayProgress > 0.01f && (state.CharInfoOverlayOpen || !anyNewFocus))
 		{
 			using (ui.DrawBuffer.PushOpacityScope(state.CharInfoOverlayProgress))
@@ -286,9 +238,9 @@ public static class ExplorationEgoUiViews
 		{
 			var vnActions = new EgoDialogueBalloonActions
 			{
-				OnToggleStoryTheater = cb.ToggleVnTheater,
-				StoryTheaterLabel = state.VnTheaterActive ? "退出剧场" : "VN剧场",
-				StoryTheaterActive = state.VnTheaterActive,
+
+
+
 				ResolveSpeakerAvatar = cb.ResolveSpeakerAvatarTextureId,
 			};
 			EgoDialogueBalloon.Render(ui, state.VnDialogue, default, fullVp, inputBlocked: state.VnDialogue.BacklogOpen, actions: vnActions, baseZIndex: 280);
@@ -401,7 +353,7 @@ public static class ExplorationEgoUiViews
 			// Subtle time-of-day atmospheric color grading (bright crisp day, warm dusk, serene moonlit night)
 			bool isDusk = string.Equals(snap.TimeSlotLabel, "黄昏", StringComparison.Ordinal)
 				|| string.Equals(snap.TimeSlotLabel, "傍晚", StringComparison.Ordinal);
-			float bright = state.GalStagePortraitMode ? 1.0f : 0.42f;
+			float bright = airyLobbyScrim || suppressScrims ? 1.0f : 0.42f;
 			EgoColor imgTint = snap.IsNight
 				? EgoColor.FromFloats(0.58f * bright, 0.68f * bright, 0.92f * bright, 1f)
 				: (isDusk
@@ -478,8 +430,9 @@ public static class ExplorationEgoUiViews
 		return MathF.Max(minW, MathF.Ceiling(textW + iconW + 22f));
 	}
 
+
 	/// <summary>
-	/// Blue Archive-inspired airy segmented slanted top header for <see cref="ExplorationInteractionMode.GalSlg"/>:
+	/// Blue Archive-inspired airy segmented slanted top header for the portrait stage:
 	/// bold angled dark-navy left status plate + open sunlit sky gap in center + frosted slanted resource &amp; system ribbons on right.
 	/// </summary>
 	private static void RenderBlueArchiveTopHeader(
@@ -490,31 +443,21 @@ public static class ExplorationEgoUiViews
 		bool inputBlocked,
 		in Callbacks cb)
 	{
-		bool compactBar = bar.Width < 1100f;
-		bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
+		bool compactBar = bar.Width < (state.LargeText ? 1300f : 920f) || ui.MeasureText("人物".AsSpan(), 12f, bold: true).X * 6f + 620f > bar.Width;
+		bool isLight = MainLobbyViews.Glass.RelativeLuminance() >= 0.35f;
 		bool navBlocked = inputBlocked || state.SystemMenuOpen;
 
-		EgoColor glassTop = isLight
-			? EgoColor.FromRgba(252, 254, 255, 228)
-			: EgoOrbitalPalette.ObsidianTop.WithAlpha(0.80f);
-		EgoColor glassBot = isLight
-			? EgoColor.FromRgba(236, 246, 255, 236)
-			: EgoOrbitalPalette.ObsidianBot.WithAlpha(0.88f);
-		EgoColor glassBorder = isLight
-			? EgoColor.FromRgba(18, 138, 250, 90)
-			: EgoOrbitalPalette.ElectricCyan.WithAlpha(0.36f);
-		EgoColor glassText = isLight
-			? EgoColor.FromHex("#1A2E4C")
-			: EgoOrbitalPalette.TextBright;
-		EgoColor glassDivider = isLight
-			? EgoColor.FromRgba(26, 46, 76, 44)
-			: EgoOrbitalPalette.BorderDim.WithAlpha(0.50f);
+		EgoColor glassTop = MainLobbyViews.Glass;
+		EgoColor glassBot = MainLobbyViews.Glass.WithAlpha(0.90f);
+		EgoColor glassBorder = MainLobbyViews.Ocean.WithAlpha(0.34f);
+		EgoColor glassText = MainLobbyViews.Ink;
+		EgoColor glassDivider = MainLobbyViews.Ink.WithAlpha(0.18f);
 
-		float stripH = MathF.Min(40f, bar.Height - 4f);
+		float stripH = MathF.Min(state.LargeText ? 50f : 40f, bar.Height - 4f);
 		float stripY = bar.Y + (bar.Height - stripH) * 0.5f;
 		float rx = bar.Right;
 
-		// 1. Top-Right Utility & 3-Mode Slanted Glass Ribbon ([人物] / [剧场·书卷·经典] / [存档] / [系统])
+		// 1. Top-Right Utility & save and system controls
 		float btnH = stripH - 6f;
 		float btnY = stripY + 3f;
 		string sysLabel = compactBar ? "菜单" : "系统";
@@ -522,15 +465,7 @@ public static class ExplorationEgoUiViews
 		float sysW = MeasureCompactPillWidth(ui, sysLabel, hasIcon: true, btnH, minW: 66f);
 		float saveW = compactBar ? 0f : MeasureCompactPillWidth(ui, "存档", hasIcon: true, btnH, minW: 64f);
 		float cgW = compactBar ? 0f : MeasureCompactPillWidth(ui, "CG", hasIcon: true, btnH, minW: 56f);
-		float alterW = compactBar ? 0f : MeasureCompactPillWidth(ui, "星域", hasIcon: true, btnH, minW: 64f);
-		float playerW = compactBar ? 0f : MeasureCompactPillWidth(ui, "人物", hasIcon: true, btnH, minW: 64f);
-		float modeFz = btnH >= 32f ? 11.6f : 10.6f;
-		float maxModeTxtW = MathF.Max(
-			ui.MeasureText("剧场".AsSpan(), modeFz, bold: true).X,
-			MathF.Max(ui.MeasureText("书卷".AsSpan(), modeFz, bold: true).X, ui.MeasureText("经典".AsSpan(), modeFz, bold: true).X));
-		float segW = MathF.Max(compactBar ? 140f : 156f, MathF.Ceiling((maxModeTxtW + (compactBar ? 12f : 16f)) * 3f + 8f));
-
-		float utilInnerW = (compactBar ? 0f : playerW + 10f + alterW + 10f + cgW + 10f) + segW + 10f + (compactBar ? 0f : saveW + 10f) + sysW;
+		float utilInnerW = sysW + (compactBar ? 0f : cgW + saveW + 20f);
 		float utilRibbonW = utilInnerW + 24f;
 		var utilRibbon = new EgoRect(rx - utilRibbonW, stripY, utilRibbonW, stripH);
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -562,12 +497,6 @@ public static class ExplorationEgoUiViews
 			if (DrawBaHeaderRibbonItem(ui, new EgoRect(ux, btnY, saveW, btnH), "存档", CyberIcon.Save, EgoOrbitalPalette.ElectricCyan, false, isLight, navBlocked, 11))
 				cb.SaveProgress();
 		}
-
-		ux -= 5f;
-		DrawBaHeaderSlash(ui, ux, stripY + 9f, stripH - 18f, glassDivider, 11);
-		ux -= (5f + segW);
-		RenderThreeModeSwitcher(ui, state, new EgoRect(ux, btnY + 1f, segW, btnH - 2f), navBlocked, in cb, zIndex: 11);
-
 		if (!compactBar)
 		{
 			ux -= 5f;
@@ -575,21 +504,6 @@ public static class ExplorationEgoUiViews
 			ux -= (5f + cgW);
 			if (DrawBaHeaderRibbonItem(ui, new EgoRect(ux, btnY, cgW, btnH), "CG", CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold, state.CgGalleryOverlayOpen, isLight, navBlocked, 11))
 				cb.OpenCgGallery?.Invoke();
-
-			ux -= 5f;
-			DrawBaHeaderSlash(ui, ux, stripY + 9f, stripH - 18f, glassDivider, 11);
-			ux -= (5f + alterW);
-			if (DrawBaHeaderRibbonItem(ui, new EgoRect(ux, btnY, alterW, btnH), "星域", CyberIcon.Map, EgoOrbitalPalette.EmeraldGlow, state.AlterSphereOverlayOpen, isLight, navBlocked, 11))
-				cb.OpenAlterSphereGrid?.Invoke();
-
-			ux -= 5f;
-			DrawBaHeaderSlash(ui, ux, stripY + 9f, stripH - 18f, glassDivider, 11);
-			ux -= (5f + playerW);
-			if (DrawBaHeaderRibbonItem(ui, new EgoRect(ux, btnY, playerW, btnH), "人物", CyberIcon.UserRound, EgoOrbitalPalette.ElectricCyan, false, isLight, navBlocked, 11))
-			{
-				state.CloseAllOverlays();
-				state.PlayerSheetOverlayOpen = true;
-			}
 		}
 
 		rx = utilRibbon.X - 8f;
@@ -624,16 +538,17 @@ public static class ExplorationEgoUiViews
 			EgoColor stCol = (state.StaminaRatio > 0.35f ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.AlertCrimson).EnsureReadableOn(glassTop, 4.2f);
 			EgoColor dpCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(glassTop, 4.2f);
 
+			float vitH = ui.MeasureText(stNum.AsSpan(), vitFz, bold: true, monospace: true).Y;
 			float sx = resR.X + 16f;
 			ui.DrawBuffer.AddImage(new EgoRect(sx, resR.Center.Y - 7f, 14f, 14f), CyberIcons.PackTextureId(CyberIcon.Zap, stCol), EgoColor.White, default, 11);
-			ui.DrawBuffer.AddText(new EgoRect(sx + 18f, resR.Center.Y - 8f, stW - 14f, 17f), ui.TextArena.Alloc(stNum), vitFz, glassText, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true, zIndex: 11);
+			ui.DrawBuffer.AddText(new EgoRect(sx + 18f, resR.Center.Y - vitH * 0.5f, stW - 14f, vitH), ui.TextArena.Alloc(stNum), vitFz, glassText, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true, zIndex: 11);
 
 			float midDivX = sx + stW + 2f;
 			DrawBaHeaderSlash(ui, midDivX, stripY + 9f, stripH - 18f, glassDivider, 11);
 
 			float dx = midDivX + 10f;
 			ui.DrawBuffer.AddImage(new EgoRect(dx, resR.Center.Y - 7f, 14f, 14f), CyberIcons.PackTextureId(CyberIcon.Coins, dpCol), EgoColor.White, default, 11);
-			ui.DrawBuffer.AddText(new EgoRect(dx + 18f, resR.Center.Y - 8f, dpW - 14f, 17f), ui.TextArena.Alloc(dpNum), vitFz, glassText, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true, zIndex: 11);
+			ui.DrawBuffer.AddText(new EgoRect(dx + 18f, resR.Center.Y - vitH * 0.5f, dpW - 14f, vitH), ui.TextArena.Alloc(dpNum), vitFz, glassText, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true, zIndex: 11);
 
 			if (resHov && ui.TryConsumePointerRelease())
 			{
@@ -644,18 +559,18 @@ public static class ExplorationEgoUiViews
 		}
 
 		// 3. Top-Left Bold Angled Dark-Navy Status Plate (exact Blue Archive "Lv. Sensei" angled top-left anchor!)
-		float maxPlateW = MathF.Min(bar.Width * 0.44f, MathF.Max(220f, rx - bar.X - 16f));
+		float maxPlateW = MathF.Max(1f, MathF.Min(bar.Width * (compactBar ? 0.54f : 0.44f), rx - bar.X - 12f));
 		string dateStr = compactBar ? $"{state.DayText} {state.ClockText}" : state.FullDateClockText;
 		string locStr = $"{snap.CurrentCityName} · {snap.DistrictName} · {snap.RoomName}";
 		float dateW = ui.MeasureText(dateStr.AsSpan(), 10.6f, bold: true).X;
 		float locW = ui.MeasureText(locStr.AsSpan(), 12.6f, bold: true).X;
-		float plateW = Math.Clamp(MathF.Max(dateW, locW) + 64f, 224f, maxPlateW);
+		float plateW = Math.Clamp(MathF.Max(dateW, locW) + 64f, MathF.Min(224f, maxPlateW), maxPlateW);
 		var plateR = new EgoRect(bar.X, bar.Y, plateW, bar.Height);
 		bool plateHov = !navBlocked && plateR.Contains(ui.Input.PointerPos);
 
-		EgoColor plateTop = EgoColor.FromRgba(16, 30, 56, 232);
-		EgoColor plateBot = EgoColor.FromRgba(24, 44, 78, 240);
-		EgoColor plateCyan = EgoColor.FromHex("#3CC8FF");
+		EgoColor plateTop = MainLobbyViews.Navy;
+		EgoColor plateBot = EgoColor.Lerp(MainLobbyViews.Navy, MainLobbyViews.Ocean, 0.24f);
+		EgoColor plateCyan = MainLobbyViews.Sky;
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
@@ -702,11 +617,11 @@ public static class ExplorationEgoUiViews
 		float tx = plateR.X + 18f + haloSz;
 		float tw = MathF.Max(80f, plateR.Right - tx - 20f);
 		ui.DrawBuffer.AddText(
-			new EgoRect(tx, plateR.Y + 5f, tw, 15f),
-			ui.TextArena.Alloc(dateStr), 10.6f, EgoColor.FromHex("#F5D99A"),
+			new EgoRect(tx, plateR.Y + (state.LargeText ? 0f : 3f), tw, state.LargeText ? 29f : 18f),
+			ui.TextArena.Alloc(dateStr), 10.6f, MainLobbyViews.Highlight,
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 11);
 		ui.DrawBuffer.AddText(
-			new EgoRect(tx, plateR.Y + 22f, tw, 18f),
+			new EgoRect(tx, plateR.Y + (state.LargeText ? 28f : 20f), tw, state.LargeText ? 36f : 22f),
 			ui.TextArena.Alloc(locStr), 12.6f, plateHov ? plateCyan : EgoColor.White,
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 11);
 
@@ -750,203 +665,22 @@ public static class ExplorationEgoUiViews
 
 		EgoColor fg = active
 			? accent
-			: (isLight ? EgoColor.FromHex("#1A2E4C") : EgoOrbitalPalette.TextBright);
+			: (isLight ? MainLobbyViews.Ink : EgoOrbitalPalette.TextBright);
 		EgoColor icCol = active || hov
 			? accent.EnsureReadableOn(isLight ? EgoColor.White : EgoOrbitalPalette.ObsidianTop, 3.8f)
 			: fg.WithAlpha(0.88f);
 
 		float icSz = 14f;
-		float textW = ui.MeasureText(label.AsSpan(), 11.6f, bold: true).X;
+		var textSize = ui.MeasureText(label.AsSpan(), 11.6f, bold: true);
+		float textW = textSize.X;
 		float contentW = icSz + 5f + textW;
 		float cx = rect.Center.X - contentW * 0.5f;
 		ui.DrawBuffer.AddImage(new EgoRect(cx, rect.Center.Y - icSz * 0.5f, icSz, icSz), CyberIcons.PackTextureId(icon, icCol), EgoColor.White, default, zIndex + 1);
 		ui.DrawBuffer.AddText(
-			new EgoRect(cx + icSz + 5f, rect.Center.Y - 7.5f, textW + 6f, 16f),
+			new EgoRect(cx + icSz + 5f, rect.Center.Y - textSize.Y * 0.5f, textW + 6f, textSize.Y),
 			ui.TextArena.Alloc(label), 11.6f, fg, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, zIndex: zIndex + 1);
 
 		return hov && ui.TryConsumePointerRelease();
-	}
-
-	private static void RenderTopHeaderBar(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect bar,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		bool compactBar = bar.Width < 1140f;
-		float radius = bar.Height <= 46f ? 12f : 14f;
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, bar, radius,
-			EgoOrbitalPalette.ObsidianTop,
-			EgoOrbitalPalette.ObsidianBot,
-			EgoOrbitalPalette.BorderDim, EgoOrbitalPalette.ElectricCyan,
-			borderWidth: 1f, frostStrength: 0.12f);
-
-		float rx = bar.Right - 8f;
-		float btnH = MathF.Min(38f, bar.Height - 10f);
-		float btnY = bar.Y + (bar.Height - btnH) * 0.5f;
-		float gap = compactBar ? 5f : 6f;
-		bool navBlocked = inputBlocked || state.SystemMenuOpen;
-
-		// Rightmost: Unified System / Compact Menu trigger (folds 安心/画质/主题/大厅 on desktop, + 人物/卡店/迷宫塔/存档 on compact)
-		string sysLabel = compactBar ? "菜单" : "系统";
-		CyberIcon sysIcon = compactBar ? CyberIcon.Menu : CyberIcon.Settings;
-		float sysW = MeasureCompactPillWidth(ui, sysLabel, hasIcon: true, btnH, minW: 72f);
-		rx -= sysW;
-		var sysRect = new EgoRect(rx, btnY, sysW, btnH);
-		state.SystemMenuTriggerRect = sysRect;
-		EgoColor sysAccent = state.SystemMenuOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim;
-		if (DrawCompactPill(ui, state, EgoId.Hash("tb_sys"), sysRect, sysLabel, CyberIcons.PackTextureId(sysIcon, state.SystemMenuOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextBright), sysAccent, inputBlocked))
-		{
-			state.SystemMenuOpen = !state.SystemMenuOpen;
-		}
-
-		if (!compactBar)
-		{
-			float saveW = MeasureCompactPillWidth(ui, "存档", hasIcon: true, btnH, minW: 72f);
-			rx -= (saveW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_save"), new EgoRect(rx, btnY, saveW, btnH), "存档", CyberIcons.PackTextureId(CyberIcon.Save, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.ElectricCyan, navBlocked))
-				cb.SaveProgress();
-		}
-
-		// 3-Mode Inline Segmented Switcher: [剧场] | [书卷] | [经典] (dynamically measured for 1.58x font safety)
-		float modeFz = btnH >= 34f ? 12.2f : 11.2f;
-		float maxModeTxtW = MathF.Max(
-			ui.MeasureText("剧场".AsSpan(), modeFz, bold: true).X,
-			MathF.Max(ui.MeasureText("书卷".AsSpan(), modeFz, bold: true).X, ui.MeasureText("经典".AsSpan(), modeFz, bold: true).X));
-		float segW = MathF.Max(compactBar ? 148f : 164f, MathF.Ceiling((maxModeTxtW + (compactBar ? 14f : 18f)) * 3f + 8f));
-		rx -= (segW + gap);
-		RenderThreeModeSwitcher(ui, state, new EgoRect(rx, btnY, segW, btnH), navBlocked, in cb);
-
-		if (!compactBar)
-		{
-			string shopLbl = snap.ShopIsOpen && snap.ShopCustomerCount > 0 ? $"店({snap.ShopCustomerCount})" : "卡店";
-			float shopW = MeasureCompactPillWidth(ui, shopLbl, hasIcon: true, btnH, minW: 68f);
-			rx -= (shopW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_shop"), new EgoRect(rx, btnY, shopW, btnH), shopLbl, CyberIcons.PackTextureId(CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, navBlocked))
-				cb.OpenCardShop();
-
-			float dossierW = MeasureCompactPillWidth(ui, "图鉴", hasIcon: true, btnH, minW: 68f);
-			rx -= (dossierW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_dossier"), new EgoRect(rx, btnY, dossierW, btnH), "图鉴", CyberIcons.PackTextureId(CyberIcon.BookOpen, EgoOrbitalPalette.RoseOrbit), EgoOrbitalPalette.RoseOrbit, navBlocked))
-			{
-				state.CloseAllOverlays();
-				state.DossierActiveTab = 0;
-				state.DossierDetailScroll = 0f;
-				state.CharInfoOverlayOpen = true;
-			}
-
-			float cgTopW = MeasureCompactPillWidth(ui, "CG", hasIcon: true, btnH, minW: 58f);
-			rx -= (cgTopW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_cg"), new EgoRect(rx, btnY, cgTopW, btnH), "CG", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, navBlocked))
-				cb.OpenCgGallery?.Invoke();
-
-			float alterTopW = MeasureCompactPillWidth(ui, "星域", hasIcon: true, btnH, minW: 66f);
-			rx -= (alterTopW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_altersphere"), new EgoRect(rx, btnY, alterTopW, btnH), "星域", CyberIcons.PackTextureId(CyberIcon.Map, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, navBlocked))
-				cb.OpenAlterSphereGrid?.Invoke();
-
-			float playerW = MeasureCompactPillWidth(ui, "人物", hasIcon: true, btnH, minW: 68f);
-			rx -= (playerW + gap);
-			if (DrawCompactPill(ui, state, EgoId.Hash("tb_player"), new EgoRect(rx, btnY, playerW, btnH), "人物", CyberIcons.PackTextureId(CyberIcon.UserRound, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, navBlocked))
-			{
-				state.CloseAllOverlays();
-				state.PlayerSheetOverlayOpen = true;
-			}
-		}
-
-		// Left side: Weather Halo + Full Unclipped Date/Time + Clickable Location Breadcrumb + Unified Vitals Pill
-		float lx = bar.X + 8f;
-		float maxLeftRight = rx - 10f;
-
-		float haloSz = compactBar ? 24f : 28f;
-		EgoOrbitalPrimitives.DrawIconWithOrbitalHalo(
-			ui, new EgoVec2(lx + haloSz * 0.5f, bar.Center.Y), haloSz, state.WeatherIconId, EgoOrbitalPalette.ChampagneGold, 0.56f);
-		lx += haloSz + 6f;
-
-		// Unified Vitals Pill shown cleanly whenever horizontal width permits across ALL 3 UIs!
-		float vitFz = compactBar ? 10.8f : 11.6f;
-		string stLabel = $"体 {state.StaminaText}";
-		EgoVec2 stM = ui.MeasureText(stLabel.AsSpan(), vitFz, bold: true, monospace: true);
-		EgoVec2 dpM = ui.MeasureText(state.DpText.AsSpan(), vitFz, bold: true, monospace: true);
-		float vitalsInnerW = MathF.Ceiling(stM.X + dpM.X + 30f);
-		bool showVitals = (maxLeftRight - lx) >= vitalsInnerW + (state.GalStagePortraitMode ? 170f : 250f);
-		float vitalsReserve = showVitals ? (vitalsInnerW + 8f) : 0f;
-
-		float buffW = !string.IsNullOrEmpty(state.ResonanceBuffText)
-			? MathF.Max(112f, MathF.Ceiling(ui.MeasureText(state.ResonanceBuffText.AsSpan(), 10.2f, bold: true, monospace: true).X + 18f))
-			: 0f;
-		float buffReserve = buffW > 0f && (maxLeftRight - lx - vitalsReserve) > buffW + 200f ? (buffW + 8f) : 0f;
-
-		float textZoneW = MathF.Max(120f, maxLeftRight - lx - vitalsReserve - buffReserve);
-		string dateStr = compactBar ? $"{state.DayText} {state.ClockText}" : state.FullDateClockText;
-		float dtFz = compactBar ? 11.6f : 12.2f;
-		EgoVec2 dtM = ui.MeasureText(dateStr.AsSpan(), dtFz, bold: true);
-		float dtW = MathF.Min(dtM.X + 12f, textZoneW * (compactBar ? 0.50f : 0.58f));
-		float dtH = MathF.Max(dtFz + 4f, dtM.Y);
-		ui.DrawBuffer.AddText(new EgoRect(lx, bar.Center.Y - dtH * 0.5f, dtW, dtH + 2f), ui.TextArena.Alloc(dateStr), dtFz, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-		lx += dtW + 6f;
-
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(lx, bar.Y + 10f, 1.2f, bar.Height - 20f),
-			FillColor = EgoOrbitalPalette.BorderDim,
-		});
-		lx += 8f;
-
-		float locAvail = MathF.Max(60f, maxLeftRight - lx - vitalsReserve - buffReserve);
-		string shortLoc = $"{snap.DistrictName} · {snap.RoomName}";
-		float locFz = compactBar ? 11.8f : 12.6f;
-		string locStr = (!compactBar && ui.MeasureText(state.LocationCoordText.AsSpan(), locFz, bold: true).X <= locAvail)
-			? state.LocationCoordText
-			: shortLoc;
-		float locH = MathF.Max(locFz + 4f, ui.MeasureText(locStr.AsSpan(), locFz, bold: true).Y);
-		var locHitR = new EgoRect(lx, bar.Y + 4f, locAvail, bar.Height - 8f);
-		bool locHov = !navBlocked && locHitR.Contains(ui.Input.PointerPos);
-		ui.DrawBuffer.AddText(new EgoRect(lx, bar.Center.Y - locH * 0.5f, locAvail, locH + 2f), ui.TextArena.Alloc(locStr), locFz, locHov ? EgoOrbitalPalette.ElectricCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f) : EgoOrbitalPalette.TextBright, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-		if (locHov && ui.TryConsumePointerRelease())
-		{
-			state.CloseAllOverlays();
-			state.TransitOverlayOpen = true;
-		}
-
-		if (showVitals)
-		{
-			float vx = maxLeftRight - vitalsReserve - buffReserve + 4f;
-			var vitR = new EgoRect(vx, btnY, vitalsInnerW, btnH);
-			bool vitHov = !navBlocked && vitR.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
-			EgoOrbitalPrimitives.DrawRoundedPanel(
-				ui, vitR, vitR.Height * 0.45f,
-				vitHov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill, EgoOrbitalPalette.ObsidianBot,
-				vitHov ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, EgoOrbitalPalette.ElectricCyan, vitHov ? 1.3f : 1f, 0f);
-
-			EgoColor stCol = (state.StaminaRatio > 0.35f ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.AlertCrimson).EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f);
-			EgoColor dpCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f);
-			float stH = MathF.Max(vitFz + 2f, stM.Y);
-			float dpH = MathF.Max(vitFz + 2f, dpM.Y);
-			ui.DrawBuffer.AddText(new EgoRect(vitR.X + 11f, vitR.Center.Y - stH * 0.5f, stM.X + 6f, stH + 2f), ui.TextArena.Alloc(stLabel), vitFz, stCol, bold: true, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true);
-			ui.DrawBuffer.AddText(new EgoRect(vitR.Right - dpM.X - 13f, vitR.Center.Y - dpH * 0.5f, dpM.X + 4f, dpH + 2f), ui.TextArena.Alloc(state.DpText), vitFz, dpCol, bold: true, textAlign: EgoAlign.End, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1, monospace: true);
-
-			if (vitHov && ui.TryConsumePointerRelease())
-			{
-				state.CloseAllOverlays();
-				state.PlayerSheetOverlayOpen = true;
-			}
-		}
-
-		if (buffReserve > 0f)
-		{
-			var buffR = new EgoRect(maxLeftRight - buffW, bar.Y + (bar.Height - 28f) * 0.5f, buffW, 28f);
-			EgoOrbitalPrimitives.DrawRoundedPanel(
-				ui, buffR, 14f,
-				EgoColor.FromRgba(34, 18, 44, 214), EgoColor.FromRgba(20, 14, 34, 224),
-				EgoOrbitalPalette.RoseOrbit, EgoOrbitalPalette.RoseOrbit, 1f, 0f);
-			float bfH = MathF.Max(14f, ui.MeasureText(state.ResonanceBuffText.AsSpan(), 10.2f, bold: true, monospace: true).Y);
-			ui.DrawBuffer.AddText(new EgoRect(buffR.X + 6f, buffR.Center.Y - bfH * 0.5f, buffR.Width - 12f, bfH + 2f), ui.TextArena.Alloc(state.ResonanceBuffText), 10.2f, EgoOrbitalPalette.RoseOrbit, bold: true, textAlign: EgoAlign.Center, monospace: true);
-		}
 	}
 
 	private static void RenderTopSystemMenuPopover(
@@ -967,7 +701,7 @@ public static class ExplorationEgoUiViews
 
 		// Count rows dynamically: Compact includes 人物/情报/CG/回顾/卡店/天穹塔/存档 + system rows; Desktop includes CG + 天穹塔 + 回顾 + 速报 + System rows
 		int navRows = compactBar ? 7 : 4;
-		int sysRows = (state.GalStagePortraitMode ? 1 : 0) + 6; // 游戏设置 + 安心模式 + 画质 + 减弱动效 + 主题切换 + 快捷键指南 + 返回大厅
+		int sysRows = 7; // 游戏设置 + 安心模式 + 画质 + 减弱动效 + 主题切换 + 快捷键指南 + 返回大厅
 		float sepH = 10f;
 		float popW = MathF.Min(compactBar ? 256f : 244f, topBar.Width - 16f);
 		float popH = pad * 2f + (navRows + sysRows) * rowH + Math.Max(0, navRows + sysRows - 1) * rowGap + sepH;
@@ -1121,7 +855,6 @@ public static class ExplorationEgoUiViews
 		}
 		ry += rowH + rowGap;
 
-		if (state.GalStagePortraitMode)
 		{
 			EgoColor safeCol = state.SafeStreamMode ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.RoseOrbit;
 			if (DrawSystemMenuRow(ui, new EgoRect(popRect.X + pad, ry, rw, rowH), "直播安心模式", state.SafeStreamMode ? "已开启" : "全服装", CyberIcons.PackTextureId(CyberIcon.Shield, safeCol), safeCol, z + 2))
@@ -1146,7 +879,7 @@ public static class ExplorationEgoUiViews
 		}
 		ry += rowH + rowGap;
 
-		if (DrawSystemMenuRow(ui, new EgoRect(popRect.X + pad, ry, rw, rowH), "切换界面主题", EgoProThemes.Current.Name, CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, z + 2))
+		if (DrawSystemMenuRow(ui, new EgoRect(popRect.X + pad, ry, rw, rowH), "切换界面配色", EgoProThemes.Current.Name, CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, z + 2))
 		{
 			EgoProThemes.CycleNext(showToast: true, persist: true);
 		}
@@ -1214,263 +947,7 @@ public static class ExplorationEgoUiViews
 		return hov && ui.TryConsumePointerRelease();
 	}
 
-	private static void RenderThreeModeSwitcher(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		EgoRect box,
-		bool inputBlocked,
-		in Callbacks cb,
-		int zIndex = 0)
-	{
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = box,
-			FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.78f),
-			BorderColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.75f),
-			BorderWidth = 1f,
-			Radius = EgoCornerRadii.All(10f),
-			ZIndex = zIndex,
-		});
 
-		ReadOnlySpan<(ExplorationInteractionMode Mode, string Label, EgoColor Accent)> modes =
-		[
-			(ExplorationInteractionMode.GalSlg, "剧场", EgoOrbitalPalette.ElectricCyan),
-			(ExplorationInteractionMode.ThreeColumnChronicle, "书卷", EgoOrbitalPalette.RoseOrbit),
-			(ExplorationInteractionMode.EraClassic, "经典", EgoOrbitalPalette.ChampagneGold),
-		];
-
-		float segW = (box.Width - 6f) / 3f;
-		float modeFz = box.Height >= 34f ? 12.2f : 11.2f;
-		var input = ui.Input;
-		for (int i = 0; i < 3; i++)
-		{
-			var (mode, lbl, accent) = modes[i];
-			bool active = state.InteractionMode == mode;
-			var sr = new EgoRect(box.X + 3f + i * segW, box.Y + 3f, segW, box.Height - 6f);
-			bool hov = !inputBlocked && sr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-
-			if (active || hov)
-			{
-				ui.DrawBuffer.AddRect(new EgoDrawCmd
-				{
-					Kind = EgoDrawCmdKind.SdfRect,
-					Rect = sr,
-					FillColor = active ? accent.WithAlpha(0.24f) : EgoOrbitalPalette.ObsidianPillAlt.WithAlpha(0.75f),
-					BorderColor = active ? accent : EgoOrbitalPalette.BorderDim,
-					BorderWidth = active ? 1.2f : 0.8f,
-					Radius = EgoCornerRadii.All(7f),
-					ZIndex = zIndex + 1,
-				});
-			}
-
-			EgoColor activeCol = accent.EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f);
-			float modeH = MathF.Max(modeFz + 2f, ui.MeasureText(lbl.AsSpan(), modeFz, bold: active || hov).Y);
-			ui.DrawBuffer.AddText(
-				new EgoRect(sr.X, sr.Center.Y - modeH * 0.5f, sr.Width, modeH + 2f),
-				ui.TextArena.Alloc(lbl),
-				modeFz,
-				active ? activeCol : (hov ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextMuted),
-				bold: active || hov,
-				textAlign: EgoAlign.Center,
-				textOverflow: EgoTextOverflow.NoWrap,
-				maxLines: 1,
-				zIndex: zIndex + 2);
-
-			if (hov && !active && ui.TryConsumePointerRelease())
-				cb.SetInteractionMode(mode);
-		}
-	}
-
-	// =========================================================================
-	// 2A. LEFT MAIN STAGE (72% Width): Pure eraOCG2 Room Bar + Story Terminal + [100]..[400] Commands
-	// =========================================================================
-
-	private static void RenderEraLeftStage(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect area,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		const float presenceH = 74f;
-		float cmdH = 208f;
-		float logH = MathF.Max(150f, area.Height - presenceH - cmdH - 18f);
-
-		var presenceRect = new EgoRect(area.X, area.Y, area.Width, presenceH);
-		var logRect = new EgoRect(area.X, presenceRect.Bottom + 9f, area.Width, logH);
-		var cmdRect = new EgoRect(area.X, logRect.Bottom + 9f, area.Width, cmdH);
-
-		RenderRoomAndTargetStrip(ui, state, snap, presenceRect, inputBlocked, in cb);
-		RenderEraStoryTerminal(ui, state, snap, logRect, inputBlocked, in cb);
-		RenderEraCommandMatrix(ui, state, snap, cmdRect, inputBlocked, in cb);
-	}
-
-	private static void RenderRoomAndTargetStrip(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect box,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		EgoColor dCol = EgoColor.FromHex(snap.DistrictAccentHex, EgoOrbitalPalette.ElectricCyan);
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, box, 14f,
-			EgoOrbitalPalette.ObsidianTop,
-			EgoOrbitalPalette.ObsidianBot,
-			dCol.WithAlpha(0.45f), dCol, 1f, frostStrength: 0.10f);
-
-		// Top sub-row: Room Name + Atmospheric Room Description
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(box.X + 12f, box.Y + 9f, 3.5f, 17f),
-			FillColor = dCol,
-			Radius = EgoCornerRadii.All(2f),
-		});
-
-		var rnSlice = ui.TextArena.Alloc(snap.RoomName);
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 22f, box.Y + 8f, 168f, 20f), rnSlice, 13.6f, EgoOrbitalPalette.TextBright, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		var rdSlice = ui.TextArena.Alloc(snap.RoomDescription);
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 194f, box.Y + 10f, MathF.Max(120f, box.Width - 208f), 17f), rdSlice, 11.4f, EgoOrbitalPalette.TextMuted, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		// Subtle horizontal rule
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(box.X + 12f, box.Y + 34f, box.Width - 24f, 1f),
-			FillColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.45f),
-		});
-
-		// Bottom sub-row: eraOCG2 同室角色 (TARGET Switcher) + [全员互动] + [档案]
-		float rowY = box.Y + 40f;
-		var lblSlice = ui.TextArena.Alloc("同室角色");
-		ui.DrawBuffer.AddText(new EgoRect(box.X + 14f, rowY + 6f, 58f, 16f), lblSlice, 11.2f, EgoOrbitalPalette.TextMuted, bold: true);
-
-		float cx = box.X + 76f;
-		float rightEdge = box.Right - 10f;
-
-		// Fixed rightmost [全员互动] + [卡灵] + [情报] buttons (dynamically measured)
-		bool grp = snap.IsGroupInteractionMode;
-		EgoColor grpCol = grp ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.ChampagneGold;
-		string grpLbl = grp ? "全员·开" : "全员互动";
-		float grpW = MeasureCompactPillWidth(ui, grpLbl, hasIcon: true, 28f, minW: 88f);
-		float rxBtn = rightEdge - grpW;
-		if (DrawCompactPill(ui, state, EgoId.Hash("era_grp"), new EgoRect(rxBtn, rowY, grpW, 28f), grpLbl, CyberIcons.PackTextureId(CyberIcon.Users, grpCol), grpCol, inputBlocked))
-			cb.ToggleGroupMode();
-
-		float spW = MeasureCompactPillWidth(ui, "卡灵", hasIcon: true, 28f, minW: 68f);
-		rxBtn -= (spW + 6f);
-		if (DrawCompactPill(ui, state, EgoId.Hash("era_sp"), new EgoRect(rxBtn, rowY, spW, 28f), "卡灵", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked))
-			cb.OpenSpiritChamber();
-
-		float dosW = MeasureCompactPillWidth(ui, "情报", hasIcon: true, 28f, minW: 68f);
-		rxBtn -= (dosW + 6f);
-		if (DrawCompactPill(ui, state, EgoId.Hash("era_dos"), new EgoRect(rxBtn, rowY, dosW, 28f), "情报", CyberIcons.PackTextureId(CyberIcon.BookOpen, EgoOrbitalPalette.RoseOrbit), EgoOrbitalPalette.RoseOrbit, inputBlocked))
-		{
-			state.CloseAllOverlays();
-			if (snap.FocusedTarget is not null)
-				state.DossierSelectedNpcId = snap.FocusedTarget.Id;
-			state.DossierActiveTab = 0;
-			state.CharInfoOverlayOpen = true;
-		}
-		float maxNpcX = rxBtn - 8f;
-
-		int npCount = snap.PresentNpcs.Count;
-		if (npCount == 0)
-		{
-			var noneSlice = ui.TextArena.Alloc("当前地点暂无其他决斗者 · 可点击右侧街区地图漫步或使用下方指令");
-			ui.DrawBuffer.AddText(new EgoRect(cx, rowY + 6f, MathF.Max(100f, maxNpcX - cx), 17f), noneSlice, 11.2f, EgoOrbitalPalette.TextDim, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-			return;
-		}
-
-		// Horizontally scrollable chip strip so 10 ~ 128+ characters in the same room are all reachable in Classic mode too!
-		float stripAvail = MathF.Max(80f, maxNpcX - cx);
-		float totalW = 0f;
-		for (int i = 0; i < npCount; i++)
-		{
-			TargetNpcSnapshot npc = snap.PresentNpcs[i];
-			bool selected = !snap.IsGroupInteractionMode && npc.IsSelected;
-			string lbl = npc.IsLeadPartner ? $"★ {npc.ShortName}·搭档" : (npc.IsFollowing ? $"{npc.ShortName}·同行" : npc.ShortName);
-			float w = Math.Clamp(MathF.Ceiling(ui.MeasureText(lbl.AsSpan(), 11.4f, bold: selected).X + 34f), 86f, 200f);
-			totalW += w + 6f;
-		}
-		if (totalW > 6f) totalW -= 6f;
-
-		bool needsScroll = totalW > stripAvail + 1f;
-		float arrowW = needsScroll ? 22f : 0f;
-		var stripVp = new EgoRect(cx + (needsScroll ? arrowW + 3f : 0f), rowY, MathF.Max(40f, stripAvail - (needsScroll ? (arrowW + 3f) * 2f : 0f)), 28f);
-		float maxScroll = MathF.Max(0f, totalW - stripVp.Width);
-		if (needsScroll && !inputBlocked && ui.TryConsumeScrollWheel(stripVp, out EgoVec2 wheel))
-			state.ClassicNpcStripScroll += MathF.Abs(wheel.X) > 0.01f ? -wheel.X * 44f : -wheel.Y * 44f;
-		state.ClassicNpcStripScroll = Math.Clamp(state.ClassicNpcStripScroll, 0f, maxScroll);
-
-		if (needsScroll)
-		{
-			if (DrawCompactPill(ui, state, EgoId.Hash("era_npc_prev"), new EgoRect(cx, rowY + 2f, arrowW, 24f), "", CyberIcons.PackTextureId(CyberIcon.ChevronLeft, state.ClassicNpcStripScroll > 1f ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextDim), EgoOrbitalPalette.BorderDim, inputBlocked))
-				state.ClassicNpcStripScroll = MathF.Max(0f, state.ClassicNpcStripScroll - stripVp.Width * 0.65f);
-			if (DrawCompactPill(ui, state, EgoId.Hash("era_npc_next"), new EgoRect(stripVp.Right + 3f, rowY + 2f, arrowW, 24f), "", CyberIcons.PackTextureId(CyberIcon.ChevronRight, state.ClassicNpcStripScroll < maxScroll - 1f ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextDim), EgoOrbitalPalette.BorderDim, inputBlocked))
-				state.ClassicNpcStripScroll = MathF.Min(maxScroll, state.ClassicNpcStripScroll + stripVp.Width * 0.65f);
-		}
-
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		bool inVp = !inputBlocked && stripVp.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-		ui.DrawBuffer.PushClip(stripVp);
-		float drawX = stripVp.X - state.ClassicNpcStripScroll;
-		for (int i = 0; i < npCount; i++)
-		{
-			TargetNpcSnapshot npc = snap.PresentNpcs[i];
-			bool selected = !snap.IsGroupInteractionMode && npc.IsSelected;
-			string label = npc.IsLeadPartner
-				? $"★ {npc.ShortName}·搭档"
-				: (npc.IsFollowing ? $"{npc.ShortName}·同行" : npc.ShortName);
-			EgoVec2 nmM = ui.MeasureText(label.AsSpan(), 11.4f, bold: selected);
-			float chipW = Math.Clamp(MathF.Ceiling(nmM.X + 34f), 86f, 200f);
-
-			if (drawX + chipW >= stripVp.X - 2f && drawX <= stripVp.Right + 2f)
-			{
-				EgoColor col = i < ExplorationEgoUiState.MaxCachedNpcs
-					? state.PresentNpcColors[i]
-					: EgoColor.FromHex(npc.AccentHex, EgoOrbitalPalette.ElectricCyan);
-				var chipR = new EgoRect(drawX, rowY, chipW, 28f);
-				bool hov = inVp && chipR.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-				ref EgoOrbitalElemState st = ref state.Motion.Step(EgoId.Hash("tgt_tab").Combine(npc.Id), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt, forceSelectedSpin: selected);
-
-				EgoOrbitalPrimitives.DrawRoundedPanel(
-					ui, chipR, 14f,
-					selected ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill,
-					selected ? col.WithAlpha(0.26f) : EgoOrbitalPalette.ObsidianBot,
-					selected ? EgoOrbitalPalette.ElectricCyan : col.WithAlpha(0.42f),
-					selected ? EgoOrbitalPalette.ElectricCyan : col,
-					borderWidth: selected ? 1.4f : 1.0f,
-					frostStrength: 0f,
-					hoverProgress: st.HoverProgress,
-					pressProgress: st.PressProgress,
-					rippleProgress: st.RippleProgress);
-
-				ui.DrawBuffer.AddRect(new EgoDrawCmd
-				{
-					Kind = EgoDrawCmdKind.SdfRect,
-					Rect = new EgoRect(chipR.X + 8f, chipR.Center.Y - 4f, 8f, 8f),
-					FillColor = selected ? EgoOrbitalPalette.ElectricCyan : col,
-					Radius = EgoCornerRadii.All(4f),
-				});
-
-				float nmH = MathF.Max(14f, nmM.Y);
-				ui.DrawBuffer.AddText(new EgoRect(chipR.X + 20f, chipR.Center.Y - nmH * 0.5f, chipR.Width - 26f, nmH + 2f), ui.TextArena.Alloc(label), 11.4f, selected ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody, bold: selected, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-				if (hov && ui.TryConsumePointerRelease())
-					cb.SelectTarget(npc.Id);
-			}
-
-			drawX += chipW + 6f;
-		}
-		ui.DrawBuffer.PopClip();
-	}
 
 	private static void RenderEraStoryTerminal(
 		EgoUi ui,
@@ -1762,7 +1239,7 @@ public static class ExplorationEgoUiViews
 
 	/// <summary>
 	/// Renders a clickable rounded-square Character / Player Avatar portrait frame beside dialogue entries
-	/// (shared cleanly between Mode 2 书卷 and Mode 3 经典). Clicking opens the speaker's dossier or player sheet!
+	///. Clicking opens the speaker's dossier or player sheet!
 	/// </summary>
 	internal static void DrawDialogueAvatarPortrait(
 		EgoUi ui,
@@ -1780,7 +1257,7 @@ public static class ExplorationEgoUiViews
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = avR,
-			FillColor = EgoColor.FromRgba(10, 16, 30, 238),
+			FillColor = CyberTokens.BgInputDark,
 			BorderColor = hov ? EgoOrbitalPalette.ChampagneGold : accent.WithAlpha(0.76f),
 			BorderWidth = hov ? 1.8f : 1.3f,
 			Radius = EgoCornerRadii.All(9f),
@@ -1817,449 +1294,6 @@ public static class ExplorationEgoUiViews
 				state.DossierActiveTab = 0;
 				state.CharInfoOverlayOpen = true;
 			}
-		}
-	}
-
-	private static void RenderEraCommandMatrix(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect dock,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		bool compactSingleRow = dock.Height < 168f;
-		IReadOnlyList<CommandCategorySnapshot> cats = snap.CommandCategories ?? [];
-		int catCount = Math.Min(ExplorationEgoUiState.MaxCommandCategories, cats.Count);
-		float tabRowH = compactSingleRow ? 30f : 36f;
-		float gridTop = dock.Y;
-
-		IReadOnlyList<CommandButtonSnapshot> activeList = snap.Commands;
-		int activeCatIdx = 0;
-
-		if (catCount > 0)
-		{
-			activeCatIdx = Math.Clamp(state.ActiveCommandCategoryIdx, 0, catCount - 1);
-			activeList = cats[activeCatIdx].Commands;
-		}
-
-		int totalCount = Math.Min(ExplorationEgoUiState.MaxCommandsPerCategory, activeList.Count);
-		int cols = dock.Width >= (compactSingleRow ? 680f : 780f) ? 5 : 3;
-		int totalPages = compactSingleRow ? Math.Max(1, (totalCount + cols - 1) / cols) : 1;
-		state.CompactCommandPage = compactSingleRow ? Math.Clamp(state.CompactCommandPage, 0, totalPages - 1) : 0;
-
-		// Support smooth wheel flipping across pages in compact 1-row dock mode
-		if (compactSingleRow && totalPages > 1 && !inputBlocked && ui.TryConsumeScrollWheel(dock, out EgoVec2 wheelDelta))
-		{
-			int dir = state.ConsumeDiscreteWheelPageStep(wheelDelta.Y);
-			if (dir != 0)
-				state.CompactCommandPage = (state.CompactCommandPage + dir + totalPages) % totalPages;
-		}
-
-		if (catCount > 0)
-		{
-			float tabFz = compactSingleRow ? 11.4f : 12.6f;
-			float tabGap = compactSingleRow ? 5f : 8f;
-
-			// Reserve right-side space for either compact pager [‹ 1/3 ›] OR desktop count badge [15 项分类行动]
-			string countBadgeText = $"{totalCount} 项分类行动";
-			float countBadgeW = MathF.Max(110f, MathF.Ceiling(ui.MeasureText(countBadgeText.AsSpan(), 11.2f, bold: false).X + 20f));
-			float pagerClusterW = compactSingleRow && totalPages > 1 ? 118f : 0f;
-			float rightReserve = compactSingleRow
-				? (pagerClusterW > 0f ? pagerClusterW + 8f : 0f)
-				: (dock.Width - countBadgeW - 16f >= catCount * 116f ? countBadgeW + 10f : 0f);
-
-			float availTabsW = MathF.Max(220f, dock.Width - rightReserve);
-			float maxSingleTabW = compactSingleRow ? 132f : 186f;
-			float minSingleTabW = compactSingleRow ? 78f : 112f;
-			float naturalTabW = 0f;
-			for (int ci = 0; ci < catCount; ci++)
-			{
-				string sampleLbl = ci == activeCatIdx ? $"★ {cats[ci].Label}" : cats[ci].Label;
-				float wNeed = ui.MeasureText(sampleLbl.AsSpan(), tabFz, bold: true).X + (compactSingleRow ? 22f : 42f);
-				if (wNeed > naturalTabW) naturalTabW = wNeed;
-			}
-			float fitTabW = (availTabsW - tabGap * (catCount - 1)) / catCount;
-			float tabW = Math.Clamp(MathF.Min(fitTabW, MathF.Max(naturalTabW, minSingleTabW)), 68f, MathF.Min(fitTabW, maxSingleTabW));
-
-			float tx = dock.X;
-			var input = ui.Input;
-			float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-			for (int ci = 0; ci < catCount; ci++)
-			{
-				CommandCategorySnapshot cat = cats[ci];
-				bool sel = ci == activeCatIdx;
-				EgoColor accent = state.CategoryTabAccents[ci];
-				var tr = new EgoRect(tx, dock.Y, tabW, tabRowH);
-				bool hov = !inputBlocked && tr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-				ref EgoOrbitalElemState st = ref state.Motion.Step(
-					EgoId.Hash("cmd_cat_tab").Combine(ci),
-					hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, ci, dt, forceSelectedSpin: sel);
-
-				EgoOrbitalPrimitives.DrawRoundedPanel(
-					ui, tr, compactSingleRow ? 10f : 12f,
-					sel ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill,
-					sel ? accent.WithAlpha(0.28f) : EgoOrbitalPalette.ObsidianBot,
-					sel || hov ? accent : EgoOrbitalPalette.BorderDim,
-					accent,
-					borderWidth: sel ? 1.6f : 1.0f,
-					frostStrength: 0f,
-					hoverProgress: st.HoverProgress,
-					pressProgress: st.PressProgress,
-					rippleProgress: st.RippleProgress);
-
-				ulong ic = state.CategoryTabIconIds[ci];
-				float lx = tr.X + (compactSingleRow ? 7f : 11f);
-				bool drawIcon = ic != 0UL && (!compactSingleRow || tr.Width >= 106f);
-				if (drawIcon)
-				{
-					ui.DrawBuffer.AddImage(new EgoRect(lx, tr.Center.Y - 7.5f, 15f, 15f), ic, EgoColor.White, default, 0);
-					lx += 20f;
-				}
-				string tabLabel = sel ? $"★ {cat.Label}" : cat.Label;
-				float tabTextH = MathF.Max(tabFz + 2f, ui.MeasureText(tabLabel.AsSpan(), tabFz, bold: sel || hov).Y);
-				ui.DrawBuffer.AddText(new EgoRect(lx, tr.Center.Y - tabTextH * 0.5f, MathF.Max(18f, tr.Right - lx - 6f), tabTextH + 2f), ui.TextArena.Alloc(tabLabel), tabFz, sel ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody, bold: sel || hov, textAlign: drawIcon ? EgoAlign.Start : EgoAlign.Center, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-				if (hov && ui.TryConsumePointerRelease())
-				{
-					if (state.ActiveCommandCategoryIdx != ci)
-					{
-						state.ActiveCommandCategoryIdx = ci;
-						state.CompactCommandPage = 0;
-					}
-				}
-
-				tx += tabW + tabGap;
-			}
-
-			if (compactSingleRow && totalPages > 1)
-			{
-				// Compact 1-row pager controls [◀] [1/3] [▶] using crisp vector chevrons so all 15 actions remain reachable with zero clipping!
-				float px = dock.Right - pagerClusterW;
-				if (DrawCompactPill(ui, state, EgoId.Hash("cmd_pg_prev"), new EgoRect(px, dock.Y + 1f, 34f, tabRowH - 2f), "", CyberIcons.PackTextureId(CyberIcon.ChevronLeft, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked))
-					state.CompactCommandPage = (state.CompactCommandPage + totalPages - 1) % totalPages;
-
-				var pgBadge = new EgoRect(px + 38f, dock.Y + 2f, 42f, tabRowH - 4f);
-				ui.DrawBuffer.AddRect(new EgoDrawCmd
-				{
-					Kind = EgoDrawCmdKind.SdfRect,
-					Rect = pgBadge,
-					FillColor = EgoOrbitalPalette.ObsidianTop.WithAlpha(0.86f),
-					BorderColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.60f),
-					BorderWidth = 0.9f,
-					Radius = EgoCornerRadii.All(10f),
-				});
-				string pgTxt = $"{state.CompactCommandPage + 1}/{totalPages}";
-				float pgH = MathF.Max(14f, ui.MeasureText(pgTxt.AsSpan(), 10.8f, bold: true, monospace: true).Y);
-				ui.DrawBuffer.AddText(new EgoRect(pgBadge.X, pgBadge.Center.Y - pgH * 0.5f, pgBadge.Width, pgH + 2f), ui.TextArena.Alloc(pgTxt), 10.8f, EgoOrbitalPalette.ChampagneGold, bold: true, textAlign: EgoAlign.Center, monospace: true);
-
-				if (DrawCompactPill(ui, state, EgoId.Hash("cmd_pg_next"), new EgoRect(px + 84f, dock.Y + 1f, 34f, tabRowH - 2f), "", CyberIcons.PackTextureId(CyberIcon.ChevronRight, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked))
-					state.CompactCommandPage = (state.CompactCommandPage + 1) % totalPages;
-			}
-			else if (!compactSingleRow && dock.Right - tx - 4f >= countBadgeW)
-			{
-				var badgeR = new EgoRect(dock.Right - countBadgeW, dock.Y + 4f, countBadgeW, 28f);
-				ui.DrawBuffer.AddRect(new EgoDrawCmd
-				{
-					Kind = EgoDrawCmdKind.SdfRect,
-					Rect = badgeR,
-					FillColor = EgoOrbitalPalette.ObsidianTop.WithAlpha(0.84f),
-					BorderColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.55f),
-					BorderWidth = 0.9f,
-					Radius = EgoCornerRadii.All(14f),
-				});
-				float cntH = MathF.Max(14f, ui.MeasureText(countBadgeText.AsSpan(), 11.2f, bold: false).Y);
-				ui.DrawBuffer.AddText(new EgoRect(badgeR.X + 6f, badgeR.Center.Y - cntH * 0.5f, badgeR.Width - 12f, cntH + 2f), ui.TextArena.Alloc(countBadgeText), 11.2f, EgoOrbitalPalette.TextBody, bold: false, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.NoWrap, maxLines: 1);
-			}
-
-			gridTop = dock.Y + tabRowH + (compactSingleRow ? 5f : 7f);
-		}
-
-		// 2. Crisp Theme-Synchronized Glass Backdrop Container for the Action Matrix
-		float gridH = MathF.Max(compactSingleRow ? 50f : 104f, dock.Bottom - gridTop);
-		var gridBgR = new EgoRect(dock.X - 6f, gridTop - 4f, dock.Width + 12f, gridH + 8f);
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, gridBgR, 14f,
-			EgoOrbitalPalette.ObsidianTop, EgoOrbitalPalette.ObsidianBot,
-			EgoOrbitalPalette.BorderDim.WithAlpha(0.75f), EgoOrbitalPalette.ElectricCyan,
-			borderWidth: 1.0f, frostStrength: 0.10f);
-
-		// 3. Action Matrix: 1-row × 5-col paged strip on compact viewports OR full 3-row × 5-col grid on desktop!
-		int startIdx = compactSingleRow ? state.CompactCommandPage * cols : 0;
-		int visibleCount = compactSingleRow
-			? Math.Min(cols, Math.Max(0, totalCount - startIdx))
-			: totalCount;
-		int rows = compactSingleRow ? 1 : Math.Max(3, (totalCount + cols - 1) / cols);
-		const float gapX = 7f;
-		const float gapY = 6f;
-		float btnW = (dock.Width - gapX * (cols - 1)) / cols;
-		float btnH = (gridH - gapY * (rows - 1)) / rows;
-
-		for (int vi = 0; vi < visibleCount; vi++)
-		{
-			int i = startIdx + vi;
-			CommandButtonSnapshot cmd = activeList[i];
-			int r = vi / cols;
-			int c = vi % cols;
-			var btnR = new EgoRect(dock.X + c * (btnW + gapX), gridTop + r * (btnH + gapY), btnW, btnH);
-
-			ulong iconId = catCount > 0 ? state.CategoryCommandIconIds[activeCatIdx, i] : state.CommandIconIds[i];
-			EgoColor accent = catCount > 0 ? state.CategoryCommandAccents[activeCatIdx, i] : state.CommandAccents[i];
-
-			EgoOrbitalResult res = EgoOrbitalPrimitives.DrawPillButton(
-				ui, state.Motion, EgoId.Hash("era_cmd").Combine(activeCatIdx * 1000 + cmd.Code),
-				btnR,
-				cmd.CodeText, cmd.Label, cmd.SubLabel,
-				iconId,
-				accent,
-				cmd.IsDuelPrimary,
-				cmd.Enabled,
-				staggerIndex: 0,
-				inputBlocked: inputBlocked);
-
-			if (res.Clicked)
-				cb.ExecuteCommand(cmd.Code);
-		}
-	}
-
-	// =========================================================================
-	// 2B. RIGHT SIDEBAR (28% Width): MASTER + TARGET (with Card Portrait) + 3×3 Tile Map + Dispatches
-	// =========================================================================
-
-	private static void RenderEraRightSidebar(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect area,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		const float gap = 9f;
-		const float masterH = 74f;
-		const float targetH = 196f;
-		float mapH = Math.Clamp(area.Height * 0.27f, 166f, 198f);
-		float dispH = MathF.Max(104f, area.Height - masterH - targetH - mapH - gap * 3f);
-
-		var masterRect = new EgoRect(area.X, area.Y, area.Width, masterH);
-		var targetRect = new EgoRect(area.X, masterRect.Bottom + gap, area.Width, targetH);
-		var mapRect = new EgoRect(area.X, targetRect.Bottom + gap, area.Width, mapH);
-		var dispRect = new EgoRect(area.X, mapRect.Bottom + gap, area.Width, dispH);
-
-		RenderMasterStatusCard(ui, state, snap, masterRect, inputBlocked);
-		RenderTargetProfileCard(ui, state, snap, targetRect, inputBlocked, in cb);
-		RenderEra3x3TileMapCard(ui, state, snap, mapRect, inputBlocked, in cb);
-		RenderStarlightDispatchesCard(ui, state, snap, dispRect, inputBlocked, in cb);
-	}
-
-	private static void RenderMasterStatusCard(EgoUi ui, ExplorationEgoUiState state, ExplorationUiSnapshot snap, EgoRect r, bool inputBlocked)
-	{
-		bool hov = !inputBlocked && r.Contains(ui.Input.PointerPos);
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, r, 14f,
-			hov ? EgoOrbitalPalette.ObsidianElevated : EgoOrbitalPalette.ObsidianTop,
-			EgoOrbitalPalette.ObsidianBot,
-			hov ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim,
-			EgoOrbitalPalette.ElectricCyan, hov ? 1.3f : 1f, frostStrength: 0.10f);
-
-		// Row 1: Player Identity + DP + Reputation + Clickable Hint (STRICTLY ZERO DUEL LP!)
-		EgoColor dpCol = EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.2f);
-		EgoColor repCol = EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.2f);
-		var mSlice = ui.TextArena.Alloc(state.MasterHeaderText);
-		ui.DrawBuffer.AddText(new EgoRect(r.X + 12f, r.Y + 8f, MathF.Max(90f, r.Width - 182f), 18f), mSlice, 12.6f, EgoOrbitalPalette.TextBright, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		var dpSlice = ui.TextArena.Alloc(state.DpText);
-		ui.DrawBuffer.AddText(new EgoRect(r.Right - 168f, r.Y + 8f, 92f, 18f), dpSlice, 12.6f, dpCol, bold: true, textAlign: EgoAlign.End, monospace: true);
-
-		var repSlice = ui.TextArena.Alloc(state.RepText);
-		ui.DrawBuffer.AddText(new EgoRect(r.Right - 72f, r.Y + 9f, 60f, 17f), repSlice, 10.6f, repCol, bold: false, textAlign: EgoAlign.End);
-
-		// Row 2: Classic eraOCG2 Dual Vital Bars (体力 + 气力)
-		float halfW = (r.Width - 36f) * 0.5f;
-		float barY = r.Y + 34f;
-		EgoColor stamCol = state.StaminaRatio > 0.35f ? EgoOrbitalPalette.EmeraldGlow : EgoOrbitalPalette.AlertCrimson;
-		DrawEraStatBar(ui, new EgoRect(r.X + 12f, barY, halfW, 30f), "体力", state.StaminaText, state.StaminaRatio, stamCol, EgoOrbitalPalette.ElectricCyan);
-		DrawEraStatBar(ui, new EgoRect(r.X + 24f + halfW, barY, halfW, 30f), "气力", state.SpiritText, state.SpiritRatio, EgoOrbitalPalette.SoftCyan, EgoColor.FromHex("#A78BFA"));
-
-		if (hov && ui.TryConsumePointerRelease())
-		{
-			state.CloseAllOverlays();
-			state.PlayerSheetOverlayOpen = true;
-		}
-	}
-
-	private static void RenderTargetProfileCard(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect r,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		TargetNpcSnapshot? ft = snap.FocusedTarget;
-		EgoColor accent = ft is not null
-			? EgoColor.FromHex(ft.AccentHex, EgoOrbitalPalette.ElectricCyan)
-			: EgoColor.FromHex(snap.DistrictAccentHex, EgoOrbitalPalette.ElectricCyan);
-		EgoColor readableAccent = accent.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f);
-
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, r, 14f,
-			EgoOrbitalPalette.ObsidianTop,
-			EgoOrbitalPalette.ObsidianBot,
-			accent.WithAlpha(0.45f), accent, 1.1f, frostStrength: 0.12f);
-
-		if (ft is null)
-		{
-			// Clean Location Info Card when room has no NPCs (ZERO weird empty portrait placeholder!)
-			var hdr = ui.TextArena.Alloc($"地点情报 · {snap.DistrictName}");
-			ui.DrawBuffer.AddText(new EgoRect(r.X + 14f, r.Y + 12f, r.Width - 28f, 18f), hdr, 12.2f, EgoOrbitalPalette.SoftCyan.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.5f), bold: true);
-
-			var nm = ui.TextArena.Alloc(snap.RoomName);
-			ui.DrawBuffer.AddText(new EgoRect(r.X + 14f, r.Y + 34f, r.Width - 28f, 22f), nm, 15.6f, EgoOrbitalPalette.TextBright, bold: true);
-
-			var ds = ui.TextArena.Alloc(snap.RoomDescription);
-			ui.DrawBuffer.AddText(new EgoRect(r.X + 14f, r.Y + 62f, r.Width - 28f, 70f), ds, 11.4f, EgoOrbitalPalette.TextBody, bold: false, textOverflow: EgoTextOverflow.Wrap, maxLines: 4);
-
-			// Quick solo Era actions right inside card
-			float btnW = (r.Width - 36f) * 0.5f;
-			if (DrawCompactPill(ui, state, EgoId.Hash("solo_exp"), new EgoRect(r.X + 14f, r.Bottom - 38f, btnW, 28f), "搜寻探索", CyberIcons.PackTextureId(CyberIcon.Search, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked))
-				cb.ExecuteCommand(201);
-			if (DrawCompactPill(ui, state, EgoId.Hash("solo_rst"), new EgoRect(r.Right - 14f - btnW, r.Bottom - 38f, btnW, 28f), "休整调牌", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow), EgoOrbitalPalette.EmeraldGlow, inputBlocked))
-				cb.ExecuteCommand(202);
-			return;
-		}
-
-		// Left Compact Portrait Slot (clickable -> opens full eraOCG2 Character Dossier!)
-		ulong portraitTex = cb.ResolvePortraitTextureId(ft);
-		bool hasSquarePortrait = portraitTex != 0UL;
-		ulong cardTex = hasSquarePortrait ? portraitTex : cb.ResolveSignatureCardTextureId(ft);
-		float portW = hasSquarePortrait ? 94f : 84f;
-		float portH = hasSquarePortrait ? 94f : 120f;
-		var portR = new EgoRect(r.X + 12f, r.Y + 12f, portW, portH);
-		bool portHov = !inputBlocked && portR.Contains(ui.Input.PointerPos);
-
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(portR.X - 2f, portR.Y - 2f, portR.Width + 4f, portR.Height + 4f),
-			FillColor = EgoColor.FromRgba(8, 12, 24, 240),
-			BorderColor = portHov ? EgoOrbitalPalette.ChampagneGold : accent.WithAlpha(0.85f),
-			BorderWidth = portHov ? 1.8f : 1.4f,
-			Radius = EgoCornerRadii.All(7f),
-		});
-
-		if (cardTex != 0UL)
-		{
-			ui.DrawBuffer.AddImage(portR, cardTex, EgoColor.White, EgoCornerRadii.All(5f), 0);
-		}
-		else
-		{
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = portR,
-				FillColor = EgoColor.FromRgba(16, 26, 52, 232),
-				GradientEndColor = accent.WithAlpha(0.28f),
-				GradientAngleDeg = 145f,
-				Radius = EgoCornerRadii.All(5f),
-			});
-			var ms = ui.TextArena.Alloc(ft.Monogram);
-			ui.DrawBuffer.AddText(new EgoRect(portR.X, portR.Center.Y - 18f, portR.Width, 34f), ms, 26f, EgoOrbitalPalette.TextBright, bold: true, textAlign: EgoAlign.Center);
-		}
-
-		// Companion status ribbon at bottom of portrait frame
-		if (ft.IsFollowing)
-		{
-			EgoColor pCol = ft.IsLeadPartner ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.EmeraldGlow;
-			var rib = new EgoRect(portR.X, portR.Bottom - 19f, portR.Width, 19f);
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = rib,
-				FillColor = EgoColor.FromRgba(8, 14, 28, 224),
-				Radius = new EgoCornerRadii(0f, 0f, 5f, 5f),
-			});
-			var rt = ui.TextArena.Alloc(ft.IsLeadPartner ? "★ 主搭档" : "同行中");
-			ui.DrawBuffer.AddText(new EgoRect(rib.X, rib.Y + 2f, rib.Width, 14f), rt, 9.4f, pCol, bold: true, textAlign: EgoAlign.Center);
-		}
-
-		if (portHov && ui.TryConsumePointerRelease())
-		{
-			state.CloseAllOverlays();
-			state.DossierSelectedNpcId = ft.Id;
-			state.DossierActiveTab = 0;
-			state.CharInfoOverlayOpen = true;
-		}
-
-		// Right-side Structured eraOCG2 Target Stats
-		float ix = portR.Right + 11f;
-		float iw = MathF.Max(120f, r.Right - ix - 12f);
-
-		var nameSlice = ui.TextArena.Alloc(ft.Name);
-		ui.DrawBuffer.AddText(new EgoRect(ix, r.Y + 10f, iw, 20f), nameSlice, 13.8f, EgoOrbitalPalette.TextBright, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		var metaSlice = ui.TextArena.Alloc(state.FocusedMetaText);
-		ui.DrawBuffer.AddText(new EgoRect(ix, r.Y + 30f, iw, 16f), metaSlice, 10.4f, readableAccent, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		// eraOCG2 Classic Horizontal Favorability Bar & Mood Bar
-		DrawEraStatBar(ui, new EgoRect(ix, r.Y + 49f, iw, 26f), "好感", state.FocusedFavorDetailText, ft.FavorabilityRatio, EgoOrbitalPalette.RoseOrbit, EgoOrbitalPalette.ChampagneGold);
-		DrawEraStatBar(ui, new EgoRect(ix, r.Y + 79f, iw, 26f), "心情", state.FocusedMoodText, state.FocusedMoodRatio, EgoOrbitalPalette.EmeraldGlow, EgoOrbitalPalette.ElectricCyan);
-
-		var deckSlice = ui.TextArena.Alloc(state.FocusedDeckText);
-		ui.DrawBuffer.AddText(new EgoRect(ix, r.Y + 108f, iw, 16f), deckSlice, 10.4f, EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.2f), bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-		// Compact eraOCG2 4-Cell PARA Parameter Matrix Strip (决斗 / 信赖 / 默契 / 共鸣)
-		float paraY = MathF.Max(portR.Bottom + 6f, r.Y + 130f);
-		float paraW = (r.Width - 24f - 15f) / 4f;
-		IReadOnlyList<NpcAbilityRatingSnapshot> abilities = ft.Abilities ?? [];
-		int paraCount = Math.Min(4, abilities.Count);
-		for (int pi = 0; pi < paraCount; pi++)
-		{
-			NpcAbilityRatingSnapshot ab = abilities[pi];
-			var pr = new EgoRect(r.X + 12f + pi * (paraW + 5f), paraY, paraW, 24f);
-			EgoColor gCol = EgoColor.FromHex(ab.RankColorHex, ab.RankLetter switch
-			{
-				"Ex" or "S" => EgoOrbitalPalette.ChampagneGold,
-				"A" or "B" => EgoOrbitalPalette.RoseOrbit,
-				"C" or "D" => EgoOrbitalPalette.ElectricCyan,
-				_ => EgoOrbitalPalette.TextMuted,
-			});
-			EgoColor gText = gCol.EnsureReadableOn(EgoOrbitalPalette.CanvasVoid, 4.2f);
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = pr,
-				FillColor = EgoOrbitalPalette.CanvasVoid.WithAlpha(0.72f),
-				BorderColor = gCol.WithAlpha(0.38f),
-				BorderWidth = 0.8f,
-				Radius = EgoCornerRadii.All(6f),
-			});
-			string shortAb = ab.Label.Length > 2 ? ab.Label[..2] : ab.Label;
-			ui.DrawBuffer.AddText(new EgoRect(pr.X + 4f, pr.Y + 4f, pr.Width - 24f, 16f), ui.TextArena.Alloc(shortAb), 9.4f, EgoOrbitalPalette.TextMuted, bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-			ui.DrawBuffer.AddText(new EgoRect(pr.Right - 22f, pr.Y + 4f, 18f, 16f), ui.TextArena.Alloc(ab.RankLetter), 10.2f, gText, bold: true, textAlign: EgoAlign.End, monospace: true);
-		}
-
-		// Bottom unified quick-action strip: [情报] + [邀请同行/暂别] (+ [主搭档])
-		float actY = r.Bottom - 30f;
-		float totalActW = r.Width - 24f;
-		bool showLead = ft.IsFollowing && !ft.IsLeadPartner;
-		float dosW = showLead ? 68f : 76f;
-		if (DrawCompactPill(ui, state, EgoId.Hash("tgt_dossier"), new EgoRect(r.X + 12f, actY, dosW, 24f), "情报", CyberIcons.PackTextureId(CyberIcon.BookOpen, EgoOrbitalPalette.RoseOrbit), EgoOrbitalPalette.RoseOrbit, inputBlocked))
-		{
-			state.CloseAllOverlays();
-			state.DossierSelectedNpcId = ft.Id;
-			state.DossierActiveTab = 0;
-			state.CharInfoOverlayOpen = true;
-		}
-
-		float remW = totalActW - dosW - 6f;
-		float compW = showLead ? (remW - 6f) * 0.5f : remW;
-		if (DrawCompactPill(ui, state, EgoId.Hash("tgt_comp"), new EgoRect(r.X + 12f + dosW + 6f, actY, compW, 24f), ft.IsFollowing ? "暂别同行" : "邀请同行", CyberIcons.PackTextureId(CyberIcon.UserRound, ft.IsFollowing ? EgoOrbitalPalette.TextMuted : EgoOrbitalPalette.EmeraldGlow), ft.IsFollowing ? EgoOrbitalPalette.BorderDim : EgoOrbitalPalette.EmeraldGlow, inputBlocked))
-			cb.ToggleCompanion(ft.Id);
-
-		if (showLead)
-		{
-			if (DrawCompactPill(ui, state, EgoId.Hash("tgt_lead"), new EgoRect(r.X + 12f + dosW + 12f + compW, actY, compW, 24f), "主搭档", CyberIcons.PackTextureId(CyberIcon.Star, EgoOrbitalPalette.ChampagneGold), EgoOrbitalPalette.ChampagneGold, inputBlocked))
-				cb.SetLeadCompanion(ft.Id);
 		}
 	}
 
@@ -2361,82 +1395,6 @@ public static class ExplorationEgoUiViews
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
 	}
 
-	private static void RenderStarlightDispatchesCard(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect r,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, r, 14f,
-			EgoOrbitalPalette.ObsidianTop,
-			EgoOrbitalPalette.ObsidianBot,
-			EgoOrbitalPalette.BorderDim, EgoOrbitalPalette.ChampagneGold, 1f, frostStrength: 0.10f);
-
-		var hdr = ui.TextArena.Alloc("星辉电报");
-		ui.DrawBuffer.AddText(new EgoRect(r.X + 12f, r.Y + 9f, 72f, 18f), hdr, 12.2f, EgoOrbitalPalette.ChampagneGold, bold: true);
-
-		// Storyteller Switch Pill (full unclipped name!) + Trigger Incident button
-		if (DrawCompactPill(ui, state, EgoId.Hash("disp_push"), new EgoRect(r.Right - 52f, r.Y + 6f, 42f, 24f), "速报", 0UL, EgoOrbitalPalette.RoseOrbit, inputBlocked))
-			cb.TriggerIncidentNow();
-
-		if (DrawCompactPill(ui, state, EgoId.Hash("disp_st"), new EgoRect(r.Right - 166f, r.Y + 6f, 108f, 24f), snap.StorytellerShortLabel, CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.ElectricCyan, inputBlocked))
-			cb.CycleStoryteller();
-
-		int incCount = Math.Min(ExplorationEgoUiState.MaxCachedIncidents, snap.Incidents.Count);
-		float y = r.Y + 36f;
-		if (incCount == 0)
-		{
-			var none = ui.TextArena.Alloc("当前街区风平浪静，暂无紧急电报。");
-			ui.DrawBuffer.AddText(new EgoRect(r.X + 12f, y + 6f, r.Width - 24f, 20f), none, 11.2f, EgoOrbitalPalette.TextDim, bold: false);
-			return;
-		}
-
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		const float rowH = 38f;
-		for (int i = 0; i < incCount; i++)
-		{
-			if (y + rowH > r.Bottom - 6f)
-				break;
-			ExplorationIncidentSnapshot inc = snap.Incidents[i];
-			EgoColor iCol = state.IncidentColors[i];
-			var cr = new EgoRect(r.X + 10f, y, r.Width - 20f, rowH);
-			bool hov = !inputBlocked && cr.Contains(input.PointerPos);
-			ref EgoOrbitalElemState st = ref state.Motion.Step(EgoId.Hash("disp_item").Combine(i), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt);
-
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = cr,
-				FillColor = hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill,
-				BorderColor = hov ? iCol : iCol.WithAlpha(0.42f),
-				BorderWidth = 1f,
-				Radius = EgoCornerRadii.All(9f),
-			});
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = new EgoRect(cr.X + 6f, cr.Y + 8f, 3.5f, cr.Height - 16f),
-				FillColor = iCol,
-				Radius = EgoCornerRadii.All(2f),
-			});
-
-			var tSlice = ui.TextArena.Alloc(inc.Title);
-			ui.DrawBuffer.AddText(new EgoRect(cr.X + 15f, cr.Y + 4f, cr.Width - 22f, 16f), tSlice, 11.4f, EgoOrbitalPalette.TextBright, bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-			var sSlice = ui.TextArena.Alloc(state.IncidentSubTexts[i]);
-			ui.DrawBuffer.AddText(new EgoRect(cr.X + 15f, cr.Y + 21f, cr.Width - 22f, 14f), sSlice, 9.6f, iCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-			if (hov && ui.TryConsumePointerRelease())
-				state.OpenIncidentModal(inc);
-
-			y += rowH + 5f;
-		}
-	}
-
 	// =========================================================================
 	// 2C. SLG / GALGAME STANDING PORTRAIT STAGE (Runtime BYOD eraOCG2 Portraits + Room Banners)
 	// =========================================================================
@@ -2450,7 +1408,308 @@ public static class ExplorationEgoUiViews
 		in Callbacks cb)
 	{
 		bool compactStage = area.Height < 520f;
-		bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
+		bool isLight = MainLobbyViews.Glass.RelativeLuminance() >= 0.35f;
+		// 角色同台区域固定居中。系统入口在顶部，人物和地图随探索放在底部。
+		bool drawerOpen = state.ActionDockExpanded;
+		bool rosterOpen = state.RoomRosterDrawerOpen && snap.PresentNpcs.Count > 0;
+		bool stageBlocked = inputBlocked || drawerOpen || rosterOpen || state.CastDragging;
+
+		float stageTop = area.Y + (compactStage ? 2f : 4f);
+		float dockH = (compactStage ? 56f : 66f) + (state.LargeText ? 10f : 0f);
+		float heroW = (compactStage ? 152f : 194f) + (state.LargeText ? 36f : 0f);
+		float heroH = dockH;
+		float clockStripH = 0f;
+		float bottomReserve = state.SideRailCollapsed ? 10f : (dockH + 8f);
+		float sideY = stageTop;
+
+		// Iconic Blue Archive top-right square Pure-View / Hide-UI button (⤢)
+		float cgBtnW = 44f;
+		float cgBtnH = 40f;
+		var cgBtnR = new EgoRect(area.Right - cgBtnW, sideY, cgBtnW, cgBtnH);
+		if (DrawBaSquareUtilityIcon(ui, cgBtnR, CyberIcon.Eye, isLight, stageBlocked, 18))
+		{
+			state.ActionDockExpanded = false;
+			state.RoomRosterDrawerOpen = false;
+			state.PortraitActionMenuNpcId = "";
+			state.VnDialogue.UiHidden = true;
+			return;
+		}
+
+		// 通知与同室名单共用顶行。它们只裁减头像数量，不参与立绘布局。
+		float alertRight = cgBtnR.X - 10f;
+		float alertSpace = MathF.Max(0, alertRight - area.X - (state.LargeText ? 440f : 280f));
+		int incCount = Math.Min(snap.Incidents.Count, alertSpace >= 510f ? 2 : alertSpace >= 96f ? 1 : 0);
+		float incW = incCount == 0 ? 0f : MathF.Min(250f, alertSpace / incCount - 8f);
+		var input = ui.Input;
+		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
+		for (int i = 0; i < incCount; i++)
+		{
+			ExplorationIncidentSnapshot inc = snap.Incidents[i];
+			EgoColor iCol = state.IncidentColors[i];
+			var cr = new EgoRect(alertRight - incW, sideY, incW, cgBtnH);
+			bool hov = !stageBlocked && cr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
+			state.Motion.Step(EgoId.Hash("gal_inc").Combine(i), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt);
+
+			ui.DrawBuffer.AddRect(new EgoDrawCmd
+			{
+				Kind = EgoDrawCmdKind.SdfRect,
+				Rect = cr,
+				FillColor = (hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill).WithAlpha(0.86f),
+				BorderColor = hov ? iCol : iCol.WithAlpha(0.54f),
+				BorderWidth = 1.0f,
+				Chamfer = new EgoCornerRadii(10f, 0f, 0f, 0f),
+				Radius = new EgoCornerRadii(0f, 7f, 7f, 4f),
+				ZIndex = 16,
+			});
+			ui.DrawBuffer.AddRect(new EgoDrawCmd
+			{
+				Kind = EgoDrawCmdKind.SdfRect,
+				Rect = new EgoRect(cr.Right - 4f, cr.Y + 5f, 3f, cr.Height - 10f),
+				FillColor = iCol,
+				Radius = EgoCornerRadii.All(1.5f),
+				ZIndex = 17,
+			});
+			ui.DrawBuffer.AddImage(
+				new EgoRect(cr.X + 12f, cr.Center.Y - 6f, 12f, 12f),
+				CyberIcons.PackTextureId(CyberIcon.Zap, iCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f)),
+				EgoColor.White, default, 17);
+			ui.DrawBuffer.AddText(
+				new EgoRect(cr.X + 28f, cr.Y, cr.Width - 38f, cr.Height),
+				ui.TextArena.Alloc(inc.Title), 10.8f, EgoOrbitalPalette.TextBright, bold: true,
+				textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 17);
+
+			if (hov && ui.TryConsumePointerRelease())
+				state.OpenIncidentModal(inc);
+			alertRight = cr.X - 8f;
+		}
+
+		// 2B. Top-Left Same-Room Character Avatar Chips + Blue Archive Floating Icon Cluster!
+		float minimapGuardX = cgBtnR.X - 14f;
+		float minimapGuardBottomY = stageTop + cgBtnH + 6f;
+		float topRosterH = 40f;
+		float topRosterMaxW = MathF.Max(140f, alertRight - area.X - 4f);
+		var topRosterRect = new EgoRect(area.X, stageTop, topRosterMaxW, topRosterH);
+		RenderGalTopLeftRosterBar(ui, state, snap, topRosterRect, stageBlocked, in cb);
+
+		// 左侧只保留日志和图鉴。
+		float floatIconsTop = (snap.PresentNpcs.Count > 0 ? topRosterRect.Bottom + 10f : stageTop + 4f);
+		RenderBlueArchiveLeftFloatingIcons(ui, state, area.X, floatIconsTop, compactStage, isLight, stageBlocked);
+
+		// 2C. Full-Height Unobstructed Standing Portrait Theater (grounded behind translucent bottom dock!)
+		float theaterTop = stageTop + (snap.PresentNpcs.Count > 0 ? topRosterH + 8f : 6f);
+		float theaterBottom = area.Bottom - 2f;
+		float theaterH = MathF.Max(0f, theaterBottom - theaterTop);
+		float portraitSideMargin = compactStage ? 36f : 48f;
+		var theaterRect = new EgoRect(area.X + portraitSideMargin, theaterTop, MathF.Max(220f, area.Width - portraitSideMargin * 2f), theaterH);
+		float popoverBottomLimit = area.Bottom - MathF.Max(dockH, heroH + clockStripH) - 10f;
+		var bottomUiGuard = new EgoRect(area.X, area.Bottom - dockH - 4f, area.Width, dockH + 8f);
+		bool pointerInBottomUi = bottomUiGuard.Contains(input.PointerPos) ||
+			new EgoRect(area.Right - heroW - 4f, area.Bottom - heroH - clockStripH - 12f, heroW + 8f, heroH + clockStripH + 16f).Contains(input.PointerPos);
+
+		if (state.CastRoom != snap.RoomId)
+		{
+			state.CastRoom = snap.RoomId;
+			state.DragCards = 0;
+			state.CastDragging = false;
+			state.CastOffset = 0;
+		}
+		// 只浏览同室角色不会改动互动名单。明确选人后按选择顺序展示。
+		bool showCast = snap.IsGroupInteractionMode || (!state.SoloPortrait && snap.PresentNpcs.Count > 1 && state.PortraitActionMenuNpcId.Length == 0);
+		if (!state.ShowBacklogHistory && theaterH >= 52f && showCast)
+		{
+			var pool = snap.IsGroupInteractionMode ? InteractionCast(snap) : snap.PresentNpcs.ToList();
+			int selectedCount = pool.Count;
+			if (snap.IsGroupInteractionMode)
+				pool.AddRange(snap.PresentNpcs.Where(n => snap.InteractionMemberIds?.Contains(n.Id) != true));
+			int total = pool.Count;
+			if (total == 0) return;
+			state.CastOffset %= total;
+			var cast = new List<TargetNpcSnapshot>(3);
+			int count = Math.Min(3, total);
+			int steps = (int)MathF.Floor(state.DragCards);
+			int first = (state.CastOffset + steps % total + total) % total;
+			for (int i = 0; i < count; i++) cast.Add(pool[(first + i) % total]);
+			state.VisibleCast = cast.Select(n => n.Id).ToArray();
+			bool tallStage = theaterH > area.Width * 1.3f;
+			float inset = tallStage ? 0f : compactStage ? 72f : 106f;
+			float left = theaterRect.X + inset;
+			float right = theaterRect.Right - inset;
+			float top = tallStage ? MathF.Max(floatIconsTop + 96f, minimapGuardBottomY + 12f) : theaterTop;
+			float usableH = MathF.Max(140f, theaterBottom - top - dockH - 74f);
+			float groupH = tallStage ? MathF.Min(usableH, 1520f) : usableH;
+			var groupArea = new EgoRect(left, top + (usableH - groupH) * 0.5f, MathF.Max(180f, right - left), groupH);
+			state.SwipeBounds = groupArea;
+			state.SwipeStride = groupArea.Width * (tallStage ? 0.5f : count == 2 ? 0.38f : 0.325f);
+			if (state.CastDragging) ui.DrawBuffer.PushClip(groupArea);
+			RenderVnStageCastPortraits(ui, state, cast, groupArea, false, in cb, tapToChat: !stageBlocked, browsing: true,
+				incoming: state.CastDragging ? pool[(first + count) % total] : null);
+			if (state.CastDragging) ui.DrawBuffer.PopClip();
+			if (total > cast.Count)
+			{
+				float arrowY = groupArea.Center.Y - 30f;
+				if (DrawStageCarouselArrow(ui, new EgoRect(area.X + 2f, arrowY, 48f, 60f), CyberIcon.ChevronLeft, stageBlocked)) cb.BrowseCast(-1);
+				if (DrawStageCarouselArrow(ui, new EgoRect(area.Right - 50f, arrowY, 48f, 60f), CyberIcon.ChevronRight, stageBlocked)) cb.BrowseCast(1);
+			}
+			float y = groupArea.Bottom + 8f;
+			float buttonW = MathF.Min((area.Width - 16f) / 3f, state.LargeText ? 204f : 150f);
+			float x = Math.Clamp(groupArea.Center.X - buttonW * 1.5f - 8f, area.X, MathF.Max(area.X, area.Right - buttonW * 3f - 16f));
+			if (DrawCompactPill(ui, state, EgoId.Hash("group_chat"), new EgoRect(x, y, buttonW, 48f),
+				$"一起聊 · {(snap.IsGroupInteractionMode ? selectedCount : cast.Count)} 人", CyberIcons.PackTextureId(CyberIcon.Users, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.ElectricCyan, stageBlocked, 22))
+				cb.ChatWithCast();
+			if (DrawCompactPill(ui, state, EgoId.Hash("group_manage"), new EgoRect(x + buttonW + 8f, y, buttonW, 48f),
+				"调整成员", CyberIcons.PackTextureId(CyberIcon.Settings, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.SoftCyan, stageBlocked, 22))
+				cb.ToggleGroupMode();
+			if (DrawCompactPill(ui, state, EgoId.Hash("solo_view"), new EgoRect(x + 2f * (buttonW + 8f), y, buttonW, 48f),
+				"单人显示", CyberIcons.PackTextureId(CyberIcon.UserRound, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.SoftCyan, stageBlocked, 22))
+			{
+				state.SoloPortrait = true;
+				cb.SelectTarget(cast[0].Id);
+			}
+		}
+		else if (!state.ShowBacklogHistory && theaterH >= 52f)
+		{
+			state.VisibleCast = [];
+			state.SwipeBounds = new EgoRect(theaterRect.X, theaterRect.Y, theaterRect.Width, MathF.Max(0, theaterRect.Height - dockH - 12f));
+			state.SwipeStride = Math.Clamp(theaterRect.Width * 0.34f, 160f, 420f);
+			if (state.SoloPortrait && snap.PresentNpcs.Count > 1 &&
+				DrawCompactPill(ui, state, EgoId.Hash("cast_view"), new EgoRect(area.X + 4f, popoverBottomLimit - 56f, 144f, 48f),
+				"多人同台", CyberIcons.PackTextureId(CyberIcon.Users, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.SoftCyan, stageBlocked, 22))
+			{
+				state.SoloPortrait = false;
+				state.PortraitActionMenuNpcId = "";
+			}
+			RenderGalgameTheaterPortraits(
+				ui, state, snap, theaterRect, stageBlocked || pointerInBottomUi, in cb,
+				minimapGuardX: minimapGuardX,
+				minimapGuardBottomY: minimapGuardBottomY,
+				popoverBottomLimit: popoverBottomLimit,
+				bottomUiClearance: bottomReserve,
+				useEdgeArrows: true,
+				edgeArrowBounds: area);
+		}
+
+		// 2D. Bottom Edge: Blue Archive Razor-Slim Frosted Horizontal Dock + Bottom-Right Slanted Hero CTA ([行动总览])
+		if (state.ShowBacklogHistory)
+		{
+			float logW = MathF.Min(1120f, area.Width - 32f);
+			float logH = compactStage ? Math.Clamp(area.Height * 0.62f, 180f, 260f) : Math.Clamp(area.Height * 0.56f, 280f, 440f);
+			var logR = new EgoRect(area.Center.X - logW * 0.5f, area.Bottom - dockH - logH - 12f, logW, logH);
+			RenderEraStoryTerminal(ui, state, snap, logR, stageBlocked, in cb);
+		}
+
+		RenderBlueArchiveBottomDockAndHeroCta(ui, state, snap, area, dockH, heroW, heroH, clockStripH, compactStage, isLight, stageBlocked, in cb);
+
+		// 2F. Expandable Same-Room Roster Popover (drops downward cleanly from Top-Left Roster Bar!)
+		if (rosterOpen)
+			RenderRoomRosterDrawer(ui, state, snap, topRosterRect, area, inputBlocked, in cb);
+	}
+
+	private static void RenderGalTopLeftRosterBar(
+		EgoUi ui,
+		ExplorationEgoUiState state,
+		ExplorationUiSnapshot snap,
+		EgoRect bar,
+		bool inputBlocked,
+		in Callbacks cb)
+	{
+		int totalNpcs = snap.PresentNpcs.Count;
+		if (totalNpcs == 0)
+			return;
+
+		const int z = 14;
+		float lx = bar.X;
+		const float gap = 6f;
+
+		string rosterLbl = snap.PartyCount > 0 ? $"同室 {totalNpcs} · 队 {snap.PartyCount}" : $"同室 {totalNpcs}人";
+		CyberIcon rosterIc = state.RoomRosterDrawerOpen ? CyberIcon.ChevronUp : CyberIcon.Users;
+		float rosterW = MeasureCompactPillWidth(ui, rosterLbl, hasIcon: true, bar.Height, minW: 84f);
+		if (DrawCompactPill(ui, state, EgoId.Hash("gtl_roster"), new EgoRect(lx, bar.Y, rosterW, bar.Height), rosterLbl, CyberIcons.PackTextureId(rosterIc, state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.SoftCyan), state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: z))
+		{
+			state.ActionDockExpanded = false;
+			state.PortraitActionMenuNpcId = "";
+			state.RoomRosterDrawerOpen = !state.RoomRosterDrawerOpen;
+			state.RoomRosterDrawerScroll = 0f;
+		}
+		lx += rosterW + gap;
+
+		if (totalNpcs >= 2 || snap.IsGroupInteractionMode)
+		{
+			string groupLabel = snap.IsGroupInteractionMode ? $"已选 {snap.InteractionMemberIds?.Count} 人" : "多人互动";
+			float groupW = MeasureCompactPillWidth(ui, groupLabel, true, bar.Height, minW: 106f);
+			var color = snap.IsGroupInteractionMode ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.ElectricCyan;
+			if (DrawCompactPill(ui, state, EgoId.Hash("gtl_group"), new EgoRect(lx, bar.Y, groupW, bar.Height),
+				groupLabel, CyberIcons.PackTextureId(CyberIcon.Users, color), color, inputBlocked, zIndex: z))
+				cb.ToggleGroupMode();
+			lx += groupW + gap;
+		}
+
+		float avSz = MathF.Max(18f, bar.Height - 8f);
+		int maxChips = bar.Width >= 560f ? 5 : 3;
+		int first = 0;
+		for (int k = 0; k < totalNpcs; k++)
+			if (snap.PresentNpcs[k].IsSelected) { first = Math.Max(0, k - 1); break; }
+		for (int i = first; i < Math.Min(totalNpcs, first + maxChips); i++)
+		{
+			TargetNpcSnapshot npc = snap.PresentNpcs[i];
+			bool isSel = snap.IsGroupInteractionMode ? snap.InteractionMemberIds?.Contains(npc.Id) == true : npc.IsSelected;
+			float chipW = MathF.Min(112f, MeasureAvatarChipWidth(ui, npc.ShortName, 11.0f, avSz, denseCrowd: false, selected: isSel));
+			if (lx + chipW > bar.Right)
+				break;
+
+			var cr = new EgoRect(lx, bar.Y, chipW, bar.Height);
+			EgoColor ac = i < state.PresentNpcColors.Length ? state.PresentNpcColors[i] : EgoOrbitalPalette.ElectricCyan;
+			bool hov = !inputBlocked && cr.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
+			ui.DrawBuffer.AddRect(new EgoDrawCmd
+			{
+				Kind = EgoDrawCmdKind.SdfRect,
+				Rect = cr,
+				FillColor = isSel ? MainLobbyViews.Ocean : (hov ? MainLobbyViews.HoverIce : MainLobbyViews.Glass),
+				BorderColor = isSel || hov ? ac : ac.WithAlpha(0.42f),
+				BorderWidth = isSel ? 1.4f : 0.95f,
+				Radius = EgoCornerRadii.All(bar.Height * 0.5f),
+				ZIndex = z,
+			});
+
+			ulong avTex = cb.ResolveAvatarTextureId(npc.Id);
+			var avR = new EgoRect(cr.X + 4f, cr.Center.Y - avSz * 0.5f, avSz, avSz);
+			if (avTex != 0UL)
+				ui.DrawBuffer.AddImage(avR, avTex, EgoColor.White, EgoCornerRadii.All(avSz * 0.5f), z + 1);
+			else
+				ui.DrawBuffer.AddText(avR, ui.TextArena.Alloc(npc.Monogram), 10.5f, ac.EnsureReadableOn(isSel ? MainLobbyViews.Ocean : MainLobbyViews.Glass, 4.5f), bold: true, textAlign: EgoAlign.Center, zIndex: z + 1);
+
+			float nameH = ui.MeasureText(npc.ShortName.AsSpan(), 11f, bold: isSel).Y;
+			ui.DrawBuffer.AddText(
+				new EgoRect(avR.Right + 5f, cr.Center.Y - nameH * 0.5f, MathF.Max(22f, cr.Right - avR.Right - 10f), nameH),
+				ui.TextArena.Alloc(npc.ShortName), 11.0f, isSel ? EgoColor.White : MainLobbyViews.Ink,
+				bold: isSel, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
+
+			if (hov && ui.TryConsumePointerRelease())
+			{
+				state.ActionDockExpanded = false;
+				state.RoomRosterDrawerOpen = false;
+				if (!isSel || snap.IsGroupInteractionMode)
+				{
+					state.PortraitActionMenuNpcId = "";
+					cb.SelectTarget(npc.Id);
+				}
+				else
+				{
+					state.PortraitActionMenuNpcId = string.Equals(state.PortraitActionMenuNpcId, npc.Id, StringComparison.Ordinal) ? "" : npc.Id;
+				}
+			}
+			lx += chipW + 5f;
+		}
+	}
+
+	private static void RenderDialogueOverlay(
+		EgoUi ui,
+		ExplorationEgoUiState state,
+		ExplorationUiSnapshot snap,
+		EgoRect area,
+		bool inputBlocked,
+		in Callbacks cb)
+	{
+		bool compactStage = area.Height < 520f;
 		bool hasActiveEventCg = !string.IsNullOrEmpty(snap.ActiveCgId) && !string.IsNullOrEmpty(snap.ActiveCgImagePath);
 
 		// 0. Pure CG Viewing Mode (Hide-UI button / key): 100% unobstructed scenery / Event CG!
@@ -2459,7 +1718,11 @@ public static class ExplorationEgoUiViews
 			if (!hasActiveEventCg)
 			{
 				var fullTheater = new EgoRect(area.X + 8f, area.Y + 4f, area.Width - 16f, area.Height - 4f);
-				RenderGalgameTheaterPortraits(
+				var cast = state.VnTheaterActive ? ResolveVnStageCast(state, snap)
+					: snap.IsGroupInteractionMode ? InteractionCast(snap) : null;
+				if (cast is { Count: > 0 })
+					RenderVnStageCastPortraits(ui, state, cast, fullTheater, false, in cb);
+				else RenderGalgameTheaterPortraits(
 					ui, state, snap, fullTheater, inputBlocked: true, in cb,
 					showBondCardOverride: false, singleFocusOnly: false,
 					hideBottomNameplates: true);
@@ -2474,14 +1737,8 @@ public static class ExplorationEgoUiViews
 			return;
 		}
 
-		// 1. Blue Archive Story / Galgame Visual Novel Mode:
-		//    Triggered automatically on dialogue interaction, clicking [对话], or entering VN Theater.
-		//    • Hides ALL lobby chrome (top header, minimap, bottom dock, hero CTA) for pure Galgame immersion!
-		//    • Top-Left: crisp frosted [回顾] log button; Top-Right: slanted [自动] + [剧场/菜单] + [返回] pills.
-		//    • Center: full-height standing portraits (active speaker 100% bright, companions softly dimmed!), or full-bleed Event CG!
-		//    • Bottom: borderless smooth cinematic dark gradient + large white speaker name + sky-blue affiliation + 1px divider + crisp body + blinking ▼!
-		bool storyDialogueMode = state.VnTheaterActive || (state.GalDialogueProgress > 0.02f && !state.ShowBacklogHistory && !state.IsNvlOverlayOpen);
-		if (storyDialogueMode)
+		// 对话和剧情只占用一个临时层，结束后保留地图、角色与行动分页。
+		if (state.DialogueActive)
 		{
 			RenderBlueArchiveStoryStage(ui, state, snap, area, compactStage, inputBlocked, in cb, hasActiveEventCg: hasActiveEventCg);
 			return;
@@ -2490,7 +1747,7 @@ public static class ExplorationEgoUiViews
 		// 1.5 Dedicated Full-Screen Event CG Showcase (when projected from CG Gallery or after closing dialogue while CG stays active)
 		if (hasActiveEventCg)
 		{
-			float topBtnH = compactStage ? 32f : 36f;
+			float topBtnH = 42f;
 			string badgeLbl = string.IsNullOrWhiteSpace(snap.ActiveCgTitle) ? "✦ 事件 CG" : $"✦ CG · {snap.ActiveCgTitle}";
 			float badgeW = MathF.Min(area.Width * 0.56f, MathF.Max(140f, ui.MeasureText(badgeLbl.AsSpan(), 12.6f, bold: true).X + 28f));
 			var badgeR = new EgoRect(area.X, area.Y + 2f, badgeW, topBtnH);
@@ -2546,275 +1803,7 @@ public static class ExplorationEgoUiViews
 			}
 			return;
 		}
-
-		// 2. Blue Archive Lobby / Exploration Mode (Idle — Character-First Airy Asymmetric Corner Layout!):
-		//    • Top-Left: Same-Room Character Avatar Chips + 2×2 Airy Floating Icon Grid (对话 / 剧场 / 日志 / 图鉴 — NO dark box!)
-		//    • Top-Right: Frosted [⤢ 纯净] square toggle + collapsible 3×3 Minimap + slanted Event Alert Chips
-		//    • Center: Full-height Standing Portraits grounded behind translucent bottom dock + far-edge ‹ / › arrows + click-portrait Gal/SLG popover
-		//    • Bottom-Left..Center: Razor-slim 54px frosted horizontal shortcut dock (探索 | 休整 | 卡店 | 卡组 | 迷宫 | 卡灵 | 就寝 + < fold flap)
-		//    • Bottom-Right: Iconic Blue Archive Slanted Hero CTA ([行动总览] + geometric clock footer Δ × + ○ 08:30)
-		bool drawerOpen = state.ActionDockExpanded;
-		bool rosterOpen = state.RoomRosterDrawerOpen && snap.PresentNpcs.Count > 0;
-		bool stageBlocked = inputBlocked || drawerOpen || rosterOpen;
-
-		float stageTop = area.Y + (compactStage ? 2f : 4f);
-		float dockH = compactStage ? 46f : 54f;
-		float heroW = compactStage ? 132f : 178f;
-		float heroH = compactStage ? 48f : 62f;
-		float clockStripH = compactStage ? 0f : 18f;
-		float bottomReserve = state.SideRailCollapsed ? 10f : (dockH + 8f);
-		float maxSideBottom = area.Bottom - heroH - clockStripH - 12f;
-
-		// 2A. Top-Right Pure-View Square Button (⤢) + Collapsible Minimap + Slanted Event Alert Ribbons
-		float sideW = compactStage ? 104f : Math.Clamp(area.Width * 0.175f, 236f, 268f);
-		float sideX = area.Right - sideW;
-		float sideY = stageTop;
-		float nextSideY = sideY;
-		float collapsedPillW = 0f;
-
-		// Iconic Blue Archive top-right square Pure-View / Hide-UI button (⤢)
-		float cgBtnW = compactStage ? 30f : 36f;
-		float cgBtnH = compactStage ? 28f : 32f;
-		var cgBtnR = new EgoRect(area.Right - cgBtnW, sideY, cgBtnW, cgBtnH);
-		if (DrawBaSquareUtilityIcon(ui, cgBtnR, CyberIcon.Eye, isLight, stageBlocked, 18))
-		{
-			state.ActionDockExpanded = false;
-			state.RoomRosterDrawerOpen = false;
-			state.PortraitActionMenuNpcId = "";
-			state.VnDialogue.UiHidden = true;
-			return;
-		}
-
-		if (compactStage)
-		{
-			float mapBtnW = MeasureCompactPillWidth(ui, "地图", hasIcon: true, cgBtnH, minW: 72f);
-			collapsedPillW = mapBtnW + 6f + cgBtnW;
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_map_tog"), new EgoRect(cgBtnR.X - 6f - mapBtnW, sideY, mapBtnW, cgBtnH), "地图", CyberIcons.PackTextureId(CyberIcon.Map, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.ElectricCyan, stageBlocked, zIndex: 18))
-			{
-				state.CloseAllOverlays();
-				state.TransitOverlayOpen = true;
-			}
-			nextSideY = sideY + cgBtnH + 6f;
-		}
-		else if (state.MiniRadarCollapsed || (maxSideBottom - (sideY + cgBtnH + 6f) < 154f))
-		{
-			int roomCount = snap.MinimapCells.Count(static c => c.Exists);
-			string expLbl = $"{snap.RoomName} ({roomCount}格)";
-			float transW = MeasureCompactPillWidth(ui, "大区图", hasIcon: true, cgBtnH, minW: 70f);
-			float expW = MathF.Min(196f, MeasureCompactPillWidth(ui, expLbl, hasIcon: true, cgBtnH, minW: 108f));
-			collapsedPillW = cgBtnW + 6f + transW + 6f + expW;
-
-			var transR = new EgoRect(cgBtnR.X - 6f - transW, sideY, transW, cgBtnH);
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_map_trans_c"), transR, "大区图", CyberIcons.PackTextureId(CyberIcon.Map, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.ElectricCyan, stageBlocked, zIndex: 18))
-			{
-				state.CloseAllOverlays();
-				state.TransitOverlayOpen = true;
-			}
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_map_exp"), new EgoRect(transR.X - 6f - expW, sideY, expW, cgBtnH), expLbl, CyberIcons.PackTextureId(CyberIcon.ChevronDown, EgoOrbitalPalette.TextBright), EgoOrbitalPalette.BorderDim, stageBlocked, zIndex: 18))
-				state.MiniRadarCollapsed = false;
-			nextSideY = sideY + cgBtnH + 6f;
-		}
-		else
-		{
-			nextSideY = sideY + cgBtnH + 6f;
-			float mapH = MathF.Min(172f, maxSideBottom - nextSideY);
-			var miniMapR = new EgoRect(sideX, nextSideY, sideW, mapH);
-			RenderEra3x3TileMapCard(ui, state, snap, miniMapR, stageBlocked, in cb, showCollapseToggle: true);
-			nextSideY = miniMapR.Bottom + 6f;
-		}
-
-		// Compact Slanted Incident Alert Ribbons under minimap
-		int incCount = compactStage ? 0 : Math.Min(2, snap.Incidents.Count);
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		for (int i = 0; i < incCount; i++)
-		{
-			if (nextSideY + 32f > maxSideBottom)
-				break;
-			ExplorationIncidentSnapshot inc = snap.Incidents[i];
-			EgoColor iCol = state.IncidentColors[i];
-			float incW = state.MiniRadarCollapsed ? MathF.Max(sideW, MathF.Min(256f, collapsedPillW)) : sideW;
-			var cr = new EgoRect(area.Right - incW, nextSideY, incW, 30f);
-			bool hov = !stageBlocked && cr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-			state.Motion.Step(EgoId.Hash("gal_inc").Combine(i), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt);
-
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = cr,
-				FillColor = (hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill).WithAlpha(0.86f),
-				BorderColor = hov ? iCol : iCol.WithAlpha(0.54f),
-				BorderWidth = 1.0f,
-				Chamfer = new EgoCornerRadii(10f, 0f, 0f, 0f),
-				Radius = new EgoCornerRadii(0f, 7f, 7f, 4f),
-				ZIndex = 16,
-			});
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = new EgoRect(cr.Right - 4f, cr.Y + 5f, 3f, cr.Height - 10f),
-				FillColor = iCol,
-				Radius = EgoCornerRadii.All(1.5f),
-				ZIndex = 17,
-			});
-			ui.DrawBuffer.AddImage(
-				new EgoRect(cr.X + 12f, cr.Center.Y - 6f, 12f, 12f),
-				CyberIcons.PackTextureId(CyberIcon.Zap, iCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.2f)),
-				EgoColor.White, default, 17);
-			ui.DrawBuffer.AddText(
-				new EgoRect(cr.X + 28f, cr.Center.Y - 7.5f, cr.Width - 38f, 16f),
-				ui.TextArena.Alloc(inc.Title), 10.8f, EgoOrbitalPalette.TextBright, bold: true,
-				textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 17);
-
-			if (hov && ui.TryConsumePointerRelease())
-				state.OpenIncidentModal(inc);
-			nextSideY += 34f;
-		}
-
-		// 2B. Top-Left Same-Room Character Avatar Chips + Blue Archive 2×2 Airy Floating Icon Cluster!
-		float minimapGuardX = (!compactStage && !state.MiniRadarCollapsed) ? (sideX - 14f) : (area.Right - MathF.Max(cgBtnW, collapsedPillW) - 14f);
-		float minimapGuardBottomY = (!compactStage && !state.MiniRadarCollapsed) ? (nextSideY + 6f) : (stageTop + cgBtnH + 6f);
-		float topRosterH = compactStage ? 28f : 32f;
-		float topRosterMaxW = MathF.Max(140f, minimapGuardX - area.X - 12f);
-		var topRosterRect = new EgoRect(area.X, stageTop, topRosterMaxW, topRosterH);
-		RenderGalTopLeftRosterBar(ui, state, snap, topRosterRect, stageBlocked, in cb);
-
-		// Airy 2×2 Floating Shortcut Icons directly below Top-Left Roster (exact Blue Archive Notice/MomoTalk/Tasks aesthetic!)
-		float floatIconsTop = (snap.PresentNpcs.Count > 0 ? topRosterRect.Bottom + 10f : stageTop + 4f);
-		RenderBlueArchiveLeftFloatingIcons(ui, state, snap, area.X, floatIconsTop, compactStage, isLight, stageBlocked, in cb);
-
-		// 2C. Full-Height Unobstructed Standing Portrait Theater (grounded behind translucent bottom dock!)
-		float theaterTop = stageTop + (snap.PresentNpcs.Count > 0 ? topRosterH + 8f : 6f);
-		float theaterBottom = area.Bottom - 2f;
-		float theaterH = MathF.Max(0f, theaterBottom - theaterTop);
-		float portraitSideMargin = compactStage ? 36f : 48f;
-		var theaterRect = new EgoRect(area.X + portraitSideMargin, theaterTop, MathF.Max(220f, area.Width - portraitSideMargin * 2f), theaterH);
-		float popoverBottomLimit = area.Bottom - MathF.Max(dockH, heroH + clockStripH) - 10f;
-		var bottomUiGuard = new EgoRect(area.X, area.Bottom - dockH - 4f, area.Width, dockH + 8f);
-		bool pointerInBottomUi = bottomUiGuard.Contains(input.PointerPos) ||
-			new EgoRect(area.Right - heroW - 4f, area.Bottom - heroH - clockStripH - 12f, heroW + 8f, heroH + clockStripH + 16f).Contains(input.PointerPos);
-
-		if (!state.ShowBacklogHistory && theaterH >= 52f)
-		{
-			RenderGalgameTheaterPortraits(
-				ui, state, snap, theaterRect, stageBlocked || pointerInBottomUi, in cb,
-				minimapGuardX: minimapGuardX,
-				minimapGuardBottomY: minimapGuardBottomY,
-				popoverBottomLimit: popoverBottomLimit,
-				bottomUiClearance: bottomReserve,
-				useEdgeArrows: true,
-				edgeArrowBounds: area);
-		}
-
-		// 2D. Bottom Edge: Blue Archive Razor-Slim Frosted Horizontal Dock + Bottom-Right Slanted Hero CTA ([行动总览])
-		if (state.ShowBacklogHistory)
-		{
-			float logW = MathF.Min(1120f, area.Width - 32f);
-			float logH = compactStage ? Math.Clamp(area.Height * 0.62f, 180f, 260f) : Math.Clamp(area.Height * 0.56f, 280f, 440f);
-			var logR = new EgoRect(area.Center.X - logW * 0.5f, area.Bottom - dockH - logH - 12f, logW, logH);
-			RenderEraStoryTerminal(ui, state, snap, logR, stageBlocked, in cb);
-		}
-
-		RenderBlueArchiveBottomDockAndHeroCta(ui, state, snap, area, dockH, heroW, heroH, clockStripH, compactStage, isLight, inputBlocked || rosterOpen, in cb);
-
-		// 2E. On-Demand Categorized Action Hub (Blue Archive "お仕事" Right-Aligned Slanted Card Hub when clicking [行动总览]!)
-		if (drawerOpen)
-		{
-			RenderBlueArchiveActionHub(ui, state, snap, area, compactStage, isLight, inputBlocked || rosterOpen, in cb);
-		}
-
-		// 2F. Expandable Same-Room Roster Popover (drops downward cleanly from Top-Left Roster Bar!)
-		if (rosterOpen)
-			RenderRoomRosterDrawer(ui, state, snap, topRosterRect, area, inputBlocked, in cb);
 	}
-
-	private static void RenderGalTopLeftRosterBar(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect bar,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		int totalNpcs = snap.PresentNpcs.Count;
-		if (totalNpcs == 0)
-			return;
-
-		const int z = 14;
-		float lx = bar.X;
-		const float gap = 6f;
-
-		string rosterLbl = snap.PartyCount > 0 ? $"同室 {totalNpcs} · 队 {snap.PartyCount}" : $"同室 {totalNpcs}人";
-		CyberIcon rosterIc = state.RoomRosterDrawerOpen ? CyberIcon.ChevronUp : CyberIcon.Users;
-		float rosterW = MeasureCompactPillWidth(ui, rosterLbl, hasIcon: true, bar.Height, minW: 84f);
-		if (DrawCompactPill(ui, state, EgoId.Hash("gtl_roster"), new EgoRect(lx, bar.Y, rosterW, bar.Height), rosterLbl, CyberIcons.PackTextureId(rosterIc, state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.SoftCyan), state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: z))
-		{
-			state.ActionDockExpanded = false;
-			state.PortraitActionMenuNpcId = "";
-			state.RoomRosterDrawerOpen = !state.RoomRosterDrawerOpen;
-			state.RoomRosterDrawerScroll = 0f;
-		}
-		lx += rosterW + gap;
-
-		float avSz = MathF.Max(18f, bar.Height - 8f);
-		int maxChips = bar.Width >= 560f ? 5 : 3;
-		for (int i = 0; i < Math.Min(totalNpcs, maxChips); i++)
-		{
-			TargetNpcSnapshot npc = snap.PresentNpcs[i];
-			bool isSel = npc.IsSelected;
-			float chipW = MathF.Min(112f, MeasureAvatarChipWidth(ui, npc.ShortName, 11.0f, avSz, denseCrowd: false, selected: isSel));
-			if (lx + chipW > bar.Right)
-				break;
-
-			var cr = new EgoRect(lx, bar.Y, chipW, bar.Height);
-			EgoColor ac = i < state.PresentNpcColors.Length ? state.PresentNpcColors[i] : EgoOrbitalPalette.ElectricCyan;
-			bool hov = !inputBlocked && cr.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = cr,
-				FillColor = (isSel ? EgoOrbitalPalette.ObsidianSelected : (hov ? EgoOrbitalPalette.ObsidianPillAlt : EgoOrbitalPalette.ObsidianPill)).WithAlpha(0.88f),
-				BorderColor = isSel || hov ? ac : ac.WithAlpha(0.42f),
-				BorderWidth = isSel ? 1.4f : 0.95f,
-				Radius = EgoCornerRadii.All(bar.Height * 0.5f),
-				ZIndex = z,
-			});
-
-			ulong avTex = cb.ResolveAvatarTextureId(npc.Id);
-			var avR = new EgoRect(cr.X + 4f, cr.Center.Y - avSz * 0.5f, avSz, avSz);
-			if (avTex != 0UL)
-				ui.DrawBuffer.AddImage(avR, avTex, EgoColor.White, EgoCornerRadii.All(avSz * 0.5f), z + 1);
-			else
-				ui.DrawBuffer.AddText(avR, ui.TextArena.Alloc(npc.Monogram), 10.5f, ac.EnsureReadableOn(isSel ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill, 4.5f), bold: true, textAlign: EgoAlign.Center, zIndex: z + 1);
-
-			ui.DrawBuffer.AddText(
-				new EgoRect(avR.Right + 5f, cr.Center.Y - 7f, MathF.Max(22f, cr.Right - avR.Right - 10f), 15f),
-				ui.TextArena.Alloc(npc.ShortName), 11.0f, isSel ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody,
-				bold: isSel, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
-
-			if (hov && ui.TryConsumePointerRelease())
-			{
-				state.ActionDockExpanded = false;
-				state.RoomRosterDrawerOpen = false;
-				if (!isSel)
-				{
-					cb.SelectTarget(npc.Id);
-					state.PortraitActionMenuNpcId = npc.Id;
-				}
-				else
-				{
-					state.PortraitActionMenuNpcId = string.Equals(state.PortraitActionMenuNpcId, npc.Id, StringComparison.Ordinal) ? "" : npc.Id;
-				}
-			}
-			lx += chipW + 5f;
-		}
-	}
-
-	// -------------------------------------------------------------------------
-	// Blue Archive Story / Galgame Mode (Ref Images 4 & 5: borderless bottom gradient,
-	// large white speaker name + sky-blue affiliation, 1px hairline, top-left log icon,
-	// top-right slanted [自动] / [剧场] / [返回] pills, dimmed non-speaking companions)
-	// -------------------------------------------------------------------------
 
 	private static void RenderBlueArchiveStoryStage(
 		EgoUi ui,
@@ -2832,14 +1821,19 @@ public static class ExplorationEgoUiViews
 		bool hasActiveChoices = !state.IsNvlOverlayOpen && !state.VnDialogue.IsTyping && state.VnDialogue.CurrentLine is { Responses.Count: > 0 };
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		float scrimH = compactStage ? MathF.Min(vpH * 0.44f, 176f) : Math.Clamp(vpH * 0.31f, 206f, 268f);
+		float textLine = ui.MeasureText("正文".AsSpan(), compactStage ? 16f : 20f).Y;
+		float nameLine = ui.MeasureText("角色".AsSpan(), compactStage ? 20f : 25f, bold: true).Y;
+		float desiredH = MathF.Max(compactStage ? 158f : 204f, nameLine + textLine * 3.6f + (compactStage ? 38f : 56f));
+		float scrimH = ui.Input.SafeArea.Bottom + MathF.Min(area.Height * 0.49f, desiredH);
 
 		// 1. Standing Portrait Stage (automatically suppressed when a Full-Screen Event CG is playing!):
 		if (!hasActiveEventCg)
 		{
 			// When VN Theater is active, render ONLY the scene's participating cast (e.g. Tushan 3 Sisters) in stable Galgame positions —
 			// NEVER unrelated bystanders standing in the current room!
-			List<TargetNpcSnapshot>? vnCast = state.VnTheaterActive ? ResolveVnStageCast(state, snap) : null;
+			List<TargetNpcSnapshot>? vnCast = state.VnTheaterActive ? ResolveVnStageCast(state, snap)
+				: snap.IsGroupInteractionMode ? InteractionCast(snap)
+				: snap.FocusedTarget is { } focus ? [focus] : null;
 			bool useVnCastStage = vnCast is { Count: > 0 };
 
 			bool focusIsTransparent = false;
@@ -2863,56 +1857,33 @@ public static class ExplorationEgoUiViews
 				? new EgoRect(8f, area.Y + 6f, MathF.Max(320f, vpW - 16f), MathF.Max(240f, vpH - (area.Y + 6f)))
 				: new EgoRect(area.X + 24f, area.Y + 40f, area.Width - 48f, MathF.Max(180f, opaqueStageBottom - (area.Y + 40f)));
 
-			if (hasActiveChoices && stageRect.Width >= 900f)
-			{
-				float portraitColW = Math.Clamp(stageRect.Width * 0.36f, 300f, 440f);
-				var portraitCol = new EgoRect(stageRect.X + 16f, stageRect.Y, portraitColW, stageRect.Height);
-				var choiceCol = new EgoRect(portraitCol.Right + 24f, area.Y + 48f, MathF.Max(460f, stageRect.Right - portraitCol.Right - 40f), MathF.Max(180f, vpH - scrimH - area.Y - 64f));
-				if (useVnCastStage)
-				{
-					RenderVnStageCastPortraits(ui, state, vnCast!, portraitCol, singleSpeakerOnly: true, in cb);
-				}
-				else
-				{
-					RenderGalgameTheaterPortraits(
-						ui, state, snap, portraitCol, inputBlocked: true, in cb,
-						showBondCardOverride: false, singleFocusOnly: true,
-						dimNonFocused: true, hideBottomNameplates: true);
-				}
-				EgoDialogueResponsesMenu.Render(ui, state.VnDialogue, choiceCol, inputBlocked, baseZIndex: 180, showBackdropPlate: true);
-			}
+			if (useVnCastStage)
+				RenderVnStageCastPortraits(ui, state, vnCast!, stageRect, singleSpeakerOnly: false, in cb);
 			else
-			{
-				if (useVnCastStage)
-				{
-					RenderVnStageCastPortraits(ui, state, vnCast!, stageRect, singleSpeakerOnly: false, in cb);
-				}
-				else
-				{
-					RenderGalgameTheaterPortraits(
-						ui, state, snap, stageRect, inputBlocked: true, in cb,
-						showBondCardOverride: false, singleFocusOnly: false,
-						dimNonFocused: true, hideBottomNameplates: true);
-				}
-				if (hasActiveChoices)
-				{
-					var choiceBounds = new EgoRect(stageRect.X + 16f, area.Y + 48f, stageRect.Width - 32f, MathF.Max(160f, vpH - scrimH - area.Y - 64f));
-					EgoDialogueResponsesMenu.Render(ui, state.VnDialogue, choiceBounds, inputBlocked, baseZIndex: 180, showBackdropPlate: true);
-				}
-			}
+				RenderGalgameTheaterPortraits(ui, state, snap, stageRect, inputBlocked: true, in cb,
+					showBondCardOverride: false, singleFocusOnly: false,
+					dimNonFocused: true, hideBottomNameplates: true);
 		}
-		else if (hasActiveChoices)
+
+		// 选项固定在对白与工具栏之间。出现选择时保留同台角色和镜头位置。
+		if (hasActiveChoices && !state.VnDialogue.BacklogOpen)
 		{
-			float choiceW = MathF.Min(640f, area.Width - 48f);
-			var choiceBounds = new EgoRect(area.Center.X - choiceW * 0.5f, area.Y + 54f, choiceW, MathF.Max(160f, vpH - scrimH - area.Y - 70f));
-			EgoDialogueResponsesMenu.Render(ui, state.VnDialogue, choiceBounds, inputBlocked, baseZIndex: 180, showBackdropPlate: true);
+			float choiceW = MathF.Min(850f, area.Width - 28f);
+			float top = area.Y + 58f;
+			var bounds = new EgoRect(area.Center.X - choiceW / 2f, top, choiceW, MathF.Max(96f, vpH - scrimH - top - 8f));
+			ui.DrawBuffer.AddRect(new EgoDrawCmd
+			{
+				Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(0f, 0f, vpW, vpH),
+				FillColor = MainLobbyViews.Navy.WithAlpha(0.42f), ZIndex = 26
+			});
+			EgoDialogueResponsesMenu.Render(ui, state.VnDialogue, bounds, inputBlocked || state.SuppressChoiceInput, baseZIndex: 48);
 		}
 
 		// 2. Top-Left Minimalist Frosted Backlog / Log Icon Button (+ Active Event CG Title Badge!)
 		bool topCtrlClicked = false;
-		float topBtnH = compactStage ? 32f : 36f;
-		var logBtnR = new EgoRect(area.X, area.Y + 2f, topBtnH + 6f, topBtnH);
-		if (DrawBaSquareUtilityIcon(ui, logBtnR, CyberIcon.ScrollText, isLight: true, inputBlocked, 60))
+		float topBtnH = 42f;
+		var logBtnR = new EgoRect(area.X, area.Y + 2f, 82f, topBtnH);
+		if (DrawBaStorySlantedPill(ui, logBtnR, "回顾", false, inputBlocked, 60))
 		{
 			state.VnDialogue.BacklogOpen = true;
 			topCtrlClicked = true;
@@ -2938,11 +1909,11 @@ public static class ExplorationEgoUiViews
 				bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 61);
 		}
 
-		// 3. Top-Right Slanted Blue Archive VN Pills ([收起CG] + [自动] + [剧场/跳过/NVL/隐藏] + [返回/退出])
+		// 3. Top-Right Slanted Blue Archive VN Pills ([收起CG] + [自动] + [跳过/隐藏] + [返回/退出])
 		float rx = area.Right;
 		const float pillGap = 8f;
 
-		string exitLbl = state.VnTheaterActive ? "退出" : "返回";
+		string exitLbl = "返回";
 		float exitW = MathF.Max(68f, MathF.Ceiling(ui.MeasureText(exitLbl.AsSpan(), 13.0f, bold: true).X + 28f));
 		rx -= exitW;
 		if (DrawBaStorySlantedPill(ui, new EgoRect(rx, area.Y + 2f, exitW, topBtnH), exitLbl, activeGold: false, inputBlocked, 60))
@@ -2980,14 +1951,6 @@ public static class ExplorationEgoUiViews
 				topCtrlClicked = true;
 			}
 
-			float nvlW = MathF.Max(64f, MathF.Ceiling(ui.MeasureText("NVL".AsSpan(), 13.0f, bold: true).X + 26f));
-			rx -= (nvlW + pillGap);
-			if (DrawBaStorySlantedPill(ui, new EgoRect(rx, area.Y + 2f, nvlW, topBtnH), "NVL", activeGold: false, inputBlocked, 60))
-			{
-				state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.NvlFullscreen;
-				topCtrlClicked = true;
-			}
-
 			float skipW = MathF.Max(66f, MathF.Ceiling(ui.MeasureText("跳过".AsSpan(), 13.0f, bold: true).X + 26f));
 			rx -= (skipW + pillGap);
 			if (DrawBaStorySlantedPill(ui, new EgoRect(rx, area.Y + 2f, skipW, topBtnH), "跳过", activeGold: state.VnDialogue.SkipMode, inputBlocked, 60))
@@ -2997,16 +1960,7 @@ public static class ExplorationEgoUiViews
 				topCtrlClicked = true;
 			}
 		}
-		else
-		{
-			float vnW = MathF.Max(72f, MathF.Ceiling(ui.MeasureText("剧场".AsSpan(), 13.0f, bold: true).X + 28f));
-			rx -= (vnW + pillGap);
-			if (DrawBaStorySlantedPill(ui, new EgoRect(rx, area.Y + 2f, vnW, topBtnH), "剧场", activeGold: false, inputBlocked, 60))
-			{
-				cb.ToggleVnTheater();
-				topCtrlClicked = true;
-			}
-		}
+
 
 		float autoW = MathF.Max(70f, MathF.Ceiling(ui.MeasureText("自动".AsSpan(), 13.0f, bold: true).X + 28f));
 		rx -= (autoW + pillGap);
@@ -3022,6 +1976,15 @@ public static class ExplorationEgoUiViews
 		{
 			RenderBlueArchiveStoryDialogue(ui, state, snap, area, vpW, vpH, scrimH, compactStage, inputBlocked || topCtrlClicked, hasActiveChoices);
 		}
+	}
+
+	private static List<TargetNpcSnapshot> InteractionCast(ExplorationUiSnapshot snap)
+	{
+		var members = new List<TargetNpcSnapshot>();
+		foreach (string id in snap.InteractionMemberIds ?? [])
+			if (snap.PresentNpcs.FirstOrDefault(n => n.Id == id) is { } npc)
+				members.Add(npc);
+		return members;
 	}
 
 	private static List<TargetNpcSnapshot>? ResolveVnStageCast(ExplorationEgoUiState state, ExplorationUiSnapshot snap)
@@ -3061,12 +2024,13 @@ public static class ExplorationEgoUiViews
 		List<TargetNpcSnapshot> cast,
 		EgoRect stageRect,
 		bool singleSpeakerOnly,
-		in Callbacks cb)
+		in Callbacks cb,
+		bool tapToChat = false, bool browsing = false, TargetNpcSnapshot? incoming = null)
 	{
 		if (cast.Count == 0)
 			return;
 
-		string curSpeaker = state.VnDialogue.CurrentLine?.SpeakerKey ?? "";
+		string curSpeaker = state.DialogueActive ? state.VnDialogue.CurrentLine?.SpeakerKey ?? "" : "";
 		bool isNpcSpeaking = !string.IsNullOrWhiteSpace(curSpeaker) &&
 			!string.Equals(curSpeaker, "player", StringComparison.OrdinalIgnoreCase) &&
 			!string.Equals(curSpeaker, "narrator", StringComparison.OrdinalIgnoreCase) &&
@@ -3095,27 +2059,34 @@ public static class ExplorationEgoUiViews
 		ReadOnlySpan<float> anchors = cast.Count switch
 		{
 			1 => [0.50f],
-			2 => [0.33f, 0.67f],
-			3 => [0.23f, 0.50f, 0.77f],
-			_ => [0.16f, 0.39f, 0.61f, 0.84f],
+			2 => [0.31f, 0.69f],
+			3 => [0.175f, 0.50f, 0.825f],
+			_ => [0.125f, 0.375f, 0.625f, 0.875f],
 		};
 
 		int count = Math.Min(cast.Count, anchors.Length);
-		float baseH = MathF.Max(240f, MathF.Min(760f, stageRect.Height - 4f));
-		float maxSlotW = count switch
+		int speaker = isNpcSpeaking ? cast.FindIndex(n => n.Id == curSpeaker) : -1;
+		int start = speaker >= count ? Math.Min(speaker, cast.Count - count) : 0;
+		// 竖屏分两行，三人时上方单人居中。绘制与触摸判定使用同一个矩形。
+		bool twoRows = count > 1 && stageRect.Height > stageRect.Width * 1.12f;
+		int firstRow = count / 2;
+		float rowH = twoRows ? stageRect.Height * 0.5f : stageRect.Height;
+		float baseH = Math.Clamp(rowH - (twoRows ? 24f : 4f), 120f, 760f);
+		float maxSlotW = twoRows ? MathF.Min(530f, stageRect.Width * (count == 2 ? 0.8f : 0.47f)) : count switch
 		{
 			1 => MathF.Min(540f, stageRect.Width * 0.50f),
-			2 => MathF.Min(460f, stageRect.Width * 0.40f),
-			3 => MathF.Min(420f, stageRect.Width * 0.34f),
-			_ => MathF.Min(350f, stageRect.Width * 0.27f),
+			2 => MathF.Min(460f, stageRect.Width * 0.365f),
+			3 => MathF.Min(420f, stageRect.Width * 0.31f),
+			_ => MathF.Min(350f, stageRect.Width * 0.236f),
 		};
 
-		// Two-pass painter's order: non-speaking cast first (z=1), active speaking character on top (z=4)!
+		// 连续滚动时额外绘制一位即将进入画面的同室角色。整格交接时两侧坐标相同。
+		float fraction = incoming is null ? 0f : state.DragCards - MathF.Floor(state.DragCards);
 		for (int pass = 0; pass < 2; pass++)
 		{
-			for (int i = 0; i < count; i++)
+			for (int i = 0; i < count + (fraction > 0f ? 1 : 0); i++)
 			{
-				TargetNpcSnapshot npc = cast[i];
+				TargetNpcSnapshot npc = i < count ? cast[start + i] : incoming!;
 				bool isActiveSpeaker = isNpcSpeaking && string.Equals(npc.Id, curSpeaker, StringComparison.OrdinalIgnoreCase);
 				if ((pass == 0 && isActiveSpeaker) || (pass == 1 && !isActiveSpeaker))
 					continue;
@@ -3131,9 +2102,32 @@ public static class ExplorationEgoUiViews
 					h = MathF.Round(w / asp);
 				}
 
-				float cx = stageRect.X + stageRect.Width * anchors[i];
-				float x = Math.Clamp(cx - w * 0.5f, stageRect.X - 18f, stageRect.Right - w + 18f);
-				float y = MathF.Max(stageRect.Y, stageRect.Bottom - h);
+				bool lowerRow = twoRows && i >= firstRow;
+				float anchor = i < count ? anchors[i] : anchors[count - 1] + anchors[1] - anchors[0];
+				if (twoRows)
+				{
+					int rowCount = lowerRow ? count - firstRow : firstRow;
+					int col = lowerRow ? i - firstRow : i;
+					anchor = (col + 0.5f) / rowCount;
+				}
+				float cx = stageRect.X + stageRect.Width * anchor;
+				float x = cx - w * 0.5f;
+				float y = twoRows ? stageRect.Y + (lowerRow ? rowH : 0f) + (rowH - h) * 0.5f
+					: MathF.Max(stageRect.Y, stageRect.Bottom - h);
+				if (fraction > 0f)
+				{
+					if (!twoRows)
+						x -= fraction * state.SwipeStride;
+					else
+					{
+						int prev = Math.Max(0, i - 1);
+						float lastX = i == 0 ? stageRect.X - w : stageRect.X + stageRect.Width *
+							((prev < firstRow ? prev + 0.5f : prev - firstRow + 0.5f) / (prev < firstRow ? firstRow : count - firstRow)) - w * 0.5f;
+						float lastY = stageRect.Y + (prev < firstRow ? 0 : rowH) + (rowH - h) * 0.5f;
+						x += (lastX - x) * fraction;
+						y += (lastY - y) * fraction;
+					}
+				}
 				var rect = new EgoRect(x, y, w, h);
 
 				// When narrator or player speaks, keep all cast softly lit & attentive; when an NPC speaks, dim others subtly
@@ -3150,6 +2144,32 @@ public static class ExplorationEgoUiViews
 					dimNonFocused: shouldDim,
 					hideBottomNameplates: true,
 					layerZ: isActiveSpeaker ? 4 : 1);
+				if (browsing)
+				{
+					if (info.AvailableOutfitCount > 1 && !state.CastDragging)
+					{
+						float pillWidth = MathF.Min(rect.Width - 16f, state.LargeText ? 138f : 106f);
+						if (DrawCompactPill(ui, state, EgoId.Hash($"outfit_{npc.Id}"), new EgoRect(rect.Right - pillWidth - 8f, rect.Bottom - 64f - ui.MeasureText(npc.ShortName.AsSpan(), 14f, bold: true).Y, pillWidth, 46f),
+							"换立绘", CyberIcons.PackTextureId(CyberIcon.Sparkles, EgoOrbitalPalette.SoftCyan), EgoOrbitalPalette.SoftCyan, !tapToChat, 16))
+							cb.CycleNpcOutfit(npc.Id);
+					}
+					float bandH = MathF.Max(30f, ui.MeasureText(npc.ShortName.AsSpan(), 14f, bold: true).Y + 10f);
+					var band = new EgoRect(rect.X + 4f, rect.Bottom - bandH - 4f, rect.Width - 8f, bandH);
+					ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = band, FillColor = MainLobbyViews.Navy.WithAlpha(0.94f), ZIndex = 8 });
+					bool chosen = state.Snapshot is { IsGroupInteractionMode: true } current && current.InteractionMemberIds?.Contains(npc.Id) == true;
+					ui.DrawBuffer.AddText(band, ui.TextArena.Alloc(chosen ? "✓  " + npc.ShortName : npc.ShortName), 14f, chosen ? MainLobbyViews.Sky : EgoColor.White, bold: true, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: 9);
+				}
+				if (tapToChat && rect.Contains(ui.Input.PointerPos) && ui.TryConsumePointerRelease())
+				{
+					if (browsing && state.Snapshot is { IsGroupInteractionMode: true } active && active.InteractionMemberIds?.Contains(npc.Id) != true)
+						cb.ToggleGroupMode();
+					else if (browsing && state.Snapshot?.IsGroupInteractionMode != true)
+					{
+						cb.SelectTarget(npc.Id);
+						state.PortraitActionMenuNpcId = npc.Id;
+					}
+					else cb.ExecuteCommand(100);
+				}
 			}
 		}
 	}
@@ -3179,8 +2199,8 @@ public static class ExplorationEgoUiViews
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = new EgoRect(0f, scrimTopY - fadeTopH, vpW, fadeTopH),
-			FillColor = EgoColor.FromRgba(8, 13, 24, 0),
-			GradientEndColor = EgoColor.FromRgba(8, 13, 24, 168),
+			FillColor = MainLobbyViews.Navy.WithAlpha(0f),
+			GradientEndColor = MainLobbyViews.Navy.WithAlpha(0.74f),
 			GradientAngleDeg = 90f,
 			ZIndex = z,
 		});
@@ -3188,8 +2208,8 @@ public static class ExplorationEgoUiViews
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = new EgoRect(0f, scrimTopY, vpW, vpH - scrimTopY + 1f),
-			FillColor = EgoColor.FromRgba(8, 13, 24, 168),
-			GradientEndColor = EgoColor.FromRgba(6, 10, 20, 238),
+			FillColor = MainLobbyViews.Navy.WithAlpha(0.74f),
+			GradientEndColor = MainLobbyViews.Navy,
 			GradientAngleDeg = 90f,
 			ZIndex = z,
 		});
@@ -3222,9 +2242,9 @@ public static class ExplorationEgoUiViews
 			}
 		}
 
-		float nameFz = compactStage ? 18.5f : 24.0f;
+		float nameFz = compactStage ? 20f : 25f;
 		float affFz = compactStage ? 12.2f : 15.0f;
-		float bodyFz = compactStage ? 14.5f : 17.5f;
+		float bodyFz = compactStage ? 16f : 20f;
 
 		float nameH = MathF.Max(nameFz + 4f, ui.MeasureText((string.IsNullOrEmpty(displayName) ? "旁白" : displayName).AsSpan(), nameFz, bold: true).Y);
 		if (!string.IsNullOrWhiteSpace(displayName))
@@ -3245,7 +2265,7 @@ public static class ExplorationEgoUiViews
 				float affH = MathF.Max(affFz + 2f, ui.MeasureText(affiliation.AsSpan(), affFz, bold: true).Y);
 				float affX = colX + nameW + 10f;
 				float affY = nameY + nameH - affH - 1f;
-				EgoColor skyCyan = EgoColor.FromHex("#5AC8FA");
+				EgoColor skyCyan = MainLobbyViews.Sky;
 				ui.DrawBuffer.AddText(
 					new EgoRect(affX + 1f, affY + 1f, MathF.Max(40f, colX + colW - affX), affH + 4f),
 					ui.TextArena.Alloc(affiliation), affFz, EgoColor.FromRgba(0, 0, 0, 140),
@@ -3263,7 +2283,7 @@ public static class ExplorationEgoUiViews
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = new EgoRect(colX, ruleY, colW, 1.0f),
-			FillColor = EgoColor.FromRgba(255, 255, 255, 92),
+			FillColor = MainLobbyViews.Sky.WithAlpha(0.68f),
 			ZIndex = z + 2,
 		});
 
@@ -3274,10 +2294,10 @@ public static class ExplorationEgoUiViews
 		bool hasThought = !string.IsNullOrWhiteSpace(line.ThoughtText) && !state.VnDialogue.IsTyping;
 
 		float bodyY = ruleY + (compactStage ? 9f : 14f);
-		float bodyMaxH = MathF.Max(36f, vpH - bodyY - (compactStage ? 16f : 26f));
-		float thoughtReserve = hasThought ? (compactStage ? 22f : 28f) : 0f;
+		float bodyMaxH = MathF.Max(36f, vpH - ui.Input.SafeArea.Bottom - bodyY - (compactStage ? 12f : 18f));
+		float thoughtReserve = hasThought ? MathF.Max(24f, ui.MeasureText("心声".AsSpan(), bodyFz - 2.5f).Y + 6f) : 0f;
 		float mainBodyH = MathF.Max(26f, bodyMaxH - thoughtReserve);
-		byte maxLines = (byte)Math.Clamp((int)MathF.Floor(mainBodyH / (bodyFz + 6f)), 1, 4);
+		byte maxLines = (byte)Math.Clamp((int)MathF.Floor(mainBodyH / MathF.Max(bodyFz, ui.MeasureText("正文".AsSpan(), bodyFz).Y)), 1, 7);
 
 		var bodyRect = new EgoRect(colX, bodyY, colW - 24f, mainBodyH);
 		ui.DrawBuffer.PushClip(new EgoRect(colX - 2f, bodyY - 2f, colW + 4f, bodyMaxH + 4f));
@@ -3294,7 +2314,7 @@ public static class ExplorationEgoUiViews
 		{
 			float thY = MathF.Min(vpH - 28f, bodyY + mainBodyH + 4f);
 			ui.DrawBuffer.AddText(
-				new EgoRect(colX, thY, colW - 28f, 22f),
+				new EgoRect(colX, thY, colW - 28f, thoughtReserve - 4f),
 				ui.TextArena.Alloc($"（{line.ThoughtText}）"), bodyFz - 2.5f, EgoColor.FromHex("#A5D8FF"),
 				bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 2);
 		}
@@ -3306,17 +2326,17 @@ public static class ExplorationEgoUiViews
 			float pulse = 0.55f + 0.45f * MathF.Sin(state.AmbientOrbitAngle * 5.2f);
 			float bob = MathF.Sin(state.AmbientOrbitAngle * 5.2f) * 2.5f;
 			float triX = colX + colW - 14f;
-			float triY = vpH - (compactStage ? 18f : 26f) + bob;
+			float triY = vpH - ui.Input.SafeArea.Bottom - (compactStage ? 18f : 26f) + bob;
 			ui.DrawBuffer.AddText(
 				new EgoRect(triX - 6f, triY - 8f, 20f, 18f),
-				ui.TextArena.Alloc("▼"), 13.0f, EgoColor.FromHex("#4FD6FF").WithAlpha(pulse),
+				ui.TextArena.Alloc("▼"), 13.0f, MainLobbyViews.Sky.WithAlpha(pulse),
 				bold: true, textAlign: EgoAlign.Center, zIndex: z + 3);
 		}
 
 		// Tap anywhere on the dialogue reading zone (or open stage when no choices pending) to advance / close
 		if (!inputBlocked && !hasActiveChoices)
 		{
-			var hitBand = new EgoRect(0f, scrimTopY - 24f, vpW, scrimH + 24f);
+			var hitBand = new EgoRect(0f, 60f + ui.Input.SafeArea.Top, vpW, vpH - 60f - ui.Input.SafeArea.Top);
 			if (hitBand.Contains(ui.Input.PointerPos) && ui.TryConsumePointerRelease())
 				state.VnDialogue.HandlePrimaryAdvance();
 		}
@@ -3332,15 +2352,15 @@ public static class ExplorationEgoUiViews
 	{
 		bool hov = !inputBlocked && rect.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
 		EgoColor bgTop = activeGold
-			? EgoColor.FromHex("#FFE047")
-			: (hov ? EgoColor.FromRgba(255, 255, 255, 248) : EgoColor.FromRgba(244, 248, 255, 228));
+			? MainLobbyViews.Highlight
+			: (hov ? MainLobbyViews.HoverIce : EgoProThemes.Current.BgSubmenuRow);
 		EgoColor bgBot = activeGold
-			? EgoColor.FromHex("#F5C223")
-			: (hov ? EgoColor.FromRgba(234, 244, 255, 248) : EgoColor.FromRgba(226, 236, 248, 224));
+			? EgoColor.Lerp(MainLobbyViews.Highlight, CyberTokens.Gold, 0.2f)
+			: (hov ? MainLobbyViews.HoverIce : EgoProThemes.Current.BgModalTop);
 		EgoColor brd = activeGold
 			? EgoColor.FromHex("#FFF29C")
-			: (hov ? EgoColor.FromHex("#3CC8FF") : EgoColor.FromRgba(255, 255, 255, 180));
-		EgoColor fg = EgoColor.FromHex("#1A2E4C");
+			: (hov ? MainLobbyViews.Sky : EgoProThemes.Current.SilverBorderDim);
+		EgoColor fg = activeGold ? MainLobbyViews.Navy : MainLobbyViews.Ink;
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
@@ -3367,6 +2387,7 @@ public static class ExplorationEgoUiViews
 		return hov && ui.TryConsumePointerRelease();
 	}
 
+
 	private static bool DrawBaSquareUtilityIcon(
 		EgoUi ui,
 		EgoRect rect,
@@ -3383,7 +2404,7 @@ public static class ExplorationEgoUiViews
 			? EgoOrbitalPalette.ElectricCyan
 			: (isLight ? EgoColor.FromRgba(18, 138, 250, 90) : EgoOrbitalPalette.ElectricCyan.WithAlpha(0.40f));
 		EgoColor icCol = isLight
-			? (hov ? EgoColor.FromHex("#128AFA") : EgoColor.FromHex("#243B5E"))
+			? (hov ? MainLobbyViews.Ocean : MainLobbyViews.Ink)
 			: (hov ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextBright);
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -3415,28 +2436,23 @@ public static class ExplorationEgoUiViews
 	private static void RenderBlueArchiveLeftFloatingIcons(
 		EgoUi ui,
 		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
 		float startX,
 		float startY,
 		bool compact,
 		bool isLight,
-		bool inputBlocked,
-		in Callbacks cb)
+		bool inputBlocked)
 	{
-		_ = snap;
 		const int z = 16;
 		float tileSz = compact ? 34f : 42f;
 		float cellW = compact ? 44f : 52f;
-		float cellH = compact ? 48f : 60f;
+		float cellH = (compact ? 48f : 60f) + (state.LargeText ? 18f : 0f);
 		float gapX = compact ? 6f : 10f;
 		float gapY = compact ? 6f : 10f;
 
-		(string Key, string Label, CyberIcon Icon, EgoColor Accent, bool BadgeDot)[] items =
+		(string Key, string Label, CyberIcon Icon, EgoColor Accent)[] items =
 		[
-			("dlg", "对话", CyberIcon.ScrollText, EgoOrbitalPalette.ElectricCyan, state.VnDialogue.CurrentLine is not null),
-			("vn", "剧场", CyberIcon.Play, EgoOrbitalPalette.ChampagneGold, false),
-			("log", "日志", CyberIcon.BookOpen, EgoOrbitalPalette.SoftCyan, false),
-			("dos", "图鉴", CyberIcon.Users, EgoOrbitalPalette.RoseOrbit, false),
+			("log", "日志", CyberIcon.BookOpen, EgoOrbitalPalette.SoftCyan),
+			("dos", "图鉴", CyberIcon.Users, EgoOrbitalPalette.RoseOrbit),
 		];
 
 		for (int i = 0; i < items.Length; i++)
@@ -3478,23 +2494,10 @@ public static class ExplorationEgoUiViews
 				new EgoRect(iconR.Center.X - icSz * 0.5f, iconR.Center.Y - icSz * 0.5f, icSz, icSz),
 				CyberIcons.PackTextureId(item.Icon, icCol), EgoColor.White, default, z + 1);
 
-			if (item.BadgeDot && !state.GalDialogueVisible)
-			{
-				ui.DrawBuffer.AddRect(new EgoDrawCmd
-				{
-					Kind = EgoDrawCmdKind.SdfRect,
-					Rect = new EgoRect(iconR.Right - 8f, iconR.Y - 2f, 9f, 9f),
-					FillColor = EgoColor.FromHex("#FF5263"),
-					BorderColor = EgoColor.White,
-					BorderWidth = 1.2f,
-					Radius = EgoCornerRadii.All(4.5f),
-					ZIndex = z + 2,
-				});
-			}
 
 			// Crisp shadowed floating label right below the icon tile (readable over bright daylight OR dark hallways!)
 			float lblFz = compact ? 10.0f : 11.2f;
-			var lblR = new EgoRect(cx - 2f, iconR.Bottom + 3f, cellW + 4f, 15f);
+			var lblR = new EgoRect(cx - 2f, iconR.Bottom + 2f, cellW + 4f, cellH - tileSz);
 			ui.DrawBuffer.AddText(
 				new EgoRect(lblR.X + 1f, lblR.Y + 1f, lblR.Width, lblR.Height),
 				ui.TextArena.Alloc(item.Label), lblFz, EgoColor.FromRgba(6, 12, 24, 210),
@@ -3511,20 +2514,6 @@ public static class ExplorationEgoUiViews
 				state.PortraitActionMenuNpcId = "";
 				switch (item.Key)
 				{
-					case "dlg":
-						state.ShowBacklogHistory = false;
-						if (snap.PresentNpcs.Count > 0 && (snap.FocusedTarget is not null || (snap.IsGroupInteractionMode && snap.PresentNpcs.Count >= 2)))
-						{
-							cb.ExecuteCommand(100);
-						}
-						else
-						{
-							state.GalDialogueVisible = true;
-						}
-						break;
-					case "vn":
-						cb.ToggleVnTheater();
-						break;
 					case "log":
 						state.ShowBacklogHistory = !state.ShowBacklogHistory;
 						break;
@@ -3561,18 +2550,12 @@ public static class ExplorationEgoUiViews
 		const int z = 24;
 		var input = ui.Input;
 
-		EgoColor glassTop = isLight
-			? EgoColor.FromRgba(252, 254, 255, 224)
-			: EgoOrbitalPalette.ObsidianTop.WithAlpha(0.76f);
-		EgoColor glassBot = isLight
-			? EgoColor.FromRgba(236, 246, 255, 236)
-			: EgoOrbitalPalette.ObsidianBot.WithAlpha(0.86f);
-		EgoColor glassBorder = isLight
-			? EgoColor.FromRgba(18, 138, 250, 94)
-			: EgoOrbitalPalette.ElectricCyan.WithAlpha(0.40f);
-		EgoColor fgPrimary = isLight ? EgoColor.FromHex("#1A2E4C") : EgoOrbitalPalette.TextBright;
-		EgoColor fgMuted = isLight ? EgoColor.FromHex("#4A6282") : EgoOrbitalPalette.TextBody;
-		EgoColor dividerCol = isLight ? EgoColor.FromRgba(26, 46, 76, 36) : EgoOrbitalPalette.BorderDim.WithAlpha(0.36f);
+		EgoColor glassTop = MainLobbyViews.Glass;
+		EgoColor glassBot = MainLobbyViews.Glass.WithAlpha(0.92f);
+		EgoColor glassBorder = MainLobbyViews.Ocean.WithAlpha(0.35f);
+		EgoColor fgPrimary = MainLobbyViews.Ink;
+		EgoColor fgMuted = fgPrimary.WithAlpha(0.85f);
+		EgoColor dividerCol = fgPrimary.WithAlpha(0.17f);
 
 		// 1. Bottom-Right Iconic Slanted Hero CTA ([行动总览 / ACTIONS]) + Micro-Clock Footer (Δ × + ○  08:30)
 		float heroBottom = area.Bottom - clockStripH;
@@ -3590,7 +2573,7 @@ public static class ExplorationEgoUiViews
 			{
 				Kind = EgoDrawCmdKind.SdfRect,
 				Rect = badgeR,
-				FillColor = EgoColor.FromHex("#FFE047"),
+				FillColor = MainLobbyViews.Highlight,
 				Chamfer = new EgoCornerRadii(6f, 0f, 6f, 0f),
 				Radius = new EgoCornerRadii(0f, 3f, 0f, 3f),
 				ZIndex = z + 2,
@@ -3601,12 +2584,8 @@ public static class ExplorationEgoUiViews
 				bold: true, textAlign: EgoAlign.Center, zIndex: z + 3);
 		}
 
-		EgoColor heroTop = heroActive
-			? EgoColor.FromHex("#1A9BF5")
-			: (heroHov ? EgoColor.FromHex("#24B2FF") : EgoColor.FromHex("#1384E8"));
-		EgoColor heroBot = heroActive
-			? EgoColor.FromHex("#0F5EB8")
-			: (heroHov ? EgoColor.FromHex("#1378D6") : EgoColor.FromHex("#173B78"));
+		EgoColor heroTop = heroHov || heroActive ? CyberTokens.AccentBright : MainLobbyViews.Ocean;
+		EgoColor heroBot = CyberTokens.AccentDark;
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
@@ -3615,7 +2594,7 @@ public static class ExplorationEgoUiViews
 			FillColor = heroTop,
 			GradientEndColor = heroBot,
 			GradientAngleDeg = 120f,
-			BorderColor = heroHov || heroActive ? EgoColor.FromHex("#8EE6FF") : EgoColor.FromHex("#5CCBFF").WithAlpha(0.75f),
+			BorderColor = MainLobbyViews.Sky.WithAlpha(heroHov || heroActive ? 1f : 0.75f),
 			BorderWidth = heroHov || heroActive ? 1.6f : 1.15f,
 			Chamfer = new EgoCornerRadii(18f, 0f, 0f, 0f),
 			Radius = new EgoCornerRadii(0f, 10f, 8f, 6f),
@@ -3635,44 +2614,26 @@ public static class ExplorationEgoUiViews
 			CyberIcons.PackTextureId(heroActive ? CyberIcon.ChevronDown : CyberIcon.LayoutGrid, EgoColor.White),
 			EgoColor.White, default, z + 1);
 
-		string heroTitle = heroActive ? "收起行动" : "行动总览";
-		string heroSub = $"ACTIONS · {snap.Commands.Count}";
+		string heroTitle = heroActive ? "收起行动" : MainLobbyViews.Entry("stage_actions")?.Label ?? "行动总览";
+		float titleSize = compact ? 14f : 16.5f;
+		float titleH = ui.MeasureText(heroTitle.AsSpan(), titleSize, bold: true).Y;
 		float htX = heroR.X + 18f + hIcSz + 10f;
 		float htW = MathF.Max(60f, heroR.Right - htX - 10f);
 		ui.DrawBuffer.AddText(
-			new EgoRect(htX, heroR.Y + (compact ? 9f : 13f), htW, 22f),
-			ui.TextArena.Alloc(heroTitle), compact ? 14.0f : 16.5f, EgoColor.White,
+			new EgoRect(htX, state.LargeText ? heroR.Center.Y - titleH * 0.5f : heroR.Y + (compact ? 6f : 10f), htW, titleH),
+			ui.TextArena.Alloc(heroTitle), titleSize, CyberTokens.TextOnAccent,
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
-		ui.DrawBuffer.AddText(
-			new EgoRect(htX, heroR.Y + (compact ? 29f : 37f), htW, 14f),
-			ui.TextArena.Alloc(heroSub), 9.6f, EgoColor.FromHex("#C2EAFF"),
-			bold: true, monospace: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
+		if (!state.LargeText)
+			ui.DrawBuffer.AddText(
+				new EgoRect(htX, heroR.Y + (compact ? 29f : 37f), htW, 16f),
+				ui.TextArena.Alloc($"ACTIONS   /   {snap.Commands.Count}"), 9.6f, CyberTokens.TextOnAccent.WithAlpha(0.92f),
+				bold: true, monospace: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 1);
 
 		if (heroHov && ui.TryConsumePointerRelease())
 		{
 			state.RoomRosterDrawerOpen = false;
 			state.PortraitActionMenuNpcId = "";
 			state.ActionDockExpanded = !state.ActionDockExpanded;
-		}
-
-		// Blue Archive Corner Micro-Clock Strip (Δ × + ○   08:30) right beneath Hero CTA
-		if (clockStripH > 0f)
-		{
-			var clkR = new EgoRect(heroR.X + 10f, heroR.Bottom + 2f, heroR.Width - 10f, clockStripH - 2f);
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = clkR,
-				FillColor = glassBot.WithAlpha(0.84f),
-				Radius = EgoCornerRadii.All(4f),
-				ZIndex = z,
-			});
-			ui.DrawBuffer.AddText(
-				new EgoRect(clkR.X + 8f, clkR.Y + 1f, clkR.Width * 0.55f, 14f),
-				ui.TextArena.Alloc("Δ × + ○"), 9.2f, fgMuted.WithAlpha(0.88f), bold: true, monospace: true, zIndex: z + 1);
-			ui.DrawBuffer.AddText(
-				new EgoRect(clkR.X, clkR.Y + 1f, clkR.Width - 8f, 14f),
-				ui.TextArena.Alloc(state.ClockText), 9.8f, fgPrimary, bold: true, textAlign: EgoAlign.End, monospace: true, zIndex: z + 1);
 		}
 
 		// 2. Bottom-Left..Center Razor-Slim Translucent Horizontal Shortcut Dock (collapsible via < flap like ba_cafe.png!)
@@ -3706,21 +2667,13 @@ public static class ExplorationEgoUiViews
 			return;
 		}
 
-		(string Key, string Label, CyberIcon Icon, EgoColor Accent, int CmdCode, int BadgeCount)[] dockItems =
-		[
-			("exp", "探索", CyberIcon.Compass, EgoOrbitalPalette.ElectricCyan, 201, 0),
-			("rst", "休整", CyberIcon.Sparkles, EgoOrbitalPalette.EmeraldGlow, 202, 0),
-			("shp", "卡店", CyberIcon.Store, EgoOrbitalPalette.ChampagneGold, -1, snap.ShopIsOpen ? snap.ShopCustomerCount : 0),
-			("dck", "卡组", CyberIcon.Layers, EgoOrbitalPalette.SoftCyan, 300, 0),
-			("dng", "迷宫", CyberIcon.Swords, EgoOrbitalPalette.RoseOrbit, 500, 0),
-			("spt", "卡灵", CyberIcon.Crown, EgoOrbitalPalette.ChampagneGold, 450, 0),
-			("slp", "就寝", CyberIcon.Home, EgoOrbitalPalette.RoseOrbit, 204, 0),
-		];
-
-		float maxDockW = MathF.Max(220f, heroR.X - area.X - 12f);
+		var dockItems = state.DockItems(snap);
+		float maxDockW = heroR.X - area.X - 12f;
+		int dockCount = Math.Min(dockItems.Count, (int)((maxDockW - 48f) / 58f));
+		if (dockCount <= 0) return;
 		float foldW = compact ? 24f : 28f;
 		float idealItemW = compact ? 64f : 86f;
-		float dockW = MathF.Min(maxDockW, dockItems.Length * idealItemW + foldW + 18f);
+		float dockW = MathF.Min(maxDockW, dockCount * idealItemW + foldW + 18f);
 		var dockR = new EgoRect(area.X, dockY, dockW, dockH);
 
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
@@ -3739,14 +2692,14 @@ public static class ExplorationEgoUiViews
 		});
 
 		float itemsTotalW = dockR.Width - foldW - 14f;
-		float itemW = itemsTotalW / dockItems.Length;
+		float itemW = itemsTotalW / dockCount;
 		float ix = dockR.X + 6f;
 
-		for (int i = 0; i < dockItems.Length; i++)
+		for (int i = 0; i < dockCount; i++)
 		{
 			var it = dockItems[i];
 			var ir = new EgoRect(ix, dockR.Y + 2f, itemW, dockR.Height - 4f);
-			bool hov = !inputBlocked && ir.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
+			bool hov = it.Enabled && !inputBlocked && ir.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
 
 			if (hov)
 			{
@@ -3770,22 +2723,22 @@ public static class ExplorationEgoUiViews
 
 			EgoColor icCol = hov
 				? it.Accent.EnsureReadableOn(isLight ? EgoColor.White : EgoOrbitalPalette.ObsidianTop, 3.8f)
-				: (isLight ? EgoColor.FromHex("#243D63") : EgoOrbitalPalette.TextBright.WithAlpha(0.92f));
+				: (isLight ? MainLobbyViews.Ink : EgoOrbitalPalette.TextBright.WithAlpha(0.92f));
 			float icSz = compact ? 16f : 20f;
 			float icY = ir.Y + (compact ? 6f : 8f);
 			ui.DrawBuffer.AddImage(
 				new EgoRect(ir.Center.X - icSz * 0.5f, icY, icSz, icSz),
 				CyberIcons.PackTextureId(it.Icon, icCol), EgoColor.White, default, z + 2);
 
-			if (it.BadgeCount > 0)
+			if (it.CmdCode == 203 && snap.ShopIsOpen && snap.ShopCustomerCount > 0)
 			{
-				string bTxt = it.BadgeCount > 9 ? "9+" : it.BadgeCount.ToString();
+				string bTxt = snap.ShopCustomerCount > 9 ? "9+" : snap.ShopCustomerCount.ToString();
 				var br = new EgoRect(ir.Center.X + 6f, icY - 3f, 16f, 14f);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
 					Rect = br,
-					FillColor = EgoColor.FromHex("#FF5263"),
+					FillColor = CyberTokens.CrimsonStripe,
 					Radius = EgoCornerRadii.All(7f),
 					ZIndex = z + 3,
 				});
@@ -3793,13 +2746,14 @@ public static class ExplorationEgoUiViews
 			}
 
 			float lblFz = compact ? 9.8f : 11.2f;
+			float labelH = MathF.Ceiling(ui.MeasureText(it.Label.AsSpan(), lblFz, bold: true).Y);
 			ui.DrawBuffer.AddText(
-				new EgoRect(ir.X + 2f, ir.Bottom - (compact ? 16f : 19f), ir.Width - 4f, 15f),
+				new EgoRect(ir.X + 2f, ir.Bottom - labelH - 3f, ir.Width - 4f, labelH + 2f),
 				ui.TextArena.Alloc(it.Label), lblFz,
-				hov ? it.Accent.EnsureReadableOn(isLight ? EgoColor.White : EgoOrbitalPalette.ObsidianTop, 4.0f) : fgPrimary,
+				!it.Enabled ? fgPrimary.WithAlpha(0.55f) : hov ? it.Accent.EnsureReadableOn(isLight ? EgoColor.White : EgoOrbitalPalette.ObsidianTop, 4.0f) : fgPrimary,
 				bold: true, textAlign: EgoAlign.Center, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 2);
 
-			if (i < dockItems.Length - 1)
+			if (i < dockCount - 1)
 			{
 				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
@@ -3815,10 +2769,13 @@ public static class ExplorationEgoUiViews
 				state.ActionDockExpanded = false;
 				state.RoomRosterDrawerOpen = false;
 				state.PortraitActionMenuNpcId = "";
-				if (it.CmdCode == -1)
-					cb.OpenCardShop();
-				else
-					cb.ExecuteCommand(it.CmdCode);
+				if (it.Panel == "transit") cb.OpenAlterSphereGrid?.Invoke();
+				else if (it.Panel == "player_sheet")
+				{
+					state.CloseAllOverlays();
+					state.PlayerSheetOverlayOpen = true;
+				}
+				else cb.ExecuteCommand(it.CmdCode);
 			}
 
 			ix += itemW;
@@ -3850,23 +2807,6 @@ public static class ExplorationEgoUiViews
 	// Blue Archive "お仕事" Right-Aligned Categorized Action Hub (Ref Image 1:
 	// keeps focused character clearly visible on the left while browsing all commands!)
 	// -------------------------------------------------------------------------
-
-	private static void RenderBlueArchiveActionHub(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect area,
-		bool compact,
-		bool isLight,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		float hubW = compact ? MathF.Min(area.Width - 16f, 640f) : Math.Clamp(area.Width * 0.62f, 680f, 940f);
-		float hubX = area.Right - hubW;
-		var anchor = new EgoRect(hubX, area.Bottom - (compact ? 64f : 86f), hubW, 84f);
-		_ = isLight;
-		RenderGalgameActionDock(ui, state, snap, anchor, area, inputBlocked, in cb);
-	}
 
 	private static void RenderGalgameTheaterPortraits(
 		EgoUi ui,
@@ -3962,10 +2902,10 @@ public static class ExplorationEgoUiViews
 			focusH = artH + matPad + captionBandH;
 		}
 
-		// True visual center of the open stage (clears Top-Right Minimap!)
+		// 事件只占用通知栏，增删事件不得改变立绘中心和点击范围。
 		float focusX = theater.Center.X - focusW * 0.5f;
-		if (focusX + focusW > minimapGuardX && (focusBottomY - focusH < minimapGuardBottomY))
-			focusX = MathF.Max(theater.X + 8f, minimapGuardX - focusW);
+		if (state.SoloPortrait && state.CastDragging)
+			focusX -= Math.Clamp(state.DragCards, -1f, 1f) * state.SwipeStride;
 
 		float focusY = isTransparent
 			? MathF.Max(theater.Y, focusBottomY - focusH)
@@ -4002,7 +2942,8 @@ public static class ExplorationEgoUiViews
 
 		// Show ALL present characters on stage around the focused center character (up to 5 simultaneously:
 		// center focus + near-left + near-right + far-left + far-right — works for BOTH transparent cutouts AND framed cards!).
-		bool renderWings = !singleFocusOnly && total >= 2;
+		// 单人探索时只显示焦点立绘，避免旁人遮住切换箭头或快捷入口。
+		bool renderWings = !singleFocusOnly && total >= 2 && dimNonFocused;
 		TargetNpcSnapshot? nearLeft = null;
 		TargetNpcSnapshot? nearRight = null;
 		TargetNpcSnapshot? farLeft = null;
@@ -4196,7 +3137,7 @@ public static class ExplorationEgoUiViews
 			EgoRect nextR;
 			if (useEdgeArrows && !edgeArrowBounds.IsEmpty)
 			{
-				const float edgeW = 30f;
+				float edgeW = ui.Input.IsTouchMode ? 46f : 34f;
 				const float edgeH = 44f;
 				float edgeY = edgeArrowBounds.Center.Y - edgeH * 0.5f;
 				prevR = new EgoRect(edgeArrowBounds.X + 2f, edgeY, edgeW, edgeH);
@@ -4241,7 +3182,7 @@ public static class ExplorationEgoUiViews
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
 					Rect = idxR,
-					FillColor = idxHov ? EgoOrbitalPalette.ObsidianSelected : EgoColor.FromRgba(8, 14, 28, 224),
+					FillColor = idxHov ? EgoOrbitalPalette.ObsidianSelected : MainLobbyViews.Glass,
 					BorderColor = (idxHov ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.ElectricCyan).WithAlpha(0.76f),
 					BorderWidth = 1f,
 					Radius = EgoCornerRadii.All(10f),
@@ -4265,7 +3206,7 @@ public static class ExplorationEgoUiViews
 	private static bool DrawStageCarouselArrow(EgoUi ui, EgoRect rect, CyberIcon icon, bool inputBlocked)
 	{
 		bool hov = !inputBlocked && rect.ExpandForTouch(ui.Input.IsTouchMode).Contains(ui.Input.PointerPos);
-		bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
+		bool isLight = MainLobbyViews.Glass.RelativeLuminance() >= 0.35f;
 		ui.DrawBuffer.AddRect(new EgoDrawCmd
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
@@ -4281,7 +3222,7 @@ public static class ExplorationEgoUiViews
 		});
 		EgoColor icCol = hov
 			? EgoOrbitalPalette.ElectricCyan
-			: (isLight ? EgoColor.FromHex("#1A2E4C") : EgoColor.White);
+			: (isLight ? MainLobbyViews.Ink : EgoColor.White);
 		ui.DrawBuffer.AddImage(
 			new EgoRect(rect.Center.X - 8f, rect.Center.Y - 8f, 16f, 16f),
 			CyberIcons.PackTextureId(icon, icCol),
@@ -4317,7 +3258,7 @@ public static class ExplorationEgoUiViews
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = avR,
-			FillColor = EgoColor.FromRgba(10, 16, 30, 236),
+			FillColor = CyberTokens.BgInputDark,
 			BorderColor = accent.WithAlpha(0.65f),
 			BorderWidth = 1f,
 			Radius = EgoCornerRadii.All(9f),
@@ -4408,7 +3349,7 @@ public static class ExplorationEgoUiViews
 
 			if (!hideBottomNameplates && isFocused && showQuickRow)
 			{
-				bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
+				bool isLight = MainLobbyViews.Glass.RelativeLuminance() >= 0.35f;
 				string rankLetter = ExtractFavorRankLetter(npc.FavorRank);
 				string bondTxt = $"{rankLetter} {npc.FavorabilityPercent}%";
 				float nameW = ui.MeasureText(npc.ShortName.AsSpan(), 14.0f, bold: true).X;
@@ -4421,8 +3362,8 @@ public static class ExplorationEgoUiViews
 					: EgoColor.FromRgba(10, 18, 34, 218).WithAlpha(alpha);
 				EgoColor pillBrd = menuActiveForNpc
 					? EgoOrbitalPalette.ChampagneGold
-					: (isLight ? EgoColor.FromHex("#128AFA").WithAlpha(0.76f) : accent.WithAlpha(0.84f));
-				EgoColor pillFg = (isLight ? EgoColor.FromHex("#1A2E4C") : EgoColor.White).WithAlpha(alpha);
+					: (isLight ? MainLobbyViews.Ocean.WithAlpha(0.76f) : accent.WithAlpha(0.84f));
+				EgoColor pillFg = (isLight ? MainLobbyViews.Ink : EgoColor.White).WithAlpha(alpha);
 				ui.DrawBuffer.AddRect(new EgoDrawCmd
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
@@ -4439,7 +3380,7 @@ public static class ExplorationEgoUiViews
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
 					Rect = new EgoRect(pillR.X + 10f, pillR.Y + 7f, 3f, pillR.Height - 14f),
-					FillColor = (isLight ? EgoColor.FromHex("#128AFA") : accent).WithAlpha(alpha),
+					FillColor = (isLight ? MainLobbyViews.Ocean : accent).WithAlpha(alpha),
 					Radius = EgoCornerRadii.All(1.5f),
 					ZIndex = zBase + 4,
 				});
@@ -4477,21 +3418,21 @@ public static class ExplorationEgoUiViews
 			// Used for opaque full-scene illustrations (e.g. BYOD eraOCG2 scenes) so
 			// art is NEVER hat-cropped and floats cleanly in both center and flanking slots!
 			// =================================================================
-			bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
+			bool isLight = MainLobbyViews.Glass.RelativeLuminance() >= 0.35f;
 			bool hasCaptionBand = !hideBottomNameplates && isFocused && showQuickRow;
 			float captionH = hasCaptionBand ? 38f : 0f;
 			const float mat = 6f;
 
 			EgoColor matTop = isLight
-				? EgoColor.FromRgba(252, 254, 255, 238).WithAlpha(alpha)
+				? MainLobbyViews.Glass.WithAlpha(alpha)
 				: EgoColor.FromRgba(16, 26, 48, 224).WithAlpha(alpha);
 			EgoColor matBot = isLight
-				? EgoColor.FromRgba(236, 246, 255, 244).WithAlpha(alpha)
+				? CyberTokens.BgModalBot.WithAlpha(alpha)
 				: EgoColor.FromRgba(11, 18, 36, 236).WithAlpha(alpha);
 			EgoColor rimCol = menuActiveForNpc
 				? EgoOrbitalPalette.ChampagneGold
 				: (isFocused || hov
-					? (isLight ? EgoColor.FromHex("#128AFA").WithAlpha(0.75f) : accent.WithAlpha(0.78f))
+					? (isLight ? MainLobbyViews.Ocean.WithAlpha(0.75f) : accent.WithAlpha(0.78f))
 					: accent.WithAlpha(0.42f));
 
 			// Sleek Frosted Glass Outer Mat with soft drop shadow & Blue Archive bottom-right chamfer
@@ -4526,7 +3467,7 @@ public static class ExplorationEgoUiViews
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
 					Rect = artR,
-					FillColor = EgoColor.FromRgba(12, 20, 38, 220).WithAlpha(alpha),
+					FillColor = CyberTokens.BgSteelDeep.WithAlpha(alpha),
 					Radius = EgoCornerRadii.All(10f),
 					ZIndex = zBase,
 				});
@@ -4537,7 +3478,7 @@ public static class ExplorationEgoUiViews
 			if (!hideBottomNameplates && npc.IsFollowing && artR.Width >= 116f)
 			{
 				EgoColor pCol = npc.IsLeadPartner ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.EmeraldGlow;
-				EgoColor badgeBgDark = EgoColor.FromRgba(8, 14, 28, 214);
+				EgoColor badgeBgDark = MainLobbyViews.Navy;
 				EgoColor pTextCol = pCol.EnsureReadableOn(badgeBgDark, minRatio: 4.5f);
 				string compLabel = npc.IsLeadPartner ? "主搭档" : "同行中";
 				float tagW = MathF.Max(npc.IsLeadPartner ? 58f : 48f, ui.MeasureText(compLabel.AsSpan(), 9.4f, bold: true).X + (npc.IsLeadPartner ? 22f : 14f));
@@ -4582,8 +3523,8 @@ public static class ExplorationEgoUiViews
 					ZIndex = zBase + 1,
 				});
 
-				EgoColor capNameCol = (isLight ? EgoColor.FromHex("#1A2E4C") : EgoColor.White).WithAlpha(alpha);
-				EgoColor capSubCol = (isLight ? EgoColor.FromHex("#1274CC") : EgoColor.FromHex("#62CEFF")).WithAlpha(alpha);
+				EgoColor capNameCol = (isLight ? MainLobbyViews.Ink : EgoColor.White).WithAlpha(alpha);
+				EgoColor capSubCol = (isLight ? MainLobbyViews.Ocean : EgoColor.FromHex("#62CEFF")).WithAlpha(alpha);
 				float nmX = card.X + 18f;
 				float nmMaxW = MathF.Max(60f, bondR.X - nmX - 8f);
 				float nmW = MathF.Min(nmMaxW, ui.MeasureText(npc.ShortName.AsSpan(), 14.2f, bold: true).X + 6f);
@@ -4611,7 +3552,7 @@ public static class ExplorationEgoUiViews
 					{
 						Kind = EgoDrawCmdKind.SdfRect,
 						Rect = cueR,
-						FillColor = EgoColor.FromRgba(8, 14, 28, 224),
+						FillColor = MainLobbyViews.Glass,
 						BorderColor = EgoOrbitalPalette.ElectricCyan.WithAlpha(0.84f),
 						BorderWidth = 1f,
 						Radius = EgoCornerRadii.All(10.5f),
@@ -4629,7 +3570,7 @@ public static class ExplorationEgoUiViews
 				{
 					Kind = EgoDrawCmdKind.SdfRect,
 					Rect = tipR,
-					FillColor = EgoColor.FromRgba(10, 18, 34, hov ? (byte)230 : (byte)196),
+					FillColor = MainLobbyViews.Navy.WithAlpha(hov ? 0.96f : 0.86f),
 					BorderColor = (hov ? EgoOrbitalPalette.ChampagneGold : accent).WithAlpha(0.80f),
 					BorderWidth = hov ? 1.2f : 0.9f,
 					Radius = EgoCornerRadii.All(11f),
@@ -4669,10 +3610,10 @@ public static class ExplorationEgoUiViews
 		float minimapGuardBottomY,
 		out bool placedOnRight)
 	{
-		float popW = 268f;
+		float popW = MathF.Min(theater.Width - 8f, 304f);
 		bool hasOutfits = focusInfo.AvailableOutfitCount > 1;
 		// Header (56) + 5 primary/split rows + optional outfit row + dossier row + padding
-		float popH = 66f + (hasOutfits ? 7 : 6) * 38f + 12f;
+		float popH = 66f + (hasOutfits ? 7 : 6) * 47f + 12f;
 		popH = MathF.Min(popH, MathF.Max(220f, theater.Height - 8f));
 
 		const float gap = 14f;
@@ -4781,9 +3722,9 @@ public static class ExplorationEgoUiViews
 		ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(x, y, fillW, 4.5f), FillColor = EgoOrbitalPalette.RoseOrbit.WithAlpha(p), GradientEndColor = EgoOrbitalPalette.ChampagneGold.WithAlpha(p), GradientAngleDeg = 0f, Radius = EgoCornerRadii.All(2.2f), ZIndex = z + 2 });
 		y += 12f;
 
-		const float rowH = 33f;
 		const float rowGap = 5f;
-		bool blocked = inputBlocked || p < 0.35f;
+		float rowH = MathF.Max(22f, MathF.Floor((pop.Bottom - y - 6f) / (focusInfo.AvailableOutfitCount > 1 ? 7f : 6f)) - rowGap);
+		bool blocked = inputBlocked;
 
 		// 1. 日常畅谈 (100)
 		if (DrawGalPopoverOptionRow(ui, new EgoRect(x, y, w, rowH), "日常畅谈", "对话 · 增进好感", CyberIcon.ScrollText, EgoOrbitalPalette.ElectricCyan, p, blocked, z + 2))
@@ -5065,194 +4006,10 @@ public static class ExplorationEgoUiViews
 		return end > 0 ? trimmed[..end].ToString().ToUpperInvariant() : "E";
 	}
 
-	private static void RenderGalgameDialogueLip(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect lip,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		// Right Utility Strip: ONLY [终端日志] + [隐藏]
-		const float gap = 6f;
-		float rx = lip.Right;
 
-		float hideW = MeasureCompactPillWidth(ui, "隐藏", hasIcon: true, lip.Height, minW: 62f);
-		rx -= hideW;
-		if (DrawCompactPill(ui, state, EgoId.Hash("gl_hide"), new EgoRect(rx, lip.Y, hideW, lip.Height), "隐藏", CyberIcons.PackTextureId(CyberIcon.Eye, EgoOrbitalPalette.TextMuted), EgoOrbitalPalette.BorderDim, inputBlocked))
-		{
-			state.ActionDockExpanded = false;
-			state.RoomRosterDrawerOpen = false;
-			state.VnDialogue.UiHidden = true;
-		}
-
-		string logLbl = state.ShowBacklogHistory ? "返回立绘" : "终端日志";
-		float logW = MeasureCompactPillWidth(ui, logLbl, hasIcon: true, lip.Height, minW: 84f);
-		rx -= (logW + gap);
-		EgoColor logCol = state.ShowBacklogHistory ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim;
-		if (DrawCompactPill(ui, state, EgoId.Hash("gl_log"), new EgoRect(rx, lip.Y, logW, lip.Height), logLbl, CyberIcons.PackTextureId(CyberIcon.ScrollText, state.ShowBacklogHistory ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextBody), logCol, inputBlocked))
-			state.ShowBacklogHistory = !state.ShowBacklogHistory;
-
-		int totalNpcs = snap.PresentNpcs.Count;
-		if (totalNpcs == 0)
-			return;
-
-		// Left Anchor 1: Expandable Same-Room Roster Trigger Pill ([同室 14人 · 队5 ▴])
-		string rosterLbl = snap.PartyCount > 0 ? $"同室 {totalNpcs} · 队 {snap.PartyCount}" : $"同室 {totalNpcs}人";
-		CyberIcon rosterIc = state.RoomRosterDrawerOpen ? CyberIcon.ChevronDown : CyberIcon.Users;
-		float rosterW = MeasureCompactPillWidth(ui, rosterLbl, hasIcon: true, lip.Height, minW: 88f);
-		float lx = lip.X;
-		EgoColor rosterAcc = state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.SoftCyan;
-		if (DrawCompactPill(ui, state, EgoId.Hash("gl_roster_tog"), new EgoRect(lx, lip.Y, rosterW, lip.Height), rosterLbl, CyberIcons.PackTextureId(rosterIc, rosterAcc), state.RoomRosterDrawerOpen ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, inputBlocked))
-		{
-			state.ActionDockExpanded = false;
-			state.RoomRosterDrawerOpen = !state.RoomRosterDrawerOpen;
-			state.RoomRosterDrawerScroll = 0f;
-		}
-		lx += rosterW + gap;
-
-		// Right-of-strip Anchor: [全员] Group Mode Toggle (when >= 2 characters present)
-		bool grp = snap.IsGroupInteractionMode;
-		string grpLbl = grp ? "全员·开" : "全员";
-		float grpW = totalNpcs >= 2 ? MeasureCompactPillWidth(ui, grpLbl, hasIcon: true, lip.Height, minW: 66f) : 0f;
-		float stripRight = rx - 10f - (grpW > 0f ? (grpW + gap) : 0f);
-		if (grpW > 0f)
-		{
-			EgoColor gCol = grp ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.ChampagneGold;
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_grp"), new EgoRect(stripRight + gap, lip.Y, grpW, lip.Height), grpLbl, CyberIcons.PackTextureId(CyberIcon.Users, gCol), gCol, inputBlocked))
-				cb.ToggleGroupMode();
-		}
-
-		// Center Horizontally-Scrollable ALL-NPC Avatar-Chip Strip (scales smoothly from 1 to 128+ NPCs!)
-		float stripAvailW = stripRight - lx;
-		if (stripAvailW < 76f)
-			return;
-
-		float npcFz = 11.2f;
-		float avSz = MathF.Max(18f, lip.Height - 8f);
-		const float chipGap = 5f;
-		bool denseCrowd = totalNpcs >= 8;
-
-		// Measure total horizontal width & track focused NPC offset
-		float totalStripW = 0f;
-		float selectedStartX = -1f, selectedEndX = -1f;
-		for (int i = 0; i < totalNpcs; i++)
-		{
-			TargetNpcSnapshot npc = snap.PresentNpcs[i];
-			bool selected = !snap.IsGroupInteractionMode && npc.IsSelected;
-			float cw = MeasureAvatarChipWidth(ui, npc.ShortName, npcFz, avSz, denseCrowd, selected);
-			if (selected)
-			{
-				selectedStartX = totalStripW;
-				selectedEndX = totalStripW + cw;
-			}
-			totalStripW += cw + chipGap;
-		}
-		if (totalStripW > chipGap) totalStripW -= chipGap;
-
-		bool needsScroll = totalStripW > stripAvailW + 1f;
-		float arrowW = needsScroll ? 22f : 0f;
-		float vpX = lx + (needsScroll ? arrowW + 3f : 0f);
-		float vpW = MathF.Max(40f, stripAvailW - (needsScroll ? (arrowW + 3f) * 2f : 0f));
-		var stripVp = new EgoRect(vpX, lip.Y, vpW, lip.Height);
-		float maxScroll = MathF.Max(0f, totalStripW - vpW);
-
-		// Support smooth horizontal wheel scrolling over the character strip
-		if (needsScroll && !inputBlocked && ui.TryConsumeScrollWheel(stripVp, out EgoVec2 wheelDelta))
-		{
-			float step = MathF.Abs(wheelDelta.X) > 0.01f ? -wheelDelta.X * 44f : -wheelDelta.Y * 44f;
-			state.GalNpcStripScroll += step;
-		}
-		state.GalNpcStripScroll = Math.Clamp(state.GalNpcStripScroll, 0f, maxScroll);
-
-		if (needsScroll)
-		{
-			if (DrawCompactPill(ui, state, EgoId.Hash("gl_strip_prev"), new EgoRect(lx, lip.Y + 2f, arrowW, lip.Height - 4f), "", CyberIcons.PackTextureId(CyberIcon.ChevronLeft, state.GalNpcStripScroll > 1f ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextDim), EgoOrbitalPalette.BorderDim, inputBlocked))
-				state.GalNpcStripScroll = MathF.Max(0f, state.GalNpcStripScroll - vpW * 0.65f);
-			if (DrawCompactPill(ui, state, EgoId.Hash("gl_strip_next"), new EgoRect(stripVp.Right + 3f, lip.Y + 2f, arrowW, lip.Height - 4f), "", CyberIcons.PackTextureId(CyberIcon.ChevronRight, state.GalNpcStripScroll < maxScroll - 1f ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.TextDim), EgoOrbitalPalette.BorderDim, inputBlocked))
-				state.GalNpcStripScroll = MathF.Min(maxScroll, state.GalNpcStripScroll + vpW * 0.65f);
-		}
-		else if (selectedStartX >= 0f && selectedEndX > 0f)
-		{
-			state.GalNpcStripScroll = 0f;
-		}
-
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		bool inVp = !inputBlocked && stripVp.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-		ui.DrawBuffer.PushClip(stripVp);
-		float cx = stripVp.X - state.GalNpcStripScroll;
-		for (int i = 0; i < totalNpcs; i++)
-		{
-			TargetNpcSnapshot npc = snap.PresentNpcs[i];
-			bool selected = !snap.IsGroupInteractionMode && npc.IsSelected;
-			float cw = MeasureAvatarChipWidth(ui, npc.ShortName, npcFz, avSz, denseCrowd, selected);
-			if (cx + cw >= stripVp.X - 2f && cx <= stripVp.Right + 2f)
-			{
-				EgoColor col = i < ExplorationEgoUiState.MaxCachedNpcs
-					? state.PresentNpcColors[i]
-					: EgoColor.FromHex(npc.AccentHex, EgoOrbitalPalette.ElectricCyan);
-				var cr = new EgoRect(cx, stripVp.Y, cw, stripVp.Height);
-				bool hov = inVp && cr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-				ref EgoOrbitalElemState st = ref state.Motion.Step(EgoId.Hash("gal_npc_pill").Combine(npc.Id), hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, i, dt, forceSelectedSpin: selected);
-
-				EgoOrbitalPrimitives.DrawRoundedPanel(
-					ui, cr, cr.Height * 0.5f,
-					selected ? EgoOrbitalPalette.ObsidianSelected : EgoOrbitalPalette.ObsidianPill.WithAlpha(0.84f),
-					selected ? col.WithAlpha(0.24f) : EgoOrbitalPalette.ObsidianBot.WithAlpha(0.86f),
-					selected ? EgoOrbitalPalette.ElectricCyan : (npc.IsFollowing ? EgoOrbitalPalette.EmeraldGlow.WithAlpha(0.55f) : col.WithAlpha(0.40f)),
-					col, selected ? 1.45f : 0.95f, 0f, st.HoverProgress, st.PressProgress, st.RippleProgress);
-
-				// Mini Circular Face Avatar Thumbnail (or Monogram Dot Fallback)
-				var avR = new EgoRect(cr.X + 4f, cr.Center.Y - avSz * 0.5f, avSz, avSz);
-				ulong faceTex = cb.ResolvePortraitTextureId(npc);
-				if (faceTex != 0UL)
-				{
-					DrawAspectFittedPortrait(ui, avR, faceTex, 1f, EgoColor.White, radius: avSz * 0.5f);
-				}
-				else
-				{
-					ui.DrawBuffer.AddRect(new EgoDrawCmd
-					{
-						Kind = EgoDrawCmdKind.SdfRect,
-						Rect = avR,
-						FillColor = col.WithAlpha(0.26f),
-						BorderColor = col.WithAlpha(0.80f),
-						BorderWidth = 1f,
-						Radius = EgoCornerRadii.All(avSz * 0.5f),
-					});
-					ui.DrawBuffer.AddText(new EgoRect(avR.X, avR.Y + 2f, avR.Width, avR.Height - 4f), ui.TextArena.Alloc(npc.Monogram), 9.2f, EgoOrbitalPalette.TextBright, bold: true, textAlign: EgoAlign.Center);
-				}
-
-				// Tiny Lead/Following Status Micro-Dot on avatar bottom-right
-				if (npc.IsFollowing)
-				{
-					EgoColor dotCol = npc.IsLeadPartner ? EgoOrbitalPalette.ChampagneGold : EgoOrbitalPalette.EmeraldGlow;
-					ui.DrawBuffer.AddRect(new EgoDrawCmd
-					{
-						Kind = EgoDrawCmdKind.SdfRect,
-						Rect = new EgoRect(avR.Right - 5.5f, avR.Bottom - 5.5f, 6f, 6f),
-						FillColor = dotCol,
-						BorderColor = EgoOrbitalPalette.CanvasVoid,
-						BorderWidth = 0.9f,
-						Radius = EgoCornerRadii.All(3f),
-					});
-				}
-
-				float nmH = MathF.Max(npcFz + 2f, ui.MeasureText(npc.ShortName.AsSpan(), npcFz, bold: selected).Y);
-				ui.DrawBuffer.AddText(
-					new EgoRect(avR.Right + 5f, cr.Center.Y - nmH * 0.5f, MathF.Max(20f, cr.Right - avR.Right - 11f), nmH + 2f),
-					ui.TextArena.Alloc(npc.ShortName), npcFz,
-					selected ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextBody,
-					bold: selected || hov, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1);
-
-				if (hov && ui.TryConsumePointerRelease())
-					cb.SelectTarget(npc.Id);
-			}
-			cx += cw + chipGap;
-		}
-		ui.DrawBuffer.PopClip();
-	}
+	// =========================================================================
+	// 3. Shared Compact UI Helpers (Stat Bars, Pills, Toast)
+	// =========================================================================
 
 	private static float MeasureAvatarChipWidth(EgoUi ui, string shortName, float fz, float avSz, bool denseCrowd, bool selected)
 	{
@@ -5498,396 +4255,6 @@ public static class ExplorationEgoUiViews
 			float thumbY = listVp.Y + 2f + (trackH - thumbH) * (state.RoomRosterDrawerScroll / maxScroll);
 			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(listVp.Right - 4f, listVp.Y + 2f, 3.5f, trackH), FillColor = EgoOrbitalPalette.BorderDim.WithAlpha(0.35f), Radius = EgoCornerRadii.All(2f), ZIndex = z + 4 });
 			ui.DrawBuffer.AddRect(new EgoDrawCmd { Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(listVp.Right - 4f, thumbY, 3.5f, thumbH), FillColor = EgoOrbitalPalette.ElectricCyan.WithAlpha(0.80f), Radius = EgoCornerRadii.All(2f), ZIndex = z + 5 });
-		}
-	}
-
-	/// <summary>
-	/// Sleek progressive-disclosure Action Dock for <see cref="ExplorationInteractionMode.GalSlg"/>:
-	/// defaults to a calm, breathable 1-row × 5-card modern action strip with paging &amp; 1-click upward drawer expansion.
-	/// </summary>
-	private static void RenderGalgameActionDock(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect baseDock,
-		EgoRect stageArea,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		IReadOnlyList<CommandCategorySnapshot> cats = snap.CommandCategories ?? [];
-		int catCount = Math.Min(ExplorationEgoUiState.MaxCommandCategories, cats.Count);
-		int activeCatIdx = catCount > 0 ? Math.Clamp(state.ActiveCommandCategoryIdx, 0, catCount - 1) : 0;
-		IReadOnlyList<CommandButtonSnapshot> activeList = catCount > 0 ? cats[activeCatIdx].Commands : snap.Commands;
-		int totalCount = Math.Min(ExplorationEgoUiState.MaxCommandsPerCategory, activeList.Count);
-
-		bool compactStage = stageArea.Height < 520f;
-		int cols = baseDock.Width >= 700f ? 5 : 3;
-		int totalPages = Math.Max(1, (totalCount + cols - 1) / cols);
-		state.CompactCommandPage = Math.Clamp(state.CompactCommandPage, 0, totalPages - 1);
-
-		bool expanded = state.ActionDockExpanded;
-		int rows = expanded ? Math.Clamp((totalCount + cols - 1) / cols, 1, 3) : 1;
-		float tabH = 28f;
-		float cardH = expanded ? 50f : 50f;
-		const float gapX = 8f;
-		const float gapY = 6f;
-		float gridH = rows * cardH + Math.Max(0, rows - 1) * gapY;
-		float drawerH = tabH + 6f + gridH + 12f;
-
-		var dockRect = expanded
-			? new EgoRect(baseDock.X, MathF.Max(stageArea.Y + 40f, baseDock.Bottom - drawerH), baseDock.Width, drawerH)
-			: baseDock;
-		int z = expanded ? 60 : 8;
-
-		// Subtle backdrop scrim + outside-click dismissal when expanded drawer is open
-		if (expanded)
-		{
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = new EgoRect(0f, 0f, ui.Input.ViewportSize.X, ui.Input.ViewportSize.Y),
-				FillColor = EgoOrbitalPalette.BackdropScrim.WithAlpha(0.36f),
-				ZIndex = z - 2,
-			});
-			if (!inputBlocked && ui.TryConsumePointerRelease(!dockRect.Contains(ui.Input.PointerPos)))
-			{
-				state.ActionDockExpanded = false;
-				return;
-			}
-		}
-
-		// Mouse-wheel page cycling over the collapsed single-row strip (1 notch = 1 page even with smooth scroll damping)
-		if (!expanded && totalPages > 1 && !inputBlocked && ui.TryConsumeScrollWheel(dockRect, out EgoVec2 wheelDelta))
-		{
-			int dir = state.ConsumeDiscreteWheelPageStep(wheelDelta.Y);
-			if (dir != 0)
-				state.CompactCommandPage = (state.CompactCommandPage + dir + totalPages) % totalPages;
-		}
-
-		// Unified Sleek Dock Container (replaces separate noisy tab row + heavy bordered 3-row box)
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, dockRect, 14f,
-			EgoOrbitalPalette.ObsidianTop.WithAlpha(expanded ? 0.96f : 0.88f),
-			EgoOrbitalPalette.ObsidianBot.WithAlpha(expanded ? 0.98f : 0.93f),
-			expanded ? EgoOrbitalPalette.ElectricCyan.WithAlpha(0.62f) : EgoOrbitalPalette.BorderDim.WithAlpha(0.65f),
-			EgoOrbitalPalette.ElectricCyan,
-			borderWidth: expanded ? 1.25f : 1.0f,
-			frostStrength: 0.12f,
-			zIndex: z);
-
-		float padX = 10f;
-		float headerY = dockRect.Y + 5f;
-		float rx = dockRect.Right - padX;
-
-		// Right Header Controls: [展开全部 ▴ / 收起 ▾] + Compact [‹ 1/3 ›] Pager (only when >1 page)
-		if (!compactStage && totalPages > 1)
-		{
-			string expLbl = expanded ? "收起" : $"全部 ({totalCount})";
-			CyberIcon expIc = expanded ? CyberIcon.ChevronDown : CyberIcon.ChevronUp;
-			float expW = MeasureCompactPillWidth(ui, expLbl, hasIcon: true, tabH - 2f, minW: 72f);
-			rx -= expW;
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_dock_exp"), new EgoRect(rx, headerY + 1f, expW, tabH - 2f), expLbl, CyberIcons.PackTextureId(expIc, expanded ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.SoftCyan), expanded ? EgoOrbitalPalette.ElectricCyan : EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: z + 2))
-			{
-				state.ActionDockExpanded = !state.ActionDockExpanded;
-			}
-			rx -= 6f;
-		}
-
-		if (!expanded && totalPages > 1)
-		{
-			const float chevW = 26f;
-			rx -= chevW;
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_pg_next"), new EgoRect(rx, headerY + 1f, chevW, tabH - 2f), "", CyberIcons.PackTextureId(CyberIcon.ChevronRight, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: z + 2))
-				state.CompactCommandPage = (state.CompactCommandPage + 1) % totalPages;
-
-			string pgTxt = $"{state.CompactCommandPage + 1}/{totalPages}";
-			const float pgW = 34f;
-			rx -= (pgW + 2f);
-			ui.DrawBuffer.AddText(new EgoRect(rx, headerY + 5f, pgW, 18f), ui.TextArena.Alloc(pgTxt), 10.6f, EgoOrbitalPalette.TextMuted, bold: true, textAlign: EgoAlign.Center, monospace: true, zIndex: z + 2);
-
-			rx -= (chevW + 2f);
-			if (DrawCompactPill(ui, state, EgoId.Hash("gal_pg_prev"), new EgoRect(rx, headerY + 1f, chevW, tabH - 2f), "", CyberIcons.PackTextureId(CyberIcon.ChevronLeft, EgoOrbitalPalette.ElectricCyan), EgoOrbitalPalette.BorderDim, inputBlocked, zIndex: z + 2))
-				state.CompactCommandPage = (state.CompactCommandPage + totalPages - 1) % totalPages;
-			rx -= 8f;
-		}
-
-		// Left Header: Clean Lightweight Category Tabs (underline indicator, zero noisy "★" prefix!)
-		if (catCount > 0)
-		{
-			float tx = dockRect.X + padX;
-			float availW = MathF.Max(180f, rx - tx);
-			const float tabGap = 6f;
-			float tabFz = compactStage ? 11.2f : 12.0f;
-			float maxSingleW = MathF.Min(142f, (availW - tabGap * (catCount - 1)) / catCount);
-			var input = ui.Input;
-			for (int ci = 0; ci < catCount; ci++)
-			{
-				CommandCategorySnapshot cat = cats[ci];
-				bool sel = ci == activeCatIdx;
-				EgoColor acc = state.CategoryTabAccents[ci];
-				EgoColor readableAcc = acc.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.2f);
-				ulong ic = state.CategoryTabIconIds[ci];
-				bool showIc = ic != 0UL && maxSingleW >= 86f;
-				float natW = ui.MeasureText(cat.Label.AsSpan(), tabFz, bold: true).X + (showIc ? 34f : 20f);
-				float tw = MathF.Min(maxSingleW, MathF.Max(62f, natW));
-				var tr = new EgoRect(tx, headerY, tw, tabH);
-				bool hov = !inputBlocked && tr.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-
-				if (sel || hov)
-				{
-					ui.DrawBuffer.AddRect(new EgoDrawCmd
-					{
-						Kind = EgoDrawCmdKind.SdfRect,
-						Rect = tr,
-						FillColor = sel ? acc.WithAlpha(0.16f) : EgoOrbitalPalette.ObsidianPillAlt.WithAlpha(0.55f),
-						BorderColor = sel ? acc.WithAlpha(0.55f) : EgoColor.Transparent,
-						BorderWidth = sel ? 1f : 0f,
-						Radius = EgoCornerRadii.All(8f),
-						ZIndex = z + 1,
-					});
-				}
-				if (sel)
-				{
-					ui.DrawBuffer.AddRect(new EgoDrawCmd
-					{
-						Kind = EgoDrawCmdKind.SdfRect,
-						Rect = new EgoRect(tr.X + 10f, tr.Bottom - 2.2f, tr.Width - 20f, 2.2f),
-						FillColor = acc,
-						Radius = EgoCornerRadii.All(1.1f),
-						ZIndex = z + 2,
-					});
-				}
-
-				float clx = tr.X + 8f;
-				if (showIc)
-				{
-					ui.DrawBuffer.AddImage(new EgoRect(clx, tr.Center.Y - 6.5f, 13f, 13f), ic, EgoColor.White.WithAlpha(sel ? 1f : 0.72f), default, z + 2);
-					clx += 17f;
-				}
-				float tH = MathF.Max(tabFz + 2f, ui.MeasureText(cat.Label.AsSpan(), tabFz, bold: sel).Y);
-				ui.DrawBuffer.AddText(
-					new EgoRect(clx, tr.Center.Y - tH * 0.5f, MathF.Max(18f, tr.Right - clx - 6f), tH + 2f),
-					ui.TextArena.Alloc(cat.Label), tabFz,
-					sel ? readableAcc : (hov ? EgoOrbitalPalette.TextBright : EgoOrbitalPalette.TextMuted),
-					bold: sel || hov, textAlign: showIc ? EgoAlign.Start : EgoAlign.Center,
-					textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 2);
-
-				if (hov && ui.TryConsumePointerRelease())
-				{
-					if (state.ActiveCommandCategoryIdx != ci)
-					{
-						state.ActiveCommandCategoryIdx = ci;
-						state.CompactCommandPage = 0;
-					}
-				}
-				tx += tw + tabGap;
-			}
-		}
-
-		// Clean Modern Flat-Glass Action Cards (ZERO heavy double-circled 100..605 terminal clutter!)
-		float gridY = headerY + tabH + 5f;
-		float availGridH = MathF.Max(42f, dockRect.Bottom - gridY - 6f);
-		float actualCardH = (availGridH - gapY * (rows - 1)) / rows;
-		float innerW = dockRect.Width - padX * 2f;
-		float btnW = (innerW - gapX * (cols - 1)) / cols;
-
-		int startIdx = expanded ? 0 : state.CompactCommandPage * cols;
-		int visibleCount = expanded ? totalCount : Math.Min(cols, Math.Max(0, totalCount - startIdx));
-
-		for (int vi = 0; vi < visibleCount; vi++)
-		{
-			int i = startIdx + vi;
-			CommandButtonSnapshot cmd = activeList[i];
-			int r = vi / cols;
-			int c = vi % cols;
-			var btnR = new EgoRect(dockRect.X + padX + c * (btnW + gapX), gridY + r * (actualCardH + gapY), btnW, actualCardH);
-
-			ulong iconId = catCount > 0 ? state.CategoryCommandIconIds[activeCatIdx, i] : state.CommandIconIds[i];
-			EgoColor accent = catCount > 0 ? state.CategoryCommandAccents[activeCatIdx, i] : state.CommandAccents[i];
-
-			if (DrawGalgameActionCard(ui, state, EgoId.Hash("gal_cmd").Combine(activeCatIdx * 1000 + cmd.Code), btnR, cmd, iconId, accent, inputBlocked, z + 2))
-			{
-				state.ActionDockExpanded = false;
-				cb.ExecuteCommand(cmd.Code);
-			}
-		}
-	}
-
-	private static bool DrawGalgameActionCard(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		EgoId id,
-		EgoRect rect,
-		CommandButtonSnapshot cmd,
-		ulong iconId,
-		EgoColor accent,
-		bool inputBlocked,
-		int zIndex)
-	{
-		var input = ui.Input;
-		float dt = input.DeltaTime > 0f ? input.DeltaTime : (1f / 120f);
-		bool canClick = cmd.Enabled && !inputBlocked;
-		bool hov = canClick && rect.ExpandForTouch(input.IsTouchMode).Contains(input.PointerPos);
-		ref EgoOrbitalElemState st = ref state.Motion.Step(id, hov, hov && input.PointerDown, hov && input.PointerPressed, 0.5f, 0.5f, 0, dt);
-
-		float scale = st.ComputeScale();
-		float sw = rect.Width * scale;
-		float sh = rect.Height * scale;
-		var r = new EgoRect(rect.Center.X - sw * 0.5f, rect.Center.Y - sh * 0.5f, sw, sh);
-
-		float dimAlpha = cmd.Enabled ? 1f : 0.48f;
-		EgoColor cardAccent = cmd.IsDuelPrimary ? EgoOrbitalPalette.ChampagneGold : accent;
-		EgoColor bgTop = hov
-			? EgoOrbitalPalette.ObsidianSelected
-			: (cmd.IsDuelPrimary ? cardAccent.WithAlpha(0.14f) : EgoOrbitalPalette.ObsidianPill.WithAlpha(0.86f));
-		EgoColor bgBot = hov
-			? cardAccent.WithAlpha(0.20f)
-			: EgoOrbitalPalette.ObsidianBot.WithAlpha(0.90f);
-		EgoColor borderCol = hov
-			? cardAccent
-			: (cmd.IsDuelPrimary ? cardAccent.WithAlpha(0.68f) : EgoOrbitalPalette.BorderDim.WithAlpha(0.56f));
-
-		EgoOrbitalPrimitives.DrawRoundedPanel(
-			ui, r, 10f,
-			bgTop.WithAlpha(bgTop.Af * dimAlpha),
-			bgBot.WithAlpha(bgBot.Af * dimAlpha),
-			borderCol.WithAlpha(borderCol.Af * dimAlpha),
-			cardAccent,
-			borderWidth: hov ? 1.35f : (cmd.IsDuelPrimary ? 1.15f : 0.9f),
-			frostStrength: 0f,
-			hoverProgress: st.HoverProgress,
-			pressProgress: st.PressProgress,
-			rippleProgress: st.RippleProgress,
-			zIndex: zIndex);
-
-		// Clean Thin Left Accent Stripe (quiet visual category cue, zero noisy circled number!)
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(r.X + 4f, r.Y + 9f, 3f, MathF.Max(12f, r.Height - 18f)),
-			FillColor = cardAccent.WithAlpha((hov || cmd.IsDuelPrimary ? 0.95f : 0.65f) * dimAlpha),
-			Radius = EgoCornerRadii.All(1.5f),
-			ZIndex = zIndex + 1,
-		});
-
-		// Soft Rounded-Square Vector SVG Icon Pad
-		float padSz = MathF.Min(30f, r.Height - 14f);
-		var padR = new EgoRect(r.X + 12f, r.Center.Y - padSz * 0.5f, padSz, padSz);
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = padR,
-			FillColor = cardAccent.WithAlpha((hov ? 0.22f : 0.12f) * dimAlpha),
-			BorderColor = cardAccent.WithAlpha(0.32f * dimAlpha),
-			BorderWidth = 0.8f,
-			Radius = EgoCornerRadii.All(8f),
-			ZIndex = zIndex + 1,
-		});
-		if (iconId != 0UL)
-		{
-			float isz = MathF.Round(padSz * 0.56f);
-			ui.DrawBuffer.AddImage(
-				new EgoRect(padR.Center.X - isz * 0.5f, padR.Center.Y - isz * 0.5f, isz, isz),
-				iconId, EgoColor.White.WithAlpha(dimAlpha), default, zIndex + 2);
-		}
-
-		// Crisp Two-Line Typography (Bold Title + Concise Muted Subtitle)
-		float tx = padR.Right + 9f;
-		float tw = MathF.Max(48f, r.Right - tx - 8f);
-		bool hasSub = !string.IsNullOrEmpty(cmd.SubLabel) && r.Height >= 40f;
-		float titFz = r.Height >= 46f ? 12.8f : 11.8f;
-		float subFz = 10.0f;
-		float titH = MathF.Max(titFz + 2f, ui.MeasureText(cmd.Label.AsSpan(), titFz, bold: true).Y);
-		float subH = hasSub ? MathF.Max(subFz + 2f, ui.MeasureText(cmd.SubLabel.AsSpan(), subFz, bold: false).Y) : 0f;
-		float totalTextH = hasSub ? (titH + 1f + subH) : titH;
-		float ty = r.Center.Y - totalTextH * 0.5f;
-
-		EgoColor titleCol = (cmd.IsDuelPrimary && !hov
-			? EgoOrbitalPalette.ChampagneGold.EnsureReadableOn(EgoOrbitalPalette.ObsidianPill, 4.5f)
-			: EgoOrbitalPalette.TextBright).WithAlpha(dimAlpha);
-		ui.DrawBuffer.AddText(
-			new EgoRect(tx, ty, tw, titH + 2f),
-			ui.TextArena.Alloc(cmd.Label), titFz, titleCol,
-			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zIndex + 2);
-
-		if (hasSub)
-		{
-			ui.DrawBuffer.AddText(
-				new EgoRect(tx, ty + titH + 1f, tw, subH + 2f),
-				ui.TextArena.Alloc(cmd.SubLabel), subFz,
-				EgoOrbitalPalette.TextMuted.WithAlpha(dimAlpha),
-				bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zIndex + 2);
-		}
-
-		return hov && ui.TryConsumePointerRelease();
-	}
-
-	private static void RenderGalgameDialogueBox(
-		EgoUi ui,
-		ExplorationEgoUiState state,
-		ExplorationUiSnapshot snap,
-		EgoRect box,
-		bool inputBlocked,
-		in Callbacks cb)
-	{
-		if (state.VnDialogue.CurrentLine is null)
-			state.SyncLatestNarrativeToVn(snap, forceInstant: true);
-
-		var vpBounds = new EgoRect(0f, 0f, ui.Input.ViewportSize.X, ui.Input.ViewportSize.Y);
-		var actions = new EgoDialogueBalloonActions
-		{
-			OnToggleStoryTheater = cb.ToggleVnTheater,
-			StoryTheaterLabel = state.VnTheaterActive ? "退出剧场" : "VN剧场",
-			StoryTheaterActive = state.VnTheaterActive,
-			OnDismiss = !state.VnTheaterActive ? () => state.GalDialogueVisible = false : null,
-			DismissLabel = "收起",
-			CompactToolbarOnly = !state.VnTheaterActive,
-			ResolveSpeakerAvatar = cb.ResolveSpeakerAvatarTextureId,
-		};
-
-		EgoDialogueBalloon.Render(
-			ui,
-			state.VnDialogue,
-			box,
-			vpBounds,
-			inputBlocked: inputBlocked,
-			actions: actions,
-			baseZIndex: 20);
-	}
-
-	// =========================================================================
-	// 3. Shared Compact UI Helpers (Stat Bars, Pills, Toast)
-	// =========================================================================
-
-	private static void DrawEraStatBar(EgoUi ui, EgoRect r, string label, string valueText, float ratio01, EgoColor startCol, EgoColor endCol)
-	{
-		var lSlice = ui.TextArena.Alloc(label);
-		ui.DrawBuffer.AddText(new EgoRect(r.X, r.Y, 34f, 15f), lSlice, 10.4f, EgoOrbitalPalette.TextMuted, bold: true);
-
-		var vSlice = ui.TextArena.Alloc(valueText);
-		EgoColor valCol = startCol.EnsureReadableOn(EgoOrbitalPalette.ObsidianTop, 4.2f);
-		ui.DrawBuffer.AddText(new EgoRect(r.X + 34f, r.Y, MathF.Max(40f, r.Width - 34f), 15f), vSlice, 10.4f, valCol, bold: true, textAlign: EgoAlign.End, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, monospace: true);
-
-		float trackY = r.Y + 18f;
-		ui.DrawBuffer.AddRect(new EgoDrawCmd
-		{
-			Kind = EgoDrawCmdKind.SdfRect,
-			Rect = new EgoRect(r.X, trackY, r.Width, 6f),
-			FillColor = EgoOrbitalPalette.TrackRing,
-			Radius = EgoCornerRadii.All(3f),
-		});
-		float fillW = Math.Clamp(ratio01, 0f, 1f) * r.Width;
-		if (fillW >= 2f)
-		{
-			ui.DrawBuffer.AddRect(new EgoDrawCmd
-			{
-				Kind = EgoDrawCmdKind.SdfRect,
-				Rect = new EgoRect(r.X, trackY, fillW, 6f),
-				FillColor = startCol,
-				GradientEndColor = endCol,
-				GradientAngleDeg = 0f,
-				Radius = EgoCornerRadii.All(3f),
-			});
 		}
 	}
 

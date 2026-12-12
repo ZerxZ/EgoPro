@@ -5,21 +5,6 @@ using EgoPro.Backend.AlterSphere;
 
 namespace EgoPro.GodotBridge.UI;
 
-/// <summary>
-/// EgoPro 探索界面的三种独立交互模式（顶栏一键无损切换，全部共用实时主题、纯 C# 后端状态与解耦弹窗）：
-/// <list type="number">
-///   <item><see cref="GalSlg"/> — 传统 SLG / Gal 立绘互动模式（全幅 16:9 场景原画 + 差分立绘舞台 + 底部对话栏 + 右上肉鸽小地图 + 分类 12 按钮）；</item>
-///   <item><see cref="ThreeColumnChronicle"/> — 参考三栏书页模式（Lilith's Throne 经典三栏：左栏角色数值/左下肉鸽方格地图，中栏彩色小说文本流+底部 5×3 1-5/Shift/Ctrl 快捷键动作矩阵，右栏安全区/在场角色/附近设施/事件日志）；</item>
-///   <item><see cref="EraClassic"/> — eraOCG2 经典纯文指令模式（左 72% 连续终端 + [100]~[400] 指令矩阵，右 28% MASTER/TARGET/肉鸽小地图/星辉电报）。</item>
-/// </list>
-/// </summary>
-public enum ExplorationInteractionMode
-{
-    GalSlg = 0,
-    ThreeColumnChronicle = 1,
-    EraClassic = 2,
-}
-
 /// <summary>Managed modal / overlay layer keys driven by <see cref="EgoScreenStack{TScreen}"/>.</summary>
 public enum ExplorationOverlayKind : byte
 {
@@ -63,6 +48,9 @@ public sealed record PendingSaveSlotConfirm(
 /// </summary>
 public sealed class ExplorationEgoUiState
 {
+	public bool SuppressChoiceInput;
+    public bool LargeText { get; set; }
+
     public const int MaxCachedLogs = 64;
     public const int MaxCachedIncidents = 8;
     public const int MaxCachedNpcs = 128;
@@ -130,12 +118,31 @@ public sealed class ExplorationEgoUiState
     public readonly EgoRadialItem[] RadialItems = new EgoRadialItem[8];
     public int RadialItemCount { get; private set; }
 
-    public readonly ulong[] CommandIconIds = new ulong[MaxCommandsPerCategory];
-    public readonly EgoColor[] CommandAccents = new EgoColor[MaxCommandsPerCategory];
-    public readonly ulong[,] CategoryCommandIconIds = new ulong[MaxCommandCategories, MaxCommandsPerCategory];
-    public readonly EgoColor[,] CategoryCommandAccents = new EgoColor[MaxCommandCategories, MaxCommandsPerCategory];
-    public readonly ulong[] CategoryTabIconIds = new ulong[MaxCommandCategories];
-    public readonly EgoColor[] CategoryTabAccents = new EgoColor[MaxCommandCategories];
+    public readonly record struct DockItem(string Label, CyberIcon Icon, EgoColor Accent, int CmdCode, bool Enabled, string Panel = "");
+    private readonly List<DockItem> _dock = [];
+    private int _dockRevision = -1;
+    public IReadOnlyList<DockItem> DockItems(ExplorationUiSnapshot snap)
+    {
+        if (_dockRevision == EgoProThemes.Revision) return _dock;
+        _dockRevision = EgoProThemes.Revision;
+        _dock.Clear();
+        foreach (var item in MainLobbyViews.StageDock)
+        {
+            if (item.Action is "player_sheet" or "transit")
+            {
+                var icon = item.Action == "player_sheet" ? CyberIcon.UserRound : CyberIcon.Map;
+                _dock.Add(new DockItem(item.Label, icon, EgoOrbitalPalette.ElectricCyan, 0, true, item.Action));
+                continue;
+            }
+            var cmd = snap.Commands.FirstOrDefault(c => c.ActionId == item.Action)
+                ?? snap.CommandCategories?.SelectMany(c => c.Commands).FirstOrDefault(c => c.ActionId == item.Action);
+            if (cmd is null) continue;
+            _dock.Add(new DockItem(string.IsNullOrEmpty(item.Label) ? cmd.Label : item.Label,
+                CyberIcons.ResolveByKey(cmd.IconKey), EgoColor.FromHex(cmd.AccentHex, EgoOrbitalPalette.ElectricCyan),
+                cmd.Code, cmd.Enabled));
+        }
+        return _dock;
+    }
     public int ActiveCommandCategoryIdx;
     public int CompactCommandPage;
 
@@ -493,27 +500,30 @@ public sealed class ExplorationEgoUiState
     public bool LowEffectsMode;
     public bool SafeStreamMode = true;
     public bool HasExternalPortraits;
-    public ExplorationInteractionMode InteractionMode = ExplorationInteractionMode.GalSlg;
-    public bool GalStagePortraitMode
-    {
-        get => InteractionMode == ExplorationInteractionMode.GalSlg;
-        set => InteractionMode = value ? ExplorationInteractionMode.GalSlg : ExplorationInteractionMode.EraClassic;
-    }
+    public bool DialogueActive => VnTheaterActive || GalDialogueVisible || VnDialogue.UiHidden;
     public bool ShowBacklogHistory;
     public bool MiniRadarCollapsed;
     public bool SideRailCollapsed;
     public bool RightRailCollapsed;
     public bool ActionDockExpanded;
+    public bool PickingParticipants;
     public bool RoomRosterDrawerOpen;
     public float RoomRosterDrawerScroll;
+    public bool SoloPortrait;
+    public int CastOffset;
+    public EgoRect SwipeBounds;
+    public float SwipeStride;
+    public float DragCards;
+    public bool CastDragging;
+    public string CastRoom = "";
+    public string[] VisibleCast = [];
     public string PortraitActionMenuNpcId = "";
     public float PortraitActionMenuProgress;
     public bool GalDialogueVisible;
     public float GalDialogueProgress;
-    private int _lastAutoRevealLogSeq = -1;
+
     public float GalNpcStripScroll;
     public float ClassicNpcStripScroll;
-    public float ChronicleNpcScroll;
     public float WheelPageAccum;
     private float _wheelPageIdleTimer;
 
@@ -536,7 +546,6 @@ public sealed class ExplorationEgoUiState
         }
         return 0;
     }
-    public readonly Dictionary<string, string> SelectedNpcOutfitTags = new(StringComparer.OrdinalIgnoreCase);
     public float AmbientOrbitAngle;
     public float FocusTransitionAlpha = 1f;
     public int HoveredRadarCellIndex = -1;
@@ -637,6 +646,7 @@ public sealed class ExplorationEgoUiState
     {
         SystemMenuOpen = false;
         ActionDockExpanded = false;
+        PickingParticipants = false;
         RoomRosterDrawerOpen = false;
         PortraitActionMenuNpcId = "";
         if (snapProgress) PortraitActionMenuProgress = 0f;
@@ -674,27 +684,6 @@ public sealed class ExplorationEgoUiState
             PortraitActionMenuNpcId = "";
         }
 
-        // Auto-reveal the on-demand Gal/SLG Dialogue Box ONLY when a player interaction appends a new narrative log
-        int latestLogSeq = -1;
-        for (int i = snap.NarrativeLogs.Count - 1; i >= 0; i--)
-        {
-            var e = snap.NarrativeLogs[i];
-            if (!string.Equals(e.Kind, "divider", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Text))
-            {
-                latestLogSeq = e.Seq;
-                break;
-            }
-        }
-        if (_lastAutoRevealLogSeq < 0)
-        {
-            _lastAutoRevealLogSeq = latestLogSeq;
-        }
-        else if (latestLogSeq > _lastAutoRevealLogSeq)
-        {
-            _lastAutoRevealLogSeq = latestLogSeq;
-            if (!roomChanged)
-                GalDialogueVisible = true;
-        }
         if (targetChanged)
             FocusTransitionAlpha = 0.25f;
 
@@ -749,8 +738,6 @@ public sealed class ExplorationEgoUiState
             PresentNpcMoodIconIds[i] = ResolveIcon(n.MoodIconKey, EgoOrbitalPalette.SoftCyan);
             PresentNpcBadgeLabels[i] = n.IsSelected ? $"★ {n.ShortName}" : n.ShortName;
             PresentNpcFavorTexts[i] = $"好感 {n.FavorabilityPercent}%";
-            if (!string.IsNullOrWhiteSpace(n.OutfitTag) && !SelectedNpcOutfitTags.ContainsKey(n.Id))
-                SelectedNpcOutfitTags[n.Id] = n.OutfitTag;
         }
 
         // Party Companions cache (unlimited companions, up to MaxCachedNpcs = 128!)
@@ -762,38 +749,8 @@ public sealed class ExplorationEgoUiState
             PartyRoleTexts[i] = c.IsLeadPartner ? $"{c.ShortName} · 主搭档" : $"{c.ShortName} · 同行";
         }
 
-        // Command Matrix icons & accents (12 actions + 5 categorized tabs × 12 actions)
-        int cCount = Math.Min(MaxCommandsPerCategory, snap.Commands.Count);
-        for (int i = 0; i < cCount; i++)
-        {
-            CommandButtonSnapshot cmd = snap.Commands[i];
-            EgoColor col = cmd.IsDuelPrimary
-                ? EgoOrbitalPalette.ChampagneGold
-                : EgoColor.FromHex(cmd.AccentHex, EgoOrbitalPalette.ElectricCyan);
-            CommandAccents[i] = col;
-            CommandIconIds[i] = ResolveIcon(cmd.IconKey, cmd.IsDuelPrimary ? EgoOrbitalPalette.WarmGold : EgoOrbitalPalette.SoftCyan);
-        }
-
-        IReadOnlyList<CommandCategorySnapshot> cats = snap.CommandCategories ?? [];
-        int catCount = Math.Min(MaxCommandCategories, cats.Count);
-        for (int ci = 0; ci < catCount; ci++)
-        {
-            CommandCategorySnapshot cat = cats[ci];
-            EgoColor tCol = EgoColor.FromHex(cat.AccentHex, EgoOrbitalPalette.ElectricCyan);
-            CategoryTabAccents[ci] = tCol;
-            CategoryTabIconIds[ci] = ResolveIcon(cat.IconKey, tCol);
-            int subCnt = Math.Min(MaxCommandsPerCategory, cat.Commands.Count);
-            for (int j = 0; j < subCnt; j++)
-            {
-                CommandButtonSnapshot cmd = cat.Commands[j];
-                EgoColor col = cmd.IsDuelPrimary
-                    ? EgoOrbitalPalette.ChampagneGold
-                    : EgoColor.FromHex(cmd.AccentHex, EgoOrbitalPalette.ElectricCyan);
-                CategoryCommandAccents[ci, j] = col;
-                CategoryCommandIconIds[ci, j] = ResolveIcon(cmd.IconKey, cmd.IsDuelPrimary ? EgoOrbitalPalette.WarmGold : EgoOrbitalPalette.SoftCyan);
-            }
-        }
-        if (catCount > 0 && ActiveCommandCategoryIdx >= catCount)
+        _dockRevision = -1;
+        if (ActiveCommandCategoryIdx >= (snap.CommandCategories?.Count ?? 0))
             ActiveCommandCategoryIdx = 0;
 
         // Radial Menu items cache
@@ -885,10 +842,10 @@ public sealed class ExplorationEgoUiState
                 : $"常驻 {td.NpcCount} 人";
         }
 
-        SyncLatestNarrativeToVn(snap);
+        SyncLatestNarrativeToVn(snap, revealSpeech: !roomChanged && !HasModalOpen);
     }
 
-    public void SyncLatestNarrativeToVn(ExplorationUiSnapshot snap, bool forceInstant = false)
+    public void SyncLatestNarrativeToVn(ExplorationUiSnapshot snap, bool forceInstant = false, bool revealSpeech = false)
     {
         if (VnTheaterActive)
             return;
@@ -1004,6 +961,9 @@ public sealed class ExplorationEgoUiState
 
             if (storyBeats.Count > 0)
             {
+                // 一次互动可以在台词后追加心声、时间变化及系统结算。按整批判断是否需要显示对话。
+                if (revealSpeech && storyBeats.Any(b => b.Entry.Kind is "npc_speech" or "player_speech" || !string.IsNullOrEmpty(b.Entry.SpeakerId)))
+                    GalDialogueVisible = true;
                 _pendingGalKojoBeats.Clear();
                 for (int i = 1; i < storyBeats.Count; i++)
                     _pendingGalKojoBeats.Enqueue(BuildLineFromLog(storyBeats[i].Entry, storyBeats[i].Thought));

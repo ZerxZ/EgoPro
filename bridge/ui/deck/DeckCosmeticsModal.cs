@@ -6,8 +6,7 @@ using YGOProSharp.Core.Cards;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// 赛博电竞风高清卡片灯箱（精准还原图 8：酸柠绿右上圆关闭钮 + 左右历史切卡大箭头 + 科技角标框「┌ ┐ └ ┘」+ 左下斜切「相关卡片」）
-/// 与卡组饰品/封面展台弹窗（#pickup 3 卡扇形展台 + #case/#protector/#field/#mate）。
+/// 卡片灯箱与卡组饰品/封面展台弹窗（#pickup 3 卡扇形展台 + #case/#protector/#field/#mate）。
 /// </summary>
 public static class DeckCosmeticsModal
 {

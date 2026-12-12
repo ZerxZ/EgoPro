@@ -490,7 +490,7 @@ public static class CyberCreditsPanel
 		// Fullscreen Backdrop Scrim (blocks pointer & clicks outside close modal)
 		using (var scrim = ui.Div($"{idPrefix}_scrim")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(zIndex)
-			.Bg(EgoColor.FromRgba(2, 5, 12, 224))
+			.Bg(CyberTokens.BackdropDim)
 			.Interactive().CapturePointer())
 		{
 			if (scrim.Clicked())
@@ -508,7 +508,7 @@ public static class CyberCreditsPanel
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 100f)
 			.Border(1.8f, CyberTokens.CyanBright)
 			.Chamfer(16f, 8f, 16f, 8f)
-			.Shadow(0f, 12f, 44f, EgoColor.FromRgba(0, 0, 0, 235))
+			.Shadow(0f, 12f, 44f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			CyberPrimitives.TechCornerBrackets(ui, $"{idPrefix}_br", boxW, boxH, CyberTokens.LimeBright);
@@ -540,7 +540,7 @@ public static class CyberCreditsPanel
 
 			// Metadata & Utility Actions Strip
 			using (ui.Column($"{idPrefix}_meta").Width(innerW).Shrink(0f).Pad(10f, 12f).Gap(4f)
-				.Bg(EgoColor.FromRgba(5, 10, 18, 224))
+				.Bg(CyberTokens.BgInputDark)
 				.Border(1f, CyberTokens.SilverBorderDim).Radius(4f))
 			{
 				ui.Label($"{idPrefix}_m1", $"组件范围：{entry.VersionOrScope}   |   分类：{entry.CategoryLabel}")
@@ -573,7 +573,7 @@ public static class CyberCreditsPanel
 			// Clamped Scrollable Verbatim License Text Well
 			float scrollBoxH = MathF.Max(110f, boxH - 252f);
 			using (ui.Column($"{idPrefix}_well").Width(innerW).Height(scrollBoxH).Shrink(0f).Pad(10f, 12f)
-				.Bg(EgoColor.FromRgba(4, 8, 15, 246))
+				.Bg(CyberTokens.BgModalTop)
 				.Border(1.2f, CyberTokens.CyanHairline).Radius(5f))
 			{
 				EgoClampedScroll.Render(

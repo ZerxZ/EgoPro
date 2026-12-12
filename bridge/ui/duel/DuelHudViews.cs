@@ -495,7 +495,7 @@ public static class DuelHudViews
 			: Lerp(marginY + sa.Top, marginY + 50f + sa.Top, d);
 		int zIndex = isFront ? 43 : 41;
 
-		// Theme-Adaptive Chamfered LP Plate (Obsidian Glass on Dark / Warm Frosted Parchment on Ivory Light!)
+		// LP 信息条沿用主题底色和斜切边角。
 		float bgAlpha = Lerp(0.95f, 0.88f, d);
 		EgoColor plateBg;
 		EgoColor plateGradEnd;
@@ -714,20 +714,15 @@ public static class DuelHudViews
 			: MathF.Min(vpW - MathF.Max(356f, rightDrawerReserve + orbSz * 0.5f + 16f) - sa.Right, vpW * 0.778f);
 		orbCenterX = MathF.Max(sa.Left + orbSz * 0.5f + 16f, orbCenterX);
 
-		bool canSwitchPhase = s.IsSelfTurn && s.PhaseTransitions.Count > 0 && !s.ModalOpen;
+		bool canSwitchPhase = s.IsSelfTurn && s.PhasePromptId > 0 && s.PhaseTransitions.Count > 0 &&
+			!s.ModalOpen && !s.ContextVisible && !s.PhaseModalOpen && !s.SettingsOpen && !s.DuelResultOpen;
 		bool isBattle = MatchesPhaseChip(s.Phase, "Battle");
 		bool isDmgStep = s.Phase is "Damage" or "DamageCal";
 		float pulse = (canSwitchPhase && !ui.Input.ReducedMotion) ? (0.78f + 0.22f * MathF.Abs(MathF.Sin(s.WaitingPulseClock * 2.4f))) : 1f;
 
-		EgoColor orbTop = !s.IsSelfTurn
-			? EgoColor.FromRgba(122, 24, 38, 246)
-			: (isDmgStep ? EgoColor.FromRgba(168, 48, 20, 248) : (isBattle ? EgoColor.FromRgba(150, 96, 18, 246) : EgoColor.FromRgba(34, 114, 184, 248)));
-		EgoColor orbBot = !s.IsSelfTurn
-			? EgoColor.FromRgba(52, 10, 18, 248)
-			: (isBattle ? EgoColor.FromRgba(62, 34, 8, 248) : EgoColor.FromRgba(10, 38, 78, 248));
-		EgoColor orbRim = !s.IsSelfTurn
-			? EgoColor.FromHex("#EE5464")
-			: EgoColor.FromFloats(0.95f, 0.80f, 0.30f, pulse);
+		EgoColor orbTop = !s.IsSelfTurn ? CyberTokens.Danger : isBattle ? CyberTokens.Gold : CyberTokens.Accent;
+		EgoColor orbBot = EgoColor.Lerp(orbTop, MainLobbyViews.Navy, 0.72f);
+		EgoColor orbRim = (!s.IsSelfTurn ? CyberTokens.CrimsonStripe : MainLobbyViews.Highlight).WithAlpha(pulse);
 
 		string phaseShort = s.Phase switch
 		{
@@ -767,23 +762,23 @@ public static class DuelHudViews
 			using (ui.Row("orb_ph_row").Gap(3f).Align(EgoAlign.Center).Justify(EgoJustify.Center))
 			{
 				if (isDmgStep)
-					CyberIcons.Render(ui, "orb_ph_ic", s.Phase == "DamageCal" ? CyberIcon.Flame : CyberIcon.Swords, mobile ? 13f : 15f, EgoColor.FromHex("#D6FF5A"));
+					CyberIcons.Render(ui, "orb_ph_ic", s.Phase == "DamageCal" ? CyberIcon.Flame : CyberIcon.Swords, mobile ? 13f : 15f, MainLobbyViews.Highlight);
 				else if (s.Phase == "BattleStep")
-					CyberIcons.Render(ui, "orb_ph_ic", CyberIcon.Swords, mobile ? 13f : 15f, EgoColor.FromHex("#D6FF5A"));
+					CyberIcons.Render(ui, "orb_ph_ic", CyberIcon.Swords, mobile ? 13f : 15f, MainLobbyViews.Highlight);
 				ui.Label("orb_phase", phaseShort).Bold().FontSize(phaseFz)
-					.Color(isBattle ? EgoColor.FromHex("#D6FF5A") : EgoColor.White).NoWrap();
+					.Color(isBattle ? MainLobbyViews.Highlight : EgoColor.White).NoWrap();
 			}
 			if (isDmgStep)
 				ui.Label("orb_dmg", s.Phase == "DamageCal" ? "DMG CALC" : "DMG STEP").Bold().FontSize(9.5f).Color(EgoColor.FromHex("#FFD6A5")).NoWrap();
 			else if (canSwitchPhase && !mobile)
-				ui.Label("orb_tip", "切换阶段").Bold().FontSize(10.5f).Color(EgoColor.FromHex("#FFE082")).NoWrap();
+				ui.Label("orb_tip", "切换阶段").Bold().FontSize(10.5f).Color(MainLobbyViews.Highlight).NoWrap();
 
 			if (orbScope.Clicked() && canSwitchPhase)
 				s.PhaseModalOpen = !s.PhaseModalOpen;
 		}
 
 		// 1-Click inline quick phase pills neatly stacked ABOVE the Phase Orb (strictly below Opponent LP plate!)
-		if (canSwitchPhase && !mobile)
+		if (canSwitchPhase && rightDrawerReserve < 1f)
 		{
 			int visibleQuick = 0;
 			for (int qi = 0; qi < QuickPhaseDefs.Length; qi++)
@@ -791,13 +786,14 @@ public static class DuelHudViews
 
 			if (visibleQuick > 0)
 			{
-				const float stripW = 104f;
-				float btnH = ui.Input.IsTouchMode ? 36f : 30f;
+				float stripW = mobile ? 114f : 124f;
+				float btnH = mobile || ui.Input.IsTouchMode ? 46f : 38f;
 				float gapY = ui.Input.IsTouchMode ? 8f : 5f;
 				float stripH = visibleQuick * btnH + Math.Max(0, visibleQuick - 1) * gapY;
-				float stripX = orbCenterX - stripW * 0.5f;
+				float stripX = MathF.Min(orbCenterX - stripW * 0.5f, vpW - stripW - sa.Right - 6f);
 				float oppSafeBottom = sa.Top + (s.IsTagDuel ? 148f : 96f);
-				float stripY = MathF.Max(oppSafeBottom, midY - orbSz * 0.5f - stripH - 10f);
+				float stripY = midY - orbSz * 0.5f - stripH - 10f;
+				if (stripY < oppSafeBottom) return;
 				using (ui.Column("flank_phase_quick")
 					.Position(EgoPosition.Fixed).Inset(stripY, stripX).Width(stripW).Pad(0f).Gap(gapY).ZIndex(43))
 				{
@@ -1235,7 +1231,7 @@ public static class DuelHudViews
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.50f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(90)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("pm_hdr_row").Width(mw).Height(46f).Pad(0f, 20f).Shrink(0f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
@@ -1351,7 +1347,7 @@ public static class DuelHudViews
 				.Width(mw).MaxHeight(maxH).Pad(0f).Gap(0f)
 				.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 				.Border(1.6f, CyberTokens.SilverBorder).Chamfer(12f, 12f, 12f, 12f)
-				.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)))
+				.Shadow(0f, 16f, 38f, MainLobbyViews.Shade))
 			{
 				using (ui.Row("ap_hdr").Width(mw).Pad(10f, 20f).Gap(10f).Shrink(0f).Align(EgoAlign.Center)
 					.Bg(CyberTokens.BgHeaderBar))
@@ -1436,7 +1432,7 @@ public static class DuelHudViews
 			.Position(EgoPosition.Fixed).Inset(topY, leftX + sa.Left).Width(drawerW).Height(drawerH).Pad(0f).Gap(0f).ZIndex(zIndexOverride)
 			.Bg(CyberTokens.BgSteelTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(6f, 6f, 6f, 6f)
-			.Shadow(0f, 12f, 28f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 12f, 28f, MainLobbyViews.Shade).CapturePointer())
 		{
 			if (s.InspectorOverviewMode)
 			{
@@ -1795,7 +1791,7 @@ public static class DuelHudViews
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(drawerW, drawerH).Pad(10f).Gap(7f).ZIndex(65)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.4f, CyberTokens.SilverBorder).Chamfer(10f, 0f, 0f, 10f)
-			.Shadow(0f, 10f, 26f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 10f, 26f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("pm_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 			{
@@ -2005,7 +2001,7 @@ public static class DuelHudViews
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Width(drawerW).Height(drawerH).Pad(8f).Gap(6f).ZIndex(zIndexOverride)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.4f, CyberTokens.SilverBorder).Chamfer(10f, 0f, 0f, 10f)
-			.Shadow(0f, 12f, 28f, EgoColor.FromRgba(0, 0, 0, 215)).CapturePointer())
+			.Shadow(0f, 12f, 28f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("log_hdr").Gap(6f).Shrink(0f).Align(EgoAlign.Center))
 			{

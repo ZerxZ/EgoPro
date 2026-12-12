@@ -83,7 +83,7 @@ public static class EgoVirtualGrid
 			else if (!state.LastViewportRect.IsEmpty)
 			{
 				float trackH = MathF.Max(1f, state.LastViewportRect.Height);
-				float thumbH = Math.Clamp(trackH * (trackH / MathF.Max(trackH, totalHeight)), 26f, trackH);
+				float thumbH = Math.Clamp(trackH * (trackH / MathF.Max(trackH, totalHeight)), MathF.Min(26f, trackH), trackH);
 				float usable = MathF.Max(1f, trackH - thumbH);
 				float relY = host.PointerPosCanvas.Y - state.LastViewportRect.Y - state.DragGrabOffsetY;
 				state.ScrollY = Math.Clamp(relY / usable, 0f, 1f) * maxScroll;
@@ -140,7 +140,7 @@ public static class EgoVirtualGrid
 			EgoRect trackRect = ui.GetLastRect(ui.Arena.Get(trackScope.NodeIndex).Id);
 			if (maxScroll > 0.5f && viewportHeight > 8f)
 			{
-				float thumbH = Math.Clamp(viewportHeight * (viewportHeight / MathF.Max(viewportHeight, totalHeight)), 26f, viewportHeight);
+				float thumbH = Math.Clamp(viewportHeight * (viewportHeight / MathF.Max(viewportHeight, totalHeight)), MathF.Min(26f, viewportHeight), viewportHeight);
 				float thumbY = (viewportHeight - thumbH) * (state.ScrollY / maxScroll);
 				bool hoveringTrack = !trackRect.IsEmpty && trackRect.Contains(host.PointerPosCanvas);
 				EgoColor thumbCol = state.DraggingThumb
@@ -247,7 +247,7 @@ public static class EgoClampedScroll
 			else if (!state.LastViewportRect.IsEmpty)
 			{
 				float trackH = MathF.Max(1f, state.LastViewportRect.Height);
-				float thumbH = Math.Clamp(trackH * (trackH / MathF.Max(trackH, state.LastContentHeight)), 26f, trackH);
+				float thumbH = Math.Clamp(trackH * (trackH / MathF.Max(trackH, state.LastContentHeight)), MathF.Min(26f, trackH), trackH);
 				float usable = MathF.Max(1f, trackH - thumbH);
 				float relY = host.PointerPosCanvas.Y - state.LastViewportRect.Y - state.DragGrabOffsetY;
 				state.ScrollY = Math.Clamp(relY / usable, 0f, 1f) * maxScroll;
@@ -289,7 +289,7 @@ public static class EgoClampedScroll
 
 		if (maxScroll > 0.5f && viewportHeight > 8f)
 		{
-			float thumbH = Math.Clamp(viewportHeight * (viewportHeight / MathF.Max(viewportHeight, state.LastContentHeight)), 26f, viewportHeight);
+			float thumbH = Math.Clamp(viewportHeight * (viewportHeight / MathF.Max(viewportHeight, state.LastContentHeight)), MathF.Min(26f, viewportHeight), viewportHeight);
 			float thumbY = (viewportHeight - thumbH) * (state.ScrollY / maxScroll);
 			using var trackScope = ui.Div("cs_sb").Size(sbW, viewportHeight).Bg(CyberTokens.RailTrackBg.WithAlpha(0.55f)).Radius(4f).Interactive();
 			EgoRect trackRect = ui.GetLastRect(ui.Arena.Get(trackScope.NodeIndex).Id);

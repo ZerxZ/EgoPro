@@ -1,0 +1,58 @@
+// player_sheet 和 transit 打开面板，其余 action 对应 command 的 action_key。
+ui_entry("stage_actions")
+    set_kind("stage")
+    set_label("行动总览")
+
+ui_entry("dock_explore")
+    set_kind("stage_dock")
+    set_order(10)
+    set_action("explore")
+    set_label("探索")
+
+ui_entry("dock_player")
+    set_kind("stage_dock")
+    set_order(12)
+    set_action("player_sheet")
+    set_label("人物")
+
+ui_entry("dock_map")
+    set_kind("stage_dock")
+    set_order(14)
+    set_action("transit")
+    set_label("地图")
+
+ui_entry("dock_rest")
+    set_kind("stage_dock")
+    set_order(20)
+    set_action("rest")
+    set_label("休整")
+
+ui_entry("dock_card_shop")
+    set_kind("stage_dock")
+    set_order(30)
+    set_action("card_shop")
+    set_label("卡店")
+
+ui_entry("dock_deck_editor")
+    set_kind("stage_dock")
+    set_order(40)
+    set_action("deck_editor")
+    set_label("卡组")
+
+ui_entry("dock_dungeon_tower")
+    set_kind("stage_dock")
+    set_order(50)
+    set_action("dungeon_tower")
+    set_label("迷宫")
+
+ui_entry("dock_spirit_chamber")
+    set_kind("stage_dock")
+    set_order(60)
+    set_action("spirit_chamber")
+    set_label("卡灵")
+
+ui_entry("dock_sleep")
+    set_kind("stage_dock")
+    set_order(70)
+    set_action("sleep")
+    set_label("就寝")

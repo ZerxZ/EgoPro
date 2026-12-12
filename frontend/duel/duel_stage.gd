@@ -627,11 +627,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				BackendBridge.set_chain_mode(_chain_mode)
 				_hud.call("set_chain_hold_override", "")
 
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if event is InputEventKey and (focus_owner is LineEdit or focus_owner is TextEdit):
+		return
 	if bool(_vn.call("is_vn_active")) or _hand_fan.is_dragging():
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
+		if kc == KEY_P and not _phase_transitions.is_empty() and not _hud.call("want_capture_keyboard"):
+			_hud.call("toggle_phase_modal")
+			get_viewport().set_input_as_handled()
+			return
 		if bool(_hud.call("is_reveal_hold_active")) and (kc == KEY_ENTER or kc == KEY_KP_ENTER or kc == KEY_SPACE or kc == KEY_ESCAPE):
 			_hud.call("dismiss_reveal_toast")
 			return
@@ -708,9 +715,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				KEY_F:
 					_on_hud_action("toggle_speed")
-					return
-				KEY_P:
-					_trigger_quick_next_phase()
 					return
 				KEY_F5:
 					var reload_res: Dictionary = BackendBridge.reload_external_project()
@@ -857,16 +861,6 @@ func _finish_attack_drag(release_pos: Vector2) -> void:
 	elif drag_dist < 28.0:
 		_pending_attack_target_zone = ""
 		_on_board_zone_clicked(attacker, _active_board().call("get_zone_card_data", attacker))
-
-
-func _trigger_quick_next_phase() -> void:
-	var pid: int = int(_current_prompt.get("prompt_id", 0))
-	if pid <= 0 or _phase_transitions.is_empty():
-		return
-	for ph in PackedStringArray(["Battle", "Main2", "End"]):
-		if _phase_transitions.has(ph):
-			_submit_single_action(pid, int(_phase_transitions[ph]))
-			return
 
 
 func _update_pile_hover_tooltip(zk: String, screen_pos: Vector2) -> void:

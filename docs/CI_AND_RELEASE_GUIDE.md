@@ -70,3 +70,11 @@ Android 系统校验「覆盖安装更新」必须同时满足 **3 个条件**�
     - `BYOD_SSH_PRIVATE_KEY` / `BYOD_REPO_TOKEN`（可选）：访问私有仓库所需的 SSH 私钥或 HTTPS Token
   - **启用开关**：手动触发工作流时勾选 `stage_private_byod_pack`，或在仓库 **Variables** 中新增 `ENABLE_PRIVATE_BYOD_PACK=true` 让每次自动构建均自动拉取并内置。
   - **全平台自动内置**：桌面端自动写入同级 `external_data/`；Android 端内嵌至 `res://byod_pack/`，首次启动由 `BackendBridge` 流式解压到 `Android/data/org.egopro.launcher/files/external_data/`（后续启动按字节长度跳过已解压文件）。
+
+## 项目内置 Mod
+
+在项目 Mod 的 `mod.json` 根对象中加入 `"bundle": true`，并确认所有文件均可分发。启用状态仍由项目及玩家的 Mod 加载设置决定。保留 Godot 的 `EgoPro Project Mods` 导出插件，使用原有导出预设。导出日志的 `[ProjectMods]` 行列出收录的目录和文件数。
+
+预设排除本地 `mods/*`，插件只将主动标记的 Mod 清单及受支持的内容原文件写入资源包。立绘和 CG 保持原始图片及文件名。个人加载顺序、存档、编辑器导入缓存、DIY 目录及自备卡库均不跟随。内置工作区首次启动时，启动器将缺失内容释放到可写的 `mods/<目录>/`，已有文件不覆盖。用 `--project` 或 `EGOPRO_PROJECT_DIR` 指定的独立项目保留自己的内容。
+
+验收时，桌面端使用独立解压目录启动并比对释放文件，再修改测试副本并重启，确认修改仍在。Android 检查 APK 的 `assets/mods/` 条目，用 UTF-8 读取中文文件名，并使用 Android SDK 的 `apksigner verify` 验证签名。

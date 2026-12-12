@@ -5,12 +5,7 @@ using EgoPro.Backend;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// Shared decoupled <b>Roguelike Orthogonal Tactical Room Minimap</b> renderer used by all 3 exploration modes:
-/// <list type="bullet">
-///   <item>Mode 1 (SLG / Gal): top-right collapsible HUD minimap;</item>
-///   <item>Mode 2 (三栏书页 · Lilith's Throne style): bottom-left dark square-tile dungeon minimap;</item>
-///   <item>Mode 3 (Era 经典): right sidebar room minimap.</item>
-/// </list>
+/// 剧场右上角的可折叠街区小地图。
 /// Uses crisp GPU-tinted Lucide vector icons, balanced near-square tiles, glowing current-room beacon,
 /// emerald NPC count pips, and strict 90° orthogonal doorway corridors (ZERO ASCII `.`/`@` clutter!).
 /// </summary>

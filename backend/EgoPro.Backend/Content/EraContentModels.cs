@@ -701,6 +701,8 @@ public sealed class EraGameContentSnapshot
     public IReadOnlyList<EraCosmeticDef> Cosmetics { get; init; } = [];
     public IReadOnlyList<EraSoloGateDef> SoloGates { get; init; } = [];
     public IReadOnlyList<EraSoloNodeDef> SoloNodes { get; init; } = [];
+    public IReadOnlyList<EraUiThemeDef> UiThemes { get; init; } = [];
+    public IReadOnlyList<EraUiEntryDef> UiEntries { get; init; } = [];
     public IReadOnlyList<EraMissionDef> Missions { get; init; } = [];
     public IReadOnlyList<EraSchemaCategoryDef> SchemaCategories { get; init; } = [];
     public IReadOnlyList<EraTalentSchemaDef> TalentSchemas { get; init; } = [];

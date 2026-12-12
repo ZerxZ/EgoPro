@@ -3,7 +3,7 @@
     一键构建 EgoPro（Emuera 绿色直跑玩家包）。
 .DESCRIPTION
     1. 仅将引擎壳子（UI / Shader / 3D 棋盘 / 桥接程序集）打入薄 .pck；
-    2. 所有 EraScript (.erc/.erk/.ers)、DIY 卡脚本 (.lua)、立绘与 Mod 保留为外部明文开放目录；
+    2. EraScript 和本体数据随开放目录分发。清单启用 bundle 的项目 Mod 内嵌到包中，首次启动释放；
     3. 严格遵循 AGENTS.md 第 3 节零科乐美版权合规红线，严禁打入 cards.cdb / *.ypk / pics/。
 #>
 [CmdletBinding()]
@@ -31,8 +31,15 @@ if (-not $SkipGodotExport) {
     }
 
     Write-Host "=== [2/3] 导出极薄引擎运行时模板 (Emuera Mode) ===" -ForegroundColor Cyan
-    & $GodotExe --headless --path $RepoRoot --export-release "EgoPro Player (Windows x64 - Emuera Mode)" "$TemplateDir\EgoPro.exe"
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$TemplateDir\EgoPro.exe")) {
+    # Windows PowerShell 在重定向时把 Godot 的 stderr 诊断也包装成 ErrorRecord。
+    # 保留诊断，按导出程序的退出码和实际产物判定成败。
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $GodotExe --headless --path $RepoRoot --export-release "EgoPro Player (Windows x64 - Emuera Mode)" "$TemplateDir\EgoPro.exe"
+        $exportCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previousPreference }
+    if ($exportCode -ne 0 -or -not (Test-Path "$TemplateDir\EgoPro.exe") -or -not (Test-Path "$TemplateDir\EgoPro.pck")) {
         Write-Warning "Godot 导出模板未安装或导出失败。请在 Godot 编辑器顶部点击：编辑器 -> 管理导出模板 -> 下载并安装 4.7.2.stable.mono 后重试。"
         exit 1
     }
@@ -50,6 +57,9 @@ function Copy-OpenContent {
     param([string]$TargetDir)
     New-Item -ItemType Directory -Force -Path "$TargetDir\content", "$TargetDir\mods", "$TargetDir\saves", "$TargetDir\external_data" | Out-Null
     Copy-Item "$RepoRoot\egopro.project.json" -Destination "$TargetDir\egopro.project.json" -Force
+    foreach ($directory in @("data", "scripts", "localization")) {
+        Copy-Item -LiteralPath (Join-Path $RepoRoot $directory) -Destination $TargetDir -Recurse -Force -Exclude "*.import","*.uid",".gdignore","cards.cdb","*.ypk"
+    }
     if (Test-Path "$RepoRoot\content") {
         Copy-Item "$RepoRoot\content\*" -Destination "$TargetDir\content" -Recurse -Force -Exclude "*.import","*.uid",".gdignore","cards.cdb","*.ypk"
     }
@@ -59,7 +69,7 @@ function Copy-OpenContent {
         "如需挂载本地外部卡库（如 MDPro3 / YGOPro 数据目录），可放入本目录或设置环境变量 EGOPRO_EXTERNAL_DATA。"
     )
     Set-Content -Path "$TargetDir\mods\README_MODS.txt" -Encoding UTF8 -Value @(
-        "=== EgoPro 开放 Mod 目录（零 .pck）==="
+        "=== EgoPro 开放 Mod 目录（内置 Mod 首次运行自动释放）==="
         "将任意 Mod 文件夹放入此目录（如 mods/my_story/），无需打包 .pck 即可直接热加载。"
     )
 }

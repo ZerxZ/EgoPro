@@ -62,10 +62,12 @@ public static class MainLobbySpineGalleryViews
 		// Top Header Bar
 		using (ui.Row("sg_header").Width(availW).Height(52f).Gap(12f).Align(EgoAlign.Center))
 		{
-			if (CyberPrimitives.ChamferSlashButton(ui, "sg_back", "返回", 96f, 38f, primary: false, fontSize: 13.5f, icon: CyberIcon.ChevronLeft))
-				goBack();
-
-			ui.Label("sg_title", "SPINE 动态演出鉴赏廊").Bold().FontSize(20f).Color(CyberTokens.TextPrimary);
+			using (CyberPrimitives.SectionRibbon(ui, "sg_ribbon", 48f))
+			{
+				if (CyberPrimitives.CircleBackButton(ui, "sg_back", 38f))
+					goBack();
+				ui.Label("sg_title", "Spine 动态演出鉴赏廊").Bold().FontSize(20f).Color(EgoColor.White);
+			}
 
 			using (ui.Row("sg_count_pill").Height(28f).Pad(0f, 10f).Align(EgoAlign.Center)
 				.Bg(CyberTokens.CyanRule.WithAlpha(0.18f)).Border(1f, CyberTokens.CyanRule).Radius(4f))
@@ -179,13 +181,13 @@ public static class MainLobbySpineGalleryViews
 
 			// 2. Center Stage: Background UI -> Live EgoGui ui.Spine(...) -> Foreground Controls!
 			using (ui.Div("sg_stage_wrap").Width(stageW).Height(bodyH).Overflow(EgoOverflow.Hidden)
-				.Bg(EgoColor.FromRgba(7, 11, 20, 250))
+				.Bg(CyberTokens.BgSteelBot)
 				.Border(1.5f, CyberTokens.CyanRule).Radius(8f))
 			{
 				// Stage background subtle framing stripes (BEHIND Spine)
 				using (ui.Div("sg_stage_bg_top")
 					.Position(EgoPosition.Absolute).Inset(0f, 0f).Size(stageW, 40f)
-					.Bg(EgoColor.FromRgba(12, 24, 42, 165))) { }
+					.Bg(CyberTokens.BgHeaderBar)) { }
 
 				// LIVE SPINE MESH WIDGET (exact painter's order sandwiched inside EgoGui!)
 				if (g.ActiveInstance is { } inst)
@@ -233,27 +235,28 @@ public static class MainLobbySpineGalleryViews
 				}
 
 				// Foreground Bottom Transport Controls Bar (IN FRONT OF Spine!)
+				float btnW = MathF.Floor((stageW - 24f - 20f - 6f * 6f) / 7f);
 				using (ui.Row("sg_transport")
-					.Position(EgoPosition.Absolute).Inset(bodyH - 54f, 12f).Size(stageW - 24f, 44f).Pad(0f, 10f).Gap(8f)
+					.Position(EgoPosition.Absolute).Inset(bodyH - 54f, 12f).Size(stageW - 24f, 44f).Pad(0f, 10f).Gap(6f)
 					.Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(10, 16, 28, 228)).Border(1.2f, CyberTokens.CyanHairline).Radius(6f))
+					.Bg(CyberTokens.PanelGlass).Border(1.2f, CyberTokens.CyanHairline).Radius(6f))
 				{
-					if (TransportBtn(ui, "sg_prev", "◀ 上套", 72f, false) && filtered.Count > 1)
+					if (TransportBtn(ui, "sg_prev", "上套", btnW, false) && filtered.Count > 1)
 					{
 						int curIdx = filtered.FindIndex(d => string.Equals(d.Key, g.ActiveKey, StringComparison.OrdinalIgnoreCase));
 						int nextIdx = curIdx <= 0 ? filtered.Count - 1 : curIdx - 1;
 						selectDescriptor(filtered[nextIdx]);
 					}
-					if (TransportBtn(ui, "sg_play", g.Paused ? "▶ 播放" : "❚❚ 暂停", 82f, !g.Paused))
+					if (TransportBtn(ui, "sg_play", g.Paused ? "播放" : "暂停", btnW, !g.Paused))
 						g.Paused = !g.Paused;
-					if (TransportBtn(ui, "sg_replay", "↻ 重播", 72f, false) && g.ActiveInstance is { } instR)
+					if (TransportBtn(ui, "sg_replay", "重播", btnW, false) && g.ActiveInstance is { } instR)
 					{
 						string? anim = instR.CurrentAnimation ?? instR.ResolveDefaultAnimationName();
 						if (anim is not null)
 							instR.SetAnimation(0, anim, g.Loop, 0f);
 						g.Paused = false;
 					}
-					if (TransportBtn(ui, "sg_loop", g.Loop ? "循环:开" : "循环:关", 76f, g.Loop))
+					if (TransportBtn(ui, "sg_loop", g.Loop ? "循环" : "单次", btnW, g.Loop))
 					{
 						g.Loop = !g.Loop;
 						if (g.ActiveInstance is { } instL)
@@ -263,7 +266,7 @@ public static class MainLobbySpineGalleryViews
 								instL.SetAnimation(0, anim, g.Loop, 0f);
 						}
 					}
-					if (TransportBtn(ui, "sg_spd", $"{g.TimeScale:0.##}x", 56f, MathF.Abs(g.TimeScale - 1f) > 0.01f))
+					if (TransportBtn(ui, "sg_spd", $"{g.TimeScale:0.##}x", btnW, MathF.Abs(g.TimeScale - 1f) > 0.01f))
 					{
 						g.TimeScale = g.TimeScale switch
 						{
@@ -273,12 +276,11 @@ public static class MainLobbySpineGalleryViews
 							_ => 0.5f,
 						};
 					}
-					if (TransportBtn(ui, "sg_fit", g.FitMode == EgoSpineFitMode.Contain ? "适应:Contain" : "适应:Cover", 98f, g.FitMode == EgoSpineFitMode.Cover))
+					if (TransportBtn(ui, "sg_fit", g.FitMode == EgoSpineFitMode.Contain ? "适应" : "铺满", btnW, g.FitMode == EgoSpineFitMode.Cover))
 					{
 						g.FitMode = g.FitMode == EgoSpineFitMode.Contain ? EgoSpineFitMode.Cover : EgoSpineFitMode.Contain;
 					}
-					using (ui.Div("sg_tb_sp").Grow(1f)) { }
-					if (TransportBtn(ui, "sg_next", "下套 ▶", 72f, false) && filtered.Count > 1)
+					if (TransportBtn(ui, "sg_next", "下套", btnW, false) && filtered.Count > 1)
 					{
 						int curIdx = filtered.FindIndex(d => string.Equals(d.Key, g.ActiveKey, StringComparison.OrdinalIgnoreCase));
 						int nextIdx = (curIdx + 1) % filtered.Count;
@@ -346,11 +348,11 @@ public static class MainLobbySpineGalleryViews
 
 	private static bool TransportBtn(EgoUi ui, string id, string text, float width, bool active)
 	{
-		using var btn = ui.Row(id).Width(width).Height(30f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+		using var btn = ui.Row(id).Width(width).Height(38f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 			.Bg(active ? CyberTokens.LimeSelectedTint : CyberTokens.BgBlackBtn)
 			.Border(1.2f, active ? CyberTokens.LimeBright : CyberTokens.CyanHairline)
 			.Radius(4f).Interactive();
-		ui.Label($"{id}_t", text).Bold(active).FontSize(12f).Color(active ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
+		ui.Label($"{id}_t", text).Bold(active).FontSize(11.5f).Color(active ? CyberTokens.LimeBright : CyberTokens.TextPrimary).Ellipsis().MaxLines(1);
 		return btn.Clicked();
 	}
 }

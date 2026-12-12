@@ -79,7 +79,7 @@ export function on_action_talk_complete(target_id: string, fav_gain: int) {
 }
 
 export function on_action_group_chat(room_id: string) {
-    const count = Chara.get_room_npc_count(room_id)
+    const count = Chara.get_interaction_count()
     if (count < 2 || World.get_spirit() < 8) {
         return false
     }
@@ -87,70 +87,79 @@ export function on_action_group_chat(room_id: string) {
     World.add_spirit(-8)
     World.add_mood(12)
 
-    const a_id = Chara.get_room_npc_id_at(0, room_id)
-    const b_id = Chara.get_room_npc_id_at(1, room_id)
-    const c_id = count >= 3 ? Chara.get_room_npc_id_at(2, room_id) : ""
-    const names_str = Chara.get_room_npc_names_summary(room_id)
+    const a_id = Chara.get_interaction_id_at(0)
+    const b_id = Chara.get_interaction_id_at(1)
+    const names_str = Chara.get_interaction_names()
     const room_name = World.get_room_name()
     const p_name = World.get_player_name()
     const b_short = Chara.get_short_name(b_id)
 
     for (i of 0..count) {
-        const nid = Chara.get_room_npc_id_at(i, room_id)
+        const nid = Chara.get_interaction_id_at(i)
         Chara.add_favor(nid, 16)
         Chara.add_mood(nid, 12)
     }
 
     Story.narrate_quote(
         "在【" + room_name + "】的融洽氛围里，你与 " + names_str + " 围坐在一起摊开各自的「Ego」主卡组，热火朝天地交流起构筑心得与街区趣闻。",
-        "与 " + names_str + " 全员畅谈"
+        "与 " + names_str + " 多人畅谈"
     )
-    Story.say(a_id, "哈哈，没想到 " + b_short + " 也在研究「Ego·共鸣反击波」的投入比例！" + p_name + "，要不待会儿我们直接组队来一场 2v2 双打演练？")
-    Story.say(b_id, "正合我意！有 " + p_name + " 坐镇指挥，这支小队的爆发力绝对能横扫整个星辉城区——顺便还能帮卡店攒一波口碑呢！")
-    if (c_id != "") {
-        Story.say(c_id, "算我一个！刚好我也带了几张新调好的 Ego 备牌，人多一起复盘比单练有意思多了。")
+    Story.say(a_id, b_short + "，你也带了两张「共鸣反击波」？我昨天连着三局都抽不到，正想再加一张。")
+    Story.say(b_id, "我试过了。第三张一加，起手就来了三张。要不让 " + p_name + " 帮我们洗一回牌？")
+    if (count >= 3) {
+        Story.say(Chara.get_interaction_id_at(2), "先别洗！我带了两套备牌，咱们换着试试，看谁先抽到。")
     }
-    Story.thought("几个人凑在一起聊牌就是热闹，每个人的兴致都被彻底点燃了（在场 " + count + " 人好感度均 +16）。")
-    Story.player_say("好主意，等大家调整好备牌，随时可以开一场热热闹闹的双打对局！")
+    if (count >= 4) {
+        Story.say(Chara.get_interaction_id_at(3), "我来记。刚才说起手三张的那位，能先让我看看那副牌吗？")
+    }
+    if (count >= 5) {
+        Story.say(Chara.get_interaction_id_at(4), "等一下，这儿还有一张。谁把它当书签夹在计分本里了？")
+    }
+    if (count >= 6) {
+        Story.say(Chara.get_interaction_id_at(5), "……难怪昨天怎么洗都少一张。先说好，这一局可别记在本子上啊。")
+    }
+    Story.thought("几个人凑在一起聊牌就是热闹，每个人的兴致都被彻底点燃了（参与的 " + count + " 人好感度均 +16）。")
+    Story.player_say("来，一人抽五张。看看今天是谁的手气最好。")
 
     World.advance_time(20)
-    Story.set_status("与 " + names_str + " 全员畅谈甚欢（在场 " + count + " 人好感度均 +16）。")
+    Story.set_status("与 " + names_str + " 多人畅谈甚欢（参与的 " + count + " 人好感度均 +16）。")
     return true
 }
 
 export function on_action_group_gift(room_id: string) {
-    const count = Chara.get_room_npc_count(room_id)
-    if (count <= 0) {
+    const count = Chara.get_interaction_count()
+    if (count < 2) {
         return false
     }
 
     const room_name = World.get_room_name()
     const cost = calc_gift_cost() * count
-    if (!World.try_spend_dp(cost, "向【" + room_name + "】全员赠送限定 Ego 主题卡包（共 " + count + " 份）")) {
-        Story.set_status("DP 不足（全员赠礼需要 " + cost + " DP）。")
+    if (!World.try_spend_dp(cost, "向【" + room_name + "】多人赠送限定 Ego 主题卡包（共 " + count + " 份）")) {
+        Story.set_status("DP 不足（多人赠礼需要 " + cost + " DP）。")
         return false
     }
 
-    const names_str = Chara.get_room_npc_names_summary(room_id)
-    const lead_id = Chara.get_room_npc_id_at(0, room_id)
+    const names_str = Chara.get_interaction_names()
+    const lead_id = Chara.get_interaction_id_at(0)
     const p_name = World.get_player_name()
 
     for (i of 0..count) {
-        const nid = Chara.get_room_npc_id_at(i, room_id)
+        const nid = Chara.get_interaction_id_at(i)
         Chara.add_favor(nid, 28)
         Chara.add_mood(nid, 14)
     }
     World.add_mood(10)
 
     Story.narrate_quote(
-        "你向在场的 " + names_str + " 每人递出一包限定「Ego 自我共鸣」主题卡包，大厅里顿时响起一片惊喜的拆包声。",
-        "全员赠礼（" + count + " 份）"
+        "你给 " + names_str + " 每人递了一包限定「Ego 自我共鸣」主题卡包。大家把椅子往桌边挪了挪。",
+        "多人赠礼（" + count + " 份）"
     )
     Story.say(lead_id, "居然给大家每人都准备了补充包？太破费了，" + p_name + "！今天就用拆出来的新卡切磋吧！")
-    Story.system_log("全员赠礼成功：" + names_str + " 好感度均 +28（消耗 " + cost + " DP）。")
+    Story.say(Chara.get_interaction_id_at(1), "先别拆，等大家都拿好。来，一、二、三！")
+    Story.system_log("多人赠礼成功：" + names_str + " 好感度均 +28（消耗 " + cost + " DP）。")
 
     World.advance_time(10)
-    Story.set_status("向 " + names_str + " 赠送了限定卡包（全员好感 +28）！")
+    Story.set_status("向 " + names_str + " 赠送了限定卡包（多人好感 +28）！")
     return true
 }
 

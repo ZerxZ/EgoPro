@@ -68,6 +68,8 @@ public static class EraGameContentRegistry
         EgoSoloGateErcConfig.RegisterToCatalog(catalog);
         EgoSoloNodeErcConfig.RegisterToCatalog(catalog);
         EgoMissionErcConfig.RegisterToCatalog(catalog);
+        EgoUiThemeErcConfig.RegisterToCatalog(catalog);
+        EgoUiEntryErcConfig.RegisterToCatalog(catalog);
         EgoSchemaCategoryErcConfig.RegisterToCatalog(catalog);
         EgoTalentErcConfig.RegisterToCatalog(catalog);
         EgoAbilitySchemaErcConfig.RegisterToCatalog(catalog);
@@ -326,6 +328,8 @@ public static class EraGameContentRegistry
         public readonly Dictionary<string, (EgoCosmeticErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Cosmetics = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoSoloGateErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SoloGates = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoSoloNodeErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SoloNodes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoUiThemeErcConfig Cfg, List<ConfigEntry> Raw, int Order)> UiThemes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, (EgoUiEntryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> UiEntries = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoMissionErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Missions = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoSchemaCategoryErcConfig Cfg, List<ConfigEntry> Raw, int Order)> SchemaCategories = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, (EgoTalentErcConfig Cfg, List<ConfigEntry> Raw, int Order)> Talents = new(StringComparer.OrdinalIgnoreCase);
@@ -383,6 +387,9 @@ public static class EraGameContentRegistry
                 .OrderBy(static g => g.SortOrder).ToList(),
             SoloNodes = SoloNodes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSoloNodeDef>()
                 .OrderBy(static n => n.SortOrder).ToList(),
+            UiThemes = UiThemes.Values.Select(static x => x.Cfg.ToDef(x.Order)).OrderBy(static t => t.SortOrder).ToArray(),
+            UiEntries = UiEntries.Values.Where(static x => !x.Cfg.Hidden).Select(static x => x.Cfg.ToDef(x.Order))
+                .OrderBy(static e => e.SortOrder).ToArray(),
             Missions = Missions.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraMissionDef>()
                 .OrderBy(static m => m.SortOrder).ToList(),
             SchemaCategories = SchemaCategories.Values.Select(static x => x.Cfg.ToDef(x.Order)).OfType<EraSchemaCategoryDef>()
@@ -755,6 +762,25 @@ public static class EraGameContentRegistry
                 case "solo_node":
                     UpsertOrdered(s.SoloNodes, EgoSoloNodeErcConfig.FromConfigDecl, static k => new EgoSoloNodeErcConfig { Key = k },
                         static (c, e) => c.ApplyConfigEntries(e), static c => c.ResolvedId, static (c, f) => c.SourceFile = f);
+                    break;
+                case "ui_theme":
+                    UpsertOrdered(s.UiThemes, EgoUiThemeErcConfig.FromConfigDecl, static k => new EgoUiThemeErcConfig { Key = k },
+                        static (c, entries) =>
+                        {
+                            // 父主题与各级 Mod 按色值键叠加，单个 set_colors 不清空其它颜色。
+                            foreach (var e in entries)
+                            {
+                                if (!string.Equals(e.Key, "colors", StringComparison.OrdinalIgnoreCase)) { c.ApplyConfigEntries([e]); continue; }
+                                var inherited = new Dictionary<string, string>(c.Colors, StringComparer.OrdinalIgnoreCase);
+                                c.ApplyConfigEntries([e]);
+                                foreach (var pair in c.Colors) inherited[pair.Key] = pair.Value;
+                                c.Colors = inherited;
+                            }
+                        }, static c => c.Key, static (_, _) => { });
+                    break;
+                case "ui_entry":
+                    UpsertOrdered(s.UiEntries, EgoUiEntryErcConfig.FromConfigDecl, static k => new EgoUiEntryErcConfig { Key = k },
+                        static (c, e) => c.ApplyConfigEntries(e), static c => c.Key, static (_, _) => { });
                     break;
                 case "mission":
                     UpsertOrdered(s.Missions, EgoMissionErcConfig.FromConfigDecl, static k => new EgoMissionErcConfig { Key = k },

@@ -26,6 +26,118 @@ public sealed class PlayerCardShopTests
 	private static string MakeTempSavePath() =>
 		Path.Combine(Path.GetTempPath(), $"egopro_cardshop_test_{Guid.NewGuid():N}", "player_card_shop.json");
 
+	private static Dictionary<string, object?>[] Products(PlayerCardShopService shop, string source = "supply") =>
+		(Dictionary<string, object?>[])shop.GetMarketView()[source]!;
+
+	private static string FirstOf(PlayerCardShopService shop, string kind) =>
+		(string)Products(shop).First(p => (string)p["kind"]! == kind)["id"]!;
+
+	[Theory]
+	[InlineData("pack")]
+	[InlineData("deck")]
+	public void SealedProducts_ReserveOneUnit_RestoreOnRemoval_AndUnpackOnlyOnce(string kind)
+	{
+		using var temp = new TemporaryShop();
+		var shop = temp.Shop;
+		var id = FirstOf(shop, kind);
+		var offer = Products(shop).Single(p => (string)p["id"]! == id);
+		int coins = shop.ExportSaveDataCopy().Coins;
+		Assert.True((bool)shop.Trade("buy", id)["success"]!);
+		Assert.True((bool)shop.Trade("list", id)["success"]!);
+		Assert.False((bool)shop.Trade("list", id)["success"]!);
+		var stored = shop.ExportSaveDataCopy();
+		var slot = Assert.Single(stored.Shelves, s => s.ProductId == id);
+		shop.ImportSaveData(stored);
+		Assert.True((bool)shop.RemoveShelfItem(slot.SlotIndex)["success"]!);
+		int before = shop.ExportSaveDataCopy().Inventory.Sum(i => i.Quantity);
+		Assert.True((bool)shop.Trade("open", id)["success"]!);
+		Assert.False((bool)shop.Trade("open", id)["success"]!);
+		var state = shop.ExportSaveDataCopy();
+		Assert.Equal(0, state.SealedStock[id]);
+		Assert.Equal(before + (int)offer["size"]!, state.Inventory.Sum(i => i.Quantity));
+		Assert.Equal(coins - (int)offer["cost"]!, state.Coins);
+	}
+
+	[Fact]
+	public void DailySingleOffer_CannotBeBoughtTwiceAndCannotBeRerolledByClosingShop()
+	{
+		using var temp = new TemporaryShop();
+		var shop = temp.Shop;
+		var id = FirstOf(shop, "card");
+		Assert.True((bool)shop.Trade("buy", id)["success"]!);
+		shop.SetOpen(true);
+		shop.SetOpen(false);
+		shop.ImportSaveData(shop.ExportSaveDataCopy());
+		Assert.False((bool)shop.Trade("buy", id)["success"]!);
+		shop.ApplyDailyStaffPassiveRevenue();
+		Assert.Empty(shop.ExportSaveDataCopy().PurchasedOffers);
+	}
+
+	[Fact]
+	public void DelegatedShop_SellsADeckOnceDuringLongTick_AndRaisesMarketDemand()
+	{
+		using var temp = new TemporaryShop();
+		var shop = temp.Shop;
+		Assert.False((bool)shop.Trade("delegate", "")["success"]!);
+		foreach (var slot in shop.ExportSaveDataCopy().Shelves) shop.RemoveShelfItem(slot.SlotIndex);
+		string id = FirstOf(shop, "deck");
+		Assert.True((bool)shop.Trade("buy", id)["success"]!);
+		Assert.True((bool)shop.Trade("list", id)["success"]!);
+		shop.ToggleShopStaff("helper", "测试店员", "#00AACC", 400);
+		Assert.True((bool)shop.Trade("delegate", "")["success"]!);
+		Assert.True((bool)shop.SetOpen(true)["success"]!);
+		shop.ImportSaveData(shop.ExportSaveDataCopy());
+		Assert.True(shop.IsOpen);
+		for (int i = 0; i < 6; i++) shop.TickWorld(120);
+		var sold = shop.ExportSaveDataCopy();
+		Assert.Equal(1, sold.StaffSales);
+		Assert.Equal(1, sold.TotalSalesCount);
+		Assert.Empty(sold.Shelves);
+		Assert.Equal(2, sold.Popularity[id]);
+		Assert.Contains(sold.Popularity.Keys, k => k.StartsWith("card:"));
+		Assert.NotEmpty((string)shop.GetMarketView()["leader"]!);
+		shop.ApplyDailyStaffPassiveRevenue();
+		Assert.Equal(1, shop.ExportSaveDataCopy().Popularity[id]);
+	}
+
+	[Theory]
+	[InlineData("card")]
+	[InlineData("pack")]
+	[InlineData("deck")]
+	public void Gift_RequiresRecipientAndOwnedProduct_AndIsSaved(string kind)
+	{
+		using var temp = new TemporaryShop();
+		var shop = temp.Shop;
+		EraRpgWorldService World() => new(Path.Combine(temp.DirectoryPath, "world.json"), shop,
+			new EgoDuelStorytellerService(shop), () => new EraPlayerProfile("测试玩家", EraGender.Male), seed: 42);
+		var world = World();
+		var recipient = world.GetExplorationSnapshot().PresentNpcs.First(npc => npc.IsUnlocked);
+		string id = FirstOf(shop, kind);
+		Assert.True((bool)shop.Trade("buy", id)["success"]!);
+		int Count() => Products(shop, "stock").Where(p => (string)p["id"]! == id).Sum(p => (int)p["stock"]!);
+		int before = Count();
+		Assert.False(world.GiveShopItem("unknown-recipient", id).Success);
+		Assert.Equal(before, Count());
+		Assert.True(world.GiveShopItem(recipient.Id, id).Success);
+		Assert.Equal(before - 1, Count());
+		Assert.True(World().GetExplorationSnapshot().PresentNpcs.Single(n => n.Id == recipient.Id).Favorability > recipient.Favorability);
+	}
+
+	private sealed class TemporaryShop : IDisposable
+	{
+		public string DirectoryPath { get; } = Path.GetDirectoryName(MakeTempSavePath())!;
+		public PlayerCardShopService Shop { get; }
+		public TemporaryShop()
+		{
+			Shop = new(Path.Combine(DirectoryPath, "store.json"), CreateOriginalCardPool(), deterministicSeed: 42);
+			Shop.ResetForNewGame(10000);
+		}
+		public void Dispose()
+		{
+			if (Directory.Exists(DirectoryPath)) Directory.Delete(DirectoryPath, recursive: true);
+		}
+	}
+
 	[Fact]
 	public void StarterShop_InitializesWithCoinsStarterCardsAndPreListedShelves()
 	{

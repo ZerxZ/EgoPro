@@ -6,6 +6,65 @@ namespace EgoGui.Core.Tests;
 
 public sealed class EgoGuiGameUiUxPhase4Tests
 {
+    private sealed class LargeText : IEgoTextMeasurer
+    {
+        public EgoVec2 MeasureText(ReadOnlySpan<char> text, float fontSize, bool bold, float maxWidth) =>
+            DefaultTextMeasurer.Instance.MeasureText(text, 2 * fontSize, bold, maxWidth);
+    }
+
+    [Fact]
+    public void Ellipsis_ReservesScaledLineHeight_BeforeTheNextLabel()
+    {
+        var ui = new EgoUi(new LargeText());
+        ui.BeginFrame(EgoInputFrame.Create(800, 600));
+        EgoId first, second;
+        using (ui.Column("panel").Size(160, 300).Gap(4))
+        {
+            first = ui.Label("heading", "超长标题应该在一行内显示").FontSize(16).Ellipsis().Id;
+            second = ui.Label("detail", "详情").FontSize(16).Id;
+        }
+        ui.EndFrame();
+        float lineHeight = ui.MeasureText("标题", 16).Y;
+        Assert.Equal(lineHeight, ui.GetLastRect(first).Height, 2);
+        Assert.True(ui.GetLastRect(second).Y >= ui.GetLastRect(first).Y + lineHeight + 4f);
+    }
+
+    [Fact]
+    public void ConfirmAfterPointerClick_RevealsFocusBeforeActivating()
+    {
+        var ui = new EgoUi();
+        var nav = new EgoFocusNavigator();
+        EgoId button = default;
+        void Frame(EgoInputFrame input)
+        {
+            ui.BeginFrame(input);
+            using (var control = ui.Div("button").Size(160, 60).Interactive())
+                button = control.Id;
+            ui.EndFrame();
+            nav.Update(ui);
+        }
+
+        var pointer = EgoInputFrame.Create(800, 600);
+        pointer.PointerPos = new EgoVec2(40, 30);
+        Frame(pointer);
+        pointer.PointerPressed = pointer.PointerDown = true;
+        Frame(pointer);
+        pointer.PointerPressed = pointer.PointerDown = false;
+        pointer.PointerReleased = true;
+        Frame(pointer);
+        Assert.Equal(button, nav.FocusedId);
+        Assert.False(ui.FocusRingVisible);
+
+        var confirm = EgoInputFrame.Create(800, 600);
+        confirm.Modality = EgoInputModality.Gamepad;
+        confirm.NavAccept = true;
+        Frame(confirm);
+        Assert.True(ui.FocusRingVisible);
+        Assert.False(nav.ActivatedId.IsValid);
+        Frame(confirm);
+        Assert.Equal(button, nav.ActivatedId);
+    }
+
     private enum NestedModalLayer : byte
     {
         None = 0,

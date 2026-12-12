@@ -1208,7 +1208,7 @@ public partial class CharacterEditorEgoUiHost : EgoGuiCanvasHost
 		_commandPaletteBuffer.Add(new EgoCommandItem("act:code_erc", "角色 · 打开 CodeMirror .erc 源码编辑器", "代码编辑器", "实时静态校验波浪线与双向同步图形界面"));
 		_commandPaletteBuffer.Add(new EgoCommandItem("act:save", "保存当前模块", "操作", "立即写入磁盘并刷新分析", "Ctrl+S"));
 		_commandPaletteBuffer.Add(new EgoCommandItem("act:reload", "热重载外部工程", "操作", "重新编译 EraScript 与刷新资产", "F5"));
-		_commandPaletteBuffer.Add(new EgoCommandItem("act:theme", "切换界面主题配色", "外观", $"当前：{EgoProThemes.Current.Name}"));
+		_commandPaletteBuffer.Add(new EgoCommandItem("act:theme", "切换界面配色", "外观", $"当前：{EgoProThemes.Current.Name}"));
 		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_story", "实机试玩当前剧情事件", "试玩", "隐藏工作台并在主舞台播放当前剧本"));
 		_commandPaletteBuffer.Add(new EgoCommandItem("act:play_duel", "在真实决斗中测试当前剧本", "试玩", "进入 3D 决斗盘并挂载当前口上事件"));
 

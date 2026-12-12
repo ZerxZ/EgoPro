@@ -11,7 +11,6 @@ const WORLD_SCENE_PATH := "res://frontend/rpg/era_rpg_stage.tscn"
 var _skip_title_next: bool = false
 var _reopen_studio_next: bool = false
 var _deck_editor_return_to_world: bool = false
-var _saved_world_interaction_mode: int = -1
 var _pending_duel_launch: Dictionary = {}
 var _saved_world_zone_id: String = "zone_starlight_city"
 var _saved_world_return_pos: Vector3 = Vector3.ZERO
@@ -83,16 +82,6 @@ func consume_deck_editor_return_to_world() -> bool:
 	var v := _deck_editor_return_to_world
 	_deck_editor_return_to_world = false
 	return v
-
-
-func save_world_interaction_mode(mode: int) -> void:
-	_saved_world_interaction_mode = clampi(mode, 0, 2)
-
-
-func consume_world_interaction_mode() -> int:
-	var m := _saved_world_interaction_mode
-	_saved_world_interaction_mode = -1
-	return m
 
 
 func goto_world() -> void:

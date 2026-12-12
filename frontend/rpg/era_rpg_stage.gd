@@ -1,11 +1,10 @@
 extends Control
 ## EraRpgStage — 星辉城探索与日常交互舞台轻量协调脚本（纯 View 编排 + 输入/音频/设置/切场路由）：
-## - 主视觉与交互全部由底层零 GC `ExplorationEgoUiHost`（深黑曜石 + 现代二游星环 SDF 着色器 + 低配降级）承载；
+## - GDScript 负责路线图、输入与切场，EgoGui 承载探索信息和剧情控件。
 ## - 挂载统一 `GameSettingsOverlay` 与全屏 `CardShopEgoUiHost`，实现故事模式内一键调音、字号缩放、主题工坊与 BYOD 卡库挂载；
-## - 本脚本严禁堆砌原生 Godot `Theme`/`StyleBoxFlat`/`Button` 控件树，仅负责音频、玩家卡店/设置叠层与 1v1/2v2/天穹塔决斗往返路由。
 
 const DUEL_AUDIO_SCRIPT := preload("res://frontend/duel/components/duel_audio_player.gd")
-const CARD_SHOP_HOST_SCRIPT := preload("res://bridge/ui/CardShopEgoUiHost.cs")
+const CARD_SHOP_HOST_SCRIPT := preload("res://frontend/rpg/shop_market.gd")
 const GAME_SETTINGS_SCENE := preload("res://frontend/main/game_settings_overlay.tscn")
 
 @onready var _ui_host: Control = $ExplorationEgoUiHost
@@ -23,6 +22,26 @@ func _ready() -> void:
 	var cat: Dictionary = BackendBridge.get_catalog_snapshot()
 	_ui_font_scale = float(cat.get("ui_font_scale", 0.0))
 	_setup_audio(cat)
+	var browser := preload("res://frontend/rpg/portrait_browser.gd").new()
+	browser.host = _ui_host
+	add_child(browser)
+	var world_map := preload("res://frontend/rpg/world_map.gd").new()
+	add_child(world_map)
+	world_map.bind(_ui_host)
+	var residence := preload("res://frontend/rpg/residence_panel.gd").new()
+	residence.name = "Residence"
+	add_child(residence)
+	residence.bind(_ui_host, world_map)
+	world_map.residences = residence
+	var picker := preload("res://frontend/rpg/portrait_picker.gd").new()
+	picker.name = "PortraitPicker"
+	add_child(picker)
+	picker.theme = world_map.theme
+	picker.bind(_ui_host)
+	var actions := preload("res://frontend/rpg/action_drawer.gd").new()
+	add_child(actions)
+	actions.theme = world_map.theme
+	actions.bind(_ui_host)
 	_setup_card_shop_overlay()
 	_setup_game_settings_overlay(cat)
 	_connect_ui_host_signals()
@@ -30,11 +49,6 @@ func _ready() -> void:
 
 	if not BackendBridge.SystemEventEmitted.is_connected(_on_system_event_emitted):
 		BackendBridge.SystemEventEmitted.connect(_on_system_event_emitted)
-
-	# 恢复切入卡组编辑器或决斗前玩家所选的三套交互模式（剧场 / 书卷 / 经典）
-	var saved_mode: int = SceneRouter.consume_world_interaction_mode()
-	if saved_mode >= 0 and _ui_host != null and _ui_host.has_method("set_interaction_mode"):
-		_ui_host.call("set_interaction_mode", saved_mode)
 
 	# 处理从 1v1 / 2v2 / 天穹塔决斗舞台返回时的胜负、赌约与搭档好感结算
 	var duel_ctx: Dictionary = SceneRouter.consume_world_duel_return()
@@ -96,6 +110,14 @@ func _apply_mobile_content_scale() -> void:
 
 
 func _handle_back_request() -> void:
+	var picker := get_node_or_null("PortraitPicker") as Control
+	if picker != null and picker.visible:
+		picker.call("close_panel")
+		return
+	var residence := get_node_or_null("Residence") as Control
+	if residence and residence.visible:
+		residence.call("handle_back_action")
+		return
 	if _settings_ui != null and _settings_ui.visible:
 		_settings_ui.call("handle_back_action")
 		return
@@ -138,6 +160,8 @@ func _setup_card_shop_overlay() -> void:
 			BackendBridge.rpg_travel_to_district(dist_id)
 	)
 	add_child(_shop_ui)
+	_shop_ui.theme = get_node("WorldMap").theme
+	_shop_ui.call("bind", _ui_host)
 
 
 func _setup_game_settings_overlay(cat: Dictionary) -> void:
@@ -208,7 +232,7 @@ func _on_open_card_shop_requested() -> void:
 		_settings_ui.call("close_settings")
 	_shop_ui.call("open_shop", -1)
 	if _shop_ui.visible and _ui_host != null:
-		# CardShopEgoUiHost drives real-time shop_tick(0.25s) while visible, so suspend exploration input and pause duplicate world tick
+		# 卡店打开期间由当前可见的经营界面推进顾客计时。
 		if _ui_host.has_method("set_input_suspended"):
 			_ui_host.call("set_input_suspended", true, true)
 		_ui_host.visible = false
@@ -244,11 +268,6 @@ func _on_game_settings_closed() -> void:
 		_ui_host.call("refresh_snapshot_from_bridge")
 
 
-func _save_active_interaction_mode() -> void:
-	if _ui_host != null and _ui_host.has_method("get_interaction_mode"):
-		SceneRouter.save_world_interaction_mode(int(_ui_host.call("get_interaction_mode")))
-
-
 func _on_shop_customer_duel_requested(customer_id: String, customer_name: String) -> void:
 	var customer_bot_deck: String = "builtin:vanguard_leon"
 	if _shop_ui != null:
@@ -259,7 +278,6 @@ func _on_shop_customer_duel_requested(customer_id: String, customer_name: String
 		_shop_ui.call("close_panel")
 	if _audio != null:
 		_audio.play_sfx("button")
-	_save_active_interaction_mode()
 	var active_world_deck: String = String(BackendBridge.get_active_world_duel_deck_id())
 	SceneRouter.save_world_duel_context("", "", customer_id, "", false)
 	SceneRouter.goto_duel({
@@ -285,7 +303,6 @@ func _on_launch_exploration_duel_requested(
 	wager_kind: String = "friendly",
 	dungeon_node_id: String = ""
 ) -> void:
-	_save_active_interaction_mode()
 	var active_world_deck: String = String(BackendBridge.get_active_world_duel_deck_id())
 	var is_tag: bool = mode_key == "tag_2v2"
 	SceneRouter.save_world_duel_context(npc_id, incident_id, "", partner_npc_id, is_tag, wager_kind, dungeon_node_id)
@@ -313,7 +330,6 @@ func _on_launch_exploration_duel_requested(
 func _on_open_deck_editor_requested() -> void:
 	if _settings_ui != null and _settings_ui.visible:
 		_settings_ui.call("close_settings")
-	_save_active_interaction_mode()
 	BackendBridge.rpg_save_now()
 	SceneRouter.goto_deck_editor(true)
 
@@ -452,8 +468,8 @@ func _on_settings_action(action: String) -> void:
 func _on_system_event_emitted(ev_type: String, payload: Dictionary) -> void:
 	match ev_type:
 		"card_shop_updated":
-			if _shop_ui != null:
-				_shop_ui.call("refresh_from_bridge")
+			if _shop_ui != null and _shop_ui.visible:
+				_shop_ui.call("refresh_from_bridge", payload)
 		"external_data_loading":
 			if _settings_ui != null:
 				_settings_ui.call("set_external_mount_feedback", "⏳ " + String(payload.get("message", "正在后台加载外部素材...")))

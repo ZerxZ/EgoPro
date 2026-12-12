@@ -318,8 +318,15 @@ public sealed class EgoFocusNavigator
         }
 
         bool accept = input.NavAccept || key is EgoKey.Enter or EgoKey.Space;
-        if (accept && FocusedId.IsValid && ui.FocusRingVisible)
+        if (accept && FocusedId.IsValid)
         {
+            // A pointer click keeps the target but hides the ring. Reveal it on
+            // the first confirm so switching devices never triggers a blind click.
+            if (!ui.FocusRingVisible)
+            {
+                ApplyFocusToUi(ui);
+                return;
+            }
             ActivatedId = FocusedId;
             ui.QueueKeyboardActivation(FocusedId);
         }

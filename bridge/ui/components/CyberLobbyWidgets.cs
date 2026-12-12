@@ -5,10 +5,10 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// EgoPro 赛博电竞主界面与大厅可复用组件库（纯 EgoGui 即时模式组件，零第三方版权资产）：
 /// 包含：
-/// - <see cref="HeroNavButton"/>（主界面左侧醒目酸柠绿竖条导航项：DUEL / DECK / SOLO / BYOD）
-/// - <see cref="LimeHeroCtaButton"/>（底部宽幅荧光酸柠绿发光斜切主行动按钮：DUEL / 玩 / 开始挑战）
+/// - <see cref="HeroNavButton"/>（主界面左侧主题色竖条导航项：DUEL / DECK / SOLO / BYOD）
+/// - <see cref="LimeHeroCtaButton"/>（底部宽幅主题色斜切主行动按钮：DUEL / 玩 / 开始挑战）
 /// - <see cref="BannerFeatureCard"/>（单人模式 / 故事传送门横幅方卡）
-/// - <see cref="ProgressMilestoneRow"/>（任务与里程碑水平荧光绿进度条 + 右侧奖励方盒）
+/// - <see cref="ProgressMilestoneRow"/>（任务与里程碑水平进度条 + 右侧奖励方盒）
 /// - <see cref="ChapterTimelineNode"/>（章节推进横轨上的斜切节点卡片，带星级/完成钩/头像锚点）
 /// - <see cref="TopIconAction"/>（顶栏紧凑图标+文字操作按钮，可选红点计数徽章）
 /// - <see cref="AlertBadge"/>（圆形红点 / 数字提醒徽章）
@@ -161,7 +161,7 @@ public static class CyberLobbyWidgets
 		return row.Clicked();
 	}
 
-	/// <summary>宽幅荧光酸柠绿发光主行动按钮（对齐参考图 4「DUEL」/ 图 6·8「玩」的实心酸柠绿斜切按钮）。</summary>
+	/// <summary>宽幅斜切主行动按钮。</summary>
 	public static bool LimeHeroCtaButton(
 		EgoUi ui,
 		string id,
@@ -172,10 +172,10 @@ public static class CyberLobbyWidgets
 	{
 		using var btn = ui.Row(id).Size(width, height).Shrink(0f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(CyberTokens.LimeBright).Grad(ui, CyberTokens.LimeDark, 90f)
-			.Border(2f, CyberTokens.LimeBright)
-			.Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 0f, 22f, CyberTokens.LimeGlow)
+			.Bg(CyberTokens.Accent).Grad(ui, CyberTokens.AccentDark, 115f)
+			.Border(1f, MainLobbyViews.Sky)
+			.Chamfer(0f, 0f, 12f, 0f).Radius(7f)
+			.Shadow(0f, 3f, 8f, MainLobbyViews.Shade)
 			.Overflow(EgoOverflow.Hidden)
 			.Interactive();
 
@@ -200,7 +200,7 @@ public static class CyberLobbyWidgets
 		return btn.Clicked();
 	}
 
-	/// <summary>单人模式 / 故事传送门横幅卡片（顶部深黑卡名条 + 主体渐层/卡图展区 + 酸柠绿选中高亮）。</summary>
+	/// <summary>单人模式 / 故事传送门横幅卡片（顶部卡名条 + 主体渐层/卡图展区 + 主题色选中高亮）。</summary>
 	public static bool BannerFeatureCard(
 		EgoUi ui,
 		string id,
@@ -233,26 +233,27 @@ public static class CyberLobbyWidgets
 
 		// Top header strip
 		const float hdrH = 30f;
-		using (ui.Row($"{id}_h").Size(width, hdrH).Pad(0f, 10f).Shrink(0f)
+		using (ui.Row($"{id}_h").Size(width, hdrH).Pad(0f, hasAlert ? 32f : 10f, 0f, 10f).Gap(8f).Shrink(0f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 			.Bg(selected ? CyberTokens.LimeBright : CyberTokens.BgHeaderBar))
 		{
 			ui.Label($"{id}_t", title).Bold().FontSize(13f)
-				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary).Grow(1f);
-			if (!string.IsNullOrEmpty(tag))
-				ui.Label($"{id}_tg", tag).Bold().FontSize(10.5f)
+				.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.TextPrimary).Grow(1f).MinWidth(0).Ellipsis(1);
+			if (!string.IsNullOrEmpty(tag) && width >= 340f)
+				ui.Label($"{id}_tg", tag).Bold().FontSize(10.5f).Ellipsis(1)
 					.Color(selected ? CyberTokens.LimeTextDark : CyberTokens.CyanBright);
 		}
 
 		// Visual banner canvas
 		float bodyH = MathF.Max(48f, height - hdrH);
 		using (ui.Row($"{id}_b").Size(width, bodyH).Pad(8f, 12f).Gap(10f).Align(EgoAlign.Center)
-			.Bg(accentTop).Grad(ui, accentBot, 135f)
+			.Bg(EgoColor.Lerp(CyberTokens.BgSettingCard, accentTop, 0.045f))
+			.Grad(ui, EgoColor.Lerp(CyberTokens.BgModalBot, accentBot, 0.07f), 135f)
 			.Overflow(EgoOverflow.Hidden))
 		{
 			if (artTexId != 0UL)
 			{
-				float ah = MathF.Max(42f, bodyH - 12f);
+				float ah = Math.Clamp(bodyH - 20f, 42f, MathF.Max(42f, width * 0.64f));
 				float aw = MathF.Floor(ah * 0.72f);
 				using (ui.Div($"{id}_af").Size(aw + 4f, ah + 4f).Pad(2f).Shrink(0f)
 					.Bg(CyberTokens.BgVoid).Border(1.2f, selected ? CyberTokens.LimeBright : CyberTokens.SilverBorder).Radius(4f))
@@ -265,7 +266,7 @@ public static class CyberLobbyWidgets
 				// Procedural geometric emblem when no art texture is loaded yet
 				using (ui.Row($"{id}_em").Size(44f, 44f).Shrink(0f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(6, 12, 24, 175)).Border(1.4f, CyberTokens.CyanBright)
+					.Bg(CyberTokens.BgInputDark).Border(1.4f, CyberTokens.CyanBright)
 					.Chamfer(10f, 10f, 10f, 10f))
 				{
 					CyberIcons.Render(ui, $"{id}_emg", CyberIcon.Sparkles, 22f, CyberTokens.LimeBright);
@@ -274,8 +275,8 @@ public static class CyberLobbyWidgets
 
 			if (!string.IsNullOrWhiteSpace(subtitle))
 			{
-				float txtW = MathF.Max(60f, width - (artTexId != 0UL ? (bodyH * 0.72f + 36f) : 82f));
-				ui.Label($"{id}_sub", subtitle).Width(txtW).FontSize(12f).Color(EgoColor.FromHex("#EAF2FF"));
+				float txtW = MathF.Max(60f, width - (artTexId != 0UL ? (MathF.Min(bodyH - 20f, width * 0.64f) * 0.72f + 38f) : 82f));
+				ui.Label($"{id}_sub", subtitle).Width(txtW).FontSize(12f).Color(CyberTokens.TextPrimary);
 			}
 		}
 
@@ -288,7 +289,7 @@ public static class CyberLobbyWidgets
 		return card.Clicked();
 	}
 
-	/// <summary>任务进度条卡片（对齐参考图 3：顶栏标题与倒计时 + 底部黑曜石荧光酸柠绿进度轨 + 右侧奖励方盒）。</summary>
+	/// <summary>任务倒计时、进度条和奖励。</summary>
 	public static bool ProgressMilestoneRow(
 		EgoUi ui,
 		string id,
@@ -314,7 +315,7 @@ public static class CyberLobbyWidgets
 		if (claimable)
 		{
 			ref EgoNodeStyle st = ref ui.Arena.Get(card.NodeIndex).Style;
-			st.Shadow = new EgoShadow(0f, 0f, 16f, 0f, EgoColor.FromRgba(184, 238, 24, 95));
+			st.Shadow = new EgoShadow(0f, 3f, 8f, 0f, MainLobbyViews.Shade);
 		}
 
 		// Top Steel Title Header
@@ -328,7 +329,7 @@ public static class CyberLobbyWidgets
 					AlertBadge(ui, $"{id}_dot", "✓", 18f);
 				else if (!completed)
 					AlertBadge(ui, $"{id}_dot", "!", 18f);
-				ui.Label($"{id}_t", $"{title} ({Math.Min(current, target)}/{target})").Bold().FontSize(14f).Color(CyberTokens.TextPrimary);
+				ui.Label($"{id}_t", $"{title} ({Math.Min(current, target)}/{target})").Bold().FontSize(14f).Color(CyberTokens.TextPrimary).MinWidth(0f).Ellipsis().MaxLines(1);
 			}
 			if (!string.IsNullOrWhiteSpace(rightMeta))
 				ui.Label($"{id}_rm", rightMeta).FontSize(12f).Color(claimable ? CyberTokens.LimeBright : CyberTokens.TextMuted);
@@ -336,8 +337,8 @@ public static class CyberLobbyWidgets
 
 		// Bottom Progress Track + Right Reward Box
 		float bodyH = 74f;
-		float rewardW = 112f;
-		float trackW = MathF.Max(140f, width - rewardW - 56f);
+		float rewardW = MathF.Min(width * 0.62f, MathF.Max(132f, ui.MeasureText(rewardText.AsSpan(), 12.5f, bold: true).X + 42f));
+		float trackW = MathF.Max(12f, width - rewardW - 56f);
 		using (ui.Row($"{id}_body").Width(width).Height(bodyH).Pad(10f, 20f).Gap(16f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 		{
@@ -370,7 +371,7 @@ public static class CyberLobbyWidgets
 				.Chamfer(6f, 6f, 6f, 6f)
 				.Shadow(0f, 0f, claimable ? 14f : 0f, CyberTokens.LimeGlow))
 			{
-				using (ui.Row($"{id}_rw_h").Size(rewardW, 18f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
+				using (ui.Row($"{id}_rw_h").Size(rewardW, 23f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
 					.Bg(claimable ? CyberTokens.LimeBright : CyberTokens.BgTabInactive))
 				{
 					ui.Label($"{id}_rw_ht", claimed ? "已达成" : (claimable ? "可领取" : $"{target}"))
@@ -380,7 +381,7 @@ public static class CyberLobbyWidgets
 				{
 					CyberIcon rwIcon = ResolveGlyphIcon(rewardGlyph);
 					CyberIcons.Render(ui, $"{id}_rw_g", rwIcon, 16f, claimable ? CyberTokens.LimeBright : CyberTokens.CyanBright);
-					ui.Label($"{id}_rw_v", rewardText).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary);
+					ui.Label($"{id}_rw_v", rewardText).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).MinWidth(0f).Ellipsis().MaxLines(1);
 				}
 			}
 		}
@@ -388,7 +389,7 @@ public static class CyberLobbyWidgets
 		return claimable && card.Clicked();
 	}
 
-	/// <summary>单人章节推进横轨上的节点卡（对齐参考图 7/8：剧情 / 练习 / 决斗节点 + 难度星级 + 酸柠绿激活边 + 完成对勾）。</summary>
+	/// <summary>单人章节推进横轨上的节点卡（对齐参考图 7/8：剧情 / 练习 / 决斗节点 + 难度星级 + 主题色激活边 + 完成对勾）。</summary>
 	public static bool ChapterTimelineNode(
 		EgoUi ui,
 		string id,

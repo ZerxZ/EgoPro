@@ -7,10 +7,7 @@ using YGOProSharp.Core.Cards;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// 赛博电竞风卡组编辑器弹窗与抽屉套件（精准还原图 4「筛选菜单」、图 5「排序」、图 6「副菜单」及全部工具弹层）：
-/// - 全宽结构化「筛选菜单」：左列分类标题 + 右列 4 列黑底银边按钮网格（选中态酸柠绿发光边框），底部斜切「重置 / 取消 / 确认」
-/// - 居中满高「排序」弹窗：顶部电光青辉光分割线 + 每项「↓ 降序 / ↑ 升序」椭圆胶囊（激活态酸柠绿实心辉光）
-/// - 右侧滑出「副菜单」抽屉：满高深海蓝面板 + 左侧 3.5px 酸柠绿竖条条目行
+/// 卡组编辑器的筛选、排序和副菜单，选中项和主按钮跟随当前配色。
 /// </summary>
 public static class DeckEditorModals
 {
@@ -186,7 +183,7 @@ public static class DeckEditorModals
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(18f).ZIndex(78)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.2f, DeckEditorTheme.SilverBorderDim)
-			.Shadow(0f, 0f, 36f, EgoColor.FromRgba(0, 0, 0, 220))
+			.Shadow(0f, 0f, 36f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			float innerW = colW - 44f;
@@ -281,7 +278,7 @@ public static class DeckEditorModals
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(modalW, modalH).ZIndex(76)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.4f, DeckEditorTheme.SilverBorderDim).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 36f, MainLobbyViews.Shade).CapturePointer())
 		{
 			// Top Header: Centered "筛选菜单" + Right Hit Count Chamfered Badge
 			using (ui.Row("flt_hdr").Size(modalW, 56f).Shrink(0f).Pad(0f, 22f)
@@ -500,7 +497,7 @@ public static class DeckEditorModals
 			using (ui.Div("flt_ft_ln").Size(modalW, 1f).Bg(DeckEditorTheme.SilverBorderDim)) { }
 			using (ui.Row("flt_footer").Size(modalW, footerH - 1f).Shrink(0f).Pad(10f, 24f).Gap(16f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-				.Bg(EgoColor.FromRgba(6, 12, 20, 248)))
+				.Bg(CyberTokens.BgInputDark))
 			{
 				// Left Chamfered Trash Reset Button
 				using (var rstBtn = ui.Row("flt_reset").Size(124f, 42f).Shrink(0f).Gap(6f)
@@ -570,7 +567,7 @@ public static class DeckEditorModals
 					using (ui.Row($"flh_{key}").Gap(8f).Align(EgoAlign.Center))
 					{
 						using (ui.Row($"fli_{key}").Size(26f, 26f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-							.Bg(EgoColor.FromRgba(18, 36, 58, 240)).Border(1.2f, DeckEditorTheme.CyanBright).Radius(13f))
+							.Bg(CyberTokens.BgTabInactive).Border(1.2f, DeckEditorTheme.CyanBright).Radius(13f))
 						{
 							CyberIcons.Render(ui, $"flit_{key}", svgIcon, 14f, DeckEditorTheme.Gold);
 						}
@@ -686,7 +683,7 @@ public static class DeckEditorModals
 			.Pad(28f, 24f).Gap(12f).ZIndex(78)
 			.Bg(DeckEditorTheme.BgSubmenuPanel).Grad(ui, DeckEditorTheme.BgModalBot, 100f)
 			.Border(1.2f, DeckEditorTheme.SilverBorderDim)
-			.Shadow(-12f, 0f, 36f, EgoColor.FromRgba(0, 0, 0, 220))
+			.Shadow(-12f, 0f, 36f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			float innerW = drawerW - 48f;
@@ -795,7 +792,7 @@ public static class DeckEditorModals
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(w, h).Pad(10f).Gap(4f).ZIndex(80)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.6f, DeckEditorTheme.CyanRule).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 10f, 24f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 10f, 24f, MainLobbyViews.Shade).CapturePointer())
 		{
 			string activeId = s.Session?.ActiveBanlistId ?? BanlistCatalog.UnrestrictedId;
 			EgoClampedScroll.Render(ui, host, "dd_ban_sc", s.BanlistDropdownScroll, w - 20f, h - 20f, (u, cw) =>
@@ -845,7 +842,7 @@ public static class DeckEditorModals
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(w, h).Pad(18f).Gap(10f).ZIndex(86)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.6f, DeckEditorTheme.Lime).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 14f, 32f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 14f, 32f, MainLobbyViews.Shade).CapturePointer())
 		{
 			float innerW = w - 36f;
 			using (ui.Row("bka_hdr").Width(innerW).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
@@ -992,7 +989,7 @@ public static class DeckEditorModals
 			.Border(1.6f, DeckEditorTheme.Danger).Chamfer(12f, 12f, 12f, 12f).CapturePointer())
 		{
 			float innerW = w - 36f;
-			ui.Label("cl_t", "确认清空当前牌组？").Bold().FontSize(17f).Color(EgoColor.FromHex("#FFD6CC"));
+			ui.Label("cl_t", "确认清空当前牌组？").Bold().FontSize(17f).Color(CyberTokens.Danger);
 			DeckEditorTheme.RenderCyanGlowDivider(ui, "cl_div", innerW);
 			ui.Label("cl_d", "主牌组、额外牌组与副牌组将全部清空（清空后仍可按 Ctrl+Z 撤销）。").Width(innerW).FontSize(13f).Color(DeckEditorTheme.TextMuted);
 			using (ui.Row("cl_r").Width(innerW).Justify(EgoJustify.End).Gap(12f))

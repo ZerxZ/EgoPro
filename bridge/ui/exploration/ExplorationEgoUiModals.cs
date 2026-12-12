@@ -1261,26 +1261,26 @@ internal static class ExplorationEgoUiModals
 			("K", "进入星辉卡店（拆包进货 / 上架 / 接待牌客）"),
 			("I / C", "打开角色情报档案 / 卡灵召唤与驻店管理"),
 			("T", "开启或继续 10 层星轨迷宫爬塔远征"),
-			("G", "切换全员互动模式 / 单人焦点互动"),
-			("1 – 8", "直接触发对应编号 Era 行动指令"),
+			("G / P", "选择多人互动对象 / 打开星域"),
+			("A", "展开或关闭行动总览"),
 			("鼠标右键", "呼出星环快捷指令轮盘"),
 		];
 
 		ReadOnlySpan<(string Key, string Desc)> modeAndUxKeys =
 		[
-			("F2", "一键循环切换 剧场 / 书卷 / 经典 模式"),
-			("Q / E", "书卷模式翻页行动分类标签"),
-			("1–5 / Shift / Ctrl", "书卷模式 5×3 热键矩阵直达 15 项行动"),
-			("Space / Enter", "推进 VN 剧场对话或快进打字机"),
-			("H", "剧场模式隐藏界面，纯净观赏立绘与原画"),
-			("Tab / 方向键", "2D 空间焦点环键盘 / 手柄无障碍导航"),
+
+			("Q / E", "切换行动分类，PageUp / PageDown 翻页"),
+			("1–9", "执行当前页面对应的行动"),
+			("Space / Enter", "显示完整台词或继续对话"),
+			("H", "对话中隐藏或恢复界面"),
+			("Tab / 鼠标右键", "打开快捷行动轮盘"),
 			("Esc / 返回键", "逐层关闭当前浮层、菜单或确认弹窗"),
 			("F1 / ?", "随时呼出本快捷键与操作总览"),
 		];
 
 		DrawShortcutGroup(ui, leftX, topY, colW, "探索、卡店与迷宫", EgoOrbitalPalette.ElectricCyan, exploreKeys, p, zBase + 4);
 		if (twoCol)
-			DrawShortcutGroup(ui, rightX, topY, colW, "剧场、书卷与无障碍", EgoOrbitalPalette.ChampagneGold, modeAndUxKeys, p, zBase + 4);
+			DrawShortcutGroup(ui, rightX, topY, colW, "对话与无障碍", EgoOrbitalPalette.ChampagneGold, modeAndUxKeys, p, zBase + 4);
 
 		// Bottom Footer Bar: Replay 3-Step Onboarding CTA + Tip
 		float footY = modal.Bottom - 50f;
@@ -1294,7 +1294,7 @@ internal static class ExplorationEgoUiModals
 
 		ui.DrawBuffer.AddText(
 			new EgoRect(modal.X + pad, footY + 8f, MathF.Max(140f, modal.Width - pad * 2f - 210f), 20f),
-			ui.TextArena.Alloc("提示：右上角「系统」菜单支持随时热切换 6 套明暗主题与减弱动态效果。"),
+			ui.TextArena.Alloc("提示：右上角「系统」菜单支持随时热切换 明暗主题与减弱动态效果。"),
 			11.4f, EgoOrbitalPalette.TextMuted.WithAlpha(p), bold: false, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: zBase + 4);
 
 		string tourLbl = "重播 3 步新手引导";
@@ -1379,9 +1379,9 @@ internal static class ExplorationEgoUiModals
 		int step = Math.Clamp(state.OnboardingStep, 0, 2);
 		(string Title, string Body) = step switch
 		{
-			0 => ("欢迎来到星辉城 · 1/3：探索与互动", "点在场角色或底部行动格聊天、同行与决斗；顶栏随时切换「剧场 / 书卷 / 经典」。"),
+			0 => ("欢迎来到星辉城 · 1/3：探索与互动", "点在场角色或底部行动格聊天、同行与决斗；点顶栏地图预览路线。"),
 			1 => ("2/3：星辉卡店与卡组构筑", "按 [K] 或点顶栏「卡店」拆包上架、接待牌客；点「卡组构筑」随时调整出战卡组。"),
-			_ => ("3/3：快捷键、主题与无障碍", "随时按 [F1] 查看全部快捷键；点右上角「系统」一键切换 6 套明暗主题与减弱动效。"),
+			_ => ("3/3：快捷键、主题与无障碍", "随时按 [F1] 查看全部快捷键；点右上角「系统」一键切换 明暗主题与减弱动效。"),
 		};
 
 		float bw = MathF.Min(780f, anchorBar.Width - 24f);

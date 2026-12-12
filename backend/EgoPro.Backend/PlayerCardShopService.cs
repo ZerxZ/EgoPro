@@ -62,6 +62,7 @@ public sealed class PlayerCardShopInventoryItem
 public sealed class PlayerCardShopShelfSlot
 {
 	public int SlotIndex { get; set; }
+	public string ProductId { get; set; } = "";
 	public int CardCode { get; set; }
 	public CardShopRarity Rarity { get; set; }
 	public int AskPrice { get; set; }
@@ -100,7 +101,13 @@ public sealed class ShopStaffMember
 
 public sealed class PlayerCardShopSaveData
 {
-	public int Version { get; set; } = 3;
+	public int Version { get; set; } = 4;
+	public Dictionary<string, int> SealedStock { get; set; } = [];
+	public Dictionary<string, int> Popularity { get; set; } = [];
+	public HashSet<int> PurchasedOffers { get; set; } = [];
+	public bool Delegated { get; set; }
+	public bool ShopOpen { get; set; }
+	public int StaffSales { get; set; }
 	public string ShopName { get; set; } = "决斗者星辉卡店";
 	public int Coins { get; set; } = 420;
 	public int Reputation { get; set; } = 10;
@@ -125,7 +132,7 @@ public sealed class PlayerCardShopSaveData
 /// 负责单包/5 连拆包进货、展柜实时改价、每日热门行情加成、牌客进店议价与对应卡组「以牌促单」、余卡一键回收、
 /// Lv.1~Lv.5 店铺扩建以及 4 项店内专项设施升级蓝图。
 /// </summary>
-public sealed class PlayerCardShopService : IEraShopScriptHost
+public sealed partial class PlayerCardShopService : IEraShopScriptHost
 {
 	private static readonly JsonSerializerOptions s_jsonOptions = new()
 	{
@@ -200,6 +207,8 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 
 	public Func<int, CardShopRarity, string?>? CardPulledResonanceResolver { get; set; }
 
+	internal int TodayRevenue { get { lock (_sync) return _state.TodayRevenue; } }
+
 	public bool IsOpen
 	{
 		get { lock (_sync) return _isOpen; }
@@ -253,6 +262,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		EraGameContentSnapshot effective = content ?? EraGameContentRegistry.GetOrLoadDefault();
 		lock (_sync)
 		{
+			_tradeDecks = effective.StarterDecks.Where(d => d.MainCardCodes.Count > 0).ToArray();
 			if (effective.ShopPacks.Count > 0)
 				_packs = MapPacks(effective.ShopPacks);
 
@@ -321,9 +331,10 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			copy.FacilityLevels ??= new(StringComparer.OrdinalIgnoreCase);
 			copy.AssignedStaff ??= [];
 			_state = copy;
+			NormalizeMarket();
 			EnsureDefaultBoxStockInternal(resetStockToQuota: false);
 			_customers.Clear();
-			_isOpen = false;
+			_spawnCooldownSeconds = 0;
 			SaveStateSafe();
 		}
 	}
@@ -337,7 +348,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			_isOpen = false;
 			_state = new PlayerCardShopSaveData
 			{
-				Version = 3,
+				Version = 4,
 				ShopName = string.IsNullOrWhiteSpace(shopName) ? "决斗者星辉卡店" : shopName.Trim(),
 				Coins = Math.Max(0, startingCoins),
 				Reputation = Math.Max(0, startingReputation),
@@ -387,6 +398,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 				if (parsed is not null)
 				{
 					_state = parsed;
+					NormalizeMarket();
 					_state.ShopName = string.IsNullOrWhiteSpace(_state.ShopName) ? "决斗者星辉卡店" : _state.ShopName.Trim();
 					_state.ShopLevel = Math.Clamp(_state.ShopLevel, 1, Math.Max(1, _tiers.Count));
 					_state.Inventory ??= [];
@@ -577,7 +589,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		uint h = unchecked((uint)(cardCode * 73856093) ^ (uint)(_state.MarketDaySeed * 19349663) ^ (uint)((int)rarity * 83492791));
 		h ^= h >> 16;
 		h *= 0x85ebca6bU;
-		float trend = 0.90f + (h % 240) / 1000f;
+		float trend = (0.90f + (h % 240) / 1000f) * (1f + _state.Popularity.GetValueOrDefault($"card:{cardCode}") * 0.025f);
 		if (IsCardMatchingDailyTrend(card, out float surgeMult))
 			trend *= surgeMult;
 
@@ -590,14 +602,15 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		{
 			if (open && _state.Shelves.Count == 0)
 			{
-				return BuildActionResult(false, "展柜目前为空！请先在【藏卡金库】上架单卡，或点击【一键智能满架】后再开门迎客。");
+				return BuildActionResult(false, "展柜目前为空！请先在库存上架商品，或点击【一键智能满架】后再开门迎客。");
 			}
 
-			_isOpen = open;
+			_isOpen = _state.ShopOpen = open;
 			if (_isOpen)
 			{
 				_spawnCooldownSeconds = 1.2f;
-				AppendLog($"「{_state.ShopName}」正式挂牌营业！当前陈列 {_state.Shelves.Count} 张待售单卡。");
+				SaveStateSafe();
+				AppendLog($"「{_state.ShopName}」正式挂牌营业！当前陈列 {_state.Shelves.Count} 件商品。");
 				if (_customers.Count == 0 && _state.Shelves.Count > 0)
 					TrySpawnCustomerInternal();
 				return BuildActionResult(true, $"「{_state.ShopName}」已开始营业，街区牌客正在陆续进店选购！");
@@ -605,11 +618,9 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			else
 			{
 				_customers.Clear();
-				_state.MarketDaySeed++;
 				SaveStateSafe();
-				(_, string nextTrend, _) = GetDailyMarketTrendInfo();
-				AppendLog($"「{_state.ShopName}」已打烊收摊（今日营收 {_state.TodayRevenue} DP，新行情：{nextTrend}）。");
-				return BuildActionResult(true, $"已打烊歇业，市场风向切换为【{nextTrend}】。");
+				AppendLog($"「{_state.ShopName}」已打烊收摊（今日营收 {_state.TodayRevenue} DP）。");
+				return BuildActionResult(true, $"已打烊歇业，明日更新行情。");
 			}
 		}
 	}
@@ -634,7 +645,9 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		BuyAndOpenPackBatch(packId, 1);
 
 	/// <summary>Buys and opens 1 or multiple booster packs (e.g. 5-pack bulk pull) in one ceremony.</summary>
-	public IReadOnlyDictionary<string, object?> BuyAndOpenPackBatch(string packId, int requestedCount)
+	public IReadOnlyDictionary<string, object?> BuyAndOpenPackBatch(string packId, int requestedCount) => OpenPack(packId, requestedCount, false);
+
+	private IReadOnlyDictionary<string, object?> OpenPack(string packId, int requestedCount, bool owned)
 	{
 		lock (_sync)
 		{
@@ -647,12 +660,12 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 				return BuildActionResult(false, "当前没有可用的卡牌数据库，无法拆包。");
 
 			EnsureDefaultBoxStockInternal(resetStockToQuota: false);
-			int stock = _state.PackBoxStock.GetValueOrDefault(pack.Id, 0);
+			int stock = owned ? _state.SealedStock.GetValueOrDefault("pack:" + pack.Id) : _state.PackBoxStock.GetValueOrDefault(pack.Id, 0);
 			if (stock <= 0)
 				return BuildActionResult(false, $"「{pack.Name}」当前箱柜库存已空！可点击【紧急物流补满箱柜】或就寝次日免费补货。");
 
 			int actualPacks = Math.Min(packCount, stock);
-			int unitCost = ComputePackEffectiveCost(pack);
+			int unitCost = owned ? 0 : ComputePackEffectiveCost(pack);
 			int totalCost = unitCost * actualPacks;
 			if (_state.Coins < totalCost)
 			{
@@ -668,7 +681,8 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			}
 
 			_state.Coins -= totalCost;
-			_state.PackBoxStock[pack.Id] = Math.Max(0, stock - actualPacks);
+			if (owned) _state.SealedStock["pack:" + pack.Id] = stock - actualPacks;
+			else _state.PackBoxStock[pack.Id] = stock - actualPacks;
 			_state.PacksOpened += actualPacks;
 
 			var pulledCards = new List<object?>(pack.CardsPerPack * actualPacks);
@@ -835,6 +849,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			if (existing is not null)
 			{
 				_state.AssignedStaff.Remove(existing);
+				if (_state.AssignedStaff.Count == 0) _state.Delegated = false;
 				SaveStateSafe();
 				string offMsg = $"已将「{existing.DisplayName}」调离卡店驻店岗位（当前店员 {_state.AssignedStaff.Count}/{maxStaff}）。";
 				AppendLog(offMsg);
@@ -863,6 +878,9 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		lock (_sync)
 		{
 			_state.TodayRevenue = 0;
+			_state.PurchasedOffers.Clear();
+			foreach (var key in _state.Popularity.Keys.ToArray())
+				if (--_state.Popularity[key] <= 0) _state.Popularity.Remove(key);
 			_state.MarketDaySeed++;
 			int count = _state.AssignedStaff.Count;
 			if (count == 0)
@@ -909,7 +927,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			PlayerCardShopShelfSlot? existing = _state.Shelves.FirstOrDefault(s => s.SlotIndex == slotIndex);
 			if (existing is not null)
 			{
-				AddInventoryItemInternal(existing.CardCode, existing.Rarity, 1);
+				ReturnMerchandise(existing);
 				_state.Shelves.Remove(existing);
 				RemoveCustomersTargetingSlot(slotIndex);
 			}
@@ -946,12 +964,12 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		{
 			PlayerCardShopShelfSlot? slot = _state.Shelves.FirstOrDefault(s => s.SlotIndex == slotIndex);
 			if (slot is null)
-				return BuildActionResult(false, "该展柜尚未陈列单卡。");
+				return BuildActionResult(false, "该展柜尚未陈列商品。");
 
 			int clamped = Math.Clamp(newAskPrice, 10, 99999);
 			slot.AskPrice = clamped;
 			SaveStateSafe();
-			string msg = $"已将 {slotIndex + 1} 号展柜「{ResolveCardName(slot.CardCode)}」调价为 {clamped} DP。";
+			string msg = $"已将 {slotIndex + 1} 号展柜「{MerchandiseName(slot)}」调价为 {clamped} DP。";
 			AppendLog(msg);
 			return BuildActionResult(true, msg);
 		}
@@ -1016,12 +1034,12 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			if (slot is null)
 				return BuildActionResult(false, "该展柜已经是空的。");
 
-			AddInventoryItemInternal(slot.CardCode, slot.Rarity, 1);
+			ReturnMerchandise(slot);
 			_state.Shelves.Remove(slot);
 			RemoveCustomersTargetingSlot(slotIndex);
 			SaveStateSafe();
 
-			string msg = $"已将 {slotIndex + 1} 号展柜的「{ResolveCardName(slot.CardCode)}」收回金库。";
+			string msg = $"已将 {slotIndex + 1} 号展柜的「{MerchandiseName(slot)}」收回金库。";
 			AppendLog(msg);
 			return BuildActionResult(true, msg);
 		}
@@ -1038,7 +1056,8 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			if (!_isOpen)
 				return false;
 
-			bool changed = false;
+			// 大段时间推进时，先结算在顾客离开前本应完成的代售。
+			bool changed = SettleDelegatedSales(deltaSeconds);
 
 			for (int i = _customers.Count - 1; i >= 0; i--)
 			{
@@ -1096,7 +1115,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 					if (shelf is null)
 					{
 						_customers.Remove(cust);
-						return BuildActionResult(false, "展柜上这张卡已被下架或售出。");
+						return BuildActionResult(false, "展柜上的商品已下架或售出。");
 					}
 
 					int earned = Math.Max(10, cust.OfferPrice);
@@ -1115,12 +1134,13 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 					_state.TotalSalesCount++;
 					_state.TotalRevenue += earned;
 					_state.TodayRevenue += earned;
+					RegisterSale(shelf);
 					_state.Shelves.Remove(shelf);
 					_customers.Remove(cust);
 					RemoveCustomersTargetingSlot(shelf.SlotIndex);
 					SaveStateSafe();
 
-					string msg = $"成交！向「{cust.DisplayName}」售出 [{shelf.Rarity}]「{ResolveCardName(shelf.CardCode)}」，入账 +{earned} DP，口碑 +{repGain}！";
+					string msg = $"成交！向「{cust.DisplayName}」售出 [{ShelfBadge(shelf)}]「{MerchandiseName(shelf)}」，入账 +{earned} DP，口碑 +{repGain}！";
 					AppendLog(msg);
 					var res = BuildActionResult(true, msg);
 					res["sold_coins"] = earned;
@@ -1217,12 +1237,13 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 					if (shelf is not null)
 					{
 						saleCoins = Math.Max(20, (int)MathF.Round(cust.OfferPrice * 1.25f / 5f) * 5);
+						RegisterSale(shelf);
 						_state.Shelves.Remove(shelf);
 						RemoveCustomersTargetingSlot(shelf.SlotIndex);
 						_state.TotalSalesCount++;
 						_state.TotalRevenue += saleCoins;
 						_state.TodayRevenue += saleCoins;
-						extraDesc = $"，「{cust.DisplayName}」心服口服以 +25% 溢价（{saleCoins} DP）买走了「{ResolveCardName(shelf.CardCode)}」";
+						extraDesc = $"，「{cust.DisplayName}」心服口服以 +25% 溢价（{saleCoins} DP）买走了「{MerchandiseName(shelf)}」";
 					}
 					_customers.Remove(cust);
 					repGain = 26 + tableLv * 6;
@@ -1533,7 +1554,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			candidates = [.. _state.Shelves];
 
 		PlayerCardShopShelfSlot target = candidates[_rng.Next(candidates.Count)];
-		int market = ComputeMarketPrice(target.CardCode, target.Rarity);
+		int market = ShelfPrice(target);
 
 		int roll = _rng.Next(100);
 		CustomerArchetype vipArch = _archetypes.FirstOrDefault(static a => a.Id == "vip") ?? _archetypes[^1];
@@ -1591,7 +1612,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			DisplayName = name,
 			ArchetypeId = arch.Id,
 			ArchetypeLabel = arch.Label,
-			BotDeckId = arch.BotDeckId,
+			BotDeckId = PopularOpponentDeck(arch.BotDeckId),
 			AccentHex = arch.AccentHex,
 			HairHex = arch.HairHex,
 			CloakHex = arch.CloakHex,
@@ -1607,7 +1628,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 		};
 
 		_customers.Add(customer);
-		AppendLog($"顾客「{customer.DisplayName}」进店看中了 {target.SlotIndex + 1} 号柜 [{target.Rarity}]「{ResolveCardName(target.CardCode)}」，出价 {customer.OfferPrice} DP。");
+		AppendLog($"顾客「{customer.DisplayName}」进店看中了 {target.SlotIndex + 1} 号柜 [{ShelfBadge(target)}]「{MerchandiseName(target)}」，出价 {customer.OfferPrice} DP。");
 		return true;
 	}
 
@@ -1760,8 +1781,10 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			}
 			else
 			{
-				int liveMarket = ComputeMarketPrice(slot.CardCode, slot.Rarity);
+				int liveMarket = ShelfPrice(slot);
 				Dictionary<string, object?> d = SerializeCardMeta(slot.CardCode, slot.Rarity, liveMarket);
+				d["name"] = MerchandiseName(slot);
+				d["product_id"] = slot.ProductId;
 				d["slot_index"] = i;
 				d["occupied"] = true;
 				d["ask_price"] = slot.AskPrice;
@@ -1785,7 +1808,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 
 		var custList = _customers.Select(c =>
 		{
-			int liveMarket = ComputeMarketPrice(c.TargetCardCode, c.TargetRarity);
+
 			PlayerCardShopShelfSlot? shelf = _state.Shelves.FirstOrDefault(s => s.SlotIndex == c.TargetSlotIndex);
 			_cardById.TryGetValue(c.TargetCardCode, out NamedCard? tc);
 			return (object?)new Dictionary<string, object?>
@@ -1800,7 +1823,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 				["cloak_hex"] = c.CloakHex,
 				["slot_index"] = c.TargetSlotIndex,
 				["card_code"] = c.TargetCardCode,
-				["card_name"] = ResolveCardName(c.TargetCardCode),
+				["card_name"] = shelf is null ? "" : MerchandiseName(shelf),
 				["card_type"] = tc?.Type ?? 0x21,
 				["attribute"] = tc?.Attribute ?? 0x10,
 				["level"] = tc?.Level ?? 4,
@@ -1809,7 +1832,7 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 				["rarity"] = c.TargetRarity.ToString(),
 				["rarity_label"] = FormatRarityBadge(c.TargetRarity),
 				["ask_price"] = shelf?.AskPrice ?? c.OfferPrice,
-				["market_price"] = liveMarket,
+				["market_price"] = shelf is null ? 0 : ShelfPrice(shelf),
 				["offer_price"] = c.OfferPrice,
 				["patience"] = c.Patience,
 				["haggle_count"] = c.HaggleCount,
@@ -1917,6 +1940,8 @@ public sealed class PlayerCardShopService : IEraShopScriptHost
 			["assigned_staff_count"] = _state.AssignedStaff.Count,
 			["max_staff"] = maxStaff,
 			["staff_bonus_label"] = staffBonusLabel,
+			["delegated"] = _state.Delegated,
+			["staff_sales"] = _state.StaffSales,
 			["playable_card_pool_count"] = _playablePool.Length,
 			["has_next_tier"] = next is not null,
 			["next_tier_title"] = next?.Title ?? "已达最高星级",

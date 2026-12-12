@@ -1268,6 +1268,14 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 		MarkDirty(2);
 	}
 	public void close_context_menu() { _state.ContextVisible = false; MarkDirty(2); }
+	public void toggle_phase_modal()
+	{
+		if (!_state.PhaseModalOpen && (!_state.IsSelfTurn || _state.PhasePromptId <= 0 ||
+			_state.PhaseTransitions.Count == 0 || _state.IsAnyModalOpen || _state.ContextVisible)) return;
+		_state.PhaseModalOpen = !_state.PhaseModalOpen;
+		MarkDirty(2);
+	}
+
 	public void close_phase_modal() { _state.PhaseModalOpen = false; MarkDirty(2); }
 	public void hide_board_prompt_bar() { _state.BoardPromptVisible = false; MarkDirty(2); }
 	public void close_decision_modal() { _state.ModalOpen = false; _state.ModalPeeking = false; _state.ModalSelected.Clear(); _state.ModalSelectedOrder.Clear(); _state.ModalSinglePickedIdx = -1; _state.InvalidateSelectSumCache(); MarkDirty(2); }
@@ -1314,6 +1322,8 @@ public partial class DuelHudEgoUiHost : EgoGuiCanvasHost
 
 	public void set_phase_transitions(int promptId, Godot.Collections.Dictionary transitions)
 	{
+		if (_state.PhasePromptId != promptId || transitions.Count == 0)
+			_state.PhaseModalOpen = false;
 		_state.PhasePromptId = promptId;
 		_state.PhaseTransitions.Clear();
 		foreach (Variant key in transitions.Keys)

@@ -105,6 +105,9 @@ public interface IEraWorldScriptHost
     bool UnlockCharaSpirit(string charaId);
     string AwakenNextLockedSpirit(string reason);
     bool IsCharaFollowing(string charaId);
+    int GetInteractionCount();
+    string GetInteractionIdAt(int index);
+    string GetInteractionNames();
     int GetRoomNpcCount(string roomId);
     string GetRoomNpcIdAt(int index, string roomId);
     string GetRoomNpcNamesSummary(string roomId);
@@ -268,6 +271,9 @@ public sealed partial class EraCharaApiModule
     public bool UnlockSpirit(string charaId) => _host.UnlockCharaSpirit(charaId);
     public string AwakenNextLockedSpirit(string reason = "") => _host.AwakenNextLockedSpirit(reason);
     public bool IsFollowing(string charaId) => _host.IsCharaFollowing(charaId);
+    public int GetInteractionCount() => _host.GetInteractionCount();
+    public string GetInteractionIdAt(int index) => _host.GetInteractionIdAt(index);
+    public string GetInteractionNames() => _host.GetInteractionNames();
     public int GetRoomNpcCount(string roomId = "") => _host.GetRoomNpcCount(roomId);
     public string GetRoomNpcIdAt(int index, string roomId = "") => _host.GetRoomNpcIdAt(index, roomId);
     public string GetRoomNpcNamesSummary(string roomId = "") => _host.GetRoomNpcNamesSummary(roomId);

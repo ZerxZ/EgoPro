@@ -6,11 +6,8 @@ using YGOProSharp.Core.Cards;
 namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
-/// 赛博电竞风卡组编辑器主视图（对齐三栏构筑布局与视觉体系，保留全部 P0/P1/P2 能力）：
-/// - 顶栏：酸柠绿圆形返回钮 + 实时卡组构成计数条 + 禁限表胶囊 + 缩略图角标切换圆钮 + 斜切「保存」+ 「✦ 开局」+ 汉堡「≡」副菜单
-/// - 左栏：按真实卡种渐变的卡名牌与圆形属性徽章 + 左卡图右星级/攻守/四性别分栏 + 【种族/效果】+ 滚轮穿透效果文 + 「+1/-1」「★/设封面/相关卡片」操作区
-/// - 中栏：深钢蓝容器 + 迷你卡盒/可点击改名条 + 「排序/撤销/清空」胶囊工具 + 主/额外/副动态负间距压缩网格 + FLIP 丝滑插序
-/// - 右栏：顶部三斜切文件夹标签（激活态酸柠绿实心 + 2.5px 酸柠绿分割线）+ 搜索框与酸柠绿「关联」胶囊 + 「筛选/排序/重置」三椭圆黑钮 + 相关卡横幅 + 虚拟化 4 列卡池
+/// 卡组编辑器共用标题栏和配色。左侧显示卡片信息，中间编辑主卡组、额外卡组与副卡组，
+/// 右侧负责搜索、筛选和浏览卡池。卡种与属性继续使用独立语义色。
 /// </summary>
 public static class DeckEditorViews
 {
@@ -324,7 +321,7 @@ public static class DeckEditorViews
 		using (ui.Row("cs_hdr")
 			.Size(width, height).Pad(6f, 14f).Gap(10f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(16, 20, 12, 246)).Grad(ui, EgoColor.FromRgba(8, 12, 20, 248), 90f)
+			.Bg(CyberTokens.BgHeaderBar).Grad(ui, CyberTokens.BgSteelBot, 90f)
 			.Border(1.6f, BorderGold).Chamfer(10f, 10f, 10f, 10f))
 		{
 			using (ui.Row("cs_hdr_l").Gap(12f).Align(EgoAlign.Center))
@@ -398,27 +395,28 @@ public static class DeckEditorViews
 
 	private static void RenderCompactBody(EgoUi ui, EgoGuiCanvasHost host, DeckEditorState s, Callbacks cb, float width, float height)
 	{
-		float tabH = 40f;
+		float tabH = 48f;
 		float contentH = MathF.Max(140f, height - tabH - 6f);
 
 		using (ui.Column("dk_mobile_col").Size(width, height).Gap(6f))
 		{
 			using (ui.Row("dk_mob_tabs").Size(width, tabH).Gap(6f).Align(EgoAlign.Center))
 			{
-				string deckTabLbl = $"牌组 ({s.Breakdown.MainTotal}/{s.Breakdown.ExtraTotal}/{s.Breakdown.SideTotal})";
+				bool narrow = width < 720f;
+				string deckTabLbl = narrow ? $"牌组 · {s.Breakdown.MainTotal}" : $"主 {s.Breakdown.MainTotal}   额 {s.Breakdown.ExtraTotal}   副 {s.Breakdown.SideTotal}";
 				string catTabLbl = s.IsChangeSideMode
 					? $"对手情报 ({s.OpponentExposedCards.Count})"
-					: $"卡片列表 ({s.SearchResult.TotalCount})";
+					: narrow ? "卡片检索" : $"卡片检索 · {s.SearchResult.TotalCount}";
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "mtab_0", deckTabLbl, (width - 148f) * 0.5f, 36f, activeLime: s.MobileActiveTab == 0, fontSize: 13.5f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "mtab_0", deckTabLbl, (width - 174f) * 0.5f, 46f, activeLime: s.MobileActiveTab == 0, fontSize: 13.5f))
 					s.MobileActiveTab = 0;
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "mtab_1", catTabLbl, (width - 148f) * 0.5f, 36f, activeLime: s.MobileActiveTab == 1, fontSize: 13.5f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "mtab_1", catTabLbl, (width - 174f) * 0.5f, 46f, activeLime: s.MobileActiveTab == 1, fontSize: 13.5f))
 					s.MobileActiveTab = 1;
 
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "m_sort", "排序", 64f, 34f, fontSize: 12.5f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "m_sort", "排序", 72f, 46f, fontSize: 12.5f))
 					cb.SortDeck();
-				if (DeckEditorTheme.RenderOvalPillButton(ui, "m_undo", "撤销", 64f, 34f, fontSize: 12.5f))
+				if (DeckEditorTheme.RenderOvalPillButton(ui, "m_undo", "撤销", 72f, 46f, fontSize: 12.5f))
 					cb.Undo();
 			}
 
@@ -723,8 +721,8 @@ public static class DeckEditorViews
 				using (ui.Row("dk_val_warn").Size(innerW, 28f).Shrink(0f).Pad(2f, 10f).Gap(6f).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.DangerBg).Border(1.2f, DeckEditorTheme.Danger).Radius(5f))
 				{
-					CyberIcons.Render(ui, "dvw_ic", CyberIcon.TriangleAlert, 14f, EgoColor.FromHex("#FFE0D6"));
-					ui.Label("dvw_t", warnMsg).Bold().FontSize(12.5f).Color(EgoColor.FromHex("#FFE0D6"));
+					CyberIcons.Render(ui, "dvw_ic", CyberIcon.TriangleAlert, 14f, CyberTokens.Danger);
+					ui.Label("dvw_t", warnMsg).Bold().FontSize(12.5f).Color(CyberTokens.Danger);
 				}
 			}
 
@@ -872,7 +870,7 @@ public static class DeckEditorViews
 				? "符合禁限规范 · 拖拽排序 · 右键删 · 双击/中键复制"
 				: (s.Validation.Messages.FirstOrDefault() ?? "卡组不符合规范"));
 
-		EgoColor fg = valid ? DeckEditorTheme.LimeBright : EgoColor.FromHex("#FFE0D6");
+		EgoColor fg = valid ? DeckEditorTheme.LimeBright : CyberTokens.Danger;
 		using (ui.Row("dk_val_bar").Size(width, 34f).Shrink(0f).Pad(4f, 10f).Gap(8f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 			.Bg(valid ? DeckEditorTheme.LimeSelectedTint : DeckEditorTheme.DangerBg)
@@ -904,7 +902,7 @@ public static class DeckEditorViews
 
 		using var zoneBox = ui.Column($"zone_{(int)zoneKind}")
 			.Size(width, height).Pad(5f, 8f).Gap(4f)
-			.Bg(dragTargeting ? DeckEditorTheme.LimeSelectedTint : EgoColor.FromRgba(6, 15, 28, 165))
+			.Bg(dragTargeting ? DeckEditorTheme.LimeSelectedTint : CyberTokens.BgSettingCard)
 			.Border(dragTargeting ? 2f : 1f, zoneBorder)
 			.Radius(5f).CapturePointer();
 
@@ -917,7 +915,7 @@ public static class DeckEditorViews
 		// Clean Master-Style Zone Header Bar (dark subtle strip + bold title + count + compact breakdown)
 		using (ui.Row($"zh_{(int)zoneKind}").Size(innerW, hdrH).Shrink(0f).Pad(0f, 6f)
 			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(26, 46, 70, 145)).Radius(3f))
+			.Bg(CyberTokens.BgTabInactive).Radius(3f))
 		{
 			ui.Label($"zh_t_{(int)zoneKind}", $"▤  {title}").Bold().FontSize(14f).Color(accent);
 			ui.Label($"zh_s_{(int)zoneKind}", subStats).FontSize(12f).Color(TextMuted);
@@ -1192,7 +1190,7 @@ public static class DeckEditorViews
 								using (ui.Key(i))
 								{
 									if (ui.Button("csout", $"OUT {Truncate(nm, 8)}").Height(24f).Pad(4f).Bold().FontSize(11.5f)
-										.Bg(EgoColor.FromRgba(64, 42, 12, 236)).Border(1f, BorderGold).Color(BorderGold).Radius(4f).Clicked())
+										.Bg(CyberTokens.BgInputDark).Border(1f, BorderGold).Color(BorderGold).Radius(4f).Clicked())
 										s.InspectCard(c);
 								}
 							}
@@ -1291,7 +1289,7 @@ public static class DeckEditorViews
 				else if (tbtn.Result().Hovered)
 				{
 					ref EgoNodeStyle st = ref ui.Arena.Get(tbtn.NodeIndex).Style;
-					st.Background = EgoColor.FromRgba(36, 58, 86, 246);
+					st.Background = CyberTokens.BgSubmenuRowHover;
 				}
 
 				EgoColor fg = active ? DeckEditorTheme.LimeTextDark : DeckEditorTheme.TextPrimary;
@@ -1317,7 +1315,7 @@ public static class DeckEditorViews
 		using (ui.Column("dk_catalog")
 			.Size(width, bodyH).Pad(8f, 10f).Gap(7f)
 			.Bg(dragDeleting ? DeckEditorTheme.DangerBg : DeckEditorTheme.BgSteelTop)
-			.Grad(ui, dragDeleting ? EgoColor.FromRgba(44, 10, 14, 248) : DeckEditorTheme.BgSteelBot, 90f)
+			.Grad(ui, dragDeleting ? CyberTokens.DangerBg : DeckEditorTheme.BgSteelBot, 90f)
 			.Border(dragDeleting ? 2f : 1.2f, dragDeleting ? BorderDanger : DeckEditorTheme.SilverBorderDim))
 		{
 			float innerW = width - 20f;
@@ -1419,7 +1417,7 @@ public static class DeckEditorViews
 
 				using (ui.Row("rel_banner").Size(innerW, 42f).Shrink(0f).Pad(4f, 8f).Gap(8f)
 					.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(8, 16, 26, 236))
+					.Bg(CyberTokens.BgSettingCard)
 					.Border(1.2f, DeckEditorTheme.CyanHairline).Radius(5f))
 				{
 					using (ui.Row("rel_bl").Grow(1f).Gap(8f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))

@@ -324,9 +324,9 @@ public static class StudioScriptMapAssetViews
 		EgoColor stageTop = EgoColor.FromHex("#131C31");
 		EgoColor stageBot = EgoColor.FromHex("#070B16");
 		EgoColor stageText = EgoColor.FromHex("#F1F5F9");
-		EgoColor stageSpeakerCol = EgoColor.FromHex("#A3E635");
-		EgoColor stageAccent = EgoColor.FromHex("#38BDF8");
-		EgoColor stageGold = EgoColor.FromHex("#FBBF24");
+		EgoColor stageSpeakerCol = MainLobbyViews.Sky;
+		EgoColor stageAccent = MainLobbyViews.Sky;
+		EgoColor stageGold = MainLobbyViews.Highlight;
 		EgoColor stageMint = EgoColor.FromHex("#6EE7B7");
 
 		using (ui.Column("sc_pv_col").Size(width, height).Pad(10f).Gap(8f)
@@ -385,7 +385,7 @@ public static class StudioScriptMapAssetViews
 				// Top-left Scene Tag
 				using (ui.Row("pv_sc_tag").Position(EgoPosition.Absolute).Inset(7f, 7f)
 					.MaxWidth(iw - 14f).Height(20f).Pad(0f, 8f).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(6, 12, 24, 215)).Border(1f, stageAccent.WithAlpha(0.55f)).Radius(4f).Overflow(EgoOverflow.Hidden))
+					.Bg(MainLobbyViews.Navy).Border(1f, stageAccent.WithAlpha(0.55f)).Radius(4f).Overflow(EgoOverflow.Hidden))
 				{
 					ui.Label("pv_sc_tt", $"场景：{activeScene}").FontSize(9.8f).Color(stageMint).Ellipsis().MaxLines(1);
 				}
@@ -412,7 +412,7 @@ public static class StudioScriptMapAssetViews
 						using (ui.Row("pv_actor_sil").Position(EgoPosition.Absolute)
 							.Inset(34f + MathF.Max(0f, (actorAreaH - 44f) * 0.35f), (iw - badgeW) * 0.5f)
 							.Size(badgeW, 42f).Pad(0f, 10f).Gap(8f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-							.Bg(EgoColor.FromRgba(18, 30, 54, 210)).Border(1f, stageAccent.WithAlpha(0.6f)).Radius(21f))
+							.Bg(MainLobbyViews.Navy).Border(1f, stageAccent.WithAlpha(0.6f)).Radius(21f))
 						{
 							CyberIcons.Render(ui, "pv_act_ic", CyberIcon.UserRound, 18f, stageSpeakerCol);
 							using (ui.Column("pv_act_tx").Gap(1f))
@@ -429,7 +429,7 @@ public static class StudioScriptMapAssetViews
 				{
 					using (ui.Row("pv_act_note").Position(EgoPosition.Absolute).Inset(7f, MathF.Max(8f, iw - 122f))
 						.MaxWidth(114f).Height(20f).Pad(0f, 7f).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(20, 83, 45, 225)).Border(1f, stageSpeakerCol).Radius(999f).Overflow(EgoOverflow.Hidden))
+						.Bg(MainLobbyViews.Navy).Border(1f, stageSpeakerCol).Radius(999f).Overflow(EgoOverflow.Hidden))
 					{
 						ui.Label("pv_an_t", st.PreviewLastActionNote).Bold().FontSize(9.6f).Color(stageSpeakerCol).Ellipsis().MaxLines(1);
 					}
@@ -452,8 +452,8 @@ public static class StudioScriptMapAssetViews
 							var opt = opts[o];
 							using (ui.Key(o))
 							using (var optBtn = ui.Row("__pvo").Width(iw - 24f).Height(28f).Shrink(0f).Pad(0f, 10f).Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(38, 28, 72, 232))
-								.HoverBg(EgoColor.FromRgba(76, 48, 138, 244))
+								.Bg(MainLobbyViews.Navy)
+								.HoverBg(CyberTokens.Accent)
 								.Border(1.1f, CyberTokens.Violet).Radius(5f).Overflow(EgoOverflow.Hidden).Interactive())
 							{
 								ui.Label("__pvot", $"{(char)('A' + o)}. {opt.Label}")
@@ -501,7 +501,7 @@ public static class StudioScriptMapAssetViews
 
 					using (ui.Column("pv_dlg_box").Position(EgoPosition.Absolute).Inset(stageH - dlgH - 6f, 7f)
 						.Size(iw - 14f, dlgH).Pad(6f, 10f).Gap(3f)
-						.Bg(EgoColor.FromRgba(8, 14, 26, 236)).Border(1.1f, stageAccent).Radius(5f).Overflow(EgoOverflow.Hidden))
+						.Bg(MainLobbyViews.Navy).Border(1.1f, stageAccent).Radius(5f).Overflow(EgoOverflow.Hidden))
 					{
 						using (ui.Row("pv_dh").Width(iw - 34f).Height(16f).Shrink(0f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 						{

@@ -85,6 +85,8 @@ public sealed class RpgNpcState
 	public bool IsFavorite { get; set; }
 	public int FavoriteSlot { get; set; }
 	public bool AssignedToShop { get; set; }
+	public string CustomDeckLabel { get; set; } = "";
+	public Dictionary<string, int> ReceivedGoods { get; set; } = [];
 	public string OutfitTag { get; set; } = "BODY";
 	public int LinkedCardCode { get; set; }
 	public string PersonalityArchetype { get; set; } = "energetic";
@@ -116,6 +118,9 @@ public sealed class RpgFeedEntry
 
 public sealed class EraRpgSaveData
 {
+	public List<PlayerBuilding> Buildings { get; set; } = [];
+	public int LastPropertyDay { get; set; }
+	public int LastPropertyIncome { get; set; }
 	public int SchemaVersion { get; set; } = 3;
 	public EraWorldGameMode GameMode { get; set; } = EraWorldGameMode.Story;
 	public bool AutoGenericKojo { get; set; } = true;
@@ -127,6 +132,7 @@ public sealed class EraRpgSaveData
 	public string CurrentRoomId { get; set; } = "city_hall";
 	public string SelectedTargetNpcId { get; set; } = "aria";
 	public bool IsGroupInteractionMode { get; set; }
+	public string[] InteractionMemberIds { get; set; } = [];
 	public int Stamina { get; set; } = 100;
 	public int MaxStamina { get; set; } = 100;
 	public int Spirit { get; set; } = 100;
@@ -403,9 +409,10 @@ public sealed partial class EraRpgWorldService
 			copy.VisitedRoomIds ??= [];
 			copy.Npcs ??= [];
 			copy.RecentFeed ??= [];
+			_state = copy;
+			RestoreBuildings();
 			if (!_roomsById.ContainsKey(copy.CurrentRoomId))
 				copy.CurrentRoomId = "city_hall";
-			_state = copy;
 			MarkRoomVisitedInternal(_state.CurrentRoomId);
 			EnsureDefaultCardSpiritsPresent();
 			MigrateLegacyRenamedNpcIdsLocked();
@@ -428,6 +435,7 @@ public sealed partial class EraRpgWorldService
 		{
 			_feedSeq = 0;
 			_state = CreateFreshInitialState(options.GameMode, options.AutoGenericKojo, options.TargetSaveSlot);
+			RestoreBuildings();
 			_state.OverworldSeed = _rng.Next(100000, 999999);
 			RebuildOverworldLayoutInternal();
 			EnsureDefaultCardSpiritsPresent();
@@ -503,15 +511,49 @@ public sealed partial class EraRpgWorldService
 		}
 	}
 
-	/// <summary>Toggles multi-character all-present interaction mode (<c>[全员互动]</c>).</summary>
+	/// <summary>按勾选顺序设置本轮同室互动成员，第一位继续作为单人行动焦点。</summary>
+	public ExplorationActionOutcome SetInteractionGroup(IReadOnlyList<string> memberIds)
+	{
+		lock (_sync)
+		{
+			string[] ids = memberIds.Distinct(StringComparer.Ordinal).ToArray();
+			var available = GetOrderedRoomNpcsLocked(_state.CurrentRoomId)
+				.Where(static n => n.IsUnlocked).Select(static n => n.Id).ToHashSet(StringComparer.Ordinal);
+			if (ids.Length < 2 || !ids.All(available.Contains))
+				return FailCommand("请至少选择两位已解锁且同室的角色。");
+			_state.InteractionMemberIds = ids;
+			_state.IsGroupInteractionMode = true;
+			_state.SelectedTargetNpcId = ids[0];
+			_lastStatusMessage = $"已选择 {ids.Length} 人，可以一起聊天或赠礼。";
+			_snapshotRevision++;
+			SaveStateSafe();
+			return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal());
+		}
+	}
+
+	private string[] InteractionIdsLocked()
+	{
+		var room = GetOrderedRoomNpcsLocked(_state.CurrentRoomId).Where(static n => n.IsUnlocked)
+			.Select(static n => n.Id);
+		if (!_state.IsGroupInteractionMode || _state.InteractionMemberIds is not { Length: > 0 })
+			return room.ToArray();
+		var available = room.ToHashSet(StringComparer.Ordinal);
+		return _state.InteractionMemberIds.Where(available.Contains).Distinct(StringComparer.Ordinal).ToArray();
+	}
+
+	private int GiftCostLocked() =>
+		_worldScriptEngine is not null && _worldScriptEngine.TryInvokeInt("calc_gift_cost", out int cost) ? cost : 60;
+
 	public ExplorationActionOutcome ToggleGroupInteractionMode()
 	{
 		lock (_sync)
 		{
-			_state.IsGroupInteractionMode = !_state.IsGroupInteractionMode;
-			string msg = _state.IsGroupInteractionMode
-				? "已切换为「全员互动」模式：日常对话与赠礼将面向同室全部在场角色。"
-				: "已切换回单人焦点模式：指令将面向当前选定目标。";
+			if (!_state.IsGroupInteractionMode)
+				return SetInteractionGroup(GetOrderedRoomNpcsLocked(_state.CurrentRoomId)
+					.Where(static n => n.IsUnlocked).Select(static n => n.Id).ToArray());
+			_state.IsGroupInteractionMode = false;
+			_state.InteractionMemberIds = [];
+			string msg = "已切换回单人焦点模式：指令将面向当前选定目标。";
 			_lastStatusMessage = msg;
 			_snapshotRevision++;
 			SaveStateSafe();
@@ -1040,12 +1082,6 @@ public sealed partial class EraRpgWorldService
 					_snapshotRevision++;
 					return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal(), OpenPanelKey: "save_load_modal");
 				}
-				case 460: // 切换立绘舞台 / 纯文模式
-				{
-					_lastStatusMessage = "正在切换展示模式…";
-					_snapshotRevision++;
-					return new ExplorationActionOutcome(true, _lastStatusMessage, BuildExplorationSnapshotInternal(), OpenPanelKey: "toggle_presentation");
-				}
 				case 500: // 星轨分支迷宫塔
 				{
 					_lastStatusMessage = "已接入星轨分支迷宫塔终端。";
@@ -1269,6 +1305,44 @@ public sealed partial class EraRpgWorldService
 		}
 	}
 
+	public ExplorationActionOutcome GiveShopItem(string npcId, string productId)
+	{
+		lock (_sync)
+		{
+			var npc = _state.Npcs.FirstOrDefault(n => n.IsUnlocked && n.Id == npcId);
+			if (npc is null) return new(false, "没有可收礼的角色。", BuildExplorationSnapshotInternal());
+			var (name, amount) = _cardShop.ConsumeGift(productId);
+			if (amount == 0) return new(false, "该商品已不在库存中。", BuildExplorationSnapshotInternal());
+			npc.ReceivedGoods ??= [];
+			npc.ReceivedGoods[productId] = npc.ReceivedGoods.GetValueOrDefault(productId) + 1;
+			int delta = Math.Min(999 - npc.Favorability, amount);
+			npc.Favorability += delta;
+			return RecordMarketInteraction($"{npc.Name} 收下了「{name}」 · 好感 +{delta}");
+		}
+	}
+
+	internal ExplorationActionOutcome SetNpcDeck(string npcId, DeckOptionInfo? option)
+	{
+		lock (_sync)
+		{
+			var npc = _state.Npcs.FirstOrDefault(n => n.IsUnlocked && n.Id == npcId);
+			if (npc is null || option is null)
+				return new(false, "角色或可用卡组不存在。", BuildExplorationSnapshotInternal());
+			npc.PreferredDeckId = option.Id;
+			npc.CustomDeckLabel = option.DisplayName;
+			return RecordMarketInteraction($"{npc.Name} 下次决斗将使用「{option.DisplayName}」。");
+		}
+	}
+
+	private ExplorationActionOutcome RecordMarketInteraction(string message)
+	{
+		AppendSystemEntry(message);
+		_lastStatusMessage = message;
+		_snapshotRevision++;
+		SaveStateSafe();
+		return new(true, message, BuildExplorationSnapshotInternal());
+	}
+
 	public ExplorationActionOutcome ToggleShopStaffTyped(string npcId)
 	{
 		lock (_sync)
@@ -1280,6 +1354,8 @@ public sealed partial class EraRpgWorldService
 				return new ExplorationActionOutcome(false, "尚未唤醒该卡灵，无法派遣驻店。", BuildExplorationSnapshotInternal());
 
 			(bool assigned, string msg) = _cardShop.ToggleShopStaff(npc.Id, npc.Name, npc.AccentHex, npc.Favorability);
+			if (!assigned && !npc.AssignedToShop)
+				return new(false, msg, BuildExplorationSnapshotInternal());
 			npc.AssignedToShop = assigned;
 			if (assigned && !npc.IsFollowingPlayer)
 			{
@@ -1935,7 +2011,7 @@ public sealed partial class EraRpgWorldService
 
 	private Dictionary<string, object?> ExecuteGroupChatInternal(RpgRoomDef room)
 	{
-		int inRoomCount = _state.Npcs.Count(n => string.Equals(n.CurrentRoomId, room.Id, StringComparison.Ordinal));
+		int inRoomCount = InteractionIdsLocked().Length;
 		if (inRoomCount < 2)
 			return BuildResult(false, "需要至少 2 位角色同处一室才能开启全员畅谈，先邀请伙伴同行或前往热闹的决斗大厅吧。");
 
@@ -1955,11 +2031,11 @@ public sealed partial class EraRpgWorldService
 
 	private Dictionary<string, object?> ExecuteGroupGiftInternal(RpgRoomDef room)
 	{
-		int inRoomCount = _state.Npcs.Count(n => string.Equals(n.CurrentRoomId, room.Id, StringComparison.Ordinal));
-		if (inRoomCount == 0)
-			return BuildResult(false, $"【{room.Name}】当前没有可赠礼的对象。");
+		int inRoomCount = InteractionIdsLocked().Length;
+		if (inRoomCount < 2)
+			return BuildResult(false, "参与角色已离开，请重新选择多人互动对象。");
 
-		int unitCost = (_worldScriptEngine is not null && _worldScriptEngine.TryInvokeInt("calc_gift_cost", out int uc)) ? uc : 60;
+		int unitCost = GiftCostLocked();
 		int totalCost = unitCost * inRoomCount;
 		(int coins, _, _) = _cardShop.GetEconomySummary();
 		if (coins < totalCost)
@@ -2101,6 +2177,8 @@ public sealed partial class EraRpgWorldService
 		{
 			_state.MinuteOfDay -= 24 * 60;
 			_state.Day++;
+			SettleProperties();
+			_cardShop.ApplyDailyStaffPassiveRevenue();
 			_state.WeatherIndex = _rng.Next(s_weathers.Length);
 			AppendSystemEntry($"午夜钟声敲响，迎来第 {_state.Day} 天（{GetWeekdayLabel()} · {GetWeatherLabel()}）。");
 		}
@@ -2161,6 +2239,7 @@ public sealed partial class EraRpgWorldService
 
 	private string? ResolveCanonicalHomeRoomLocked(RpgNpcState npc)
 	{
+		if (Lease(npc.Id).Building is { } home && _roomsById.ContainsKey(home.Id)) return home.Id;
 		EraCharaDef? eraDef = _openWorld.FindCharacter(npc.Id);
 		if (eraDef is not null && !string.IsNullOrWhiteSpace(eraDef.HomeRoomId) && _roomsById.ContainsKey(eraDef.HomeRoomId))
 			return eraDef.HomeRoomId;
@@ -2398,9 +2477,11 @@ public sealed partial class EraRpgWorldService
 			{
 				string json = File.ReadAllText(_saveFilePath);
 				EraRpgSaveData? loaded = JsonSerializer.Deserialize<EraRpgSaveData>(json, s_jsonOptions);
-				if (loaded is not null && loaded.Npcs.Count > 0 && _roomsById.ContainsKey(loaded.CurrentRoomId))
+				if (loaded is not null && loaded.Npcs.Count > 0 && (_roomsById.ContainsKey(loaded.CurrentRoomId) || loaded.Buildings?.Any(b => b.Id == loaded.CurrentRoomId) == true))
 				{
 					_state = loaded;
+					RestoreBuildings();
+					if (!_roomsById.ContainsKey(_state.CurrentRoomId)) _state.CurrentRoomId = _homeEntry?.Action ?? "city_hall";
 					_state.VisitedRoomIds ??= [];
 					MarkRoomVisitedInternal(_state.CurrentRoomId);
 					EnsureDefaultCardSpiritsPresent();
@@ -2417,6 +2498,7 @@ public sealed partial class EraRpgWorldService
 		}
 
 		_state = CreateFreshInitialState(EraWorldGameMode.Story, autoGenericKojo: true, activeSlotId: 1);
+		RestoreBuildings();
 		EnsureDefaultCardSpiritsPresent();
 
 		// Delegate fresh world opening scene to external EraScript (.erk) kojo
@@ -2544,6 +2626,11 @@ public sealed partial class EraRpgWorldService
 
 	private void EnsureValidTargetInCurrentRoom()
 	{
+		if (_state.IsGroupInteractionMode && InteractionIdsLocked().Length < 2)
+		{
+			_state.IsGroupInteractionMode = false;
+			_state.InteractionMemberIds = [];
+		}
 		RpgNpcState? inRoom = ResolveTargetInternal(_state.SelectedTargetNpcId);
 		_state.SelectedTargetNpcId = inRoom?.Id ?? "";
 	}
@@ -2950,7 +3037,7 @@ public sealed partial class EraRpgWorldService
 				GridY: cellRoom.GridY,
 				Exists: true,
 				RoomId: cellRoom.Id,
-				RoomName: isVisited || isCurrent ? cellRoom.Name : "未探明节点",
+				RoomName: isRevealed || isCurrent ? cellRoom.Name : "未探明节点",
 				MarkerGlyph: marker,
 				IsVisited: isVisited,
 				IsRevealed: isRevealed,
@@ -3004,7 +3091,7 @@ public sealed partial class EraRpgWorldService
 			IReadOnlyList<string> rawTalents = eraCh?.Talents is { Count: > 0 }
 				? eraCh.Talents
 				: [n.IsCardSpirit ? "卡灵具现" : "星辉决斗者", FormatFavorRank(n.Favorability)];
-			string deckDisp = eraCh is { PreferredDeckName.Length: > 0 } ? eraCh.PreferredDeckName : FormatDeckDisplayName(n.PreferredDeckId);
+			string deckDisp = !string.IsNullOrEmpty(n.CustomDeckLabel) ? n.CustomDeckLabel : eraCh is { PreferredDeckName.Length: > 0 } ? eraCh.PreferredDeckName : FormatDeckDisplayName(n.PreferredDeckId);
 			string outfitDisp = eraCh?.OutfitLabel ?? "日常常服";
 			int duelRating = 2800 + Math.Min(3200, n.DuelsFought * 140 + (n.Favorability / 2) + (n.IsCardSpirit ? 600 : 200));
 			double heightCm = ComputeDeterministicHeightCm(n.Id, n.Gender, n.IsCardSpirit);
@@ -3026,7 +3113,7 @@ public sealed partial class EraRpgWorldService
 				PreferredDeckId: n.PreferredDeckId,
 				PreferredDeckName: deckDisp,
 				RoomId: n.CurrentRoomId,
-				RoomName: rm?.Name ?? "",
+				RoomName: CurrentAddress(n, rm),
 				Favorability: n.Favorability,
 				FavorabilityRatio: favRatio,
 				FavorabilityPercent: favPct,
@@ -3104,7 +3191,8 @@ public sealed partial class EraRpgWorldService
 		bool hasTarget = focusedSnap is not null;
 		bool hasRoomDuelInc = incidents.Any(i => i.IsInCurrentRoom && i.RequiresDuel);
 		bool hasAnyInc = incidents.Count > 0;
-		bool canTalk = _state.IsGroupInteractionMode ? presentSnaps.Count >= 2 : hasTarget;
+		string[] group = _state.IsGroupInteractionMode ? InteractionIdsLocked() : [];
+		bool canTalk = _state.IsGroupInteractionMode ? group.Length >= 2 : hasTarget;
 		bool can2v2 = partySnaps.Count > 0 || hasTarget;
 		bool targetFollowing = focusedSnap is { IsFollowing: true };
 		bool hasRoomSpirit = presentSnaps.Any(static n => n.IsCardSpirit);
@@ -3116,7 +3204,7 @@ public sealed partial class EraRpgWorldService
 				curRoom: curRoom,
 				focusedSnap: focusedSnap,
 				leadSnap: leadSnap,
-				presentCount: presentSnaps.Count,
+				presentCount: _state.IsGroupInteractionMode ? group.Length : presentSnaps.Count,
 				partyCount: partySnaps.Count,
 				unlockedSpirits: unlockedSpirits,
 				totalSpirits: spiritSnaps.Count,
@@ -3223,7 +3311,8 @@ public sealed partial class EraRpgWorldService
 			ActiveCgCaption: activeCgCaption,
 			ActiveCgImagePath: activeCgPath,
 			UnlockedCgCount: unlockedCgCount,
-			TotalCgCount: totalCgCount);
+			TotalCgCount: totalCgCount,
+			InteractionMemberIds: group);
 	}
 
 	private static IReadOnlyList<string> BuildPlayerKeyItemsLocked(int unlockedSpirits, IReadOnlyDictionary<string, object?> shopSnap)

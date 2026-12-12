@@ -268,7 +268,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("eyn_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
@@ -354,7 +354,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.5f, DeckEditorTheme.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 36f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("yn_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
@@ -413,7 +413,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.50f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 36f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("pos_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
@@ -454,7 +454,7 @@ public static class DuelHudPrompts
 						}
 
 						using (ui.Row("pos_pill").Pad(5f, 10f).Justify(EgoJustify.Center)
-							.Bg(EgoColor.FromRgba(12, 18, 32, 240)).Border(1.2f, tint).Radius(6f))
+							.Bg(MainLobbyViews.Navy).Border(1.2f, tint).Radius(6f))
 						{
 							ui.Label("pos_lbl", $"[{i + 1}] {item.Badge}").Bold().FontSize(13.5f).Color(tint);
 						}
@@ -493,7 +493,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.6f, CyberTokens.SilverBorder).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("rps_m_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
@@ -507,7 +507,7 @@ public static class DuelHudPrompts
 				if (hasRecap)
 				{
 					using (ui.Row("rps_recap_bar").Width(mw - 40f).Pad(7f, 14f).Gap(6f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(68, 46, 12, 238)).Border(1.5f, BorderGold).Radius(8f))
+						.Bg(CyberTokens.LimeSelectedTint).Border(1.5f, BorderGold).Radius(8f))
 					{
 						CyberIcons.Render(ui, "rps_recap_ic", CyberIcon.Zap, 16f, ColorLime);
 						ui.Label("rps_recap_txt", s.ModalContext).Bold().FontSize(14.5f).Color(ColorLime);
@@ -526,18 +526,8 @@ public static class DuelHudPrompts
 						string cnName = i switch { 0 => "剪刀", 1 => "石头", _ => "布" };
 						string enName = i switch { 0 => "SCISSORS", 1 => "ROCK", _ => "PAPER" };
 						string beats = i switch { 0 => "克制：布", 1 => "克制：剪刀", _ => "克制：石头" };
-						EgoColor accent = i switch
-						{
-							0 => ColorSelf,
-							1 => EgoColor.FromHex("#FFB74D"),
-							_ => EgoColor.FromHex("#7CE8A8"),
-						};
-						EgoColor cardBg = i switch
-						{
-							0 => EgoColor.FromRgba(16, 42, 62, 244),
-							1 => EgoColor.FromRgba(56, 36, 16, 244),
-							_ => EgoColor.FromRgba(18, 52, 40, 244),
-						};
+						EgoColor accent = i switch { 0 => CyberTokens.Accent, 1 => CyberTokens.Gold, _ => CyberTokens.Mint };
+						EgoColor cardBg = CyberTokens.BgSettingCard;
 
 						using (ui.Key(item.ActionIndex))
 						using (var tile = ui.Column("rps_choice").Width(186f).Height(196f).Pad(12f).Gap(7f)
@@ -545,14 +535,14 @@ public static class DuelHudPrompts
 							.Bg(cardBg).Border(2.2f, accent).Radius(12f))
 						{
 							using (ui.Row("rc_disc").Size(76f, 76f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(8, 14, 24, 240)).Border(2.2f, accent).Radius(38f))
+								.Bg(accent).Border(2.2f, accent).Radius(38f))
 							{
 								ui.Label("rc_cr", crest).Bold().FontSize(36f).Color(EgoColor.White);
 							}
 
-							ui.Label("rc_name", $"[{i + 1}] {cnName}").Bold().FontSize(18.5f).Color(EgoColor.White);
+							ui.Label("rc_name", $"[{i + 1}] {cnName}").Bold().FontSize(18.5f).Color(CyberTokens.TextPrimary);
 							ui.Label("rc_en", enName).Bold().FontSize(12.5f).Color(accent);
-							ui.Label("rc_beats", beats).FontSize(13.5f).Color(EgoColor.FromHex("#DCE8FA"));
+							ui.Label("rc_beats", beats).FontSize(13.5f).Color(CyberTokens.TextMuted);
 
 							if (tile.Clicked())
 							{
@@ -584,7 +574,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.6f, CyberTokens.SilverBorder).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("tp_hdr").Pad(11f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{
@@ -598,7 +588,7 @@ public static class DuelHudPrompts
 				if (hasRecap)
 				{
 					using (ui.Row("tp_recap").Width(mw - 40f).Pad(7f, 14f).Shrink(0f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-						.Bg(EgoColor.FromRgba(16, 54, 48, 236)).Border(1.4f, PrimaryBtnBorder).Radius(8f))
+						.Bg(CyberTokens.LimeSelectedTint).Border(1.4f, PrimaryBtnBorder).Radius(8f))
 					{
 						ui.Label("tp_recap_t", $"★ {s.ModalContext}").Bold().FontSize(13.5f).Color(ColorLime);
 					}
@@ -610,8 +600,8 @@ public static class DuelHudPrompts
 					{
 						var item = s.ModalChoices[i];
 						bool isFirst = i == 0;
-						EgoColor accent = isFirst ? ColorSelf : EgoColor.FromHex("#FF8A65");
-						EgoColor cardBg = isFirst ? EgoColor.FromRgba(14, 44, 68, 242) : EgoColor.FromRgba(62, 26, 22, 242);
+						EgoColor accent = isFirst ? CyberTokens.Accent : CyberTokens.Danger;
+						EgoColor cardBg = CyberTokens.BgSettingCard;
 						string crest = isFirst ? "先" : "后";
 						string title = isFirst ? "[1] 先攻" : "[2] 后攻";
 						string sub = isFirst ? "GO FIRST" : "GO SECOND";
@@ -623,13 +613,13 @@ public static class DuelHudPrompts
 							.Bg(cardBg).Border(2f, accent).Radius(12f))
 						{
 							using (ui.Row("tp_disc").Size(60f, 60f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-								.Bg(EgoColor.FromRgba(8, 14, 24, 242)).Border(2f, accent).Radius(30f))
+								.Bg(accent).Border(2f, accent).Radius(30f))
 							{
 								ui.Label("tp_cr", crest).Bold().FontSize(28f).Color(EgoColor.White);
 							}
-							ui.Label("tp_n", title).Bold().FontSize(18f).Color(EgoColor.White);
+							ui.Label("tp_n", title).Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
 							ui.Label("tp_en", sub).Bold().FontSize(11f).Color(accent);
-							ui.Label("tp_r", rule).Width(212f).FontSize(12f).Color(EgoColor.FromHex("#DCE8FA"));
+							ui.Label("tp_r", rule).Width(212f).FontSize(12f).Color(CyberTokens.TextMuted);
 
 							if (tile.Clicked())
 							{
@@ -892,7 +882,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(topY, leftX).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 220)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			// Crisp Master-Style Top Header Bar + Blue "查看场地" Tab (100% Theme-Adaptive!)
 			using (ui.Row("cs_hdr").Pad(10f, 18f).Gap(10f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
@@ -1212,7 +1202,7 @@ public static class DuelHudPrompts
 
 	/// <summary>
 	/// Master Duel 风格效果选择与选项列表弹窗：
-	/// - 当为 <c>select_option</c>（1~6 项效果选择）时：采用编号斜切标签栏（1 | 2 | 3，选中态酸柠绿实心 + 酸柠绿下横线）+ 科技角标全效果文框 + 酸柠绿斜切 OK 按钮；
+	/// - 当为 <c>select_option</c>（1~6 项效果选择）时：采用编号斜切标签栏（1 | 2 | 3，选中态主题色实心 + 主题色下横线）+ 科技角标全效果文框 + 主题色斜切 OK 按钮；
 	/// - 其余选项（宣言属性/种族/数字/多选）采用赛博电竞单选胶囊列表 + 发光青线分隔。
 	/// </summary>
 	private static void RenderOptionListModal(EgoUi ui, DuelHudState s, in DuelHudViews.Callbacks cb)
@@ -1239,7 +1229,7 @@ public static class DuelHudPrompts
 			.Position(EgoPosition.Fixed).Inset(sa.Top + (vpH - sa.Top - sa.Bottom - mh) * 0.48f, sa.Left + (vpW - sa.Left - sa.Right - mw) * 0.5f).Size(mw, mh).Pad(0f).Gap(0f).ZIndex(95)
 			.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
 			.Border(1.5f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
-			.Shadow(0f, 16f, 38f, EgoColor.FromRgba(0, 0, 0, 225)).CapturePointer())
+			.Shadow(0f, 16f, 38f, MainLobbyViews.Shade).CapturePointer())
 		{
 			using (ui.Row("opt_hdr").Pad(10f, 18f).Gap(8f).Shrink(0f).Align(EgoAlign.Center).Bg(CyberTokens.BgHeaderBar))
 			{

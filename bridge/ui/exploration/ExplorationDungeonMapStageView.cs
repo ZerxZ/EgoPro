@@ -6,7 +6,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// 100% Original EgoPro Worldview Full-Screen Roguelike Tower Stage — <b>星轨天穹折跃塔 · 全息星图导轨 (Astral Orbital Star-Chart Stage)</b>:
 /// <list type="bullet">
-///   <item>Designed specifically for Starlight City (<c>星辉城</c>) &amp; OCG Card-Spirit Duelists — zero medieval parchment/campfire/goblin tropes, 100% live theme-adaptive across all 6 Dark &amp; Warm Ivory Light themes via <see cref="CyberTokens"/>;</item>
+///   <item>地图使用 <see cref="CyberTokens"/> 的当前配色，节点保留类型色。</item>
 ///   <item>Full-screen dedicated vertical climbing star-chart (Sector 01 Base Gate → Sector 08 Sync Relic Orbit → Sector 14 Tuning Dock → Sector 15 Multi-Ring Rotating Astral Throne);</item>
 ///   <item>Left 3-zone elevation quick-jump rail + holographic laser route plotter; Right chamfered <c>星轨信标雷达</c> dock with live seed node-count telemetry &amp; hover radar highlight;</item>
 ///   <item>Full-stage sub-views for Caravan Card Kiosk (<c>巡游牌商站</c>), Duel Disk Tuning Pod (<c>星轨调律舱</c>), Resonance Core Matrix (<c>共鸣核心匣</c>), Dimensional Rift (<c>次元异象区</c>), and Expedition Deck Grid.</item>

@@ -8,6 +8,7 @@
   "api_version": "1",
   "load_order": 110,
   "enabled": true,
+  "bundle": true,
   "dependencies": [],
   "tags": ["characters", "portraits", "kojo", "cg"]
 }

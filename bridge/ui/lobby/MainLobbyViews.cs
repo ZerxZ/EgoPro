@@ -10,7 +10,7 @@ namespace EgoPro.GodotBridge.UI;
 /// 覆盖标题页（图 1）、主大厅（图 2）、任务与进度墙（图 3）、决斗模式与备战台（图 4）、右侧滑出副菜单与嵌入式 3D 卡盒选择墙。
 /// 100% 复用 <see cref="CyberTokens"/> / <see cref="CyberPrimitives"/> / <see cref="CyberDeckBoxCard"/> / <see cref="CyberLobbyWidgets"/>。
 /// </summary>
-public static class MainLobbyViews
+public static partial class MainLobbyViews
 {
 	public readonly record struct Callbacks(
 		Action<string, string, string, string, string, bool, bool> StartDuel,
@@ -47,13 +47,12 @@ public static class MainLobbyViews
 		Action? UnlockAllCgs = null,
 		Func<string, bool, (ulong TextureId, float Aspect)>? ResolveCgTexture = null,
 		Func<string, (ulong TextureId, float Aspect)>? ResolveStaticArt = null,
-		Action<string>? PlaySfx = null);
+		Action<string>? PlaySfx = null,
+		Action? OpenPortraitPicker = null);
 
 	private readonly record struct DuelModeDescriptor(string Key, string Title, string EnTitle, string Desc, EgoColor AccentTop, EgoColor AccentBot, EgoColor RingCol);
-	private readonly record struct CarouselSlideDescriptor(CyberIcon Icon, string Title, string Body, EgoColor Accent);
 
 	private const int DuelModeCount = 4;
-	private const int CarouselSlideCount = 5;
 
 	private static DuelModeDescriptor GetDuelMode(int index) => Math.Clamp(index, 0, DuelModeCount - 1) switch
 	{
@@ -75,16 +74,6 @@ public static class MainLobbyViews
 			CyberTokens.Violet),
 	};
 
-	private static CarouselSlideDescriptor GetCarouselSlide(int index) =>
-		(((index % CarouselSlideCount) + CarouselSlideCount) % CarouselSlideCount) switch
-	{
-		0 => new(CyberIcon.Sparkles, "开放 BYOD 外部素材生态", "支持只读挂载 YGOMobile / MDPro3 / YGOPro 卡库、高清卡图、音效与 .ypk 扩展包，零版权耦合。", CyberTokens.CyanBright),
-		1 => new(CyberIcon.Swords, "2v2 搭档双打 & Match Bo3", "现已内置 1v1 单局、三局两胜换副卡组（Bo3）与 16000 LP 四人双打模式，随时在决斗台一键切换。", CyberTokens.LimeBright),
-		2 => new(CyberIcon.BookOpen, "外部 EraScript 剧本热重载", "通过外置 5 目录（scripts/ data/ localization/ package/ mods/）驱动 Gal 剧情与口上，按 F5 实时热载。", CyberTokens.Violet),
-		3 => new(CyberIcon.Layers, "3D 卡盒构筑与单人展开试手", "全卡库高速筛选、超几何起手概率计算与零对手干扰的单人展开试手，随时打磨牌组。", CyberTokens.Gold),
-		_ => new(CyberIcon.Scale, "关于与许可 · EDOPro License", "灵感源自《游戏王》（原作：高桥和希），无官方关联，零官方素材；点击查阅完整原作标注、开源许可与致谢。", CyberTokens.Mint),
-	};
-
 	public static void RenderAll(EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, in Callbacks cb)
 	{
 		s.DeckPickerSearchRect = default;
@@ -95,7 +84,7 @@ public static class MainLobbyViews
 				RenderTitleScreen(ui, s, in cb);
 				break;
 			case LobbyScreen.Home:
-				RenderHomeScreen(ui, s, in cb);
+				RenderHomeScreen(ui, host, s, in cb);
 				break;
 			case LobbyScreen.DuelModeHub:
 				RenderDuelModeHubScreen(ui, s, in cb);
@@ -130,7 +119,7 @@ public static class MainLobbyViews
 					toggleSubmenu: () => s.SubmenuOpen = !s.SubmenuOpen);
 				break;
 			case LobbyScreen.WorldEntry:
-				MainLobbyWorldEntryViews.RenderWorldEntry(ui, s, in cb);
+				MainLobbyWorldEntryViews.RenderWorldEntry(ui, host, s, in cb);
 				break;
 			case LobbyScreen.WorldNewGame:
 				MainLobbyWorldEntryViews.RenderWorldNewGame(ui, host, s, in cb);
@@ -164,7 +153,7 @@ public static class MainLobbyViews
 
 		// Right Slide-Out Submenu Drawer (Matches Image 2 top-right ≡ + earlier Submenu Reference!)
 		if (s.SubmenuOpen)
-			RenderLobbySubmenuDrawer(ui, s, in cb);
+			RenderLobbySubmenuDrawer(ui, host, s, in cb);
 
 		// Embedded Visual 3D Deck Box Picker (Exact Deck Hub aesthetic!)
 		if (!string.IsNullOrEmpty(s.ActiveDeckPickerSeat))
@@ -250,557 +239,6 @@ public static class MainLobbyViews
 	}
 
 	// =========================================================================
-	// Screen 0: Title Splash Screen (Reference Image 1)
-	// =========================================================================
-
-	private static void RenderTitleScreen(EgoUi ui, MainLobbyState s, in Callbacks cb)
-	{
-		float vpW = ui.Input.ViewportSize.X;
-		float vpH = ui.Input.ViewportSize.Y;
-		float padL = 28f + s.SafeLeft;
-		float padR = 28f + s.SafeRight;
-		float padT = 18f + s.SafeTop;
-		float padB = 22f + s.SafeBottom;
-
-		using (ui.Div("title_root")
-			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(70)
-			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
-			.CapturePointer())
-		{
-			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "ttl_bg");
-
-			// Clickable background canvas to enter Home immediately
-			using (var tapAny = ui.Div("ttl_tap_any").Position(EgoPosition.Absolute).Inset(0f, 0f).Size(vpW, vpH).Interactive())
-			{
-				if (tapAny.Clicked() && !s.SubmenuOpen && !s.NoticeDialogOpen)
-					s.NavigateTo(LobbyScreen.Home);
-			}
-
-			// Top-Left Version & Player Info
-			using (ui.Column("ttl_ver").Position(EgoPosition.Absolute).Inset(padT, padL).Gap(3f))
-			{
-				ui.Label("ttl_v1", "Ver: 0.9.0  ·  EgoPro Dual Engine").Bold().FontSize(13.5f).Color(CyberTokens.TextPrimary);
-				string mountTag = s.HasExternalData ? $"{s.ExternalClientKind} ({s.TotalCardCount} 卡)" : $"内置原创星光卡包 ({s.TotalCardCount} 卡)";
-				ui.Label("ttl_v2", $"Player: {s.PlayerName} [{s.PlayerGenderLabel}]  ·  {mountTag}").FontSize(12.5f).Color(CyberTokens.CyanBright);
-			}
-
-			// Top-Right Quick Theme Switcher Pill on Title Splash
-			using (ui.Row("ttl_theme_wrap").Position(EgoPosition.Absolute).Inset(padT, vpW - padR - 148f).Justify(EgoJustify.End))
-			{
-				if (CyberPrimitives.ThemeQuickPill(ui, "ttl_theme_pill", 34f))
-				{
-					string nextId = EgoProThemes.CycleNext(showToast: true);
-					cb.EmitLobbyAction($"set_ui_theme:{nextId}");
-				}
-			}
-
-			// Center Composition: Left Radiant EGOPRO Logo + Right Holographic Active Deck Fan
-			float centerY = vpH * 0.25f;
-			float logoW = MathF.Min(560f, vpW * 0.48f);
-			using (ui.Column("ttl_logo_col")
-				.Position(EgoPosition.Absolute).Inset(centerY, MathF.Max(padL + 20f, vpW * 0.08f))
-				.Width(logoW).Gap(10f).Align(EgoAlign.Center))
-			{
-				// Original Geometric Cyber Crest above Title
-				using (ui.Row("ttl_crest").Size(74f, 74f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.PanelGlass)
-					.Border(2.2f, CyberTokens.CyanBright).Chamfer(18f, 18f, 18f, 18f)
-					.Shadow(0f, 0f, 24f, CyberTokens.CyanGlow))
-				{
-					CyberIcons.Render(ui, "ttl_cg", CyberIcon.Gem, 36f, CyberTokens.LimeBright);
-				}
-
-				ui.Label("ttl_brand", "E G O P R O").Bold().FontSize(58f).Color(CyberTokens.TextPrimary);
-				CyberPrimitives.CyanGlowDivider(ui, "ttl_div", MathF.Min(420f, logoW - 20f));
-				ui.Label("ttl_sub", "ERA × OCG  DUAL ENGINE LAUNCHER").Bold().FontSize(15f).Color(CyberTokens.CyanBright);
-
-				float pulse = 0.68f + 0.32f * MathF.Abs(MathF.Sin(s.PulseClock * 2.6f));
-				ui.Div("ttl_sp").Height(18f).Dispose();
-				using (ui.Row("ttl_press_pill").Pad(8f, 22f).Gap(10f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.LimeSelectedTint.WithAlpha(0.88f * pulse))
-					.Border(1.5f, CyberTokens.LimeBright.WithAlpha(pulse))
-					.Chamfer(10f, 10f, 10f, 10f))
-				{
-					CyberIcons.Render(ui, "ttl_pi", CyberIcon.Sparkles, 16f, CyberTokens.LimeBright.WithAlpha(pulse));
-					ui.Label("ttl_press", "点击任意处进入主大厅").Bold().FontSize(15.5f)
-						.Color(CyberTokens.LimeBright.WithAlpha(pulse));
-					CyberPrimitives.KeyCap(ui, "ttl_enter_kbd", "Enter", EgoSize.Sm);
-				}
-			}
-
-			// Right Side: Floating Active Deck 3-Card Showcase Stage (100% Dynamic from Player's Actual Deck!)
-			if (vpW >= 900f)
-			{
-				DuelHudState.DeckItem? activeDeck = GetSelectedPlayerDeck(s);
-				float stageW = MathF.Min(420f, vpW * 0.36f);
-				float stageH = MathF.Min(340f, vpH * 0.46f);
-				float stageX = vpW - stageW - MathF.Max(padR + 24f, vpW * 0.07f);
-				float stageY = (vpH - stageH) * 0.44f;
-
-				using (ui.Column("ttl_stage")
-					.Position(EgoPosition.Absolute).Inset(stageY, stageX).Size(stageW, stageH)
-					.Pad(16f).Gap(10f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.PanelGlass)
-					.Border(1.4f, CyberTokens.CyanHairline).Chamfer(22f, 6f, 22f, 6f)
-					.Shadow(0f, 0f, 36f, CyberTokens.CyanGlow.WithAlpha(0.45f)))
-				{
-					CyberPrimitives.TechCornerBrackets(ui, "ttl_st_br", stageW, stageH, CyberTokens.CyanBright);
-					EgoColor caseCol = CyberDeckBoxCard.ResolveDeckCaseColor(cb.GetCosmetics(), activeDeck?.Id ?? "default");
-					CyberDeckBoxCard.RenderShowcaseGraphic(
-						ui, "ttl_st_gfx", stageW - 40f, stageH - 86f, caseCol,
-						activeDeck?.PickupCodes ?? [], cb.ResolveCardArt);
-					string deckNm = activeDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(activeDeck.Name) : "星光原创牌组";
-					ui.Label("ttl_st_nm", $"当前主战牌组 · {deckNm}").Bold().FontSize(13.5f).Color(CyberTokens.LimeBright);
-				}
-			}
-
-			bool compactTitle = vpW < 920f;
-
-			// Bottom-Left Attribution & License Notice (Clickable -> About & Licenses Screen)
-			using (var footL = ui.Column("ttl_foot_l")
-				.Position(EgoPosition.Absolute).Inset(vpH - padB - (compactTitle ? 86f : 46f), padL).Gap(2f).Interactive())
-			{
-				bool hovFoot = footL.Result().Hovered;
-				ui.Label("ttl_c1", "灵感源自《游戏王》（原作：高桥和希）· 无官方关联 · EDOPro License · 仅供学习与免费体验，严禁商用")
-					.FontSize(11.4f).Color(hovFoot ? CyberTokens.LimeBright : CyberTokens.TextMuted);
-				ui.Label("ttl_c2", "零第三方版权素材 · 点击查阅完整关于说明、原作归属、开源许可与致谢 ▸")
-					.FontSize(11.2f).Color(hovFoot ? CyberTokens.TextPrimary : CyberTokens.CyanBright);
-				if (footL.Clicked())
-				{
-					s.CreditsPanel.ActiveSectionIdx = 0;
-					s.CreditsScroll.ResetScroll();
-					s.NavigateTo(LobbyScreen.Credits);
-				}
-			}
-
-			// Bottom-Right Chamfered Action Buttons (Exact Reference Image 1 + Quick About/Licenses Button!)
-			float credBtnW = compactTitle ? 138f : 156f;
-			float dataBtnW = compactTitle ? 188f : 226f;
-			float footRW = credBtnW + dataBtnW + 68f + 20f;
-			using (ui.Row("ttl_foot_r")
-				.Position(EgoPosition.Absolute).Inset(vpH - padB - 46f, MathF.Max(padL, vpW - padR - footRW)).Gap(10f).Align(EgoAlign.Center))
-			{
-				if (CyberPrimitives.ChamferSlashButton(ui, "ttl_cred", "关于与许可", credBtnW, 44f, primary: false, fontSize: compactTitle ? 13f : 14f, icon: CyberIcon.Scale))
-				{
-					s.CreditsPanel.ActiveSectionIdx = 0;
-					s.CreditsScroll.ResetScroll();
-					s.NavigateTo(LobbyScreen.Credits);
-				}
-
-				if (CyberPrimitives.ChamferSlashButton(ui, "ttl_data", "数据与外部素材", dataBtnW, 44f, primary: false, fontSize: compactTitle ? 13.2f : 14.5f, icon: CyberIcon.FolderOpen))
-					cb.OpenSettings();
-
-				using (var menuBtn = ui.Row("ttl_menu").Size(68f, 44f).Shrink(0f)
-					.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.BgBlackBtn).Border(1.4f, CyberTokens.SilverBorder)
-					.Chamfer(10f, 10f, 10f, 10f).Interactive())
-				{
-					CyberIcons.Render(ui, "ttl_mi", CyberIcon.Menu, 22f, menuBtn.Result().Hovered ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
-					if (menuBtn.Clicked())
-						s.SubmenuOpen = !s.SubmenuOpen;
-				}
-			}
-		}
-	}
-
-	// =========================================================================
-	// Screen 1: Main Lobby Home (Reference Image 2)
-	// =========================================================================
-
-	private static void RenderHomeScreen(EgoUi ui, MainLobbyState s, in Callbacks cb)
-	{
-		float vpW = ui.Input.ViewportSize.X;
-		float vpH = ui.Input.ViewportSize.Y;
-		bool compact = vpW < 1040f;
-		float padL = 22f + s.SafeLeft;
-		float padR = 22f + s.SafeRight;
-		float padT = 12f + s.SafeTop;
-		float padB = 18f + s.SafeBottom;
-
-		using (ui.Div("home_root")
-			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH).ZIndex(70)
-			.Bg(CyberTokens.BgCyberTop).Grad(ui, CyberTokens.BgCyberBot, 135f)
-			.CapturePointer())
-		{
-			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "hm_bg");
-
-			// 1. Top Profile & Utility Header Bar (Exact Image 2!)
-			RenderHomeTopBar(ui, s, in cb, vpW, padL, padR, padT, compact);
-
-			// 2. Left Column: DUEL / DECK / SOLO / BYOD Hero Nav + Carousel Banner + MISSION Card
-			float leftColW = compact ? MathF.Min(360f, vpW * 0.46f) : Math.Clamp(vpW * 0.30f, 360f, 440f);
-			float bodyTop = padT + 78f;
-			float bodyH = MathF.Max(320f, vpH - bodyTop - padB);
-
-			using (ui.Column("hm_left")
-				.Position(EgoPosition.Absolute).Inset(bodyTop, padL)
-				.Size(leftColW, bodyH).Gap(10f).Justify(EgoJustify.SpaceBetween))
-			{
-				// Hero Vertical Navigation Stack (WORLD 拆分为独立【继续游戏】与【开始游戏】双流程!)
-				using (ui.Column("hm_nav_stack").Width(leftColW).Gap(6f).Shrink(0f))
-				{
-					bool hasSave = s.WorldSaveCatalog is { HasAnySave: true, LatestSlot: not null };
-					WorldSaveSlotMeta? latestSave = s.WorldSaveCatalog?.LatestSlot;
-
-					// 1. 继续游戏流程：主按钮一键续玩最新进度（无档则进读档页）+ 右侧直达 [读档] 100槽位浏览器
-					const float loadBtnW = 78f;
-					float contBtnW = MathF.Max(200f, leftColW - loadBtnW - 6f);
-					string continueSub = hasSave && latestSave is not null
-						? $"第 {latestSave.Day} 日 · {latestSave.LocationLabel}"
-						: "尚无存档 · 浏览存槽";
-					using (ui.Row("hm_world_cont_row").Width(leftColW).Gap(6f).Align(EgoAlign.Center).Shrink(0f))
-					{
-						if (CyberLobbyWidgets.HeroNavButton(
-							ui, "nav_continue_world", "继续游戏", continueSub, contBtnW,
-							emphasized: hasSave, customHeight: 52f,
-							accentOverride: hasSave ? CyberTokens.Gold : CyberTokens.SilverBorder))
-						{
-							cb.RefreshWorldSaves();
-							if (hasSave)
-							{
-								cb.QuickContinueWorld();
-							}
-							else
-							{
-								s.LoadSaveAreaTab = 0;
-								s.WorldSaveListScroll.ResetScroll();
-								s.NavigateTo(LobbyScreen.WorldLoadGame);
-							}
-						}
-
-						if (CyberPrimitives.ChamferSlashButton(
-							ui, "nav_load_saves", "读档", loadBtnW, 52f,
-							primary: false, fontSize: 13.0f, icon: CyberIcon.FolderOpen))
-						{
-							cb.RefreshWorldSaves();
-							s.LoadSaveAreaTab = 0;
-							s.WorldSaveListScroll.ResetScroll();
-							s.NavigateTo(LobbyScreen.WorldLoadGame);
-						}
-					}
-
-					// 2. 开始游戏流程：直达 4 步星辉物语全新周目启程向导 (WorldNewGame)
-					if (CyberLobbyWidgets.HeroNavButton(
-						ui, "nav_new_world", "开始游戏", "创建星辉物语新周目 · 4步启程向导", leftColW,
-						emphasized: !hasSave, customHeight: 52f,
-						accentOverride: !hasSave ? CyberTokens.LimeBright : CyberTokens.CyanBright))
-					{
-						MainLobbyWorldEntryViews.EnterNewGameWizard(s, in cb);
-					}
-
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_duel", "DUEL", "自由决斗 · 1v1 / Bo3 / 2v2", leftColW, customHeight: 42f))
-						s.NavigateTo(LobbyScreen.DuelModeHub);
-
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_deck", "DECK", "我的牌组 · 卡组编辑器", leftColW, customHeight: 42f))
-					{
-						s.MarkMissionProgress("open_deck_editor", 1);
-						cb.OpenDeckEditor();
-					}
-
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_solo", "SOLO", "单人剧本 · 练习与挑战", leftColW,
-						alertBadge: s.SoloGates.Any(static g => g.HasNewAlert) ? "!" : null, customHeight: 42f))
-						s.NavigateTo(LobbyScreen.SoloHub);
-
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_chara", "STUDIO", "游戏与 Mod 工作台 · 清单管理", leftColW, customHeight: 42f))
-						cb.OpenCharacterEditor();
-
-					if (CyberLobbyWidgets.HeroNavButton(ui, "nav_byod", "BYOD", "外部素材 · 模组与设置", leftColW,
-						alertBadge: !s.HasExternalData ? "!" : null, customHeight: 42f))
-						cb.OpenSettings();
-				}
-
-				// Bottom-Left: Carousel Feature Banner + Glowing Indigo MISSION Card
-				using (ui.Column("hm_left_bot").Width(leftColW).Gap(10f).Shrink(0f))
-				{
-					RenderHomeCarouselCard(ui, s, leftColW, in cb);
-					RenderHomeMissionCard(ui, s, leftColW);
-				}
-			}
-
-			// 3. Center-Right Hero Showcase: Dynamic Active Deck Holographic Pedestal
-			float rightAreaX = padL + leftColW + 24f;
-			float rightAreaW = MathF.Max(260f, vpW - rightAreaX - padR);
-			DuelHudState.DeckItem? activeDeck = GetSelectedPlayerDeck(s);
-			float heroW = MathF.Min(540f, rightAreaW - 12f);
-			float heroH = MathF.Min(380f, bodyH - 148f);
-			if (heroH >= 180f)
-			{
-				float heroX = rightAreaX + (rightAreaW - heroW) * 0.5f;
-				float heroY = bodyTop + MathF.Max(6f, (bodyH - 138f - heroH) * 0.45f);
-				using (var heroBox = ui.Column("hm_hero_stage")
-					.Position(EgoPosition.Absolute).Inset(heroY, heroX).Size(heroW, heroH)
-					.Pad(16f).Gap(8f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(CyberTokens.PanelGlass)
-					.Border(1.2f, CyberTokens.CyanHairline).Chamfer(24f, 8f, 24f, 8f)
-					.Shadow(0f, 0f, 34f, CyberTokens.CyanGlow.WithAlpha(0.42f))
-					.Interactive())
-				{
-					CyberPrimitives.TechCornerBrackets(ui, "hm_h_br", heroW, heroH, CyberTokens.CyanBright);
-					EgoColor caseCol = CyberDeckBoxCard.ResolveDeckCaseColor(cb.GetCosmetics(), activeDeck?.Id ?? "default");
-					CyberDeckBoxCard.RenderShowcaseGraphic(
-						ui, "hm_h_gfx", heroW - 44f, heroH - 90f, caseCol,
-						activeDeck?.PickupCodes ?? [], cb.ResolveCardArt);
-
-					string deckTitle = activeDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(activeDeck.Name) : "星光原创卡组";
-					string deckSub = activeDeck is not null && (activeDeck.MainCount + activeDeck.ExtraCount) > 0
-						? $"主卡组 {activeDeck.MainCount} · 额外 {activeDeck.ExtraCount} · 副卡组 {activeDeck.SideCount}  |  点击切换"
-						: "点击打开 3D 卡盒墙切换主战卡组";
-					ui.Label("hm_h_t", deckTitle).Bold().FontSize(17.5f).Color(CyberTokens.TextPrimary);
-					ui.Label("hm_h_s", deckSub).FontSize(12.2f).Color(heroBox.Result().Hovered ? CyberTokens.LimeBright : CyberTokens.CyanBright);
-
-					if (heroBox.Clicked())
-						OpenEmbeddedDeckPicker(s, "player");
-				}
-			}
-
-			// 4. Bottom-Right Glowing Accent Featured Quick-Duel CTA Card
-			float ctaW = MathF.Min(360f, rightAreaW);
-			const float ctaH = 114f;
-			float ctaX = vpW - padR - ctaW;
-			float ctaY = vpH - padB - ctaH;
-			DuelModeDescriptor mode = GetDuelMode(s.SelectedDuelModeIdx);
-
-			using (var quickCta = ui.Column("hm_quick_cta")
-				.Position(EgoPosition.Absolute).Inset(ctaY, ctaX).Size(ctaW, ctaH)
-				.Pad(12f, 16f).Gap(4f).Justify(EgoJustify.SpaceBetween)
-				.Bg(CyberTokens.LimeTileTop).Grad(ui, CyberTokens.BgSteelBot, 90f)
-				.Border(2.4f, CyberTokens.LimeBright).Chamfer(12f, 12f, 12f, 12f)
-				.Shadow(0f, 0f, 22f, CyberTokens.LimeGlow)
-				.Interactive())
-			{
-				bool hov = quickCta.Result().Hovered;
-				if (hov)
-				{
-					ref EgoNodeStyle st = ref ui.Arena.Get(quickCta.NodeIndex).Style;
-					st.Background = CyberTokens.LimeSelectedTint;
-					st.Shadow = new EgoShadow(0f, 0f, 30f, 0f, CyberTokens.LimeGlow);
-				}
-
-				using (ui.Row("hq_top").Width(ctaW - 32f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-				{
-					ui.Label("hq_t", mode.Title).Bold().FontSize(18f).Color(CyberTokens.LimeBright);
-					bool showEgo = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-					ui.Label("hq_en", showEgo ? "EgoOCG [实验性]" : "OCGCore").Bold().FontSize(12f).Color(showEgo ? CyberTokens.Gold : CyberTokens.CyanBright);
-				}
-
-				using (ui.Row("hq_mid").Width(ctaW - 32f).Gap(12f).Align(EgoAlign.Center))
-				{
-					using (ui.Row("hq_crest").Size(48f, 48f).Shrink(0f)
-						.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-						.Bg(CyberTokens.LimeSelectedTint).Border(1.8f, CyberTokens.LimeBright)
-						.Chamfer(12f, 12f, 12f, 12f))
-					{
-						CyberIcons.Render(ui, "hq_cg", CyberIcon.Swords, 24f, CyberTokens.LimeBright);
-					}
-					using (ui.Column("hq_info").Grow(1f).Gap(2f))
-					{
-						DuelHudState.DeckItem? botDeck = GetSelectedBotDeck(s);
-						string vsName = botDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(botDeck.Name) : "AI 试作对手";
-						ui.Label("hq_vs", $"对手：{vsName}").Bold().FontSize(13f).Color(CyberTokens.TextPrimary);
-						ui.Label("hq_go", "点击立即进入 3D 决斗场 ▸").Bold().FontSize(12.5f).Color(CyberTokens.LimeBright);
-					}
-				}
-
-				if (quickCta.Clicked())
-					LaunchCurrentModeDuel(s, in cb);
-			}
-		}
-	}
-
-	private static void RenderHomeTopBar(
-		EgoUi ui, MainLobbyState s, in Callbacks cb, float vpW, float padL, float padR, float padT, bool compact)
-	{
-		float barW = vpW - padL - padR;
-		using (ui.Row("hm_topbar")
-			.Position(EgoPosition.Absolute).Inset(padT, padL).Size(barW, 60f)
-			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
-		{
-			// Left: Player Octagonal Avatar + Chamfered Nameplate + Active Engine Crest
-			using (var prof = ui.Row("hm_prof").Height(56f).Pad(4f, 12f).Gap(10f).Align(EgoAlign.Center)
-				.Bg(CyberTokens.PanelGlass)
-				.Border(1.4f, CyberTokens.SilverBorder).Chamfer(14f, 10f, 10f, 14f)
-				.Interactive())
-			{
-				using (ui.Div("hp_av").Size(44f, 44f).Pad(2f).Shrink(0f)
-					.Bg(CyberTokens.BgBlackBtn).Border(1.8f, CyberTokens.CyanBright)
-					.Chamfer(10f, 10f, 10f, 10f).Overflow(EgoOverflow.Hidden))
-				{
-					if (s.PlayerAvatarTexId != 0UL)
-						ui.Image("hp_avi", s.PlayerAvatarTexId).Size(40f, 40f);
-				}
-				using (ui.Column("hp_txt").Gap(2f))
-				{
-					ui.Label("hp_nm", $"{s.PlayerName}  [{s.PlayerGenderLabel}]").Bold().FontSize(14.5f).Color(CyberTokens.TextPrimary);
-					bool showEgoTop = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-					string engStr = showEgoTop ? "EgoOCG [实验性]" : "OCGCore 原生";
-					ui.Label("hp_sub", $"已载入 {s.TotalCardCount} 卡 · {engStr}").FontSize(11.5f).Color(showEgoTop ? CyberTokens.Gold : CyberTokens.CyanBright);
-				}
-				if (prof.Clicked())
-					cb.OpenSettings();
-			}
-
-			// Right: Utility Icon Bar (Theme Quick Switch / Deck Count / Missions / Characters / Hot-Reload / Spectate / Credits / Settings / Submenu)
-			using (ui.Row("hm_util").Gap(8f).Align(EgoAlign.Center))
-			{
-				if (!compact)
-				{
-					if (CyberPrimitives.ThemeQuickPill(ui, "hm_theme_pill", 36f))
-					{
-						string nextId = EgoProThemes.CycleNext(showToast: true);
-						cb.EmitLobbyAction($"set_ui_theme:{nextId}");
-					}
-
-					using (var cardPill = ui.Row("hm_cards_pill").Height(36f).Pad(0f, 14f).Gap(8f).Align(EgoAlign.Center)
-						.Bg(CyberTokens.BgBlackBtn).Border(1.2f, CyberTokens.CyanRule).Chamfer(8f, 8f, 8f, 8f).Interactive())
-					{
-						CyberIcons.Render(ui, "hcp_i", CyberIcon.Layers, 16f, CyberTokens.CyanBright);
-						ui.Label("hcp_v", $"{s.PlayerDecks.Count} 牌组").Bold().FontSize(13.5f).Color(CyberTokens.TextPrimary);
-						CyberIcons.Render(ui, "hcp_a", CyberIcon.ChevronRight, 14f, CyberTokens.TextMuted);
-						if (cardPill.Clicked())
-						{
-							s.MarkMissionProgress("open_deck_editor", 1);
-							cb.OpenDeckEditor();
-						}
-					}
-				}
-
-				int claimable = s.CountClaimableMissions();
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_mis", CyberIcon.Star, "任务", 64f,
-					badgeText: claimable > 0 ? claimable.ToString() : null))
-					s.NavigateTo(LobbyScreen.MissionBoard);
-
-				string? cgBadge = s.CgGallerySnapshot is { TotalCount: > 0 } cgs ? $"{cgs.UnlockedCount}/{cgs.TotalCount}" : null;
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_cg", CyberIcon.Sparkles, "CG", 58f, badgeText: cgBadge))
-				{
-					cb.RefreshCgGallery?.Invoke();
-					s.CgGallery.GridScrollY = 0f;
-					s.NavigateTo(LobbyScreen.CgGallery);
-				}
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_chr", CyberIcon.Pencil, "工坊", 62f))
-					cb.OpenCharacterEditor();
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_rel", CyberIcon.RefreshCw, "热载", 62f))
-					cb.EmitLobbyAction("hot_reload_project");
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_spec", CyberIcon.Eye, "观战", 62f))
-					LaunchSpectateDuel(s, in cb);
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_cred", CyberIcon.Scale, "关于", 62f))
-				{
-					s.CreditsPanel.ActiveSectionIdx = 0;
-					s.CreditsScroll.ResetScroll();
-					s.NavigateTo(LobbyScreen.Credits);
-				}
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_set", CyberIcon.Settings, "设置", 62f))
-					cb.OpenSettings();
-
-				if (CyberLobbyWidgets.TopIconAction(ui, "top_sub", CyberIcon.Menu, "副菜单", 68f, active: s.SubmenuOpen))
-					s.SubmenuOpen = !s.SubmenuOpen;
-			}
-		}
-	}
-
-	private static void RenderHomeCarouselCard(EgoUi ui, MainLobbyState s, float w, in Callbacks cb)
-	{
-		CarouselSlideDescriptor slide = GetCarouselSlide(s.CarouselIndex);
-		const float h = 112f;
-
-		using (ui.Column("hm_caro_wrap").Width(w).Gap(6f).Shrink(0f).Align(EgoAlign.Center))
-		{
-			using (var box = ui.Row("hm_caro").Size(w, h).Pad(10f, 10f).Gap(8f).Align(EgoAlign.Center)
-				.Bg(CyberTokens.BgModalTop).Grad(ui, CyberTokens.BgModalBot, 90f)
-				.Border(1.8f, slide.Accent).Chamfer(8f, 8f, 8f, 8f)
-				.Shadow(0f, 0f, 14f, slide.Accent.WithAlpha(0.35f)))
-			{
-				if (CyberPrimitives.CompactIconButton(ui, "caro_l", CyberIcon.ChevronLeft, 26f, 44f, iconSize: 16f))
-				{
-					s.CarouselIndex = (s.CarouselIndex - 1 + CarouselSlideCount) % CarouselSlideCount;
-					s.CarouselTimer = 0f;
-				}
-
-				using (var mid = ui.Column("caro_mid").Grow(1f).Gap(4f).Interactive())
-				{
-					using (ui.Row("caro_tr").Gap(6f).Align(EgoAlign.Center))
-					{
-						CyberIcons.Render(ui, "caro_ic", slide.Icon, 15f, slide.Accent);
-						ui.Label("caro_t", slide.Title).Bold().FontSize(14f).Color(slide.Accent);
-					}
-					ui.Label("caro_b", slide.Body).Width(w - 92f).FontSize(11.8f).Color(CyberTokens.TextPrimary);
-					if (mid.Clicked())
-					{
-						int idx = ((s.CarouselIndex % CarouselSlideCount) + CarouselSlideCount) % CarouselSlideCount;
-						if (idx == 0) cb.OpenSettings();
-						else if (idx == 1) s.NavigateTo(LobbyScreen.DuelModeHub);
-						else if (idx == 2) s.NavigateTo(LobbyScreen.SoloHub);
-						else if (idx == 3) cb.OpenDeckEditor();
-						else
-						{
-							s.CreditsPanel.ActiveSectionIdx = 0;
-							s.CreditsScroll.ResetScroll();
-							s.NavigateTo(LobbyScreen.Credits);
-						}
-					}
-				}
-
-				if (CyberPrimitives.CompactIconButton(ui, "caro_r", CyberIcon.ChevronRight, 26f, 44f, iconSize: 16f))
-				{
-					s.CarouselIndex = (s.CarouselIndex + 1) % CarouselSlideCount;
-					s.CarouselTimer = 0f;
-				}
-			}
-
-			// Pagination Dots
-			using (ui.Row("caro_dots").Gap(6f).Justify(EgoJustify.Center).Align(EgoAlign.Center))
-			{
-				for (int i = 0; i < CarouselSlideCount; i++)
-				{
-					bool on = i == ((s.CarouselIndex % CarouselSlideCount) + CarouselSlideCount) % CarouselSlideCount;
-					using (var d = ui.Div($"cdot_{i}").Size(on ? 18f : 7f, 7f)
-						.Bg(on ? CyberTokens.LimeBright : CyberTokens.SilverBorderDim).Radius(4f).Interactive())
-					{
-						if (d.Clicked()) { s.CarouselIndex = i; s.CarouselTimer = 0f; }
-					}
-				}
-			}
-		}
-	}
-
-	private static void RenderHomeMissionCard(EgoUi ui, MainLobbyState s, float w)
-	{
-		int openCnt = s.CountOpenMissions();
-		int claimCnt = s.CountClaimableMissions();
-		using var card = ui.Row("hm_mission").Size(w, 68f).Shrink(0f).Pad(10f, 16f).Gap(12f)
-			.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
-			.Bg(CyberTokens.IsLight ? EgoColor.FromRgba(237, 233, 254, 248) : EgoColor.FromRgba(34, 20, 86, 238))
-			.Grad(ui, CyberTokens.IsLight ? EgoColor.FromRgba(245, 243, 255, 252) : EgoColor.FromRgba(16, 12, 46, 246), 135f)
-			.Border(1.4f, claimCnt > 0 ? CyberTokens.LimeBright : CyberTokens.Violet)
-			.Chamfer(8f, 8f, 8f, 8f)
-			.Interactive();
-
-		if (card.Result().Hovered)
-		{
-			ref EgoNodeStyle st = ref ui.Arena.Get(card.NodeIndex).Style;
-			st.BorderColor = CyberTokens.LimeBright;
-			st.Shadow = new EgoShadow(0f, 0f, 16f, 0f, CyberTokens.LimeGlow);
-		}
-
-		using (ui.Column("hm_mis_l").Grow(1f).Gap(2f))
-		{
-			ui.Label("hm_mis_en", "MISSION").Bold().FontSize(18f).Color(CyberTokens.TextPrimary);
-			ui.Label("hm_mis_cn", claimCnt > 0 ? $"有 {claimCnt} 项探索里程碑可确认" : "查看决斗与构筑探索任务")
-				.FontSize(12.2f).Color(claimCnt > 0 ? CyberTokens.LimeBright : CyberTokens.CyanBright);
-		}
-
-		if (openCnt > 0)
-			CyberLobbyWidgets.AlertBadge(ui, "hm_mis_bdg", openCnt.ToString(), 24f);
-
-		if (card.Clicked())
-			s.NavigateTo(LobbyScreen.MissionBoard);
-	}
-
-	// =========================================================================
 	// Screen 2: Duel Mode Hub & Match Setup (Reference Image 4)
 	// =========================================================================
 
@@ -814,6 +252,7 @@ public static class MainLobbyViews
 		float padB = 20f + s.SafeBottom;
 		float usableW = MathF.Max(320f, vpW - padL - padR);
 		const float topBarH = 56f;
+		bool compact = usableW < 1160f || vpH - padT - padB < 620f;
 
 		s.SelectedDuelModeIdx = Math.Clamp(s.SelectedDuelModeIdx, 0, DuelModeCount - 1);
 		DuelModeDescriptor mode = GetDuelMode(s.SelectedDuelModeIdx);
@@ -858,25 +297,26 @@ public static class MainLobbyViews
 						.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 						.Bg(CyberTokens.BgSubmenuRow))
 					{
-						ui.Label("dh_lc1", $"EgoPro {mode.EnTitle}").Bold().FontSize(14f).Color(CyberTokens.LimeBright);
+						ui.Label("dh_lc1", compact ? mode.EnTitle : $"EgoPro {mode.EnTitle}").Ellipsis(1).Bold().FontSize(14f).Color(CyberTokens.LimeBright);
 						bool showEgoCap = s.DeveloperMode && string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
 						string engLbl = showEgoCap ? "EgoOCG [实验性]" : "OCGCore 原生";
-						ui.Label("dh_lc2", $"规则核心：{engLbl}").Bold().FontSize(13f).Color(showEgoCap ? CyberTokens.Gold : CyberTokens.TextMuted);
+						ui.Label("dh_lc2", compact ? engLbl : $"规则核心：{engLbl}").Ellipsis(1).Bold().FontSize(13f).Color(showEgoCap ? CyberTokens.Gold : CyberTokens.TextMuted);
 					}
 
 					// Center Big Mode Emblem Stage
-					using (ui.Column("dh_l_hero").Grow(1f).Width(leftW).Pad(22f).Gap(12f)
+					using (ui.Column("dh_l_hero").Grow(1f).Width(leftW).Pad(compact ? 12 : 22).Gap(compact ? 6 : 12)
 						.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 						.Bg(mode.AccentTop).Grad(ui, mode.AccentBot, 135f))
 					{
-						using (ui.Row("dh_crest").Size(112f, 112f).Shrink(0f)
+						float emblemSize = compact ? 84f : 112f;
+						using (ui.Row("dh_crest").Size(emblemSize, emblemSize).Shrink(0f)
 							.Justify(EgoJustify.Center).Align(EgoAlign.Center)
 							.Bg(CyberTokens.PanelGlass)
 							.Border(3f, mode.RingCol).Chamfer(26f, 26f, 26f, 26f)
 							.Shadow(0f, 0f, 28f, mode.RingCol.WithAlpha(0.55f)))
 						{
 							string emblem = s.SelectedDuelModeIdx switch { 1 => "Bo3", 2 => "2v2", 3 => "AI", _ => "1v1" };
-							ui.Label("dh_cg", emblem).Bold().FontSize(34f).Color(mode.RingCol);
+							ui.Label("dh_cg", emblem).Bold().FontSize(compact ? 25 : 34).Color(mode.RingCol);
 						}
 
 						ui.Label("dh_mt", mode.Title).Bold().FontSize(28f).Color(CyberTokens.TextPrimary);
@@ -906,8 +346,10 @@ public static class MainLobbyViews
 									ref EgoNodeStyle st = ref ui.Arena.Get(tile.NodeIndex).Style;
 									st.Shadow = new EgoShadow(0f, 0f, 14f, 0f, CyberTokens.LimeGlow);
 								}
-								ui.Label($"dhm_e_{i}", dm.EnTitle).Bold().FontSize(11f).Color(sel ? CyberTokens.LimeBright : CyberTokens.CyanBright);
-								ui.Label($"dhm_t_{i}", dm.Title).Bold().FontSize(12.5f).Color(EgoColor.White);
+								string shortMode = i switch { 0 => "1v1", 1 => "BO3", 2 => "2v2", _ => "AI" };
+								string shortTitle = i switch { 0 => "标准决斗", 1 => "换备赛", 2 => "搭档双打", _ => "观战" };
+								ui.Label($"dhm_e_{i}", compact ? shortMode : dm.EnTitle).Bold().FontSize(11f).Color(sel ? CyberTokens.LimeBright : CyberTokens.CyanBright).Ellipsis(1);
+								ui.Label($"dhm_t_{i}", compact ? shortTitle : dm.Title).Bold().FontSize(12.5f).Color(CyberTokens.TextPrimary).Ellipsis(1);
 								if (tile.Clicked())
 									s.SelectedDuelModeIdx = i;
 							}
@@ -926,7 +368,7 @@ public static class MainLobbyViews
 						if (s.DeveloperMode)
 						{
 							bool isEgo = string.Equals(s.OcgEngine, "ego_ocg", StringComparison.OrdinalIgnoreCase);
-							if (CyberPrimitives.SubmenuRow(ui, "dh_eng", "规则核心切换 [实验性]", rightW, 46f,
+							if (CyberPrimitives.SubmenuRow(ui, "dh_eng", compact ? "规则核心" : "规则核心切换 [实验性]", rightW, 46f,
 								rightHint: isEgo ? "EgoOCG [实验性]" : "OCGCore (原生)"))
 							{
 								s.OcgEngine = isEgo ? "native" : "ego_ocg";
@@ -935,14 +377,14 @@ public static class MainLobbyViews
 						}
 
 						DuelHudState.DeckItem? bot1 = GetSelectedBotDeck(s);
-						if (CyberPrimitives.SubmenuRow(ui, "dh_bot1", s.SelectedDuelModeIdx == 2 ? "对手 1 卡组" : "对手 AI 卡组", rightW, 46f,
+						if (CyberPrimitives.SubmenuRow(ui, "dh_bot1", s.SelectedDuelModeIdx == 2 ? "对手 1 卡组" : "对手卡组", rightW, 46f,
 							rightHint: bot1 is not null ? CyberDeckBoxCard.CleanDeckLabel(bot1.Name) : "默认"))
 							OpenEmbeddedDeckPicker(s, "bot1");
 
 						if (s.SelectedDuelModeIdx == 2)
 						{
 							DuelHudState.DeckItem? pt = s.PlayerDecks.Count > 0 ? s.PlayerDecks[Math.Clamp(s.SelectedPartnerDeckIdx, 0, s.PlayerDecks.Count - 1)] : null;
-							if (CyberPrimitives.SubmenuRow(ui, "dh_pt", "2v2 AI 搭档卡组", rightW, 46f,
+							if (CyberPrimitives.SubmenuRow(ui, "dh_pt", "搭档卡组", rightW, 46f,
 								rightHint: pt is not null ? CyberDeckBoxCard.CleanDeckLabel(pt.Name) : "默认"))
 								OpenEmbeddedDeckPicker(s, "partner");
 
@@ -954,7 +396,7 @@ public static class MainLobbyViews
 						else
 						{
 							string tmTxt = s.TurnTimerSeconds <= 0 ? "无限思考" : $"{s.TurnTimerSeconds} 秒";
-							if (CyberPrimitives.SubmenuRow(ui, "dh_cfg", "完整游戏与规则设置", rightW, 46f, rightHint: tmTxt))
+							if (CyberPrimitives.SubmenuRow(ui, "dh_cfg", "规则设置", rightW, 46f, rightHint: tmTxt))
 								cb.OpenSettings();
 						}
 					}
@@ -963,9 +405,9 @@ public static class MainLobbyViews
 					using (ui.Column("dh_r_bot").Width(rightW).Gap(12f).Shrink(0f))
 					{
 						DuelHudState.DeckItem? pDeck = GetSelectedPlayerDeck(s);
-						using (var dCard = ui.Column("dh_pdeck_card").Width(rightW).Height(150f).Pad(10f, 14f).Gap(6f)
+						using (var dCard = ui.Column("dh_pdeck_card").Width(rightW).Height(compact ? 108 : 150).Pad(10f, 14f).Gap(6f)
 							.Justify(EgoJustify.Center).Align(EgoAlign.Center)
-							.Bg(EgoColor.FromRgba(16, 22, 34, 232))
+							.Bg(CyberTokens.BgModalBot)
 							.Border(1.4f, CyberTokens.SilverBorder).Chamfer(10f, 10f, 10f, 10f)
 							.Interactive())
 						{
@@ -978,11 +420,11 @@ public static class MainLobbyViews
 
 							EgoColor caseCol = CyberDeckBoxCard.ResolveDeckCaseColor(cb.GetCosmetics(), pDeck?.Id ?? "default");
 							CyberDeckBoxCard.RenderShowcaseGraphic(
-								ui, "dh_pd_gfx", rightW - 40f, 88f, caseCol,
+								ui, "dh_pd_gfx", rightW - 40f, compact ? 48f : 86f, caseCol,
 								pDeck?.PickupCodes ?? [], cb.ResolveCardArt);
 
 							string nm = pDeck is not null ? CyberDeckBoxCard.CleanDeckLabel(pDeck.Name) : "星光原创卡组";
-							ui.Label("dh_pd_nm", $"{nm}  (点击更换出战牌组 ›)").Bold().FontSize(13.5f)
+							ui.Label("dh_pd_nm", $"切换出战牌组  ›  {nm}").Bold().FontSize(13.5f).MaxWidth(rightW - 30f).Ellipsis(1)
 								.Color(dCard.Result().Hovered ? CyberTokens.LimeBright : CyberTokens.TextPrimary);
 
 							if (dCard.Clicked())
@@ -1145,15 +587,15 @@ public static class MainLobbyViews
 			.Position(EgoPosition.Absolute).Inset(padT, 0f).Size(vpW, topBarH + 2f))
 		{
 			using (ui.Row($"{prefix}_hdr")
-				.Size(vpW, topBarH).Pad(6f, padL)
+				.Size(vpW, topBarH).Pad(6f, padL - ui.Input.SafeArea.Left + ui.Input.SafeArea.Right, 6f, padL)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgHeaderBar))
 			{
-				using (ui.Row($"{prefix}_hl").Gap(14f).Align(EgoAlign.Center))
+				using (CyberPrimitives.SectionRibbon(ui, $"{prefix}_hl", 50f))
 				{
-					if (CyberPrimitives.CircleBackButton(ui, $"{prefix}_back", 38f))
+					if (CyberPrimitives.CircleBackButton(ui, $"{prefix}_back", 44f))
 						onBack();
-					ui.Label($"{prefix}_ht", title).Bold().FontSize(20f).Color(CyberTokens.TextPrimary);
+					ui.Label($"{prefix}_ht", title).MinWidth(0).Ellipsis(1).Bold().FontSize(20f).Color(EgoColor.White);
 				}
 
 				if (rightExtra is not null)
@@ -1166,11 +608,12 @@ public static class MainLobbyViews
 		}
 	}
 
-	private static void RenderLobbySubmenuDrawer(EgoUi ui, MainLobbyState s, in Callbacks cb)
+	private static void RenderLobbySubmenuDrawer(EgoUi ui, EgoGuiCanvasHost host, MainLobbyState s, in Callbacks cb)
 	{
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		float drawerW = MathF.Min(420f, vpW * 0.42f);
+		var safe = ui.Input.SafeViewportRect;
+		float drawerW = MathF.Min(host.UiFontScale > 1.5f ? 510f : 420f, safe.Width);
 
 		using (var scrim = ui.Div("lsub_scrim")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
@@ -1181,25 +624,34 @@ public static class MainLobbyViews
 		}
 
 		using (ui.Column("lsub_drawer")
-			.Position(EgoPosition.Fixed).Inset(0f, vpW - drawerW).Size(drawerW, vpH).ZIndex(106)
-			.Pad(20f + s.SafeTop, 20f).Gap(10f)
+			.Position(EgoPosition.Fixed).Inset(0f, safe.Right - drawerW).Size(vpW - safe.Right + drawerW, vpH).ZIndex(106)
+			.Pad(16f + ui.Input.SafeArea.Top, 20f + ui.Input.SafeArea.Right, 16f + ui.Input.SafeArea.Bottom, 20f).Gap(10f)
 			.Bg(CyberTokens.BgSubmenuPanel)
 			.Border(1.4f, CyberTokens.CyanHairline)
-			.Shadow(-12f, 0f, 36f, EgoColor.FromRgba(0, 0, 0, 220))
+			.Shadow(-12f, 0f, 36f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			float rowW = drawerW - 40f;
 
 			using (ui.Row("lsub_hdr").Width(rowW).Height(42f).Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center))
 			{
-				ui.Label("lsub_t", "副菜单 · 系统导航").Bold().FontSize(17.5f).Color(CyberTokens.TextPrimary);
-				if (CyberPrimitives.CircleCloseButton(ui, "lsub_x", 32f))
+				ui.Label("lsub_t", "系统菜单").Bold().FontSize(19f).Color(CyberTokens.TextPrimary);
+				if (CyberPrimitives.CircleCloseButton(ui, "lsub_x", 42f))
 					s.SubmenuOpen = false;
 			}
 			CyberPrimitives.CyanGlowDivider(ui, "lsub_div", rowW);
+			var callbacks = cb;
+			EgoClampedScroll.Render(ui, host, "lsub_scroll", s.SubmenuScroll, rowW, MathF.Max(48, safe.Height - 106f),
+				(u, w) => RenderSubmenuItems(u, s, w, in callbacks), allowScroll: !s.NoticeDialogOpen);
+		}
+	}
 
+	private static void RenderSubmenuItems(EgoUi ui, MainLobbyState s, float rowW, in Callbacks cb)
+	{
+		using (ui.Column("items").Width(rowW).Gap(9f).Shrink(0f))
+		{
 			ui.Label("lsub_g1", "玩法与设置").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_theme", "切换界面主题外观", rowW, 46f, rightHint: EgoProThemes.Current.Name, accentPrimary: true))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_theme", "界面配色", rowW, 46f, rightHint: EgoProThemes.Current.Name, accentPrimary: true))
 			{
 				string nextId = EgoProThemes.CycleNext(showToast: true);
 				cb.EmitLobbyAction($"set_ui_theme:{nextId}");
@@ -1209,12 +661,12 @@ public static class MainLobbyViews
 				s.SubmenuOpen = false;
 				cb.OpenSettings();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_dk", "我的牌组 / 卡组编辑器", rowW, 48f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_dk", "卡组编辑", rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenDeckEditor();
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", "游戏与 Mod 创作工作台 (剧本/角色/Mod/清单)", rowW, 48f, rightHint: "Studio"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_ch", "创作工坊", rowW, 48f, rightHint: "Studio"))
 			{
 				s.SubmenuOpen = false;
 				cb.OpenCharacterEditor();
@@ -1227,7 +679,7 @@ public static class MainLobbyViews
 			string cgHint = s.CgGallerySnapshot is { TotalCount: > 0 } cgSnap
 				? $"{cgSnap.UnlockedCount}/{cgSnap.TotalCount}"
 				: "画廊";
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_cg", "CG 鉴赏室 · 事件插画图鉴", rowW, 48f, rightHint: cgHint))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_cg", "CG 事件画廊", rowW, 48f, rightHint: cgHint))
 			{
 				s.SubmenuOpen = false;
 				cb.RefreshCgGallery?.Invoke();
@@ -1242,7 +694,7 @@ public static class MainLobbyViews
 			}
 
 			ui.Label("lsub_g2", "外置资源与热重载").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_ygo", "一键扫描 / 挂载外部素材", rowW, 48f, rightHint: s.HasExternalData ? "已挂载" : "BYOD"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_ygo", "扫描外部素材", rowW, 48f, rightHint: s.HasExternalData ? "已挂载" : "BYOD"))
 			{
 				s.SubmenuOpen = false;
 				cb.EmitLobbyAction("scan_mobile_ygomobile");
@@ -1254,14 +706,14 @@ public static class MainLobbyViews
 			}
 
 			ui.Label("lsub_g3", "关于、许可与致谢").FontSize(12.5f).Color(CyberTokens.TextMuted);
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", "关于 EgoPro · 原作归属、开源许可与致谢", rowW, 48f, rightHint: "关于"))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_credits", "关于 EgoPro 与开源许可", rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				s.CreditsPanel.ActiveSectionIdx = 0;
 				s.CreditsScroll.ResetScroll();
 				s.NavigateTo(LobbyScreen.Credits);
 			}
-			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", "快速查阅原作标注与非商用声明", rowW, 48f))
+			if (CyberPrimitives.SubmenuRow(ui, "lsub_notice", "原作与非商用声明", rowW, 48f))
 			{
 				s.SubmenuOpen = false;
 				s.NoticeDialogTitle = "关于 EgoPro / EgoAlterSphere · 版权与许可声明";
@@ -1272,6 +724,7 @@ public static class MainLobbyViews
 			{
 				s.SubmenuOpen = false;
 				s.History.Clear();
+				s.HistoryReturnFocus.Clear();
 				s.CurrentScreen = LobbyScreen.Title;
 			}
 		}
@@ -1502,7 +955,7 @@ public static class MainLobbyViews
 				ui.Div("cr_side_grow").Grow(1f).Dispose();
 
 				using (ui.Column("cr_side_note").Width(sideW).Shrink(0f).Pad(12f, 14f).Gap(5f)
-					.Bg(EgoColor.FromRgba(8, 16, 28, 224))
+					.Bg(CyberTokens.BgSettingCard)
 					.Border(1.2f, CyberTokens.CyanHairline)
 					.Chamfer(8f, 8f, 8f, 8f))
 				{

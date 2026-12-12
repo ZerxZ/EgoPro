@@ -98,6 +98,9 @@ public sealed class MainLobbyState
 	public float PulseClock;
 	public float CarouselTimer;
 	public int CarouselIndex;
+	public string[] LobbyPortraits = [];
+	public bool CanChoosePortraits;
+	public readonly EgoClampedScrollState SubmenuScroll = new();
 
 	// Player & Catalog Snapshot (Synced from BackendBridge)
 	public string PlayerName = EraGenderRules.DefaultPlayerName;
@@ -174,7 +177,7 @@ public sealed class MainLobbyState
 
 	// Two-Tier Unlimited Character -> Save Slot & Portrait Picker State
 	public WorldSaveSlotCatalog? WorldSaveCatalog;
-	public int NewGameStep; // 0=模式, 1=主角档案与立绘, 2=初始卡组, 3=创建角色启程
+	public int NewGameStep; // 0=模式, 1=主角档案与立绘, 2=签约启程
 	public EraWorldGameMode NewGameMode = EraWorldGameMode.Story;
 	public string NewGamePlayerName = EraGenderRules.DefaultPlayerName;
 	public EraGender NewGamePlayerGender = EraGenderRules.DefaultPlayerGender;
@@ -356,16 +359,16 @@ public sealed class MainLobbyState
 		}
 	}
 
-	public void Tick(float dt)
+	public void Tick(float dt, bool rotateBanner)
 	{
 		PulseClock += dt;
-		if (CurrentScreen == LobbyScreen.Home && !HasAnyModalOverlay)
+		if (rotateBanner && MainLobbyViews.HighlightCount > 1 && CurrentScreen == LobbyScreen.Home && !HasAnyModalOverlay)
 		{
 			CarouselTimer += dt;
 			if (CarouselTimer >= 5.5f)
 			{
 				CarouselTimer = 0f;
-				CarouselIndex = (CarouselIndex + 1) % 4;
+				CarouselIndex = (CarouselIndex + 1) % MainLobbyViews.HighlightCount;
 			}
 		}
 	}

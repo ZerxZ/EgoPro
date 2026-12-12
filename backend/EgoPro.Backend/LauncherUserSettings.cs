@@ -137,9 +137,14 @@ public sealed class LauncherUserSettings
     [JsonPropertyName("ui_font_scale")]
     public float UiFontScale { get; set; } = 0f;
 
-    /// <summary>全局 UI 界面主题标识："cyber_lime" | "azure_starlight" | "crimson_obsidian" | "sakura_twilight" | "emerald_tactical" | "ivory_daylight"。</summary>
+    [JsonPropertyName("lobby_portraits")]
+    public string[] LobbyPortraits { get; set; } = [];
+
+    public const string DefaultUiTheme = "skyline";
+
+    /// <summary>EraScript 界面主题 ID。未知 ID 由展示层回退，保留暂时卸载的 Mod 设置。</summary>
     [JsonPropertyName("ui_theme")]
-    public string UiTheme { get; set; } = "cyber_lime";
+    public string UiTheme { get; set; } = DefaultUiTheme;
 
     /// <summary>低配降级模式：开启后跳过自定义 SDF 着色器，改用底层原生多边形圆角/圆弧合批绘制。</summary>
     [JsonPropertyName("low_effects_mode")]

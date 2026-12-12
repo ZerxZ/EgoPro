@@ -413,7 +413,7 @@ public static class CyberCardDetailPanel
 			}
 		}
 
-		// 5. Spacious Scrollable Card Effect Text Well (100% Theme-Adaptive for Dark Obsidian & Warm Ivory!)
+		// 5. 可滚动的卡片效果说明
 		float descW = width - 22f;
 		string formattedDesc = FormatEffectParagraphs(m.Description);
 		EgoColor descWellBg = CyberTokens.IsLight

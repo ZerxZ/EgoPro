@@ -325,7 +325,6 @@ public static class CyberCgGalleryView
 			state.CloseViewerIfOpen();
 		}
 
-		bool isLight = EgoOrbitalPalette.ObsidianTop.RelativeLuminance() >= 0.35f;
 		float safeX = safe.Left;
 		float safeY = safe.Top;
 		float safeW = MathF.Max(300f, w - safe.Horizontal);
@@ -337,7 +336,7 @@ public static class CyberCgGalleryView
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = new EgoRect(0f, 0f, w, h),
-			FillColor = isLight ? EgoColor.FromRgba(16, 28, 48, 212) : EgoColor.FromRgba(5, 9, 18, 236),
+			FillColor = CyberTokens.BackdropDim,
 			ZIndex = baseZIndex,
 		});
 
@@ -358,7 +357,7 @@ public static class CyberCgGalleryView
 			BorderColor = EgoOrbitalPalette.ElectricCyan.WithAlpha(0.68f),
 			BorderWidth = 1.4f,
 			Radius = EgoCornerRadii.All(16f),
-			Shadow = new EgoShadow(0f, 10f, 34f, 0f, EgoColor.FromRgba(0, 0, 0, 185)),
+			Shadow = new EgoShadow(0f, 10f, 34f, 0f, MainLobbyViews.Shade),
 			ZIndex = baseZIndex + 1,
 		});
 
@@ -723,8 +722,8 @@ public static class CyberCgGalleryView
 			{
 				Kind = EgoDrawCmdKind.SdfRect,
 				Rect = imgR,
-				FillColor = EgoColor.FromRgba(12, 16, 28, 240),
-				GradientEndColor = EgoColor.FromRgba(20, 26, 44, 245),
+				FillColor = CyberTokens.BgTabInactive,
+				GradientEndColor = CyberTokens.BgSteelDeep,
 				GradientAngleDeg = 135f,
 				Radius = new EgoCornerRadii(8f, 8f, 0f, 0f),
 				ZIndex = z + 2,
@@ -830,7 +829,7 @@ public static class CyberCgGalleryView
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = topBar,
-			FillColor = EgoColor.FromRgba(8, 13, 24, 206),
+			FillColor = CyberTokens.PanelGlass,
 			BorderColor = accent.WithAlpha(0.45f),
 			BorderWidth = 1f,
 			Radius = EgoCornerRadii.All(12f),
@@ -960,7 +959,7 @@ public static class CyberCgGalleryView
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = botBar,
-			FillColor = EgoColor.FromRgba(8, 13, 24, 212),
+			FillColor = CyberTokens.PanelGlass,
 			BorderColor = accent.WithAlpha(0.42f),
 			BorderWidth = 1f,
 			Radius = EgoCornerRadii.All(12f),
@@ -972,7 +971,7 @@ public static class CyberCgGalleryView
 			: $"{entry.Title}  —  {entry.Subtitle}";
 		ui.DrawBuffer.AddText(
 			new EgoRect(botBar.X + 16f, botBar.Y + 10f, botBar.Width - 180f, 22f),
-			ui.TextArena.Alloc(capTitle), 14.5f, accent.EnsureReadableOn(EgoColor.FromRgba(8, 13, 24, 255), 4.2f),
+			ui.TextArena.Alloc(capTitle), 14.5f, accent.EnsureReadableOn(CyberTokens.PanelGlass, 4.2f),
 			bold: true, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: z + 6);
 
 		string metaRight = !string.IsNullOrWhiteSpace(entry.UnlockedAtUtc)
@@ -1107,7 +1106,7 @@ public static class CyberCgGalleryView
 		{
 			Kind = EgoDrawCmdKind.SdfRect,
 			Rect = rect,
-			FillColor = hov ? EgoOrbitalPalette.ObsidianPillAlt.WithAlpha(0.96f) : EgoColor.FromRgba(10, 16, 28, 206),
+			FillColor = hov ? EgoOrbitalPalette.ObsidianPillAlt.WithAlpha(0.96f) : CyberTokens.BgBlackBtn,
 			BorderColor = hov ? accent : accent.WithAlpha(0.50f),
 			BorderWidth = hov ? 1.4f : 1.0f,
 			Radius = EgoCornerRadii.All(rect.Height * 0.5f),

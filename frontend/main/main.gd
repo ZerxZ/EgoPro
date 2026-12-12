@@ -20,6 +20,10 @@ var _awaiting_android_storage_permission: bool = false
 
 func _ready() -> void:
 	_apply_mobile_content_scale()
+	var picker := preload("res://frontend/rpg/portrait_picker.gd").new()
+	picker.name = "PortraitPicker"
+	$UILayer.add_child(picker)
+	picker.bind(_lobby)
 
 	_audio = DUEL_AUDIO_SCRIPT.new() as DuelAudioPlayer
 	_audio.name = "DuelAudioPlayer"
@@ -176,6 +180,10 @@ func _refresh_catalog_all() -> void:
 
 
 func _handle_back_request() -> void:
+	var picker := get_node_or_null("UILayer/PortraitPicker") as Control
+	if picker != null and picker.visible:
+		picker.call("close_panel")
+		return
 	if _story_playtest_active:
 		BackendBridge.skip_era_vn()
 		return
@@ -333,11 +341,11 @@ func _on_deck_editor_start_solitaire(no_shuffle: bool, start_hand: int, go_first
 	SceneRouter.goto_solitaire("", no_shuffle, start_hand, go_first, true)
 
 
-func _on_open_settings() -> void:
+func _on_open_settings(initial_tab: int = -1) -> void:
 	_lobby.visible = false
 	_deck_editor.call("close_editor_immediate")
 	_chara_editor.call("close_editor_immediate")
-	_settings.call("open_settings", -1)
+	_settings.call("open_settings", initial_tab)
 
 
 func _on_settings_closed() -> void:
@@ -360,6 +368,9 @@ func _on_settings_start_duel(player_deck_id: String, bot_deck_id: String, specta
 
 
 func _on_lobby_action(action: String) -> void:
+	if action == "open_external_settings":
+		_on_open_settings(3)
+		return
 	if action == "open_rpg_world" or action == "open_voxel_world":
 		SceneRouter.goto_world()
 		return

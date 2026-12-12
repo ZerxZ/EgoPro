@@ -502,6 +502,22 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			_cardShop.SeedDeckCardsIntoInventory(codes);
 	}
 
+	public IReadOnlyList<DeckOptionInfo> GetNpcDeckOptions() =>
+		_mount.BotDecks.Concat(_storyDeckWorkspace.GetLocalDeckOptions()).Concat(_deckWorkspace.GetLocalDeckOptions())
+			.DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+
+	public ExplorationActionOutcome AssignNpcDeck(string npcId, string deckId)
+	{
+		var choice = GetNpcDeckOptions().FirstOrDefault(d => d.Id == deckId);
+		if (choice is not null)
+		{
+			var deck = ResolveAnyDeckData(choice.Id, forBot: true);
+			if (deck.Main.Count is < 40 or > 60 || deck.Extra.Count > 15 || deck.Side.Count > 15)
+				return new(false, "卡组张数不符合要求，请在编辑器中调整。", _rpgWorld.GetExplorationSnapshot());
+		}
+		return _rpgWorld.SetNpcDeck(npcId, choice);
+	}
+
 	public YdkDeckData ResolveAnyDeckData(string? deckId, bool forBot = false)
 	{
 		if (!string.IsNullOrWhiteSpace(deckId))
@@ -1080,13 +1096,14 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 			YdkDeckData playerYdk = request.InlinePlayerDeck is not null
 				? request.InlinePlayerDeck
 				: ResolveAnyDeckData(request.PlayerDeckId, forBot: false);
+			var npcOptions = GetNpcDeckOptions();
 			DeckOptionInfo? botOption = isSolitaire
 				? null
-				: (_mount.BotDecks.FirstOrDefault(d =>
+				: (npcOptions.FirstOrDefault(d =>
 					string.Equals(d.Id, request.BotDeckId, StringComparison.OrdinalIgnoreCase)) ?? _mount.BotDecks.FirstOrDefault());
 			YdkDeckData botYdk = isSolitaire
 				? new YdkDeckData("单人试手木桩卡组", Enumerable.Repeat(OriginalStarlightPack.AriaAceCode, 40).ToList(), [], [], [])
-				: _mount.LoadDeckData(botOption?.Id ?? request.BotDeckId, forBot: true);
+				: ResolveAnyDeckData(botOption?.Id ?? request.BotDeckId, forBot: true);
 			string botYdkPath = isSolitaire
 				? ""
 				: (botOption?.FilePath is { Length: > 0 } existingPath && File.Exists(existingPath)
@@ -1095,23 +1112,21 @@ public sealed partial class DuelBackendService : IDisposable, IAsyncDisposable
 
 			// 2v2 Tag extra seats: Seat 1 Partner + Seat 3 Opponent 2
 			string partnerDeckReqId = string.IsNullOrWhiteSpace(request.PartnerDeckId) ? (request.PlayerDeckId ?? "") : request.PartnerDeckId;
-			DeckOptionInfo? partnerOption = _mount.BotDecks.FirstOrDefault(d =>
+			DeckOptionInfo? partnerOption = npcOptions.FirstOrDefault(d =>
 				string.Equals(d.Id, partnerDeckReqId, StringComparison.OrdinalIgnoreCase))
 				?? _deckWorkspace.GetLocalDeckOptions().FirstOrDefault(d => string.Equals(d.Id, partnerDeckReqId, StringComparison.OrdinalIgnoreCase))
 				?? _mount.PlayerDecks.FirstOrDefault(d => string.Equals(d.Id, partnerDeckReqId, StringComparison.OrdinalIgnoreCase));
 			YdkDeckData partnerYdk = isTag
-				? (_deckWorkspace.TryLoadDeckDataById(partnerDeckReqId, out YdkDeckData? localPartnerYdk) && localPartnerYdk is not null
-					? localPartnerYdk
-					: _mount.LoadDeckData(string.IsNullOrWhiteSpace(partnerDeckReqId) ? null : partnerDeckReqId, forBot: false))
+				? ResolveAnyDeckData(partnerDeckReqId, forBot: false)
 				: playerYdk;
 			string partnerYdkPath = isTag
 				? (partnerOption?.FilePath is { Length: > 0 } pPath && File.Exists(pPath) ? pPath : _mount.MaterializeTempYdk(partnerYdk, "ActivePartnerDeck"))
 				: "";
 
 			string opp2DeckReqId = string.IsNullOrWhiteSpace(request.Opponent2DeckId) ? (botOption?.Id ?? request.BotDeckId ?? "") : request.Opponent2DeckId;
-			DeckOptionInfo? opp2Option = _mount.BotDecks.FirstOrDefault(d =>
+			DeckOptionInfo? opp2Option = npcOptions.FirstOrDefault(d =>
 				string.Equals(d.Id, opp2DeckReqId, StringComparison.OrdinalIgnoreCase)) ?? botOption;
-			YdkDeckData opp2Ydk = isTag ? _mount.LoadDeckData(opp2Option?.Id ?? opp2DeckReqId, forBot: true) : botYdk;
+			YdkDeckData opp2Ydk = isTag ? ResolveAnyDeckData(opp2Option?.Id ?? opp2DeckReqId, forBot: true) : botYdk;
 			string opp2YdkPath = isTag
 				? (opp2Option?.FilePath is { Length: > 0 } o2Path && File.Exists(o2Path) ? o2Path : _mount.MaterializeTempYdk(opp2Ydk, "ActiveOpp2Deck"))
 				: "";

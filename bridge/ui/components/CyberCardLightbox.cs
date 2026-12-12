@@ -7,7 +7,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// 统一复用于「卡组编辑器」与「决斗舞台」的高清卡图详情灯箱：
 /// <para>
-/// • 透底半透明遮罩（柔和透出底层卡组编辑器或决斗场）+ 右上酸柠绿圆环关闭钮 <c>✕</c> + 左右切卡大箭头；<br/>
+/// • 透底半透明遮罩（柔和透出底层卡组编辑器或决斗场）+ 右上角关闭钮 <c>✕</c> + 左右切卡大箭头；<br/>
 /// • 左侧：支持「完整原创程序化合成卡面 / 原画卡图」一键切换、左上禁限红圈、鼠标微倾斜光泽，以及下方斜切高亮「保存卡图」PNG 导出按钮；<br/>
 /// • 右侧：三段科技角标框（<c>┌ ┐ └ ┘</c>）+ 卡种同色高光分隔线 + <c>OCG / TCG / 简中 / 原创 / G:xx</c> 彩色徽章 + 滚轮穿透效果文区。
 /// </para>
@@ -89,7 +89,7 @@ public static class CyberCardLightbox
 		// 1. Translucent frosted scrim (softly reveals underlying Deck Editor / Duel Board!)
 		using (ui.Div("ccl_backdrop")
 			.Position(EgoPosition.Fixed).Inset(0f, 0f).Size(vpW, vpH)
-			.Bg(EgoColor.FromRgba(4, 7, 16, 206)).Grad(ui, EgoColor.FromRgba(10, 14, 30, 214), 135f)
+			.Bg(CyberTokens.BackdropDim).Grad(ui, MainLobbyViews.Navy, 135f)
 			.ZIndex(zBase).CapturePointer())
 		{
 			// Top-Right Signature Acid-Lime Circular "✕" Close Button
@@ -110,7 +110,7 @@ public static class CyberCardLightbox
 				{
 					bool active = m.CanPrev && cb.NavigatePrev is not null;
 					EgoColor col = active
-						? (prevBtn.Result().Hovered ? CyberTokens.LimeBright : EgoColor.White)
+						? (prevBtn.Result().Hovered ? MainLobbyViews.Sky : EgoColor.White)
 						: EgoColor.FromRgba(140, 155, 180, 95);
 					CyberIcons.Render(ui, "ccl_pl_i", CyberIcon.ChevronLeft, 42f, col);
 					if (prevBtn.Clicked() && active)
@@ -123,7 +123,7 @@ public static class CyberCardLightbox
 				{
 					bool active = m.CanNext && cb.NavigateNext is not null;
 					EgoColor col = active
-						? (nextBtn.Result().Hovered ? CyberTokens.LimeBright : EgoColor.White)
+						? (nextBtn.Result().Hovered ? MainLobbyViews.Sky : EgoColor.White)
 						: EgoColor.FromRgba(140, 155, 180, 95);
 					CyberIcons.Render(ui, "ccl_nl_i", CyberIcon.ChevronRight, 42f, col);
 					if (nextBtn.Clicked() && active)
@@ -164,7 +164,7 @@ public static class CyberCardLightbox
 					{
 						using (ui.Div("ccl_card_float")
 							.Position(EgoPosition.Absolute).Inset(10f + tiltOffY, 12f + tiltOffX).Size(cardW, cardH)
-							.Shadow(tiltOffX * -0.7f, 14f - tiltOffY * 0.4f, 30f, EgoColor.FromRgba(0, 0, 0, 215)))
+							.Shadow(tiltOffX * -0.7f, 14f - tiltOffY * 0.4f, 30f, MainLobbyViews.Shade))
 						{
 							if (m.CompositeMode)
 							{
@@ -303,7 +303,7 @@ public static class CyberCardLightbox
 					bool isMonster = (m.CardType & (int)CardType.Monster) != 0;
 					float statsH = isMonster ? 98f : 62f;
 					using (ui.Div("ccl_b2_wrap").Size(infoW, statsH).Shrink(0f)
-						.Bg(EgoColor.FromRgba(6, 10, 20, 214)))
+						.Bg(MainLobbyViews.Navy))
 					{
 						using (ui.Column("ccl_st_in")
 							.Position(EgoPosition.Absolute).Inset(8f, 16f)
@@ -374,7 +374,7 @@ public static class CyberCardLightbox
 										using (ui.Row("ccl_atk_r").Gap(7f).Align(EgoAlign.Center))
 										{
 											using (ui.Row("ccl_atk_c").Size(24f, 24f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-												.Bg(EgoColor.FromRgba(24, 30, 44, 220)).Border(1.2f, CyberTokens.SilverBorder).Radius(12f))
+												.Bg(MainLobbyViews.Navy).Border(1.2f, CyberTokens.SilverBorder).Radius(12f))
 											{
 												CyberIcons.Render(ui, "ccl_atk_i", CyberIcon.Swords, 14f, EgoColor.White);
 											}
@@ -401,7 +401,7 @@ public static class CyberCardLightbox
 											using (ui.Row("ccl_def_r").Gap(7f).Align(EgoAlign.Center))
 											{
 												using (ui.Row("ccl_def_c").Size(24f, 24f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-													.Bg(EgoColor.FromRgba(24, 30, 44, 220)).Border(1.2f, CyberTokens.SilverBorder).Radius(12f))
+													.Bg(MainLobbyViews.Navy).Border(1.2f, CyberTokens.SilverBorder).Radius(12f))
 												{
 													CyberIcons.Render(ui, "ccl_def_i", CyberIcon.Shield, 14f, EgoColor.White);
 												}
@@ -434,7 +434,7 @@ public static class CyberCardLightbox
 					string desc = string.IsNullOrWhiteSpace(m.Description) ? "（暂无卡片效果文本）" : m.Description;
 
 					using (ui.Div("ccl_b3_wrap").Size(infoW, descBoxH).Shrink(0f)
-						.Bg(EgoColor.FromRgba(6, 10, 20, 220)))
+						.Bg(MainLobbyViews.Navy))
 					{
 						using (ui.Column("ccl_d_in")
 							.Position(EgoPosition.Absolute).Inset(12f, 16f)
@@ -455,7 +455,7 @@ public static class CyberCardLightbox
 										if (cb.QuickSearchArchetype is not null)
 										{
 											if (ui.Button($"ccl_set_{i}", $"【{sn}】").Height(24f).Pad(0f, 6f).Bold().FontSize(13.8f)
-												.Bg(EgoColor.FromRgba(16, 26, 44, 180)).Border(1f, hdrBorder.WithAlpha(0.45f))
+												.Bg(MainLobbyViews.Navy).Border(1f, hdrBorder.WithAlpha(0.45f))
 												.Color(EgoColor.FromHex("#F0F6FF")).Radius(4f).Clicked())
 											{
 												cb.Close();
@@ -481,7 +481,7 @@ public static class CyberCardLightbox
 							if (!string.IsNullOrWhiteSpace(m.StatusBanner))
 							{
 								using (ui.Row("ccl_st_ban").Width(infoW - 32f).Pad(4f, 8f).Shrink(0f)
-									.Bg(EgoColor.FromRgba(20, 32, 56, 200)).Border(1f, CyberTokens.CyanRule.WithAlpha(0.6f)).Radius(4f))
+									.Bg(MainLobbyViews.Navy).Border(1f, CyberTokens.CyanRule.WithAlpha(0.6f)).Radius(4f))
 								{
 									ui.Label("ccl_st_bt", m.StatusBanner).Bold().FontSize(12.2f).Color(CyberTokens.CyanBright);
 								}
@@ -571,7 +571,7 @@ public static class CyberCardLightbox
 	{
 		float w = MathF.Max(46f, text.Length * 11f + 16f);
 		using (ui.Row(id).Size(w, 25f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-			.Bg(EgoColor.FromRgba(8, 12, 22, 236)).Border(1.7f, border).Radius(5f))
+			.Bg(MainLobbyViews.Navy).Border(1.7f, border).Radius(5f))
 		{
 			ui.Label($"{id}_t", text).Bold().Monospace().FontSize(12.2f).Color(textCol);
 		}

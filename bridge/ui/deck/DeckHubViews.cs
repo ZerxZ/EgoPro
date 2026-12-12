@@ -6,7 +6,7 @@ namespace EgoPro.GodotBridge.UI;
 
 /// <summary>
 /// 赛博电竞风全屏「我的牌组」大厅（图 1）+ 居中「牌组菜单」饰品总览弹层（图 2）+ 牌组缩略图全览/新建弹窗：
-/// - 4–5 列 45° 斜切黑底牌组方卡（首格霓虹酸柠绿「+」新建卡，悬停/激活态呈现酸柠绿发光底晕 + 3 卡扇形封面展台）
+/// - 4–5 列 45° 斜切黑底牌组方卡（首格霓虹主题色「+」新建卡，悬停/激活态呈现主题色发光底晕 + 3 卡扇形封面展台）
 /// - 居中满高毛玻璃「牌组菜单」：顶部电光青辉光分割线 + 6 格饰品/构成横向陈列条 + 3 枚纯黑银边椭圆大胶囊按钮 + 底部斜切「取消」
 /// - 100% 原创零第三方版权资产与商标
 /// </summary>
@@ -43,14 +43,13 @@ public static class DeckHubViews
 					.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 					.Bg(DeckEditorTheme.BgHeaderBar))
 				{
-					// Left: Circular Lime Back + Title
-					using (ui.Row("hub_hdr_l").Gap(14f).Align(EgoAlign.Center))
+					using (CyberPrimitives.SectionRibbon(ui, "hub_hdr_l", 46f))
 					{
 						if (DeckEditorTheme.RenderCircleBackButton(ui, "hub_back", 38f))
 							cb.RequestExit(false);
 
 						ui.Label("hub_title", s.IsStoryOwnedPoolMode ? "故事模式 · 独立卡盒" : cb.Tr("deck_editor.my_decks", "我的牌组"))
-							.Bold().FontSize(isCompact ? 18f : 21f).Color(s.IsStoryOwnedPoolMode ? DeckEditorTheme.Gold : DeckEditorTheme.TextPrimary);
+							.Bold().FontSize(isCompact ? 18f : 21f).Color(EgoColor.White).MinWidth(0f).Ellipsis(1);
 
 						if (s.IsStoryOwnedPoolMode)
 						{
@@ -453,17 +452,18 @@ public static class DeckHubViews
 
 		// Center: 3-Card #pickup Fan + Procedural Deck Case Showcase
 		float showcaseW = cw - 24f;
-		float showcaseH = MathF.Max(78f, ch - 82f);
+		float labelH = ui.MeasureText(d.Name.AsSpan(), 14f, bold: true).Y + ui.MeasureText("主 40".AsSpan(), 11f).Y;
+		float showcaseH = MathF.Max(50f, ch - 56f - labelH);
 		EgoColor caseCol = DeckEditorTheme.ResolveDeckCaseColor(cosmetics, d.Id);
 		DeckEditorTheme.RenderDeckShowcaseGraphic(ui, "hdt_gfx", showcaseW, showcaseH, caseCol, d.PickupCodes, cb);
 
 		// Bottom: Centered Deck Name + subtle count
 		using (ui.Column("hdt_bot").Width(cw - 16f).Shrink(0f).Align(EgoAlign.Center).Gap(1f))
 		{
-			ui.Label("hdt_nm", Truncate(d.Name, 12)).Bold().FontSize(14f)
+			ui.Label("hdt_nm", d.Name).MaxWidth(cw - 28f).Ellipsis().MaxLines(1).Bold().FontSize(14f)
 				.Color(activeGlow ? (CyberTokens.IsLight ? DeckEditorTheme.LimeBright : EgoColor.White) : DeckEditorTheme.TextPrimary);
 			ui.Label("hdt_cnt", $"主{d.MainCount} · 额{d.ExtraCount} · 副{d.SideCount}")
-				.FontSize(11f).Color(activeGlow ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
+				.MaxWidth(cw - 28f).Ellipsis().MaxLines(1).FontSize(11f).Color(activeGlow ? DeckEditorTheme.LimeBright : DeckEditorTheme.TextMuted);
 		}
 
 		// Click Interactions
@@ -536,7 +536,7 @@ public static class DeckHubViews
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(18f).ZIndex(76)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.2f, DeckEditorTheme.SilverBorderDim)
-			.Shadow(0f, 0f, 36f, EgoColor.FromRgba(0, 0, 0, 220))
+			.Shadow(0f, 0f, 36f, MainLobbyViews.Shade)
 			.CapturePointer())
 		{
 			float innerW = colW - 44f;
@@ -553,7 +553,7 @@ public static class DeckHubViews
 			{
 				(string badgeLbl, EgoColor badgeCol) = ResolveSourceBadge(target);
 				using (ui.Row("dmenu_bdg").Height(26f).Pad(0f, 10f).Justify(EgoJustify.Center).Align(EgoAlign.Center)
-					.Bg(EgoColor.FromRgba(10, 28, 52, 230)).Border(1.4f, badgeCol).Radius(13f))
+					.Bg(CyberTokens.BgInputDark).Border(1.4f, badgeCol).Radius(13f))
 				{
 					ui.Label("dmenu_bdgt", badgeLbl).Bold().FontSize(12.5f).Color(badgeCol);
 				}
@@ -589,7 +589,7 @@ public static class DeckHubViews
 				// Slot 5: Deck Counts Coin Badge
 				using (ui.Column("dm_acc_cnt").Size(smallSlotW, smallSlotW).Shrink(0f)
 					.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(2f)
-					.Bg(EgoColor.FromRgba(12, 28, 44, 232))
+					.Bg(CyberTokens.BgSettingCard)
 					.Border(1.4f, DeckEditorTheme.Gold).Radius(smallSlotW * 0.5f))
 				{
 					ui.Label("dmac_1", $"{target.MainCount}").Bold().FontSize(17f).Color(DeckEditorTheme.Gold);
@@ -660,7 +660,7 @@ public static class DeckHubViews
 	{
 		using (ui.Column(id).Size(w, h).Shrink(0f).Pad(4f)
 			.Justify(EgoJustify.Center).Align(EgoAlign.Center).Gap(3f)
-			.Bg(EgoColor.FromRgba(12, 28, 44, 232))
+			.Bg(CyberTokens.BgSettingCard)
 			.Border(1.2f, EgoColor.FromRgba(accent.R, accent.G, accent.B, 175))
 			.Radius(6f))
 		{
@@ -714,7 +714,7 @@ public static class DeckHubViews
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(modalW, modalH).Pad(16f).Gap(10f).ZIndex(80)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.6f, DeckEditorTheme.CyanRule).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 16f, 36f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 16f, 36f, MainLobbyViews.Shade).CapturePointer())
 		{
 			float innerW = modalW - 32f;
 
@@ -841,7 +841,7 @@ public static class DeckHubViews
 			.Position(EgoPosition.Fixed).Inset(y, x).Size(w, h).Pad(18f).Gap(12f).ZIndex(82)
 			.Bg(DeckEditorTheme.BgModalTop).Grad(ui, DeckEditorTheme.BgModalBot, 90f)
 			.Border(1.6f, DeckEditorTheme.Lime).Chamfer(12f, 12f, 12f, 12f)
-			.Shadow(0f, 14f, 32f, EgoColor.FromRgba(0, 0, 0, 210)).CapturePointer())
+			.Shadow(0f, 14f, 32f, MainLobbyViews.Shade).CapturePointer())
 		{
 			float innerW = w - 36f;
 			ui.Label("ndp_ttl", "新建牌组").Bold().FontSize(18f).Color(DeckEditorTheme.TextPrimary);

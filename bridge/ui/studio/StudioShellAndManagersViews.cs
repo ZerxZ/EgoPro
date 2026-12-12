@@ -9,7 +9,7 @@ namespace EgoPro.GodotBridge.UI;
 /// <summary>
 /// 一体化「EgoPro 游戏与 Mod 创作工作台 &amp; 清单管理器」顶层壳层与三大管理视图：
 /// <list type="bullet">
-///   <item>LetsGal 风格全局顶部导航栏 + 底部状态栏；</item>
+///   <item>全局顶部导航栏 + 底部状态栏；</item>
 ///   <item><b>清单管理（Manifest Manager）</b>：按分类管理启动清单、一键保存当前快照、导入/导出与一键应用并启动；</item>
 ///   <item><b>Mod 工坊（Mod Workshop）</b>：新建/编辑 <c>mod.json</c>、启停与上下调整加载优先级（直通 <c>mod_load_order.json</c>）及单 Mod 直编；</item>
 ///   <item><b>工程与发布（Project Settings &amp; Deploy）</b>：编辑 <c>egopro.project.json</c> 并一键调用 <see cref="GameDeployService"/> 打包绿色包。</item>
@@ -60,9 +60,9 @@ public static class StudioShellViews
 
 		float vpW = ui.Input.ViewportSize.X;
 		float vpH = ui.Input.ViewportSize.Y;
-		bool compact = vpW < 1080f;
 		float padL = 10f + st.Characters.SafeLeft;
 		float padR = 10f + st.Characters.SafeRight;
+		bool compact = vpW - padL - padR < 1190f;
 		float padT = 4f + st.Characters.SafeTop;
 		float padB = 6f + st.Characters.SafeBottom;
 		const float topBarH = 54f;
@@ -75,7 +75,7 @@ public static class StudioShellViews
 		{
 			CyberTokens.RenderCyberBackdrop(ui, vpW, vpH, "st_bg");
 
-			// 1. LetsGal-Style Global Top Navigation Ribbon
+			// 1. Global Top Navigation Ribbon
 			RenderGlobalTopBar(ui, st, vpW, padL, padR, padT, compact, in cb);
 
 			// 2. Active Studio Module Body
@@ -122,7 +122,7 @@ public static class StudioShellViews
 	}
 
 	// =========================================================================
-	// 1. LetsGal-Style Global Top Ribbon
+	// 1. Global Top Ribbon
 	// =========================================================================
 
 	private static void RenderGlobalTopBar(
@@ -140,30 +140,34 @@ public static class StudioShellViews
 
 		using (ui.Column("st_hdr_wrap").Position(EgoPosition.Absolute).Inset(padT, 0f).Size(vpW, 56f))
 		{
-			using (ui.Row("st_hdr").Size(vpW, 54f).Pad(4f, padL).Gap(8f)
+			using (ui.Row("st_hdr").Size(vpW, 54f).Pad(4f, padR, 4f, padL).Gap(8f)
 				.Justify(EgoJustify.SpaceBetween).Align(EgoAlign.Center)
 				.Bg(CyberTokens.BgHeaderBar))
 			{
 				// Left: Back + Active Project / Scope Switcher Badge (bounded width so center nav never crowds!)
-				float leftMaxW = compact ? 172f : Math.Clamp(vpW * 0.19f, 190f, 260f);
-				using (ui.Row("st_hl").MaxWidth(leftMaxW).Gap(8f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
+				float leftMaxW = compact ? (vpW - padL - padR < 920f ? 44f : 152f) : Math.Clamp(vpW * 0.19f, 190f, 260f);
+				using ((leftMaxW > 44f ? CyberPrimitives.SectionRibbon(ui, "st_hl", 46f) : ui.Row("st_hl").Align(EgoAlign.Center))
+					.MaxWidth(leftMaxW).Shrink(0f).Overflow(EgoOverflow.Hidden))
 				{
 					if (CyberPrimitives.CircleBackButton(ui, "st_back", 34f))
 						cb.OnCloseStudio();
 
+					if (compact && leftMaxW > 44f)
+						ui.Label("st_short_title", "工作台").Bold().FontSize(16f).Color(EgoColor.White).NoWrap();
+					if (!compact)
 					using (ui.Column("st_ht").Grow(1f).MinWidth(0f).Gap(1f).Overflow(EgoOverflow.Hidden))
 					{
 						using (ui.Row("st_htr").Gap(5f).Align(EgoAlign.Center).Overflow(EgoOverflow.Hidden))
 						{
 							string projName = string.IsNullOrWhiteSpace(st.ProjectDraft.Title) ? "EgoPro Studio" : st.ProjectDraft.Title;
-							ui.Label("st_pname", projName).Bold().FontSize(compact ? 13.2f : 14.5f).Color(CyberTokens.TextPrimary)
+							ui.Label("st_pname", projName).Bold().FontSize(compact ? 13.2f : 14.5f).Color(EgoColor.White)
 								.Grow(1f).MinWidth(0f).Ellipsis().MaxLines(1);
 							if (anyDirty)
 							{
 								using (ui.Row("st_dirty").Height(18f).Pad(0f, 6f).Shrink(0f).Align(EgoAlign.Center)
 									.Bg(CyberTokens.Gold.WithAlpha(0.18f)).Border(1f, CyberTokens.Gold).Radius(999f))
 								{
-									ui.Label("st_dt", "● 未保存").Bold().FontSize(9.8f).Color(CyberTokens.Gold).NoWrap();
+									ui.Label("st_dt", "● 未保存").Bold().FontSize(9.8f).Color(MainLobbyViews.Highlight).NoWrap();
 								}
 							}
 						}
@@ -171,11 +175,11 @@ public static class StudioShellViews
 							? $"主工程 ({st.ActiveProjectDisplayPath})"
 							: $"Mod · mods/{st.ActiveEditingScope}";
 						ui.Label("st_scope", scopeLabel).FontSize(10.2f).Ellipsis().MaxLines(1)
-							.Color(st.ActiveEditingScope == "core" ? CyberTokens.CyanBright : CyberTokens.LimeBright);
+							.Color(MainLobbyViews.Sky);
 					}
 				}
 
-				// Center: 6 LetsGal-Style Studio Module Navigation Tabs
+				// Center: Studio module navigation
 				using (ui.Row("st_nav").Gap(3f).Shrink(0f).Align(EgoAlign.Center)
 					.Pad(3f).Bg(CyberTokens.BgBlackBtn).Border(1f, CyberTokens.CyanHairline).Radius(8f))
 				{
@@ -184,15 +188,25 @@ public static class StudioShellViews
 						var m = StudioWorkbenchState.TopModules[i];
 						bool active = st.ActiveModule == m.Module;
 						using var tabBtn = ui.Row($"st_m_{i}")
-							.Height(34f).Pad(0f, compact ? 7f : 10f).Gap(4f).Shrink(0f).Align(EgoAlign.Center)
-							.Bg(active ? CyberTokens.CyanRule.WithAlpha(0.24f) : EgoColor.Transparent)
-							.HoverBg(active ? CyberTokens.CyanRule.WithAlpha(0.30f) : CyberTokens.BgSettingCardHover)
+							.Height(40f).Pad(0f, compact ? 6f : 10f).Gap(4f).Shrink(0f).Align(EgoAlign.Center)
+							.Bg(active ? CyberTokens.Accent : EgoColor.Transparent)
+							.HoverBg(active ? CyberTokens.AccentBright : CyberTokens.BgSettingCardHover)
 							.Border(active ? 1.2f : 0f, active ? CyberTokens.CyanBright : EgoColor.Transparent)
 							.Radius(6f).Interactive();
 
-						CyberIcons.Render(ui, $"st_mi_{i}", m.Icon, 13f, active ? CyberTokens.CyanBright : CyberTokens.TextMuted);
-						ui.Label($"st_ml_{i}", m.Label).Bold(active).FontSize(compact ? 11.2f : 12f)
-							.Color(active ? CyberTokens.CyanBright : CyberTokens.TextPrimary).NoWrap();
+						bool tight = compact && vpW - padL - padR < 880f;
+						string tabTitle = compact ? m.Module switch
+						{
+							StudioTopModule.ManifestManager => "清单",
+							StudioTopModule.AssetsAndCharacters => "角色",
+							StudioTopModule.WorldMapEditor => "地图",
+							StudioTopModule.ModWorkshop => "工坊",
+							StudioTopModule.ProjectSettings => "发布",
+							_ => m.Label,
+						} : m.Label;
+						if (!tight) CyberIcons.Render(ui, $"st_mi_{i}", m.Icon, 13f, active ? CyberTokens.TextOnAccent : CyberTokens.TextMuted);
+						ui.Label($"st_ml_{i}", tabTitle).Bold(active).FontSize(compact ? 11.2f : 12f)
+							.Color(active ? CyberTokens.TextOnAccent : CyberTokens.TextPrimary).NoWrap();
 
 						if (tabBtn.Clicked() && st.ActiveModule != m.Module)
 						{
@@ -209,13 +223,13 @@ public static class StudioShellViews
 					if (!compact && vpW >= 1220f && CyberPrimitives.ThemeQuickPill(ui, "st_theme", 32f))
 						EgoProThemes.CycleNext(showToast: true, persist: true);
 
-					if (CyberPrimitives.OvalPillButton(ui, "st_rel", compact ? "热载" : "热重载", compact ? 60f : 78f, 32f, fontSize: 11.6f, icon: CyberIcon.RefreshCw))
+					if (CyberPrimitives.OvalPillButton(ui, "st_rel", compact ? "热载" : "热重载", compact ? 74f : 86f, 40f, fontSize: 11.6f, icon: CyberIcon.RefreshCw))
 						cb.OnHotReloadWorkspace();
 
-					if (CyberPrimitives.OvalPillButton(ui, "st_save", "保存", 72f, 32f, borderOverride: CyberTokens.Gold, fontSize: 11.8f, icon: CyberIcon.Save))
+					if (CyberPrimitives.OvalPillButton(ui, "st_save", "保存", 74f, 40f, borderOverride: CyberTokens.Gold, fontSize: 11.8f, icon: CyberIcon.Save))
 						cb.OnSaveActiveModule();
 
-					if (CyberPrimitives.ChamferSlashButton(ui, "st_play", compact ? "启动" : "启动游玩", compact ? 80f : 122f, 34f, primary: true, fontSize: 12.2f, icon: CyberIcon.Play))
+					if (CyberPrimitives.ChamferSlashButton(ui, "st_play", compact ? "启动" : "启动游玩", compact ? 80f : 122f, 40f, primary: true, fontSize: 12.2f, icon: CyberIcon.Play))
 					{
 						var activeMf = st.ManifestStore.Manifests.FirstOrDefault(m => m.Id == st.SelectedManifestId)
 							?? st.ManifestStore.Manifests.FirstOrDefault()
@@ -914,7 +928,7 @@ public static class StudioShellViews
 			{
 				ui.Label("st_st_c", $"清单 {st.ManifestStore.Manifests.Count} · 剧本 {st.Scripts.Count} · 角色 {st.Characters.Roster.Count} · Mod {enabledMods}/{st.Mods.Count}")
 					.FontSize(10.8f).Color(CyberTokens.CyanBright).NoWrap();
-				ui.Label("st_st_d", errs > 0 ? $"✖ {errs} 错误" : "✓ EraCompiler 就绪").Bold().FontSize(10.8f).Color(diagCol).NoWrap();
+				ui.Label("st_st_d", errs > 0 ? $"角色草稿 · {errs} 处错误" : "角色校验通过").Bold().FontSize(10.8f).Color(diagCol).NoWrap();
 				using (var cmdBtn = ui.Row("st_st_cmd").Height(20f).Pad(0f, 6f).Align(EgoAlign.Center)
 					.Bg(CyberTokens.BgBlackBtn).HoverBg(CyberTokens.BgSettingCardHover)
 					.Border(1f, CyberTokens.CyanHairline).Radius(4f)

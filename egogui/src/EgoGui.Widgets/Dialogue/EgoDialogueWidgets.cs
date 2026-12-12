@@ -1091,24 +1091,65 @@ public static class EgoDialogueResponsesMenu
 
         var input = ui.Input;
         int allowedCount = visible.Count(static r => r.IsAllowed);
+        float itemW = MathF.Max(1f, MathF.Min(780f, anchorArea.Width - 16f));
+        float font = anchorArea.Width < 620f ? 16f : 18f;
+        float textH = MathF.Max(20f, ui.MeasureText("选项".AsSpan(), font, bold: true).Y);
+        float textW = MathF.Max(30f, itemW - 104f);
+        bool wrap = visible.Any(r => ui.MeasureText(Caption(r).AsSpan(), font, bold: true).X > textW);
+        float itemH = MathF.Max(56f, textH * (wrap ? 2f : 1f) + 22f);
+        itemH = MathF.Min(itemH, MathF.Max(48f, anchorArea.Height - 48f));
+        const float gap = 12f;
+        bool paged = visible.Count > 9 || visible.Count * (itemH + gap) - gap > anchorArea.Height;
+        float pagerH = paged ? 48f : 0f;
+        int capacity = Math.Clamp((int)((anchorArea.Height - pagerH + gap) / (itemH + gap)), 1, 9);
+        int pages = (visible.Count + capacity - 1) / capacity;
+        state.ResponsePage = Math.Clamp(state.ResponsePage, 0, pages - 1);
+        state.FocusedResponseIndex = Math.Clamp(state.FocusedResponseIndex, 0, visible.Count - 1);
+        if (!inputBlocked && paged)
+        {
+            int delta = input.NavPageDelta;
+            if (ui.TryConsumeScrollWheel(anchorArea, out var wheel)) delta = -Math.Sign(wheel.Y);
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                float cx = anchorArea.Center.X + dir * 82f;
+                var hit = new EgoRect(cx - 34f, anchorArea.Bottom - 44f, 68f, 44f);
+                bool hot = hit.Contains(input.PointerPos);
+                ui.DrawBuffer.AddRect(new EgoDrawCmd
+                {
+                    Kind = EgoDrawCmdKind.SdfRect, Rect = hit, Radius = EgoCornerRadii.All(9f),
+                    FillColor = hot ? th.PillSelected : th.PanelTop, ZIndex = baseZIndex + 3
+                });
+                ui.DrawBuffer.AddText(hit, ui.TextArena.Alloc(dir < 0 ? "‹" : "›"), 19f,
+                    th.TextBright, bold: true, textAlign: EgoAlign.Center, zIndex: baseZIndex + 4);
+                if (hot && ui.TryConsumePointerRelease()) delta = dir;
+            }
+            if (delta != 0)
+            {
+                state.ResponsePage = (state.ResponsePage + Math.Sign(delta) + pages) % pages;
+                int first = state.ResponsePage * capacity;
+                state.FocusedResponseIndex = first;
+                for (int i = first; i < Math.Min(first + capacity, visible.Count); i++)
+                    if (visible[i].IsAllowed) { state.FocusResponse(i, visible[i]); break; }
+            }
+        }
 
         // Keyboard navigation (Up / Down / Enter / Space / 1..9)
         if (!inputBlocked && allowedCount > 0)
         {
-            if (input.PressedKey == EgoKey.Up)
+            if (input.PressedKey == EgoKey.Up || input.NavDir == EgoNavDir.Up)
             {
                 int nextIdx = FindNextAllowedIndex(visible, state.FocusedResponseIndex, -1);
                 state.FocusResponse(nextIdx, visible[nextIdx]);
             }
-            else if (input.PressedKey == EgoKey.Down)
+            else if (input.PressedKey == EgoKey.Down || input.NavDir == EgoNavDir.Down)
             {
                 int nextIdx = FindNextAllowedIndex(visible, state.FocusedResponseIndex, +1);
                 state.FocusResponse(nextIdx, visible[nextIdx]);
             }
-            else if (input.PressedKey is EgoKey.Enter or EgoKey.Space)
+            else if (input.NavAccept || input.PressedKey is EgoKey.Enter or EgoKey.Space)
             {
                 int idx = Math.Clamp(state.FocusedResponseIndex, 0, visible.Count - 1);
-                if (visible[idx].IsAllowed)
+                if (visible[idx].IsAllowed && idx / capacity == state.ResponsePage)
                 {
                     state.SelectResponse(visible[idx]);
                     return visible[idx];
@@ -1116,8 +1157,8 @@ public static class EgoDialogueResponsesMenu
             }
             else if (input.TypedChar is >= '1' and <= '9')
             {
-                int numIdx = input.TypedChar - '1';
-                if (numIdx >= 0 && numIdx < visible.Count && visible[numIdx].IsAllowed)
+                int numIdx = state.ResponsePage * capacity + input.TypedChar - '1';
+                if (numIdx / capacity == state.ResponsePage && numIdx < visible.Count && visible[numIdx].IsAllowed)
                 {
                     state.FocusResponse(numIdx, visible[numIdx]);
                     state.SelectResponse(visible[numIdx]);
@@ -1137,13 +1178,17 @@ public static class EgoDialogueResponsesMenu
             state.FocusResponse(state.FocusedResponseIndex, visible[state.FocusedResponseIndex]);
         }
 
-        // Spacious, Bold Galgame Choice Stack
-        float itemW = Math.Clamp(anchorArea.Width * 0.78f, MathF.Min(420f, anchorArea.Width - 24f), 740f);
-        float itemH = anchorArea.Height >= 280f ? 56f : 50f;
-        const float gap = 12f;
-        float totalH = visible.Count * itemH + (visible.Count - 1) * gap;
+        if (input.NavDir is EgoNavDir.Up or EgoNavDir.Down || input.PressedKey is EgoKey.Up or EgoKey.Down)
+            state.ResponsePage = state.FocusedResponseIndex / capacity;
+        int offset = state.ResponsePage * capacity;
+        int shown = Math.Min(capacity, visible.Count - offset);
+        float totalH = shown * itemH + (shown - 1) * gap;
         float startX = anchorArea.X + (anchorArea.Width - itemW) * 0.5f;
-        float startY = anchorArea.Y + (anchorArea.Height - totalH) * 0.5f;
+        float startY = anchorArea.Y + (anchorArea.Height - pagerH - totalH) * 0.5f;
+        if (paged)
+            ui.DrawBuffer.AddText(new EgoRect(anchorArea.Center.X - 46f, anchorArea.Bottom - 34f, 92f, 28f),
+                ui.TextArena.Alloc($"{state.ResponsePage + 1} / {pages}"), 14f, th.TextBright,
+                bold: true, textAlign: EgoAlign.Center, zIndex: baseZIndex + 4);
 
         if (showBackdropPlate)
         {
@@ -1157,66 +1202,48 @@ public static class EgoDialogueResponsesMenu
 
         EgoDialogueResponse? chosen = null;
 
-        for (int i = 0; i < visible.Count; i++)
+        for (int i = offset; i < offset + shown; i++)
         {
             EgoDialogueResponse resp = visible[i];
-            var r = new EgoRect(startX, startY + i * (itemH + gap), itemW, itemH);
+            var r = new EgoRect(startX, startY + (i - offset) * (itemH + gap), itemW, itemH);
             bool hov = !inputBlocked && resp.IsAllowed && r.Contains(input.PointerPos);
-            if (hov) state.FocusResponse(i, resp);
+            if (hov && (input.PointerPressed || input.PointerReleased || input.PointerDelta.X != 0 || input.PointerDelta.Y != 0))
+                state.FocusResponse(i, resp);
             bool focused = resp.IsAllowed && state.FocusedResponseIndex == i;
 
-            string accentHex = resp.GetTagValue("accent");
-            EgoColor accent = !string.IsNullOrEmpty(accentHex)
-                ? EgoColor.FromHex(accentHex, th.AccentCyan)
-                : (resp.IsAllowed ? (focused ? th.AccentGold : th.AccentCyan) : th.BorderDim);
-
-            EgoOrbitalPrimitives.DrawRoundedPanel(
-                ui, r, 14f,
-                !resp.IsAllowed
-                    ? th.CanvasVoid.WithAlpha(0.82f)
-                    : (focused ? th.PillSelected : th.PanelTop.WithAlpha(0.95f)),
-                th.PanelBottom.WithAlpha(resp.IsAllowed ? 0.97f : 0.84f),
-                !resp.IsAllowed ? th.BorderDim.WithAlpha(0.50f) : (focused ? accent : accent.WithAlpha(0.62f)),
-                accent,
-                borderWidth: focused ? 2.0f : 1.25f,
-                frostStrength: 0.12f,
-                zIndex: baseZIndex);
-
-            // Bigger crisp number badge [1]..[N] (or × when locked)
-            var badgeR = new EgoRect(r.X + 14f, r.Center.Y - 15f, 32f, 30f);
+            EgoColor accent = resp.IsAllowed ? th.AccentCyan : th.BorderDim;
+            EgoColor ink = resp.IsAllowed ? th.TextBright : th.TextMuted;
             ui.DrawBuffer.AddRect(new EgoDrawCmd
             {
-                Kind = EgoDrawCmdKind.SdfRect,
-                Rect = badgeR,
-                FillColor = (resp.IsAllowed ? accent : th.BorderDim).WithAlpha(0.22f),
-                BorderColor = (resp.IsAllowed ? accent : th.BorderDim).WithAlpha(0.80f),
-                BorderWidth = 1.1f,
-                Radius = EgoCornerRadii.All(8f),
-                ZIndex = baseZIndex + 1,
+                Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(r.X, r.Y + 4f, r.Width, r.Height),
+                FillColor = EgoColor.FromRgba(6, 25, 50, 80), Radius = EgoCornerRadii.All(9f),
+                ZIndex = baseZIndex
             });
-            ui.DrawBuffer.AddText(new EgoRect(badgeR.X, badgeR.Center.Y - 8.5f, badgeR.Width, 18f), ui.TextArena.Alloc(resp.IsAllowed ? $"{i + 1}" : "×"), 13.0f, resp.IsAllowed ? accent : th.TextMuted, bold: true, textAlign: EgoAlign.Center, monospace: true, zIndex: baseZIndex + 2);
-
-            float textRightReserve = !resp.IsAllowed && !string.IsNullOrEmpty(resp.ConditionAsText) ? 168f : 32f;
+            ui.DrawBuffer.AddRect(new EgoDrawCmd
+            {
+                Kind = EgoDrawCmdKind.SdfRect, Rect = r, Radius = EgoCornerRadii.All(9f),
+                FillColor = focused || hov ? th.PillSelected.WithAlpha(1f) : th.PanelTop.WithAlpha(0.99f),
+                BorderColor = focused ? accent : th.BorderDim, BorderWidth = focused ? 2.6f : 1f,
+                Chamfer = new EgoCornerRadii(0, 0, 14f, 0), ZIndex = baseZIndex + 1
+            });
+            ui.DrawBuffer.AddRect(new EgoDrawCmd
+            {
+                Kind = EgoDrawCmdKind.SdfRect, Rect = new EgoRect(r.X + 4f, r.Y + 6f, 5f, r.Height - 12f),
+                FillColor = focused ? accent : th.BorderDim, Radius = EgoCornerRadii.All(2f), ZIndex = baseZIndex + 2
+            });
+            var badge = new EgoRect(r.X + 12f, r.Center.Y - textH * 0.5f, 40f, textH);
+            ui.DrawBuffer.AddText(badge, ui.TextArena.Alloc(resp.IsAllowed ? $"{i - offset + 1}" : "×"),
+                13f, ink, bold: true, textAlign: EgoAlign.Center, maxLines: 1, zIndex: baseZIndex + 2);
+            string caption = Caption(resp);
+            bool twoLines = ui.MeasureText(caption.AsSpan(), font, bold: true).X > textW;
+            float lineH = MathF.Min(r.Height - 6f, textH * (twoLines ? 2f : 1f) + 4f);
             ui.DrawBuffer.AddText(
-                new EgoRect(badgeR.Right + 14f, r.Center.Y - 10f, r.Width - 60f - textRightReserve, 22f),
-                ui.TextArena.Alloc(resp.Text), 15.2f,
-                resp.IsAllowed ? (focused ? th.AccentGold : th.TextBright) : th.TextMuted,
-                bold: focused || resp.IsAllowed, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: baseZIndex + 2);
-
-            if (!resp.IsAllowed && !string.IsNullOrEmpty(resp.ConditionAsText))
-            {
-                string lockLabel = resp.ConditionAsText.StartsWith("需", StringComparison.Ordinal)
-                    ? resp.ConditionAsText
-                    : $"需满足: {resp.ConditionAsText}";
-                ui.DrawBuffer.AddText(
-                    new EgoRect(r.Right - 164f, r.Center.Y - 8.5f, 150f, 18f),
-                    ui.TextArena.Alloc(lockLabel), 11.8f, th.AccentRose.WithAlpha(0.90f),
-                    bold: true, textAlign: EgoAlign.End, textOverflow: EgoTextOverflow.Ellipsis, maxLines: 1, zIndex: baseZIndex + 2);
-            }
-            else if (focused)
-            {
-                ui.DrawBuffer.AddText(new EgoRect(r.Right - 32f, r.Center.Y - 9.5f, 22f, 20f), ui.TextArena.Alloc("▸"), 15.0f, th.AccentGold, bold: true, textAlign: EgoAlign.Center, zIndex: baseZIndex + 2);
-            }
+                new EgoRect(r.X + 52f, r.Center.Y - lineH * 0.5f, textW, lineH),
+                ui.TextArena.Alloc(caption), font, ink, bold: true, textAlign: EgoAlign.Center,
+                textOverflow: EgoTextOverflow.Ellipsis, maxLines: 2, zIndex: baseZIndex + 2);
+            if (focused)
+                ui.DrawBuffer.AddText(new EgoRect(r.Right - 48f, badge.Y, 38f, textH), ui.TextArena.Alloc("›"), font,
+                    accent, bold: true, textAlign: EgoAlign.Center, zIndex: baseZIndex + 2);
 
             if (hov && ui.TryConsumePointerRelease())
             {
@@ -1227,6 +1254,10 @@ public static class EgoDialogueResponsesMenu
 
         return chosen;
     }
+
+    private static string Caption(EgoDialogueResponse choice) =>
+        !choice.IsAllowed && !string.IsNullOrEmpty(choice.ConditionAsText)
+            ? $"{choice.Text}   ·   {choice.ConditionAsText}" : choice.Text;
 
     private static int FindNextAllowedIndex(List<EgoDialogueResponse> list, int cur, int dir)
     {

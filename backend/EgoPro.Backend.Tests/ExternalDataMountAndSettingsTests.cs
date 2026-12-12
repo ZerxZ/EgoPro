@@ -418,13 +418,13 @@ public sealed class ExternalDataMountAndSettingsTests
         try
         {
             var fresh = LauncherUserSettings.Load(tempRoot);
-            Assert.Equal("cyber_lime", fresh.UiTheme);
+            Assert.Equal("skyline", fresh.UiTheme);
 
-            fresh.UiTheme = "ivory_daylight";
+            fresh.UiTheme = "custom_user_theme";
             fresh.Save(tempRoot);
 
             var reloaded = LauncherUserSettings.Load(tempRoot);
-            Assert.Equal("ivory_daylight", reloaded.UiTheme);
+            Assert.Equal("custom_user_theme", reloaded.UiTheme);
         }
         finally
         {

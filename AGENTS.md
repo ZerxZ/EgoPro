@@ -10,7 +10,7 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 | 层级 | 技术栈 | 负责范围 | 严禁事项 |
 | :--- | :--- | :--- | :--- |
-| **前端表现层** | **GDScript (Godot 4.7.2，纯 2D 文本 RPG 舞台 + 默认 3D/可选 2D 决斗盘)** | `eraOCG2 × Lilith's Throne × BDCC` 三栏 2D 文本冒险界面、街区 3×3 方格瓷砖图与跨区节点连线图、暗紫双框信笺对话流（含虚线心声卡与镜像玩家卡）、2D 差分立绘/卡框展示、RimWorld 彩色叙事信件栏、立体/2D 决斗场与动画队列、Shader、音效与输入采集 | **严禁**编写 OCG 规则判定、Era 数值公式、SQLite 访问、直接 P/Invoke 或持有权威游戏状态 |
+| **前端表现层** | **GDScript (Godot 4.7.2，纯 2D 文本 RPG 舞台 + 默认 3D/可选 2D 决斗盘)** | 统一 BA 风格的 2D 立绘剧场、多人选择与对话、行动总览、住家建设、建筑寻人、跨城航线和卡店经营界面、立体 / 2D 决斗场与动画队列、Shader、音效与输入采集 | **严禁**编写 OCG 规则判定、Era 数值公式、SQLite 访问、直接 P/Invoke 或持有权威游戏状态 |
 | **桥接适配层** | **Godot C# (`EgoPro.GodotBridge`)** | 轻量 Autoload 单例，将后台线程的事件队列通过主线程安全派发为 Godot `[Signal]`，将 GDScript 指令转发给纯 C# 后端 | **严禁**在桥接节点中堆砌业务逻辑或复杂状态机 |
 | **后端核心层** | **纯 C# 14 / .NET 10 (`EgoPro.Backend.*`，单向引用独立仓库 `EraScript` 与 `YGOProSharp`)** | Era 数值与世界仿真、三态存档持久化、接入独立 `EraScript`（`.ers`）编译器/工作台/零内置库 Lua 运行时、`YGOProSharp` 决斗核心与 WindBot AI、Era↔Duel 联动桥 | **严禁**引用 `Godot.*` 命名空间，保持可独立 `dotnet test` 无头测试 |
 | **内容与 Mod 层** | **外置 5 目录规范：`scripts/` + `data/` + `localization/`（含 `.zip`）+ `package/`（`.pck`）+ `mods/<id>/`** | EraScript 剧本与逻辑（`scripts/` `.ers`/`.erk`）、游戏静态数据与怪兽性别表（`data/` `.erc`/`.json`）、多语种本地化散文件与 `.zip` 语言包（`localization/`，支持中/英/日 ParaTranz JSON/`.po`/`.csv`/`.tsv`）、可选资源包（`package/*.pck`）与开放模组（`mods/<id>/`），全目录支持热重载 | **严禁**硬编码 `res://` 路径或将外部 EraScript 脚本锁死在启动器内部；外部脚本必须在零内置库沙箱 + `EraSandboxLimits` 配额下运行，禁止 `os`/`io`/`debug`/`package` 与 `ERA223` 底层元表/泛型体操 |
@@ -71,16 +71,32 @@ EgoPro 严格采用 **前后端分离架构**，职责边界不可越界：
 
 ---
 
+## 4.1 游戏界面与交互规范
+
+- **一套视觉规范**。所有新页面和旧页面改造均沿用首页与立绘剧场的 BA 风格。使用原创控件与项目已有图标，采用主题面板、深蓝标题条、斜切青色装饰、高对比正文和实心主按钮。黄色只突出重要选择或反馈。卡牌属性、稀有度、敌我与危险提示保留独立语义色。勿引入第三方游戏的界面素材。
+- **统一主题**。默认 `skyline`，浅色变体 `lagoon`、`iris` 与深色变体 `midnight` 共用同一布局及组件。已移除的内置主题 ID 和未找到的 Mod ID 回退到默认主题。深色界面使用同一份配色表，避免写死白底或单独维护旧皮肤。剧情对白、图片上的字幕使用深蓝衬底，保证对白与背景的对比度。
+- **分层**。首页、剧场快捷栏和配色由 `data/ui/` 管理，行动配置见 `data/actions/commands.erc`。Mod 通过 `ui_theme`、`extends`、`set_colors` 和 `ui_entry` 覆盖。使用稳定 ID。EgoGui 的现有绘制代码读取 `EgoProThemes`、`CyberTokens` 和 `CyberPrimitives`。GDScript 面板复用 `frontend/rpg/stage_skin.gd`，通过桥接信号接收已解析的颜色、图标、文字与可用状态。热加载要刷新已打开的面板并保留选择。新增前端交互优先写 GDScript。
+- **探索入口**。只保留立绘剧场。行动总览（A）、多人互动（G）和地图（M 或 P）使用同一套导航。多人名单由后端校验，同室参与者与同行队伍独立。脚本用 `Chara.get_interaction_*` 读取互动名单。经典及书卷模式不再提供切换入口。
+- **剧场布局**。底栏从「探索、人物、地图」开始，顺序见 `data/ui/stage.erc`。左上角只保留日志和图鉴。同室默认多人同台，手势跟随、轻扫与吸附由 `portrait_browser.gd` 处理。通知和紧急事件只能占用顶栏，不得参与立绘宽度或中心点计算。滑动只浏览，同台顺序和互动名单分别维护。
+- **选人与立绘**。首页换人和剧场换立绘共用 `portrait_picker.gd`。只从已启用的 Mod 和当前项目的立绘索引取图。预览不写入，确认时校验候选。首页按顺序保存角色 ID 到用户设置，剧场按 NPC 保存立绘标签到世界存档。导出预设保持排除整个本地 `mods/`，由 `addons/project_mods` 单独收集清单标记 `bundle` 的项目 Mod。
+- **住家与公共区**。`data/ui/residence.erc` 关联楼上住宅、一层卡店、装修与可扩建公共店面。`scripts/shop_rules.ers` 提供费用、户数与净收入规则。后端验证扣款、唯一租约和每日结算。楼宇节点及住户随世界存档恢复，房间只按楼层分页展示。
+- **地图与经营**。地图的住家、附近、街区和世界共用 `world_map.gd`。建筑图在 `data/ui/map.erc` 映射。在场人物按房间 ID 匹配，建筑访客属于独立的吸引名单。选中节点只预览，确认后才发送意图。卡店用 `shop_market.gd` 展示柜台、进货、库存与伙伴，各类商品共享后端交易与展柜，报价及代售参数在 `scripts/shop_rules.ers`。界面不得自行扣款、增删库存、计算好感或改写角色位置。
+- **适配和输入**。沿用 1600 × 900、`canvas_items` 和 `expand`。按安全区、实测字高及可用空间重排，容器约束可操作控件。按钮有文字或图标，选择态与焦点应可区分。最上层面板独占输入，返回键逐层退出，关闭面板恢复焦点。原生输入框编辑期间不得吞掉输入法事件或触发全局快捷键。
+
+---
+
 ## 5. 文档索引
 
 - 项目简介与快速开始：[README.md](README.md)
 - CI 自动发版与 Android 固定签名指南：[docs/CI_AND_RELEASE_GUIDE.md](docs/CI_AND_RELEASE_GUIDE.md)
 - 多语种本地化与 `.zip` 语言包说明：[localization/README_LOCALIZATION.md](localization/README_LOCALIZATION.md)
+- [EraScript 界面和配色 Mod 指南](data/ui/README.md)
 - EgoGui UI 引擎说明：[egogui/README.md](egogui/README.md)
 
 ---
 
 ## 6. 工作区 Skills & 验证
 
-- 工作区 Skills 位于 `.agents/skills/`（`erascript`、`godot-csharp`、`csharp-signals`、`godot-nodes-scenes`、`godot-physics`）。
-- 未来进入编码阶段后，任何 `.cs` / `.csproj` 改动必须运行 `dotnet build EgoPro.csproj`（及后端 `dotnet test`）确保 **0 错误**。
+- 工作区 Skills 位于 `.agents/skills/`（`game-ui-ux`、`erascript`、`godot-csharp`、`csharp-signals`、`godot-nodes-scenes`、`godot-physics`）。
+- 任何 `.cs` / `.csproj` 改动需执行 `dotnet build EgoPro.csproj` 和 `dotnet test backend/EgoPro.Backend.Tests/EgoPro.Backend.Tests.csproj`。EgoGui 改动还应运行 `dotnet test egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj`。
+- 界面回归用 `./tools/test_ui.ps1 -Godot <Godot .NET 可执行文件路径>`，加 `-Rendered` 可使用图形渲染运行同一组用例。手工验证会触发存档的操作前，把 `EGOPRO_PROJECT_DIR` 指向独立测试项目。不要使用玩家存档跑自动化。检查 1280 × 720、2560 × 1080、1080 × 2340、200% 字号和带安全区的小屏，覆盖触摸、键盘与手柄焦点。

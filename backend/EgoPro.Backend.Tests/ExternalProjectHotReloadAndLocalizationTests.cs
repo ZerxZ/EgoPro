@@ -127,6 +127,51 @@ public sealed class ExternalProjectHotReloadAndLocalizationTests
     }
 
     [Fact]
+    public void UiContent_ThemesAndActionsReloadFromMods()
+    {
+        string root = CreateTempDir("ui_reload");
+        try
+        {
+            var ws = EgoProWorkspaceLocator.CreateExternalProjectScaffold(root);
+            Directory.CreateDirectory(ws.DataRoot);
+            File.WriteAllText(Path.Combine(ws.DataRoot, "base.erc"), """
+                ui_theme("blue")
+                    set_name("晴空")
+                    set_colors({ "Accent": "#125599", "LobbyInk": "#163654" })
+                ui_entry("stage_actions")
+                    set_kind("stage")
+                    set_label("行动总览")
+                """);
+            string mod = Path.Combine(ws.ModsRoot, "ice");
+            Directory.CreateDirectory(Path.Combine(mod, "data"));
+            File.WriteAllText(Path.Combine(mod, "mod.json"), """{"id":"ice","name":"冰蓝","enabled":true}""");
+            string uiFile = Path.Combine(mod, "data", "colors.erc");
+            string source = """
+                ui_theme("ice")
+                    extends("blue")
+                    set_name("冰蓝")
+                    set_colors({ "Accent": "#1188AA" })
+                ui_entry("stage_actions")
+                    set_label("今日行动")
+                """;
+            File.WriteAllText(uiFile, source);
+            using var svc = new DuelBackendService(workspace: ws);
+            var first = svc.EraContent;
+            var ice = Assert.Single(first.UiThemes, t => t.Id == "ice");
+            Assert.Equal("#1188AA", ice.Colors["Accent"]);
+            Assert.Equal("#163654", ice.Colors["LobbyInk"]);
+            Assert.Contains(first.UiEntries, e => e.Id == "stage_actions" && e.Kind == "stage" && e.Label == "今日行动");
+            File.WriteAllText(uiFile, source.Replace("今日行动", "自由行动").Replace("#1188AA", "#4488AA"));
+            var result = svc.TriggerHotReloadNow();
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.NotSame(first, svc.EraContent);
+            Assert.Contains(svc.EraContent.UiThemes, t => t.Id == "ice" && t.Colors["Accent"] == "#4488AA");
+            Assert.Contains(svc.EraContent.UiEntries, e => e.Id == "stage_actions" && e.Label == "自由行动");
+        }
+        finally { TryDeleteDir(root); }
+    }
+
+    [Fact]
     public async Task DuelBackendService_HotReloadsScriptsDataAndLocalizationLive_WithSyntaxRollbackSafety()
     {
         string root = CreateTempDir("hot_reload");

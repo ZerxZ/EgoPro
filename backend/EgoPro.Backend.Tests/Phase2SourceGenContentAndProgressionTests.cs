@@ -13,6 +13,22 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		EraGameContentSnapshot snap = EraGameContentRegistry.GetOrLoadDefault();
 
 		Assert.Empty(snap.Diagnostics);
+		var sky = Assert.Single(snap.UiThemes, t => t.Id == LauncherUserSettings.DefaultUiTheme);
+		Assert.True(sky.IsLight && sky.Colors.Count >= 53);
+		var night = Assert.Single(snap.UiThemes, t => t.Id == "midnight");
+		Assert.False(night.IsLight);
+		Assert.NotEqual(sky.Colors["TextPrimary"], night.Colors["TextPrimary"]);
+		Assert.NotEqual(sky.Colors["BgModalTop"], night.Colors["BgModalTop"]);
+		Assert.Contains(snap.UiEntries, e => e.Kind == "map_art" && e.Art == "dist_home_shop");
+		foreach (string id in new[] { "lagoon", "iris" })
+		{
+			var accent = Assert.Single(snap.UiThemes, t => t.Id == id);
+			Assert.True(accent.IsLight);
+			Assert.Equal(sky.Colors["TextPrimary"], accent.Colors["TextPrimary"]);
+			Assert.Equal(sky.Colors["BgModalTop"], accent.Colors["BgModalTop"]);
+			Assert.NotEqual(sky.Colors["Accent"], accent.Colors["Accent"]);
+		}
+		Assert.Contains(snap.UiEntries, e => e.Kind == "banner" && e.Action == "deck");
 		Assert.Equal(59, snap.Cards.Count);
 		Assert.True(snap.StarterDecks.Count >= 6);
 		Assert.Equal(10, snap.BiomeAffixes.Count);
@@ -32,6 +48,10 @@ public sealed class Phase2SourceGenContentAndProgressionTests
 		Assert.Equal(5, ErcCharacterSchemaCatalog.CharacterCategories.Count);
 		Assert.Equal(5, ErcCharacterSchemaCatalog.TalentCategories.Count);
 		Assert.Equal(snap.TalentSchemas.Count, ErcCharacterSchemaCatalog.Talents.Count);
+		// 工作台按角色逐个校验。每个随项目提供的特质都应能在编辑器中勾选并保存。
+		var castTraits = snap.Characters.SelectMany(c => c.Talents ?? []).Distinct(StringComparer.Ordinal).ToArray();
+		Assert.NotEmpty(castTraits);
+		Assert.All(castTraits, key => Assert.Contains(snap.TalentSchemas, t => t.Key == key));
 		Assert.Equal(15, ErcCharacterSchemaCatalog.Abilities.Count);
 
 		// Verify DeckCosmeticsCatalog & EraDuelBridgeService hydrate from .erc

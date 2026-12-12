@@ -16,6 +16,7 @@ public sealed class OpenWorldCatalog
     private readonly object _sync = new();
     private readonly Dictionary<string, EraCityDef> _cities = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EraDistrictDef> _districts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _builtRooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EraRoomDef> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EraCharaDef> _characters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RoguelikeOverworldLayout> _cityLayouts = new(StringComparer.OrdinalIgnoreCase);
@@ -50,6 +51,18 @@ public sealed class OpenWorldCatalog
                 .OrderBy(static d => d.SortOrder)
                 .ThenBy(static d => d.DistrictId, StringComparer.Ordinal)
                 .ToList();
+    }
+
+    // 动态楼宇只存在于本次读档的地图中，重新加载后先清理上个存档的房间。
+    internal void SetBuiltRooms(IEnumerable<EraRoomDef> rooms)
+    {
+        lock (_sync)
+        {
+            foreach (string id in _builtRooms) _rooms.Remove(id);
+            _builtRooms.Clear();
+            foreach (var room in rooms)
+                if (_rooms.TryAdd(room.RoomId, room)) _builtRooms.Add(room.RoomId);
+        }
     }
 
     public IReadOnlyList<EraRoomDef> GetAllRooms()
@@ -307,6 +320,7 @@ public sealed class OpenWorldCatalog
             _cities.Clear();
             _districts.Clear();
             _rooms.Clear();
+            _builtRooms.Clear();
             _characters.Clear();
             _cityLayouts.Clear();
 

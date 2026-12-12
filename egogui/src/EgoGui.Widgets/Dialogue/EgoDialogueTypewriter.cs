@@ -32,6 +32,7 @@ public sealed class EgoDialogueState
     public bool BacklogOpen { get; set; }
     public float BacklogScrollOffset { get; set; }
     public int FocusedResponseIndex { get; set; }
+    internal int ResponsePage { get; set; }
 
     /// <summary>0..1 progress of the current Auto-Advance / <c>[next=auto]</c> countdown timer (for smooth hairline HUD).</summary>
     public float AutoProgress01 { get; private set; }
@@ -146,6 +147,7 @@ public sealed class EgoDialogueState
         _lastMutationCheckIndex = -1;
         _executedMutationSlots.Clear();
         FocusedResponseIndex = 0;
+        ResponsePage = 0;
         _lastFocusedResponseId = "";
         IsAwaitingMutation = false;
         IsWaitingForInput = false;

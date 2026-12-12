@@ -309,7 +309,8 @@ public sealed record ExplorationUiSnapshot(
     string ActiveCgCaption = "",
     string ActiveCgImagePath = "",
     int UnlockedCgCount = 0,
-    int TotalCgCount = 0);
+    int TotalCgCount = 0,
+    IReadOnlyList<string>? InteractionMemberIds = null);
 
 /// <summary>
 /// Pure C# duel handoff descriptor emitted when an exploration command launches a 1v1 or 2v2 YGOProSharp duel.

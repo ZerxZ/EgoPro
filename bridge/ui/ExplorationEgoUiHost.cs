@@ -46,11 +46,12 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		public void EmitDrawCommands(EgoDrawBuffer buffer, EgoRect rect, float opacity, int zIndex)
 		{
+			_host._state.LargeText = _host.UiFontScale > 1.45f;
 			ExplorationEgoUiViews.RenderAll(_host.Ui, _host._state, in _host._callbacks);
 		}
 	}
 
-	private sealed record OutfitVariantEntry(string Tag, string DisplayLabel, string FilePath, bool IsSafeEveryday);
+	internal sealed record OutfitVariantEntry(string Tag, string DisplayLabel, string FilePath, bool IsSafeEveryday);
 	private sealed record StandingCharaFolder(int SortKey, string FolderName, List<OutfitVariantEntry> Variants);
 
 	private readonly ExplorationEgoUiState _state = new();
@@ -79,6 +80,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private bool _vnInstantNextLine;
 
 	protected override bool NeedsContinuousRedraw => (!ReducedMotion && !LowEffectsMode) || _state.HasActiveTransitions;
+	protected override bool SuppressToasts => _state.VnDialogue.CurrentLine is { Responses.Count: > 0 } && _state.VnTheaterActive;
 	protected override EgoPlacement ToastPlacement => EgoPlacement.TopEnd;
 	protected override float ToastEdgeOffset => _state.VnTheaterActive ? 54f : 62f;
 
@@ -133,7 +135,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				if (string.Equals(tushanStage, "pending_intro", StringComparison.OrdinalIgnoreCase) ||
 					string.Equals(tushanStage, "crisis_active", StringComparison.OrdinalIgnoreCase))
 				{
-					_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 					StartVnTheater("tushan_newgame_onboarding", scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
 				}
 			}
@@ -170,10 +172,17 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		base._ExitTree();
 	}
 
+	public override void _Input(InputEvent @event)
+	{
+		// 打开地图后由 GDScript 的原生 Control 处理触摸、焦点和手柄。
+		if (!_state.TransitOverlayOpen && !_state.ActionDockExpanded) base._Input(@event);
+	}
+
 	public override void _Process(double delta)
 	{
 		DrainVnMainThreadQueue();
 		float dt = (float)Math.Clamp(delta, 0.0001, 0.05);
+		_state.SuppressChoiceInput = false;
 		_state.Tick(dt, ReducedMotion);
 		bool ctrlHeld = !Engine.IsEditorHint() && Input.IsKeyPressed(Key.Ctrl);
 		_state.VnDialogue.Tick(dt, ctrlHeldForSkip: ctrlHeld);
@@ -224,12 +233,18 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 
 		base._Process(delta);
+		if (!Engine.IsEditorHint())
+		{
+			SyncTransitView();
+			SyncActionView();
+		}
 
 		if (!Engine.IsEditorHint() && IsVisibleInTree() && !_state.ExternalOverlayActive)
 		{
 			if (!_state.HasModalOpen && !_state.SystemMenuOpen && FocusNavigator.FocusedId.IsValid)
 				_state.LastBaseFocusId = FocusNavigator.FocusedId;
 			SyncDossierSearchLineEdit();
+			if (_state.TransitOverlayOpen || _state.ActionDockExpanded) return;
 			HandleRightClickRadialToggle();
 			HandleKeyboardShortcuts();
 		}
@@ -334,13 +349,11 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		bool showPlayerSheet = false,
 		string previewCityId = "",
 		bool atlasMode = false,
-		int interactionMode = -1,
 		int vnPreviewMode = 0)
 	{
 		if (!string.IsNullOrWhiteSpace(travelDistrictId) && _bridge is not null)
 			_bridge.ExplorationTravelToDistrict(travelDistrictId);
-		if (interactionMode is >= 0 and <= 2)
-			_state.InteractionMode = (ExplorationInteractionMode)interactionMode;
+
 		_state.CloseAllOverlays();
 		_state.VnDialogue.UiHidden = false;
 		if (vnPreviewMode == 0 && _state.VnTheaterActive)
@@ -348,27 +361,27 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		_state.ActiveCommandCategoryIdx = Math.Clamp(actionTabIdx, 0, ExplorationEgoUiState.MaxCommandCategories - 1);
 		if (vnPreviewMode == 1)
 		{
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
 			AdvanceVnTheaterToChoicesForPreview();
 		}
 		else if (vnPreviewMode == 2)
 		{
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
 			AdvanceVnTheaterToChoicesForPreview();
 			_state.VnDialogue.BalloonStyle = EgoDialogueBalloonStyle.NvlFullscreen;
 		}
 		else if (vnPreviewMode == 3)
 		{
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("vn_theater", instantFirstLine: true, waitSynchronously: true);
 			AdvanceVnTheaterOnceForPreview();
 			_state.VnDialogue.BacklogOpen = true;
 		}
 		else if (vnPreviewMode == 4 || vnPreviewMode == 5)
 		{
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("tushan_newgame_onboarding", instantFirstLine: true, waitSynchronously: true, scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
 			if (vnPreviewMode == 5)
 			{
@@ -588,6 +601,21 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	{
 		return new Godot.Collections.Dictionary
 		{
+			["portrait_menu"] = _state.PortraitActionMenuNpcId,
+			["solo"] = _state.SoloPortrait,
+			["cast"] = _state.VisibleCast,
+			["drag_cards"] = _state.DragCards,
+			["dragging"] = _state.CastDragging,
+			["stage_center"] = _state.SwipeBounds.Center.X,
+			["focus_id"] = _state.Snapshot?.FocusedTarget?.Id ?? "",
+			["action_dock"] = _state.ActionDockExpanded,
+			["group"] = _state.Snapshot?.IsGroupInteractionMode == true,
+			["members"] = _state.Snapshot?.InteractionMemberIds?.ToArray() ?? [],
+			["speaker"] = _state.VnDialogue.CurrentLine?.SpeakerKey ?? "",
+			["roster"] = _state.RoomRosterDrawerOpen,
+			["dialogue"] = _state.DialogueActive,
+			["vn"] = _state.VnTheaterActive,
+			["ui_hidden"] = _state.VnDialogue.UiHidden,
 			["player_sheet"] = _state.PlayerSheetOverlayOpen,
 			["char_dossier"] = _state.CharInfoOverlayOpen,
 			["dossier_tab"] = _state.DossierActiveTab,
@@ -598,7 +626,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			["transit"] = _state.TransitOverlayOpen,
 			["save_load"] = _state.SaveLoadOverlayOpen,
 			["system_menu"] = _state.SystemMenuOpen,
-			["interaction_mode"] = (int)_state.InteractionMode,
 			["input_suspended"] = _state.ExternalOverlayActive,
 		};
 	}
@@ -608,14 +635,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_bridge is null)
 			return;
 		_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
-		QueueRedraw();
-	}
-
-	public int get_interaction_mode() => (int)_state.InteractionMode;
-
-	public void set_interaction_mode(int mode)
-	{
-		_state.InteractionMode = (ExplorationInteractionMode)Math.Clamp(mode, 0, 2);
 		QueueRedraw();
 	}
 
@@ -718,6 +737,11 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (!RightPressedThisFrame)
 			return;
 
+		if (_state.DialogueActive || _state.VnDialogue.BacklogOpen)
+		{
+			handle_back_action();
+			return;
+		}
 		if (_state.PopTopOverlay(out EgoId restoreFocus))
 		{
 			if (restoreFocus.IsValid)
@@ -802,6 +826,13 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			QueueRedraw();
 			return true;
 		}
+		if (_state.GalDialogueVisible)
+		{
+			_state.ClearPendingGalKojoBeats();
+			_state.GalDialogueVisible = false;
+			MarkDirty();
+			return true;
+		}
 		if (!string.IsNullOrEmpty(_state.Snapshot?.ActiveCgId))
 		{
 			_bridge?.HideEventCg();
@@ -830,7 +861,23 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		if (NavMenuThisFrame && !HasAnyNativeLineEditFocus())
+		if (HasAnyNativeLineEditFocus() || _state.ExternalOverlayActive) return;
+		if (_state.DialogueActive && !_state.OverlayStack.HasAnyOpen)
+		{
+			if (_state.VnDialogue.BacklogOpen) return;
+			if (ConsumeShortcut(Key.L)) _state.VnDialogue.BacklogOpen = true;
+			else if (ConsumeShortcut(Key.H)) _state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
+			else if (NavAcceptThisFrame || ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter))
+			{
+				_state.SuppressChoiceInput = _state.VnDialogue.UiHidden || _state.VnDialogue.IsTyping;
+				if (_state.VnDialogue.UiHidden) _state.VnDialogue.UiHidden = false;
+				else if (_state.VnDialogue.IsTyping || _state.VnDialogue.CurrentLine is not { Responses.Count: > 0 })
+					_state.VnDialogue.HandlePrimaryAdvance();
+			}
+			MarkDirty();
+			return;
+		}
+		if (NavMenuThisFrame)
 		{
 			if (_state.SystemMenuOpen)
 			{
@@ -922,7 +969,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		if (ConsumeShortcut(Key.G))
+		if (ConsumeShortcut(Key.P))
 		{
 			if (_state.AlterSphereOverlayOpen)
 				_state.AlterSphereOverlayOpen = false;
@@ -937,15 +984,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			bool next = !_state.VnDialogue.BacklogOpen;
 			if (next) _state.CloseAllOverlays();
 			_state.VnDialogue.BacklogOpen = next;
-			EmitSfx("button");
-			QueueRedraw();
-			return;
-		}
-
-		if (ConsumeShortcut(Key.H) && !_state.HasModalOpen && !_state.SystemMenuOpen && _state.GalStagePortraitMode)
-		{
-			_state.ActionDockExpanded = false;
-			_state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
 			EmitSfx("button");
 			QueueRedraw();
 			return;
@@ -1027,37 +1065,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		if (ConsumeShortcut(Key.F2))
-		{
-			OnTogglePresentationMode();
-			return;
-		}
-
-		if (ConsumeShortcut(Key.G))
-		{
-			OnToggleGroupMode();
-			return;
-		}
-
-		// VN / Galgame Keyboard Controls (H hides UI, Space/Enter skips typing or advances active VN line)
-		if (_state.InteractionMode == ExplorationInteractionMode.GalSlg && !_state.VnDialogue.BacklogOpen && !_state.ExternalOverlayActive)
-		{
-			if (ConsumeShortcut(Key.H))
-			{
-				_state.VnDialogue.UiHidden = !_state.VnDialogue.UiHidden;
-				EmitSfx("button");
-				QueueRedraw();
-				return;
-			}
-			if ((_state.VnDialogue.IsTyping || _state.VnTheaterActive || _state.IsNvlOverlayOpen) &&
-				(ConsumeShortcut(Key.Space) || ConsumeShortcut(Key.Enter)))
-			{
-				_state.VnDialogue.HandlePrimaryAdvance();
-				QueueRedraw();
-				return;
-			}
-		}
-
 		if (_state.CharInfoOverlayOpen && !_state.DossierPortraitZoomOpen && !HasAnyNativeLineEditFocus())
 		{
 			if (_state.DossierActiveTab != 1 && _state.Snapshot is { } dossierSnap)
@@ -1094,57 +1101,24 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (_state.HasModalOpen)
 			return;
 
-		// Mode 2 (ThreeColumnChronicle): Q/E flips action category pages, and 1..5 / Shift+1..5 / Ctrl+1..5 trigger the 5×3 hotkey grid!
-		if (_state.InteractionMode == ExplorationInteractionMode.ThreeColumnChronicle)
+		if (ConsumeShortcut(Key.H))
 		{
-			int catCount = _state.Snapshot?.CommandCategories?.Count ?? 0;
-			if (catCount > 0)
-			{
-				if (ConsumeShortcut(Key.Q)) { _state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + catCount - 1) % catCount; EmitSfx("button"); QueueRedraw(); return; }
-				if (ConsumeShortcut(Key.E)) { _state.ActiveCommandCategoryIdx = (_state.ActiveCommandCategoryIdx + 1) % catCount; EmitSfx("button"); QueueRedraw(); return; }
-			}
-
-			int digit = -1;
-			if (ConsumeShortcut(Key.Key1)) digit = 0;
-			else if (ConsumeShortcut(Key.Key2)) digit = 1;
-			else if (ConsumeShortcut(Key.Key3)) digit = 2;
-			else if (ConsumeShortcut(Key.Key4)) digit = 3;
-			else if (ConsumeShortcut(Key.Key5)) digit = 4;
-
-			if (digit >= 0)
-			{
-				int rowOff = Input.IsKeyPressed(Key.Ctrl) ? 10 : (Input.IsKeyPressed(Key.Shift) ? 5 : 0);
-				int slot = rowOff + digit;
-				var cats = _state.Snapshot?.CommandCategories;
-				var activeCmds = cats is { Count: > 0 }
-					? cats[Math.Clamp(_state.ActiveCommandCategoryIdx, 0, cats.Count - 1)].Commands
-					: _state.Snapshot?.Commands;
-				if (activeCmds is not null && slot < activeCmds.Count)
-				{
-					OnExecuteCommand(activeCmds[slot].Code);
-					return;
-				}
-				if (slot == 12) { _state.CloseAllOverlays(); _state.TransitOverlayOpen = true; EmitSfx("button"); return; }
-				if (slot == 13) { _state.CloseAllOverlays(); _state.DossierActiveTab = 0; _state.CharInfoOverlayOpen = true; EmitSfx("button"); return; }
-				if (slot == 14) { _state.CloseAllOverlays(); _state.PlayerSheetOverlayOpen = true; EmitSfx("button"); return; }
-			}
+			_state.CloseAllOverlays();
+			_state.VnDialogue.UiHidden = true;
+			MarkDirty();
+			return;
 		}
-
-		// Compass movement (WASD / Arrow keys)
-		if (ConsumeShortcut(Key.W) || ConsumeShortcut(Key.Up)) { OnStepCompass(0, -1); return; }
-		if (ConsumeShortcut(Key.S) || ConsumeShortcut(Key.Down)) { OnStepCompass(0, 1); return; }
-		if (ConsumeShortcut(Key.A) || ConsumeShortcut(Key.Left)) { OnStepCompass(-1, 0); return; }
-		if (ConsumeShortcut(Key.D) || ConsumeShortcut(Key.Right)) { OnStepCompass(1, 0); return; }
-
-		// Direct Era Command Matrix hotkeys 1..8 (SLG / Era modes)
-		if (ConsumeShortcut(Key.Key1)) { OnExecuteCommand(100); return; }
-		if (ConsumeShortcut(Key.Key2)) { OnExecuteCommand(101); return; }
-		if (ConsumeShortcut(Key.Key3)) { OnExecuteCommand(102); return; }
-		if (ConsumeShortcut(Key.Key4)) { OnExecuteCommand(103); return; }
-		if (ConsumeShortcut(Key.Key5)) { OnExecuteCommand(104); return; }
-		if (ConsumeShortcut(Key.Key6)) { OnExecuteCommand(200); return; }
-		if (ConsumeShortcut(Key.Key7)) { OnExecuteCommand(300); return; }
-		if (ConsumeShortcut(Key.Key8)) { OnExecuteCommand(400); return; }
+		if (ConsumeShortcut(Key.G))
+		{
+			OnToggleGroupMode();
+			return;
+		}
+		if (ConsumeShortcut(Key.A))
+		{
+			_state.CloseAllOverlays();
+			_state.ActionDockExpanded = true;
+			MarkDirty();
+		}
 	}
 
 	// =========================================================================
@@ -1154,6 +1128,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private ExplorationEgoUiViews.Callbacks BuildCallbacks() => new()
 	{
 		SelectTarget = OnSelectTarget,
+		BrowseCast = BrowseCast,
+		ChatWithCast = ChatWithCast,
 		ToggleGroupMode = OnToggleGroupMode,
 		MoveToRoom = OnMoveToRoom,
 		MoveToRoomAndFocus = OnMoveToRoomAndFocus,
@@ -1172,8 +1148,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ExecuteIncidentAction = OnExecuteIncidentAction,
 		DismissIncident = OnDismissIncident,
 		ToggleLowEffects = OnToggleLowEffects,
-		TogglePresentationMode = OnTogglePresentationMode,
-		SetInteractionMode = OnSetInteractionMode,
 		ToggleVnTheater = OnToggleVnTheater,
 		ToggleSafeStreamMode = OnToggleSafeStreamMode,
 		CycleNpcOutfit = OnCycleNpcOutfit,
@@ -1257,17 +1231,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 	private void OnOpenAlterSphereGrid()
 	{
 		_state.CloseAllOverlays();
-		if (_bridge is not null)
-			_state.AlterSphereSnapshot = _bridge.GetAlterSphereSnapshot();
-		_state.AlterSpherePendingConfirm = null;
-		_state.AlterSphereDragging = false;
-		_state.AlterSphereMovingFromGrid = false;
-		_state.AlterSphereSelectedHandInstanceId = "";
-		_state.AlterSphereLastPreviewKey = "";
-		_state.AlterSphereCachedPreview = null;
-		_state.AlterSphereOverlayOpen = true;
+		_state.TransitOverlayOpen = true;
 		EmitSfx("button");
-		QueueRedraw();
+		MarkDirty();
 	}
 
 	private void ApplyAlterSphereOutcomeUi(AlterSphereActionOutcome outcome, bool isOverwrite = false, string handId = "", int targetX = -1, int targetY = -1)
@@ -1392,7 +1358,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		OpenMonthlyCollectionEvent = () =>
 		{
 			_state.AlterSphereOverlayOpen = false;
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("tushan_monthly_collection", scriptRelativePath: "scripts/kojo/tushan_onboarding.erk");
 			EmitSfx("button");
 			QueueRedraw();
@@ -1477,6 +1443,63 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		EmitSignal(SignalName.OpenSettingsRequested);
 	}
 
+	private bool CanBrowseCast() =>
+		IsVisibleInTree() && !_state.HasModalOpen && !_state.DialogueActive && !_state.ActionDockExpanded &&
+		!_state.ShowBacklogHistory && !_state.RoomRosterDrawerOpen && !_state.VnDialogue.UiHidden &&
+		_state.PortraitActionMenuNpcId.Length == 0 && _state.Snapshot is { PresentNpcs.Count: > 1, ActiveCgId.Length: 0 };
+
+	public float cast_stride_at(Vector2 point) =>
+		CanBrowseCast() && _state.SwipeBounds.Contains(new EgoVec2(point.X, point.Y)) ? _state.SwipeStride : 0f;
+
+	// GDScript 处理手势与缓动。滑动只改变浏览位置，松手前不提交单人焦点。
+	public bool drag_portraits(float cards, bool finish)
+	{
+		bool valid = CanBrowseCast();
+		ClearPendingPointerInput();
+		_state.CastDragging = valid && !finish;
+		_state.DragCards = _state.CastDragging ? cards : 0;
+		if (finish && valid && MathF.Abs(cards) >= 0.5f)
+			BrowseCast((int)MathF.Round(cards));
+		MarkDirty();
+		return valid;
+	}
+
+	public bool browse_portraits(int step)
+	{
+		if (!CanBrowseCast() || _state.CastDragging) return false;
+		ClearPendingPointerInput();
+		BrowseCast(Math.Sign(step));
+		return true;
+	}
+
+	private void BrowseCast(int step)
+	{
+		if (_state.Snapshot is not { } snap) return;
+		IReadOnlyList<string> ids = snap.PresentNpcs.Select(n => n.Id).ToArray();
+		if (ids is not { Count: > 1 }) return;
+		if (_state.SoloPortrait && !snap.IsGroupInteractionMode)
+		{
+			int idx = snap.PresentNpcs.ToList().FindIndex(n => n.Id == snap.SelectedTargetId);
+			OnSelectTarget(ids[(idx + step % ids.Count + ids.Count) % ids.Count]);
+		}
+		else
+			_state.CastOffset = (_state.CastOffset + step % ids.Count + ids.Count) % ids.Count;
+		MarkDirty();
+	}
+
+	private void ChatWithCast()
+	{
+		if (_bridge is null || _state.Snapshot is not { } snap) return;
+		if (!snap.IsGroupInteractionMode)
+		{
+			var result = _bridge.ExplorationSetGroup(_state.VisibleCast);
+			if (!result.Success) { _state.ShowToast(result.Message); return; }
+			_state.CastOffset = 0;
+			_state.ApplySnapshot(result.Snapshot);
+		}
+		OnExecuteCommand(100);
+	}
+
 	private void OnSelectTarget(string npcId)
 	{
 		if (_bridge is null || string.IsNullOrEmpty(npcId))
@@ -1487,11 +1510,17 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void OnToggleGroupMode()
 	{
-		if (_bridge is null)
+		if (_state.Snapshot is not { } snap) return;
+		if (snap.PresentNpcs.Count < 2 && !snap.IsGroupInteractionMode)
+		{
+			_state.ShowToast("需要至少两位角色同处一室。", 2f);
 			return;
-		ExplorationActionOutcome outcome = _bridge.ExplorationToggleGroupMode();
-		_state.ShowToast(outcome.Message, 2.2f);
+		}
+		_state.CloseAllOverlays();
+		_state.PickingParticipants = true;
+		_state.ActionDockExpanded = true;
 		EmitSfx("button");
+		MarkDirty();
 	}
 
 	private void OnMoveToRoom(string roomId)
@@ -1583,6 +1612,11 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private void OnExecuteCommand(int code)
 	{
+		if (code == 112 && _state.Snapshot?.IsGroupInteractionMode != true)
+		{
+			OnToggleGroupMode();
+			return;
+		}
 		if (code == 200)
 		{
 			_state.CloseAllOverlays();
@@ -1620,11 +1654,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			OnSaveProgress();
 			return;
 		}
-		if (code == 460)
-		{
-			OnTogglePresentationMode();
-			return;
-		}
 		if (code == 500)
 		{
 			OnOpenDungeonTower();
@@ -1637,7 +1666,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		ExplorationActionOutcome outcome = _bridge.ExplorationExecuteCommand(code);
 		if (string.Equals(outcome.OpenPanelKey, "vn_theater", StringComparison.Ordinal))
 		{
-			_state.InteractionMode = ExplorationInteractionMode.GalSlg;
+
 			StartVnTheater("vn_theater");
 			EmitSfx("button");
 			QueueRedraw();
@@ -1677,7 +1706,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		if (!string.IsNullOrWhiteSpace(outcome.Message))
+		if (outcome.Success && code == 100)
+			_state.GalDialogueVisible = true;
+		else if (!string.IsNullOrWhiteSpace(outcome.Message))
 			_state.ShowToast(outcome.Message, 2.8f);
 		EmitSfx(outcome.Success ? "button" : "cancel");
 	}
@@ -1790,7 +1821,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		StopVnTheater(stopEngine: false);
 		if (_bridge is not null)
 			_state.ApplySnapshot(_bridge.GetExplorationSnapshot());
-		_state.ShowToast("VN 互动剧场已告一段落。", 2.2f);
+		_state.ShowToast("对话已结束。", 2.2f);
 	}
 
 	private void OnToggleVnTheater()
@@ -1815,7 +1846,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		if (_vnEngine is null)
 		{
-			_state.ShowToast("EraScript 剧场引擎尚未就绪。", 2.4f);
+			_state.ShowToast("EraScript 对话引擎尚未就绪。", 2.4f);
 			return;
 		}
 
@@ -1874,7 +1905,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				string err = _vnEngine.LastError;
 				StopVnTheater(stopEngine: false);
 				if (!string.IsNullOrWhiteSpace(err))
-					_state.ShowToast($"剧场脚本加载失败：{err}", 3.5f);
+					_state.ShowToast($"剧情脚本加载失败：{err}", 3.5f);
 			}
 			return;
 		}
@@ -1890,7 +1921,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 					{
 						StopVnTheater(stopEngine: false);
 						if (!string.IsNullOrWhiteSpace(err))
-							_state.ShowToast($"剧场脚本加载失败：{err}", 3.5f);
+							_state.ShowToast($"剧情脚本加载失败：{err}", 3.5f);
 					}
 				});
 			}
@@ -2088,35 +2119,6 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		EmitSfx("button");
 	}
 
-	private void OnTogglePresentationMode()
-	{
-		ExplorationInteractionMode next = _state.InteractionMode switch
-		{
-			ExplorationInteractionMode.GalSlg => ExplorationInteractionMode.ThreeColumnChronicle,
-			ExplorationInteractionMode.ThreeColumnChronicle => ExplorationInteractionMode.EraClassic,
-			_ => ExplorationInteractionMode.GalSlg,
-		};
-		OnSetInteractionMode(next);
-	}
-
-	private void OnSetInteractionMode(ExplorationInteractionMode mode)
-	{
-		_state.InteractionMode = mode;
-		_state.ShowBacklogHistory = false;
-		_state.ShowToast(
-			mode switch
-			{
-				ExplorationInteractionMode.GalSlg => _state.HasExternalPortraits
-					? "已切换至【剧场模式】· SLG / Gal 立绘互动舞台（BYOD 外部立绘）"
-					: "已切换至【剧场模式】· SLG / Gal 立绘互动舞台",
-				ExplorationInteractionMode.ThreeColumnChronicle => "已切换至【书卷模式】· 沉浸小说阅读 + 1~5/Shift/Ctrl 快捷矩阵",
-				_ => "已切换至【经典模式】· 复古纯文终端 + 编号指令流",
-			},
-			2.6f);
-		EmitSfx("button");
-		QueueRedraw();
-	}
-
 	private void OnToggleSafeStreamMode()
 	{
 		_state.SafeStreamMode = !_state.SafeStreamMode;
@@ -2143,17 +2145,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			return;
 		}
 
-		string curTag = _state.SelectedNpcOutfitTags.TryGetValue(npcId, out string? saved) ? saved : allowed[0].Tag;
-		int curIdx = allowed.FindIndex(v => string.Equals(v.Tag, curTag, StringComparison.OrdinalIgnoreCase));
-		if (curIdx < 0)
-			curIdx = 0;
-		int nextIdx = (curIdx + 1) % allowed.Count;
-		OutfitVariantEntry next = allowed[nextIdx];
-		_state.SelectedNpcOutfitTags[npcId] = next.Tag;
-		_bridge?.ExplorationSetNpcOutfit(npcId, next.Tag);
-		_state.ShowToast($"服装已切换为：{next.DisplayLabel}（{nextIdx + 1}/{allowed.Count}）", 2.0f);
-		EmitSfx("button");
-		QueueRedraw();
+		EmitSignal(SignalName.PortraitPickerRequested, npcId);
 	}
 
 	private void OnOpenDungeonTower()
@@ -2632,10 +2624,10 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 		// Tier 0: Built-in 100% original NPC standing portraits (<resRoot>/assets/portraits/npc/<npcId>/* & <gameRoot>/assets/portraits/npc/<npcId>/*)
 		if (!string.IsNullOrWhiteSpace(resRoot))
-			IndexCustomPortraitFolders(System.IO.Path.Combine(resRoot, "assets", "portraits", "npc"));
+			IndexCustomPortraitFolders(_customNpcOutfits, System.IO.Path.Combine(resRoot, "assets", "portraits", "npc"));
 		if (!string.IsNullOrWhiteSpace(gameRoot))
-			IndexCustomPortraitFolders(System.IO.Path.Combine(gameRoot, "assets", "portraits", "npc"));
-		IndexBuiltInResNpcPortraits();
+			IndexCustomPortraitFolders(_customNpcOutfits, System.IO.Path.Combine(gameRoot, "assets", "portraits", "npc"));
+		IndexBuiltInResNpcPortraits(_customNpcOutfits);
 
 		// Tier 0a: Enabled Mod avatars & standing portraits (<ModDir>/avatars/* & <ModDir>/portraits/<npcId>/*)
 		if (_bridge.Workspace is not null)
@@ -2643,7 +2635,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			foreach (string modDir in _bridge.Workspace.EnumerateOrderedEnabledModDirectories())
 			{
 				IndexAvatarDirectory(System.IO.Path.Combine(modDir, "avatars"), overwriteExisting: true);
-				IndexCustomPortraitFolders(System.IO.Path.Combine(modDir, "portraits"));
+				IndexCustomPortraitFolders(_customNpcOutfits, System.IO.Path.Combine(modDir, "portraits"));
 			}
 		}
 		else if (!string.IsNullOrWhiteSpace(resRoot))
@@ -2656,7 +2648,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 					foreach (string modDir in System.IO.Directory.EnumerateDirectories(resModsDir).OrderBy(static d => d, StringComparer.OrdinalIgnoreCase))
 					{
 						IndexAvatarDirectory(System.IO.Path.Combine(modDir, "avatars"), overwriteExisting: true);
-						IndexCustomPortraitFolders(System.IO.Path.Combine(modDir, "portraits"));
+						IndexCustomPortraitFolders(_customNpcOutfits, System.IO.Path.Combine(modDir, "portraits"));
 					}
 				}
 				catch { }
@@ -2667,14 +2659,12 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		if (!string.IsNullOrWhiteSpace(gameRoot))
 		{
 			IndexAvatarDirectory(System.IO.Path.Combine(gameRoot, "avatars"), overwriteExisting: false);
-			IndexCustomPortraitFolders(System.IO.Path.Combine(gameRoot, "portraits"));
+			IndexCustomPortraitFolders(_customNpcOutfits, System.IO.Path.Combine(gameRoot, "portraits"));
 		}
 
 		_state.HasExternalPortraits =
 			_customNpcOutfits.Count > 0 ||
 			_avatarTextureIds.Count > 1;
-		// Always enable full-bleed SLG/Galgame Stage by default (uses BYOD backgrounds or 100% original Starlight City 16:9 anime scenery!)
-		_state.GalStagePortraitMode = true;
 
 		// Tier 1 & Tier 2: Non-blocking background BYOD read-only discovery for external eraOCG2-format resources
 		// (UFUFU/<NO>/<NO>_<OUTFIT>.* standing portraits, CHARA/*_FACE.*, ROOMS/*_ROOM.*).
@@ -2735,7 +2725,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 	}
 
-	private void IndexBuiltInResNpcPortraits()
+	internal static void IndexBuiltInResNpcPortraits(Dictionary<string, List<OutfitVariantEntry>> catalog)
 	{
 		// Packaged .pck / Android APK fallback when res://assets/portraits/npc/ is packed rather than loose on disk
 		const string resBase = "res://assets/portraits/npc";
@@ -2752,7 +2742,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 					break;
 				if (!rootDir.CurrentIsDir() || npcKey.StartsWith(".", StringComparison.Ordinal))
 					continue;
-				if (_customNpcOutfits.ContainsKey(npcKey))
+				if (catalog.ContainsKey(npcKey))
 					continue;
 
 				string subPath = $"{resBase}/{npcKey}";
@@ -2793,7 +2783,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 						int cmp = OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag));
 						return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.DisplayLabel, b.DisplayLabel);
 					});
-					_customNpcOutfits[npcKey] = list;
+					catalog[npcKey] = list.DistinctBy(v => v.Tag, StringComparer.OrdinalIgnoreCase).ToList();
 				}
 			}
 			rootDir.ListDirEnd();
@@ -2803,7 +2793,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		}
 	}
 
-	private void IndexCustomPortraitFolders(string portraitsRoot)
+	internal static void IndexCustomPortraitFolders(Dictionary<string, List<OutfitVariantEntry>> catalog, string portraitsRoot)
 	{
 		if (!System.IO.Directory.Exists(portraitsRoot))
 			return;
@@ -2835,7 +2825,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 						int cmp = OutfitPriority(a.Tag).CompareTo(OutfitPriority(b.Tag));
 						return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.DisplayLabel, b.DisplayLabel);
 					});
-					_customNpcOutfits[npcKey] = list;
+					catalog[npcKey] = list.DistinctBy(v => v.Tag, StringComparer.OrdinalIgnoreCase).ToList();
 				}
 			}
 		}
@@ -3451,7 +3441,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 			if (source[i].IsSafeEveryday)
 				safeList.Add(source[i]);
 		}
-		return safeList.Count > 0 ? safeList : [source[0]];
+		return safeList;
 	}
 
 	private ExplorationEgoUiViews.PortraitVisualInfo ResolvePortraitInfo(TargetNpcSnapshot npc)
@@ -3463,9 +3453,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		List<OutfitVariantEntry> outfits = GetFilteredOutfitsForNpc(npc.Id);
 		if (outfits.Count > 0)
 		{
-			string desiredTag = _state.SelectedNpcOutfitTags.TryGetValue(npc.Id, out string? pickedTag)
-				? pickedTag
-				: outfits[0].Tag;
+			string desiredTag = npc.OutfitTag;
 			OutfitVariantEntry chosen = outfits.FirstOrDefault(v => string.Equals(v.Tag, desiredTag, StringComparison.OrdinalIgnoreCase))
 				?? outfits[0];
 
@@ -3566,6 +3554,9 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 
 	private (ulong TextureId, float Aspect) ResolveSceneBackgroundTextureId(string districtId, string roomId)
 	{
+		// 进入建筑后沿用地图上的房间配图，未指定时按街区回退。
+		if (_bridge?.Service?.RpgWorld.PropertyArt(roomId) is { Length: > 0 } finish) districtId = finish;
+		else if (MainLobbyViews.Entry("map_" + roomId)?.Art is { Length: > 0 } art) districtId = art;
 		string key = $"{districtId}|{roomId}";
 		if (_sceneBackgroundCache.TryGetValue(key, out ulong cached))
 		{
@@ -3584,7 +3575,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				string[] exts = [".png", ".jpg", ".jpeg", ".webp"];
 				foreach (string st in stems)
 				{
-					if (string.IsNullOrWhiteSpace(st)) continue;
+					if (string.IsNullOrWhiteSpace(st) || st != System.IO.Path.GetFileName(st)) continue;
 					foreach (string ext in exts)
 					{
 						string cand = System.IO.Path.Combine(bgDir, st + ext);
@@ -3607,6 +3598,8 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 		string mappedBg = _bridge?.Service?.RpgWorld.OpenWorld.FindDistrict(safeDist)?.BackgroundKey ?? safeDist;
 		string[] resCandidates =
 		[
+			$"res://assets/backgrounds/{roomId}.jpg",
+			$"res://assets/backgrounds/{roomId}.png",
 			$"res://assets/backgrounds/{safeDist}.jpg",
 			$"res://assets/backgrounds/{mappedBg}.jpg",
 			$"res://assets/backgrounds/{safeDist}.png",
@@ -3622,7 +3615,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				string absPath = ProjectSettings.GlobalizePath(resPath);
 				if (System.IO.File.Exists(absPath))
 				{
-					ulong loaded = LoadAndRegisterExternalImage($"bg_orig_{safeDist}", absPath, maxDim: 1600);
+					ulong loaded = LoadAndRegisterExternalImage($"bg_orig_{System.IO.Path.GetFileNameWithoutExtension(absPath)}", absPath, maxDim: 1600);
 					if (loaded != 0UL)
 					{
 						_sceneBackgroundCache[key] = loaded;
@@ -3640,7 +3633,7 @@ public partial class ExplorationEgoUiHost : EgoGuiCanvasHost
 				Texture2D? tex = ResourceLoader.Load<Texture2D>(resPath);
 				if (tex is not null)
 				{
-					ulong reg = RegisterTexture($"bg_res_{safeDist}", tex);
+					ulong reg = RegisterTexture($"bg_res_{resPath}", tex);
 					if (reg != 0UL)
 					{
 						Vector2 sz = tex.GetSize();

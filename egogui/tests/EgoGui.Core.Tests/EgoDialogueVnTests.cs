@@ -96,6 +96,34 @@ public sealed class EgoDialogueVnTests
     }
 
     [Fact]
+    public void ResponsePages_GamepadSkipsLockedAndAcceptsOnlyTheVisibleChoice()
+    {
+        var ui = new EgoUi();
+        var state = new EgoDialogueState();
+        state.SetLine(EgoDialogueParser.ParseLine("选择行动", id: "route", character: "玩家",
+            responses: Enumerable.Range(0, 7).Select(i => new EgoDialogueResponse
+            {
+                Id = i.ToString(), Text = $"路线 {i}", IsAllowed = i != 1, Tags = ["show_if=true"]
+            }).ToArray()), instant: true);
+        string? selected = null;
+        state.ResponseSelected += r => selected = r.Id;
+        var area = new EgoRect(0, 0, 420, 160);
+        var input = new EgoInputFrame { ViewportSize = new EgoVec2(960, 540), NavDir = EgoNavDir.Down };
+        ui.BeginFrame(input);
+        EgoDialogueResponsesMenu.Render(ui, state, area);
+        Assert.Equal(2, state.FocusedResponseIndex);
+        Assert.Null(selected);
+        input.NavDir = EgoNavDir.None;
+        input.NavAccept = true;
+        ui.BeginFrame(input);
+        EgoDialogueResponsesMenu.Render(ui, state, area, inputBlocked: true);
+        Assert.Null(selected);
+        ui.BeginFrame(input);
+        EgoDialogueResponsesMenu.Render(ui, state, area);
+        Assert.Equal("2", selected);
+    }
+
+    [Fact]
     public void VnWidgets_RenderGalgameClassic_NvlFullscreen_ResponsesMenu_And_Backlog_Headlessly()
     {
         var ui = new EgoUi();

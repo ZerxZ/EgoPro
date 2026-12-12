@@ -9,7 +9,7 @@ namespace EgoPro.GodotBridge.UI;
 /// Godot 4.7.2 <c>[Tool]</c> Full-Screen <see cref="EgoGuiCanvasHost"/> host for EgoPro's <b>星辉旗舰卡店 (Player Card Shop &amp; Upgrade Stage)</b>.
 /// <para>
 /// Drives real-time <c>shop_tick</c> while visible so customer arrivals &amp; patience meters update live,
-/// synchronizes across all 6 Dark &amp; Light themes, and binds directly to <see cref="PlayerCardShopService"/>,
+/// uses the shared UI palette, and binds directly to <see cref="PlayerCardShopService"/>,
 /// <see cref="EraRpgWorldService"/> staff roster, and <see cref="AsyncCardArtLoader"/>.
 /// </para>
 /// </summary>

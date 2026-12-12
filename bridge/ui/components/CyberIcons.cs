@@ -188,6 +188,13 @@ public static class CyberIcons
 		(key ?? "").Trim().ToLowerInvariant() switch
 		{
 			"store" or "shop" => CyberIcon.Store,
+			"search" => CyberIcon.Search,
+			"home" => CyberIcon.Home,
+			"scroll-text" => CyberIcon.ScrollText,
+			"book-open" => CyberIcon.BookOpen,
+			"save" => CyberIcon.Save,
+			"x" => CyberIcon.X,
+			"triangle-alert" => CyberIcon.TriangleAlert,
 			"coins" or "coin" or "dp" => CyberIcon.Coins,
 			"package" or "box" => CyberIcon.Package,
 			"eraser" => CyberIcon.Eraser,

@@ -31,6 +31,20 @@ function rarity_rank(rarity: string) {
     return 0
 }
 
+// 新增公共店面可按稳定 ID 覆盖开设成本和每日净收入。
+export function public_venue_value(id: string, operation: string, level: int, visitors: int) {
+    if (operation == "build") {
+        if (id == "venue_cafe") { return 280 }
+        if (id == "venue_restaurant") { return 500 }
+        if (id == "venue_arcade") { return 700 }
+        if (id == "venue_market") { return 650 }
+        if (id == "venue_expo") { return 950 }
+        return 600
+    }
+    const daily = 18 + Math.min(visitors, 60) * 3
+    return Math.round(daily * level)
+}
+
 export function calc_shelf_smart_price(market_price: int, showcase_lv: int) {
     const premium_ratio = 1.10 + showcase_lv * 0.04
     const stepped = Math.round((market_price * premium_ratio) / 5.0) * 5
@@ -104,4 +118,41 @@ export function calc_recycle_unit_price(market_price: int, logistics_lv: int) {
 
 export function calc_shop_duel_bounty(shop_level: int, vip_table_lv: int) {
     return 120 + shop_level * 35 + vip_table_lv * 55
+}
+
+// 回收价、整副进价、零售价和赠礼关系值。流通热度由交易账本结算。
+export function calc_shop_quote(kind: string, basis: int, heat: int) {
+    if (kind == "buyback") { return Math.round(basis * 0.72) }
+    if (kind == "deck") { return Math.round(basis * 0.70) }
+    return Math.round(basis * (1.24 + heat * 0.025))
+}
+
+export function calc_trade_gift(kind: string, market: int) {
+    const bonus = Math.floor(market / 40.0)
+    if (kind == "deck") { return Math.round(Math.min(45.0, bonus + 8.0)) }
+    if (kind == "pack") { return Math.round(Math.min(30.0, bonus + 5.0)) }
+    return Math.round(Math.min(25.0, bonus + 3.0))
+}
+
+// 委托代售接受的最低报价，占当前市价的百分比。
+export function shop_staff_minimum_percent() {
+    return 85
+}
+
+// 住房按楼层扩容，房号永不重新排列。分店在有实际营业额时参与结算。
+export function property_value(kind: string, level: int, count: int) {
+    if (kind == "capacity") {
+        if (level == 1) { return 8 }
+        if (level == 2) { return 32 }
+        if (level == 3) { return 96 }
+        if (level == 4) { return 224 }
+        return 512
+    }
+    if (kind == "upgrade") { return level * level * 300 }
+    if (kind == "apartment") { return 1200 + count * 500 }
+    if (kind == "outlet") { return 900 + count * 450 }
+    if (kind == "finish") { return 100 + level * 50 }
+    if (kind == "rent") { return 12 + level * 3 + count * 5 }
+    if (kind == "retail") { return Math.round(Math.min(level * 90, count * 0.1)) }
+    return 0
 }

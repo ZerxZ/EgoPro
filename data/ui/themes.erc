@@ -1,0 +1,143 @@
+// 主界面、战斗、剧场及所有窗口共享一套视觉规范。派生主题仅覆盖配色。
+// 玩家可以在 mods/<id>/data/ui/ 中扩展或覆盖各字段。
+ui_theme("skyline")
+    set_is_light(true)
+    set_name("晴空蓝")
+    set_subtitle("晴蓝主色 · 明亮白底")
+    set_order(10)
+    set_colors({
+        "BgVoid": "#DFEEFA",
+        "BgCyberTop": "#EFF9FF",
+        "BgCyberBot": "#D0E6F7",
+        "BgSteelTop": "#FFFFFF",
+        "BgSteelBot": "#E8F3FC",
+        "BgSteelDeep": "#D8E9F7",
+        "BgModalTop": "#F8FCFF",
+        "BgModalBot": "#E3F1FC",
+        "BgHeaderBar": "#F8FCFFFA",
+        "BgBlackBtn": "#FFFFFFF7",
+        "BgBlackBtnHover": "#CEF0FF",
+        "BgInputDark": "#F1F7FB",
+        "BgTabInactive": "#E1EDF6",
+        "BgSubmenuPanel": "#F3FAFFFC",
+        "BgSubmenuRow": "#FFFFFF",
+        "BgSubmenuRowHover": "#DDF5FF",
+        "BgSettingCard": "#FFFFFFFA",
+        "BgSettingCardHover": "#ECF9FF",
+        "BackdropDim": "#102D5094",
+        "PanelGlass": "#FAFDFFF5",
+        "PanelGlassHover": "#CDF2FFFA",
+        "RailTrackBg": "#C1D8EA",
+        "Accent": "#006EAD",
+        "AccentBright": "#005F9E",
+        "AccentDark": "#164D83",
+        "AccentGlow": "#1998DD46",
+        "AccentTileTop": "#EAF9FF",
+        "AccentTileBot": "#C3E8FF",
+        "AccentSelectedTint": "#D2EFFF",
+        "TextOnAccent": "#FFFFFF",
+        "CyanRule": "#0083BE",
+        "CyanBright": "#006798",
+        "CyanGlow": "#27BCF239",
+        "CyanHairline": "#ACD4E9",
+        "SilverBorder": "#86AECF",
+        "SilverBorderDim": "#B8D3E5",
+        "Gold": "#935607",
+        "Mint": "#00705F",
+        "Violet": "#525A9B",
+        "Danger": "#BF304E",
+        "DangerBg": "#FFE8EC",
+        "CrimsonStripe": "#DD3D58",
+        "TextPrimary": "#183858",
+        "TextMuted": "#425F7C",
+        "TextDim": "#526B80",
+        "Ribbon1Start": "#65CCFA3A",
+        "Ribbon1End": "#D7F3FF00",
+        "Ribbon2Start": "#FFFFFF99",
+        "Ribbon2End": "#FFFFFF07",
+        "Ribbon3Start": "#65B4EF3D",
+        "Ribbon3End": "#A3DBFF0C",
+        "TopGlowStart": "#39CAFFCB",
+        "TopGlowEnd": "#78DEFF27",
+        "LobbySky": "#64DFFF",
+        "LobbyNavy": "#15395AF5",
+        "LobbyShade": "#123D662F",
+        "Highlight": "#FFE35F"
+    })
+
+ui_theme("lagoon")
+    extends("skyline")
+    set_name("海盐青")
+    set_subtitle("青绿主色 · 清透水色")
+    set_order(20)
+    set_colors({
+        "Accent": "#007571",
+        "AccentBright": "#006663",
+        "AccentDark": "#11565B",
+        "AccentGlow": "#139B9638",
+        "CyanRule": "#008686",
+        "CyanBright": "#00686B",
+        "AccentTileTop": "#E5FFFC",
+        "AccentTileBot": "#BAEBE8",
+        "AccentSelectedTint": "#C5F2F1",
+        "PanelGlassHover": "#CEF5F1FA",
+        "BgBlackBtnHover": "#D6F8F3",
+        "BgSubmenuRowHover": "#E2F8F6",
+        "LobbySky": "#6FE9DB",
+        "LobbyNavy": "#123C4DF5",
+        "Ribbon1Start": "#60DBCF42",
+        "TopGlowStart": "#63EADACB"
+    })
+
+ui_theme("iris")
+    extends("skyline")
+    set_name("鸢尾蓝")
+    set_subtitle("靛蓝主色 · 浅蓝阴影")
+    set_order(30)
+    set_colors({
+        "Accent": "#455CB1",
+        "AccentBright": "#394E9F",
+        "AccentDark": "#313F81",
+        "AccentGlow": "#658AE541",
+        "CyanRule": "#536CCB",
+        "CyanBright": "#445FA1",
+        "AccentTileTop": "#EEF3FF",
+        "AccentTileBot": "#D1DDFF",
+        "AccentSelectedTint": "#D9E3FF",
+        "PanelGlassHover": "#E0E7FFFA",
+        "BgBlackBtnHover": "#DDE6FF",
+        "BgSubmenuRowHover": "#EFF3FF",
+        "LobbySky": "#99CDFF",
+        "LobbyNavy": "#233866F5",
+        "Ribbon1Start": "#91A9FF48",
+        "TopGlowStart": "#85B9FFCB"
+    })
+
+// 与晴空蓝共用布局和图标，暗环境下保留足够的正文对比度。
+ui_theme("midnight")
+    extends("skyline")
+    set_name("深夜蓝")
+    set_subtitle("深色背景 · 冰蓝高亮")
+    set_is_light(false)
+    set_order(40)
+    set_colors({
+        "BgVoid": "#081421", "BgCyberTop": "#0F253C", "BgCyberBot": "#081626",
+        "BgSteelTop": "#203B56", "BgSteelBot": "#162C42", "BgSteelDeep": "#102238",
+        "BgModalTop": "#142C45", "BgModalBot": "#0E2034", "BgHeaderBar": "#142C45FA",
+        "BgBlackBtn": "#213E58", "BgBlackBtnHover": "#305876", "BgInputDark": "#0A1B2F",
+        "BgTabInactive": "#19334C", "BgSubmenuPanel": "#11273DFB", "BgSubmenuRow": "#1B354F",
+        "BgSubmenuRowHover": "#284F6B", "BgSettingCard": "#19344E", "BgSettingCardHover": "#274D6D",
+        "BackdropDim": "#020A17BA", "PanelGlass": "#142B43F5", "PanelGlassHover": "#28516DFB",
+        "RailTrackBg": "#10243A", "Accent": "#146CA6", "AccentBright": "#68D9FF",
+        "AccentDark": "#125989", "AccentGlow": "#34BCFF52", "AccentTileTop": "#224969",
+        "AccentTileBot": "#153752", "AccentSelectedTint": "#235073", "TextOnAccent": "#FFFFFF",
+        "CyanRule": "#47C2F6", "CyanBright": "#80E4FF", "CyanGlow": "#43D1FF46",
+        "CyanHairline": "#376180", "SilverBorder": "#719DBF", "SilverBorderDim": "#436582",
+        "Gold": "#FFDB78", "Mint": "#69EACB", "Violet": "#BFBBFF", "Danger": "#FF93A9",
+        "DangerBg": "#582334", "CrimsonStripe": "#BE3158", "TextPrimary": "#F1F8FF",
+        "TextMuted": "#C2D6E8", "TextDim": "#A1BAD3", "Ribbon1Start": "#2F80AA2D",
+        "Ribbon1End": "#10294000", "Ribbon2Start": "#428CB125", "Ribbon2End": "#152D4100",
+        "Ribbon3Start": "#448AC524", "Ribbon3End": "#0F253A00", "TopGlowStart": "#209BDCCC",
+        "TopGlowEnd": "#4CCEFA18", "LobbySky": "#73DBFF", "LobbyNavy": "#0B2039FA",
+        "LobbyShade": "#0208107A", "Highlight": "#FFDF74"
+    })
