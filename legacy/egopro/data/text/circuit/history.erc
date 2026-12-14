@@ -1,0 +1,17 @@
+ui_text("circuit.history")
+    set_text("往来记录")
+
+ui_text("circuit.latest")
+    set_text("最近消息")
+
+ui_text("circuit.series")
+    set_text("第 {year} 年 · {name}")
+
+ui_text("circuit.score")
+    set_text("本季参加 {matches} 场，胜出 {wins} 场，累计 {score} 分。")
+
+ui_text("circuit.thread")
+    set_text("回到频道")
+
+ui_text("circuit.correspondence")
+    set_text("消息与赛季记录")

@@ -1,0 +1,68 @@
+ui_text("circuit.title.garage")
+    set_text("选一台，去看海")
+
+ui_text("circuit.place.garage")
+    set_text("海岸车库   /   公益试乘")
+
+ui_text("circuit.desk")
+    set_text("练习机")
+
+ui_text("circuit.line.study")
+    set_text("领车前先跟林飒学一次「读线」。这堂课对所有决斗者开放，无需学籍，也不收租金。")
+
+ui_text("circuit.action.study")
+    set_text("联系林飒")
+
+ui_text("circuit.line.loan")
+    set_text("晴轨的短弯只需 3 点速度。夜航要攒到 6 点，才能连续通过两道环门。两台车都可以免费试乘。")
+
+ui_text("circuit.action.sun")
+    set_text("借用晴轨")
+
+ui_text("circuit.action.night")
+    set_text("借用夜航")
+
+ui_text("circuit.action.return")
+    set_text("归还车辆")
+
+ui_text("circuit.bike.sun")
+    set_text("晴轨  /  短弯训练")
+
+ui_text("circuit.bike.night")
+    set_text("夜航  /  双环训练")
+
+ui_text("circuit.line.trace")
+    set_text("出发信号已亮。把视线放到弯道出口，使用「读线」积累速度。")
+
+ui_text("circuit.line.lap")
+    set_text("保持线路。下个练习回合将继续积累速度，达到门槛后即可发动 EX。")
+
+ui_text("circuit.line.ex_sun")
+    set_text("弯心标记已亮。消耗全部速度，沿内侧切线通过检查点。")
+
+ui_text("circuit.line.ex_night")
+    set_text("双环已同步。消耗全部速度，连续穿过两道环门。")
+
+ui_text("circuit.action.trace")
+    set_text("使用读线")
+
+ui_text("circuit.action.lap")
+    set_text("进入下一回合")
+
+ui_text("circuit.action.ex_sun")
+    set_text("EX  过弯取线")
+
+ui_text("circuit.action.ex_night")
+    set_text("EX  双环穿越")
+
+ui_text("circuit.speed")
+    set_text("速度   {value} / {cost}")
+
+ui_text("circuit.licenses")
+    set_text("试乘记录   {count} / 2     ·     训练随档案保存，可中途离开")
+
+ui_text("circuit.passed.sun")
+    set_text("晴轨试乘通过。弯心灯变成绿色，林飒在终点举起了你的计时牌。")
+
+ui_text("circuit.passed.night")
+    set_text("夜航试乘通过。两道环门同时亮起，海面上留下两条金色的光带。")

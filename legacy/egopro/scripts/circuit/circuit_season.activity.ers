@@ -1,0 +1,27 @@
+// 90 日一季，四季一届。普通单打不检查学籍、驾照或技能。
+export function circuit_cup(key: string) {
+    if (key == "qualifiers") { return 60 }
+    if (key == "region") { return 75 }
+    if (key == "finals") { return 82 }
+    if (key == "minutes") { return 30 }
+    return 0
+}
+
+export function circuit_points(wins: int) {
+    if (wins < 2) { return 10 }
+    if (wins == 2) { return 20 }
+    if (wins == 3) { return 30 }
+    return 50
+}
+
+export function circuit_loan(index: int) {
+    if (index == 0) { return "builtin:astral_mecha" }
+    if (index == 1) { return "builtin:lyra_magica" }
+    return "builtin:chrono_dragon"
+}
+
+export function circuit_opponent(wins: int) {
+    if (wins == 0 || wins == 3) { return "builtin:lyra_magica" }
+    if (wins == 1 || wins == 4) { return "builtin:chrono_dragon" }
+    return "builtin:astral_mecha"
+}

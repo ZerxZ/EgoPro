@@ -1,0 +1,8 @@
+@EVENT("signal_post_letter", PRIORITY: 100)
+@KOJO signal_post_letter
+    signal_post_yu.normal: ${Story.text("signal_post.question")}
+    @CHOICE "send" 投进明早的邮袋
+        signal_post_yu.smile: ${Story.text("signal_post.send")}
+    @CHOICE "keep" 留在这里等人来取
+        signal_post_yu.normal: ${Story.text("signal_post.keep")}
+    @RETURN true

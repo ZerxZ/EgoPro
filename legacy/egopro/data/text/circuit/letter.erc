@@ -1,0 +1,47 @@
+ui_text("circuit.title.shiori")
+    set_text("没有署名的寄存单")
+
+ui_text("circuit.place.shiori")
+    set_text("旧港资料室   /   档案窗")
+
+ui_text("circuit.place.harbor")
+    set_text("遗产卡店   /   临海柜台")
+
+ui_text("circuit.line.letter")
+    set_text("有封信在店里放了七年。寄存单的收件人一栏是空的，背面却有我的笔迹。能帮我看一眼吗？")
+
+ui_text("circuit.action.inspect")
+    set_text("查看寄存单")
+
+ui_text("circuit.action.ask")
+    set_text("背面写着什么？")
+
+ui_text("circuit.line.stamp")
+    set_text("「等它自己点头。」那时我才来店里帮忙。右下角的印章还在，像是一个小小的耳朵。")
+
+ui_text("circuit.line.safe")
+    set_text("盒子里有一张空白卡。你靠近时，卡面上浮出一句话——「我记得那场决斗。可以先问问我吗？」")
+
+ui_text("circuit.action.owner")
+    set_text("找原来的店主")
+
+ui_text("circuit.action.keeper")
+    set_text("询问卡灵的意愿")
+
+ui_text("circuit.line.hint")
+    set_text("店主只留下了钥匙。那行字还在，正等着你答复。")
+
+ui_text("circuit.line.consent")
+    set_text("「我愿意告诉你，那天他坐上了去极光港的末班船。请别把我的名字写进记录。」我听见了。你想怎么保存这条线索？")
+
+ui_text("circuit.action.seal")
+    set_text("封存原信")
+
+ui_text("circuit.action.record")
+    set_text("匿名记录航线")
+
+ui_text("circuit.line.sealed")
+    set_text("我把钥匙交还给它。封口的蜡还没凉，窗边那张空白卡上就开出了一朵小花。")
+
+ui_text("circuit.line.archive")
+    set_text("我只登记了船次。新档案的第一行，终于有了一条可以公开的线索。")

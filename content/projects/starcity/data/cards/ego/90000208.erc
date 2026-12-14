@@ -1,0 +1,19 @@
+card("c90000208")
+    set_id(90000208)
+    set_print("SC02-008")
+    set_credit("© EgoPro contributors")
+    set_ot(4)
+    set_setcode(0x0E60)
+    set_type(0x21)
+    set_level(8)
+    set_race(0x2000)
+    set_attribute(0x20)
+    set_atk(2850)
+    set_def(2400)
+    set_gender("genderless")
+    set_name("Ego·终焉箱庭龙")
+    set_restriction("同名卡①②每回合各限1次")
+    set_effects([
+        "自己墓地有3只以上怪兽的场合，自己主要阶段\n可以从手牌特殊召唤这张卡。",
+        "自己主要阶段，\n可以抽1张，这张卡攻击力直到回合结束时上升400。"
+    ])

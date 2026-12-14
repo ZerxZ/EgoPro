@@ -1,0 +1,4 @@
+mod("ryugu_sisters")
+set_name("龙宫三姐妹")
+set_enabled(true)
+set_bundle(true)

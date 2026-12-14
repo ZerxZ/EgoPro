@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/duel/match/play.gd" id="1"]
+[ext_resource type="Script" path="res://features/duel/match/field.gd" id="2"]
+[ext_resource type="Script" path="res://features/duel/match/hand.gd" id="3"]
+[ext_resource type="Script" path="res://features/duel/match/astrolabe.gd" id="4"]
+[ext_resource type="Script" path="res://features/duel/match/score.gd" id="5"]
+[ext_resource type="Script" path="res://features/duel/match/commands.gd" id="6"]
+[ext_resource type="Script" path="res://features/duel/match/overlays.gd" id="7"]
+[ext_resource type="Script" path="res://features/duel/match/trajectory.gd" id="9"]
+[ext_resource type="PackedScene" path="res://features/duel/cards/inspector.tscn" id="8"]
+
+[ext_resource type="Script" path="res://features/duel/match/action_ribbon.gd" id="10"]
+[ext_resource type="Script" path="res://features/duel/match/shortcuts.gd" id="11"]
+[ext_resource type="Script" path="res://features/duel/match/toolbar.gd" id="12"]
+[ext_resource type="Script" path="res://features/duel/match/phases.gd" id="13"]
+[ext_resource type="Script" path="res://features/duel/match/table_guide.gd" id="14"]
+
+[node name="Play" type="Control"]
+script = ExtResource("1")
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.012, 0.05, 0.12, 0.84)
+
+[node name="Dial" type="TextureRect" parent="."]
+clip_contents = true
+script = ExtResource("4")
+
+[node name="Field" type="Control" parent="."]
+script = ExtResource("2")
+
+[node name="Phases" type="Control" parent="."]
+mouse_filter = 2
+script = ExtResource("13")
+
+[node name="Hand" type="Control" parent="."]
+script = ExtResource("3")
+
+[node name="Trajectory" type="Control" parent="."]
+mouse_filter = 2
+z_index = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("9")
+
+[node name="Toolbar" type="Control" parent="."]
+mouse_filter = 2
+script = ExtResource("12")
+
+[node name="Score" type="Control" parent="."]
+mouse_filter = 2
+script = ExtResource("5")
+
+[node name="Commands" type="PanelContainer" parent="."]
+script = ExtResource("6")
+
+[node name="Guide" type="VBoxContainer" parent="."]
+script = ExtResource("14")
+
+[node name="Shortcuts" type="Node" parent="."]
+script = ExtResource("11")
+
+[node name="Quick" type="HBoxContainer" parent="."]
+visible = false
+z_index = 2
+script = ExtResource("10")
+
+[node name="Cover" type="ColorRect" parent="."]
+visible = false
+z_index = 4
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.016,0.038,0.09,0.78)
+
+[node name="Info" parent="." instance=ExtResource("8")]
+z_index = 4
+
+[node name="Overlays" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+z_index = 5
+script = ExtResource("7")

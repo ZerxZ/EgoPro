@@ -1,0 +1,83 @@
+ui_text("circuit.season")
+    set_text("第 {year} 年 · {name}  {day} / 90 日")
+
+ui_text("circuit.season.0")
+    set_text("春季")
+
+ui_text("circuit.season.1")
+    set_text("夏季")
+
+ui_text("circuit.season.2")
+    set_text("秋季")
+
+ui_text("circuit.season.3")
+    set_text("冬季")
+
+ui_text("circuit.round.open")
+    set_text("公开预选赛")
+
+ui_text("circuit.round.region")
+    set_text("地区晋级赛")
+
+ui_text("circuit.round.semi")
+    set_text("国际半决赛")
+
+ui_text("circuit.round.final")
+    set_text("国际决赛")
+
+ui_text("circuit.round.winner")
+    set_text("本站冠军")
+
+ui_text("circuit.round.closed")
+    set_text("赛季休整")
+
+ui_text("circuit.round.offline")
+    set_text("赛程未发布")
+
+ui_text("circuit.cup.offline")
+    set_text("卡组或赛历缺失，本站暂不接受对局。")
+
+ui_text("circuit.cup.closed")
+    set_text("本站晋级窗口已结束，成绩已存入赛季记录。下季首日可重新报名。")
+
+ui_text("circuit.cup.winner")
+    set_text("你在本站赢下了全部五场晋级战。奖杯将留在本季的成绩记录中。下个赛季见！")
+
+ui_text("circuit.cup.join")
+    set_text("本季第 {start}–{end} 日接受报名。预选累计两胜即可晋级。免费借用「{deck}」，无需入学。")
+
+ui_text("circuit.cup.duel")
+    set_text("本季第 {start}–{end} 日开放。你将使用「{deck}」迎战「{opponent}」。每场结算用时 {minutes} 分钟。")
+
+ui_text("circuit.cup.wait")
+    set_text("已经晋级！下一场在本季第 {start}–{end} 日开放，届时回到这里即可参赛。")
+
+ui_text("circuit.office")
+    set_text("赛事中心")
+
+ui_text("circuit.action.join")
+    set_text("免费报名")
+
+ui_text("circuit.action.rotate")
+    set_text("更换借组")
+
+ui_text("circuit.action.duel")
+    set_text("开始决斗")
+
+ui_text("circuit.wins")
+    set_text("晋级战   {count} / 5")
+
+ui_text("circuit.standing")
+    set_text("本站 {matches} 场   ·   本季 {points} 分   ·   年度 {total} 分")
+
+ui_text("circuit.result.win")
+    set_text("   /   上场胜利")
+
+ui_text("circuit.result.loss")
+    set_text("   /   上场负")
+
+ui_text("circuit.result.draw")
+    set_text("   /   上场平局")
+
+ui_text("circuit.previous")
+    set_text("   /   上季 {points} 分")

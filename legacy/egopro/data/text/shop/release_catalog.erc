@@ -1,0 +1,89 @@
+ui_text("shop.release.entry")
+    set_text("发行年表")
+
+ui_text("shop.release.short")
+    set_text("年表")
+
+ui_text("shop.release.title")
+    set_text("OCG 发行年表")
+
+ui_text("shop.release.numbers")
+    set_text("{total} 份清单  ·  {entries} 条收录  ·  {unique} 个卡号")
+
+ui_text("shop.release.search")
+    set_text("查商品、发行日、卡号或卡名")
+
+ui_text("shop.release.all")
+    set_text("全部年份")
+
+ui_text("shop.release.refresh")
+    set_text("重新读取")
+
+ui_text("shop.release.loading")
+    set_text("正在读取本地发行清单…")
+
+ui_text("shop.release.empty")
+    set_text("未找到可读的发行清单")
+
+ui_text("shop.release.guide")
+    set_text("请把已有的 YGOPro 卡库目录挂载为资料源，或将本地清单放入当前项目的 pack 文件夹，再点「重新读取」。")
+
+ui_text("shop.release.format")
+    set_text("支持 YYYY-MM-DD 商品名.ydk 与 YYYY-misc.ydk。每行一个卡号，保留文件中的顺序和份数。")
+
+ui_text("shop.release.failed")
+    set_text("读取发行清单失败，请检查本地目录后重试。")
+
+ui_text("shop.release.none")
+    set_text("没有匹配项。可以清除搜索词，或切换到全部年份。")
+
+ui_text("shop.release.read_only")
+    set_text("仅供查阅  ·  收录数不代表每包张数或抽取概率，不会改变世界日期、卡池和库存。")
+
+ui_text("shop.release.skipped")
+    set_text("跳过 {count} 份无效或不可读清单。")
+
+ui_text("shop.release.limited")
+    set_text("已达到本次读取上限，部分清单未显示。")
+
+ui_text("shop.release.count")
+    set_text("找到 {matches} 份清单")
+
+ui_text("shop.release.project")
+    set_text("当前项目")
+
+ui_text("shop.release.mounted")
+    set_text("挂载源 {number}")
+
+ui_text("shop.release.annual")
+    set_text("{year} 年 · 年度杂项")
+
+ui_text("shop.release.annual_tip")
+    set_text("文件只标明年份，无法判断具体月日。")
+
+ui_text("shop.release.region")
+    set_text("文件带 -EN 标记，地区和发行日待核对。")
+
+ui_text("shop.release.caption")
+    set_text("{date}   /   {count} 张   ·   {source}")
+
+ui_text("shop.release.item")
+    set_text("收录顺序")
+
+ui_text("shop.release.number")
+    set_text("卡号")
+
+ui_text("shop.release.unknown")
+    set_text("卡名未载入")
+
+ui_text("shop.release.page")
+    set_text("{page} / {pages}")
+
+ui_text("shop.release.year_choice")
+    set_text("选择发行年份")
+
+ui_text("shop.release.previous")
+    set_text("上一年")
+
+ui_text("shop.release.next")
+    set_text("下一年")

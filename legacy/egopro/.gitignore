@@ -1,0 +1,46 @@
+# Godot 4+ specific ignores
+.godot/
+.mono/
+/android/
+data_*/
+build/
+
+# 外部参考仓库与本地编辑器 AI 调试插件（仅本地环境使用，不入库）
+.external/
+addons/ziva_agent/
+.mcp.json
+
+# .NET / C# build & test outputs
+bin/
+!addons/gdUnit4/bin/
+obj/
+dist/
+/templates/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+
+# 签名私钥护栏：严禁将任何 Android 签名证书提交入库（请通过 GitHub Secrets ANDROID_KEYSTORE_BASE64 注入）
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
+saves/
+# Windows 上大小写不敏感。仅放行后端存档服务的 C# 源文件。
+!/backend/EgoPro.Backend/Saves/
+/backend/EgoPro.Backend/Saves/*
+!/backend/EgoPro.Backend/Saves/*.cs
+.runtime_cache/
+lua_*.txt
+external_data/
+byod_pack/
+user_data/
+**/cards.cdb
+**/*.ypk
+**/pics/
+mods/*/diy/
+mods/*/assets/pics/

@@ -1,0 +1,46 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://bootstrap/entry.gd" id="1"]
+[ext_resource type="Script" path="res://bridge/BackendBridge.cs" id="2"]
+[ext_resource type="Script" path="res://generated/egogui/backdrop.gd" id="3"]
+[sub_resource type="SystemFont" id="Font"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC")
+font_weight = 600
+
+[node name="EgoPro" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+font = SubResource("Font")
+
+[node name="BackendBridge" type="Node" parent="."]
+script = ExtResource("2")
+
+[node name="Backdrop" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("3")
+
+[node name="Pages" type="Control" parent="."]
+layout_mode = 0
+
+[node name="Notice" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.12
+anchor_top = 0.03
+anchor_right = 0.88
+anchor_bottom = 0.03
+mouse_filter = 2
+theme_override_colors/font_color = Color(1,1,1,1)
+theme_override_font_sizes/font_size = 27
+horizontal_alignment = 1
+autowrap_mode = 2

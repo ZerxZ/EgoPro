@@ -1,0 +1,53 @@
+using YGOProSharp.Abstractions.Ocg.Enums;
+using YGOProSharp.AgentBridge;
+
+namespace EgoPro.Duel.Protocol;
+
+/// <summary>严格白名单投影。不持有观众连接的原始对象、手牌、提示或事件文本。</summary>
+internal sealed class PublicBoard(Action<SpectatorFrame> publish)
+{
+    private SpectatorFrame? _last;
+
+    public void Observe(AgentObservation view, TurnOrder turns)
+    {
+        if (view.State is not (AgentSessionState.InDuel or AgentSessionState.DuelEnded) || view.TurnCount < 1)
+            return;
+        var active = view.CurrentTurnOwner switch { "self" => "A", "opponent" => "B", _ => "" };
+        int actor = turns.Actor(view.TurnCount, active);
+        if (actor < 0) return;
+        string phase = Enum.TryParse<DuelPhase>(view.CurrentPhase, out var value) && Enum.IsDefined(value)
+            ? value.ToString() : "";
+        var a = VisibleSide(view.SelfSide);
+        var b = VisibleSide(view.OpponentSide);
+        if (_last is not null && _last.Turn == view.TurnCount && _last.ActiveTeam == active &&
+            _last.ActiveSeat == actor && _last.Phase == phase && Unchanged(_last.TeamA, a) && Unchanged(_last.TeamB, b))
+            return;
+        _last = new SpectatorFrame(view.SessionId, (_last?.Sequence ?? 0) + 1, view.TurnCount,
+            phase, active, a, b, actor, turns.FirstTeam);
+        publish(_last);
+    }
+
+    private static bool Unchanged(SpectatorSide previous, SpectatorSide current) =>
+        previous.Lp == current.Lp && previous.HandCount == current.HandCount &&
+        previous.DeckCount == current.DeckCount && previous.ExtraCount == current.ExtraCount &&
+        previous.GraveCount == current.GraveCount && previous.BanishedCount == current.BanishedCount &&
+        previous.Monsters.AsSpan().SequenceEqual(current.Monsters.AsSpan()) &&
+        previous.Spells.AsSpan().SequenceEqual(current.Spells.AsSpan());
+
+    internal static SpectatorSide VisibleSide(AgentFieldSideView view) =>
+        new(view.LifePoints, view.HandCount, view.DeckCount, view.ExtraCount, view.GraveCount,
+            view.BanishedCount, [.. view.MonsterZone.Select(c => VisibleCard(c, "MonsterZone"))],
+            [.. view.SpellZone.Select(c => VisibleCard(c, "SpellZone"))]);
+
+    private static SpectatorCard VisibleCard(AgentCardView card, string zone)
+    {
+        // 上游可能保留刚翻回里侧的旧卡号，仅凭 Code 或 IsHidden 不能判断能否展示。
+        bool publicFace = card.Location == zone && !card.IsHidden && card.Code > 0 &&
+            card.Position is nameof(CardPosition.FaceUpAttack) or nameof(CardPosition.FaceUpDefence)
+                or nameof(CardPosition.FaceUp);
+        bool defending = card.Position is nameof(CardPosition.FaceUpDefence) or nameof(CardPosition.FaceDownDefence);
+        return publicFace
+            ? new SpectatorCard(card.Sequence, card.Code, card.Attack ?? 0, card.Defense ?? 0, false, defending)
+            : new SpectatorCard(card.Sequence, 0, 0, 0, true, defending);
+    }
+}

@@ -1,0 +1,43 @@
+# EgoPro 的 NAI 5 制图工具
+
+在仓库根执行 [nai5.py](../nai5.py)。Python 3.11 可离线列出规格、预览提示词和检查 PNG。出图时优先使用当前 Python 里的 `novelai-image-mcp`，找不到时自动查 `uv tool dir` 下已有的环境。已在 Windows 用 0.9.0 验证。工具不安装依赖，不改系统环境，联网时从进程环境读取 `NOVELAI_TOKEN`。密钥不要写入提示词、命令参数或项目文件。
+
+## 常用命令
+
+```powershell
+python -X utf8 tools/nai5.py list
+python -X utf8 tools/nai5.py make full ryugu_aori --actor ryugu_aori
+python -X utf8 tools/nai5.py make portrait guest_lan --prompt "1girl, adult librarian, round glasses, blue coat" --seed 321
+python -X utf8 tools/nai5.py make card clock_dragon --prompt "a clockwork dragon flying above a flooded city"
+python -X utf8 tools/nai5.py make bg station --prompt "harbor station, morning sunlight"
+python -X utf8 tools/nai5.py check full content/mods/ryugu_sisters/art/scenes/ryugu_aori_full.png
+```
+
+以上命令都离线运行。先用 `status` 查询小图能量。确认参数后，在对应的 `make` 命令最后加 `--generate`，一次生成一张。
+
+```powershell
+python -X utf8 tools/nai5.py status
+python -X utf8 tools/nai5.py make full ryugu_aori --actor ryugu_aori --generate
+```
+
+- `--actor`、`--prompt` 和 `--file` 三选一。文件须为 UTF-8 纯文本，只放主体描述。可用 `--avoid` 追加负面词。自定义主体需写明人数、外观、服装、姿势，场景类写明地点、时间和光线。
+- 龙宫人物支持 `ryugu_aori`、`ryugu_aone`、`ryugu_aoya`。人物默认种子复用已选全身图版本。手写提示词不指定种子时会随机选择。若要沿用预览参数，把显示的种子填入 `--seed`。
+- 结果与参数记录存入 `build/nai5/<名称>_<规格>_<种子>.png` 与同名 `.txt`。已有图片或同名参数记录会在联网前停止，不覆盖，不自动重试。检查通过后再把选中的 PNG 复制到内容包。不要把草图或参数记录随游戏分发。
+- 每次请求前检查订阅返回的 `usage.percent`。仅在有效 Opus、读数明确、非负且剩余 **大于 55%** 时提交，为保留一半能量多留五个百分点。不按 Anlas 余额推算，不切换其他模型。服务端读数为整百分比，多次出图可能显示同一个数。工具无法阻止其他客户端同时使用能量。
+
+## 素材规格
+
+| 参数 | 画布 | 透明 | 取景与用途 |
+|---|---|---|---|
+| `full` | 832 × 1216 | 是 | 从头到鞋。怪兽卡的全身图与带效果版共用，按比例放入画窗 |
+| `portrait` | 832 × 1216 | 是 | 大厅、对话的近景立绘，允许下缘截到腿部 |
+| `card` | 896 × 896 | 否 | 方形卡画，不含卡名、星、卡文、边框、版权与编号。由游戏排版 |
+| `cg` | 1216 × 832 | 否 | 事件插画。人物和关键道具避开下方对话区 |
+| `bg` | 1024 × 576 | 否 | 16∶9 环境背景，主体及地平线避开两边和底部操作区 |
+| `icon` | 512 × 512 | 是 | 单一图形，轮廓清楚，居中留边 |
+
+[共用参数](presets.py)锁定 NAI 5、28 步、CFG 7、Euler Ancestral、Karras、CFG Rescale 0。单张不超过 832 × 1216 的像素数。透明图使用 straight_alpha。以上为制图标准，既有其他尺寸素材不受运行时强制缩放。
+
+[人物框](ryugu.py)从[旧版美术档案](../../legacy/egopro/mods/ryugu_sisters/ART_PROMPTS.md)提取共用画风、脸部特征和日常衣装，完整站姿与半身取景分开。先固定共用画风，再改个人描述。青璃保留银框眼镜与低盘发，青音保留双眼可见的波浪发和领结，青夜保留单眼刘海与精装书。不要把三个人的衣装、发型或饰品混入共用提示词。
+
+[检查器](inspect_png.py)只读 PNG。透明图要求非交错 RGBA8，按透明度大于等于 64 的像素测边。全身和图标四边至少留 6 像素，近景只检查头顶。贴边时保留候选图并返回非零退出码。检查通过后仍需目视核对五官、手指、鞋底和左右饰品，确认游戏内没有背景盖住人物。查看[龙宫包接入示例](../../content/mods/ryugu_sisters/README.md)。

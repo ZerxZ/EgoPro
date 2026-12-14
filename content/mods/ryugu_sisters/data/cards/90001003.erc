@@ -1,0 +1,25 @@
+card("c90001003")
+    set_id(90001003)
+    set_print("RYG-M03")
+    set_credit("© EgoPro contributors")
+    set_name("龙宫青夜")
+    set_gender("female")
+    set_ot(4)
+    set_limit(1)
+    set_setcode(0xdd)
+    set_also_code(89631139)
+    set_type(0x21)
+    set_level(8)
+    set_race(0x2000)
+    set_attribute(0x10)
+    set_atk(3000)
+    set_def(2500)
+    set_ability("breakthrough")
+    set_first(90001001)
+    set_second(90001002)
+    set_restriction("也视为「青眼白龙」· 限1张 · ①每回合限1次")
+    set_effects([
+        "对方场上有怪兽时，可从手牌特殊召唤。",
+        "攻击守备表示怪兽时，给予贯穿战斗伤害。",
+        "青璃、青音同在自己场上时，此卡攻击力上升1500。"
+    ])

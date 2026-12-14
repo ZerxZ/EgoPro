@@ -1,0 +1,7 @@
+@EVENT("welcome_ryugu")
+@KOJO an_empty_seat
+    ryugu_aori.normal: {honorific}，你真要坐这儿？我们姐妹三个都是青眼白龙，坐在一起，龙威就藏不住了。刚才那位客人隔着两张桌子就绕开了。
+    ryugu_aone.smile: 难得有人肯坐下呢。青夜，挪一挪你的书，我给客人添杯茶。
+    ryugu_aoya.normal: ……先别倒。大姐，二姐，你们手里是不是也有三条八星的龙？
+    ryugu_aori.smile: 看来，今天唯一没被龙威吓住的，就是你了。连我们自己的牌都不肯下场呢。
+    @RETURN true

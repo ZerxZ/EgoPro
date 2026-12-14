@@ -1,0 +1,61 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/lobby/cast/picker.gd" id="1"]
+
+[node name="CastPicker" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.026, 0.091, 0.18, 0.68)
+
+[node name="Sheet" type="PanelContainer" parent="."]
+layout_mode = 0
+mouse_filter = 0
+
+[node name="Body" type="VBoxContainer" parent="Sheet"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Sheet/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Groups" type="HFlowContainer" parent="Sheet/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 10
+
+[node name="Scroll" type="ScrollContainer" parent="Sheet/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="People" type="GridContainer" parent="Sheet/Body/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 3
+
+[node name="Footer" type="HBoxContainer" parent="Sheet/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16

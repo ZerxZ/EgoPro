@@ -1,0 +1,32 @@
+// 档案馆远程课程。只有两份记录同时在手才能提交结论。最后的公开范围由卡灵决定。
+export function circuit_case_entry(source: string) {
+    if (source == "seminar") { return "classroom" }
+    if (source == "report") { return "scorecard" }
+    if (source == "deposit") { return "custody" }
+    return ""
+}
+
+export function circuit_case_reply(node: string, action: string) {
+    if (node == "classroom" || node == "scorecard" || node == "custody") {
+        if (action == "compare") { return "compare" }
+    }
+    if (node == "compare") {
+        if (action == "extra_turn") { return "mismatch" }
+        if (action == "exit_log") { return "witness" }
+    }
+    if (node == "mismatch" && action == "exit_log") { return "witness" }
+    if (node == "witness" && action == "consent") { return "decision" }
+    if (node == "decision" || node == "hold") {
+        if (action == "submit") { return "shared" }
+        if (action == "redact") { return "anonymous" }
+        if (action == "hold" && node == "decision") { return "hold" }
+    }
+    return ""
+}
+
+export function circuit_case_minutes(action: string) {
+    if (action == "seminar") { return 20 }
+    if (action == "deposit") { return 5 }
+    if (action == "report") { return 5 }
+    return 0
+}

@@ -2,12 +2,44 @@
 .godot/
 .mono/
 /android/
+export_credentials.cfg
+*.translation
+*.pck
+*.apk
+*.aab
 data_*/
 build/
 
+# Local tools, credentials and transient test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.cache/
+.venv/
+.env
+.env.*
+!.env.example
+*.log
+*.log.[0-9]*
+*.binlog
+*.trx
+*.dmp
+*.tmp
+*.part
+*.bak
+.DS_Store
+Thumbs.db
+/coverage/
+/artifacts/
+/logs/
+/shots/
+/screenshots/
+/recordings/
+
 # 外部参考仓库与本地编辑器 AI 调试插件（仅本地环境使用，不入库）
 .external/
-addons/ziva_agent/
+**/addons/ziva_agent/
 .mcp.json
 
 # .NET / C# build & test outputs
@@ -27,6 +59,10 @@ TestResults/
 *.keystore
 *.p12
 *.pfx
+*.pem
+*.key
+*.pk8
+*.mobileprovision
 
 # 版权合规护栏：严禁将任何第三方受版权保护的卡库、脚本、卡图或外部数据包提交入库
 saves/
@@ -39,8 +75,15 @@ lua_*.txt
 external_data/
 byod_pack/
 user_data/
-**/cards.cdb
-**/*.ypk
-**/pics/
-mods/*/diy/
-mods/*/assets/pics/
+*.cdb
+*.cdb-journal
+*.cdb-shm
+*.cdb-wal
+*.ypk
+pics/
+**/mods/*/diy/
+# 旧版源码与署名清单保留在归档中，本地卡面包的图层和字体未获完整分发授权。
+**/assets/card_skins/dataeditory/
+
+# Generated Godot projection. Edit content/projects and modules/egogui instead.
+/apps/game/generated/

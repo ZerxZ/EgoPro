@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../modules/duel/EgoPro.Duel.csproj" />
+    <ProjectReference Include="../../modules/content/EgoPro.Content.csproj" />
+  </ItemGroup>
+</Project>

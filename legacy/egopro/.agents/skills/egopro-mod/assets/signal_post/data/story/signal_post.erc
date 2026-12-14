@@ -1,0 +1,4 @@
+vn_scene("npc.signal_post_yu")
+    set_script("mods/signal_post/scripts/kojo/signal_post.erk")
+    set_entry("signal_post_letter")
+    set_cast("signal_post_yu")

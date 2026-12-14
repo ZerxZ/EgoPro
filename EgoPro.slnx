@@ -1,0 +1,31 @@
+<Solution>
+  <Folder Name="/apps/">
+    <Project Path="apps/game/EgoPro.Game.csproj" />
+    <Project Path="apps/headless/EgoPro.Headless.csproj" />
+    <Project Path="apps/workbench/EgoPro.Workbench.csproj" />
+  </Folder>
+  <Folder Name="/modules/">
+    <Project Path="modules/authoring/EgoPro.Authoring.csproj" />
+    <Project Path="modules/cards/EgoPro.Cards.csproj" />
+    <Project Path="modules/content/EgoPro.Content.csproj" />
+    <Project Path="modules/contracts/EgoPro.Domain.csproj" />
+    <Project Path="modules/decks/EgoPro.Decks.csproj" />
+    <Project Path="modules/duel/EgoPro.Duel.csproj" />
+    <Project Path="modules/economy/EgoPro.Economy.csproj" />
+    <Project Path="modules/lobby/EgoPro.Lobby.csproj" />
+    <Project Path="modules/profiles/EgoPro.Profiles.csproj" />
+    <Project Path="modules/simulation/EgoPro.Simulation.csproj" />
+    <Project Path="modules/story/EgoPro.Journey.csproj" />
+    <Project Path="modules/world/EgoPro.World.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EgoPro.Content.Tests/EgoPro.Content.Tests.csproj" />
+    <Project Path="tests/EgoPro.Duel.Tests/EgoPro.Duel.Tests.csproj" />
+    <Project Path="tests/EgoPro.Journey.Tests/EgoPro.Journey.Tests.csproj" />
+    <Project Path="tests/EgoPro.Workbench.Tests/EgoPro.Workbench.Tests.csproj" />
+    <Project Path="tests/EgoPro.World.Tests/EgoPro.World.Tests.csproj" />
+  </Folder>
+  <Folder Name="/labs/">
+    <Project Path="labs/arch/EgoPro.WorldLab.csproj" />
+  </Folder>
+</Solution>

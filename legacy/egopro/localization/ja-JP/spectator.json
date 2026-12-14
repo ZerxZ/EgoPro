@@ -1,0 +1,20 @@
+{
+  "duel.watch.side_a": "A チーム",
+  "duel.watch.side_b": "B チーム",
+  "duel.watch.single": "AI 1 VS 1",
+  "duel.watch.tag": "AI 2 VS 2",
+  "duel.watch.victory": "観戦終了 · {team}の勝利",
+  "duel.watch.draw": "引き分け",
+  "duel.watch.lp": "{team}の LP が 0 になりました",
+  "duel.watch.deck": "{team}はドローできませんでした",
+  "duel.watch.surrender": "{team}が降参しました",
+  "duel.watch.timeout": "{team}の持ち時間が切れました",
+  "duel.watch.disconnect": "{team}が切断されました",
+  "duel.watch.special": "{team}が特殊勝利条件を達成しました",
+  "duel.watch.end": "対戦終了",
+  "duel.watch.again": "もう一度観戦",
+  "duel.watch.play": "参戦",
+  "duel.watch.turn": "{team}のターン",
+  "duel.watch.seat": "{team} · AI {seat}",
+  "duel.watch.counter": "{team} · T{turn}"
+}

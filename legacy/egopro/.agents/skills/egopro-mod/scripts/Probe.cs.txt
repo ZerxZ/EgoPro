@@ -1,0 +1,78 @@
+using EgoPro.Backend;
+using EgoPro.Backend.Content;
+using EgoPro.Backend.Scripting;
+using EgoPro.Backend.Studio;
+using System.Text.Json;
+
+try
+{
+    await CheckAsync(args);
+    return 0;
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine($"Mod probe failed: {error.Message}");
+    return 1;
+}
+
+static async Task CheckAsync(string[] args)
+{
+    var root = Environment.GetEnvironmentVariable("EGOPRO_PROJECT_DIR")!;
+    Directory.SetCurrentDirectory(root);
+    var workspace = new EgoProWorkspaceLocator(root, EgoProWorkspaceLocator.LoadManifestOrDefault(root), "mod_probe");
+    var manifest = StudioManifestService.ScanMods(workspace.ModsRoot).Single();
+    if (manifest.ManifestError.Length > 0) throw new InvalidDataException(manifest.ManifestError);
+    if (manifest.Id != manifest.FolderName) Console.WriteLine("Warning: ZIP installation may use the manifest ID.");
+    var mod = workspace.EnumerateOrderedEnabledModDirectories().Single();
+    var locale = new ExternalLocalizationManager(args[0]);
+    locale.ReloadFromFiles(workspace.EnumerateLocalizationFiles(), root);
+    var content = EraGameContentRegistry.LoadFromWorkspace(workspace).WithLocalization(locale);
+    if (content.Diagnostics.Count > 0) throw new InvalidDataException(string.Join("\n", content.Diagnostics));
+    var scripts = workspace.EnumerateEraScriptFiles();
+    using var engine = new EraDuelCutinEngine(localization: locale);
+    var reload = engine.ReloadExternalScripts(scripts);
+    if (!reload.Success) throw new InvalidDataException(reload.ErrorMessage);
+    Console.WriteLine($"Loaded {Path.GetFileName(mod)} ({args[0]}). Scripts {reload.LoadedCount}, characters {content.Characters.Count}, decks {content.StarterDecks.Count}, themes {content.UiThemes.Count}.");
+    string route = args.ElementAtOrDefault(1) ?? "";
+    if (route.Length == 0) return;
+
+    var scene = content.DialogueScenes[route];
+    var path = Path.GetFullPath(scene.Script, root);
+    if (!scene.Script.StartsWith($"mods/{Path.GetFileName(mod)}/scripts/", StringComparison.Ordinal)
+        || scene.Script.Split('/').Any(s => s is "" or "." or ".." || s.Contains('\\') || s.Contains(':'))
+        || !scene.Script.EndsWith(".erk") || !scripts.Contains(path))
+        throw new InvalidDataException($"Expected an enabled Mod script: {scene.Script}");
+
+    Directory.CreateDirectory(workspace.SavesRoot);
+    var cards = OriginalStarlightPack.CreateNamedCardRepository(content);
+    var shop = new PlayerCardShopService(Path.Combine(workspace.SavesRoot, "shop.json"), cards, deterministicSeed: 11, initialContent: content);
+    var world = new EraRpgWorldService(Path.Combine(workspace.SavesRoot, "world.json"), shop,
+        new EgoDuelStorytellerService(shop, seed: 11), () => new EraPlayerProfile("River", EraGender.Genderless), seed: 11, initialContent: content);
+    if (route.StartsWith("npc.", StringComparison.Ordinal))
+    {
+        var selected = world.SelectTargetNpcTyped(route[4..]);
+        if (!selected.Success || selected.Snapshot.FocusedTarget?.IsUnlocked != true)
+            throw new InvalidOperationException($"Expected an unlocked NPC in the initial room: {route}. {selected.Message}");
+    }
+    using var vn = new EraVnTheaterEngine(world, world.GetExplorationSnapshot, locale);
+    var line = await vn.StartEventAsync(path, scene.Entry);
+    var answers = new Queue<string>(args.Skip(2));
+    for (int step = 0; line != null; step++)
+    {
+        if (step >= 128) throw new InvalidOperationException("Probe stopped at 128 steps.");
+        if (!line.IsChoicePromptUpdate) Console.WriteLine($"{line.SpeakerKey} > {line.RawText}");
+        if (line.Choices.Count == 0)
+        {
+            line = await vn.AdvanceAsync();
+            continue;
+        }
+        foreach (var choice in line.Choices)
+            Console.WriteLine($"  [{choice.Id}] {choice.Label} {choice.LockReason}");
+        if (!answers.TryDequeue(out var id) || !line.Choices.Any(c => c.Id == id && c.IsAllowed))
+            throw new InvalidOperationException($"Missing or unavailable --choice {id}");
+        line = await vn.SelectChoiceAsync(id);
+    }
+    if (vn.LastError.Length != 0) throw new InvalidOperationException(vn.LastError);
+    if (answers.Count > 0) throw new InvalidOperationException("Unused --choice arguments.");
+    Console.WriteLine($"Completed {scene.Entry}.");
+}

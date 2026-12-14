@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>EgoPro.Game</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../modules/lobby/EgoPro.Lobby.csproj" />
+    <ProjectReference Include="../../modules/duel/EgoPro.Duel.csproj" />
+    <ProjectReference Include="../../modules/story/EgoPro.Journey.csproj" />
+    <ProjectReference Include="../../modules/content/EgoPro.Content.csproj" />
+  </ItemGroup>
+  <Import Project="Resources.targets" />
+</Project>

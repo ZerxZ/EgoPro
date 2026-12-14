@@ -1,0 +1,11 @@
+{
+  "chara.signal_post_yu.name": "Yu the courier",
+  "chara.signal_post_yu.short_name": "Yu",
+  "chara.signal_post_yu.title": "Signal Post courier",
+  "chara.signal_post_yu.bio": "Yu knows every station by its postmark. Today's letter is addressed only to tomorrow.",
+  "signal_post.question": "It just says 'To tomorrow'. Where should I send it, Duelist?",
+  "signal_post.send": "Then it gets the first postmark of the morning.",
+  "signal_post.keep": "I'll leave a light on at the post for anyone coming home late.",
+  "vn.signal_post_letter.choice.send": "Put it in the morning mail",
+  "vn.signal_post_letter.choice.keep": "Wait here for the recipient"
+}

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../contracts/EgoPro.Domain.csproj" />
+  </ItemGroup>
+</Project>

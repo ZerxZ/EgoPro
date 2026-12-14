@@ -1,0 +1,128 @@
+ui_text("shop.receipt.low_stock")
+    set_text("库存仅剩 {count} 包。请调整数量或先补货。")
+
+ui_text("shop.receipt.expired")
+    set_text("商品或库存已变化，请重新确认。")
+
+ui_text("shop.receipt.write_failed")
+    set_text("未能保存开包记录，本次交易已撤销。请检查存档目录后重试。")
+
+ui_text("shop.receipt.deck")
+    set_text("{name} × {count}")
+
+ui_text("shop.receipt.latest")
+    set_text("开包记录")
+
+ui_text("shop.receipt.receipt")
+    set_text("开包回看")
+
+ui_text("shop.receipt.open")
+    set_text("开包结果")
+
+ui_text("shop.receipt.single")
+    set_text("买并拆 1 包")
+
+ui_text("shop.receipt.batch")
+    set_text("买并拆 {count} 包")
+
+ui_text("shop.receipt.quote")
+    set_text("确认开包")
+
+ui_text("shop.receipt.details")
+    set_text("{count} 包 · 共 {cards} 张，每包末位至少为 {minimum}")
+
+ui_text("shop.receipt.charge")
+    set_text("合计 {cost} DP")
+
+ui_text("shop.receipt.after")
+    set_text("付款前 {coins} DP  →  预计结余 {balance} DP")
+
+ui_text("shop.receipt.confirmation")
+    set_text("确认后立即拆包，卡片计入散卡库存。若想出售密封包，请返回选择整件入库。")
+
+ui_text("shop.receipt.pay")
+    set_text("确认并拆包")
+
+ui_text("shop.receipt.cancel")
+    set_text("取消")
+
+ui_text("shop.receipt.purchase")
+    set_text("购买并拆包")
+
+ui_text("shop.receipt.stock")
+    set_text("库存拆包")
+
+ui_text("shop.receipt.reward")
+    set_text("奖励卡包")
+
+ui_text("shop.receipt.summary")
+    set_text("{source}  ·  {count} 包  /  {total} 张")
+
+ui_text("shop.receipt.payment")
+    set_text("实付 {paid} DP  ·  结余 {balance} DP")
+
+ui_text("shop.receipt.no_charge")
+    set_text("本次拆包未扣款  ·  结余 {balance} DP")
+
+ui_text("shop.receipt.progress")
+    set_text("第 {pack} 包  /  第 {slot} 张")
+
+ui_text("shop.receipt.guaranteed")
+    set_text("保底位")
+
+ui_text("shop.receipt.stock_change")
+    set_text("散卡入库  {before}  →  {after}")
+
+ui_text("shop.receipt.first")
+    set_text("入库前无库存")
+
+ui_text("shop.receipt.now")
+    set_text("当前库存  × {count}")
+
+ui_text("shop.receipt.sources")
+    set_text("预组收录  {decks}")
+
+ui_text("shop.receipt.market")
+    set_text("开包时估价  {price} DP")
+
+ui_text("shop.receipt.next")
+    set_text("下一张")
+
+ui_text("shop.receipt.previous")
+    set_text("上一张")
+
+ui_text("shop.receipt.all")
+    set_text("查看全部")
+
+ui_text("shop.receipt.again")
+    set_text("重新逐张看")
+
+ui_text("shop.receipt.closed")
+    set_text("返回卡店")
+
+ui_text("shop.receipt.receipt_number")
+    set_text("收据  #{id}")
+
+ui_text("shop.receipt.empty")
+    set_text("当前档案的开包记录已更新，请返回卡店。")
+
+ui_text("shop.receipt.position")
+    set_text("{index} / {total}")
+
+ui_text("shop.receipt.page")
+    set_text("第 {page} / {total} 页")
+
+ui_text("shop.receipt.tap")
+    set_text("点击卡面或左右滑动")
+
+ui_text("shop.receipt.group")
+    set_text("同卡汇总")
+
+ui_text("shop.receipt.order")
+    set_text("按开包顺序")
+
+ui_text("shop.receipt.counts")
+    set_text("本批 × {quantity}    /    同稀有度库存 × {current}")
+
+ui_text("shop.receipt.locate")
+    set_text("在采购页查看《{name}》")

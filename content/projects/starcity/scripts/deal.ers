@@ -1,0 +1,4 @@
+// 按卡组展示顺序轮选。selected 和 seat 均从 0 开始。
+export function rival_index(selected: int, seat: int): int {
+    return (selected + seat + 1) % 3
+}

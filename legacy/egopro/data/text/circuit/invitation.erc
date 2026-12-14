@@ -1,0 +1,38 @@
+ui_text("circuit.title.hayate")
+    set_text("追上那阵海风")
+
+ui_text("circuit.place.hayate")
+    set_text("星辉海岸   /   公共赛道")
+
+ui_text("circuit.line.invite")
+    set_text("给你留了顶头盔。今晚沿海岸跑一圈？不用有车，我借到了两台。你挑，我骑剩下那台。")
+
+ui_text("circuit.action.accept")
+    set_text("好，先教我读线")
+
+ui_text("circuit.action.defer")
+    set_text("晚点再约")
+
+ui_text("circuit.line.later")
+    set_text("那我把头盔挂在车库门口。你有空就发个消息，我随时能连上练习机。")
+
+ui_text("circuit.line.quiz")
+    set_text("看前面那个盲弯。风把白线上的沙子都吹散了。入弯之前，第一眼看哪儿？")
+
+ui_text("circuit.action.rush")
+    set_text("盯住前轮")
+
+ui_text("circuit.action.read")
+    set_text("看向出弯方向")
+
+ui_text("circuit.line.retry")
+    set_text("盯着轮胎，视线就只剩半米啦。抬头，跟我看护栏尽头那片亮光。")
+
+ui_text("circuit.line.learned")
+    set_text("对，就看那里！练习机上已解锁「读线」，先加一点速度。晴轨适合练短弯，夜航可以试试连续过门。")
+
+ui_text("circuit.line.licensed")
+    set_text("嘿，刚才那一圈我看了回放。最后那个弯，你比我早收了半拍。换台车再比一次？")
+
+ui_text("circuit.action.visit")
+    set_text("去公共车库")

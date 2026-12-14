@@ -10,7 +10,7 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mod", type=Path, help="directory containing mod.json")
+    parser.add_argument("mod", type=Path, help="directory containing mod.ers")
     parser.add_argument("--scene", default="", help="vn_scene ID, e.g. npc.signal_post_yu")
     parser.add_argument("--choice", action="append", default=[], help="one choice ID per prompt, in order")
     parser.add_argument("--locale", default="zh-CN")
@@ -22,11 +22,11 @@ def main():
     if not (dlls / "EgoPro.Backend.dll").is_file() or not (repo / "data/project.erc").is_file():
         parser.error("Run from the EgoPro root after dotnet build backend/EgoPro.Backend.Tests")
     mod = args.mod.resolve(strict=True)
-    manifest = json.loads((mod / "mod.json").read_text(encoding="utf-8-sig"))
-    if not manifest.get("id") or not manifest.get("name") or mod.name.startswith("."):
-        parser.error("Expected a visible Mod folder and a named manifest with id")
-    if manifest["id"] != mod.name:
-        print("Warning: local loading uses the folder name. ZIP installation may use the manifest ID.")
+    manifest = mod / "mod.ers"
+    if not manifest.is_file():
+        manifest = mod / "mod.json"
+    if mod.name.startswith(".") or not manifest.is_file() or manifest.is_symlink():
+        parser.error("Expected a visible Mod folder with mod.ers")
 
     scratch = repo / ".external"
     scratch.mkdir(exist_ok=True)
@@ -39,7 +39,7 @@ def main():
         # Explicitly activate even a disabled-by-default example, only in this test workspace.
         order = {"ordered_mod_folders": [mod.name], "disabled_mod_folders": []}
         (target.parent / "mod_load_order.json").write_text(json.dumps(order), encoding="utf-8")
-        shutil.copyfile(mod / "mod.json", target / "mod.json")
+        shutil.copyfile(manifest, target / manifest.name)
         for source, dest in [(repo, project), (mod, target)]:
             for folder in ("data", "scripts", "localization"):
                 base = source / folder

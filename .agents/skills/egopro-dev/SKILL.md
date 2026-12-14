@@ -1,42 +1,42 @@
 ---
 name: egopro-dev
-description: 维护 EgoPro / 自我异界箱庭的 Godot 场景、EgoGui 界面和动效、C# 后端、EraScript 宿主、决斗与项目级测试。适用于实现跨层功能、接入新内容类型或排查游戏回归。只在现有接口内创作独立 Mod 时使用 egopro-mod。
+description: 维护新版 EgoPro 的 Godot 客户端、EgoGui、纯 C# 领域、EraScript 宿主、独立 OCG 对局和工作台。用于功能开发、跨层迁移、调试、构建和回归。只写住民扩展时用 egopro-mod。
 ---
 
 # EgoPro 项目开发
 
-从包含 `project.godot` 和 `EgoPro.csproj` 的目录工作。先读 [AGENTS.md](../../../AGENTS.md) 和当前功能对应的测试。许多功能由代码和内容共同决定，界面上的固定文字经常只是翻译结果。先按稳定 ID 找原文、触发方和最终状态所有者。
+从包含 [EgoPro.slnx](../../../EgoPro.slnx) 的仓库根执行命令。先读 [AGENTS.md](../../../AGENTS.md)、[目录与依赖方向](../../../docs/ARCHITECTURE.md) 和目标模块测试。Godot 项目位于 [apps/game](../../../apps/game/project.godot)。[路线图](../../../docs/ROADMAP.md) 记录目标，已实现能力以代码、契约和测试为准。
 
-## 选择改动位置
+## 先确定改动归属
 
-| 需求 | 最短追踪路径 |
+| 目标 | 从哪里追踪 |
 |---|---|
-| 只改一个剧情包、角色、卡组或配色 | 参照 [egopro-mod](../egopro-mod/SKILL.md)，优先把成果限定在单一 Mod 内 |
-| 让作者能声明一种新配置 | [注册表](../../../backend/EgoPro.Backend/Content/EraGameContentRegistry.cs) → 配置类型及快照 → 使用规则的服务 → 覆盖、缺值和重载测试。检查 `CreateContentCatalog` 及相邻类型的注册方式 |
-| 大厅、剧场、卡组、地图或输入 | 从 [主场景](../../../frontend/main/main.gd) 或 [剧场](../../../frontend/rpg/era_rpg_stage.gd) 找显示入口。已用 EgoGui 的页面跟到 `bridge/ui/` 中的宿主和具体视图。改布局、生图、文字或动画时读[界面制作](references/ui.md) |
-| 双打、AI 观战、协议、询问或卡住 | 按[对局定位](references/duels.md)从模式和席位确定最后成功的步骤，再写复现用例 |
-| 设计伙伴玩法、地图和双打交互 | 读[三作设计参考](../../../docs/TAG_FORCE_DESIGN.md)，把借鉴点写成原创的输入、反馈和退出路径，以代码核实可用能力 |
-| 打包与依赖 | 按[发布指南](../../../docs/CI_AND_RELEASE_GUIDE.md)核对实际平台、三核文件、随附许可及启用的项目 Mod |
+| 大厅选人、问候、初遇 | [大厅](../../../modules/lobby/) → [视图映射](../../../apps/game/bridge/LobbyPresenter.cs) → [页面](../../../apps/game/features/lobby/)。只增住民和对白用 [egopro-mod](../egopro-mod/SKILL.md) |
+| 界面、动画、焦点、中文输入 | [入口及路由](../../../apps/game/bootstrap/) → [功能场景](../../../apps/game/features/) → [共用组件](../../../modules/egogui/godot/)。遵循[界面约定](references/ui.md) |
+| 建档、选牌、行动、回信 | [故事流程](../../../modules/story/) → [世界](../../../modules/world/) → [档案](../../../modules/profiles/)、[卡组](../../../modules/decks/)、[收支](../../../modules/economy/)。[模拟](../../../modules/simulation/)和 [Arch 实验](../../../labs/arch/)独立 |
+| 新的声明或公式 | [内容读取](../../../modules/content/README.md) → [跨模块契约](../../../modules/contracts/) → 使用方和[作者工具](../../../modules/authoring/)。查 [EraScript](../erascript/SKILL.md) 的工程约定 |
+| 原创卡、AI 单打与双打、观战停顿 | [卡表](../../../modules/cards/) → [原生对局](../../../modules/duel/README.md) → [无头入口](../../../apps/headless/)及[对局定位](references/duels.md) |
+| 组卡、封面、试手与实战 | [构筑规则](../../../modules/decks/README.md) → [独立草稿](../../../modules/lobby/FreeDecks.cs) → [工坊操作](../../../apps/game/checks/workshop_check.gd)和[试战验证](../../../apps/game/checks/player_check.gd)。核对预组默认排序与个人排法、分区、YDK／YDKE、保存冲突、热载保护和工坊返回 |
+| 资源和导出 | [源内容](../../../content/projects/starcity/)、[随包扩展](../../../content/mods/) → [构建白名单](../../../apps/game/Resources.targets) → [导出预设](../../../apps/game/export_presets.cfg)。先核对[随包限制](../egopro-mod/references/loading.md) |
 
-## 让一次修改可验证
+## 实现与边界
 
-1. 用一句话描述初始状态、操作和可观察结果。先找同类实现，例如从 `rg -n 'duel_session_created' backend bridge frontend tools` 可以同时看到发布者、接收者和测试。不要仅凭规划文档创建接口。
-2. 把可本地化内容、静态配置和可替换规则分别放入相邻 `.erk`、`.erc`、`.ers` 文件。UI 原文用 `data/text/<模块>/` 下的 `ui_text` 与命名占位。保持 ID 和旧存档迁移路径。使用同一份配置生成预览和执行输入，避免两处默认值。
-3. 后端在纯 C# 中校验并提交状态。独立操作分到独立文件。桥接只做参数和事件适配，后台线程经主线程队列通知界面。GDScript 负责输入与表现。预览、返回和切主题不能触发第二次业务提交。新绑定先看同领域 `BackendBridge.*.cs`。外部仓库只读，遵守[内容边界](../../../docs/ERASCRIPT_ARCHITECTURE.md)。
-4. 选一个成功路径和一个会改变结论的反例。例如预览后返回不会扣费、关掉 Mod 后回到原定义、过期的询问不能再提交。多人同台、已选互动对象、同行队伍和双打席位是不同集合。
-5. 报告改动入口、实际运行的用例和未覆盖的平台。交付涉及脚本作者的功能时，同时更新可复用的声明样例和指南。
+1. 写清初始状态、操作、预期反馈和会破坏预期的反例。按 ID 找到真正提交状态的模块，避免从翻译文本猜操作。每个文件围绕单一职责，先考虑可读性。
+2. `modules/` 的 C# 保持纯 .NET 10。业务逻辑、可见性检查、存档提交放到相应模块。Godot 信号、文件读取与参数转换留在 [bridge](../../../apps/game/bridge/)。页面只管理表现与输入。主线程消费后台消息，离场解除订阅并取消本局。
+3. 配置和可本地化文本用 `.erc`，发牌规则用 `.ers`，场景用 `.erk`。卡片效果走独立 OCG Lua。加载脚本沿用现有沙箱、严格文件分离和生成绑定。禁止为内容脚本开放系统库、文件或网络。
+4. 保留同级 `../EraScript` 与 `../YGOProSharp` 单向引用。修改引用时检查[结构约束](../../../tools/check_structure.py)和[第三方说明](../../../THIRD_PARTY_NOTICES.md)。不改上游、不接入外部私有卡库、不把未授权原件加入发行物。禁止手改或提交 `apps/game/generated/`。
+5. [旧工程](../../../legacy/egopro/)及[旧开发说明](../../../legacy/egopro/.agents/skills/egopro-dev/SKILL.md)仅供历史对照。禁止把归档工程、工具、脚本或输出接到新版构建、验证与资源路径。迁移时重新建立本层契约和测试。
 
-## 本地验证
+## 验证
 
-使用 .NET 10 和 Godot 4.7.2 .NET。首次检出先检查[同级依赖](../../../README.md#第一次运行)。在 PowerShell 中将 `godot` 替换成当前机器 Godot .NET 的命令或完整路径。
+使用 .NET 10、Python 3 和 Godot 4.7.2 .NET。先跑 [tests](../../../tests/) 对应领域测试，提交前按范围复核。以下命令从仓库根运行，`godot` 换成本机 .NET 编辑器可执行文件。
 
 ```powershell
-# 仅构建和快速重现备战、试手、整局
-dotnet build EgoPro.csproj
-./tools/test_ui.ps1 -Godot godot -Rendered -DuelCore edo -Cases ui_smoke,duel_live_smoke,duel_match_smoke
-
-# 提交前按变更范围执行总回归，包含文案、后端、EgoGui、无头和图形检查
-./tools/test_all.ps1 -Godot godot -Rendered
+python -X utf8 tools/check_structure.py
+dotnet build EgoPro.slnx -m:1
+dotnet test EgoPro.slnx --no-build -m:1
+dotnet run --project apps/workbench -- --resident ryugu_aori --preview
+./tools/verify.ps1 -Godot godot -Rendered
 ```
 
-使用[隔离测试入口](../../../docs/TESTING.md)。手工重现需另建临时工作区，复制清单、`data/`、`scripts/`、`localization/` 及目标测试 Mod，确认实际 `game_root` 指向该目录。不要复制个人存档。工程定位测试需要清空 `EGOPRO_PROJECT_DIR`，总入口会自动分开运行。文案模板导出指定新的临时文件名，重复使用已有文件会中止。
+[verify.ps1](../../../tools/verify.ps1) 已包含结构检查、构建、测试与隔离流程。不加 `-Rendered` 跑无头流程，需要 Windows 发行验证时加 `-ExportWindows`。成功后清理临时档案、副本与日志。只在需要截图时加 `-Shots` 和具体页面名，避免重复写入全流程图片或录像。手工排查设置独立 `EGOPRO_GAME_SLOTS`，不要使用用户档案。交付说明实际执行的命令、结果、失败用例、截图目录和未验证平台。

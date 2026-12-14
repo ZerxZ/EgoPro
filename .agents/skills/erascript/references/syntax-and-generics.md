@@ -1,8 +1,10 @@
-# EraScript Syntax, Gradual Inference & Generics Reference
+# EraScript Syntax, Gradual Inference, Built-In Containers & `.erc`/`.erk` Reference
 
-## 1. Gradual Type Inference (Types Are Always Optional)
+> 新版 EgoPro 的文件位置与可用命令见[工程约定](../SKILL.md)和[住民场景示例](../../egopro-mod/references/content.md)。下文为上游语言参考。当前场景只用受限的 `@EVENT` 与已登记说话人。
 
-Every type annotation in EraScript is optional. The compiler infers types across:
+## 1. Gradual type inference
+
+Use inferred local types and annotate public contracts where useful. These examples show what the compiler can infer.
 - Variables: `let hp = 100` (`int`), `const title = "Hero"` (`string`).
 - Untyped `record` & `class` fields/getters/methods:
   ```ers
@@ -20,49 +22,57 @@ Every type annotation in EraScript is optional. The compiler infers types across
   function wrap(x) {
       return { item: x, count: 1 }
   }
-  const w1 = wrap(aria)  // inferred { item: Chara, count: int } -> w1.item.smile(...) checked!
+  const w1 = wrap(dmg)  // inferred { item: Chara, count: int } -> w1.item.smile(...) checked!
   const w2 = wrap(42)   // inferred { item: int, count: int }
   ```
-- **Object literal shape inference + dynamic extension**:
+- **Object literal shape inference, shorthand `{ x, y }`, and dynamic extension**:
   ```ers
-  let bag = { hp: 100 }
-  bag.mp = 50                 // shape extends to { hp: int, mp: int }
+  const hp = 100
+  let bag = { hp }              // shorthand for { hp: hp }
+  bag.mp = 50                   // shape extends to { hp: int, mp: int }
   const total = bag.hp + bag.mp // inferred int
-  const typo = bag.hpp        // non-blocking Warning ERA214 listing known properties
+  const typo = bag.hpp          // non-blocking Warning ERA214 listing known properties
   ```
 - **Compile metadata**: `EraCompileResult.TypeInfo` exposes `TopLevelSymbols`, `Functions`,
   `ExprTypes`, and `TypeHints` (`InferredTypeHint`) for IDE Inlay Hints & hover tooling.
 
-## 2. Readability-First Type Guard (`ERA223`) & Built-In Containers
+## 2. Built-In Containers, `Result<T, E>` & Zero-Type-Gymnastics Guardrail (`ERA223`)
 
-To keep game scripts readable and prevent type/metatable gymnastics:
-- **Built-in container & function types supported**: `T[]`, `T?`, `Map<K, V>` (integer keys do NOT undergo Lua `+1` shifting), `(x: A, y: B) => R`, concrete `enum`, `record`, `class`, and `interface`.
-- **Forbidden (`ERA223`)**: User-defined `<T>` generic declarations/call-site `<T>` arguments and low-level metatable/reflection operations (`setmetatable`, `getmetatable`, `rawget`, `rawset`, `rawequal`, `rawlen`, `typeof`, `keyof`). Use gradual type inference or concrete domain records/interfaces instead.
+To keep narrative & RPG scripts readable for multi-author teams, EraScript provides built-in
+containers and **explicitly forbids custom `<T>` generic declarations and low-level metatable
+reflection (`ERA223`)**:
 
-## 3. C# 12-14, JS/TS & YueScript Idioms
+| Built-In Construct | Example | Notes |
+| :--- | :--- | :--- |
+| Array `T[]` | `let cards: int[] = [10, 20]` | 0-based indexing (`cards[0]`, `cards[^1]`, `cards[0..2]`) |
+| Nullable `T?` | `function find_guest(id: int): Chara?` | Checked for null access (`ERA203`); supports `?.`, `??`, `??=`, flow narrowing |
+| `Map<K, V>` | `let scores: Map<int, string> = {}` | Preserves exact integer keys without Lua `+1` array index shifting |
+| `Result<T, E>` | `function parse_qty(n: int): Result<int, string>` | Construct with `Ok(v)` / `Err(e)`; propagate with postfix `expr?` or `.unwrap_or(...)` |
+| `StringBuilder` | `const sb = new StringBuilder().append_line("Hi")` | $O(N \log N)$ chunked string builder with `.indent()` / `.dedent()` (zero Lua stdlib) |
+| `partial class` + `@AutoSummary` | `@AutoSummary export partial class Order(public id: string) {}` | Enable `AutoSummaryGenerator` or `era.auto_summary` to generate `order.describe()` |
+
+**Forbidden by `ERA223`**: user-defined `function f<T>(...)`, `class C<T>`, `record R<T>`, `interface I<T>`,
+`setmetatable`, `getmetatable`, `rawget`, `rawset`, `rawequal`, `rawlen`, `typeof`, `keyof`.
+
+## 3. C# 12–14, JS/TS & YueScript Idioms
 
 - **Null safety & flow narrowing**: `T?`, `?.`, `?.()`, `??`, `??=`, `if (x is null) return`, `if (x is not null) { ... }` (works inside functions and at top level).
-- **Immutable `record` + `with`**: `let next = reward with { dp: reward.dp + 50 }`.
-- **Primary-constructor `class`**: `public` / `private` / `readonly` fields, `static` methods, `get`/`set` computed properties, `implements IContract` (no deep `extends` chains). Detached methods (`let f = obj.method`) auto-bind `this`.
-- **0-based slicing & from-end indexing**: `arr[0]`, `arr[^1]`, `arr[1..4]`.
+- **Immutable `record` + `with`**: `let next = reward with { dp: reward.dp + 50, rank }` (supports shorthand properties!).
+- **Primary-constructor `class` & `partial class`**: `public` / `private` / `readonly` fields, `static` methods, `static let` function-local persistent variables, variadic `...args: T[]`, computed getters (`public get doubled: int => this.count * 2`), `: IContract` (no deep `extends` class inheritance chains). Detached methods (`let f = obj.method`) auto-bind `this`.
 - **Collection helpers**: `filter`, `map`, `find`, `some`, `every`, `count`, `sort_by`, `push`, `length`.
 - **Destructuring & spread**: `const { dp, rank } = reward`, `const [head, ...tail] = list`, `[...a, ...b]`, `{ ...defaults, lp: 4000 }`.
 - **YueScript ergonomics**:
   - Pipe: `hand |> filter(c => c.level == 4) |> take(3)`
-  - Chained comparison: `50 <= aria.favor < 200` (middle expression evaluated once)
-  - Membership: `code in [90000101, 90000102]` (constant list expands to `== or ==`, zero table allocation)
+  - Chained comparison: `50 <= dmg.favor < 200` (middle expression evaluated once)
+  - Membership: `code in [4031928, 45986603]` (constant list expands to `== or ==`, zero table allocation)
   - List comprehension: `[c.call_name for c of party if c.stamina >= 200]`
-  - `with (obj) { .smile("Hi"); .favor += 5 }`
-  - `if` / `switch` expressions.
+  - `using dmg; smile("Hi"); favor += 5` imports known members into the current scope. Reserve `with { key: value }` for record copies.
+  - `if` / `switch` / `match` expressions (4+ pure constant arms optimize to $O(1)$ Lua jump tables).
 
 ## 4. Jai-Inspired Features
 
-- **`defer`**: LIFO cleanup on scope exit, loop `break`/`continue`, or early `return expr` (return value is saved before running deferred statements):
-  ```ers
-  camera_zoom(1.3)
-  defer camera_zoom(1.0)
-  ```
-- **`using`**: un-indented scoped member import (`using aria` brings properties & character expressions into scope; ambiguity across multiple `using` targets emits `ERA209`).
+- **`defer`**: LIFO cleanup on scope exit, loop `break`/`continue`, or early `return expr` (return value is saved before running deferred statements).
+- **`using`**: un-indented scoped member import (`using dmg` brings properties & character expressions into scope; ambiguity across multiple `using` targets emits `ERA209`).
 - **Enhanced `for`**:
   - Exclusive / inclusive ranges: `for (0..5)`, `for (0..=5)`, `for (i of 0..=5)`
   - Implicit `it` and 0-based `it_index`: `for (cards) { ... }`
@@ -70,53 +80,79 @@ To keep game scripts readable and prevent type/metatable gymnastics:
 - **Comptime `#assert` & `#run`**:
   - `#assert(MASTER_LP == 8000, "LP mismatch")` — checked at compile time (`ERA210` failure, `ERA211` non-constant), 0 bytes in Lua.
   - `#run expr` — folds constant/pure expressions at compile time into Lua literals.
-- **Exhaustive `switch` & explicit fallthrough**:
+- **Exhaustive `switch` / `match` & explicit fallthrough**:
   - `enum E { A, B, C }`
   - `e switch #complete { E.A | E.B => 1, E.C => 2 }` (`ERA212` if any enum member is missing)
   - `switch #complete (e) { case E.A: ... #through; case E.B: ... }` (no implicit fallthrough; `#through` outside `switch` emits `ERA213`).
-  - Patterns: literal, `a | b`, ranges `0..50` / `80..=100`, relational `>= 500`, property `{ player_won: true, turns: <= 3 }`, `when` guards, `_` wildcard.
 
-## 5. Declarative Config Blocks (`.erc`) & Modern EraBasic Text-First Kojo (`.erk`)
+## 5. Pure Xmake-Style Configs (`.erc`) & Modern EraBasic Text-First Kojo (`.erk`)
 
-### `.erc` — Character & Static Config (`EraFileKind.Config`)
+### `.erc` — Pure Xmake-Style Declarative Data (`EraFileKind.Config`)
+Legacy brace config blocks (`chara "aria" { ... }`, `defaults { ... }`, `include "..."`) are **completely abolished**. `.erc` uses pure Xmake-style declarative scopes with **zero `.erc` lexer keywords**:
+
 ```erc
-// Supports both brace syntax and Xmake-style scope syntax + directory _defaults.erc
-defaults { category: "relationship" }
+// data/_defaults.erc (auto-inherited by all .erc files in data/ and subdirectories)
+defaults("chara")
+    set_stamina(1000)
+    set_energy(1000)
+    add_talents(cheerful)
 
-talent lover {
-    kind: "bool"
-    name: "恋慕"
-    desc: "愿意与你并肩作战的特别存在。"
-    order: 20
-}
+// data/locations.erc
+location("counter")
+    set_name("吧台")
 
-// Xmake-style scope syntax is also supported:
+// data/talents.erc
+talent("cheerful")
+    set_name("开朗")
+talent("lover")
+    set_name("恋慕")
+    set_category(personality)
+    set_desc("愿意与你并肩作战的特别存在。")
+    set_order(20)
+
+talent("bravery")
+    set_name("胆量")
+    set_kind(graded)
+    set_range(-1, 1)
+    set_default(0)
+    set_labels({ "-1": "怯懦", "0": "普通", "1": "坚毅" })
+
+// data/chara/leo.erc
+chara("leo")
+    set_id(1002)
+    set_name("雷欧")
+
+// data/chara/aria.erc
 chara("aria")
+    set_id(1001)
     set_name("艾莉娅")
-    set_talent("lover", false)
-    set_expressions("normal", "smile", "surprised", "excited")
+    set_call_name("艾莉娅")
+    set_color("#60a5fa")
+    add_talents(lover)
+    set_talent(bravery, 1)
+    set_relation(leo, 45)
+    set_schedule_slot(morning, counter)
 ```
-Built-in core config kinds are `game`, `chara`, `talent`, `item`, `location`, `flag`, plus `defaults`. Game-specific config block kinds (e.g., `card_pack`, `duel_ruleset`) can be registered externally via `HostTypeCatalog.RegisterConfigKind(...)`.
+
+- **6 built-in kinds**: `game`, `chara`, `talent`, `flag`, `item`, `location` (plus `mod` in `mod.erc`, and custom scopes via `[EraConfig]` and generated `RegisterToCatalog`).
+- **Inheritance & composition**: `_defaults.erc` / `defaults.erc` auto-inherit outer-to-inner; `defaults("chara")` scopes defaults by entity kind; `no_auto_defaults()` opts out; `includes("...")` imports custom-named templates; `extends("base_key")` inherits a sibling entity of the same kind.
 
 ### `.erk` — Modern EraBasic Text-First Kojo (`EraFileKind.Kojo`)
 ```erk
-// Unified @-prefixed ALL-CAPS directives + dot-expression speaker syntax
+// kojo/aria/daily_talk.erk
 @TALK(PRIORITY: 250, ONCE: true)
 @KOJO first_meet
-    @DO trans("fade", { time: 1.5, bg: "night_street" })
-    @DO bgm("night_theme")
+    @TRANS "fade", { time: 1.5, bg: "night_street" }
+    @BGM "night_theme"
 
-    > 夜色降临，街道外下起了细雨。
+    夜色降临，街道外下起了细雨。
+    > 时间: 晚上九点，街灯刚刚亮起。
     aria.surprised: 咦？[-]你这么晚还在这里吗？
-    leon.smirk: 哼，[shake]别浪费时间了。
+    leo.smirk：哼，[shake]别浪费时间了。
     .smile: 一起加油吧，{player}！
 
     @IF aria.talents.lover
-        .blush: 有你在真好！
-
-    @RANDOM
-        [WEIGHT: 2] aria.smile: 今天手气一定很好！
-        [WEIGHT: 1] aria.excited: 来试试新构筑吧！
+        .blush: 有你在真好，{player}！
 
     @CHOICE "solo" 独自迎战
         @DO world.dp += 100
@@ -130,6 +166,10 @@ Built-in core config kinds are `game`, `chara`, `talent`, `item`, `location`, `f
 
     @RETURN true
 ```
-- `.erk` compiles directly into standard EraScript AST via `ErkKojoParser`, preserving exact `.erk` line numbers for `ERA206` (expression typos), `ERA207` (talent typos), `ERA218` (config blocks disallowed), and `ParaTranzExtractor`.
-- `.erk` uses `@`-prefixed ALL-CAPS English directives (`@KOJO`, `@IF`, `@ELSEIF`, `@ELSE`, `@MATCH`/`@CASE`, `@RANDOM`, `@WHILE`/`@BREAK`/`@CONTINUE`, `@CALL`/`@JUMP`, `@CHOICE`, `@DO`, `@RETURN`, `@IMPORT`) and dot-expression speaker lines (`speaker.expr: text` / `.expr: text`), while dialogue text can be in any language. `.erc` domain config blocks & field keys also accept Chinese/Japanese aliases and always compile to canonical English.
-- `.ers` works completely standalone as a typed Lua superset via `EraRuntime.CreateStandalone()` / `HostTypeCatalog.CreateStandalone()`. Standard Lua syntax (`local`, `then...end`, `for ... do ... end`, `repeat...until`, `obj:method()`, `..`, `#`, `--`, `~=`, `nil`, `and`/`or`/`not`) is **valid/legal** for migration compatibility but **not recommended** — emitting non-blocking `ERA401` (`Info`) hints (configurable via `EraDiagnosticOptions`).
+- Built-in `.erk` directives use **`@` and uppercase names** (`@KOJO`, `@TALK`/`@EVENT`/`@COMMAND`/`@DAILY`, `@IMPORT`, `@IF`/`@ELSEIF`/`@ELSE`, `@MATCH`/`@CASE`, `@RANDOM`, `@WHILE`/`@BREAK`/`@CONTINUE`, `@CALL`/`@JUMP`, `@CHOICE`, `@DO`, `@RETURN`), while dialogue text supports any language.
+- Files under `kojo/<chara_key>/*.erk` automatically bind `self` and `<chara_key>` to `Chara` (including per-character `expressions` whitelists) and extract `kojo.<chara_key>.*` localization keys.
+
+- Prefer named placeholders such as `{player}` in translatable lines. Runtime interpolation such as `${aria.favor}` can trigger `ERA301` and fail `ers check --strict`.
+- The host binds `aria`, `leo` and `world`, handles speech, narration and choices, and supplies `trans` and `bgm`. `Math.floor` requires `UseCoreStd()`. Preserve indentation under each directive.
+- Use `@CASE [WEIGHT: 3]` inside `@RANDOM`. Within `@CHOICE`, quote the ID directly and place metadata after the label. `WHEN` controls visibility and `LOCK` marks a visible option as locked.
+- `@TALK` maps to `Talk`. An `[EraKojoHook]` can define a different canonical name, parameters and aliases. Use `[EraKojoLibrary]` to declare commands and metadata. See [C# integration](csharp-interop-and-backends.md).

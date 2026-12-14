@@ -1,0 +1,72 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://features/profiles/registration/registration.gd" id="1"]
+[ext_resource type="Script" path="res://features/profiles/registration/pass_emblem.gd" id="2"]
+
+[node name="Registration" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Frame" type="MarginContainer" parent="."]
+layout_mode = 0
+
+[node name="Body" type="VBoxContainer" parent="Frame"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Center" type="CenterContainer" parent="Frame/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Pass" type="PanelContainer" parent="Frame/Body/Center"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Layout" type="BoxContainer" parent="Frame/Body/Center/Pass"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Seal" type="PanelContainer" parent="Frame/Body/Center/Pass/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Band" type="VBoxContainer" parent="Frame/Body/Center/Pass/Layout/Seal"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Emblem" type="Control" parent="Frame/Body/Center/Pass/Layout/Seal/Band"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="Inset" type="MarginContainer" parent="Frame/Body/Center/Pass/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_top = 44
+theme_override_constants/margin_bottom = 44
+
+[node name="Fields" type="VBoxContainer" parent="Frame/Body/Center/Pass/Layout/Inset"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="NameField" type="LineEdit" parent="Frame/Body/Center/Pass/Layout/Inset/Fields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+clear_button_enabled = true
+virtual_keyboard_enabled = true
+select_all_on_focus = true

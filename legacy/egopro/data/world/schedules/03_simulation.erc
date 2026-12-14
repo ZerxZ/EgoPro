@@ -1,0 +1,6 @@
+// 每个角色单独选择空闲决策频率。正式日程始终按游戏时钟准时处理。
+npc_simulation("rival_hayate")
+    set_level(4)
+
+npc_simulation("rival_shiori")
+    extends("rival_hayate")

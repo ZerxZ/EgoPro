@@ -1,15 +1,21 @@
-# 用同一个会话定位决斗问题
+# 新版独立对局定位
 
-## 划清一次开局
+先读 [OCGCore 观战](../../../../modules/duel/README.md) 和[回归测试](../../../../tests/EgoPro.Duel.Tests/)。从仓库根用同一星辉城包复现。记录模式、轮次、会话 ID、各席卡组、首个异常回合和最后的协议统计。
 
-1. 记录模式、观战标志、请求核心和实际核心、卡组来源、首个异常回合。核对 [大厅请求](../../../../frontend/main/main.gd) → [Godot 适配](../../../../bridge/BackendBridge.Duel.cs) → [开局计划](../../../../backend/EgoPro.Backend/Duel/DuelBackendService.StartPlan.cs)。设置页选项只影响下一场，实际值看 `duel_session_created.ocg_engine`。
-2. 开局前缺人先查[客户端加入](../../../../backend/EgoPro.Backend/Duel/DuelBackendService.Clients.cs)和[席位确认](../../../../backend/EgoPro.Backend/Duel/LocalDuelSeats.cs)。双打座位依次为本方、搭档、对手一、对手二，观众不占座。等待实际入座和就绪，避免靠固定延时预测顺序。
-3. 已出牌后停止推进，分别查当前执子席、最后一个询问 ID、是否已经回包、最后一条演出序号和确认序号。只记录当前席位可见的信息。检查 [询问事件](../../../../backend/EgoPro.Backend/Duel/DuelBackendService.PromptEvents.cs) 和 [演出队列](../../../../frontend/duel/duel_stage.gd)。AI 回合、观众或未执子的队友都无需替当前执子者回答。
-4. 只有现代核心触发时，依据[协议说明](../../../../docs/OCG_CORES.md)检查 `Duel/Modern/`。读取按帧长，候选按原始索引，重试保留本次映射。单卡、区域、全场查询分别验证。盖牌与素材位置分开处理。错误帧不可用一串假应答跳过。
+```powershell
+dotnet run --project apps/headless -- --project content/projects/starcity --mode both --rounds 1
+dotnet run --project apps/headless -- --seats astral_mecha,vanguard_leon,starlight_aria,astral_mecha
+dotnet test tests/EgoPro.Duel.Tests/EgoPro.Duel.Tests.csproj -m:1
+```
 
-## 复现到验收
+1. **加载**。核对 [DuelProject](../../../../apps/headless/DuelProject.cs)、[CardBook](../../../../modules/cards/CardBook.cs) 和 [NativeArena](../../../../modules/duel/NativeArena.cs)。卡片 ERC、卡图和 OCG Lua 必须同号。原生注册成功只说明可加载。测试发动、目标选择与结算需要命中具体效果。
+2. **人数和视角**。[房间](../../../../modules/duel/Room/SpectatorRoom.cs) 连接传统 OCGCore 和 WindBot。单打两席，双打四席，双打 0、1 号属于 A 队，2、3 号属于 B 队。旁观者独立接收公开帧。上游共享状态要求同一进程内按序开局。 对照 [TurnOrder](../../../../modules/duel/Protocol/TurnOrder.cs) 和 `first`、`actors`，只将核心原始侧号映射到大厅席位。上游已换边的队伍、LP、胜负无需再转换。
+3. **停顿**。查 [SeatMeter](../../../../modules/duel/Protocol/SeatMeter.cs) 的每席 `requests`、`replies`、`pending`、`retry`。核对 [SpectatorTrace](../../../../modules/duel/Protocol/SpectatorTrace.cs) 的开始、公开抽卡、胜负与房间终场。空回合只是观察指标，不能单独判定卡手。超时、断线和取消都不能生成假胜负或代替合法应答。 检查 [RoomProgress](../../../../modules/duel/Protocol/RoomProgress.cs) 的待答席和最长等待。私有回复也能推进房间，禁止用公开帧序号推断 AI 卡死。
+4. **画面**。若无头流程成功，再查 [ArenaFeed](../../../../apps/game/bridge/ArenaFeed.cs) 的本局取消和队列、[ArenaPresenter](../../../../apps/game/bridge/ArenaPresenter.cs) 的遮蔽及主线程消费。观众端不能获取隐藏卡号、私有手牌和询问候选。回归覆盖离场、再次进入、同一回合多帧和旧会话消息。 区分[缓冲](../../../../apps/game/bridge/ArenaPlayback.cs)积压、主动暂停和房间失联。用 `tools/verify.ps1 -Godot <编辑器路径> -WatchAi` 验证暂停离场、单打、重复卡组双打、原阵容再战与返回。
+5. **边界**。游戏只经同级 YGOProSharp 公开 API 接入，不直接调用 native 或修改上游。记录实际使用的引擎。旧工程的 EDO、KCG、EgoOCG 或交互模式不能据此推定为新版已支持。
 
-- 先写小数据包用例，再用示例卡组走真实服务器。旧协议与新协议使用相同初始条件。卡片测试用原创编号。非法选择要保持可重试。超时、断线、投降不能当作自然完局。
-- 检查 [整局驱动](../../../../backend/EgoPro.Backend.Tests/EgoOcgFullDuelTests.cs) 中对应的单打、双打和观战场景。比赛额外验证换副后第二局。复现 UI 停滞时还要走 `duel_match_smoke`，后端跑通无法证明演出队列按时确认。
-- 修改手势或视角时跑 `duel_interaction_smoke`、`duel_hand_smoke` 和 `duel_board_2d_smoke`。连锁排序、逐卡指示物和撤回走 `duel_modal_smoke`。世界约战测取消、继续和单次战绩结算，见 `world_duel_smoke`。
-- 如果问题在上游，说明上游路径、最小复现和适配层能做的范围。不要在 EgoPro 重写 OCG 规则、修改外部卡库、用前端计时器代替核心选择或给观战者开放对手手牌。
+真人单打另查 [PlayerSeat](../../../../modules/duel/Room/PlayerSeat.cs) 的会话、票据及重选，再看 [PlayerFeed](../../../../apps/game/bridge/PlayerFeed.cs) 是否丢失当前询问。画面问题对照[卡面约定](../../../../docs/CARD_FRAMES.md)，复验默认全身图、工坊试手换框返回、底印、牌堆朝向、放大和返回焦点。只读公开战报不能代替真人席位操作检查。
+
+用 `-PlayDuel` 检查工坊试战、存盘、重载到真人询问，用 `-WatchAi` 检查独立观战。两者共用场区投影。切换视角前后保持相同票据，确认观众只读公开卡片，隐藏卡的卡号、攻守和私有提示均不得传入界面。特殊询问先对照[本地投影](../../../../modules/duel/Protocol/PlayerQuestions.cs)，再在真实脚本中复验。
+
+[旧的对局定位](../../../../legacy/egopro/.agents/skills/egopro-dev/references/duels.md)和[伙伴玩法研究](../../../../legacy/egopro/docs/TAG_FORCE_DESIGN.md)仅供历史对照。旧版房间、桥接、日志和测试脚本不得混入新版。

@@ -1,0 +1,24 @@
+<Project>
+  <!-- Godot 的 res:// 只看得到项目内部。构建按白名单投影内容，源码各有唯一位置。 -->
+  <Target Name="StageGameResources" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <_Gui Include="../../modules/egogui/godot/**/*.gd;../../modules/egogui/godot/**/*.gd.uid;../../modules/egogui/godot/**/*.tscn;../../modules/egogui/godot/**/*.gdshader;../../modules/egogui/godot/**/*.gdshader.uid;../../modules/egogui/godot/**/*.png" />
+      <_StarCity Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk;../../content/projects/starcity/**/*.png;../../content/projects/starcity/**/*.jpg;../../content/projects/starcity/**/*.svg;../../content/projects/starcity/**/*.lua" />
+      <_Bundled Include="../../content/mods/ryugu_sisters/mod.ers;../../content/mods/ryugu_sisters/**/*.erc;../../content/mods/ryugu_sisters/**/*.erk;../../content/mods/ryugu_sisters/**/*.png" />
+      <_Copy Include="@(_Bundled)">
+        <Destination>generated/mods/ryugu_sisters/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Copy Include="@(_Gui)">
+        <Destination>generated/egogui/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Copy Include="@(_StarCity)">
+        <Destination>generated/starcity/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Obsolete Include="generated/egogui/**/*.gd;generated/egogui/**/*.gd.uid;generated/egogui/**/*.tscn;generated/egogui/**/*.gdshader;generated/egogui/**/*.gdshader.uid;generated/egogui/**/*.gdshaderinc;generated/egogui/**/*.gdshaderinc.uid;generated/egogui/**/*.png;generated/starcity/**/*.erc;generated/starcity/**/*.ers;generated/starcity/**/*.erk;generated/starcity/**/*.png;generated/starcity/**/*.jpg;generated/starcity/**/*.svg;generated/starcity/**/*.lua;generated/mods/**/*.png;generated/mods/**/*.erc;generated/mods/**/*.ers;generated/mods/**/*.erk"
+                 Exclude="@(_Copy->'%(Destination)')" />
+    </ItemGroup>
+    <Error Condition="'@(_Gui)' == '' or '@(_StarCity)' == ''" Text="Missing content/projects/starcity or modules/egogui/godot" />
+    <Copy SourceFiles="@(_Copy)" DestinationFiles="@(_Copy->'%(Destination)')" SkipUnchangedFiles="true" />
+    <Delete Files="@(_Obsolete)" />
+  </Target>
+</Project>

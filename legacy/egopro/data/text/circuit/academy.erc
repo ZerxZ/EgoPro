@@ -1,0 +1,98 @@
+ui_text("circuit.academy")
+    set_text("决斗学院")
+
+ui_text("circuit.title.academy")
+    set_text("多出来的三分钟")
+
+ui_text("circuit.place.academy")
+    set_text("星辉决斗学院   /   公开档案室")
+
+ui_text("circuit.case.remote")
+    set_text("可远程查档，无需学籍")
+
+ui_text("circuit.case.archive")
+    set_text("司书鸢尾")
+
+ui_text("circuit.case.spirit")
+    set_text("空白卡里的声音")
+
+ui_text("circuit.case.via.seminar")
+    set_text("研修旁听   /   试牌桌复现")
+
+ui_text("circuit.case.via.report")
+    set_text("校外查档   /   赛事回执")
+
+ui_text("circuit.case.via.deposit")
+    set_text("旧港来信   /   店内寄存单")
+
+ui_text("circuit.case.closed")
+    set_text("调查完成")
+
+ui_text("circuit.case.opening")
+    set_text("店主失踪当晚，试牌桌在关店后又打印了一份计分单。你可以旁听诺亚的实验课，也可以用自己的赛后回执或白栞的寄存单查档。")
+
+ui_text("circuit.action.seminar")
+    set_text("旁听实验课")
+
+ui_text("circuit.action.to_cup")
+    set_text("去打公开赛")
+
+ui_text("circuit.action.to_shiori")
+    set_text("找白栞查单")
+
+ui_text("circuit.action.report")
+    set_text("用赛后回执")
+
+ui_text("circuit.action.deposit")
+    set_text("核对寄存单")
+
+ui_text("circuit.case.classroom")
+    set_text("诺亚关掉试牌桌。投影熄灭后，一枚写着「归还」的灯还亮着。他把那晚的打印纸交给你。纸角有个手画的小耳朵。")
+
+ui_text("circuit.case.scorecard")
+    set_text("你把自己的赛后回执递过去。鸢尾在胜负栏旁点了一下，翻到机器的两种时间戳。「输赢不影响调阅。看看它们分别记下了什么。」")
+
+ui_text("circuit.case.custody")
+    set_text("寄存单上的耳朵印和计分单纸角的涂鸦重合了。白栞用铅笔拓出一串压痕，把两份记录并排推到你面前。")
+
+ui_text("circuit.action.compare")
+    set_text("摊开两份记录")
+
+ui_text("circuit.case.compare")
+    set_text("20:57，终场签名生效，没有追加回合。21:00，门禁登记空白契约 017 号离场。那三分钟里，哪一份记录更值得追查？")
+
+ui_text("circuit.action.extra_turn")
+    set_text("复查加时回合")
+
+ui_text("circuit.action.exit_log")
+    set_text("查看离场记录")
+
+ui_text("circuit.case.mismatch")
+    set_text("两份计分单的终场签名完全一样。计时器没有再走，走动的是别的东西。")
+
+ui_text("circuit.case.witness")
+    set_text("「那晚是我自己走到门口的。以前我以为，投影一结束，我也会跟着消失。原来从桌边走到店门口，要整整三分钟。」")
+
+ui_text("circuit.action.consent")
+    set_text("询问它愿意公开什么")
+
+ui_text("circuit.case.decision")
+    set_text("「你可以把我走到门口的事告诉大家。名字，还有后来那趟船，请替我保密。」鸢尾调出一份空白记录，等你落笔。")
+
+ui_text("circuit.action.submit")
+    set_text("公开获准的证言")
+
+ui_text("circuit.action.redact")
+    set_text("只交匿名时间差")
+
+ui_text("circuit.action.hold")
+    set_text("暂缓提交")
+
+ui_text("circuit.case.hold")
+    set_text("鸢尾合上档案夹。「你先替它留着这份记录。等你们都准备好了，再来找我。」")
+
+ui_text("circuit.case.shared")
+    set_text("馆里多了一份没有署名的证言。次日，有人把门禁感应器挪低了一尺。现在连最小的卡灵也能自己开门了。")
+
+ui_text("circuit.case.anonymous")
+    set_text("你只留下了两个时间戳。鸢尾在表格末尾加了一格，写的是「本人是否愿意归还」。")

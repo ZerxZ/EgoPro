@@ -1,0 +1,25 @@
+card("c90001001")
+    set_id(90001001)
+    set_print("RYG-M01")
+    set_credit("© EgoPro contributors")
+    set_name("龙宫青璃")
+    set_gender("female")
+    set_ot(4)
+    set_limit(1)
+    set_setcode(0xdd)
+    set_also_code(89631139)
+    set_type(0x21)
+    set_level(8)
+    set_race(0x2000)
+    set_attribute(0x10)
+    set_atk(3000)
+    set_def(2500)
+    set_ability("convergence")
+    set_first(90001002)
+    set_second(90001003)
+    set_restriction("也视为「青眼白龙」· 限1张 · ①②每回合各限1次")
+    set_effects([
+        "自己场上没有怪兽时，可从手牌特殊召唤。",
+        "特召成功时，从卡组检索1只其他「青眼」怪兽。",
+        "青音在自己场上时，此卡不会被效果破坏。"
+    ])

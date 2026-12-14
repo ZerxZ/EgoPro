@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../world/EgoPro.World.csproj" />
+    <ProjectReference Include="../cards/EgoPro.Cards.csproj" />
+    <ProjectReference Include="../decks/EgoPro.Decks.csproj" />
+    <ProjectReference Include="../economy/EgoPro.Economy.csproj" />
+    <ProjectReference Include="../profiles/EgoPro.Profiles.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+activity("shop")
+    set_title("在卡店代班")
+    set_description("给橱窗里的散卡标价，整理店主的旧柜台。")
+    set_scene("shop")
+    set_dp_change(200)

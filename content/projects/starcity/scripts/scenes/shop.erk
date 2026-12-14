@@ -1,0 +1,6 @@
+@EVENT("shop")
+@KOJO beneath_the_counter
+    hayate.smile: 最后一盒也标好价了。{name}，你看柜台底下，还刻着一张小地图呢。
+    shiori.normal: 这是旧港。沿着这条线往回走，终点恰好在我们脚下。
+    hayate.smile: 那店主画的岂不是回家的路？明天也把这盏灯留着吧。
+    @RETURN true

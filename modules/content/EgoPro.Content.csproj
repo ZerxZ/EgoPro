@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../contracts/EgoPro.Domain.csproj" />
+    <ProjectReference Include="../../../EraScript/src/EraScript/EraScript.csproj" />
+    <ProjectReference Include="../../../EraScript/src/EraScript.Runtime/EraScript.Runtime.csproj" />
+    <ProjectReference Include="../../../EraScript/src/EraScript.Generators/EraScript.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

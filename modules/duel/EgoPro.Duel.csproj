@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../contracts/EgoPro.Domain.csproj" />
+    <ProjectReference Include="../cards/EgoPro.Cards.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.Core/YGOProSharp.Core.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.Protocol/YGOProSharp.Protocol.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.NativeApi/YGOProSharp.NativeApi.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.Native/YGOProSharp.Native.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.Server/YGOProSharp.Server.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.WindBot/YGOProSharp.WindBot.csproj" />
+    <ProjectReference Include="../../../YGOProSharp/YGOProSharp.AgentBridge/YGOProSharp.AgentBridge.csproj" />
+    <InternalsVisibleTo Include="EgoPro.Duel.Tests" />
+  </ItemGroup>
+</Project>

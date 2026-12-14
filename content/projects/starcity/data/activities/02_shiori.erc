@@ -1,0 +1,5 @@
+activity("shiori")
+    set_title("请白栞喝杯热可可")
+    set_description("她带来了旧港最后一场比赛的两份记录。")
+    set_scene("shiori")
+    set_dp_change(-80)

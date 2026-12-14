@@ -20,9 +20,10 @@ static async Task CheckAsync(string[] args)
     var root = Environment.GetEnvironmentVariable("EGOPRO_PROJECT_DIR")!;
     Directory.SetCurrentDirectory(root);
     var workspace = new EgoProWorkspaceLocator(root, EgoProWorkspaceLocator.LoadManifestOrDefault(root), "mod_probe");
+    var manifest = StudioManifestService.ScanMods(workspace.ModsRoot).Single();
+    if (manifest.ManifestError.Length > 0) throw new InvalidDataException(manifest.ManifestError);
+    if (manifest.Id != manifest.FolderName) Console.WriteLine("Warning: ZIP installation may use the manifest ID.");
     var mod = workspace.EnumerateOrderedEnabledModDirectories().Single();
-    // 工坊可在清单损坏时回退到默认值。主动检查字段类型，避免把回退当成成功。
-    _ = JsonSerializer.Deserialize<StudioModManifest>(File.ReadAllText(Path.Combine(mod, "mod.json")));
     var locale = new ExternalLocalizationManager(args[0]);
     locale.ReloadFromFiles(workspace.EnumerateLocalizationFiles(), root);
     var content = EraGameContentRegistry.LoadFromWorkspace(workspace).WithLocalization(locale);

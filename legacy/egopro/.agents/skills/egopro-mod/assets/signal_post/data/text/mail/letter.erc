@@ -1,0 +1,8 @@
+ui_text("signal_post.question")
+    set_text("信上只写了「寄给明天」。决斗者，你说我该把它寄到哪儿？")
+
+ui_text("signal_post.send")
+    set_text("那我就给它盖明天的第一枚邮戳。")
+
+ui_text("signal_post.keep")
+    set_text("好。我在信号台挂盏灯，晚归的人也能看见。")

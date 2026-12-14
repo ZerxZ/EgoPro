@@ -2,6 +2,8 @@
 
 <!-- impeccable:product-schema 1 -->
 
+产品目标与长期约束。已开放的玩法见[当前入口](README.md)，各项进度见[设计保留清单](docs/DESIGN_CONTINUITY.md)。
+
 ## Platform
 
 adaptive
@@ -15,9 +17,13 @@ adaptive
 
 EgoPro 把角色互动、日常经营、卡组构筑和决斗连接在一起。故事模式从独立决斗者档案出发，提供剧情引导、选牌和任务。自由模式允许直接尝试构筑。大厅还提供独立的试手和对局入口。
 
+**EgoPro 不设内购。** 不提供充值、付费抽卡、付费技能、付费外观或花钱跳过等待的入口。卡店使用游戏内所得的 DP 和物品。剧情必需的构筑与能力应有租借、教学或任务等确定途径，决斗者无需靠随机开包推进主线。
+
+**决斗学院是可选身份。** [校外成长与 WC 规划](legacy/egopro/docs/OPEN_CIRCUIT.md)要求技能的学习和使用、D 轮借用与骑乘、开店经营和每季 WC 公开赛都保留独立入口。不得用入学、学分、校内人脉或毕业证作为这些系统的前置条件。
+
 ## Positioning
 
-EgoPro 提供运行环境、模拟器与创作工具。星辉城展示一套可替换的游戏内容。[箱庭设计](docs/EGOALTERSPHERE_DESIGN.md)说明示例中的房间、宿敌和月账。外部卡库、卡图和脚本由使用者按授权自行挂载。项目许可和第三方组件范围以[仓库说明](README.md)为准。
+EgoPro 提供运行环境、模拟器与创作工具。星辉城展示一套可替换的游戏内容。[箱庭设计](legacy/egopro/docs/EGOALTERSPHERE_DESIGN.md)说明示例中的房间、宿敌和月账。外部卡库、卡图和脚本由使用者按授权自行挂载。项目许可和第三方组件范围以[仓库说明](README.md)为准。
 
 ## Operating Context
 
@@ -27,18 +33,18 @@ EgoPro 提供运行环境、模拟器与创作工具。星辉城展示一套可�
 
 ## Capabilities and Constraints
 
-- [主项目](EgoPro.csproj)采用 Godot .NET 与 .NET 10。现有界面混用 GDScript 和 EgoGui 宿主。[界面库](egogui/README.md)记录当前绘制路径和仍在规划的组件模型。
+- [主项目](apps/game/EgoPro.Game.csproj)采用 Godot .NET 与 .NET 10。GDScript 与场景共用 [EgoGui 组件](modules/egogui/README.md)。
 - 视图只保留焦点、滚动、预览等临时状态。后端验证身份、费用、库存和决斗操作。新建档案可选择 `male`、`female`、`futanari` 或 `genderless`。未指定怪兽性别时使用 `genderless`。
-- [EraScript](docs/ERASCRIPT_ARCHITECTURE.md) 提供数据和可替换的脚本内容。文案、选项和主题用稳定 ID，创作者可以通过 Mod 覆盖。新增面板仍需实际的前端和宿主支持。
+- [EraScript](modules/content/README.md) 提供数据和可替换的脚本内容。文案、选项和主题用稳定 ID，创作者可以通过 Mod 覆盖。新增面板仍需实际的前端和宿主支持。
 
 ## Brand Commitments
 
-- 使用原创的浅蓝面板、深蓝标题、斜切装饰和明确的主操作。默认浅空蓝 `skyline` 以 `#ADD8E6` 为主色。所有浅色和深色主题共享信息层级和交互顺序。预设和色值见[主题指南](data/ui/README.md)。
+- 使用原创的浅蓝面板、深蓝标题、斜切装饰和明确的主操作。默认浅空蓝 `skyline` 以 `#ADD8E6` 为主色。所有浅色和深色主题共享信息层级和交互顺序。目标色值见[上一版主题指南](legacy/egopro/data/ui/README.md)。
 - 立绘和卡面是主要内容。通知应留在顶栏，避免改变立绘中心。剧情对白和图片字幕使用深色衬底，重要提示可用黄色强调。
 
 ## Evidence on Hand
 
-- [剧场挂载](frontend/rpg/era_rpg_stage.gd)、[角色浏览](frontend/rpg/portrait_browser.gd)、[地图](frontend/rpg/world_map.gd)和[决斗场景](frontend/duel/duel_stage.tscn)可用于核对交互路径。
+- [六位角色](apps/game/features/lobby/cast/)、[故事](apps/game/features/story/)和[观战](apps/game/features/duel/arena/)是当前入口。[归档地图](legacy/egopro/frontend/rpg/world_map.gd)用于对照原设计。
 - [回归清单](docs/TESTING.md)提供测试入口。以实际执行结果判断版本可用性，模拟触摸和桌面窗口截图无法覆盖手机输入法、系统返回键和真机性能。
 
 ## Product Principles
@@ -49,4 +55,4 @@ EgoPro 提供运行环境、模拟器与创作工具。星辉城展示一套可�
 
 ## Accessibility & Inclusion
 
-以 [1600 × 900 设计视口](project.godot)为基准，支持安全区、超宽屏、竖屏和大字号。文字和焦点要能从背景中辨认，锁定、敌我与危险状态配合图标或文字。编辑原生输入框时，避免全局按键打断输入法。低特效和减少动态效果设置应保留必要的操作反馈。
+以 [1600 × 900 设计视口](apps/game/project.godot)为基准，支持安全区、超宽屏、竖屏和大字号。文字和焦点要能从背景中辨认，锁定、敌我与危险状态配合图标或文字。编辑原生输入框时，避免全局按键打断输入法。低特效和减少动态效果设置应保留必要的操作反馈。

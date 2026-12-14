@@ -1,29 +1,24 @@
 # 装载与验收
 
-## 挂载
+## 三个独立步骤
 
-- 使用桌面端 `--project <项目目录>` 或该进程的 `EGOPRO_PROJECT_DIR` 选择项目。显式项目路径优先。先看项目的 `egopro.project.json` 和 `mods_dir`，默认 Mod 清单位于 `mods/<文件夹名>/mod.json`，与 `data/`、`scripts/` 等子目录同级。Mod 根和项目根不同，不能直接把 Mod 当整个游戏来启动。
-- 以 [signal_post/mod.json](../assets/signal_post/mod.json) 为清单样例。工坊支持 `content`、`character`、`story`、`diy_cards`、`asset_pack`、`language_pack` 类别。`api_version` 是字符串，`load_order` 是整数，`enabled` 是布尔值。扫描器可能给缺失或损坏的清单填默认值，先解析 JSON 并检查显示的 ID。
-- `Studio/StudioManifestService.ScanMods` 跳过点号开头目录。工坊状态在 Mod 根目录上一层的 `mod_load_order.json`，按**文件夹名**匹配。`disabled_mod_folders` 先禁用，`ordered_mod_folders` 中其余项强制启用并按数组顺序先加载，剩余项遵循各自的 `enabled`，按 `load_order` 和目录名排序。`dependencies` 不会自动解决先后关系。保持用户已有排序，只在独立测试项目中自行设定顺序。
-- `Content/EraGameContentRegistry` 依次读探测到的默认数据、工作区、各启用 Mod 的 `data/`。同一目录下递归按路径排序。同类型同 ID 的后续声明增量覆盖已提供的字段，`extends` 的父项要先出现。列表的替换、追加和移除取决于对应配置类型。项目和每个 Mod 的 `scripts/` 各自先枚举 `.ers` 再枚举 `.erk`，最终按玩法宿主的分派规则执行。译文分层先读 ZIP 后读散文件，后读的有效翻译覆盖同键。
+1. **工作台发现**。[ProjectFiles](../../../../modules/authoring/ProjectFiles.cs) 读取项目、指定 Mod 父目录的直接子目录，跳过没有 `mod.ers` 的子目录。默认星辉城自动扫描 `content/mods/`。检阅外部项目需显式指定 `--mods` 才会合并。测试时可将待测包放在独立的父目录，避免其他包干扰。
+2. **游戏构建**。[Resources.targets](../../../../apps/game/Resources.targets) 在 .NET 构建时把明确允许的内容复制到 `apps/game/generated/`。当前白名单包含龙宫三姐妹。新增随包 Mod 要在获准变更构建时按对应目录配置清单、ERC、ERK、PNG 的输入和 `generated/mods/<id>/` 目标。避免整个复制本机所有扩展和私有素材。改源后重新构建并让 Godot 导入，禁止手改生成物。
+3. **运行时合并**。[PackFiles](../../../../apps/game/bridge/PackFiles.cs) 读取游戏内的源副本。工作台与游戏共用 [ContentAddons](../../../../modules/content/ContentAddons.cs) 解析固定清单。目录名不匹配或清单非法会报错。关闭 `enabled` 或 `bundle` 会跳过装载，不能据此认定文件已经排除在发行包外。
 
-## 隔离验证
+基础扩展接纳 `data/residents/*.erc` 和 `scripts/scenes/*.erk` 的直接子文件。可选 `data/cards/<八位原创卡号>.erc`、`art/cards/<卡号>.png`、`data/free_decks/*.erc`，严格使用[内置三人联动模板](../../../../content/mods/ryugu_sisters/README.md)。禁止把 Lua 或 Shader 放入住民包执行。文件名使用 ASCII 字母、数字、下划线或连字符。禁止与项目或其他包重名覆盖，连大小写变体也应避免。图片映射保留精确大小写。工作台开启时会检查所有已启用的内容，筛选项只影响展示。
 
-[检查脚本](../scripts/check_mod.py) 需在 EgoPro 源码根目录调用。它在 `.external/` 新建临时目录，复制默认项目和待测包的配置、EraScript 及语言文件。只使用仓库已构建的 Debug 后端和 .NET 10 编译临时测试程序，不会加载 Mod 提供的程序集。前置构建命令和可运行示例见 [SKILL.md](../SKILL.md#验证交付)。
+## 从仓库根验证
 
-| 运行目标 | 实际检查范围 |
-| --- | --- |
-| 默认 | 对单个 Mod 设临时启用顺序，调用 `LoadFromWorkspace` 和 `ReloadExternalScripts` 检查合并诊断及脚本预载。输出数量包含默认项目。 |
-| `--scene 场景ID` | 从 `content.DialogueScenes` 取指定场景，按其 `Script` 和 `Entry` 直接调用 `StartEventAsync`。路径须指向实际存在的 `mods/<文件夹名>/scripts/<相对路径>.erk`。按需重复 `--choice 选项ID`，选项缺失、锁定、未使用或脚本报错均失败。上限 128 步。 |
-| `--scene npc.角色ID` | 在启动上述剧本前，额外调用 `SelectTargetNpcTyped` 选择新建默认世界初始房间内的角色，并检查目标已解锁。其他地图或剧情解锁角色请在对应阶段另测。 |
-| `--locale en-US` | 输出该语言的台词、选项和锁定原因。说话人只输出 `SpeakerKey`，需在游戏内核对译名和界面显示。 |
+```powershell
+dotnet run --project apps/workbench -- --mods content/mods --resident ryugu_aori --preview
+dotnet run --project apps/workbench -- --scene welcome_ryugu --preview
+dotnet test tests/EgoPro.Content.Tests/EgoPro.Content.Tests.csproj -m:1
+dotnet test tests/EgoPro.Workbench.Tests/EgoPro.Workbench.Tests.csproj -m:1
+```
 
-上述检查跳过了 `DuelBackendService.ResolveDialogueScene` 的入口选择和回退。要确认真实入口可达，请在游戏中[单选目标并打开分支对话](content.md#角色与口上)，确认实际发言人、站位和选项。
+检阅独立包时把父目录、角色与事件 ID 换为对应值。确认住民身份、问候、个人会话、同组初遇、头像和预组席位。副本中分别测试缺图、清单停用和重复发言人。工作台返回 0 表示验证成功，1 为内容问题或无匹配，2 为参数错误。
 
-预载和剧场测试会运行待测脚本，仅对用户认可的源码执行。该工作区只提供示例项目和一个包，不模拟多包依赖、媒体资源、原生卡效和所有玩法宿主。仅有翻译的包还应核对真实语言条目数。单包文本工具遇到仅由宿主提供的键或父项时，改用完整工作区验证，避免为了通过单包检查复制整份基础配置。
+需要验证游戏时先按[开发说明](../../egopro-dev/SKILL.md)隔离档案。实测进入大厅、点选单人、组合不同住民、切换会话与返回。改动资源投影需额外检查导出后的文件和运行日志。只有工作台通过时，交付应明确尚未验证游戏或发行版。
 
-## 热重载与导出
-
-1. 在独立工作区的工坊启用目标包，先走完整入口。桌面端按需开启 `hot_reload_enabled`，移动端手动重载。修改一个可见字段，核对 `project_hot_reloaded` 的 `success`、`reload_count` 和错误信息，再进入对应玩法验证。配置或前置脚本编译失败会保留先前快照，后续玩法的装载结果仍需实测。
-2. 关掉该包并重载，确认新建测试档恢复默认入口。存档可能保留已有角色、位置和解锁状态。更换长剧情或卸载包前结束对话并另存，剧场断点依赖来源路径与脚本摘要。普通图片变更不触发监听，手动重载后重开面板。同路径已挂载 PCK 的替换需要重启检查。
-3. 外置 ZIP 保持根目录直接含 `mod.json` 和内容子目录，或恰好一层 Mod 目录。不要附上存档、工坊排序、测试项目和用户卡库。内置 Godot 导出另查 `addons/project_mods/plugin.gd`，只收集 `res://mods/` 下标记 `bundle: true` 的清单及白名单内容。当前白名单不含符号链接、`.zip` 和 `.lua`，内置译文用散文件，需要 Lua 效果的包须验证外置分发路径。
+[旧装载流程](../../../../legacy/egopro/.agents/skills/egopro-mod/references/loading.md)仅供历史对照。新版不使用旧工作区的 `EGOPRO_PROJECT_DIR`、ZIP 工坊、`mod_load_order.json`、增量覆盖或旧版隔离脚本。

@@ -1,0 +1,32 @@
+ui_text("world.schedule.summary")
+    set_text("{name} · 第 {day} 天 {weekday} {start}–{end} · {room} · {activity}")
+
+ui_text("world.schedule.fallback")
+    set_text("公开活动")
+
+ui_text("world.schedule.changed")
+    set_text("改约 · {activity}")
+
+ui_text("world.schedule.rebooked")
+    set_text("「{activity}」改到今天 {start}–{end}，地点仍在{room}。")
+
+ui_text("world.schedule.first_lap")
+    set_text("一起勘察首圈路线")
+
+ui_text("world.schedule.scrim")
+    set_text("双打陪练招募")
+
+ui_text("world.schedule.review")
+    set_text("一杯咖啡，复盘一局")
+
+ui_text("world.schedule.practice")
+    set_text("靠窗桌的双人试牌")
+
+ui_text("world.schedule.weekly")
+    set_text("街区周赛热身")
+
+ui_text("world.schedule.monthly")
+    set_text("月度公开赛观摩")
+
+ui_text("world.schedule.yearly")
+    set_text("浮城年度交流赛观摩")

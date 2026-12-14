@@ -1,0 +1,7 @@
+resident("tushan_qingzhi")
+    set_name("涂山清芷")
+    set_portrait("tushan_qingzhi")
+    set_family("涂山三姐妹")
+    set_role("契约掌柜")
+    set_scene("talk_tushan_qingzhi")
+    set_greeting("月账夹在蓝皮簿里。那张糖纸是若桃的。")

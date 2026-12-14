@@ -1,29 +1,22 @@
-# 界面、美术、字体与动效
+# 新版界面与动效
 
-先定位输入来自哪个宿主、谁持有选择状态、谁提交操作。以备战页为例，[大厅路由](../../../../bridge/ui/lobby/MainLobbyViews.cs)打开[模式选择](../../../../bridge/ui/lobby/DuelHubShowcase.cs)，[阵容区](../../../../bridge/ui/lobby/DuelHubLineup.cs)只读现有卡组并提交席位。故事模式的同伴与自由决斗的卡组席位是两套身份，不能互相覆盖。设计搭档体验时读[三作交互参考](../../../../docs/TAG_FORCE_DESIGN.md)。
+## 从输入追踪到画面
 
-## 画面由哪些层组成
+1. [入口场景](../../../../apps/game/bootstrap/entry.tscn) 挂载桥接节点。[入口脚本](../../../../apps/game/bootstrap/entry.gd) 管理安全区、页面实例、焦点、返回和通知。页面 ID 在 [routes.gd](../../../../apps/game/bootstrap/routes.gd) 指向 `features/<领域>/<页面>/<页面>.tscn`。新增页面同步登记领域状态、路由和[结构检查](../../../../tools/check_structure.py)。
+2. 每个功能独立持有场景和输入脚本，参考[剧情页](../../../../apps/game/features/story/dialogue/)与[建档页](../../../../apps/game/features/profiles/registration/)。页面之间通过意图和视图数据通信。可复用功能从页面抽到 [EgoGui](../../../../modules/egogui/godot/)，避免反向引用页面。
+3. 页面发出 `intent(action, payload)`。入口附上当前 `revision`，由 [BackendBridge](../../../../apps/game/bridge/BackendBridge.cs) 校验。业务状态归所属 C# 模块。过期点击、返回、窗口变化或重复信号都不能造成二次提交。
+4. C# 在主线程发出 `Changed` 或 `Rejected`。重绘只读快照。对局页面通过专属读帧函数消费已遮蔽信息，见[观战约定](duels.md)。
 
-1. **场景与宿主**。Godot 场景承载生命周期、相机、动画和输入。已有 EgoGui 页面复用画布宿主与控件，优先使用布局树、裁剪、矢量图标、文字和纹理指令。GDScript 舞台复用现有皮肤与自绘。一个卡片列表无需逐卡创建 Button、Panel、Label 和 Timer。需要系统软键盘、候选词、剪贴板或文件选择时保留必要的原生控件。
-2. **静态插画**。给生图工具单独描述原创人物、环境、动作、留白和裁切范围。例如“横构图，海滨学院的屋顶练习场，两名成年队友在画面中心碰拳，晴空逆光，藏蓝和橙色运动服，眼睛与双手位于画面上部至中部，下方留低细节区域。无字、无标志、无界面、卡背仅有原创几何图案”。先看成图，再测宽屏居中裁切和竖屏封面。换图走[大厅入口](../../../../data/ui/README.md)的美术键。保留图层来源与署名。
-3. **交互与文字**。配置按稳定 ID 读取，显示文案走 `ViewText` 或桥接本地化。卡名、实时 LP、卡组、按钮、选中态和禁用原因单独绘制。复用主题的前景与底色搭配，在插画下沿加深色衬底，敌我同时给出文字与颜色。切主题和语言后保留模式、选牌和焦点。
-4. **卡面**。先确认调用的是原图、[合成预览](../../../../bridge/ui/components/CardSkinPreview.cs)、Godot 棋盘还是高清导出。参照[字体规则](../../../../docs/UI_FONTS.md)分配字形。缺少任一关键图层时回退到完整程序化卡面。原图保持比例，放大详情保留可滚动正文。未知盖牌禁止用真实 ID 查询图层、名称或属性。来源不明的文件不得混入公开发布产物。
+## 组件与美术
 
-## 交互和动效的检查顺序
+- 编辑源 [page.gd](../../../../modules/egogui/godot/page.gd)、[skin.gd](../../../../modules/egogui/godot/skin.gd) 和 [backdrop.gd](../../../../modules/egogui/godot/backdrop.gd)。构建将它们复制至 `res://generated/egogui/`。改源后先构建再导入。禁止手改生成副本。
+- 页面从 `setup(model)` 初始化，通过 `mount` 和 `adapt` 管理画布与重排。小屏、竖屏和宽屏按可用空间布局，弹层优先接收输入，关闭后恢复焦点。保留原生输入框接收 IME 和软键盘，编辑期间避免返回键连带离场。
+- 统一浅蓝、深蓝标题、高对比正文和黄色焦点，使用共享的面板与按钮。文本来源为 [data/text](../../../../content/projects/starcity/data/text/) 的 `ui_text`，按 ID 读取。敌我、禁用和选中状态同时使用文字或图标，避免仅以颜色区分。
+- 立绘与背景放在源包 `art/scenes`，卡图放在 [art/cards](../../../../content/projects/starcity/art/cards/)。把可翻译文本和按钮与静态插画分离。只收录拥有相应权限的素材，记录来源和许可。双向检查立绘、文本、卡面和安全区，避免动画过程中改变命中范围或重复触发。
+- [旧界面指南](../../../../legacy/egopro/.agents/skills/egopro-dev/references/ui.md)仅供历史对照。请勿在新版使用其 C# 画布宿主、路径和验收工具。
 
-- 在安全区内先分配返回、确认和主要操作的热区，再布置图像。横屏并排，窄高屏纵向排列。按实测宽度安排长标题、类型和说明，省略后要有查看全文的入口。选择态与键盘焦点分别表示。
-- 滑动手势只操作当前位置的滚动容器。一次按下到释放只认一个手势。弹层打开后底层不可响应，Esc 关闭顶层并恢复焦点。原生输入期间不响应游戏快捷键。用真实触摸、手柄和键盘复现，不能只测回调。
-- 状态立即更新，装饰单独插值。页签下划线可以缓动，热区始终固定。支持低特效和减少动态效果，处理跳过、中断、切场和失焦。计时、决斗选择与演出队列各自推进，跳过演出也只确认一次，详见[对局定位](duels.md)。
-- 避免每帧扫描目录、解码图片和建字体。异步解码完成后再回主线程上传。检查缓存键覆盖字体、字号、文本与换行宽度，切场释放临时纹理和资源。用真实渲染看透明边缘、文本对比、帧耗和快速连点。
+- [构筑工坊](../../../../apps/game/features/decks/workshop/)对照旧版三栏和双栏截图，卡池纵滑、横拖及查卡历史分开验证。卡套经 [sleeve.gd](../../../../modules/egogui/godot/cards/sleeve.gd) 共用缩图。回合交接只从已播放帧读取当前席，不能遮挡真人询问或截获输入。
 
-## 最小回归
+## 屏幕回归
 
-在仓库根执行下列命令，测试脚本自动隔离用户存档。用实际的 Godot .NET 可执行文件替换 `godot`。
-
-```powershell
-dotnet build EgoPro.csproj
-dotnet test egogui/tests/EgoGui.Core.Tests/EgoGui.Core.Tests.csproj
-./tools/test_ui.ps1 -Godot godot -Rendered -Cases duel_hub_smoke,card_skin_smoke,screen_smoke
-```
-
-可临时设置 `$env:EGOPRO_CAPTURE_HUB = "1"` 保存无头测试无法证明的渲染截图，结束后恢复原环境变量。检查亮色、暗色、中英文混排、长标题、横屏、竖屏、模拟安全区和 200% 字号。完整范围及平台差异见[回归清单](../../../../docs/TESTING.md)。
+在仓库根执行 `./tools/verify.ps1 -Godot godot -Rendered`。按需加 `-Shots 01b-full,01b-full-rules` 选取对应画面，结果在 `build/run-*/shots-*`。成功日志只在加 `-KeepLogs` 时保留。脚本使用独立档案，覆盖的页面以[流程检查](../../../../apps/game/checks/prologue.gd)为准。触摸拖动、中文输入法、手机安全区、焦点和手柄需要对应设备验证。

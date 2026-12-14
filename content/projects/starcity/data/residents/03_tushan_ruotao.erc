@@ -1,0 +1,7 @@
+resident("tushan_ruotao")
+    set_name("涂山若桃")
+    set_portrait("tushan_ruotao")
+    set_family("涂山三姐妹")
+    set_role("公寓情报通")
+    set_scene("talk_tushan_ruotao")
+    set_greeting("嘘，二楼那扇窗正好看得见旧港的钟。")

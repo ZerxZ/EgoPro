@@ -1,73 +1,40 @@
-<p align="center">
-  <img src="assets/branding/egoaltersphere_logo_zh.png" alt="EgoAlterSphere 自我异界箱庭" width="460" />
-</p>
-
 # EgoPro · 自我异界箱庭
 
-EgoPro 是一套卡牌决斗模拟器和 EraScript 项目启动器。仓库随附的星辉城示例把建档、选牌、立绘剧场、经营和决斗连在一起。可以直接试用示例、打开外部项目，或只体验卡组编辑与人机对战。
+独立决斗者在星辉城接手楼下的卡店，楼上就是住家。重构保留原作的人物、世界和交互。当前可试玩标题、大厅、六位住民的会话、故事开局、卡组试手、对战 WindBot 与原生 AI 观战。店铺经营、完整居民日程、真人双打和地图等仍在迁移。
 
-## 第一次运行
+[工程目录](docs/ARCHITECTURE.md) · [逐项设计保留与差距](docs/DESIGN_CONTINUITY.md) · [后续路线](docs/ROADMAP.md) · [测试说明](docs/TESTING.md) · [产品原则](PRODUCT.md) · [NAI 5 制图工具](tools/nai/README.md)
 
-从源码启动需要 **Godot 4.7.2 .NET、.NET 10 SDK** 和两个同级仓库。保留下面的目录关系，项目引用和构建脚本依赖这些相对路径。
+## 打开工程
 
-```text
-工作目录/
-├── EgoPro/         project.godot、EgoPro.csproj
-├── EraScript/      src/EraScript、Runtime、Generators
-└── YGOProSharp/    Server、WindBot、AgentBridge、NativeApi 和对应的原生库
-```
-
-[EraScript](https://github.com/ZerxZ/EraScript) 负责语言与运行时。[YGOProSharp](https://github.com/ZerxZ/YGOProSharp) 需要包含 `NativeApi.Edo`、`NativeApi.Kcg` 和目标系统的三套原生库。首次检出有子模块的版本时使用 `git clone --recurse-submodules`。升级前记录两个上游的提交，避免源码和原生库错配。
-
-在 EgoPro 根目录运行以下命令。这里用 `godot` 代表 Godot .NET 可执行文件。
+在 Rider 或 Visual Studio 打开 [EgoPro.slnx](EgoPro.slnx)。Godot 4.7.2 .NET 只需导入 [apps/game/project.godot](apps/game/project.godot)。首次启动前，从仓库根执行下方命令。准备 .NET 10 SDK、同级目录 `../EraScript` 与 `../YGOProSharp`，以及 YGOProSharp 提供的本机原生 OCGCore。
 
 ```powershell
-dotnet build EgoPro.csproj
-godot --path .
+dotnet build EgoPro.slnx -m:1
+godot --path apps/game --headless --import
+godot --path apps/game
 ```
 
-也可以在 Godot 项目管理器导入 [project.godot](project.godot)，构建 C# 后按 F5。入口为 [main.tscn](frontend/main/main.tscn)。发行版解压后运行随包程序即可，开发工具只在源码构建时需要。
+这里的 `godot` 指 .NET 版控制台可执行文件。只改客户端可运行 `dotnet build apps/game/EgoPro.Game.csproj`。[资源构建](apps/game/Resources.targets)从仓库根的内容包和共享组件生成游戏资源。改完源内容先重建，再于编辑器中刷新或重开。大厅「热载」重新读取已生成的内容，不会直接编辑 PCK。
 
-## 选一种玩法
+## 从大厅开始
 
-- **故事模式**。点大厅头像建立独立决斗者档案。可听完契约或直接选牌，另外两套预组由两位宿敌领取。也可以保留建档卡组。剧场按 `A` 打开行动总览，按 `G` 选互动对象，按 `M` 或 `P` 打开地图。参见[第一天、住家、经营与委托](docs/EGOALTERSPHERE_DESIGN.md)和[宿敌路线](docs/RIVAL_ART_AND_STORY.md)。
-- **决斗与观战**。在备战页选牌和规则核心。默认使用传统 OCGCore，EDO OCG 与 KCG OCG 可直接选择，实验性的 EgoOCG 需要开发者模式。进入对局后按 `V` 切换 2D 和 3D。详见[核心差异与限制](docs/OCG_CORES.md)和[决斗、试手与卡组编辑](docs/DUEL_CONTROLS.md)。
-- **创作与 Mod**。从工坊管理项目和扩展。可先试用默认关闭的[渡口开局](mods/harbor_opening/README.md)，再参考[伙伴活动](mods/era_training/README.md)与[角色 Mod](mods/ryugu_sisters/README.md)。测试请使用独立档案。
+- 天文台进入海边学院。默认涂山三姐妹同台。点击人物交谈，横滑换人，左侧「换人」可任选一到三人或整组切换到随附的[龙宫三姐妹](content/mods/ryugu_sisters/)。整组可进入初遇对话。
+- 在「换人 → 纪念卡」切换「怪兽卡」，可在卡框、全身图、全身图带效果三种版式间轮换。浏览不改变当前同台成员。
+- 「开始游戏」进入涂山契约、决斗者登记和《潮汐来信》。三选一后，林飒与白栞各拿一副剩余卡组。卡店代班和两次邀约可收集三条线索，跨日后仍可继续，再选择回信。
+- 大厅「卡组」可选本体六套预组。启用龙宫包后可选第七套[龙宫三姐妹 · 同源之誓](content/mods/ryugu_sisters/data/free_decks/04_ryugu_oath.erc)。「编辑草稿」进入[卡组工坊](modules/decks/README.md)，左侧检视，中间组牌，右侧查卡。预组与卡池默认按怪兽、魔法、陷阱排列，小卡用加粗色框区分卡种。可按条件筛选、收藏、查关联卡、撤销、试手和交换 YDK／YDKE。「开局」直接带当前草稿试战，返回继续编辑。
+- 工坊「保存」可选最多三张封面展示卡。合规的自组牌重启后仍可试手、自由决斗或给 AI 使用。未完成的配方在「配方」中继续编辑。退出游戏前请保存要留存的草稿。
+- 「自由决斗」与 WindBot 单打。「AI 观战」可选单打或四席双打，逐席换人、换卡组，同一副牌可以重复选。横屏左上切换斜视或俯视，右下控制操作栏或观战播放。观战可点开公开卡片、暂停、变速、离场，结算后可原阵容再战或调整阵容。
+- 工坊、试手、实战与观战默认用全身图展示可见卡片。大厅设置和试手页可切换[卡框版、全身图版和全身图带效果版](docs/CARD_FRAMES.md)，大厅设置还可切换「潮汐星盘」与「星轨」卡套，重启后保留所选样式。点按卡片预览可放大，详情栏保留完整效果文。用「星钢机神 · 双轨同调」试手可查看黎明裁决者的两段效果。用「Ego · 自我共鸣构筑」试手可查看星摆灵狐的双刻度和双轨巡隼的连接箭头。单打按队伍、卡号和效果序号标记本回合已确认的发动，同名副本尚未分开。「减少动态效果」会关闭卡背氛围光。
+- 默认使用独立的 `user://profiles`，Windows 下在 `%APPDATA%/EgoPro-Next/profiles`。大厅偏好和个人档案分开保存。不读写归档版进度。
 
-## 外部工程与数据
+## 三个入口
 
-示例清单为 [egopro.project.json](egopro.project.json)。外部项目用 `scripts/` 保存规则与对话，`data/` 保存配置和原文，`localization/` 保存译文，`package/` 保存可选资源包，`mods/` 保存扩展。工作区一般使用自己的 `saves/`，切换前请核对工程路径与存档。
+| 目标 | 路径 | 用法 |
+|---|---|---|
+| 运行游戏 | [apps/game](apps/game/) | Godot 主场景 [entry.tscn](apps/game/bootstrap/entry.tscn) |
+| 独立原生对战 | [apps/headless](apps/headless/README.md) | `dotnet run --project apps/headless -- --mode both --rounds 1` |
+| 检阅住民、脚本与卡组 | [apps/workbench](apps/workbench/README.md) | `dotnet run --project apps/workbench -- --resident ryugu_aori --preview` |
 
-```powershell
-# 已导出的 Windows 启动器
-./EgoPro.exe --project "D:/MyStory"
+[项目内容](content/projects/starcity/)和[扩展包](content/mods/)由 EraScript 声明。开发协作见 [AGENTS.md](AGENTS.md)，开发和内容技能见 [egopro-dev](.agents/skills/egopro-dev/SKILL.md) 和 [egopro-mod](.agents/skills/egopro-mod/SKILL.md)。[旧工程](legacy/README.md)保留改造前源码与原文档，仅用于核对设计。
 
-# 从源码调试外部项目，关掉游戏后在当前终端清除设置
-$env:EGOPRO_PROJECT_DIR = "D:/MyStory"
-godot --path .
-Remove-Item Env:EGOPRO_PROJECT_DIR
-```
-
-[工程定位器](backend/EgoPro.Backend/EgoProWorkspaceLocator.cs)优先读取宿主显式路径、命令行项目参数、环境变量，随后检查可执行文件旁的工程、Godot 工程和工作目录。外部卡库、卡片脚本与卡图属于独立数据源，使用设置中的素材目录或 `external_data/` 挂载。单独复制卡组文件不会附带这些数据。
-
-## 开发与维护
-
-| 我想做什么 | 从这里开始 |
-|---|---|
-| 让 AI 修改游戏或独立写 Mod | [项目开发 $egopro-dev](.agents/skills/egopro-dev/SKILL.md) · [创作与验证 $egopro-mod](.agents/skills/egopro-mod/SKILL.md) · [可运行的角色示例](.agents/skills/egopro-mod/assets/signal_post/) |
-| 研究搭档或设计双打 | [《卡片力量》3、6、SP 对照与设计建议](docs/TAG_FORCE_DESIGN.md) · [决斗操作](docs/DUEL_CONTROLS.md) |
-| 修改卡面或区分标题和正文 | [字体与排版](docs/UI_FONTS.md) · [卡面来源、署名与分发限制](docs/CARD_SKIN_CREDITS.md) |
-| 修改数值、角色、卡组或委托 | [EraScript 内容架构](docs/ERASCRIPT_ARCHITECTURE.md) · [数据索引](data/README_DATA.txt) · [脚本入口](scripts/README_SCRIPTS.txt) |
-| 修改开局、分支、口上和场景 | [故事运行时](docs/STORY_RUNTIME.md) · [涂山立绘记录](docs/TUSHAN_SISTERS_ART_AND_DESIGN.md) |
-| 做翻译或主题 | [本地化与语言包](localization/README_LOCALIZATION.md) · [主题及入口](data/ui/README.md) |
-| 维护组件和页面 | [EgoGui](egogui/README.md) · [产品设计约束](PRODUCT.md) |
-| 验证构建、授权与发布 | [回归清单](docs/TESTING.md) · [发布指南](docs/CI_AND_RELEASE_GUIDE.md) · [第三方声明](THIRD_PARTY_NOTICES.md) |
-| 开始贡献或了解重构 | [协作规范](AGENTS.md) · [重构路线与验收标准](docs/ROADMAP.md) |
-
-本地构建包含用户指定的卡面包。目录、数量和使用边界见[来源核对](docs/CARD_SKIN_CREDITS.md)。其中有单机使用限制和待查来源，当前构建不能视为已获公开分发授权。
-
-## 许可证
-
-EgoPro 自有源码与随附说明使用 **GNU Affero General Public License 第 3 版或以后版本**（`AGPL-3.0-or-later`），与 [EDOPro 主项目](https://github.com/edo9300/edopro/blob/master/LICENSE) 的主许可证一致。参见[许可声明](LICENSE)与[完整条款](COPYING)。
-
-本项目受高桥和希的漫画作品及相关卡牌游戏启发，与原作作者、Studio Dice、集英社、KONAMI 和 Project Ignis 无官方关联。第三方库、Spine Runtimes、外部项目与美术资源按各自条款处理。请仅加载有权使用的素材，发布前核对[随包声明和对应源码](THIRD_PARTY_NOTICES.md)。
+本项目无内购，决斗学院是可选身份。自有代码和说明采用 [AGPL-3.0-or-later](LICENSE)，完整条款见 [COPYING](COPYING)。[第三方说明](THIRD_PARTY_NOTICES.md)单列引擎、依赖和素材的授权范围。仓库外部资料、个人档案和参考游戏不随新版打包。

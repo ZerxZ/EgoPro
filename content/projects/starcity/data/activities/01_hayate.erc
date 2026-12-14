@@ -1,0 +1,5 @@
+activity("hayate")
+    set_title("陪林飒跑一趟旧港")
+    set_description("替卡店送货，顺道看一眼旧码头的钟。")
+    set_scene("hayate")
+    set_dp_change(120)

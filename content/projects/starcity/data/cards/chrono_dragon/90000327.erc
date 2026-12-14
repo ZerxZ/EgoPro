@@ -1,0 +1,19 @@
+card("c90000327")
+    set_id(90000327)
+    set_print("SC05-003")
+    set_credit("© EgoPro contributors")
+    set_ot(4)
+    set_setcode(0x0E63)
+    set_type(0x21)
+    set_level(4)
+    set_race(0x2000)
+    set_attribute(0x8)
+    set_atk(1750)
+    set_def(1100)
+    set_gender("genderless")
+    set_name("宙隙时龙 · 现世斩界形态")
+    set_restriction("同名卡①②每回合各限1次")
+    set_effects([
+        "自己场上有表侧表示怪兽的场合，自己主要阶段\n可以从手牌特殊召唤这张卡。",
+        "这张卡特殊召唤成功的场合，\n可以使对方场上1只表侧表示怪兽的攻击力直到回合结束时下降700。"
+    ])

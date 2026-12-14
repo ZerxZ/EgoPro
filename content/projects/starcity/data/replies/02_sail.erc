@@ -1,0 +1,3 @@
+reply("sail")
+    set_title("搭船去接你")
+    set_scene("reply_sail")

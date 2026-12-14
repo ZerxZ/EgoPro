@@ -1,0 +1,6 @@
+@EVENT("reply_sail")
+@KOJO homebound_ferry
+    hayate.normal: 四分钟的航程，旧港的钟慢三分钟，难怪票根上看着只过了一分钟。咱们也到啦！
+    shiori.smile: 看栈桥尽头。店主把你写的「搭船去接你」折成了纸船，正举过头顶朝我们挥呢。
+    hayate.smile: 回程票四张，我买好啦！{name}，帮我拿一下包。我想空出两只手，好好抱抱店主。
+    @RETURN true

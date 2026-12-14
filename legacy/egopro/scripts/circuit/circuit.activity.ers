@@ -1,0 +1,42 @@
+// 独立于序章分配的常驻通讯录。只依赖角色 ID。
+export function circuit_contact(channel: string) {
+    if (channel == "hayate") { return "rival_hayate" }
+    if (channel == "shiori") { return "rival_shiori" }
+    return ""
+}
+
+// 星讯的通讯节点和答题流程。返回值是稳定 ID，宿主只接收当前可见的选项。
+export function circuit_replies(node: string) {
+    if (node == "invite") { return "accept,defer" }
+    if (node == "later") { return "accept" }
+    if (node == "quiz") { return "rush,read" }
+    if (node == "retry") { return "read" }
+    if (node == "letter") { return "inspect,ask" }
+    if (node == "stamp") { return "inspect" }
+    if (node == "safe") { return "owner,keeper" }
+    if (node == "hint") { return "keeper" }
+    if (node == "consent") { return "seal,record" }
+    return ""
+}
+
+export function circuit_reply_target(action: string) {
+    if (action == "defer") { return "later" }
+    if (action == "accept") { return "quiz" }
+    if (action == "rush") { return "retry" }
+    if (action == "read") { return "learned" }
+    if (action == "ask") { return "stamp" }
+    if (action == "inspect") { return "safe" }
+    if (action == "owner") { return "hint" }
+    if (action == "keeper") { return "consent" }
+    if (action == "seal") { return "sealed" }
+    if (action == "record") { return "archive" }
+    return ""
+}
+
+export function circuit_amount(key: string) {
+    if (key == "lesson") { return 10 }
+    if (key == "inspect") { return 5 }
+    if (key == "ride") { return 15 }
+    if (key == "favor") { return 3 }
+    return 0
+}

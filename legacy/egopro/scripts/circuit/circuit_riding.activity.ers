@@ -1,0 +1,14 @@
+// 练习机在每个决策点显示的速度。-1 对应没有这个步骤。
+export function circuit_speed(bike: string, step: int) {
+    if (step == 0) { return 2 }
+    if (step == 1) { return 3 }
+    if (bike == "night" && step == 2) { return 5 }
+    if (bike == "night" && step == 3) { return 6 }
+    return -1
+}
+
+export function circuit_ex_cost(bike: string) {
+    if (bike == "sun") { return 3 }
+    if (bike == "night") { return 6 }
+    return 0
+}

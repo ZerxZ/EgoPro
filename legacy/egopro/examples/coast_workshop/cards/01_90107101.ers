@@ -1,0 +1,6 @@
+card(90107101)
+    set_name("海风试车券")
+    set_kind("spell")
+    set_text("自己抽1张卡。")
+    set_trigger("activate")
+    draw(1)

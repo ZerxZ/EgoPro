@@ -1,0 +1,20 @@
+{
+  "duel.watch.side_a": "Team A",
+  "duel.watch.side_b": "Team B",
+  "duel.watch.single": "AI 1 VS 1",
+  "duel.watch.tag": "AI 2 VS 2",
+  "duel.watch.victory": "Match over · {team} wins",
+  "duel.watch.draw": "Draw",
+  "duel.watch.lp": "{team} ran out of LP",
+  "duel.watch.deck": "{team} could not draw a card",
+  "duel.watch.surrender": "{team} surrendered",
+  "duel.watch.timeout": "{team} ran out of time",
+  "duel.watch.disconnect": "{team} disconnected",
+  "duel.watch.special": "{team} met a special win condition",
+  "duel.watch.end": "Match over",
+  "duel.watch.again": "Watch again",
+  "duel.watch.play": "Play",
+  "duel.watch.turn": "{team}'s turn",
+  "duel.watch.seat": "{team} · AI {seat}",
+  "duel.watch.counter": "{team} · T{turn}"
+}

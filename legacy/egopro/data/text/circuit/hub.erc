@@ -1,0 +1,80 @@
+ui_text("circuit.action.investigate")
+    set_text("查阅学院档案")
+
+ui_text("circuit.title")
+    set_text("星讯")
+
+ui_text("circuit.subtitle")
+    set_text("CITY LINK")
+
+ui_text("circuit.channels")
+    set_text("我的频道")
+
+ui_text("circuit.close")
+    set_text("返回")
+
+ui_text("circuit.date")
+    set_text("第 {day} 天     {time}")
+
+ui_text("circuit.remote")
+    set_text("远程通讯已连接")
+
+ui_text("circuit.changed")
+    set_text("这条消息已更新，请确认当前内容。")
+
+ui_text("circuit.unavailable")
+    set_text("当前内容不可用，请检查故事脚本和角色配置。")
+
+ui_text("circuit.offline")
+    set_text("暂时离线")
+
+ui_text("circuit.tab.invite")
+    set_text("沿海试乘邀请")
+
+ui_text("circuit.tab.letter")
+    set_text("无人认领的信")
+
+ui_text("circuit.tab.bikes")
+    set_text("已通过  {count} / 2")
+
+ui_text("circuit.garage")
+    set_text("D 轮车库")
+
+ui_text("circuit.cup")
+    set_text("WC 季度赛")
+
+ui_text("circuit.replied")
+    set_text("回复了{name} · {reply}")
+
+ui_text("circuit.action.events")
+    set_text("查看季度赛")
+
+ui_text("circuit.new")
+    set_text("新消息")
+
+ui_text("circuit.next")
+    set_text("下一频道")
+
+ui_text("circuit.last")
+    set_text("上一频道")
+
+ui_text("circuit.back")
+    set_text("返回剧场")
+
+ui_text("circuit.progress")
+    set_text("进度")
+
+ui_text("circuit.confirm")
+    set_text("借组参赛")
+
+ui_text("circuit.use_own")
+    set_text("自组参赛")
+
+ui_text("circuit.own")
+    set_text("当前故事卡组 · {name}")
+
+ui_text("circuit.cancel")
+    set_text("暂不出发")
+
+ui_text("circuit.confirm_detail")
+    set_text("开局后将转入单人决斗。只有引擎确认的终场才会计入本站成绩。")
