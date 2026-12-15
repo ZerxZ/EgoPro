@@ -16,6 +16,46 @@ public sealed class WorkshopLocalCardsTests : StarCityCase
         new() { Id = Monster, Name = "启程旅客", Type = 0x11, Level = 12 }
     ];
 
+    [Fact]
+    public void ClientLibraryKeepsIndependentDraftsAndNeverEquipsTheOriginal()
+    {
+        var lobby = EnterWorkshop();
+        var decks = lobby.Workshop;
+        var equipped = lobby.Selection.Deck.Id;
+        decks.MountLocal(LocalSet());
+        lobby.Act(lobby.Revision, "back");
+        lobby.Act(lobby.Revision, "new_deck");
+        var blank = decks.Current!;
+        Assert.Null(blank.Edit("add", Cards.All.First(c => c.Limit > 0).Id, "auto"));
+        lobby.Act(lobby.Revision, "back");
+        const string first = "client:ygopro:one", second = "client:ygopro2:two";
+        var ydk = $"#main\n{Monster}\n#extra\n{Fusion}\n!side\n{Spell}\n";
+        var page = lobby.Revision;
+        lobby.OpenClientDeck(page, first, "远行", ydk);
+        var copy = decks.Current!;
+        Assert.False(copy.Dirty);
+        Assert.Equal([Spell], copy.Side);
+        Assert.Null(copy.Edit("remove", Monster, "main"));
+        lobby.Act(lobby.Revision, "back");
+        Assert.Throws<CampaignException>(() => lobby.OpenClientDeck(page, second, "远行", ydk));
+        lobby.OpenClientDeck(lobby.Revision, second, "远行", ydk);
+        Assert.Equal([Monster], decks.Current!.Main);
+        Assert.False(decks.Current.Dirty);
+        lobby.Act(lobby.Revision, "back");
+        lobby.OpenClientDeck(lobby.Revision, first, "远行", ydk);
+        Assert.Same(copy, decks.Current);
+        Assert.Empty(copy.Main);
+        Assert.Null(decks.Edit(copy.Revision, "save", 0, "", "我的旅程"));
+        Assert.Empty(decks.ClientDrafts);
+        Assert.True(decks.IsLocal("local:我的旅程"));
+        lobby.Act(lobby.Revision, "back");
+        Assert.DoesNotContain(decks.Playable, d => d.Id == first || d.Id == second);
+        Assert.Equal(equipped, lobby.Selection.Deck.Id);
+        lobby.Act(lobby.Revision, "new_deck");
+        Assert.Same(blank, decks.Current);
+        Assert.True(blank.Dirty);
+    }
+
     private FrontDesk EnterWorkshop()
     {
         var lobby = NewLobby();
@@ -134,7 +174,7 @@ public sealed class WorkshopLocalCardsTests : StarCityCase
     }
 
     [Fact]
-    public void EvenSideOnlyLocalCardsRequireExportAndNeverEnterPersonalRecipesOrRooms()
+    public void EvenSideOnlyExternalCardsMayDrawButNeverEnterNativeRooms()
     {
         var lobby = EnterWorkshop();
         var library = lobby.Workshop;
@@ -144,8 +184,8 @@ public sealed class WorkshopLocalCardsTests : StarCityCase
         Assert.Null(draft.Edit("add", Spell, "side"));
         Assert.True(draft.HasExternal);
         Assert.False(draft.CanPractice);
-        Assert.Equal("error.external_export", library.Edit(draft.Revision, "save", 0, "", "临时混合组"));
-        Assert.Equal("error.external_export", Assert.Throws<CampaignException>(() => library.Draw()).Key);
+        Assert.True(draft.CanDraw);
+        Assert.All(library.Draw(), id => Assert.DoesNotContain(id, draft.Side));
         Assert.Equal("error.external_export", Assert.Throws<CampaignException>(() => lobby.Act(lobby.Revision, "duel")).Key);
         Assert.Null(lobby.TrialDeck);
         Assert.DoesNotContain(library.Recipes, r => r.Local);
@@ -172,5 +212,96 @@ public sealed class WorkshopLocalCardsTests : StarCityCase
         next.MountLocal(LocalSet());
         Assert.Null(next.Current.ImportYdk(mixed));
         Assert.Equal(link, next.Current.ExportYdke());
+    }
+
+    [Fact]
+    public void MissingLibraryPreservesRecipeAndMountRevalidatesAllZonesAndCover()
+    {
+        const string title = "远行";
+        var lobby = EnterWorkshop();
+        var library = lobby.Workshop;
+        var draft = library.Current!;
+        library.MountLocal(LocalSet());
+        Assert.Null(draft.Edit("add", Spell, "side"));
+        Assert.Null(library.Edit(draft.Revision, "save", 0, "", title));
+        var id = draft.Source.Id;
+        var sideOnly = Assert.Single(library.Recipes, r => r.Local);
+        Assert.True(sideOnly.External);
+        Assert.False(sideOnly.Playable);
+        Assert.DoesNotContain(lobby.DuelDecks, deck => deck.Id == id);
+        Assert.Null(draft.Edit("add", Monster, "auto"));
+        Assert.Null(draft.Edit("add", Fusion, "auto"));
+        Assert.Null(draft.Edit("pickup", Fusion, ""));
+        Assert.Null(library.Edit(draft.Revision, "save", 0, "", title));
+        var path = Path.Combine(ProfileRoot, "decks", title + ".ydk");
+        var saved = File.ReadAllText(path);
+        Assert.Equal(draft.ExportYdk(), saved);
+        Assert.DoesNotContain("远行机车", saved);
+        Assert.False(draft.Dirty);
+
+        var other = EnterWorkshop();
+        var next = other.Workshop;
+        var active = next.Current!;
+        Assert.Equal(1, next.Unavailable);
+        Assert.DoesNotContain(next.Recipes, r => r.Local);
+        Assert.Equal("error.recipe_exists", next.Edit(active.Revision, "save", 0, "", title));
+        Assert.Equal(saved, File.ReadAllText(path));
+        next.MountLocal(LocalSet());
+        Assert.Equal(0, next.Unavailable);
+        Assert.Equal(Fusion, Assert.Single(next.Recipes, r => r.External).Deck.Cover);
+        next.ReplaceLocal(LocalSet().Where(c => c.Id != Spell).ToArray());
+        Assert.Equal(1, next.Unavailable);
+        Assert.DoesNotContain(next.Recipes, r => r.External);
+        next.ReplaceLocal(LocalSet());
+        Assert.Equal(0, next.Unavailable);
+        Assert.Null(next.Edit(active.Revision, "open", 0, "", id));
+        Assert.Equal(saved, next.Current!.ExportYdk());
+        Assert.Throws<InvalidOperationException>(() => next.ReplaceLocal([]));
+        Assert.Equal(saved, next.Current.ExportYdk());
+        Assert.Equal(5, next.Draw().Count);
+        Assert.DoesNotContain(other.DuelDecks, deck => deck.Id == id);
+        Assert.Empty(other.Arena.Select(["hayate", "shiori"], [id, id]));
+        other.Act(other.Revision, "back");
+        Assert.Equal("error.deck", Assert.Throws<CampaignException>(() => other.Act(other.Revision, "choose", id)).Key);
+    }
+
+    [Fact]
+    public void ExternalImportIsAnIsolatedUnsavedDraftAndKeepsTheOriginalWhenBusyOrInvalid()
+    {
+        var library = EnterWorkshop().Workshop;
+        var source = library.Current!;
+        var cards = Enumerable.Range(91000001, 40)
+            .Select(id => new CardData { Id = id, Name = $"独立卡 {id}", Type = 0x11 }).ToArray();
+        var ydk = "#main\n" + string.Join('\n', cards.Select(c => c.Id)) + "\n#extra\n!side\n";
+        Assert.Equal("error.draft_card", library.OpenImported(source.Revision, "旅途", ydk));
+        library.MountLocal(cards);
+        Assert.Null(source.Edit("clear", 0, ""));
+        Assert.Equal("error.recipe_name", library.OpenImported(source.Revision, "../bad", ydk));
+        Assert.Equal("error.draft_ydk", library.OpenImported(source.Revision, "旅途", "bad"));
+        Assert.Same(source, library.Current);
+        Assert.Null(library.OpenImported(source.Revision, "旅途", ydk));
+        var imported = library.Current!;
+        Assert.Equal("旅途", imported.Source.Name);
+        Assert.True(imported.Dirty);
+        Assert.True(imported.CanDraw);
+        Assert.False(imported.CanPractice);
+        Assert.All(library.Draw(), code => Assert.Contains(code, imported.Main));
+        Assert.DoesNotContain(library.Recipes, entry => entry.Local);
+        Assert.Equal("error.stale", library.OpenImported(source.Revision, "另一副", ydk));
+        Assert.Equal("error.blank_busy", library.OpenImported(imported.Revision, "另一副", ydk));
+        Assert.Null(library.Edit(imported.Revision, "open", 0, "", source.Source.Id));
+        Assert.Same(source, library.Current);
+        Assert.True(source.Dirty);
+        Assert.Empty(source.Main);
+        Assert.Equal("error.blank_busy", library.OpenImported(source.Revision, "另一副", ydk));
+        Assert.Null(library.Edit(source.Revision, "new", 0, "", ""));
+        Assert.Same(imported, library.Current);
+        Assert.Null(imported.Edit("reset", 0, ""));
+        Assert.False(imported.Dirty);
+        Assert.Null(library.OpenImported(imported.Revision, "另一副", ydk));
+        var replacement = library.Current!;
+        Assert.Null(library.Edit(replacement.Revision, "save", 0, "", replacement.Source.Name));
+        Assert.False(library.HasChanges("blank"));
+        Assert.True(Assert.Single(library.Recipes, r => r.Local).External);
     }
 }

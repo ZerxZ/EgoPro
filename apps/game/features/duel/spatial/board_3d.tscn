@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/duel/spatial/board_3d.gd" id="1_board"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd" id="2_host"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="3_shot"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/tween_resource.gd" id="4_ease"]
+[ext_resource type="Script" path="res://features/duel/spatial/pile_models.gd" id="5_piles"]
+[ext_resource type="Script" path="res://features/duel/spatial/table_surface.gd" id="6_stone"]
+[ext_resource type="Script" path="res://features/duel/spatial/card_models.gd" id="7_cards"]
+
+[sub_resource type="Resource" id="Tween_enter"]
+script = ExtResource("4_ease")
+duration = 0.68
+transition = 1
+ease = 2
+
+[node name="TideCourt" type="TextureRect"]
+show_behind_parent = true
+mouse_filter = 2
+expand_mode = 1
+script = ExtResource("1_board")
+
+[node name="View" type="SubViewport" parent="."]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+gui_disable_input = true
+msaa_3d = 1
+render_target_update_mode = 2
+
+[node name="Camera" type="Camera3D" parent="View"]
+current = true
+near = 1.0
+far = 35.0
+
+[node name="Host" type="Node" parent="View/Camera"]
+script = ExtResource("2_host")
+interpolation_mode = 1
+
+[node name="Establish" type="Node3D" parent="View"]
+script = ExtResource("3_shot")
+priority = 10
+tween_on_load = false
+
+[node name="Play" type="Node3D" parent="View"]
+script = ExtResource("3_shot")
+priority = 5
+tween_resource = SubResource("Tween_enter")
+
+[node name="Sun" type="DirectionalLight3D" parent="View"]
+rotation_degrees = Vector3(-56, -34, 0)
+light_color = Color(1, 0.925, 0.76, 1)
+light_energy = 1.24
+
+[node name="Surface" type="Node3D" parent="View"]
+script = ExtResource("6_stone")
+
+[node name="Piles" type="Node3D" parent="View"]
+script = ExtResource("5_piles")
+
+[node name="Cards" type="Node3D" parent="View"]
+script = ExtResource("7_cards")

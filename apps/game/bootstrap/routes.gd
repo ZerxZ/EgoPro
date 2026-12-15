@@ -12,11 +12,17 @@ const PAGES := {
 	"workshop": "decks/workshop/workshop",
 	"practice": "decks/practice/practice",
 	"city": "world/city/city",
+	"challenge": "world/challenge/challenge",
+	"replay": "duel/replay/replay",
+	"booster": "world/booster/booster",
+	"reveal": "world/reveal/reveal",
 	"rest": "world/rest/rest",
 	"dialogue": "story/dialogue/dialogue",
 	"letter": "story/letter/letter"
 }
 
-static func instantiate(page: String) -> Control:
+static func instantiate(page: String, free := false) -> Control:
+	if page=="draft" and free:
+		return preload("res://features/decks/library/library.tscn").instantiate()
 	var scene := load("res://features/%s.tscn" % PAGES[page]) as PackedScene
 	return scene.instantiate()

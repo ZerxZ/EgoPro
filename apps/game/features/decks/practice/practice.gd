@@ -9,6 +9,7 @@ var _words: Dictionary
 var _series: Button
 var _cycle: Button
 var _heading: Label
+var _title: Label
 
 
 func setup(model: Dictionary) -> void:
@@ -29,20 +30,20 @@ func _header(deck: String) -> void:
 	%Header.add_child(back)
 	var plate := PanelContainer.new()
 	Skylight.fill(plate)
-	var style := Skylight.panel(Color("122f4ff4"), 12)
+	var style := Skylight.panel(Skylight.Palette.deep(), 8)
 	style.content_margin_left = 22
 	style.content_margin_right = 22
 	style.border_width_left = 7
-	style.border_color = Color("57d8ff")
+	style.border_color = Skylight.Palette.glow()
 	plate.add_theme_stylebox_override("panel", style)
 	%Header.add_child(plate)
 	var headings := Skylight.row(plate, 18)
-	_heading = Skylight.label(_words["practice.title"], 23, Color("7bd9ff"))
+	_heading = Skylight.label(_words["practice.title"], 23, Skylight.Palette.glow())
 	headings.add_child(_heading)
-	var title := Skylight.label(deck, 26, Color.WHITE)
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	Skylight.fill(title)
-	headings.add_child(title)
+	_title = Skylight.label(deck, 26, Color.WHITE)
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	Skylight.fill(_title)
+	headings.add_child(_title)
 	_series = Skylight.button("")
 	_series.name = "CardSeries"
 	_series.custom_minimum_size = Vector2(116, 68)
@@ -59,6 +60,11 @@ func _header(deck: String) -> void:
 	redraw.custom_minimum_size = Vector2(158, 68)
 	redraw.pressed.connect(func(): intent.emit("practice", {}))
 	%Header.add_child(redraw)
+
+
+func refresh_story_cards(model: Dictionary) -> void:
+	_title.text = model.deck
+	%Tray.refresh_story_cards(model)
 
 
 func _frame_caption() -> void:

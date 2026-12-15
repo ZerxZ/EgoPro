@@ -13,13 +13,23 @@ internal sealed class CampaignRules
     private readonly HashSet<string> _replies = new(StringComparer.Ordinal);
     private readonly string _packId;
     private readonly int _startingDp;
+    private readonly StreetChallenge? _challenge;
+    private readonly BoosterShop? _shop;
+    public BoosterShop Shop => _shop ?? throw new CampaignException("error.intent");
+    public DraftPool? StoryCards { get; }
 
-    public CampaignRules(StoryPack pack)
+    public CampaignRules(StoryPack pack, DraftPool? cards)
     {
         if (string.IsNullOrWhiteSpace(pack.Id) || pack.StartingDp < 0 || pack.Activities is null || pack.Replies is null)
             throw new CampaignException("error.pack");
         _packId = pack.Id;
         _startingDp = pack.StartingDp;
+        _challenge = pack.Challenge;
+        _shop = pack.Booster is { } booster ? new BoosterShop(booster) : null;
+        if (_challenge != null && (string.IsNullOrWhiteSpace(_challenge.Id) || _challenge.RewardDp <= 0 ||
+                                   _challenge.PersonalRewardDp <= 0))
+            throw new CampaignException("error.pack");
+        StoryCards = cards;
         _deals = StarterDeal.Build(pack);
         foreach (var activity in pack.Activities)
             if (string.IsNullOrWhiteSpace(activity?.Id) || !_changes.TryAdd(activity.Id, activity.DpChange))
@@ -58,6 +68,46 @@ internal sealed class CampaignRules
         return profile with { ReplyId = replyId };
     }
 
+    public Duelist SetStoryDeck(Duelist profile, StoryDeck deck, DraftPool mounted)
+    {
+        if (StoryCards == null) throw new CampaignException("error.pack");
+        if (StoryStock.Check(_deals[profile.DeckId].Cards[0], profile, deck, StoryCards, mounted) is { } problem)
+            throw new CampaignException(problem);
+        return profile with { StoryDeck = deck };
+    }
+
+    public Duelist RecordChallenge(Duelist profile, string challengeId, string session, ChallengeOutcome outcome,
+        int turns, bool personal, bool local)
+    {
+        bool borrowedWon = profile.Challenge?.Won == true;
+        bool personalWon = profile.Challenge?.PersonalWon == true;
+        bool victory = outcome == ChallengeOutcome.Win;
+        var record = new ChallengeRecord(challengeId, session, outcome, turns, borrowedWon || (!personal && victory))
+        {
+            Personal = personal,
+            Local = local,
+            PersonalWon = personalWon || (personal && victory)
+        };
+        if (_challenge == null || !ValidChallenge(record)) throw new CampaignException("error.intent");
+        if (string.Equals(profile.Challenge?.Session, session, StringComparison.OrdinalIgnoreCase))
+            throw new CampaignException("error.stale");
+        bool firstWin = victory && !(personal ? personalWon : borrowedWon);
+        int reward = firstWin ? (personal ? _challenge.PersonalRewardDp : _challenge.RewardDp) : 0;
+        return profile with
+        {
+            Challenge = record,
+            Dp = new Balance(profile.Dp, reward).Settle(),
+            Inventory = firstWin && !personal && _shop != null ? BoosterShop.AddSealed(profile.Inventory) : profile.Inventory
+        };
+    }
+
+    private bool ValidChallenge(ChallengeRecord record) =>
+        _challenge != null && record.ChallengeId == _challenge.Id && record.Turns > 0 &&
+        (!record.Local || record.Personal) &&
+        Enum.IsDefined(record.Outcome) && (record.Outcome != ChallengeOutcome.Win ||
+                                          (record.Personal ? record.PersonalWon : record.Won)) &&
+        record.Session is { Length: 32 } && Guid.TryParseExact(record.Session, "N", out var id) && id != Guid.Empty;
+
     public SaveDocument Capture(Duelist profile) => new(_packId, profile, _deals[profile.DeckId].Cards);
 
     public Duelist Validate(Guid id, SaveDocument? save)
@@ -72,6 +122,16 @@ internal sealed class CampaignRules
 
     private bool ValidProgress(Duelist profile)
     {
+        if (profile.Inventory is not { } stock) return false;
+        if (_shop == null)
+        {
+            if (stock.Sealed != 0 || stock.Opened != 0 || stock.Last != null || stock.Cards.IsDefault || !stock.Cards.IsEmpty)
+                return false;
+        }
+        else if (!_shop.Valid(stock)) return false;
+        if (profile.StoryDeck is { } deck && (StoryCards == null ||
+            StoryStock.Check(_deals[profile.DeckId].Cards[0], profile, deck, StoryCards) != null)) return false;
+        if (profile.Challenge is { } record && !ValidChallenge(record)) return false;
         if (profile.Discovered is null || profile.CompletedToday is null || profile.ReplyId is null)
             return false;
         var known = new HashSet<string>(StringComparer.Ordinal);

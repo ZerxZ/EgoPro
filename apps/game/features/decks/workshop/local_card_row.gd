@@ -2,7 +2,7 @@ extends Button
 ## 同一个卡位在列表、网格之间重排。缩略图只绑定一次，缺图时仍可读卡名。
 
 const Skylight := preload("res://generated/egogui/skin.gd")
-const Ui := preload("editor_style.gd")
+const Ui := preload("res://generated/egogui/decks/editor_style.gd")
 const Thumbnail := preload("thumbnail.gd")
 
 var card: Dictionary
@@ -18,7 +18,7 @@ var _selected := false
 var _grid := false
 
 func build() -> void:
-	theme_type_variation = &"WorkshopButton"
+	theme_type_variation = &"WorkshopTile"
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	custom_minimum_size.y = 72
 	Skylight.fill(self)
@@ -80,7 +80,13 @@ func display(words: Dictionary, item: Dictionary) -> void:
 	_traits.text = (card.level_text+"  "+card.class_text).strip_edges()
 	_traits.add_theme_color_override("font_color",Ui.KIND_COLORS[card.kind])
 	_thumbnail.setup(card)
-	set_copies(words,card.copies)
+	# 从「我的卡组」独立查卡时没有正在编辑的牌组，不展示虚构的投入张数。
+	_copies.visible = card.has("add_error")
+	if _copies.visible: set_copies(words,card.copies)
+	else:
+		_badge.text = ""
+		_badge.hide()
+		accessibility_name = card.name+"  "+card.class_text
 
 static func height_for(grid: bool, width: float) -> float:
 	return ceilf(maxf(width-12,54)*1.4)+59 if grid else 72.0
@@ -147,13 +153,14 @@ func select(active: bool) -> void:
 	_selected = active
 	_caption.add_theme_color_override("font_color",Ui.INK if active else Ui.PAPER)
 	if active:
-		var highlight := Ui.panel(Ui.CYAN if _grid else Color("19516a"),0,Ui.CYAN,8)
+		var glow := Ui.Palette.glow()
+		var highlight := Ui.panel(glow if _grid else Ui.Palette.deep().lerp(glow,0.12),0,glow,8)
 		if _grid:
-			highlight.shadow_color = Color(Ui.CYAN,0.38)
+			highlight.shadow_color = Color(glow,0.38)
 			highlight.shadow_size = 5
 		for state in ["normal","hover","pressed"]: add_theme_stylebox_override(state,highlight)
 	else:
 		remove_theme_stylebox_override("hover")
 		remove_theme_stylebox_override("pressed")
-		if _grid: add_theme_stylebox_override("normal",Ui.panel(Ui.INK,0,Color.TRANSPARENT,8))
+		if _grid: add_theme_stylebox_override("normal",Ui.panel(Ui.Palette.night(),0,Color.TRANSPARENT,8))
 		else: remove_theme_stylebox_override("normal")

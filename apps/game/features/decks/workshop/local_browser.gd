@@ -1,4 +1,4 @@
-extends "editor_sheet.gd"
+extends "res://generated/egogui/decks/editor_sheet.gd"
 ## 选择按卡片记录，独立于滚动中的可见卡位。
 
 signal inspect(code: int)
@@ -31,9 +31,11 @@ var _side: Button
 var _feedback: Label
 var _selected: Dictionary = {}
 var _view_revision := 0
+var _read_only := false
 
-func setup(text: Dictionary, request: Callable) -> void:
+func setup(text: Dictionary, request: Callable, read_only := false) -> void:
 	name = "LocalBrowser"
+	_read_only = read_only
 	_request = request
 	open_sheet(text,"workshop.local_title","CloseLocal")
 	_scroll = content.get_parent()
@@ -44,11 +46,11 @@ func setup(text: Dictionary, request: Callable) -> void:
 	_count.name = "LocalCount"
 	bar.add_child(_count)
 	bar.move_child(_back,-1)
-	var manage := Ui.button(bar,"ManageSources",words["workshop.sources_title"])
-	manage.icon = Settings
-	manage.pressed.connect(configure.emit)
-	bar.move_child(_back,-1)
-	_caption(body,"error.external_export",17,Ui.MUTED)
+	if configure.has_connections():
+		var manage := Ui.button(bar,"ManageSources",words["library.sources"])
+		manage.icon = Settings
+		manage.pressed.connect(configure.emit)
+		bar.move_child(_back,-1)
 	_delay.one_shot = true
 	_delay.wait_time = 0.15
 	_delay.timeout.connect(_find)
@@ -115,12 +117,13 @@ func _build_browser() -> void:
 	_feedback.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_right.add_child(_feedback)
-	var actions := Skylight.row(_right)
-	_add = Ui.button(actions,"LocalAdd","",true,true)
-	_side = Ui.button(actions,"LocalAddSide",words["workshop.add_side"],false,true)
-	_add.custom_minimum_size.y = 51
-	_add.pressed.connect(_insert.bind("auto"))
-	_side.pressed.connect(_insert.bind("side"))
+	if not _read_only:
+		var actions := Skylight.row(_right)
+		_add = Ui.button(actions,"LocalAdd","",true,true)
+		_side = Ui.button(actions,"LocalAddSide",words["workshop.add_side"],false,true)
+		_add.custom_minimum_size.y = 51
+		_add.pressed.connect(_insert.bind("auto"))
+		_side.pressed.connect(_insert.bind("side"))
 	_fit_sheet()
 	_tabs[0].grab_focus.call_deferred()
 
@@ -171,6 +174,7 @@ func _pick(card: Dictionary) -> void:
 	_selected = card
 	items.select(card.id)
 	_preview.display(words,card)
+	if _read_only: return
 	_add.text = words["workshop.add_extra" if card.extra else "workshop.add_main"]
 	_feedback.text = ""
 	_feedback.add_theme_color_override("font_color",Ui.MUTED)

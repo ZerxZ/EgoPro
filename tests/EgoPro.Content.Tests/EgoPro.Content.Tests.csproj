@@ -8,6 +8,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" PrivateAssets="all" />
     <ProjectReference Include="../../modules/content/EgoPro.Content.csproj" />
     <Content Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk"
-             Exclude="../../content/projects/starcity/data/cards/**" LinkBase="starcity" CopyToOutputDirectory="PreserveNewest" />
+             LinkBase="starcity" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

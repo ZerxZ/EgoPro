@@ -7,6 +7,25 @@ public sealed partial class PackReaderTests
     private const string Resonance = "data/free_decks/01_ego_resonance.erc";
 
     [Fact]
+    public void AddonRecipeSourceFollowsItsDeclarationEvenWhenEveryCardMatchesABaseDeck()
+    {
+        var files = Sample();
+        var languages = new PackLanguages();
+        languages.Include("@base", files.Keys, new Dictionary<string, string>());
+        const string path = "data/free_decks/00_surprise.erc";
+        var mod = new Dictionary<string, string> { [path] = files[Resonance].Replace("ego_resonance", "sunset") };
+        Assert.True(ContentAddons.Include(files, "harbour", AddonTests.Manifest, mod));
+        languages.Include("harbour", mod.Keys, new Dictionary<string, string>());
+
+        var (pack, _) = PackReader.ReadWithThemes(files, languages.Open("zh"), out var sources);
+        Assert.Equal(pack.FreeDecks.Length, sources.Count);
+        Assert.Equal(pack.FreeDecks.Single(d => d.Id == "ego_resonance").Main, pack.FreeDecks.Single(d => d.Id == "sunset").Main);
+        Assert.Equal("@base", languages.Owner(sources["ego_resonance"]));
+        Assert.Equal("harbour", languages.Owner(sources["sunset"]));
+        Assert.Equal("港口的朋友", ContentAddons.BundledName("harbour", "\uFEFF" + AddonTests.Manifest));
+    }
+
+    [Fact]
     public void ThreeAdditionalRecipesAreAvailableWithoutChangingTheOpeningDraft()
     {
         var files = Sample().Reverse().ToDictionary(StringComparer.Ordinal);
@@ -39,9 +58,11 @@ public sealed partial class PackReaderTests
     {
         var files = Sample();
         var sample = PackReader.Load(files);
-        var openingOnly = files.Where(p => !p.Key.StartsWith("data/free_decks/", StringComparison.Ordinal))
+        var openingOnly = files.Where(p => !p.Key.StartsWith("data/free_decks/", StringComparison.Ordinal)
+                                          && p.Key != ChallengePath)
             .ToDictionary(StringComparer.Ordinal);
         var pack = PackReader.Load(openingOnly);
+        Assert.Null(pack.Challenge);
         Assert.Empty(pack.FreeDecks);
         Assert.Same(pack.Decks, pack.PlayDecks);
         Assert.Equal(3, DeckReader.Read(openingOnly).Length);

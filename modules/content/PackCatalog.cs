@@ -13,23 +13,18 @@ internal sealed class PackCatalog
     private readonly KeepsakeCatalog _keepsakes = new();
     private readonly HashSet<(string Kind, string Id)> _ids = [];
     private readonly List<(string Path, ReplyConfig Choice)> _replies = [];
+    private (string Path, StreetChallengeConfig Config)? _challenge;
+    private (string Path, ConfigDecl Declaration)? _booster;
     public PackConfig? Pack { get; private set; }
     public List<DeckConfig> Decks { get; } = [];
     public List<Deck> FreeDecks { get; } = [];
+    public Dictionary<string, string> FreeDeckSources { get; } = new(StringComparer.Ordinal);
     public CastCatalog Cast { get; } = new();
     public List<Activity> Activities { get; } = [];
+    public List<UiTheme> Themes { get; } = [];
     public Dictionary<string, string> Texts { get; } = new(StringComparer.Ordinal);
 
-    public PackCatalog()
-    {
-        PackConfig.RegisterToCatalog(_compiler.Catalog);
-        DeckConfig.RegisterToCatalog(_compiler.Catalog);
-        RivalConfig.RegisterToCatalog(_compiler.Catalog);
-        ResidentConfig.RegisterToCatalog(_compiler.Catalog);
-        ActivityConfig.RegisterToCatalog(_compiler.Catalog);
-        ReplyConfig.RegisterToCatalog(_compiler.Catalog);
-        TextConfig.RegisterToCatalog(_compiler.Catalog);
-    }
+    public PackCatalog() => PackSchema.RegisterToCatalog(_compiler.Catalog);
 
     private EraScriptFile Compile(string path, string text)
     {
@@ -43,20 +38,26 @@ internal sealed class PackCatalog
         return result.Ast;
     }
 
-    public void ReadTexts(string path, string source)
+    public void ReadTexts(string path, string source, StoryLocalization languages)
     {
         var file = Compile(path, source);
         if (file.Declarations.Count == 0) throw new InvalidDataException($"{path} 缺少 @TEXT");
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var decl in file.Declarations)
         {
             if (decl is not KojoTextDecl text)
                 throw new InvalidDataException($"{path}({decl.Span.Line}) 界面台词文件只允许 @TEXT");
             if (!Texts.TryAdd(text.Key, text.Text))
                 throw new InvalidDataException($"{path}({text.Span.Line}) 文本键 {text.Key} 重复");
+            entries.Add("text." + text.Key, text.Text);
         }
+
+        var translate = languages.Bind(path, entries);
+        foreach (var text in file.Declarations.Cast<KojoTextDecl>())
+            Texts[text.Key] = translate("text." + text.Key);
     }
 
-    public void Read(string path, string text)
+    public void Read(string path, string text, StoryLocalization? languages = null)
     {
         var file = Compile(path, text);
         if (DeckReader.IsRecipe(path) && file.Declarations is not [ConfigDecl { Kind: "deck" }])
@@ -64,6 +65,17 @@ internal sealed class PackCatalog
         if (path.StartsWith("data/residents/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "resident" }])
             throw new InvalidDataException($"{path} 只允许一项 resident 声明");
+        if (path.StartsWith("data/challenges/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "street_challenge" }])
+            throw new InvalidDataException($"{path} 需声明一项 street_challenge");
+        if (path.StartsWith("data/boosters/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "booster" }])
+            throw new InvalidDataException($"{path} 需声明一项 booster");
+        if (path.StartsWith("data/themes/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "ui_theme" }])
+            throw new InvalidDataException($"{path} 需声明一项 ui_theme");
+        var translate = languages == null ? null : ConfigTexts.Bind(languages, path, file.Declarations.OfType<ConfigDecl>(),
+            kind => _compiler.Catalog.ConfigDesugarCatalog.Descriptors.GetValueOrDefault(kind));
         foreach (var decl in file.Declarations)
         {
             if (decl is not ConfigDecl cfg || string.IsNullOrWhiteSpace(cfg.Key))
@@ -79,17 +91,24 @@ internal sealed class PackCatalog
                     throw new InvalidDataException($"{path} 请把 set_{field.Key} 移到个人会话 .erk 的 @TEXT {field.Key}");
                 if (cfg.Kind == "reply" && field.Key == "title")
                     throw new InvalidDataException($"{path} 请把 set_title 移到回信结局 .erk 的 @TEXT reply");
-                if (field.Key is not ("starting_dp" or "dp_change" or "cover" or "element" or "stars" or "focus_x" or "period" or "monster")) continue;
+                if (field.Key is not ("starting_dp" or "dp_change" or "reward_dp" or "personal_reward_dp" or "cover" or "element" or "stars" or "focus_x" or "period" or "monster")
+                    && !(cfg.Kind == "booster" && field.Key is "price" or "size" or "rare_rate" or "super_rate" or "ultra_rate")) continue;
                 if (!EraConfigAstReader.TryReadLong(field.Value, out long value) ||
                     value is < int.MinValue or > int.MaxValue)
                     throw new InvalidDataException($"{path} {field.Key} 超出整数范围");
             }
-            Add(path, cfg);
+            Add(path, cfg, translate?.Invoke(cfg) ?? cfg);
         }
     }
 
-    private void Add(string path, ConfigDecl cfg)
+    private void Add(string path, ConfigDecl cfg, ConfigDecl display)
     {
+        (T Source, T Display) ReadPair<T>(Func<ConfigDecl, IEnumerable<ConfigEntry>?, T> read)
+        {
+            var value = read(cfg, null);
+            return (value, ReferenceEquals(cfg, display) ? value : read(display, null));
+        }
+
         switch (cfg.Kind)
         {
             case "story_pack":
@@ -102,22 +121,41 @@ internal sealed class PackCatalog
             case "deck":
                 var deck = DeckConfig.Read(path, cfg);
                 StarterRules.Validate(path, deck);
-                if (DeckReader.IsFree(path)) FreeDecks.Add(deck.ToDeck([]));
+                if (DeckReader.IsFree(path))
+                {
+                    FreeDecks.Add(deck.ToDeck([]));
+                    FreeDeckSources.Add(deck.Key, path);
+                }
                 else Decks.Add(deck);
                 break;
             case "rival":
-                Cast.AddRival(path, RivalConfig.FromConfigDecl(cfg, null));
+                var (rival, displayRival) = ReadPair(RivalConfig.FromConfigDecl);
+                Cast.AddRival(path, rival, displayRival.Name);
+                break;
+            case "street_challenge":
+                if (!path.StartsWith("data/challenges/", StringComparison.Ordinal) || cfg.Key == null || !ContentIds.Valid(cfg.Key))
+                    throw new InvalidDataException($"{path} 街区挑战须在 data/challenges/ 下声明有效 ID");
+                if (_challenge is { } previous)
+                    throw new InvalidDataException($"{path} 和 {previous.Path} 重复声明街区挑战");
+                _challenge = (path, StreetChallengeConfig.FromConfigDecl(cfg, null));
+                break;
+            case "booster":
+                if (!path.StartsWith("data/boosters/", StringComparison.Ordinal) || cfg.Key == null || !ContentIds.Valid(cfg.Key))
+                    throw new InvalidDataException($"{path} 教学卡包须在 data/boosters/ 下声明有效 ID");
+                if (_booster is { } existing)
+                    throw new InvalidDataException($"{path} 和 {existing.Path} 重复声明教学卡包");
+                _booster = (path, cfg);
                 break;
             case "resident":
-                var resident = ResidentConfig.FromConfigDecl(cfg, null);
-                Cast.AddResident(path, resident, _keepsakes.Read(path, cfg, resident));
+                var (resident, displayResident) = ReadPair(ResidentConfig.FromConfigDecl);
+                Cast.AddResident(path, resident, _keepsakes.Read(path, cfg, resident), displayResident);
                 break;
             case "activity":
-                var action = ActivityConfig.FromConfigDecl(cfg, null);
+                var (action, label) = ReadPair(ActivityConfig.FromConfigDecl);
                 if (string.IsNullOrWhiteSpace(action.Title) || string.IsNullOrWhiteSpace(action.Description)
                     || string.IsNullOrWhiteSpace(action.Scene))
                     throw new InvalidDataException($"{path} 活动须提供标题、描述和场景");
-                Activities.Add(new Activity(action.Key, action.Title, action.Description, action.Scene, action.DpChange));
+                Activities.Add(new Activity(action.Key, label.Title, label.Description, action.Scene, action.DpChange));
                 break;
             case "reply":
                 var reply = ReplyConfig.FromConfigDecl(cfg, null);
@@ -125,16 +163,39 @@ internal sealed class PackCatalog
                     throw new InvalidDataException($"{path} 回信须提供结局场景");
                 _replies.Add((path, reply));
                 break;
+            case "ui_theme":
+                Themes.Add(UiThemeConfig.Read(path, cfg, display));
+                break;
             case "ui_text":
-                var entry = TextConfig.FromConfigDecl(cfg, null);
+                var (entry, displayText) = ReadPair(TextConfig.FromConfigDecl);
                 if (string.IsNullOrWhiteSpace(entry.Text))
                     throw new InvalidDataException($"{path} 文本 {entry.Key} 不能为空");
-                Texts.Add(entry.Key, entry.Text);
+                Texts.Add(entry.Key, displayText.Text);
                 break;
             default:
                 throw new InvalidDataException($"{path} 不支持 {cfg.Kind} 声明");
         }
     }
+
+    // 待读完全部配置再校验引用。宿敌所持的牌组由本档开局分配。
+    public StreetChallenge? ResolveChallenge()
+    {
+        if (_challenge is not { } entry) return null;
+        var (path, challenge) = entry;
+        if (!Cast.Rivals.Any(r => r.Id == challenge.Rival))
+            throw new InvalidDataException($"{path} 找不到宿敌 {challenge.Rival}");
+        if (!FreeDecks.Any(d => d.Id == challenge.Deck))
+            throw new InvalidDataException($"{path} 找不到可借用的自由预组 {challenge.Deck}");
+        if (challenge.RewardDp <= 0)
+            throw new InvalidDataException($"{path} 需提供正整数首胜奖励 reward_dp");
+        if (challenge.PersonalRewardDp <= 0)
+            throw new InvalidDataException($"{path} 需提供正整数自组首胜奖励 personal_reward_dp");
+        return new StreetChallenge(challenge.Key, challenge.Rival, challenge.Deck, challenge.RewardDp)
+            { PersonalRewardDp = challenge.PersonalRewardDp };
+    }
+
+    public Booster? ResolveBooster(IEnumerable<string> paths) => _booster is { } item
+        ? BoosterConfig.Read(item.Path, item.Declaration, paths) : null;
 
     public (Resident[] Residents, Reply[] Replies) ResolveScenes(IReadOnlyDictionary<string, CompiledScene> scenes)
     {

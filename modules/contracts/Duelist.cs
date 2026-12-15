@@ -14,4 +14,7 @@ public sealed record Duelist(
 {
     public string[] Discovered { get; init; } = [];
     public string ReplyId { get; init; } = "";
+    public ChallengeRecord? Challenge { get; init; }
+    public StoryDeck? StoryDeck { get; init; }
+    public PackInventory Inventory { get; init; } = PackInventory.Empty;
 }

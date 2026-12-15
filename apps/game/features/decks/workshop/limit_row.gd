@@ -5,7 +5,7 @@ signal chosen(code: int)
 signal inspect(code: int)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
-const Ui := preload("editor_style.gd")
+const Ui := preload("res://generated/egogui/decks/editor_style.gd")
 const Thumbnail := preload("thumbnail.gd")
 const Eye := preload("res://generated/starcity/art/icons/eye.svg")
 const INKS := [Ui.WARNING,Ui.GOLD,Ui.CYAN]
@@ -18,6 +18,7 @@ func setup(words: Dictionary, item: Dictionary, card: Dictionary) -> void:
 	var known := not card.is_empty()
 	add_theme_constant_override("separation",6)
 	_pick = Ui.button(self,"BanPick_"+str(code),"",false,true)
+	_pick.theme_type_variation = &"WorkshopTile"
 	_pick.custom_minimum_size.y = 80
 	_pick.disabled = not known
 	_pick.mouse_default_cursor_shape = CURSOR_POINTING_HAND if known else CURSOR_ARROW
@@ -61,5 +62,7 @@ func setup(words: Dictionary, item: Dictionary, card: Dictionary) -> void:
 	_pick.accessibility_name = title.text+"  "+badge.text+"  "+usage.text
 
 func select(active: bool) -> void:
-	if active: _pick.add_theme_stylebox_override("normal",Ui.panel(Color("19516a"),0,Ui.CYAN,8))
+	if active:
+		var glow := Ui.Palette.glow()
+		_pick.add_theme_stylebox_override("normal",Ui.panel(Ui.Palette.deep().lerp(glow,0.12),0,glow,8))
 	else: _pick.remove_theme_stylebox_override("normal")

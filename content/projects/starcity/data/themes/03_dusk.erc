@@ -1,0 +1,5 @@
+ui_theme("dusk")
+    set_name("暮星")
+    set_accent("#AC99FF")
+    set_base("#242344")
+    set_gold("#FFBA87")

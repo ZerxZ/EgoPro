@@ -45,8 +45,12 @@ public sealed class ActivationLedgerTests
         ledger.Observe([Message, (byte)GameMessage.Chained, 1]);
         var unrelated = Begin(0, 1, 2);
         BinaryPrimitives.WriteUInt32LittleEndian(unrelated.AsSpan(13), 42);
+        EffectActivation? announced = null;
+        ledger.Confirmed += (_, effect) => announced = effect;
         ledger.Observe(unrelated);
+        Assert.Null(announced);
         ledger.Observe([Message, (byte)GameMessage.Chained, 2]);
+        Assert.Equal(new EffectActivation("A", Code, -1), announced);
         Assert.Empty(ledger.Snapshot());
     }
 

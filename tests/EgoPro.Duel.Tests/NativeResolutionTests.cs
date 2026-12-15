@@ -29,7 +29,8 @@ public sealed class NativeResolutionTests
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var input = Channel.CreateUnbounded<PlayerReply>();
         var frames = new List<PlayerFrame>();
-        var result = await arena.PlayAsync("monsters", "spells", input.Reader, Receive, limit.Token);
+        var observed = new List<SpectatorFrame>();
+        var result = await arena.PlayAsync("monsters", "spells", input.Reader, Receive, limit.Token, observer: observed.Add);
 
         var before = Assert.Single(frames, f => f.Prompt?.Type == "select_idle_cmd" &&
             f.Board.TeamA.Monsters.Length == 1);
@@ -55,11 +56,28 @@ public sealed class NativeResolutionTests
         Assert.Equal(("A", "MonsterZone", monster.Zone), (cues[2].Side, cues[2].Zone, cues[2].Slot));
         Assert.Equal((monster.Code, "A", "Grave"), (cues[2].Code, cues[2].DestinationSide, cues[2].Destination));
         Assert.Equal(("A", 8000), (cues[3].Side, cues[3].Amount));
+        Assert.True(cues[3].Depleted);
         Assert.Equal(0L, frames[^1].OpenChainId);
         Assert.Empty(frames[^1].Board.TeamA.Monsters);
         Assert.Equal(monster.Code, Assert.Single(frames[^1].Grave));
         Assert.Equal((Outcome.TeamB, 0, 8000), (result.Winner, result.TeamALp, result.TeamBLp));
         Assert.All(result.Seats, seat => Assert.Equal(seat.Requests, seat.Replies));
+
+        // 即使该次处理直接结束对局，观众仍须先见到在场的对象，再见破坏，最后才归零。
+        var stages = observed.Where(f => !f.Cues.IsEmpty).ToArray();
+        Assert.Equal(["activate", "target", "resolve", "destroy", "damage"], stages.SelectMany(f => f.Cues.Select(c => c.Kind)));
+        var used = stages[0].Cues[0];
+        Assert.Equal(("B", "SpellZone", cues[0].Code), (used.Side, used.Zone, used.Code));
+        Assert.InRange(used.Slot, 0, 7);
+        Assert.Equal(0, used.Activation?.Instance);
+        Assert.Equal(used.ChainId, stages[0].OpenChainId);
+        Assert.Equal(monster.Code, Assert.Single(stages[0].TeamA.Monsters).Code);
+        Assert.Equal(monster.Code, Assert.Single(stages[1].TeamA.Monsters).Code);
+        Assert.Empty(stages[2].TeamA.Monsters);
+        Assert.Equal(8000, stages[2].TeamA.Lp);
+        Assert.Equal(0, stages[3].TeamA.Lp);
+        Assert.True(Assert.Single(stages[3].Cues).Depleted);
+        Assert.Equal(0, observed[^1].OpenChainId);
 
         void Receive(PlayerFrame frame)
         {
@@ -73,6 +91,45 @@ public sealed class NativeResolutionTests
                 : choices.FirstOrDefault(c => c.Kind == "pass_chain") ?? choices[0];
             input.Writer.TryWrite(new(frame.Board.Session, ask.Id, [pick.Index]));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DamageDepletionIsFrozenAtEachMessageEvenWhenLifeChangesAgainBeforeDrain(bool spectator)
+    {
+        var trace = new ResolutionTrace(spectator);
+        byte side = spectator ? (byte)0x11 : (byte)1;
+        Send(GameMessage.Start, [side, 5, .. Number(1000), .. Number(400), .. new byte[8]]);
+        Send(GameMessage.PayLpCost, [0, .. Number(200)]);
+        Send(GameMessage.Damage, [0, .. Number(800)]);
+        Send(GameMessage.Damage, [0, .. Number(1)]);
+        Send(GameMessage.Recover, [0, .. Number(500)]);
+        Send(GameMessage.Damage, [0, .. Number(499)]);
+        Send(GameMessage.LpUpdate, [0, .. Number(300)]);
+        Send(GameMessage.Damage, [0, .. Number(200)]);
+        Send(GameMessage.Damage, [0, .. Number(101)]);
+        Send(GameMessage.PayLpCost, [1, .. Number(400)]);
+        Send(GameMessage.Damage, [1, .. Number(1)]);
+        Send(GameMessage.LpUpdate, [0, .. Number(1000)]);
+        Assert.Equal([
+            ("cost", "B", false), ("damage", "B", true), ("damage", "B", false),
+            ("recover", "B", false), ("damage", "B", false), ("damage", "B", false),
+            ("damage", "B", true), ("cost", "A", false), ("damage", "A", false)
+        ], trace.Drain().Select(c => (c.Kind, c.Side, c.Depleted)));
+
+        // 未知 LP 时仍展示真实伤害。只靠后续绝对值或新开局恢复判断。
+        Send(GameMessage.ReloadField);
+        Send(GameMessage.Damage, [0, .. Number(1000)]);
+        Send(GameMessage.LpUpdate, [0, .. Number(500)]);
+        Send(GameMessage.Damage, [0, .. Number(500)]);
+        Send(GameMessage.LpUpdate, [0, .. Number(500)]);
+        Send(GameMessage.Recover, 0, 1);
+        Send(GameMessage.Damage, [0, .. Number(500)]);
+        Assert.Equal([false, true, false], trace.Drain().Select(c => c.Depleted));
+
+        void Send(GameMessage message, params byte[] body) =>
+            trace.Observe([(byte)StocMessage.GameMsg, (byte)message, .. body]);
     }
 
     [Fact]
@@ -97,6 +154,7 @@ public sealed class NativeResolutionTests
         Send(GameMessage.Chained, 1);
         var opening = trace.Drain();
         var activation = Assert.Single(opening, c => c.Kind == "activate");
+        Assert.Equal(("B", "SpellZone", 0), (activation.Side, activation.Zone, activation.Slot));
         Assert.True(activation.ChainId > 0);
         Assert.Equal(("cost", activation.ChainId, 1, 0), (cost.Kind, cost.ChainId, cost.Link, cost.Code));
         Assert.Equal([FirstMonster, 0], opening.Where(c => c.Kind == "target").Select(c => c.Code));
@@ -243,6 +301,149 @@ public sealed class NativeResolutionTests
         trace.Observe([game, (byte)GameMessage.PosChange, .. Number(defender), 1, Monster, 3, Down, Up]);
         Assert.Equal([(FirstMonster, 3, defender), (FirstMonster, 3, 0)],
             trace.Drain().Select(c => (c.Code, c.TargetSlot, c.TargetCode)));
+    }
+
+    [Fact]
+    public void BattleStrikeUsesOnlyTheFacesPublicAtCalculationAndNeverPredictsAHit()
+    {
+        const byte defense = (byte)CardPosition.FaceUpDefence;
+        const int defender = FirstMonster + 1;
+        var trace = new ResolutionTrace(spectator: true);
+        Send(GameMessage.Start, [0x11, .. new byte[17]]);
+        Send(GameMessage.Move, [.. Number(FirstMonster), 0, 0, 0, 0, 0, Monster, 1, Up, .. Number(0)]);
+        Send(GameMessage.Move, [.. Number(defender), 0, 0, 0, 0, 1, Monster, 3, Down, .. Number(0)]);
+        Send(GameMessage.Attack, 0, Monster, 1, Up, 1, Monster, 3, Down);
+        Send(GameMessage.AttackDisabled);
+        Send(GameMessage.Damage, [0, .. Number(500)]);
+        Send(GameMessage.DamageStepEnd);
+        Assert.Equal(["attack", "damage"], trace.Drain().Select(c => c.Kind));
+
+        Send(GameMessage.Attack, 0, Monster, 1, Up, 1, Monster, 3, Down);
+        Send(GameMessage.DamageStepStart);
+        Send(GameMessage.PosChange, [.. Number(defender), 1, Monster, 3, Down, defense]);
+        Send(GameMessage.Battle, [0, Monster, 1, Up, .. Number(1600), .. Number(0), 0,
+            1, Monster, 3, defense, .. Number(500), .. Number(1600), 0]);
+        Send(GameMessage.DamageStepEnd);
+        var cues = trace.Drain();
+        Assert.Equal([("attack", 0), ("strike", defender)], cues.Select(c => (c.Kind, c.TargetCode)));
+        Assert.All(cues, c => Assert.Equal(("B", 1, FirstMonster, "A", 3, true),
+            (c.Side, c.Slot, c.Code, c.DestinationSide, c.TargetSlot, c.TargetDefending)));
+
+        // 不完整包、无效防守区都不是直攻。即便旧场格有公开卡号也不能展示里侧卡。
+        Send(GameMessage.Battle, [0, Monster, 1, Up, .. new byte[21]]);
+        Send(GameMessage.Battle, [0, Monster, 1, Up, .. new byte[9], 1, Spell, 3, Up, .. new byte[9]]);
+        Send(GameMessage.Battle, [0, Monster, 1, Up, .. new byte[9], 1, Monster, 3, Down, .. new byte[9]]);
+        Assert.Equal(0, Assert.Single(trace.Drain()).TargetCode);
+
+        void Send(GameMessage message, params byte[] body) =>
+            trace.Observe([(byte)StocMessage.GameMsg, (byte)message, .. body]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BattleStrikeOnlyChargesForConsecutivePublicTargetDamage(bool observer)
+    {
+        const byte game = (byte)StocMessage.GameMsg;
+        var (client, server) = InMemoryNetworkTransport.CreatePair();
+        using var host = server;
+        var board = new PlayerBoard();
+        INetworkTransport wire = observer
+            ? new ObserverTransport(client, new SpectatorTrace(false), playback: true)
+            : new PlayerConnection(client, board);
+        using var session = new AgentDuelSession("battle", Guid.Empty, "test", "local", "", wire,
+            () => EmptyNamedCardRepository.Instance, 0x1362, joinAsObserver: observer, extendedJoinGame: true);
+        long sequence = 0;
+        host.BeginSend([game, (byte)GameMessage.Start, observer ? (byte)0x11 : (byte)1, 5,
+            .. Number(8000), .. Number(8000), .. new byte[8]]);
+
+        Battle();
+        Assert.Empty(Read());
+        host.BeginSend([game, (byte)GameMessage.Waiting]);
+        Assert.False(Assert.Single(Read()).FinalBlow);
+        Life(GameMessage.Damage, 1, 8000);
+        Assert.True(Assert.Single(Read()).Depleted);
+
+        Life(GameMessage.LpUpdate, 1, 8000);
+        Battle();
+        Life(GameMessage.PayLpCost, 1, 8000);
+        Assert.False(Assert.Single(Read()).FinalBlow);
+        Assert.Equal("cost", Assert.Single(Read()).Kind);
+
+        Life(GameMessage.LpUpdate, 1, 8000);
+        Battle();
+        Life(GameMessage.Damage, 0, 8000);
+        Assert.False(Assert.Single(Read()).FinalBlow);
+        Assert.True(Assert.Single(Read()).Depleted);
+
+        Life(GameMessage.LpUpdate, 0, 8000);
+        Battle();
+        Assert.Empty(Read());
+        Life(GameMessage.Damage, 1, 8100);
+        var impact = Assert.Single(Read());
+        Assert.Equal(("strike", "A", true, false), (impact.Kind, impact.DestinationSide, impact.FinalBlow, impact.Depleted));
+        Assert.True(Assert.Single(Read()).Depleted);
+
+        void Battle() => host.BeginSend([game, (byte)GameMessage.Battle, 0, Monster, 1, Up, .. Number(8100), .. new byte[18]]);
+        void Life(GameMessage message, byte side, int value) => host.BeginSend([game, (byte)message, side, .. Number(value)]);
+        DuelCue[] Read()
+        {
+            if (wire is ObserverTransport watch)
+            {
+                watch.Advance();
+                var cues = watch.Cues.ToArray();
+                watch.AcknowledgeCues();
+                return cues;
+            }
+            ((PlayerConnection)wire).Advance();
+            return board.Capture(session.GetObservation(AgentObservationDetail.Full), ++sequence, 0, null).Cues.ToArray();
+        }
+    }
+
+    [Fact]
+    public async Task BattleStrikePrecedesRealDirectDamageOnBothConnectionsWithoutCountingAnotherAttack()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var input = Channel.CreateUnbounded<PlayerReply>();
+        var player = new List<PlayerFrame>();
+        var observer = new List<SpectatorFrame>();
+        var report = await CreateArena().PlayAsync("monsters", "monsters", input.Reader, Receive, limit.Token,
+            observer: observer.Add);
+
+        // 对手每次直攻 1600。最后一击也必须先见到碰撞时的旧 LP，再见到伤害。
+        Assert.Equal((5, 0), (report.Attacks, report.TeamALp));
+        Check(player.SelectMany(f => f.Cues.Select(c => (f.Board.Sequence, f.Board.TeamA.Lp, c))));
+        Check(observer.SelectMany(f => f.Cues.Select(c => (f.Sequence, f.TeamA.Lp, c))));
+
+        static void Check(IEnumerable<(long Frame, int Lp, DuelCue Cue)> events)
+        {
+            var hits = events.Where(t => t.Cue.Kind is "attack" or "strike" or "damage").ToArray();
+            Assert.Equal(15, hits.Length);
+            foreach (var hit in hits.Chunk(3))
+            {
+                var (start, lp, attack) = hit[0];
+                var (impact, before, strike) = hit[1];
+                var (end, after, damage) = hit[2];
+                Assert.True(start < impact && impact < end);
+                Assert.Equal(("attack", "B", "A", -1, 0),
+                    (attack.Kind, attack.Side, attack.DestinationSide, attack.TargetSlot, attack.TargetCode));
+                Assert.InRange(attack.Code, FirstMonster, FirstMonster + 13);
+                Assert.False(attack.FinalBlow);
+                Assert.Equal(attack with { Kind = "strike", FinalBlow = before == 1600 }, strike);
+                Assert.False(damage.FinalBlow);
+                Assert.Equal(("damage", "A", 1600, lp, lp - 1600), (damage.Kind, damage.Side, damage.Amount, before, after));
+                Assert.Equal(before == 1600, damage.Depleted);
+            }
+        }
+
+        void Receive(PlayerFrame frame)
+        {
+            player.Add(frame);
+            if (frame.Prompt is not { } ask) return;
+            Assert.True(ask.Id < 80);
+            var choice = ask.Choices.FirstOrDefault(c => c.Kind is "to_end_phase" or "pass_chain") ?? ask.Choices[0];
+            input.Writer.TryWrite(new(frame.Board.Session, ask.Id, [choice.Index]));
+        }
     }
 
     private static byte[] Number(int value)

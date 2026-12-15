@@ -6,5 +6,5 @@ namespace EgoPro.Content.Schema;
 public sealed partial class TextConfig
 {
     [EraConfigKey] public string Key { get; set; } = "";
-    public string Text { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Text { get; set; } = "";
 }

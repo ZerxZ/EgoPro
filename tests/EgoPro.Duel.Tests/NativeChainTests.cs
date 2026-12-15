@@ -16,7 +16,8 @@ public sealed class NativeChainTests
         var input = Channel.CreateUnbounded<PlayerReply>();
         var cues = new List<DuelCue>();
         var prompts = new List<(int Choices, long OpenChain)>();
-        var result = await arena.PlayAsync("player", "passive", input.Reader, Receive, limit.Token);
+        var spectator = new List<SpectatorFrame>();
+        var result = await arena.PlayAsync("player", "passive", input.Reader, Receive, limit.Token, observer: spectator.Add);
 
         var starts = cues.Where(c => c.Kind == "activate").ToArray();
         Assert.Equal([1, 1, 2, 3, 4, 5], starts.Select(c => c.Link));
@@ -47,6 +48,13 @@ public sealed class NativeChainTests
         Assert.Equal(("B", chain, 1, 8000), (damage.Side, damage.ChainId, damage.Link, damage.Amount));
         Assert.Equal((Outcome.TeamA, 8000, 0), (result.Winner, result.TeamALp, result.TeamBLp));
         Assert.All(result.Seats, seat => Assert.Equal(seat.Requests, seat.Replies));
+
+        var events = spectator.SelectMany(f => f.Cues).ToArray();
+        Assert.Equal(starts.Select(c => c.Activation?.Index), events.Where(c => c.Kind == "activate").Select(c => c.Activation?.Index));
+        Assert.Equal(steps.Select(c => (c.Kind, c.Link, c.ResolvingLink)), events
+            .Where(c => c.ChainId == chain && c.Kind is "resolve" or "negated" or "disabled")
+            .Select(c => (c.Kind, c.Link, c.ResolvingLink)));
+        Assert.Equal(0, spectator[^1].OpenChainId);
 
         void Receive(PlayerFrame frame)
         {

@@ -12,7 +12,7 @@
 
 ## 纪念卡与怪兽卡
 
-在大厅打开「换人 → 纪念卡」。纪念卡显示身份与题词，切换「怪兽卡」可查看真实卡文。按「切至全身图版」查看完整立绘，再按「切至全身图带效果版」显示三条效果，最后按「切至卡框版」回到近景。切换只影响这次浏览。竖屏左右划动换人，横屏最多并排三张。所有版式都可暂停背景。开启「减少动效」或关闭卡面特效时使用静态背景。
+在大厅打开「人物 → 纪念卡」。纪念卡显示身份与题词，切换「怪兽卡」可查看真实卡文。按「切至全身图版」查看完整立绘，再按「切至全身图带效果版」显示三条效果，最后按「切至卡框版」回到近景。切换只影响这次浏览。竖屏左右划动换人，横屏最多并排三张。所有版式都可暂停背景。开启「减少动效」或关闭卡面特效时使用静态背景。
 
 三人同为八星、光属性、龙族效果怪兽，攻击力 3000、守备力 2500。保留各自的原始卡号，同时属于「青眼」（`0xdd`），并通过附加卡名 `89631139` 参与「青眼白龙」判定。名称规则不占效果编号。每位姐妹在同一副卡组中限一张，附加同名合计不超过三张。
 
@@ -39,3 +39,7 @@
 - 参考[青璃的 ERC](data/residents/01_ryugu_aori.erc)。纪念卡是可选的一组字段。`set_keepsake` 为全局唯一收录号，`set_lineage` 为原型文字，`set_motif` 接受 `fusion`、`synchro`、`ritual`。星数、属性、六位十六进制颜色、横向焦点百分比、循环秒数和署名分别由 `stars`、`element`、`aura`、`focus_x`（0–100）、`period`（4–60）、`credit` 提供。问候和题词见[青璃的 ERK](scripts/scenes/talk_ryugu_aori.erk)。`@TEXT greeting` 提供大厅问候，`@TEXT inscription` 可直接写一至两行，合计至多 100 个字符，省略时使用问候。`monster` 可选，关联实际怪兽卡号。可再声明 `set_full_portrait("ryugu_aori_full")`，指向该怪兽包的 `art/scenes/ryugu_aori_full.png`。每张扩展怪兽仅可绑定一份全身图。省略时保留原卡图。
 - 卡图使用已有透明住民头肩立绘与[冰晶材质](../../../modules/egogui/godot/cards/keepsake/crystal.gdshader)的游戏渲染图，保存为 `art/cards/<卡号>.png`。卡片 ERC 放在 `data/cards/<卡号>.erc`，主卡怪兽使用 `0x21`，`set_first`、`set_second` 引用同包其余两张卡。当前模板为 `convergence`、`resonance`、`breakthrough`。青璃模板的第一搭档提供抗性，青音模板需要第一搭档在场才能叫出第二搭档，青夜模板需要两者同时在场。模板选定对应的[宿主 Lua](../../projects/starcity/scripts/cards/lib/)，Mod 不加载任意 Lua 或 Shader 文件。
 - 两个开关任一关闭时，三位住民、场景、怪兽卡和额外预组一同退出。构建白名单仍复制随包文件。重新构建、导入后在大厅热载或重启。运行 `dotnet run --project apps/workbench -- --resident ryugu_aori --preview` 检阅。
+
+### 初遇对白与可选配音
+
+[初遇剧本](scripts/scenes/welcome_ryugu.erk)在文件顶部声明三人的发言别名。`@CALL sisters(level: "八")` 把星数传给青夜，三姐妹的合说共用末句 `welcome.chorus`。可选语音放在本包 `audio/voices/zh/welcome_ryugu/welcome.chorus.ogg`。当前示例保留纯文字，配音不影响出场名单和剧情进度。详见[内容规范](../../../modules/content/README.md)。

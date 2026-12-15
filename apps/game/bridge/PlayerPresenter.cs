@@ -1,3 +1,4 @@
+using EgoPro.Cards;
 using EgoPro.Duel;
 using EgoPro.Journey;
 using Map = Godot.Collections.Dictionary;
@@ -6,14 +7,14 @@ using Items = Godot.Collections.Array;
 namespace EgoPro.Game;
 
 // 玩家视图只用本席快照，和观众映射分开。位置与动作都使用协议标识。
-internal sealed class PlayerPresenter(Prologue story)
+internal sealed class PlayerPresenter(Prologue story, Func<int, CardData?>? local)
 {
-    internal static Map Show(PlayerFeed.Update update, Prologue story)
+    internal static Map Show(PlayerFeed.Update update, Prologue story, Func<int, CardData?>? local = null)
     {
         if (update.Result is { } report) return ArenaPresenter.Result(report);
         if (update.Fault is { } fault)
         {
-            var presenter = new PlayerPresenter(story);
+            var presenter = new PlayerPresenter(story, local);
             var last = fault.Last is { } board ? new Map
             {
                 ["session"] = board.Session, ["turn"] = board.Turn, ["team"] = board.ActiveTeam,
@@ -22,7 +23,7 @@ internal sealed class PlayerPresenter(Prologue story)
             } : new Map();
             return new Map { ["error"] = fault.Key, ["last"] = last };
         }
-        var view = update.Frame is { } frame ? new PlayerPresenter(story).Project(frame) : new Map();
+        var view = update.Frame is { } frame ? new PlayerPresenter(story, local).Project(frame) : new Map();
         if (update.Waiting is { } wait) view["waiting"] = wait;
         return view;
     }
@@ -34,10 +35,11 @@ internal sealed class PlayerPresenter(Prologue story)
 
     private Map Card(int code, string side, long instance = 0)
     {
-        if (!story.Cards.Contains(code)) return new();
+        var external = !story.Cards.Contains(code) ? local?.Invoke(code) : null;
+        if (external == null && !story.Cards.Contains(code)) return new();
         var key = (code, side, instance);
         if (_known.TryGetValue(key, out var item)) return item;
-        _known[key] = item = CardPreview.Show(story, code);
+        _known[key] = item = external == null ? CardPreview.Show(story, code) : CardPreview.Show(story, external, true);
         item["opponent"] = side == "B";
         if (instance > 0 && _activated.ContainsKey(instance)) item["effect_key"] = instance;
         return item;
@@ -74,35 +76,9 @@ internal sealed class PlayerPresenter(Prologue story)
         foreach (var (instance, indices) in marks) _activated[instance] = indices.Order().ToArray();
     }
 
-    private Items Timeline(PlayerFrame frame)
-    {
-        var items = new Items();
-        foreach (var cue in frame.Cues)
-        {
-            int index = cue.Activation?.Index ?? -1;
-            bool pendulum = false;
-            if (index >= 0)
-            {
-                if (!story.Cards.Contains(cue.Code)) continue;
-                var data = story.Cards[cue.Code];
-                pendulum = index == data.Effects.Count && data.PendulumEffect.Length > 0;
-                if (!pendulum && index >= data.Effects.Count) continue;
-            }
-            items.Add(new Map
-            {
-                ["kind"] = cue.Kind, ["side"] = cue.Side, ["zone"] = cue.Zone, ["slot"] = cue.Slot,
-                ["chain_id"] = cue.ChainId, ["destination_side"] = cue.DestinationSide,
-                ["resolving"] = cue.ResolvingLink, ["finished"] = cue.FinishedLinks.ToArray(),
-                ["destination"] = cue.Destination, ["link"] = cue.Link, ["amount"] = cue.Amount,
-                ["target_slot"] = cue.TargetSlot, ["index"] = index, ["pendulum"] = pendulum,
-                ["target_defending"] = cue.TargetDefending,
-                ["defender"] = cue.TargetCode > 0 && story.Cards.Contains(cue.TargetCode)
-                    ? story.Cards[cue.TargetCode].Name : "",
-                ["card"] = Card(cue.Code, cue.Side, cue.Activation?.Instance ?? 0)
-            });
-        }
-        return items;
-    }
+    private Items Timeline(PlayerFrame frame) => CuePresenter.Show(frame.Cues,
+        cue => Card(cue.Code, cue.Side, cue.Activation?.Instance ?? 0),
+        code => story.Cards.Contains(code) ? story.Cards[code] : null, local);
 
     private Map Project(PlayerFrame frame)
     {

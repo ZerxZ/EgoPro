@@ -80,7 +80,7 @@ static func run(flow: Node) -> void:
 	var last_frame: Dictionary = table._frame
 	var handled := 0
 	var summoned := false
-	var response: bool = ["25-enemy","25-destroy","25-reaction","25-draw","25-dialog","25-step"].any(
+	var response: bool = ["25-origin","25-enemy","25-target","25-destroy","25-route","25-reaction","25-draw","25-dialog","25-step"].any(
 		func(shot): return shot in flow.shot_names)
 	var try_position: bool = response or "25-position" in flow.shot_names or "25-candidates" in flow.shot_names or "25-mark" in flow.shot_names
 	var deployed := false
@@ -138,7 +138,7 @@ static func run(flow: Node) -> void:
 				return
 			if not recorded and "25-motion" in flow.shot_names:
 				recorded = true
-				_record(flow,table)
+				record_clip(flow,table)
 			await flow.get_tree().create_timer(opening.entry_time()+0.12).timeout
 			await flow._page("duel","25-order" if question.type=="select_turn_order" else "25-rps")
 			await flow._press("Pick_0")
@@ -267,6 +267,7 @@ static func run(flow: Node) -> void:
 	if table._frame.hand.is_empty():
 		flow._fail("missing player hand")
 		return
+	if not _check_projection(flow,table): return
 	await flow._page("duel","25-player")
 	await ResponseCheck.timing(flow,table)
 	if flow.failed: return
@@ -303,7 +304,15 @@ static func run(flow: Node) -> void:
 		flow._fail("view switch or history consumed the current ticket")
 		return
 	await flow._press("Angle")
+	if table.flat or table.get_node("Field").spatial:
+		flow._fail("expected angled 2D after flat view")
+		return
+	await flow._press("Angle")
+	if not _check_projection(flow,table) or table._decision.question.id!=ticket or table._decision.submitted:
+		flow._fail("3D return consumed the current ticket")
+		return
 	await flow._press("Inspect")
+	await flow._page("duel","33-3d")
 	var window := flow.get_window()
 	var original := window.size
 	for size in [Vector2i(620,1070),Vector2i(1760,780)]:
@@ -315,7 +324,7 @@ static func run(flow: Node) -> void:
 	window.size = original
 	await flow._settle()
 	if response:
-		await ResponseCheck.opposition(flow,table,_record)
+		await ResponseCheck.opposition(flow,table,record_clip)
 		if flow.failed: return
 	if fast: await flow._press("DuelSpeed")
 	await flow._press("Leave")
@@ -338,6 +347,22 @@ static func run(flow: Node) -> void:
 	if not flow.failed:
 		print("PLAYER OK / trial / saved 41 / covers / reload / seat / summon ",summoned," / angle / history / overview / leave")
 		flow.get_tree().quit(0)
+
+static func _check_projection(flow: Node, table: Control) -> bool:
+	var field: Control = table.get_node("Field")
+	if not field.spatial or field.grid.rects.size()!=32:
+		flow._fail("missing spatial court or zones")
+		return false
+	var camera: Camera3D = field._table.camera
+	if camera.get_node("Host").get_active_pcam()!=field._table.get_node("View/Play"):
+		flow._fail("3D gameplay camera unavailable")
+		return false
+	for key: String in field._table.plan.centers:
+		var at := camera.unproject_position(field._table.plan.centers[key])*field.size/Vector2(camera.get_viewport().size)
+		if field.zone_at(at)!=key:
+			flow._fail("3D zone picking mismatch "+key)
+			return false
+	return true
 
 static func _hand_action(flow: Node, table: Control, item: Dictionary, shot := "") -> void:
 	var hand: Control = table.get_node("Hand")
@@ -368,17 +393,25 @@ static func _hand_action(flow: Node, table: Control, item: Dictionary, shot := "
 	await flow._press("Act_"+str(item.id))
 
 # 仅显式请求时录制一段实机动画，写入本次验证的临时目录。一个 JPEG 流，不产生逐帧文件。
-static func _record(flow: Node, table: Control) -> void:
+static func record_clip(flow: Node, table: Control) -> void:
 	var path := OS.get_environment("EGOPRO_GAME_SLOTS").path_join("live.mjpeg")
 	var stream := FileAccess.open(path,FileAccess.WRITE)
 	if not stream:
 		flow._fail("cannot open isolated clip")
 		return
-	for i in 372:
+	var track := preload("battle_soundtrack.gd").new() if "37-motion" in flow.shot_names else null
+	if track: track.listen(table._resolution._audio.sounded)
+	for i in (510 if track else 372):
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(table) or table.get_meta("stop_recording",false): break
 		var frame := flow.get_tree().root.get_texture().get_image()
 		frame.resize(960,540,Image.INTERPOLATE_BILINEAR)
 		stream.store_buffer(frame.save_jpg_to_buffer(0.91))
+		if track: track.frames += 1
 	stream.close()
+	if track:
+		if not is_instance_valid(table) or not table.get_meta("stop_recording",false):
+			flow._fail("battle clip ended before the final LP change")
+		elif not track.write(path.get_base_dir().path_join("battle.f32le")):
+			flow._fail("cannot mix the recorded battle sounds")
 

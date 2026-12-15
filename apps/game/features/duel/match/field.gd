@@ -2,6 +2,8 @@ extends Control
 
 signal aim(key: String, origin: Vector2, tip: Vector2)
 signal released
+signal reprojected
+signal camera_moved
 signal inspect(card: Dictionary)
 signal hovered(key: String, rect: Rect2)
 signal clear_hover
@@ -20,6 +22,8 @@ var sleeve: Texture2D
 var grid := BoardGrid.new()
 var _areas := grid.rects
 var _flat := false
+var spatial := false
+var _table: TextureRect
 var _cards := {}
 var _owners := {}
 var _labels := Labels.new()
@@ -36,21 +40,43 @@ var _pointer := -1
 var _selecting := false
 var _entrance: Control
 var _pending := {}
+const BattleMotion := preload("battle_motion.gd")
+var _swing := BattleMotion.new()
+var _recoil := BattleMotion.new()
+var _lens := preload("battle_camera.gd").new()
+var _lane := preload("attack_lane.gd").new()
+var _attacker := ""
 var tempo := preload("duel_tempo.gd").new()
 
 func _ready() -> void:
 	clip_contents = true
 	add_child(_labels)
+	add_child(_lane)
 	_labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(_layout)
-	mouse_exited.connect(func(): _hovered = ""; queue_redraw())
+	mouse_exited.connect(func(): _hovered = ""; _lane.hide(); queue_redraw())
 	_layout()
+
+func clear_board() -> void:
+	settle_attack()
+	if is_instance_valid(_entrance): _entrance.finish()
+	cancel_drag()
+	for face: Control in _faces.values():
+		face.hide()
+		face.queue_free()
+	_faces.clear()
+	_counts.clear()
+	_cards.clear()
+	_owners.clear()
+	_sync_models()
+	mark({},{})
 
 func set_board(state: Dictionary, entrance: Control = null, animated := true) -> void:
 	if is_instance_valid(_entrance): _entrance.finish()
 	var previous := _cards
+	var controllers := _owners
 	_cards = {}
-	_owners.clear()
+	_owners = {}
 	_hovered = ""
 	for side in ["A","B"]:
 		var data: Dictionary = state[side.to_lower()]
@@ -61,7 +87,7 @@ func set_board(state: Dictionary, entrance: Control = null, animated := true) ->
 				var key := BoardGrid.key(side,row,entry.slot)
 				_cards[key] = entry
 				_owners[key] = side
-				if previous.has(key) and previous[key] == entry: continue
+				if previous.has(key) and previous[key] == entry and controllers.get(key)==side: continue
 				var portrait := _portrait(key,entry,side=="B")
 				portrait.rotation = PI*0.5 if entry.defending else 0.0
 				if previous.has(key) and previous[key].hidden==entry.hidden and previous[key].defending==entry.defending and \
@@ -94,44 +120,58 @@ func _land(pulse: bool) -> void:
 		target.visible = _areas.has(key)
 		if pulse and target.visible: Arrival.flash(target,_pending[key].opposite,true,tempo)
 	_pending.clear()
+	_sync_models()
 	_present_labels()
 	queue_redraw()
+
+func _sync_models() -> void:
+	if spatial: _table.present(_cards,_owners,_pending,_counts,sleeve)
 
 func _present_labels() -> void:
 	var areas := _areas
 	if not _pending.is_empty():
 		areas = _areas.duplicate()
 		for key in _pending: areas.erase(key)
-	_labels.present(areas,_cards,_selected)
+	_labels.present(areas,_cards,_selected,_marked,_attacker)
 
 func _portrait(key: String, entry: Dictionary, opposite: bool) -> Control:
-	if _faces.has(key) and (_faces[key] is TextureRect) != entry.hidden:
-		_faces[key].hide()
-		_faces[key].queue_free()
-		_faces.erase(key)
+	# 稳定的落点保留选中光效和未结束的登场动画。只为当前视角请求卡图。
 	if not _faces.has(key):
+		var anchor := Control.new()
+		anchor.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(anchor)
+		_faces[key] = anchor
+	var holder: Control = _faces[key]
+	var ink := holder.get_node_or_null("Ink") as Control
+	if ink and (spatial or (ink is TextureRect)!=entry.hidden):
+		holder.remove_child(ink)
+		ink.queue_free()
+		ink = null
+	if spatial: return holder
+	if not ink:
 		if entry.hidden:
 			var back := TextureRect.new()
 			back.texture = sleeve
 			back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			back.mouse_filter = MOUSE_FILTER_IGNORE
-			_faces[key] = back
+			ink = back
 		else:
 			var front := Face.new()
 			front.on_board = true
-			_faces[key] = front
-		add_child(_faces[key])
+			ink = front
+		ink.name = "Ink"
+		ink.mouse_filter = MOUSE_FILTER_IGNORE
+		holder.add_child(ink)
+		ink.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	if not entry.hidden:
-		# 同一份公开卡面还可能被检视器使用，只在本地投影标注对方的连接箭头朝向。
-		var card: Dictionary = entry.card
-		if opposite and not card.is_empty() and not card.get("opponent",false):
-			card = card.duplicate()
-			card["opponent"] = true
-		_faces[key].setup(card,true)
-	return _faces[key]
+		var card: Dictionary = entry.card.duplicate()
+		card["opponent"] = opposite
+		ink.setup(card,true)
+	return holder
 
 func mark(actions: Dictionary, ordered: Dictionary, choosing := false) -> void:
+	_attacker = ""
+	_lane.hide()
 	_marked = actions
 	_selected = ordered
 	_selecting = choosing
@@ -140,11 +180,76 @@ func mark(actions: Dictionary, ordered: Dictionary, choosing := false) -> void:
 	_present_labels()
 	queue_redraw()
 
-func switch_view(flat: bool) -> void:
-	if is_instance_valid(_entrance): _entrance.finish()
+func aim_attack(key: String) -> void:
+	if not key and not _attacker: return
+	_attacker = key if not _marked.is_empty() else ""
+	_present_labels()
+	_aim_at_hover()
+
+func _aim_at_hover() -> void:
+	if _attacker and _areas.has(_attacker) and _hovered in _marked and _areas.has(_hovered):
+		var source: Rect2 = _areas[_attacker]
+		_lane.point(source.get_center(),_areas[_hovered].get_center(),source.size.y)
+	else: _lane.hide()
+
+func battle_framed() -> bool:
+	return _lens.active
+
+func _reset_actors() -> void:
+	_swing.reset()
+	_recoil.reset()
+
+func frame_battle(key: String, target: String, direct: bool, t: float, closing: bool) -> void:
+	_reset_actors()
+	_lens.frame(grid,_table if spatial else null,size,_flat,key,target,direct,t,closing)
+	if _lens.active:
+		_position_faces()
+		reprojected.emit()
+
+func strike(key: String, cue: Dictionary, path: Vector2, t: float) -> void:
+	# 仅推动当前场格的可见实体，守方里侧继续使用原有卡套。
+	if cue.target_slot>=0 and t>.445 and t<.93:
+		var target := BoardGrid.key(cue.destination_side,"MonsterZone",cue.target_slot)
+		if _faces.has(target) and _areas.has(target) and target!=key and _owners.get(target)==cue.destination_side:
+			_recoil.recoil(_faces[target],_table if spatial else null,target,path.normalized(),_areas[target].size.y,t)
+	if not _faces.has(key) or _owners.get(key)!=cue.side or _cards[key].hidden: return
+	if not cue.card or _cards[key].card.get("id")!=cue.card.id: return
+	_labels.in_flight = key if t>.11 and t<.95 else ""
+	_swing.sample(_faces[key],_table if spatial else null,key,path,_areas[key].size.y,t)
+
+func settle_attack() -> void:
+	_labels.in_flight = ""
+	_reset_actors()
+	if _lens.active:
+		_lens.restore(grid,_table if spatial else null,size,_flat)
+		_position_faces()
+		reprojected.emit()
+
+func switch_view(flat: bool, use_3d := false) -> void:
+	settle_attack()
+	var changed := spatial!=use_3d
+	cancel_drag()
+	clear_hover.emit()
 	_flat = flat
+	spatial = use_3d
+	if spatial and not _table:
+		_table = preload("../spatial/board_3d.tscn").instantiate()
+		add_child(_table)
+		move_child(_table,0)
+		_table.reprojected.connect(_camera_moved)
+	if _table:
+		_table.visible = spatial
+		if changed and not spatial: _table.present({}, {}, {}, {}, sleeve)
+	if changed:
+		for key in _cards: _portrait(key,_cards[key],enemy_at(key))
 	_hovered = ""
 	_layout()
+
+func _camera_moved() -> void:
+	if not spatial: return
+	_position_faces()
+	reprojected.emit()
+	camera_moved.emit()
 
 func enemy_at(key: String) -> bool:
 	return _owners.get(key) == "B"
@@ -166,17 +271,20 @@ func lift_card(key: String) -> void:
 	_faces.erase(key)
 	_cards.erase(key)
 	_owners.erase(key)
+	_sync_models()
 	_present_labels()
 	queue_redraw()
 
-func flash_source(key: String) -> void:
-	if not _faces.has(key) or not _cards.has(key): return
-	var face: Control = _faces[key]
-	face.modulate = Color(2.5,1.9,1.25)
-	tempo.tween(face).tween_property(face,"modulate",Color.WHITE,0.42)
-
 func _layout() -> void:
-	grid.fit(size,_flat)
+	settle_attack()
+	if not is_node_ready() or size.x<2 or size.y<2: return
+	if spatial:
+		_table.fit(size,grid)
+		_sync_models()
+	else: grid.fit(size,_flat)
+	_position_faces()
+
+func _position_faces() -> void:
 	for key: String in _faces:
 		var face: Control = _faces[key]
 		face.visible = _areas.has(key) and not _pending.has(key)
@@ -189,6 +297,7 @@ func _layout() -> void:
 		face.pivot_offset = face.size/2
 		face.position = cell.get_center()-face.pivot_offset-Vector2(0,10 if vertical and not _cards[key].hidden else 0)
 	_present_labels()
+	_aim_at_hover()
 	queue_redraw()
 
 func zone_at(point: Vector2) -> String:
@@ -238,6 +347,7 @@ func _gui_input(event: InputEvent) -> void:
 			hovered.emit(key,Rect2(position+cell.position,cell.size))
 		if key != _hovered:
 			_hovered = key
+			_aim_at_hover()
 			if _cards.has(key): inspect.emit(_cards[key].card)
 			queue_redraw()
 	elif event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
@@ -266,6 +376,10 @@ func _draw() -> void:
 	for key: String in _areas:
 		var r: Rect2 = _areas[key]
 		var active: bool = _marked.has(key) or _selected.has(key)
+		if spatial:
+			if active or key==_hovered: _outline(key,active)
+			if _counts.has(key): _pile(key,r,active)
+			continue
 		if _counts.has(key):
 			_pile(key,r,key == _hovered or active)
 			continue
@@ -274,12 +388,28 @@ func _draw() -> void:
 		if not _cards.has(key) and key.ends_with("SpellZone:5"):
 			_text(words["table.field"],r,r.end.y-13,16,Tiles.GOLD if active else Color("def8ee"),false)
 
+func _outline(key: String, active: bool) -> void:
+	var shape: PackedVector2Array = grid.polygons[key].duplicate()
+	shape.append(shape[0])
+	var options: Array = _marked.get(key,[])
+	var activation := options.any(func(item): return item.kind=="activate")
+	var accent := Tiles.GOLD if activation else Color("57eeff")
+	if _selected.has(key): accent = ActionLight.PICKED
+	if active:
+		draw_colored_polygon(grid.polygons[key],Color(accent,.08))
+		draw_polyline(shape,Color(accent,.21),10,true)
+		draw_polyline(shape,Color(accent,.4),5,true)
+	draw_polyline(shape,accent if active else Color.WHITE,2,true)
+
 func _pile(key: String, rect: Rect2, lit: bool) -> void:
 	var pile := key.get_slice(":",1)
 	var n: int = _counts[key]
 	var mid := rect.get_center()
 	var tint := Tiles.GOLD
-	if pile in ["Grave","Removed"]:
+	if spatial:
+		if pile=="Removed": tint = Color("ebb3ff")
+		elif pile=="Grave": tint = Color("a6eaff")
+	elif pile in ["Grave","Removed"]:
 		tint = _tiles.well(self,rect,pile=="Grave",lit)
 	else:
 		_stack.paint(self,rect,key,1 if n < 0 else n,sleeve,_flat,lit,tint)

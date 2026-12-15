@@ -8,13 +8,18 @@ namespace EgoPro.Game;
 
 internal static class WorkshopPresenter
 {
-    public static Items Pool(Prologue run)
+    public static Items Pool(Prologue run, bool personal)
     {
         var result = new Items();
+        var product = run.Pack.Booster;
+        var sources = personal && product != null ? new[] { "N", "R", "SR", "UR" }
+            .SelectMany(r => product.Pool(r).Select(id => (Id: id, Rarity: r))).ToDictionary() : null;
         foreach (var card in CardCatalog.InDeckOrder(run.Cards.All))
         {
+            if (personal && card.AddonId != null) continue;
             var item = CardPreview.Show(run, card.Id);
             Describe(item, run, card);
+            if (personal) item["rarity"] = sources?.GetValueOrDefault(card.Id) ?? "";
             item["sort_rank"] = result.Count;
             result.Add(item);
         }
@@ -30,18 +35,47 @@ internal static class WorkshopPresenter
         item["extra"] = CardBook.IsExtra(card);
     }
 
-    internal static Map Local(FrontDesk desk, CardData card)
+    internal static Map Local(FrontDesk desk, CardData card, bool actions = true)
     {
-        var draft = desk.Workshop.Current!;
         var view = CardPreview.Show(desk.Story, card, true);
         Describe(view, desk.Story, card);
         view["external"] = true;
         view["placeholder"] = PackFiles.Root + "art/scenes/tide_slate.png";
-        view["limit"] = draft.EffectiveLimits.GetValueOrDefault(card.Id, card.Limit);
         view["base_limit"] = card.Limit;
+        if (desk.Area == Area.Loadout)
+        {
+            view["limit"] = card.Limit;
+            view["copies"] = 0;
+            return view;
+        }
+        var draft = desk.Workshop.Current!;
+        view["limit"] = draft.EffectiveLimits.GetValueOrDefault(card.Id, card.Limit);
+        // 右栏按草稿统一标记张数，只有独立浏览器需要逐张预演加入主、副卡组的结果。
+        if (desk.Workshop.Personal)
+        {
+            view["owned"] = card.Limit;
+            view["rarity"] = "";
+        }
+        if (!actions) return view;
         view["copies"] = draft.Main.Concat(draft.Extra).Concat(draft.Side).Count(id => id == card.Id);
         view["add_error"] = draft.CheckAddition(card.Id, false) ?? "";
         view["side_error"] = draft.CheckAddition(card.Id, true) ?? "";
+        return view;
+    }
+
+    internal static Map Missing(FrontDesk desk, EgoPro.Decks.DraftCard missing)
+    {
+        var card = new CardData
+        {
+            Id = missing.Id, Name = missing.Name, Limit = missing.Limit, AlsoCode = missing.AlsoCode,
+            Type = missing.Extra ? 0x41 : 0, Atk = -1, Def = -1,
+            Effects = [desk.Story.Pack.Texts["trial.unloaded"]]
+        };
+        var view = Local(desk, card);
+        view["unavailable"] = true;
+        view["owned"] = 0;
+        view["class_text"] = view["stats"] = "";
+        view["tags"] = Array.Empty<string>();
         return view;
     }
 
@@ -52,19 +86,20 @@ internal static class WorkshopPresenter
         return view;
     }
 
-    public static Map Library(FreeDecks library, Prologue run)
+    public static Map Library(FreeDecks library, PackFiles files)
     {
         var entries = new Items();
         foreach (var entry in library.Recipes.OrderByDescending(r => r.Local))
         {
+            if (library.Personal && !library.CanImport(entry)) continue;
             var deck = entry.Deck;
             entries.Add(new Map
             {
                 ["id"] = deck.Id, ["name"] = deck.Name, ["local"] = entry.Local,
+                ["addon"] = entry.Local ? "" : files.DeckAddon(deck.Id) ?? "",
                 ["main"] = deck.Main.Length, ["extra"] = deck.Extra.Length, ["side"] = entry.Side.Length,
-                ["ready"] = entry.Playable, ["dirty"] = library.HasChanges(deck.Id),
-                ["covers"] = entry.Pickups.Select(code => Presenter.CardArt(run.Cards,code)).ToArray(),
-                ["art"] = deck.Cover == 0 ? "" : Presenter.CardArt(run.Cards, deck.Cover)
+                ["complete"] = entry.Complete, ["external"] = entry.External, ["dirty"] = library.HasChanges(deck.Id),
+                ["cover_ids"] = entry.CoverIds
             });
         }
         return new Map { ["entries"] = entries, ["unavailable"] = library.Unavailable,
@@ -99,13 +134,25 @@ internal static class WorkshopPresenter
         {
             ["revision"] = draft.Revision, ["name"] = source.Name, ["id"] = source.Id,
             ["local"] = library.IsLocal(source.Id), ["external"] = draft.HasExternal,
-            ["mounted"] = library.LocalCards.Count > 0,
+            ["mounted"] = library.LocalCards.Count > 0, ["unavailable"] = draft.Unavailable,
             ["table"] = draft.Table?.Name ?? "", ["violations"] = draft.Violations,
             ["blocked"] = draft.BlockedCards,
             ["pickups"] = draft.Pickups.ToArray(),
             ["main"] = draft.Main.ToArray(), ["extra"] = draft.Extra.ToArray(), ["side"] = draft.Side.ToArray(),
-            ["undo"] = draft.CanUndo, ["redo"] = draft.CanRedo, ["dirty"] = draft.Dirty, ["ready"] = draft.CanPractice
+            ["undo"] = draft.CanUndo, ["redo"] = draft.CanRedo, ["dirty"] = draft.Dirty, ["ready"] = draft.CanPractice, ["drawable"] = draft.CanDraw
         };
+        if (library.Stock is { } stock)
+        {
+            var owned = new Map();
+            var missing = new Map();
+            foreach (var (id, count) in stock.Owned) owned[id] = count;
+            foreach (var (id, count) in stock.Missing) missing[id] = count;
+            view["owned"] = owned;
+            view["missing"] = missing;
+            view["shortage"] = stock.Shortage;
+            view["ready"] = view["drawable"] = stock.CanPlay;
+            view["local"] = true;
+        }
         if (includeLimits)
         {
             var limits = new Map();

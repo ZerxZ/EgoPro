@@ -6,7 +6,9 @@ signal dismissed
 
 const Style := preload("res://generated/egogui/skin.gd")
 const Thumbnail := preload("thumbnail.gd")
-const Ui := preload("editor_style.gd")
+const Ui := preload("res://generated/egogui/decks/editor_style.gd")
+const Clients := preload("local_recipes.gd")
+const Grid := preload("res://generated/egogui/decks/recipe_grid.gd")
 var _words: Dictionary
 var _source: Dictionary
 var _edit: Callable
@@ -16,21 +18,32 @@ var _title: LineEdit
 var _accept: Button
 var _saving: bool
 var _thumbnails := {}
+var _cover: Callable
+var _body: VBoxContainer
+var _clients: Clients
+var _client_button: Button
 
-func setup(words: Dictionary, edit: Callable, draft: Dictionary, saving: bool, cards: Dictionary) -> void:
+func setup(words: Dictionary, edit: Callable, draft: Dictionary, saving: bool, cards: Dictionary, cover: Callable) -> void:
 	_words = words
 	_edit = edit
+	_cover = cover
 	_source = draft
 	_saving = saving
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet = PanelContainer.new()
 	add_child(_sheet)
-	_sheet.add_theme_stylebox_override("panel",Ui.pane(Color("0a2135fc"),0))
+	_sheet.add_theme_stylebox_override("panel",Ui.pane(0,0.99))
 	var body := Style.column(Style.pad(_sheet,28,22),18)
+	_body = body
 	var header := Style.row(body)
 	var title := Style.label(words["recipe.save_title" if saving else "recipe.title"],30,Ui.PAPER)
 	Style.fill(title)
 	header.add_child(title)
+	if not saving and OS.get_name() in ["Windows","macOS","Linux","FreeBSD","OpenBSD","NetBSD","BSD"]:
+		_client_button = Ui.button(header,"ClientDecks",words["recipe.clients"],true)
+		_client_button.icon = preload("res://generated/starcity/art/icons/folder-open.svg")
+		_client_button.tooltip_text = words["recipe.clients_hint" if draft.mounted else "recipe.clients_required"]
+		_client_button.pressed.connect(_show_clients)
 	var back := Ui.button(header,"CloseRecipes",words["common.back"])
 	back.pressed.connect(dismissed.emit)
 	_message = Style.label("",21,Ui.MUTED)
@@ -41,18 +54,43 @@ func setup(words: Dictionary, edit: Callable, draft: Dictionary, saving: bool, c
 	if saving: _name_entry(body,cards)
 	else: _browse(body)
 
+func _show_clients() -> void:
+	if not _source.mounted:
+		_problem("recipe.clients_required")
+		return
+	_body.hide()
+	_clients = Clients.new()
+	_body.get_parent().add_child(_clients)
+	_clients.dismissed.connect(close_modal)
+	_clients.applied.connect(applied.emit)
+	_clients.setup(_words,_edit,_source.revision,_cover,_source.has("owned"))
+
+func close_modal() -> bool:
+	if not is_instance_valid(_clients): return false
+	_clients.cancel()
+	_clients.hide()
+	_clients.queue_free()
+	_clients = null
+	_body.show()
+	_client_button.grab_focus.call_deferred()
+	return true
+
 func _fit() -> void:
-	var width := minf(880 if _saving else 1050, size.x-48)
-	_sheet.custom_minimum_size = Vector2(width,0 if _saving else minf(1180 if size.y>size.x else 780,size.y-64))
+	var width := minf(880 if _saving else 1190,size.x-48)
+	_sheet.custom_minimum_size = Vector2(width,0 if _saving else minf(1360 if size.y>size.x else 862,size.y-48))
 
 func _name_entry(body: VBoxContainer, cards: Dictionary) -> void:
-	_message.text = _words["recipe.save_hint" if _source.ready else "recipe.incomplete"]
+	var complete: bool = _source.get("drawable",_source.ready)
+	_message.text = _words["recipe.save_hint" if complete else "recipe.incomplete"]
+	if _source.external:
+		_message.text = _words["recipe.external_hint" if complete else "recipe.external_incomplete"]
 	_title = Ui.entry(body,"RecipeName",_words["recipe.name"])
 	_title.max_length = 36
 	_title.custom_minimum_size.y = 70
 	_title.add_theme_font_size_override("font_size",26)
 	_title.text = _source.name if _source.local else _words["recipe.copy_name"].format({"title":_source.name})
-	if _source.id.begins_with("draft:"): _title.text = ""
+	if _source.id.begins_with("draft:"):
+		_title.text = "" if _source.name==_words["recipe.untitled"] else _source.name
 	if _source.main.size()+_source.extra.size(): _covers(body,cards)
 	var row := Style.row(body)
 	var counts := Style.label(_words["recipe.stats"].format({"main":_source.main.size(),
@@ -90,10 +128,10 @@ func _covers(body: VBoxContainer, cards: Dictionary) -> void:
 		pic.setup(cards[id])
 		tile.add_child(pic)
 		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,4)
-		var badge := Style.label("",18)
+		var badge := Style.label("",18,Ui.Palette.on_gold())
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.size = Vector2(31,30)
-		badge.add_theme_stylebox_override("normal",Style.panel(Style.SUN,4))
+		badge.add_theme_stylebox_override("normal",Style.panel(Ui.Palette.gold(),4))
 		tile.add_child(badge)
 		_thumbnails[id] = [tile,badge]
 	_refresh_covers()
@@ -114,9 +152,9 @@ func _refresh_covers() -> void:
 		var index: int = _source.pickups.find(id)
 		badge.visible = index>=0
 		badge.text = str(index+1)
-		var background := Style.panel(Ui.GOLD if index>=0 else Ui.GLASS,6)
+		var background := Style.panel(Ui.Palette.gold() if index>=0 else Ui.Palette.deep(),6)
 		tile.add_theme_stylebox_override("normal",background)
-		tile.add_theme_stylebox_override("hover",Style.panel(Ui.CYAN,6))
+		tile.add_theme_stylebox_override("hover",Style.panel(Ui.Palette.glow(),6))
 
 func _refresh(value: String) -> void:
 	var trimmed := value.strip_edges()
@@ -132,68 +170,54 @@ func _browse(body: VBoxContainer) -> void:
 		_problem(library.error)
 		find_child("CloseRecipes",true,false).grab_focus.call_deferred()
 		return
-	_message.text = _words["recipe.browse"]
-	if library.unavailable: _message.text = _words["recipe.unavailable"].format({"n":library.unavailable})
-	var scroll := ScrollContainer.new()
-	scroll.name = "RecipeList"
-	scroll.follow_focus = true
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	Style.fill(scroll,true)
-	body.add_child(scroll)
-	var list := Style.column(scroll,10)
-	Style.fill(list)
-	var selected: Button
-	for i in library.entries.size():
-		var entry: Dictionary = library.entries[i]
-		var current: bool = entry.id == _source.id
-		var row := Ui.button(list,"Recipe_%s" % i,"",current)
-		row.custom_minimum_size.y = 98
-		row.pressed.connect(_apply.bind("open",entry.id))
-		_row_contents(row,entry,current)
-		if current: selected = row
+	var personal := _source.has("owned")
+	_message.text = _words["personal.import" if personal else "recipe.browse"]
+	if library.unavailable: _message.text += " "+_words["recipe.unavailable"].format({"n":library.unavailable})
+	var grid := Grid.new()
+	grid.name = "RecipeList"
+	body.add_child(grid)
+	grid.setup("Recipe_",_cover,_recipe_tile)
+	var selected := 0 if personal and not library.entries.is_empty() else -1
+	if personal and library.entries.is_empty() and _client_button: _message.text += " "+_client_button.tooltip_text
+	if not personal:
+		for i in library.entries.size():
+			if library.entries[i].id==_source.id:
+				selected = i
+				break
+	grid.display(library.entries,selected)
 	var footer := Style.row(body)
-	var blank := Ui.button(footer,"EmptyRecipe",_words["recipe.resume" if library.blank_dirty else "recipe.new"],false,true)
-	blank.pressed.connect(_apply.bind("new",""))
-	var reset := Ui.button(footer,"RestoreRecipe",_words["recipe.restore"])
+	var focus: Button
+	if not personal:
+		var blank := Ui.button(footer,"EmptyRecipe",_words["recipe.resume" if library.blank_dirty else "recipe.new"],false,true)
+		blank.pressed.connect(_apply.bind("new",""))
+		focus = blank
+	var reset := Ui.button(footer,"RestoreRecipe",_words["recipe.restore"],false,personal)
 	reset.disabled = not _source.dirty
 	reset.pressed.connect(_apply.bind("reset",""))
-	var focus := selected if selected else blank
-	focus.grab_focus.call_deferred()
-	await get_tree().process_frame
-	if is_inside_tree() and selected:
-		scroll.ensure_control_visible.call_deferred(selected)
+	if selected<0:
+		if not focus: focus = _client_button if _client_button else find_child("CloseRecipes",true,false) as Button
+		focus.grab_focus.call_deferred()
 
-func _row_contents(button: Button, entry: Dictionary, selected: bool) -> void:
-	var pad := Style.pad(button,16,8)
-	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pad.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-	var line := Style.row(pad,20)
-	var fan := Control.new()
-	fan.custom_minimum_size.x = 126
-	line.add_child(fan)
-	var paths: PackedStringArray = entry.covers if entry.covers.size() else PackedStringArray([entry.art])
-	for i in paths.size():
-		if paths[i].is_empty(): continue
-		var art := TextureRect.new()
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.texture = load(paths[i])
-		var offset := i-(paths.size()-1)*0.5
-		art.size = Vector2(56,73)
-		art.pivot_offset = art.size/2
-		art.rotation = offset*0.16
-		art.position = Vector2(35+offset*33,3+absf(offset)*4)
-		fan.add_child(art)
-	var labels := Style.column(line,3)
-	Style.fill(labels)
-	var title := Style.label(entry.name,24,Ui.INK if selected else Ui.PAPER)
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	labels.add_child(title)
-	labels.add_child(Style.label(_words["recipe.stats"].format(entry),19,Ui.INK if selected else Ui.MUTED))
-	var status := "recipe.saved" if entry.local else "recipe.preset"
-	if not entry.ready: status = "recipe.pending"
-	if entry.dirty: status = "recipe.draft"
-	line.add_child(Style.label(_words[status],21,Ui.INK if selected else Ui.CYAN))
+func _recipe_tile(tile: Button, entry: Dictionary, cards: Array) -> void:
+	var badge := "recipe.saved" if entry.local else "recipe.preset"
+	var accent := Ui.VIOLET if entry.local else Ui.CYAN
+	if entry.external:
+		badge = "recipe.external"
+		accent = Ui.KIND_COLORS.spell
+	if not entry.complete:
+		badge = "recipe.pending"
+		accent = Ui.WARNING
+	if entry.dirty:
+		badge = "recipe.draft"
+		accent = Ui.GOLD
+	tile.setup(entry.name,cards,accent,_words[badge],"{main}  /  {extra}  /  {side}".format(entry))
+	var origin: String = _words["library.mine" if entry.local else "library.base"]
+	if not entry.addon.is_empty(): origin = _words["library.addon"].format({"name":entry.addon})
+	tile.set_source(origin)
+	tile.select(entry.id==_source.id)
+	tile.pressed.connect(_apply.bind("open",entry.id))
+	tile.accessibility_name = "  ".join([entry.name,origin,_words[badge],_words["recipe.stats"].format(entry)])
+	tile.tooltip_text = tile.accessibility_name
 
 func _apply(action: String, text: String) -> void:
 	var result: Dictionary = _edit.call(_source.revision,action,0,"",text)

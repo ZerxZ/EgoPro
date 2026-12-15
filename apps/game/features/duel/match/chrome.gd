@@ -1,7 +1,9 @@
 extends RefCounted
 
 const Style := preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Sleeve := preload("res://generated/egogui/cards/sleeve.gd")
+# 敌我、行动与警告沿用对局语义色。界面容器和操作按钮随玩家主题切换。
 const LIGHT := Color("78e8ff")
 const GOLD := Color("ffda82")
 const PINK := Color("ff99ad")
@@ -11,12 +13,12 @@ const FOREGROUND := Color("f5faff")
 static func compass_texture() -> Texture2D:
 	return Sleeve.get_texture("res://generated/starcity/art/scenes/tide_sleeve.png")
 
-static func panel(parent: Control, edge := LIGHT, pad := 14) -> void:
-	var box := Style.panel(INK, 4)
+static func panel(parent: Control, edge := Color.TRANSPARENT, pad := 14) -> void:
+	var box := Style.panel(Color(Palette.night(), 0.97), 8)
 	box.set_content_margin_all(pad)
 	box.border_width_top = 3
-	box.border_color = edge
-	box.shadow_color = Color("010c1cc2")
+	box.border_color = Palette.glow() if edge == Color.TRANSPARENT else edge
+	box.shadow_color = Color(Palette.night().darkened(0.55), 0.76)
 	box.shadow_size = 12
 	box.shadow_offset = Vector2(0, 5)
 	parent.add_theme_stylebox_override("panel", box)
@@ -37,32 +39,48 @@ static func button(parent: Control, id: String, caption: String, click: Callable
 
 static func dress(btn: Button, primary := false, marked := false) -> void:
 	btn.add_theme_font_size_override("font_size", 19 if primary else 18)
-	var ink := Color("112135") if primary else FOREGROUND
-	var icon := ink if primary else LIGHT
+	var glow := Palette.glow()
+	var gold := Palette.gold()
+	var deep := Palette.deep()
+	var night := Palette.night()
+	var ink := Palette.on_gold() if primary else FOREGROUND
+	var icon := ink if primary else glow
 	for state in ["", "hover_", "focus_", "hover_pressed_", "pressed_"]:
 		btn.add_theme_color_override("font_" + state + "color", ink)
 	for state in ["normal", "hover", "focus", "hover_pressed", "pressed"]:
 		btn.add_theme_color_override("icon_" + state + "_color", icon)
 	btn.add_theme_color_override("font_disabled_color", Color("9cb5c7"))
 	btn.add_theme_color_override("icon_disabled_color", Color("779bad"))
-	var fill := Color("ffce68") if primary else Color("174c6e") if marked else Color("081d34ef")
-	var line := GOLD if primary or marked else Color("4993b7")
+	var fill := gold if primary else deep.lerp(glow,0.12) if marked else Color(deep,0.95)
+	var line := gold.darkened(0.23) if primary else gold if marked else Color(glow,0.55)
 	btn.add_theme_stylebox_override("normal", _surface(fill, line, primary))
-	btn.add_theme_stylebox_override("hover", _surface(Color("ffe49b") if primary else Color("105477"), Color.WHITE if primary else LIGHT, primary))
-	btn.add_theme_stylebox_override("pressed", _surface(Color("ecac43") if primary else Color("102b49"), line, false))
-	btn.add_theme_stylebox_override("disabled", _surface(Color("0b1c2ed9"), Color("314c65"), false))
-	var focus := Style.panel(Color.TRANSPARENT, 4)
-	focus.skew.x = 0.075
-	focus.set_border_width_all(2)
-	focus.border_color = Color.WHITE if primary else GOLD
-	focus.set_expand_margin_all(2)
-	btn.add_theme_stylebox_override("focus", focus)
+	var hover := gold.lightened(0.18) if primary else deep.lerp(glow,0.18)
+	btn.add_theme_stylebox_override("hover", _surface(hover, Color.WHITE if primary else glow, primary))
+	var pressed := _surface(gold.darkened(0.07) if primary else night, line, false)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("hover_pressed", pressed)
+	btn.add_theme_stylebox_override("disabled", _surface(Color(night,0.85), Color(glow,0.17), false))
+	btn.add_theme_stylebox_override("focus", Palette.ring())
+
+static func mode_button(caption: String) -> Button:
+	var btn := Button.new()
+	btn.text = caption
+	btn.custom_minimum_size.y = 62
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	dress(btn)
+	btn.add_theme_font_size_override("font_size",22)
+	for state in ["pressed","hover_pressed"]:
+		var fill := Palette.gold() if state=="pressed" else Palette.gold().lightened(0.18)
+		btn.add_theme_stylebox_override(state,_surface(fill,fill.darkened(0.23),true))
+		btn.add_theme_color_override("font_"+state+"_color",Palette.on_gold())
+		btn.add_theme_color_override("icon_"+state+"_color",Palette.on_gold())
+	return btn
 
 static func _surface(fill: Color, edge: Color, raised: bool) -> StyleBoxFlat:
-	var box := Style.panel(fill, 4)
-	box.skew.x = 0.075
+	var box := Style.panel(fill, 5)
+	box.skew.x = -0.10
 	box.set_border_width_all(1)
-	box.border_width_bottom = 3 if raised else 1
+	box.border_width_bottom = 2 if raised else 1
 	box.border_color = edge
 	box.content_margin_left = 9
 	box.content_margin_right = 9
@@ -74,8 +92,7 @@ static func _surface(fill: Color, edge: Color, raised: bool) -> StyleBoxFlat:
 	return box
 
 static func strip(edge: Color) -> StyleBoxFlat:
-	var box := _surface(INK, Color(edge, 0.57), false)
-	box.skew.x = 0.29
+	var box := _surface(Color(Palette.night(),0.97), Color(edge, 0.57), false)
 	box.border_width_bottom = 2
 	box.content_margin_left = 15
 	box.content_margin_right = 15

@@ -3,24 +3,29 @@ extends Control
 var _start := Vector2.ZERO
 var _end := Vector2.ZERO
 var _aim := false
-var _attack := false
 var _lock := Rect2()
+var _lane := preload("attack_lane.gd").new()
+
+func _ready() -> void:
+	add_child(_lane)
 
 func aim(origin: Vector2, dest: Vector2, attacking: bool, cell: Rect2) -> void:
 	_start = origin
 	_end = dest
-	_attack = attacking
-	_aim = true
+	_aim = not attacking
+	if attacking: _lane.point(origin,cell.get_center() if cell.has_area() else dest,cell.size.y if cell.has_area() else 92.)
+	else: _lane.hide()
 	_lock = cell
 	queue_redraw()
 
 func clear() -> void:
 	_aim = false
+	_lane.hide()
 	queue_redraw()
 
 func _draw() -> void:
 	if not _aim or _start.distance_to(_end)<28: return
-	var shade := Color("ff8269") if _attack else Color("58e6ff")
+	var shade := Color("58e6ff")
 	var offset := (_end-_start).orthogonal().normalized()*minf(67,_start.distance_to(_end)*0.22)
 	var mid := (_start+_end)*0.5+offset
 	var path := PackedVector2Array()

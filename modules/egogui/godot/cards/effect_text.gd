@@ -12,6 +12,8 @@ func display(card: Dictionary, words: Dictionary, pixels: int, dark: bool, activ
 	add_theme_constant_override("separation",16 if pixels >= 22 else 12)
 	var normal := Color("e6f4ff") if dark else Color("122e49")
 	var secondary := Color("b4cee3") if dark else Color("365776")
+	# CDB 的印刷序号不保证与 Lua 效果索引对应，不能据此打勾。
+	if card.get("external",false): active = PackedInt32Array()
 	if card.get("pendulum",false) and not card.get("pendulum_effect","").is_empty():
 		var used := active.has(card.pendulum_index)
 		var heading: BoxContainer = Style.column(self,4) if pixels < 22 else _line(self)
@@ -43,6 +45,8 @@ func display(card: Dictionary, words: Dictionary, pixels: int, dark: bool, activ
 		var row := _line(self)
 		_label(row,words["design."+field],pixels-2,Color("79dcff") if dark else Color("006292"),false)
 		_label(row,card[field],pixels-1,secondary)
+	if not card.get("local_note","").is_empty():
+		_label(self,card.local_note,pixels-1,secondary)
 	var effects: PackedStringArray = card.get("effects", PackedStringArray())
 	if effects.is_empty():
 		_label(self,card.get("description",hint),pixels,normal)

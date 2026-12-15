@@ -67,6 +67,62 @@ public sealed class SpecialPromptTests
         Assert.Empty(source.Purpose);
     }
 
+    [Fact]
+    public async Task AttackTargetUsesTheOriginalIndexAndKeepsFaceDownDefendersPrivate()
+    {
+        using var wire = new PromptWire();
+        wire.Observe([Game, (byte)GameMessage.NewPhase, (byte)DuelPhase.BattleStart, 0]);
+        wire.Observe([Game, (byte)GameMessage.Hint, 3, 0, 0x25, 2, 0, 0]); // 549
+        var ask = wire.Ask([Game, (byte)GameMessage.SelectCard, 0, 2, 1, 1, 2,
+            7, 0, 0, 0, 1, Monster, 4, 8, 7, 0, 0, 0, 1, Monster, 1, 8]);
+        Assert.Equal("attack", ask.Purpose);
+        Assert.True(ask.CanCancel);
+        Assert.Equal([4, 1], ask.Choices.Take(2).Select(c => c.Slot));
+        Assert.All(ask.Choices.Take(2), c => Assert.Equal(("B", 0, "", ""), (c.Side, c.Code, c.Label, c.Effect)));
+        Assert.Equal("cancel", ask.Choices[^1].Kind);
+        Assert.False((await wire.ReplyWithStaleId([1])).Success);
+        Assert.Empty(wire.Sent);
+        Assert.True((await wire.Reply(ask.Choices[^1].Index)!).Success);
+        Assert.Equal(new byte[] { Response, 255, 255, 255, 255 }, Assert.Single(wire.Sent));
+
+        var retry = wire.Ask([Game, (byte)GameMessage.Retry]);
+        Assert.Equal("attack", retry.Purpose);
+        Assert.True((await wire.Reply(retry.Choices.Single(c => c.Slot == 1).Index)!).Success);
+        Assert.Equal(new byte[] { Response, 1, 1 }, wire.Sent[1]);
+    }
+
+    [Fact]
+    public void BattleHintsAreSeatSpecificAndDoNotApplyToOrdinaryEffects()
+    {
+        var source = new PromptLocations();
+        byte[] hint = [Game, (byte)GameMessage.Hint, 3, 1, 0x25, 2, 0, 0];
+        byte[] choice = [Game, (byte)GameMessage.SelectCard, 1, 0, 1, 1, 1, 7, 0, 0, 0, 0, Monster, 5, 1];
+        source.Observe([Game, (byte)GameMessage.Start, 1]);
+        source.Observe([Game, (byte)GameMessage.NewPhase, (byte)DuelPhase.BattleStep, 0]);
+        source.Observe([Game, (byte)GameMessage.Hint, 3, 0, 0x25, 2, 0, 0]);
+        source.Observe(choice);
+        Assert.Empty(source.Purpose);
+        source.Observe(hint);
+        source.Observe(choice);
+        Assert.Equal("attack", source.Purpose);
+        source.Observe(choice);
+        Assert.Empty(source.Purpose);
+        source.Observe(hint);
+        source.Observe([.. choice[..^3], Hand, 0, 0]);
+        Assert.Empty(source.Purpose);
+        source.Observe([Game, (byte)GameMessage.SelectYesNo, 1, 31, 0, 0, 0]);
+        Assert.Equal("direct_attack", source.Purpose);
+        source.Observe([Game, (byte)GameMessage.SelectEffectYn, 1, 7, 0, 0, 0, 0, Monster, 3, 1, 31, 0, 0, 0]);
+        Assert.Equal("direct_attack", source.Purpose);
+        source.Observe([Game, (byte)GameMessage.SelectYesNo, 1, 30, 0, 0, 0]);
+        Assert.Equal("attack_replay", source.Purpose);
+        source.Observe([Game, (byte)GameMessage.SelectYesNo, 1, 31, 0, 0, 1]);
+        Assert.Empty(source.Purpose);
+        source.Observe([Game, (byte)GameMessage.NewTurn, 0]);
+        source.Observe([Game, (byte)GameMessage.SelectYesNo, 1, 31, 0, 0, 0]);
+        Assert.Empty(source.Purpose);
+    }
+
     [Theory]
     [InlineData(GameMessage.SortChain, "sort_chain")]
     [InlineData(GameMessage.SortCard, "sort_card")]
@@ -239,6 +295,8 @@ public sealed class SpecialPromptTests
                 () => EmptyNamedCardRepository.Instance, 0x1362, joinAsObserver: false, extendedJoinGame: true);
             _session.ConfigurePolicy(autoConfirmSingleForced: false, suppressRepeatedChainPass: false);
         }
+
+        public void Observe(byte[] packet) => _host.BeginSend(packet);
 
         public PlayerPrompt Ask(byte[] packet)
         {

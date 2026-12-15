@@ -31,7 +31,7 @@ func setup(words: Dictionary) -> void:
 	_angle.icon = Layers
 	_angle.add_theme_constant_override("icon_max_width",19)
 	_angle.tooltip_text = words["table.angle_hint"]
-	set_view(false)
+	set_view(0)
 	_overview = UI.button(self,"Overview",words["table.overview"],overview.emit)
 	_overview.icon = Compass
 	_overview.add_theme_constant_override("icon_max_width",19)
@@ -115,8 +115,8 @@ func can_change_phase(allowed: bool) -> void:
 	_turn.disabled = not allowed
 	_turn.mouse_default_cursor_shape = CURSOR_POINTING_HAND if allowed else CURSOR_ARROW
 
-func set_view(flat: bool) -> void:
-	_angle.text = _words["table.to_angle" if flat else "table.to_flat"]
+func set_view(mode: int) -> void:
+	_angle.text = _words[preload("../spatial/views.gd").CAPTIONS[mode]]
 
 func update_board(frame: Dictionary, phase: String, activation: String) -> void:
 	_hand_count(frame.b.hand)

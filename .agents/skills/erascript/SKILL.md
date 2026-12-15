@@ -10,11 +10,13 @@ description: >
 
 ## EgoPro 工程约定
 
+修改配置绑定后按[工作台导出说明](../../../apps/workbench/README.md#编辑器配置目录)刷新 `content/erascript.schema.json`。`[EraRegistry]` 在 [PackSchema](../../../modules/content/Schema/PackSchema.cs) 自动收集内容声明，工作台合并卡片描述符。用[同步测试](../../../tests/EgoPro.Workbench.Tests/SchemaTests.cs)检查。VS Code 扩展 0.4.7 起需打开包含该文件的目录才能看到字段类型。
+
 从 [EgoPro.slnx](../../../EgoPro.slnx) 所在仓库根执行命令。先核对 [目录与依赖](../../../docs/ARCHITECTURE.md)、[新版内容加载](../../../modules/content/README.md) 和 [EraScript MIT](../../../notices/EraScript.txt)。同级 `../EraScript` 保持只读，语言支持的语法还需在游戏宿主登记才能生效。
 
 | 源文件 | 当前宿主约定 |
 |---|---|
-| [星辉城配置](../../../content/projects/starcity/data/) `.erc` | Xmake 风格调用。[PackCatalog](../../../modules/content/PackCatalog.cs) 注册 `story_pack`、`deck`、`rival`、`resident`、`activity`、`reply`、`ui_text`。卡片定义由 [CardBook](../../../modules/cards/CardBook.cs) 单独读取。每张卡、每个角色、每副预组独立一份文件 |
+| [星辉城配置](../../../content/projects/starcity/data/) `.erc` | Xmake 风格调用。[PackCatalog](../../../modules/content/PackCatalog.cs) 注册 `story_pack`、`deck`、`rival`、`resident`、`activity`、`reply`、`street_challenge`、`booster`、`ui_text` 和 [`ui_theme`](../../../modules/content/README.md#界面主题)。卡片定义由 [CardBook](../../../modules/cards/CardBook.cs) 单独读取。每张卡、每个角色、每副预组独立一份文件。可选[教学包](../../../content/projects/starcity/data/boosters/starter_pack.erc)的四档卡池只收本体卡，每个卡号出现一次，保底由宿主处理。[练习桌](../../../content/projects/starcity/data/challenges/sl_duel_1.erc)用 `set_reward_dp` 与 `set_personal_reward_dp` 分别声明借组和自组首胜 DP，正整数，发奖与存档交给宿主 |
 | [发牌规则](../../../content/projects/starcity/scripts/deal.ers) | [DealRule](../../../modules/content/EraScript/DealRule.cs) 调用 `rival_index(selected, seat)`，核对每次选牌后给两名宿敌分配剩余牌组的结果。索引从 0 开始 |
 | [场景](../../../content/projects/starcity/scripts/scenes/) `.erk` | [SceneCompiler](../../../modules/content/Dialogue/SceneCompiler.cs) 每个文件调用一个具名 `@EVENT`，产出有顺序的台词。发言人来自宿敌与住民 ID。[Reading](../../../modules/story/Reading.cs) 在显示时处理姓名、称呼和牌组占位符。开局、选牌和回信选择由故事流程管理。场景文件顶层的 `@TEXT greeting`、`@TEXT inscription` 和 `@TEXT reply` 分别提供住民问候、纪念卡题词与回信末句，不计入演出句数。 |
 | [决斗口上](../../../content/projects/starcity/scripts/duel/) `.erk` | [DuelDialogueCompiler](../../../modules/content/Dialogue/DuelDialogueCompiler.cs) 每个角色一个与 ERC 同名的文件，按 draw、activate、chain 各自选择一句。纯对白写到最后一句即可，未定义事件使用 `default.erk`。普通场景仍按一个文件一个事件编译。 |
@@ -60,7 +62,31 @@ EgoPro 的 `.erk` 指令统一大写。段落自然结束，提前结束用 `@RE
 
 同一角色连续说话时，可以单写 `ryugu_aone:`，下一层每行一句，等同于逐行写 `ryugu_aone.normal:`。见[青音的决斗口上](../../../content/mods/ryugu_sisters/scripts/duel/02_ryugu_aone.erk)。切换角色时退回原缩进。剧情与大厅用[分段播放器](../../../apps/game/features/story/dialogue/playback.gd)处理 `[-]` 确认和 `[WAIT 0.3]` 定时停顿。正文末尾的 `[>]` 自动继续，保留句中的显式确认。活动最后必须手动确认。每行只占一个剧情序号，决斗和预览只用可见正文。`@TEXT` 按字面显示。
 
-剧情和大厅可用 `@CALL sisters` 调用后文段落，按[龙宫初遇](../../../content/mods/ryugu_sisters/scripts/scenes/welcome_ryugu.erk)的写法合说。`AS` 只改本句显示名。所有角色都要注册，首位提供单人立绘。`LOG: false` 略过当前场景的玩家回看。决斗口上禁用合说和 `AS`。
+剧情和大厅可用 `@CALL sisters(level: "八")` 调用后文段落，按[龙宫初遇](../../../content/mods/ryugu_sisters/scripts/scenes/welcome_ryugu.erk)的写法合说。`AS` 只改本句显示名。所有角色都要注册，首位提供单人立绘。`LOG: false` 略过当前场景的玩家回看。决斗口上禁用合说和 `AS`。
+
+文件顶层的 `@ALIAS 青璃 = ryugu_aori` 只作用于发言位置。`@KOJO sisters(level: string)` 中的 `{level}` 使用段落参数。保留 `{honorific}` 等游戏占位符。剧情由宿主一次编译为固定台词，不要在场景里使用依赖 `Rng` 的随机池。剧情配音可用 `VOICE` 或 `ID`，资源范围和语言目录见[内容约定](../../../modules/content/README.md)。
+
+在[开场信件](../../../content/projects/starcity/scripts/scenes/intro.erk)中，`@ALIAS 林飒 = hayate.smile` 让 `林飒:` 继承微笑表情。`@FRAGMENT` 可带参数且不挂事件，用 `@CALL` 调用。段内跳转用 `@JUMP #name`，标记写 `@LABEL name`。剧情行内支持 `[@VOICE clip]`、`[@STOP_VOICE]`、`[@CLEAR]` 和场景动作。`[-][@ANIMATE hayate nod 0.3 & @VOICE intro.wind]` 在确认后同时点头和请求语音。决斗短句只取可见文字。
+
+剧本用 `@LET guest = "shiori"` 声明局部变量，更新用 `@SET`，条件写布尔表达式。用 `@CALL pair("hayate", guest)` 调用 `@PRESET pair`。预设每行只放一条可行内使用的演出指令，字幕、事件和流程留给独立片段或段落。根据[语言资源约定](../../../content/localization/README.md)在所属包内查找变体。
+
+EgoPro 的译文以工作台 `--export-text '@base'` 或 `--export-text ryugu_sisters` 的 JSON 为准。只填写 `translation`，保留分段键和玩家占位符。`{#reply}` 已展开，具名短语和使用它的句子分别翻译。用 `--locale ja-JP --scene intro --preview` 检查回退和剧情顺序。
+
+增量更新先导出所属包的最新模板，再用 `ers i18n diff 模板.json 旧译.json` 对照。`ers i18n sync 模板.json 旧译.json --out build/ja.json --review build/ja.review.json` 分开保存新表和复核记录。报告放在语言目录外。部分译文用 `ers i18n check 模板.json 旧译.json --allow-missing`，完整发布省略 `--allow-missing`。
+
+给配置的展示属性加 `[EraConfigField(Localized = true)]`。`ConfigTexts` 只处理明确标记的字符串、数组元素和映射值。名称与合说署名只影响显示。角色脚本取原名，卡号、效果索引和规则状态不随翻译改变。
+
+场景只从 `scripts/fragments/` 的只读内存副本导入独立片段，如 `@IMPORT { read_letter, pair } FROM "../fragments/letter.erk"` 和 `@CALL read_letter(hour: "六")`。片段库不能注册事件或再导入其他文件。住民扩展继续使用既有目录白名单。`[@STOP_VOICE & @CLEAR]` 在同一拍停音清屏。
+
+`@SCENE harbor fade 0.35` 切换到已安装的场景 PNG，过渡可用 `cut`、`fade`、`fade_black`、`wipe_left` 或 `wipe_right`。`@ANIMATE hayate nod 0.3` 只对主讲人使用 `nod` 或 `shake`。两者允许句中执行，独立命令须放在对应台词前，单次最多 30 秒。见[内容约定](../../../modules/content/README.md)。
+
+复用[双人预设](../../../content/projects/starcity/scripts/fragments/letter.erk)时写 `@CALL pair("hayate", "shiori")`。`@SHOW` 登场后才能 `@MOVE`。用 `[@MOVE hayate left & @MOVE shiori right]` 同时换位，每个站位限一人。`@CAMERA left 1.12 0.3` 以左侧为焦点，站位和焦点只用 `left`、`center`、`right`，倍率限 1 到 2。`@CAMERA center` 复位，`@HIDE_ALL` 全员退场。
+
+发言人用 `hayate.smile:` 选表情。已登场的听者用 `[@FACE hayate normal & @CAMERA left 1.12]`。`@LOOK hayate coat` 保留表情和站位，要求同包有 `art/actors/hayate/coat/normal.png`。表情图缺失时回退到同外观的普通表情。`@LOOK hayate default` 恢复默认外观。详见[外观规则](../../../modules/content/README.md)。
+
+自动翻页只替代隐式句尾确认。保留 `[-]`、`[PAUSE]` 的明确确认和 `[WAIT 0.3]` 的定时等待。EgoPro 记住当前句内的拍号，恢复时不重播已经发出的动作和声音。读完整句才推进已读范围，回看排除和是否已读分别判断。改稿后旧书签失效。
+
+「从这里读」在当前场景的已完成句子中选择起点。保留最远已读位置，关闭自动阅读，禁止跨过 `LOG: false` 或撤销结算。
 
 迁移旧稿时，先把原来的 `[-]` 改成 `[WAIT 0.25]`，再把原来的 `[>]` 改成 `[-]` 或 `[PAUSE]`。
 

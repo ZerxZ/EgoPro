@@ -1,21 +1,23 @@
 extends ColorRect
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 signal dismiss
 signal play
 const Style := preload("res://generated/egogui/skin.gd")
 
 func setup(chapter: Dictionary, words: Dictionary, profile: Dictionary) -> void:
 	set_meta("previous",get_viewport().gui_get_focus_owner())
-	var paper := Style.panel(Color("f3fbff"),18)
+	var paper := Style.sheet()
 	paper.set_content_margin_all(24)
 	%Page.add_theme_stylebox_override("panel",paper)
 	%Harbor.texture = load(chapter.art)
 	%Header.add_child(Style.label(words["title.city"],19,Color("afe7ff")))
 	%Header.add_child(Style.label(words["title.story"],36,Color.WHITE))
-	%Header.add_child(Style.label(words["title.issue"],21,Style.SUN))
+	%Header.add_child(Style.label(words["title.issue"],21,Palette.gold()))
 
 	if profile.is_empty():
-		var intro := Style.label(words["chapter.intro"],24)
+		var intro := Style.label(words["chapter.intro"],24,Palette.ink())
 		intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		intro.custom_minimum_size.y = 165
 		%Clues.add_child(intro)
@@ -23,7 +25,7 @@ func setup(chapter: Dictionary, words: Dictionary, profile: Dictionary) -> void:
 		var status: String = words[chapter.status].format(chapter)
 		if chapter.reply:
 			status = words["chapter.receipt"].format(chapter)
-		var heading := Style.label(profile.name + "     /     " + status,22,Style.BLUE)
+		var heading := Style.label(profile.name + "     /     " + status,22,Palette.accent())
 		heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		%Clues.add_child(heading)
 		for lead in chapter.leads:
@@ -49,7 +51,7 @@ func _add_lead(lead: Dictionary, words: Dictionary) -> void:
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.add_theme_stylebox_override("normal",Style.panel(Color("c2ecff") if lead.found else Color("e1e9f1"),8))
 	row.add_child(tag)
-	var title := Style.label(lead.title,21)
+	var title := Style.label(lead.title,21,Palette.ink())
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Style.fill(title)
 	row.add_child(title)

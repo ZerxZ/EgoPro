@@ -42,7 +42,7 @@ static func paint(s: Sheet, y: float, bottom: float, rd := false, paper := false
 
 static func _notes(s: Sheet, y: float, secondary: Color, paper: bool) -> float:
 	var material: String = s.data.get("materials","")
-	var limit: String = s.data.get("restriction","")
+	var limit: String = s.data.get("local_note",s.data.get("restriction",""))
 	if material.is_empty() and limit.is_empty(): return y
 	var hue := s.lower.darkened(0.64) if paper else s.lower.lightened(0.72)
 	var a := s.print_face.get_string_size(material,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x

@@ -15,6 +15,12 @@ var _time := 0.0
 var _unit := 1.0
 var _enemy := true
 var _side := false
+var _watch_slot: Rect2
+
+func dock_watch(slot: Rect2) -> void:
+	if slot==_watch_slot: return
+	_watch_slot = slot
+	_fit()
 
 func _ready() -> void:
 	hide()
@@ -96,11 +102,11 @@ func _fit() -> void:
 	animate(_time)
 
 func _side_layout() -> void:
-	# 两侧空位与共享 LP 同侧，特写不压住魔陷区或双方手牌。
-	_unit = minf(size.x*0.204/320.0,size.y/830.0)
+	# 战报留出的独立位置不遮住效果、卡文和场格。
+	_unit = _watch_slot.size.y/222. if _watch_slot.has_area() else minf(size.x*0.204/320.0,size.y/830.0)
 	var box := Vector2(274,222)*_unit
 	_surface.size = box
-	_place = Vector2(size.x-box.x-10 if _enemy else 10,size.y*0.50-box.y/2)
+	_place = _watch_slot.get_center()-box*.5 if _watch_slot.has_area() else Vector2(size.x-box.x-10 if _enemy else 10,size.y*0.50-box.y/2)
 	if _picture:
 		var ratio := _picture.get_size().aspect()
 		var crop := 0.62 if ratio>1.0 else 0.40

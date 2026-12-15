@@ -6,13 +6,13 @@ namespace EgoPro.Cards;
 public sealed partial class CardData
 {
     [EraConfigKey] public string Key { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Materials { get; set; } = "";
-    public string Restriction { get; set; } = "";
-    [EraConfigField(IsArray = true)] public List<string> Effects { get; set; } = [];
+    [EraConfigField(Localized = true)] public string Name { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Materials { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Restriction { get; set; } = "";
+    [EraConfigField(IsArray = true, Localized = true)] public List<string> Effects { get; set; } = [];
     [EraIgnore] public string Desc { get; internal set; } = "";
-    public string Requirement { get; set; } = "";
-    public string Resolution { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Requirement { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Resolution { get; set; } = "";
     public string Gender { get; set; } = "genderless";
     public int Id { get; set; }
     public string Print { get; set; } = "";
@@ -34,7 +34,7 @@ public sealed partial class CardData
     public int Type { get; set; }
     public int LeftScale { get; set; }
     public int RightScale { get; set; }
-    public string PendulumEffect { get; set; } = "";
+    [EraConfigField(Localized = true)] public string PendulumEffect { get; set; } = "";
     public int LinkMarkers { get; set; }
     public int Race { get; set; }
     public int Attribute { get; set; }

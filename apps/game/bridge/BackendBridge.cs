@@ -1,5 +1,6 @@
 using EgoPro.Cards;
 using EgoPro.Content;
+using EgoPro.Duel;
 using EgoPro.Domain;
 using EgoPro.Journey;
 using EgoPro.Lobby;
@@ -15,6 +16,11 @@ public partial class BackendBridge : Node
 
     private FrontDesk? _desk;
     private LocalCardMount? _localCards;
+    private readonly LocalRecipeShelf _localRecipes = new();
+    private readonly LoadoutCatalog _loadout = new();
+    private readonly LocalTrialSetup _trialSetup = new();
+    private LocalDuelSource? _trialSource;
+    private long? _authorizedTrial;
     private PackFiles? _files;
     private ArenaFeed? _arena;
     private readonly MatchClock _matchClock = new(TimeProvider.System);
@@ -36,11 +42,8 @@ public partial class BackendBridge : Node
         try
         {
             var files = new PackFiles();
-            var pack = PackReader.Load(files.Sources);
-            foreach (var member in pack.Residents)
-                if (files.SceneArt(member.Portrait) == null)
-                    throw new InvalidDataException($"缺少立绘 {member.Portrait}");
-            var cards = new CardBook(files.Sources, pack.PlayDecks, pack.Residents);
+            var (pack, cards) = files.ReadPack();
+            files.ValidateStageArt(pack);
             foreach (int id in cards.AddonCards)
             {
                 if (!ResourceLoader.Exists(Presenter.CardArt(cards, id)))
@@ -55,15 +58,32 @@ public partial class BackendBridge : Node
             var desk = new FrontDesk(new Prologue(pack, cards, directory), directory);
             if (_desk?.Area == Area.Home) desk.Act(0, "enter");
             var model = LobbyPresenter.Build(desk, files);
-            var settings = DisplayPreferences.Read(directory);
+            var settings = DisplayPreferences.Read(directory, files.ThemeIds);
+            var themes = new Godot.Collections.Array<Map>();
+            foreach (var theme in files.Themes)
+                themes.Add(new Map
+                {
+                    ["id"] = theme.Id, ["name"] = theme.Name, ["accent"] = theme.Accent,
+                    ["base"] = theme.Base, ["gold"] = theme.Gold
+                });
             model["display"] = new Map
             {
+                ["ui_themes"] = themes, ["ui_theme"] = settings.UiTheme, ["ui_custom"] = settings.UiCustom,
                 ["card_frame"] = settings.Frame, ["card_foil"] = settings.Foil,
+                ["local_art_windows"] = LoadArtWindows(directory),
                 ["sleeve_id"] = settings.Sleeve, ["fast_duel_motion"] = settings.FastDuelMotion,
                 ["sleeves"] = new Map { ["tide"] = PackFiles.Root + "art/scenes/tide_sleeve.png", ["astral"] = CardPreview.Trim },
                 ["reduce_motion"] = settings.ReduceMotion, ["card_trim"] = CardPreview.Trim
             };
             _preferencesPath = directory;
+            _replays = new(directory);
+            _playback = [];
+            _loadout.Cancel();
+            _freePlay.Clear();
+            _localRecipes.Cancel();
+            _trialSetup.Cancel();
+            _trialSource = null;
+            _authorizedTrial = null;
             _localCards?.Close();
             _localCards = OS.GetName() switch
             {
@@ -74,6 +94,7 @@ public partial class BackendBridge : Node
             StopDuel();
             _arena?.Dispose();
             _arena = null;
+            _watchSource.Clear();
             _files = files;
             _desk = desk;
             EmitSignal(SignalName.Changed, model);
@@ -91,28 +112,60 @@ public partial class BackendBridge : Node
         try
         {
             if (revision != _desk.Revision) throw new CampaignException("error.stale");
+            if (action == "dialogue_beat")
+            {
+                var reading = _desk.Area switch
+                {
+                    Area.Story when _desk.Story.Screen == Page.Dialogue => _desk.Story.Dialogue,
+                    Area.Conversation => _desk.Reception.Conversation,
+                    _ => throw new CampaignException("error.intent")
+                };
+                if (!int.TryParse(Field("index"), out int index)) throw new CampaignException("error.intent");
+                reading.RecordBeat(index);
+                return;
+            }
             if (action == "duel_motion")
             {
                 if (_desk.Area != Area.Duel || _preferencesPath is null) throw new CampaignException("error.intent");
-                var updated = DisplayPreferences.Read(_preferencesPath) with { FastDuelMotion = FastMotion() };
+                var updated = DisplayPreferences.Read(_preferencesPath) with { FastDuelMotion = Toggle("fast_duel_motion") };
                 updated.Write(_preferencesPath);
                 return;
             }
             if (action == "display" && _preferencesPath is not null && _desk.Area is Area.Title or Area.Home or Area.Practice or Area.Workshop or Area.Story)
             {
-                var current = DisplayPreferences.Read(_preferencesPath);
-                var frame = Field("card_frame");
-                var sleeve = data.ContainsKey("sleeve_id") ? Field("sleeve_id") : current.Sleeve;
-                if (!DisplayPreferences.Recognized(frame) || !DisplayPreferences.KnownSleeve(sleeve))
+                var current = DisplayPreferences.Read(_preferencesPath, _files.ThemeIds);
+                var updated = current with
+                {
+                    Frame = Preference("card_frame", current.Frame),
+                    Sleeve = Preference("sleeve_id", current.Sleeve),
+                    Foil = Toggle("card_foil", current.Foil),
+                    ReduceMotion = Toggle("reduce_motion", current.ReduceMotion),
+                    FastDuelMotion = Toggle("fast_duel_motion", current.FastDuelMotion),
+                    UiTheme = Preference("ui_theme", current.UiTheme),
+                    UiCustom = Preference("ui_custom", current.UiCustom)
+                };
+                if (!DisplayPreferences.Recognized(updated.Frame) || !DisplayPreferences.KnownSleeve(updated.Sleeve)
+                    || !updated.CanApplyTheme(_files.ThemeIds))
                     throw new CampaignException("error.intent");
-                new DisplayPreferences(frame, data["card_foil"].AsBool(), data["reduce_motion"].AsBool(),
-                    sleeve, FastMotion(current.FastDuelMotion)).Write(_preferencesPath);
+                updated.Write(_preferencesPath);
+                if (data.ContainsKey("ui_theme") && _desk.Area is Area.Title or Area.Home)
+                {
+                    var model = LobbyPresenter.Build(_desk, _files);
+                    model["display"] = new Map { ["ui_theme"] = updated.UiTheme, ["ui_custom"] = updated.UiCustom };
+                    EmitSignal(SignalName.Changed, model);
+                }
                 return;
             }
             if (_desk.Area == Area.Home && action == "reload") { Boot(); return; }
-            bool FastMotion(bool? fallback = null)
+            string Preference(string key, string fallback)
             {
-                if (!data.TryGetValue("fast_duel_motion", out var flag))
+                if (!data.TryGetValue(key, out var value)) return fallback;
+                if (value.VariantType != Variant.Type.String) throw new CampaignException("error.intent");
+                return value.AsString();
+            }
+            bool Toggle(string key, bool? fallback = null)
+            {
+                if (!data.TryGetValue(key, out var flag))
                     return fallback ?? throw new CampaignException("error.intent");
                 if (flag.VariantType != Variant.Type.Bool) throw new CampaignException("error.intent");
                 return flag.AsBool();
@@ -125,15 +178,52 @@ public partial class BackendBridge : Node
                 "cast" => Field("ids"),
                 "choose" or "edit" => Field("deck_id"),
                 "visit" => Field("activity"),
+                "rewind" => Field("index"),
                 _ => ""
             };
-            _desk.Act(revision, action, value, Field("gender"));
-            if (_desk.Area != Area.Workshop) _localCards?.Cancel();
-            if (_desk.Area != Area.Arena) _arena?.Stop();
+            var source = action == "local_trial" ? _trialSetup.Take(_desk) : null;
+            if (action == "edit_client") _loadout.Open(_desk, revision, Field("deck_id"));
+            else _desk.Act(revision, action, value, Field("gender"));
+            _loadout.Cancel();
+            _freePlay.Clear();
+            _trialSource = source;
+            _authorizedTrial = action == "local_trial" ? _desk.Revision : null;
+            if (action == "retry_challenge") CommitRecording();
+            if (_desk.Area != Area.Workshop)
+            {
+                var restore = _desk.Area == Area.Loadout || FreeDuel || _desk.Area == Area.Arena && YgoPro2Watch.Desktop ||
+                    _desk.Area == Area.Story && _desk.Story.Current is { } player &&
+                    _desk.Story.Screen switch
+                    {
+                        Page.City or Page.Practice or Page.Challenge => player.StoryDeck is { External.IsEmpty: false },
+                        Page.Replay => player.Challenge?.Local == true,
+                        _ => false
+                    };
+                _localCards?.Cancel(keepAutomaticRead: restore);
+                if (restore) _localCards?.RestoreConfigured();
+                _localRecipes.Cancel();
+                _trialSetup.Cancel();
+            }
+            if (_desk.Area != Area.Arena)
+            {
+                _arena?.Dispose();
+                _arena = null;
+                if (_watchSource.Selected) _watchSource.Clear();
+            }
             if (_desk.Area != Area.Duel) StopDuel();
             var next = action == "cast" && _desk.Area == Area.Home
                 ? LobbyPresenter.CastUpdate(_desk)
                 : LobbyPresenter.Build(_desk, _files);
+            if (_desk.Area is Area.Story or Area.Loadout && _localCards is { Loading: true }) next["loading_cards"] = true;
+            if (_desk.Area == Area.Loadout && _localCards != null)
+                next["client_sources"] = true;
+            if (FreeDuel) next["free_duel"] = true;
+            if (_desk.Area == Area.Arena)
+            {
+                next["ygopro2_desktop"] = YgoPro2Watch.Desktop;
+                next["ygopro2_root"] = YgoPro2Watch.Suggested(_preferencesPath!);
+            }
+            PrepareRecording(next);
             EmitSignal(SignalName.Changed, next);
         }
         catch (CampaignException ex) { Reject(ex.Key); }
@@ -149,8 +239,15 @@ public partial class BackendBridge : Node
 
     public override void _ExitTree()
     {
+        _loadout.Cancel();
+        _freePlay.Clear();
+        _trialSetup.Cancel();
+        _trialSource = null;
+        _authorizedTrial = null;
+        _localRecipes.Cancel();
         _localCards?.Close();
         StopDuel();
         _arena?.Dispose();
+        _watchSource.Close();
     }
 }

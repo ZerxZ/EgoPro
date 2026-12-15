@@ -67,8 +67,10 @@ func setup(n: int, source: Dictionary, cue: Dictionary, words: Dictionary, offse
 		shader.set_shader_parameter("broken",source.void=="negated")
 		_stamp.material = shader
 		_mount.add_child(_stamp)
-	var effect: String = words["duel.choice_pendulum"] if source.pendulum else (
-		words["duel.choice_effect"].format({"n":source.card.recorded_effect+1}))
+	var effect: String = words["duel.cue.link"].format({"n":n})
+	if source.pendulum: effect = words["duel.choice_pendulum"]
+	elif source.card.has("recorded_effect"):
+		effect = words["duel.choice_effect"].format({"n":source.card.recorded_effect+1})
 	var mark: String = words["duel.cue."+source.void] if stopped else effect
 	var flag := UI.Style.label(mark,16,UI.INK)
 	var heading: Font = get_tree().root.get_meta("card_heading")
@@ -103,14 +105,18 @@ func setup(n: int, source: Dictionary, cue: Dictionary, words: Dictionary, offse
 	accessibility_name = words["duel.cue.link"].format({"n":n})+"  "+tooltip_text
 	if stopped: accessibility_name += "  "+mark
 
-func sample(t: float) -> void:
-	var lift := smoothstep(.0,.28,t)
-	var pulse := sin(PI*smoothstep(.03,.54,t))
+func sample(t: float, reveal: float) -> void:
+	# 处理环先抬起，光脉冲抵达被无效的环时才压下封印。按钮命中区保持稳定。
+	var local := smoothstep(.19,.89,t) if _new_seal else t
+	var lift := smoothstep(.0,.28,local)
+	var pulse := sin(PI*smoothstep(.03,.54,local))
 	var push := pulse if _focus else 0.0
-	_mount.position.y = -10.0-(28.0*lift if _focus else .0)-7.*push
-	_mount.scale = Vector2.ONE*(.93+(.15*lift if _focus else .0)+push*.035)
-	_mount.rotation = _rest*(1.-lift if _focus else 1.)
-	_token.scale = Vector2.ONE*(1.+push*.19)
+	_mount.position.y = -10.+24.*(1.-reveal)-(28.*lift if _focus else .0)-6.*push
+	_mount.scale = Vector2.ONE*(.93+(.15*lift if _focus else .0)+push*.035-.12*(1.-reveal))
+	_mount.rotation = _rest*(1.-lift if _focus else 1.)-.08*(1.-reveal)
+	_token.scale = Vector2.ONE*(.76+.24*reveal+push*.16)
 	if _stamp:
-		_stamp.material.set_shader_parameter("t",t if _new_seal else 1.)
-		if _new_seal: _mount.position.x = sin(t*62.)*5.*pulse
+		_stamp.material.set_shader_parameter("t",local if _new_seal else 1.)
+		if _new_seal:
+			_stamp.modulate.a = smoothstep(.0,.18,local)
+			_mount.position.x = sin(local*TAU*1.7)*3.5*pulse

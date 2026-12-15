@@ -3,6 +3,7 @@ extends ColorRect
 signal closed
 
 const Skylight = preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Choice = preload("res://features/duel/arena/seat_choice.gd")
 
 var _grid: GridContainer
@@ -12,15 +13,15 @@ var _source: Choice
 
 func setup(words: Dictionary, seat: String, source: Choice, options: Array) -> void:
 	_source = source
-	color = Color("06192ed6")
+	color = Color(Palette.night(),0.84)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet = PanelContainer.new()
-	_sheet.add_theme_stylebox_override("panel", Skylight.panel(Color("dfedf8"),14))
+	_sheet.add_theme_stylebox_override("panel", Skylight.sheet())
 	add_child(_sheet)
 	var body := Skylight.column(Skylight.pad(_sheet,22,22),18)
 	var row := Skylight.row(body)
 	var title: String = words["arena.pick_deck" if source.item.has("art") else "arena.pick_person"]
-	var heading := Skylight.label(title.format({"seat":seat}),29)
+	var heading := Skylight.label(title.format({"seat":seat}),29,Palette.ink())
 	Skylight.fill(heading)
 	row.add_child(heading)
 	var cancel := Skylight.button(words["arena.cancel"])
@@ -39,7 +40,7 @@ func setup(words: Dictionary, seat: String, source: Choice, options: Array) -> v
 	_scroll.add_child(_grid)
 	for item: Dictionary in options:
 		var pick := Choice.new()
-		pick.name = "Pick_" + item.id
+		pick.name = ("Pick_" + str(item.id)).validate_node_name()
 		var selected: bool = item.id == source.item.id
 		pick.configure(item,"",words["arena.selected"] if selected else "",selected)
 		pick.pressed.connect(_choose.bind(item))

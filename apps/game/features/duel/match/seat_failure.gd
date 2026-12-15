@@ -42,14 +42,18 @@ func setup(model: Dictionary, report: Dictionary, sleeve: Texture2D, flat: bool)
 	_replay = UI.button(actions,"Replay",words["duel.again"],restart.emit,true,58)
 	_replay.icon = Retry
 	_replay.add_theme_constant_override("icon_max_width",22)
-	_modes = UI.button(actions,"Modes",words["duel.prep"],leave.emit,false,58)
+	var local: bool = model.get("local_trial",false)
+	_replay.visible = not local
+	var destination := "workshop.return" if local else "duel.prep"
+	if model.get("borrowed",false): destination = "challenge.return"
+	_modes = UI.button(actions,"Modes",words[destination],leave.emit,false,58)
 	for button in [_replay,_modes]:
 		button.custom_minimum_size.x = 188
 		UI.Style.fill(button)
 	resized.connect(_fit)
 	$Notice.minimum_size_changed.connect(_fit)
 	_fit()
-	_replay.grab_focus.call_deferred()
+	(_modes if local else _replay).grab_focus.call_deferred()
 
 func _plate(plate: Control, enemy: bool, caption: String, data: Dictionary, index: int,
 		seats: Array, words: Dictionary) -> void:

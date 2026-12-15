@@ -1,5 +1,7 @@
 extends Control
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 var _image: Texture2D
 var _screen := ""
 var _last: Texture2D
@@ -35,8 +37,8 @@ func _draw() -> void:
 	if not _image: return
 	if _last: _paint(_last, 1.0)
 	_paint(_image, _mix if _last else 1.0)
-	var night := Color("061c37")
-	var clear := Color("07182900")
+	var night := Palette.night()
+	var clear := Color(night,0)
 	var a := Color(night, 0.87)
 	if _screen == "home":
 		draw_polygon([Vector2(0,size.y*0.68),Vector2(size.x,size.y*0.68),size,Vector2(0,size.y)],[clear,clear,Color(night,0.56),Color(night,0.56)])

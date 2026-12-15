@@ -5,7 +5,7 @@ signal filters_requested
 signal preference(action: String, code: int, text: String)
 
 const Skylight = preload("res://generated/egogui/skin.gd")
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
 const Filter = preload("card_filters.gd")
 const LocalPool = preload("local_pool.gd")
 const LOCAL := 3
@@ -123,12 +123,13 @@ func setup(words: Dictionary, model: Dictionary) -> void:
 
 func bind_local(request: Callable, label: String) -> void:
 	if _local:
-		if is_local(): _switch(0)
 		_local.clear_catalog()
-		_forget_local_position()
 		_sources[LOCAL].text = label
 		_sources[LOCAL].tooltip_text = label
 		_sources[LOCAL].visible = not label.is_empty()
+		if is_local(): _switch(0)
+		else: _apply(scroll.scroll_vertical)
+		_forget_local_position()
 		return
 	if label.is_empty(): return
 	_local = LocalPool.new()
@@ -140,6 +141,8 @@ func bind_local(request: Callable, label: String) -> void:
 		source.icon = null
 		source.clip_text = true
 		source.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_sources[0].size_flags_stretch_ratio = 1.35
+	_sources[0].add_theme_font_size_override("font_size",17)
 	var caption: String = _words["workshop.local_source"] if label.is_empty() else label
 	var tab := Ui.button(_sources[0].get_parent(),"LocalPool",caption,false,true)
 	tab.size_flags_stretch_ratio = 1.15
@@ -149,25 +152,27 @@ func bind_local(request: Callable, label: String) -> void:
 	_fit()
 
 func show_local() -> void:
-	if not _local: return
+	if not _local or not _sources[LOCAL].visible: return
 	_switch(LOCAL)
 	_sources[LOCAL].grab_focus.call_deferred()
 
 func show_loaded_source() -> void:
-	# 再进工坊和后台读库完成都默认展示本地卡。玩家已经在查卡时，保留其输入和焦点。
-	if not _local or _source!=0 or scroll.scroll_vertical>0: return
-	if not search.text.is_empty() or not filters.is_empty() or _limit>=0 or not _related_ids.is_empty(): return
-	var focus := get_viewport().gui_get_focus_owner()
-	if focus and is_ancestor_of(focus): return
-	_switch(LOCAL)
+	# 后台挂载前输入的查卡条件同样参与完整目录检索，不切页也不抢输入焦点。
+	if _combined(): _apply(scroll.scroll_vertical)
+
+func _combined() -> bool:
+	return _source==0 and _local!=null and _sources[LOCAL].visible and _related_ids.is_empty()
 
 func is_local() -> bool:
 	return _source==LOCAL
 
 func local_card(code: int) -> Dictionary:
-	return _grid.card(code) if is_local() else {}
+	return _grid.card(code) if is_local() or _combined() else {}
 
 func _change_local() -> void:
+	if _combined():
+		_reset_positions()
+		return
 	if not is_local(): return
 	_forget_local_position()
 	_apply()
@@ -177,14 +182,15 @@ func _forget_local_position() -> void:
 	_positions.erase(_key(true,LOCAL))
 
 func _search_changed(value: String) -> void:
-	if not is_local():
+	if not is_local() and not _combined():
 		_reset_positions()
 		return
 	# 输入法连续提交时合并查询。旧的命中区域不能响应右键和拖入。
 	stop_glide()
 	_grid.hide()
 	_empty.hide()
-	_local.edit(value)
+	if is_local(): _local.edit(value)
+	else: _local.queue_search()
 
 func preferences(model: Dictionary) -> void:
 	favorites = model.get("favorites",PackedInt32Array())
@@ -220,12 +226,21 @@ func _submitted(value: String) -> void:
 		_local.submit(value)
 		return
 	if not value.strip_edges().is_empty(): preference.emit("search",0,value.strip_edges())
+	if _combined(): _apply()
 	_advanced.grab_focus.call_deferred()
 
 func focus_search() -> void:
 	if _source==2: _switch(0)
 	search.grab_focus()
 	search.select_all()
+
+func focus_card(code: int) -> void:
+	stop_glide()
+	if not _grid.focus_visible(code): _sources[_source].grab_focus()
+
+func navigate_card(tile: Button, key: Key) -> bool:
+	stop_glide()
+	return _grid.navigate(tile,key)
 
 func _switch(source: int) -> void:
 	_positions[_key()] = scroll.scroll_vertical
@@ -235,11 +250,11 @@ func _switch(source: int) -> void:
 		search.max_length = 128 if external else 0
 		search.placeholder_text = _words["workshop.local_search" if external else "workshop.search"]
 		search.text = _local.query if external else _builtin_query
-		_local.activate(external)
 		_tabs[0].get_parent().visible = not external
 		_related.visible = not external
 		_advanced.visible = not external
 	_source = source
+	if _local: _local.activate(external)
 	if source==2: _history_order = _recent.duplicate()
 	_history.get_parent().visible = source==2
 	_clear_recent.visible = source==2
@@ -315,21 +330,30 @@ func refresh_limits() -> void:
 	_grid.refresh_limits()
 	if _local: _local.invalidate()
 	# 不重建卡池，保留输入法、关联浏览和各分组的滚动位置。
-	if is_local() or _limit>=0: _apply(scroll.scroll_vertical)
+	if is_local() or _combined() or _limit>=0: _apply(scroll.scroll_vertical)
 
 func _reset_positions() -> void:
-	_positions.clear()
+	# 本地页有独立的关键词与卡种，主卡池的筛选不重置它的浏览位置。
+	for key: int in _positions.keys():
+		if key!=_key(false,LOCAL) and key!=_key(true,LOCAL): _positions.erase(key)
 	_apply()
 
 func _apply(position := 0) -> void:
 	stop_glide()
 	_filter_revision += 1
 	var pending := _filter_revision
-	if is_local():
-		if not _local.refresh(): return
-		_empty.text = _words[_local.results.error]
-		_empty.visible = _local.results.total==0
-		_grid.display_results(_local.results)
+	if _combined() or is_local():
+		var matches := _local.results
+		var changed_query := true
+		if is_local():
+			if not _local.refresh(): return
+		else:
+			changed_query = _local.refresh_catalog(search.text,filters,SORTS[_sort],_limit,_cards.size())
+			matches = _local.catalog
+			_update_counts(matches.total)
+		_empty.text = _words[matches.error]
+		_empty.visible = matches.total==0
+		if changed_query or not _grid.showing(matches): _grid.display_results(matches)
 	else: _apply_builtin()
 	await get_tree().process_frame
 	if pending==_filter_revision: scroll.set_deferred("scroll_vertical",position)
@@ -353,16 +377,22 @@ func _apply_builtin() -> void:
 		if not filters.is_empty() and not Filter.matches(card,filters): continue
 		matches.append(card)
 	var found := matches.size()
-	for i in _tabs.size(): Ui.select(_tabs[i],i==_limit+1)
-	Ui.select(_advanced,not filters.is_empty())
-	_sources[0].text = _words["workshop.count"].format({"n":found if _source==0 else _indexed.size()})
-	_sources[1].text = _words["workshop.favorites"].format({"n":found if _source==1 else favorites.size()})
-	_sources[2].text = _words["workshop.history"].format({"n":_recent.size()})
-	_clear_recent.disabled = _recent.is_empty()
+	_update_counts(found)
 	_empty.text = _words["workshop.empty_favorites" if _source==1 and favorites.is_empty() else "workshop.no_result"]
 	if _source==2 and _recent.is_empty(): _empty.text = _words["workshop.empty_recent"]
 	_empty.visible = found==0
 	_grid.display(matches)
+
+func _update_counts(found: int) -> void:
+	for i in _tabs.size(): Ui.select(_tabs[i],i==_limit+1)
+	Ui.select(_advanced,not filters.is_empty())
+	var total := found if _source==0 else _indexed.size()
+	if _local and _sources[LOCAL].visible: total = _local.catalog_size(_cards.size())
+	_sources[0].text = _words["workshop.count"].format({"n":total})
+	_sources[0].tooltip_text = _sources[0].text
+	_sources[1].text = _words["workshop.favorites"].format({"n":found if _source==1 else favorites.size()})
+	_sources[2].text = _words["workshop.history"].format({"n":_recent.size()})
+	_clear_recent.disabled = _recent.is_empty()
 
 func _sort_cards() -> void:
 	_sort = (_sort+1)%SORTS.size()
@@ -402,7 +432,7 @@ func _toggle_view(view: Button) -> void:
 	_list_mode = not _list_mode
 	view.text = _words["workshop.grid" if _list_mode else "workshop.list"]
 	_fit()
-	_apply(_grid.row_offset(anchor) if is_local() else _positions.get(_key(),0))
+	_apply(_grid.row_offset(anchor) if is_local() or _combined() else _positions.get(_key(),0))
 
 func mark(card: Dictionary, counts: Dictionary) -> void:
 	# 浏览历史时保留当前位置，切回此页才重新按最近浏览顺序排列。

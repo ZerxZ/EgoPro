@@ -92,7 +92,7 @@ public sealed class LocalCardArchive : IDisposable
     }
 
     // 预检单卷 ZIP 的末尾记录。目录必须恰好位于末尾记录之前，不能只信任声明的目录大小。
-    private static int CheckDirectory(Stream input)
+    internal static int CheckDirectory(Stream input)
     {
         Span<byte> end = stackalloc byte[22];
         long boundary = input.Length - end.Length;

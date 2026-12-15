@@ -37,24 +37,23 @@ func selection() -> Array[Dictionary]:
 		result.append({"person":_player if i == 0 else _people[i].item, "deck":_decks[i].item})
 	return result
 
+func set_leads(mine: Dictionary, rival: Dictionary, other: Dictionary) -> void:
+	_decks[0].select(mine)
+	_decks[2].select(other)
+	_people[2].select(rival)
+
 func _build_modes(initial: int) -> void:
 	add_theme_constant_override("separation",18)
 	var bar := Skylight.row(self,10)
 	var group := ButtonGroup.new()
 	for i in MODES.size():
 		var key: String = "tag_prep." + MODES[i]
-		var button := Skylight.button(_words[key])
+		var button := HUD.mode_button(_words[key])
 		button.name = "PartnerMode" + str(i)
 		button.icon = load("res://generated/starcity/art/icons/" + ICONS[i] + ".svg")
 		button.add_theme_constant_override("h_separation",12)
 		button.add_theme_constant_override("icon_max_width",26)
-		for state in ["icon_normal_color","icon_hover_color","icon_pressed_color","icon_focus_color","icon_hover_pressed_color"]:
-			button.add_theme_color_override(state,Skylight.INK)
-		var selected: StyleBoxFlat = button.get_theme_stylebox("normal").duplicate()
-		selected.bg_color = Skylight.SUN
-		selected.border_color = Color("e6ad3b")
-		for state in ["pressed","hover_pressed"]:
-			button.add_theme_stylebox_override(state,selected)
+		Formation.paint(button,"tab")
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = initial == i

@@ -4,6 +4,7 @@ signal cancel
 signal chosen(index: int)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Choice := preload("res://features/duel/prep/choice.gd")
 
 var _decks: Array
@@ -17,10 +18,10 @@ var _confirm: Button
 func setup(words: Dictionary, decks: Array, selected: int, role: String) -> void:
 	_decks = decks
 	_count_text = words["draft.count"]
-	var paper := Skylight.panel(Color("f0f9ff"), 16)
+	var paper := Skylight.sheet()
 	paper.set_content_margin_all(24)
 	%Sheet.add_theme_stylebox_override("panel",paper)
-	var title := Skylight.label(words["prep.picker"].format({"side":role}),29)
+	var title := Skylight.label(words["prep.picker"].format({"side":role}),29,Palette.ink())
 	Skylight.fill(title)
 	%Header.add_child(title)
 	var back := Skylight.button(words["common.back"])
@@ -36,9 +37,9 @@ func setup(words: Dictionary, decks: Array, selected: int, role: String) -> void
 		tile.setup(decks[i])
 		tile.pressed.connect(_pick.bind(i))
 		_items.append(tile)
-	_count = Skylight.label("",20,Skylight.BLUE)
+	_count = Skylight.label("",20,Palette.accent())
 	%Details.add_child(_count)
-	_hint = Skylight.label("",20)
+	_hint = Skylight.label("",20,Palette.ink())
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%Details.add_child(_hint)
 	_confirm = Skylight.button(words["prep.accept"],true)

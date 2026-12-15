@@ -8,22 +8,22 @@ namespace EgoPro.Content;
 internal static class DuelDialogueCompiler
 {
     internal static async Task<Dictionary<string, DuelDialogue>> ReadAsync(
-        IReadOnlyDictionary<string, string> files, CastCatalog cast)
+        IReadOnlyDictionary<string, string> files, CastCatalog cast, StoryLocalization languages)
     {
         const string common = "scripts/duel/default.erk";
         var fallback = files.TryGetValue(common, out var source)
-            ? await ReadFileAsync(common, source, "duelist") : [];
+            ? await ReadFileAsync(common, source, "duelist", languages) : [];
         var profiles = new Dictionary<string, Dictionary<string, string[]>>(StringComparer.Ordinal);
         foreach (var (path, text) in files)
         {
             if (path == common || !path.StartsWith("scripts/duel/", StringComparison.Ordinal) ||
                 !path.EndsWith(".erk", StringComparison.Ordinal)) continue;
             var speaker = cast.DuelSpeaker(path);
-            profiles.Add(speaker, await ReadFileAsync(path, text, speaker));
+            profiles.Add(speaker, await ReadFileAsync(path, text, speaker, languages));
         }
 
         var result = new Dictionary<string, DuelDialogue>(StringComparer.Ordinal);
-        foreach (var (id, _) in cast.Speakers)
+        foreach (var (id, _, _) in cast.Speakers)
         {
             var profile = profiles.GetValueOrDefault(id);
             string[] Lines(string kind) => profile?.GetValueOrDefault(kind) ?? fallback.GetValueOrDefault(kind) ?? [];
@@ -32,7 +32,7 @@ internal static class DuelDialogueCompiler
         return result;
     }
 
-    private static async Task<Dictionary<string, string[]>> ReadFileAsync(string path, string source, string speaker)
+    private static async Task<Dictionary<string, string[]>> ReadFileAsync(string path, string source, string speaker, StoryLocalization languages)
     {
         try
         {
@@ -43,6 +43,7 @@ internal static class DuelDialogueCompiler
             if (vm.SayHistory.Count != 0) throw new InvalidDataException("口上必须写在事件内");
             var player = new EraDialoguePlayer(vm.Backend, vm.Compiler.Catalog.KojoCatalog);
             var lines = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var hook in vm.Hooks.GetHooks("Event"))
             {
                 string kind = hook.PositionalArgs.Single().Read<string>();
@@ -58,14 +59,25 @@ internal static class DuelDialogueCompiler
                         || plan.SpeakerIds.Count != 0 || plan.DisplayName is not null)
                         throw new InvalidDataException($"口上只能由 {speaker} 发言");
                     // 对局不等待阅读输入，短句池只保留可见正文。
-                    return plan.VisibleText.Trim();
+                    string key = $"duel.{kind}.{StoryLocalization.LineKey(plan, speaker)}";
+                    string value = plan.VisibleText.Trim();
+                    if (!values.TryAdd(key, value) && values[key] != value)
+                        throw new InvalidDataException($"同一口上 ID 对应不同台词 {key}");
+                    return key;
                 }).ToArray();
-                if (choices.Length is 0 or > 16 || choices.Any(t => t.Length is 0 or > 48 || t.Any(char.IsControl)))
+                if (choices.Length is 0 or > 16 || choices.Any(key => Invalid(values[key])))
                     throw new InvalidDataException($"{kind} 需要 1–16 行短句，每句 1–48 字符");
                 lines.Add(kind, choices);
             }
             if (lines.Count == 0) throw new InvalidDataException("缺少决斗事件");
-            return lines;
+            var translate = languages.Bind(path, values, (key, text) =>
+            {
+                if (Invalid(text.Trim())) throw new InvalidDataException($"{key} 译文每句需要 1–48 字符且不可换行");
+            });
+            return lines.ToDictionary(pair => pair.Key,
+                pair => pair.Value.Select(key => translate(key).Trim()).ToArray(), StringComparer.Ordinal);
+
+            static bool Invalid(string text) => text.Length is 0 or > 48 || text.Any(char.IsControl);
         }
         catch (Exception e)
         {

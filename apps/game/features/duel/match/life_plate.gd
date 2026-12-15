@@ -109,8 +109,13 @@ func present(lp: int, hand: String, first := false) -> void:
 		_trail(float(old) / _peak)
 		_effect.tween_method(_trail, float(old) / _peak, ratio, 0.36).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-func change_life(delta: int) -> void:
-	if _life >= 0: present(maxi(0,_life+delta),%Hand.text)
+func change_life(delta: int, depleted := false) -> void:
+	# 同批可能先有绝对 LP 更新，归零以收包时的确认结果为准。
+	if depleted: present(0,%Hand.text)
+	elif _life >= 0: present(maxi(0,_life+delta),%Hand.text)
+
+func value_center() -> Vector2:
+	return %Value.get_global_transform()*(%Value.size*.5)
 
 func _trail(ratio: float) -> void:
 	_glass.set_shader_parameter("trail", ratio)

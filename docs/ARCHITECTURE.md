@@ -1,5 +1,7 @@
 # 工程目录与依赖方向
 
+[导出预设](../apps/game/export_presets.cfg)区分 Windows x64、Android ARM64 和模拟器。[资源投影](../apps/game/Resources.targets)在发布时只保留目标平台的原生核心，剔除 WindBot 示例数据。决斗者牌组在内存传给 WindBot。真人和观战在交锋后检查紧邻的公开伤害，只向表现层提供 `FinalBlow` 标记。扣血和终局仍各用自己的协议消息。
+
 从仓库根打开 [EgoPro.slnx](../EgoPro.slnx)。Godot 只打开 [apps/game/project.godot](../apps/game/project.godot)。[旧工程](../legacy/egopro/)保留原有内部结构，供追溯与对照测试。
 
 ```text
@@ -33,7 +35,7 @@ EgoPro/
 │   │   ├── scripts/    .ers 规则、text/*.erk 界面台词、scenes/*.erk 剧情与角色台词、duel/*.erk 口上、cards/ 原生 Lua
 │   │   └── art/        cards/ 卡图和 scenes/ 场景、立绘
 │   ├── mods/           随附住民包与装载约定
-│   └── localization/   规划中的语言包约定
+│   └── localization/   各包语言资源与文本导出约定
 ├── labs/arch/          Arch ECS 与普通 C# 模拟对照
 ├── tests/              按功能拆分的 .NET 回归工程
 ├── tools/              边界检查、构建、隔离测试、导出验收
@@ -48,12 +50,23 @@ EgoPro/
 | 启动、返回、输入 | [入口](../apps/game/bootstrap/) → [页面](../apps/game/features/) → [桥接](../apps/game/bridge/) | [EgoGui](../modules/egogui/) | [真实场景](../apps/game/checks/prologue.gd) |
 | 换人、会话与当前档案 | [大厅](../apps/game/features/lobby/) → [模式和偏好](../modules/lobby/) | [住民包](../content/mods/) | [大厅测试](../tests/EgoPro.Journey.Tests/LobbyTests.cs) |
 | 查档、建档和行动 | [世界](../modules/world/) → [身份与存储](../modules/profiles/)、[余额](../modules/economy/) | [活动](../content/projects/starcity/data/activities/) | [世界测试](../tests/EgoPro.World.Tests/) |
+| 街区借组、自组与结算 | [任务与借组](../modules/story/StreetTable.cs) → [真人席终场](../apps/game/bridge/BackendBridge.Duel.cs) → [世界结算](../modules/world/Progression/CampaignRules.cs) | [练习桌配置](../content/projects/starcity/data/challenges/sl_duel_1.erc) | [开局与重试](../tests/EgoPro.Journey.Tests/BorrowedMatchTests.cs)、[奖励与档案](../tests/EgoPro.Journey.Tests/ChallengeSettlementTests.cs) |
+| 教学包与库存 | [报价](../modules/story/BoosterCounter.cs) → [抽取与库存](../modules/economy/BoosterShop.cs) → [同档提交](../modules/world/Campaign.cs) → [只读投影](../apps/game/bridge/BoosterPresenter.cs) | [卡包 ERC](../content/projects/starcity/data/boosters/starter_pack.erc) | [柜台](../tests/EgoPro.Journey.Tests/BoosterCounterTests.cs)、[库存与收据](../tests/EgoPro.Journey.Tests/PackInventoryTests.cs) |
 | 选牌、宿敌和回信 | [故事](../modules/story/) → [卡组](../modules/decks/)、[卡片](../modules/cards/) | [发牌规则](../content/projects/starcity/scripts/deal.ers)、[剧情](../content/projects/starcity/scripts/scenes/) | [流程测试](../tests/EgoPro.Journey.Tests/) |
 | 新的声明和脚本指令 | [内容读取](../modules/content/) → [共享契约](../modules/contracts/) | [星辉城](../content/projects/starcity/) | [沙箱和配置测试](../tests/EgoPro.Content.Tests/) |
 | 卡面与检视 | [预览快照](../apps/game/bridge/CardPreview.cs) → [EgoGui 卡面](../modules/egogui/godot/cards/) | [卡片声明](../content/projects/starcity/data/cards/)、[显示偏好](../modules/lobby/DisplayPreferences.cs)、[缩放纹理](../modules/egogui/godot/cards/card_texture.gd)、[字体](../apps/game/fonts/) | [排版和底印](CARD_FRAMES.md) |
 | 真人单打与本地搭档双打 | [备战](../apps/game/features/duel/prep/) → [牌桌](../apps/game/features/duel/match/) → [席位队列](../apps/game/bridge/PlayerFeed.cs) | [真人席位](../modules/duel/Room/PlayerSeat.cs) | [真人席位测试](../tests/EgoPro.Duel.Tests/PlayerSeatTests.cs) |
 | 决斗口上 | [沙箱编译](../modules/content/Dialogue/DuelDialogueCompiler.cs) → [台词轮换与特写](../apps/game/features/duel/speech/) | [角色 ERK](../content/projects/starcity/scripts/duel/)和[观战发言席位](../modules/duel/Protocol/SpectatorTrace.cs) | [内容约定](../modules/content/README.md) |
-| 剧情与大厅对白 | [编译片段](../modules/content/Dialogue/StoryPresentation.cs) → [替换称呼与保护活动结算](../modules/story/Reading.cs) → [按句播放](../apps/game/features/story/dialogue/playback.gd)与[已读台词](../apps/game/features/story/dialogue/history.gd) | [开局剧本](../content/projects/starcity/scripts/scenes/intro.erk)每行占一个剧情序号，句内停顿不翻页 | [内容约定](../modules/content/README.md) |
+| 剧情与大厅对白 | [编译片段](../modules/content/Dialogue/StoryPresentation.cs) → [替换称呼](../modules/story/Reading.cs)与[校验重读目标](../modules/story/Reading.History.cs) → [按句播放](../apps/game/features/story/dialogue/playback.gd)与[已读台词](../apps/game/features/story/dialogue/history.gd) | [开局剧本](../content/projects/starcity/scripts/scenes/intro.erk)每行占一个剧情序号，句内停顿不翻页 | [内容约定](../modules/content/README.md) |
+| 剧情演出 | [预设与角色校验](../modules/content/Dialogue/StoryDirections.cs) → [视图数据](../apps/game/bridge/DialoguePresenter.cs) → [舞台](../apps/game/features/story/dialogue/stage.gd) | 同组动作并行，换拍终止旧轨。续读从场景和拍号重建背景、角色与镜头，已读仍按整句提交 | [开场演出](../modules/content/README.md) |
+| 镜头与多人站位 | [资源检查](../modules/content/Dialogue/SceneResources.cs) → [续读构图](../modules/story/Reading.Stage.cs) → [视图映射](../apps/game/bridge/StagePresenter.cs) → [角色绘制](../apps/game/features/story/dialogue/stage_cast.gd) | 内容层按整组检查占位。空角色数组表示全员退场，省略表示沿用。客户端负责插值和窗口适配 | [双人片段](../content/projects/starcity/scripts/fragments/letter.erk) |
+| 角色外观与转场 | [角色状态](../modules/content/Dialogue/StoryCast.cs) → [图片依赖](../modules/content/Dialogue/StoryArtwork.cs)与[表情回退](../modules/content/Dialogue/StoryPortraits.cs) → [绘制](../apps/game/features/story/dialogue/stage_cast.gd)与[背景转场](../apps/game/features/story/dialogue/stage_backdrop.gd) | 外观、表情、站位分别保留。立绘只从所属包选择。换拍完成未结束的过渡 | [图片测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
+| 剧情配音 | [语言和键](../modules/content/Dialogue/StoryVoices.cs) → [剧本所属包](../apps/game/bridge/PackFiles.cs) → [对话页](../apps/game/features/story/dialogue/dialogue.gd) | 契约只保存剧本来源和逻辑键，句中语音跟随 StoryBeat，语言和音频对象属于客户端 | [配音回退与台词测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs) |
+| 剧情图片变体 | [同包语言查询](../modules/content/Dialogue/StoryLocalizedArt.cs) → [包内资源](../apps/game/bridge/PackFiles.cs) | 由基础图确定归属，剧情背景和立绘按语言选择。工作台验证包内变体 | [立绘与语言回退](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
+| 界面和台词译文 | [包归属](../modules/content/Localization/PackLanguages.cs) → [原文与译文校验](../modules/content/Localization/StoryLocalization.cs) → [剧情分段](../modules/content/Localization/SceneTexts.cs) | 工作台导出原文，游戏按语言读取同包译文。阅读版本以原计划为准 | [跨语言续读](../tests/EgoPro.Journey.Tests/ReadingLanguageTests.cs) |
+| 配置译文 | [声明绑定](../modules/content/Localization/ConfigTexts.cs) → [角色和活动](../modules/content/PackCatalog.cs)、[卡片](../modules/cards/CardBook.cs) | 角色原名供脚本读取，家族用原分组，卡片按效果序号合成卡文 | [语言检阅](../tests/EgoPro.Workbench.Tests/LanguageReviewTests.cs) |
+| 编辑器配置目录 | [内容注册表](../modules/content/Schema/PackSchema.cs)和[卡片](../modules/cards/CardData.cs) → [作者工作台](../apps/workbench/README.md#编辑器配置目录) | 编辑器读取随内容提供的 JSON。游戏继续使用 C# 生成绑定，无需读取编辑器配置 | [目录同步测试](../tests/EgoPro.Workbench.Tests/SchemaTests.cs) |
+| 剧情续读 | [编译播放属性](../modules/content/Dialogue/StoryPresentation.cs) → [已读范围与位置](../modules/story/Reading.Progress.cs) → [独立书签存储](../modules/profiles/Storage/ReadingStore.cs) | 按内容包、档案和大厅或故事分开保存。恢复前校验场景版本、天数、回信分支和活动资格。活动结算仍由世界档案决定 | [续读回归](../tests/EgoPro.Journey.Tests/ReadingProgressTests.cs) |
 | AI 单打、四席双打 | [游戏观战](../apps/game/features/duel/arena/) 或 [无头入口](../apps/headless/) → [决斗](../modules/duel/) | [牌组](../content/projects/starcity/data/decks/)、[Lua](../content/projects/starcity/scripts/cards/) | [决斗测试](../tests/EgoPro.Duel.Tests/) |
 | 自由构筑 | [编辑页](../apps/game/features/decks/workshop/) → [大厅草稿](../modules/lobby/FreeDecks.cs) → [配方与撤销](../modules/decks/README.md) | [卡池](../modules/cards/CardBook.cs)、[卡种顺序](../modules/cards/CardCatalog.cs)、[文案](../content/projects/starcity/data/text/workshop.erc) | [草稿测试](../tests/EgoPro.Journey.Tests/DeckDraftTests.cs)、[触摸与返回](../apps/game/checks/workshop_check.gd) |
 | 角色与剧情检阅 | [工作台](../apps/workbench/) → [作者服务](../modules/authoring/) | 复用游戏的内容读取与卡表 | [工作台测试](../tests/EgoPro.Workbench.Tests/) |
@@ -63,23 +76,45 @@ EgoPro/
 
 1. 三个应用可以分开构建。领域模块不能反向引用应用或测试。只有游戏宿主依赖 Godot。共享 UI 的源码位于 `modules/egogui/godot`，不得引用具体页面。页面之间通过 [路由](../apps/game/bootstrap/routes.gd) 切换。
 2. 例如点击卡店代班时，页面发送活动 ID 和界面版本。故事流程负责打开对白，世界模块在完成后写入档案。活动的 DP 来自配置。取消、重复点击和旧页面迟到的命令不能越过这条路径。
-3. [资源构建](../apps/game/Resources.targets)将共享脚本、星辉城和白名单 Mod 的脚本与美术复制到 `res://generated/`。当前游戏包内可运行大厅、序章和原生对战。无头入口直接读卡片、牌组与 Lua，工作台直接读项目源文件。三者不共享存档或运行状态。
+3. [资源构建](../apps/game/Resources.targets)将共享脚本、星辉城和白名单 Mod 的脚本、美术、文本译文与可选配音复制到 `res://generated/`。当前游戏包内可运行大厅、序章和原生对战。无头入口直接读卡片、牌组与 Lua，工作台直接读项目源文件。三者不共享存档或运行状态。
 4. 同级 EraScript 和 YGOProSharp 保持独立。前者只由卡片与内容模块直接引用，后者只由决斗模块引用。Arch 仅进实验工程。变更引用同时维护 [边界检查](../tools/check_structure.py) 和 [根解决方案](../EgoPro.slnx)。
 5. 新系统在[路线图](ROADMAP.md)先注明所有者、输入、产出和验收场景，有首个可运行行为时再建项目。旧代码分行为迁入，禁止通过链接旧源码、搜索旧存档或回退旧入口来通过验收。
 
+## 界面主题
+
+[内容编译](../modules/content/PackReader.cs)把主题目录和故事数据分别交给客户端。启动时 [BackendBridge](../apps/game/bridge/BackendBridge.cs) 将目录、当前 ID 和自选三色放进 display。[主题预览](../apps/game/features/lobby/home/theme_picker_preview.gd)与[正式控件](../modules/egogui/godot/palette.gd)共用配色计算，草稿仅存在于当前弹窗。应用时由 [DisplayPreferences](../modules/lobby/DisplayPreferences.cs) 校验并原子保存，成功后重建当前标题或大厅。偏好与角色进度独立，换主题不重启对局服务或重新载入内容包。
+
 ## 自由构筑与个人配方
 
-[大厅卡组库](../modules/lobby/FreeDecks.cs)按预组或本地 ID 管理编辑器。页面与草稿各有版本号。每次编辑先校验快照，再提交历史。[文件存储](../modules/profiles/Storage/RecipeFiles.cs)在档案根的 `decks/` 下写入 YDK 和检索偏好。覆盖时先检查读取时的文件内容，冲突时保留磁盘和内存两份。热载前检查全部未保存草稿。
+[街区练习桌](../apps/game/features/world/challenge/)按本档宿敌分配和包内借组开局。试抽复用练习页，返回时清空试抽手牌。每次挑战独立持有一个回执，页面版本、角色和双方配方必须匹配。两条路线各记一次首胜，只有借组首胜赠包。桥接只消费当前 `PlayerFeed` 收到的原生 `DuelReport`，前端不能指定胜方或奖励。首胜标志、最近胜负、回合数、DP 与首胜赠包随同一份故事档案提交。保存失败可重试同一结果，离场即作废。自由单打、试战和观战不写入任务。
 
-大厅、试手、备战与观战只接收有效自由牌组。工坊直接开局时 [FrontDesk](../modules/lobby/FrontDesk.cs) 另建试战快照，离开备战后释放，保留原稿和大厅选择。故事开局仍走剧情三选一。
+[故事草稿](../modules/lobby/FreeDecks.cs)按角色隔离。[持有量](../modules/decks/StoryStock.cs)从本档开局牌组和已拆散卡计算，保存和读档由世界层按本体卡池复核。工坊进卡店时暂留草稿，返回后重新取持有量。挑战只取已保存配方，借组不入库。相关检查见[故事组卡](../tests/EgoPro.Journey.Tests/StoryDeckTests.cs)。
+
+[实时观战](../modules/duel/Protocol/ObserverTransport.cs)在房间公开消息处切分阶段和事件。`SpectatorFrame.Cues` 仅携带当时可见的卡面、场格与结果。真人席和观众共用[事件投影](../apps/game/bridge/CuePresenter.cs)，各自提供读卡范围。观战的[播放时钟](../apps/game/features/duel/arena/watch_sequence.gd)在离场、伤害等演出结束后才提交下一张盘面，明牌也以屏幕上已提交的帧为准。暂停与查卡不阻塞房间进度和故障轮询。
+
+[练习桌回放](../modules/duel/PublicRecording.cs)独立订阅观察者的公开帧。只有战果写入成功后才尝试另存最近一场，播放端只按页面版本读取帧。损坏、跨场次或超过上限的记录不开放回放，不影响存档、结算和下一局。详见[公开回放](../modules/duel/README.md#练习桌公开回放)。
+
+[卡店](../apps/game/features/world/booster/)从街区、练习桌或故事工坊进入，返回原处。报价只存在于当次页面，按来源、余额与密封数量复核。购买存放只增密封库存，直接购买拆包或消耗库存拆包才取卡。收录和抽取共用[概率表](../modules/economy/BoosterOdds.cs)。单次原子写入同时提交余额、密封数量、按卡号和稀有度统计的散卡和最近一包收据。收据保留本次支付额、结算后余额、每次抽取时的卡名和入库前张数。读档按倒序验证重复卡计数。[揭示页](../apps/game/features/world/reveal/)只读已落盘的顺序，快进、合并展示和重播均无交易意图。
+
+[大厅卡组库](../modules/lobby/FreeDecks.cs)按预组或本地 ID 管理编辑器。自由选组与故事三选一使用独立场景。大厅、配方窗口、客户端目录和 YGOPro2 观战共享[牌盒网格](../modules/egogui/godot/decks/recipe_grid.gd)，只为屏幕附近的卡组创建封面节点。筛选后仍以配方 ID 或客户端原目录序号打开。进入大厅卡组页自动恢复已确认的卡库。[牌组目录](../apps/game/bridge/LoadoutCatalog.cs)后台按客户端与文件区分普通和 WindBot 牌组。前端只持有不透明 ID 和摘要，打开时复核页面和卡库。离页取消任务并释放快照。Mod 来源由预组声明文件映射到已挂载清单。页面与草稿各有版本号。每次编辑先校验快照，再提交历史。[文件存储](../modules/profiles/Storage/RecipeFiles.cs)在档案根的 `decks/` 下写入 YDK 和检索偏好。覆盖时先检查读取时的文件内容，冲突时保留磁盘和内存两份。热载前检查全部未保存草稿。
+
+大厅可以浏览未完成和含外部卡的配方，切换默认出战只接收完整且不含外部卡的自由牌组。自由决斗与混编观战共用[选组目录](../apps/game/features/duel/lineup_catalog.gd)和[备战视觉组件](../apps/game/features/duel/formation/)。选组弹窗单独指定牌盒场景，沿用同一套虚拟滚动，工坊牌盒样式独立。暂不可用的牌盒保留来源和原因，不注册到本局配方表。工坊直接开局时 [FrontDesk](../modules/lobby/FrontDesk.cs) 另建试战快照，离开备战后释放，保留原稿和大厅选择。故事开局仍走剧情三选一。
 
 [本次会话的卡表](../modules/lobby/WorkshopTables.cs)从档案模块的只读文件和玩家主动粘贴的文本建立。草稿选表只更新版本和[禁限校验](../modules/decks/DraftLimits.cs)，不改动原稿和撤销栈。外部规则不写入内容包或档案。[禁限窗口](../apps/game/features/decks/workshop/limit_list.gd)独立筛选、分页和检视，按卡号保留未知项。
 
-[本地卡库](../modules/decks/README.md#本地卡库)与原生房间的卡片目录分开。[桥接](../apps/game/bridge/LocalCardMount.cs)首次进入工坊读取[本机偏好](../modules/profiles/Storage/LocalSourcePreferences.cs)，首次配置须由玩家确认。桌面三个客户端各自可覆盖根目录，Android 仅列 YGOProMobile。两端分文件保存来源标识、顺序、开关与路径或授权 URI。自定义来源与预置项统一排序。
+[本地卡库](../modules/decks/README.md#本地卡库)不改变包内卡片目录。[桥接](../apps/game/bridge/LocalCardMount.cs)首次进入我的卡组、工坊、自由决斗或恢复含本机卡的故事档时读取[本机偏好](../modules/profiles/Storage/LocalSourcePreferences.cs)，首次配置须由玩家确认。桌面三个客户端各自可覆盖根目录，Android 仅列 YGOProMobile。两端分文件保存来源标识、顺序、开关与路径或授权 URI。自定义来源与预置项统一排序。
 
-[只读合并](../modules/duel/Cards/LocalCardCollection.cs)按来源顺序保留首份卡文，按卡号记录可补图的来源。[桌面解析](../modules/duel/Cards/LocalCardSource.cs)逐段复验本机路径。[安卓桥接](../apps/game/bridge/AndroidCardStorage.cs)通过 Godot SAF 访问授权目录或单个文档，不把 URI 转成本机路径。SQLite 从内存只读加载，图库按需从散图或[可定位 ZIP](../modules/duel/Cards/LocalCardArchive.cs)读取。校验页面与草稿版本后才接收结果，离页取消未完成的任务。切换前校验各份草稿、原始快照与历史，无法安全切换时将生效时间延后至下次启动。右栏和独立浏览器各自保留筛选条件，通过[查询窗口](../apps/game/features/decks/workshop/local_results.gd)按可见行取数。宿主每批返回至多 12 张，滚动时释放越界批次。两处按编号共用[卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)。不挂外部 Lua。路径仅存本机来源偏好，卡文仅在内存中使用。角色档案、战报和发布资源不包含这些数据。
+[自由决斗](../apps/game/bridge/FreePlaySetup.cs)复用牌盒的目录读取，按当前页冻结可出战的配方。前端按席位提交配方 ID，原生房间按席位建玩家，重复的 ID 只共享配方。对主卡及额外的外部卡号取并集，[授权](../apps/game/bridge/MatchScripts.cs)绑定有序阵容与搭档模式，仅当次开局可用。整个房间共用一处已核验的外部效果来源。取消、离场或换页会释放未消费的授权。纯内置与 Mod 可直接开局。混编观战使用 `ForMixedWatch`，授权绑定有序阵容与明牌开关。只按当时已获准展示的卡号取图，默认观战不传私有手牌。
 
-[本地卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)按页面版本校验，只接受当前库中的卡号。两个后台任务独立读盘、解码和缩图，主线程每帧最多上传两张纹理。[工坊](../apps/game/features/decks/workshop/local_art_stream.gd)只对存活的卡位保留待取图请求，按最近使用顺序缓存至多 36 张缩图，牌盘正在使用的纹理独立持有。原图只随详情保留。离页发出取消，销毁宿主前收回剩余任务。
+[只读合并](../modules/duel/Cards/LocalCardCollection.cs)按来源顺序保留首份卡文，按卡号记录可补图的来源。[桌面解析](../modules/duel/Cards/LocalCardSource.cs)逐段复验本机路径。[安卓桥接](../apps/game/bridge/AndroidCardStorage.cs)通过 Godot SAF 访问授权目录或单个文档，不把 URI 转成本机路径。SQLite 从内存只读加载，图库按需从散图或[可定位 ZIP](../modules/duel/Cards/LocalCardArchive.cs)读取。校验页面与草稿版本后才接收结果。读档期间在城市、看牌、练习桌和本地对局回放之间切换可沿用同一项读取，离开相关页面即取消。回放只刷新当前公开帧。切换前校验各份草稿、原始快照与历史，无法安全切换时将生效时间延后至下次启动。右栏和独立浏览器各自保留筛选条件，通过[查询窗口](../apps/game/features/decks/workshop/local_results.gd)按可见行取数。宿主每批返回至多 12 张，滚动时释放越界批次。两处按编号共用[卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)。浏览不加载外部 Lua。路径仅存本机来源偏好，卡文仅在内存中使用。角色档案、战报和发布资源不包含这些数据。
+
+[本地配方](../modules/duel/Cards/LocalDeckLibrary.cs)只读受支持的客户端公共卡组和指定的 YgoMaster 结构预组。自由工坊确认导入时在独立新稿中验证。个人配方仅记录卡号和分区，未挂载所需卡库时暂不开放。[单局授权](../apps/game/bridge/LocalTrialSetup.cs)复验草稿、版本和参战卡，按所选安装读取卡片与配套脚本。单打建立独立的 [ArenaCatalog](../modules/duel/Cards/ArenaCatalog.cs)，本体与 Mod 同号优先。副卡不进入单局。离场释放来源，进入其他场次须重新确认。
+
+[YGOPro2 观战](../apps/game/bridge/YgoPro2Watch.cs)按页面冻结单个安装的卡组目录，选择时只读卡库、卡组与封面。每次载入分配独立的配方 ID，切换来源使旧选择失效。开局时校验本次确认路径和全部席位，再由 [ArenaFeed](../apps/game/bridge/ArenaFeed.cs) 后台复核同源卡库并载入脚本。公开场格、明牌手牌和开局配方都使用本局卡库，不从故事包或工坊混合目录补卡。
+
+[故事构筑](../modules/lobby/StoryWorkshop.cs)按角色保留草稿和撤销记录，导入客户端或个人配方只替换当前草稿内容。[故事配方](../modules/contracts/StoryDeck.cs)保存主卡、额外、副卡、封面编号及外部卡限张、别名和分区规则。读档先恢复编号，按已确认的来源后台加载卡库。缺库不妨碍进入城市，缺卡或规则冲突时不可保存和出战。[库存校验](../modules/decks/StoryStock.cs)只从初始牌和拆包统计本体库存，外部卡按当前卡库限额混编。城市试抽和[街区练习桌](../modules/story/StreetTable.cs)共用保存的配方。战果计入自组首胜，脚本授权与配方分开，逐局失效。
+
+[本地卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)按页面版本校验，只接受当前库中的卡号。两个后台任务独立读盘、解码和缩图，主线程每帧最多上传两张纹理。[卡图缓存](../modules/egogui/godot/cards/local_art_stream.gd)只对存活的卡位保留待取图请求，按最近使用顺序缓存至多 36 张缩图，牌盘正在使用的纹理独立持有。原图只随详情保留。离页发出取消，销毁宿主前收回剩余任务。
 
 [关联索引](../modules/cards/CardCatalog.cs)按加载的声明建立，工坊只查询当前选卡的关联编号。[虚拟卡池](../apps/game/features/decks/workshop/virtual_card_grid.gd)按可见行和上下缓冲行复用卡位，搜索和排序在数据上执行。手势按下时记录卡号、位置与卡位绑定版本。纵滑后释放卡位引用，点击与拖动遇到换牌则取消。
 
@@ -99,4 +134,4 @@ EgoPro/
 
 提前断开由 `DuelDisconnectedException` 标识。[真人故障投影](../apps/game/bridge/PlayerFault.cs)只取最后已发布帧的公开场格、张数和席位，抹去己方里侧卡身份、数值与口上。首回合前没有可展示的场面。`ReadSeatFault` 独立于演出队列，撤销询问、搭档查看权限与积压帧。[中断页](../apps/game/features/duel/match/seat_failure.gd)替换操作页。观战暂停或看牌期间同样检查故障，关闭大图并收回明牌。再战创建新会话，旧票据失效。
 
-两种模式共用[场区与命中测试](../apps/game/features/duel/match/field.gd)、[生命值栏](../apps/game/features/duel/match/life_plate.gd)、阶段和图片卡套。真人页按当前询问的席位、区域和位置显示[操作高亮](../apps/game/features/duel/match/action_light.gd)，提交时清除高亮与已选顺序。[真人投影](../apps/game/bridge/PlayerPresenter.cs)单独传递表示形式标识，卡面朝向不依赖翻译文案。[开局手势](../modules/duel/Protocol/PlayerBoard.cs)只从房间双方亮拳结果生成一次。[选牌目的](../modules/duel/Protocol/PromptLocations.cs)按白名单投影为文案键，重试保留，下一询问不继承。中央询问与横向选卡窗复用会话、票据和候选编号。客户端先交回复，再播放选择反馈。明牌入场、手牌移动和回合交接只暂停前端读帧，同帧的后续询问保留到演出结束。[真人演出时钟](../apps/game/features/duel/match/duel_tempo.gd)只缩放本局补间和显示等待，协议轮询和观战播放均独立。局内切速只写显示偏好，不重新建桌。效果段落的勾选只读取对局确认记录。斜视与俯视都采用 2D 投影。观战页没有回复入口，局内回复只由真人页提交。真人询问不把原始提示透传给前端。
+两种模式共用[场区与命中测试](../apps/game/features/duel/match/field.gd)、[生命值栏](../apps/game/features/duel/match/life_plate.gd)、阶段和图片卡套。真人页按当前询问的席位、区域和位置显示[操作高亮](../apps/game/features/duel/match/action_light.gd)，提交时清除高亮与已选顺序。[真人投影](../apps/game/bridge/PlayerPresenter.cs)单独传递表示形式标识，卡面朝向不依赖翻译文案。[开局手势](../modules/duel/Protocol/PlayerBoard.cs)只从房间双方亮拳结果生成一次。[选牌目的](../modules/duel/Protocol/PromptLocations.cs)按白名单投影为文案键，重试保留，下一询问不继承。中央询问与横向选卡窗复用会话、票据和候选编号。客户端先交回复，再播放选择反馈。明牌入场、手牌移动和回合交接只暂停前端读帧，同帧的后续询问保留到演出结束。[真人演出时钟](../apps/game/features/duel/match/duel_tempo.gd)只缩放本局补间和显示等待，协议轮询和观战播放均独立。局内切速只写显示偏好，不重新建桌。[局内音效](../apps/game/features/duel/audio/battle_audio.gd)仅在演出时钟推进时触发，重排与切镜不重播。效果段落的勾选只读取对局确认记录。默认 [3D 牌桌](../apps/game/features/duel/spatial/board_3d.tscn)在独立 SubViewport 里渲染，Phantom Camera 在远景与对局机位间过渡。镜头移动或窗口改变时，[场区投影](../apps/game/features/duel/spatial/table_plan.gd)按当前 Camera3D 更新场格多边形和阶段坐标。2D 俯视、2D 斜视与 3D 共用选择、拖放和[战斗演出](../apps/game/features/duel/match/battle_motion.gd)。攻击宣言与交锋分帧，按每条消息当时的公开场格表现。3D 冲刺将屏幕位移通过当前镜头投回卡片抬升后的平面。[交锋镜头](../apps/game/features/duel/match/battle_camera.gd)只改牌桌投影，3D 保留 Phantom Camera 的机位。跳过和中断都恢复两张卡片及场格投影。正面纹理仅在卡面或异步插图变化时更新，里侧只贴卡套。[即时战报](../apps/game/features/duel/match/live_history.gd)复用已播放的日志条目，观战日志只取公开场区、LP、阶段与事件。观战页没有回复入口，局内回复只由真人页提交。真人询问不把原始提示透传给前端。

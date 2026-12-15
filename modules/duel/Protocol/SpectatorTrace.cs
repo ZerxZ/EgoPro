@@ -96,6 +96,9 @@ internal sealed class SpectatorTrace(bool tag)
                 _attacks++;
                 _acted = true;
                 break;
+            case GameMessage.Battle:
+                // 只由 ResolutionTrace 投影交锋。攻击次数已在宣言时计入，原始攻防数据不转发。
+                return false;
             case GameMessage.Draw:
                 if (!DrawIsPublic(packet)) _error = true;
                 else

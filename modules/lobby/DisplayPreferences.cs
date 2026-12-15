@@ -1,13 +1,30 @@
 namespace EgoPro.Lobby;
 
 public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMotion,
-    string Sleeve = "tide", bool FastDuelMotion = false)
+    string Sleeve = "tide", bool FastDuelMotion = false, string UiTheme = "sky", string UiCustom = "")
 {
     public static bool Recognized(string frame) => frame is
         "framed" or "full" or "full_rules" or "rd_framed" or "rd_full" or "rd_full_rules";
     public static bool KnownSleeve(string sleeve) => sleeve is "tide" or "astral";
 
-    public static DisplayPreferences Read(string directory)
+    // 预设和自选三色独立保存，临时切换预设不会丢掉上次的调色。
+    private static bool ValidPalette(string palette) =>
+        palette.Length == 23 && palette.Split(',') is [var accent, var background, var gold]
+        && ValidColor(accent) && ValidColor(background) && ValidColor(gold);
+
+    private static bool ValidColor(string value) =>
+        value.Length == 7 && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit);
+
+    private static bool ValidTheme(string id, string custom, IEnumerable<string>? available) =>
+        id == "custom" ? custom.Length > 0 :
+        id.Length is > 0 and <= 64 && char.IsAsciiLetterLower(id[0])
+        && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_')
+        && (id == "sky" || available == null || available.Contains(id, StringComparer.Ordinal));
+
+    public bool CanApplyTheme(IEnumerable<string> available) =>
+        (UiCustom == "" || ValidPalette(UiCustom)) && ValidTheme(UiTheme, UiCustom, available);
+
+    public static DisplayPreferences Read(string directory, IEnumerable<string>? available = null)
     {
         var path = Path.Combine(directory, "display.prefs");
         if (File.Exists(path) && new FileInfo(path).Length < 256 &&
@@ -15,8 +32,10 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
             bool.TryParse(foil, out var sparkle) && bool.TryParse(motion, out var reduced))
         {
             var sleeve = rest is [var id, ..] && KnownSleeve(id) ? id : "tide";
-            var fast = rest is [_, var speed] && bool.TryParse(speed, out var enabled) && enabled;
-            return new(frame, sparkle, reduced, sleeve, fast);
+            var fast = rest is [_, var speed, ..] && bool.TryParse(speed, out var enabled) && enabled;
+            var custom = rest is [_, _, _, var colors, ..] && ValidPalette(colors) ? colors : "";
+            var theme = rest is [_, _, var key, ..] && ValidTheme(key, custom, available) ? key : "sky";
+            return new(frame, sparkle, reduced, sleeve, fast, theme, custom);
         }
         return new("full", true, false);
     }
@@ -25,12 +44,15 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
     {
         if (!Recognized(Frame)) throw new ArgumentOutOfRangeException(nameof(Frame));
         if (!KnownSleeve(Sleeve)) throw new ArgumentOutOfRangeException(nameof(Sleeve));
+        if (UiCustom != "" && !ValidPalette(UiCustom)) throw new ArgumentOutOfRangeException(nameof(UiCustom));
+        if (!ValidTheme(UiTheme, UiCustom, null)) throw new ArgumentOutOfRangeException(nameof(UiTheme));
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "display.prefs");
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllLines(temp, [Frame, Foil.ToString(), ReduceMotion.ToString(), Sleeve, FastDuelMotion.ToString()]);
+            File.WriteAllLines(temp,
+                [Frame, Foil.ToString(), ReduceMotion.ToString(), Sleeve, FastDuelMotion.ToString(), UiTheme, UiCustom]);
             File.Move(temp, path, true);
         }
         finally { File.Delete(temp); }

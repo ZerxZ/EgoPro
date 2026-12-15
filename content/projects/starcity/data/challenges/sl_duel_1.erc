@@ -1,0 +1,5 @@
+street_challenge("sl_duel_1")
+    set_rival("shiori")
+    set_deck("starlight_aria")
+    set_reward_dp(180)
+    set_personal_reward_dp(180)

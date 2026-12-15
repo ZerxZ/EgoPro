@@ -205,9 +205,9 @@ public sealed partial class NativeArenaTests
         playback.Progress(waiting with { WaitingSeats = [] });
         Assert.Equal("protocol", playback.Status.State);
 
-        var last = first with { Sequence = 514 };
-        for (int i = 2; i <= 514; i++) playback.Publish(first with { Sequence = i });
-        Assert.Equal(512, playback.Status.Buffered);
+        var last = first with { Sequence = ArenaPlayback.Capacity + 2 };
+        for (int i = 2; i <= last.Sequence; i++) playback.Publish(first with { Sequence = i });
+        Assert.Equal(ArenaPlayback.Capacity, playback.Status.Buffered);
         Assert.Equal(3, playback.Read()?.Frame?.Sequence);
         playback.Fail(new SpectatorTimeoutException(waiting, "private-data", 1));
         Assert.Equal("fault", playback.Status.State);

@@ -1,4 +1,4 @@
-extends "editor_sheet.gd"
+extends "res://generated/egogui/decks/editor_sheet.gd"
 
 signal applied(options: Dictionary)
 
@@ -8,7 +8,7 @@ var _entries := {}
 var _selected := {}
 var _error: Label
 
-func setup(text: Dictionary, cards: Dictionary, current: Dictionary) -> void:
+func setup(text: Dictionary, cards: Dictionary, current: Dictionary, mounted := false) -> void:
 	open_sheet(text,"workshop.filters","CloseFilters")
 	var frames := {"monster":text["workshop.monsters"],"spell":text["design.spell"],"trap":text["design.trap"],
 		"normal":text["design.normal"],"fusion":text["design.fusion"],"synchro":text["design.synchro"],
@@ -20,6 +20,13 @@ func setup(text: Dictionary, cards: Dictionary, current: Dictionary) -> void:
 		attributes[card.attribute] = card.attribute_text
 		races[card.race] = text.get("design.race."+str(card.race),card.class_text)
 		if card.frame=="ritual": frames.ritual = text["design.ritual"]
+	if mounted:
+		frames.ritual = text["design.ritual"]
+		for key: String in text:
+			var id := key.get_slice(".",2)
+			if not id.is_valid_int(): continue
+			if key.begins_with("design.attr."): attributes[int(id)] = text[key]
+			if key.begins_with("design.race."): races[int(id)] = text[key]
 	_group("type",frames,current)
 	_group("attr",attributes,current)
 	_group("race",races,current)

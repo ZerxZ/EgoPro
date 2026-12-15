@@ -1,0 +1,162 @@
+[
+  {
+    "key": "scripts/scenes/talk_ryugu_aone.erk:text.greeting",
+    "original": "茶喝到第二杯，刚好轮到我的回合。",
+    "translation": "お茶が二杯目に入ったところで、ちょうど私のターンね。"
+  },
+  {
+    "key": "scripts/scenes/talk_ryugu_aori.erk:text.greeting",
+    "original": "空着的场地？呵呵，战略性留白而已。",
+    "translation": "空っぽのフィールド？ ふふ、戦略的に空けてあるだけよ。"
+  },
+  {
+    "key": "scripts/scenes/talk_ryugu_aoya.erk:text.greeting",
+    "original": "……这本书借完了。直播的事，回去再说。",
+    "translation": "……この本、貸し出し中。配信のことは帰ってからね。"
+  },
+  {
+    "key": "scripts/scenes/welcome_ryugu.erk:line.902E0912D6CEA7FD.1",
+    "original": "{honorific}，你真要坐这儿？我们姐妹三个都是青眼白龙，坐在一起，龙威就藏不住了。刚才那位客人隔着两张桌子就绕开了。",
+    "translation": "{honorific}、本当にここに座るの？ 私たち三姉妹はみんな青眼の白龍。そろうと竜の威圧感を隠せなくてね。さっきのお客さんなんて、二卓も手前で引き返したのよ。"
+  },
+  {
+    "key": "scripts/scenes/welcome_ryugu.erk:line.659688AEA4E30179.1",
+    "original": "难得有人肯坐下呢。青夜，挪一挪你的书，我给客人添杯茶。",
+    "translation": "座ってくれる人なんて珍しいわね。青夜、本をちょっとどけて。お客様にお茶をお出しするわ。"
+  },
+  {
+    "key": "scripts/scenes/welcome_ryugu.erk:line.671C56E3835183C9.1",
+    "original": "……先别倒。大姐，二姐，你们手里是不是也有三条八星的龙？",
+    "translation": "……まだ注がないで。姉さんたちも、手札にレベル８のドラゴンが三体ずついるの？"
+  },
+  {
+    "key": "scripts/scenes/welcome_ryugu.erk:line.welcome.chorus.1",
+    "original": "看来，今天唯一没被龙威吓住的，就是你了。连我们自己的牌都不肯下场呢。",
+    "translation": "今日、竜の威圧感にひるまなかったのは、あなただけみたい。私たちのカードまで場に出たがらないんだもの。"
+  },
+  {
+    "key": "scripts/scenes/welcome_ryugu.erk:line.welcome.chorus.speaker",
+    "original": "龙宫三姐妹",
+    "translation": "竜宮三姉妹"
+  },
+  {
+    "key": "data/residents/01_ryugu_aori.erc:resident.ryugu_aori.name",
+    "original": "龙宫青璃",
+    "translation": "竜宮青璃"
+  },
+  {
+    "key": "data/cards/90001001.erc:card.c90001001.name",
+    "original": "龙宫青璃",
+    "translation": "竜宮青璃"
+  },
+  {
+    "key": "data/residents/01_ryugu_aori.erc:resident.ryugu_aori.family",
+    "original": "龙宫三姐妹",
+    "translation": "竜宮三姉妹"
+  },
+  {
+    "key": "data/residents/01_ryugu_aori.erc:resident.ryugu_aori.role",
+    "original": "商社社长",
+    "translation": "商社の社長"
+  },
+  {
+    "key": "data/cards/90001001.erc:card.c90001001.restriction",
+    "original": "也视为「青眼白龙」· 限1张 · ①②每回合各限1次",
+    "translation": "「青眼の白龍」としても扱う・１枚まで・①②は１ターンに各１度まで"
+  },
+  {
+    "key": "data/cards/90001001.erc:card.c90001001.effects.1",
+    "original": "自己场上没有怪兽时，可从手牌特殊召唤。",
+    "translation": "自分フィールドにモンスターが存在しない場合、手札から特殊召喚できる。"
+  },
+  {
+    "key": "data/cards/90001001.erc:card.c90001001.effects.2",
+    "original": "特召成功时，从卡组检索1只其他「青眼」怪兽。",
+    "translation": "特殊召喚に成功した場合、デッキから他の「ブルーアイズ」モンスター１体を手札に加える。"
+  },
+  {
+    "key": "data/cards/90001001.erc:card.c90001001.effects.3",
+    "original": "青音在自己场上时，此卡不会被效果破坏。",
+    "translation": "自分フィールドに青音がいる限り、このカードは効果では破壊されない。"
+  },
+  {
+    "key": "data/residents/02_ryugu_aone.erc:resident.ryugu_aone.name",
+    "original": "龙宫青音",
+    "translation": "竜宮青音"
+  },
+  {
+    "key": "data/cards/90001002.erc:card.c90001002.name",
+    "original": "龙宫青音",
+    "translation": "竜宮青音"
+  },
+  {
+    "key": "data/residents/02_ryugu_aone.erc:resident.ryugu_aone.family",
+    "original": "龙宫三姐妹",
+    "translation": "竜宮三姉妹"
+  },
+  {
+    "key": "data/residents/02_ryugu_aone.erc:resident.ryugu_aone.role",
+    "original": "同调优等生",
+    "translation": "シンクロの優等生"
+  },
+  {
+    "key": "data/cards/90001002.erc:card.c90001002.restriction",
+    "original": "也视为「青眼白龙」· 限1张 · ①②③每回合各限1次",
+    "translation": "「青眼の白龍」としても扱う・１枚まで・①②③は１ターンに各１度まで"
+  },
+  {
+    "key": "data/cards/90001002.erc:card.c90001002.effects.1",
+    "original": "自己场上有光属性怪兽时，可从手牌特殊召唤。",
+    "translation": "自分フィールドに光属性モンスターがいる場合、手札から特殊召喚できる。"
+  },
+  {
+    "key": "data/cards/90001002.erc:card.c90001002.effects.2",
+    "original": "对方回合，选对方1只表侧怪兽，本回合攻击力下降1500。",
+    "translation": "相手ターンに相手の表側表示モンスター１体を選び、ターン終了時まで攻撃力を１５００下げる。"
+  },
+  {
+    "key": "data/cards/90001002.erc:card.c90001002.effects.3",
+    "original": "对方回合，若己方有青璃，可从卡组守备表示特召青夜。",
+    "translation": "相手ターンに自分フィールドに青璃がいる場合、デッキから青夜を守備表示で特殊召喚できる。"
+  },
+  {
+    "key": "data/residents/03_ryugu_aoya.erc:resident.ryugu_aoya.name",
+    "original": "龙宫青夜",
+    "translation": "竜宮青夜"
+  },
+  {
+    "key": "data/cards/90001003.erc:card.c90001003.name",
+    "original": "龙宫青夜",
+    "translation": "竜宮青夜"
+  },
+  {
+    "key": "data/residents/03_ryugu_aoya.erc:resident.ryugu_aoya.family",
+    "original": "龙宫三姐妹",
+    "translation": "竜宮三姉妹"
+  },
+  {
+    "key": "data/residents/03_ryugu_aoya.erc:resident.ryugu_aoya.role",
+    "original": "深夜虚拟主播",
+    "translation": "深夜のバーチャル配信者"
+  },
+  {
+    "key": "data/cards/90001003.erc:card.c90001003.restriction",
+    "original": "也视为「青眼白龙」· 限1张 · ①每回合限1次",
+    "translation": "「青眼の白龍」としても扱う・１枚まで・①は１ターンに各１度まで"
+  },
+  {
+    "key": "data/cards/90001003.erc:card.c90001003.effects.1",
+    "original": "对方场上有怪兽时，可从手牌特殊召唤。",
+    "translation": "相手フィールドにモンスターがいる場合、手札から特殊召喚できる。"
+  },
+  {
+    "key": "data/cards/90001003.erc:card.c90001003.effects.2",
+    "original": "攻击守备表示怪兽时，给予贯穿战斗伤害。",
+    "translation": "守備表示モンスターを攻撃した場合、貫通戦闘ダメージを与える。"
+  },
+  {
+    "key": "data/cards/90001003.erc:card.c90001003.effects.3",
+    "original": "青璃、青音同在自己场上时，此卡攻击力上升1500。",
+    "translation": "自分フィールドに青璃と青音がそろっている限り、このカードの攻撃力は１５００アップする。"
+  }
+]

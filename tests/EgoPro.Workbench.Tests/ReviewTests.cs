@@ -79,6 +79,52 @@ public sealed partial class ReviewTests
     }
 
     [Fact]
+    public void AppearanceChecksUseThePortraitOwnerAndValidateFallbackPng()
+    {
+        using var pack = new EditableCopy();
+        string scene = pack.FileAt("scripts/scenes/intro.erk");
+        File.WriteAllText(scene, File.ReadAllText(scene).Replace("    shiori.normal:",
+            "    @LOOK shiori coat\n    shiori.normal:"));
+        const string image = "art/actors/shiori/coat/normal.png";
+        var missing = Run("--project", pack.DirectoryPath);
+        Assert.Equal(1, missing.Code);
+        Assert.Contains(image, missing.Error);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(pack.FileAt(image))!);
+        File.Copy(pack.FileAt("art/scenes/shiori.png"), pack.FileAt(image));
+        Assert.Equal(0, Run("--project", pack.DirectoryPath).Code);
+        var broken = pack.FileAt("art/actors/shiori/coat/smile.png");
+        File.WriteAllText(broken, "bad");
+        Assert.Contains("smile.png", Run("--project", pack.DirectoryPath).Error);
+
+        var mods = pack.CopyMod("ryugu_sisters");
+        var foreign = Path.Combine(mods, "ryugu_sisters/art/actors/hayate/default/smile.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
+        File.Copy(pack.FileAt(image), foreign);
+        var wrongOwner = Run("--project", pack.DirectoryPath, "--mods", mods);
+        Assert.Equal(1, wrongOwner.Code);
+        Assert.Contains("同包基础立绘", wrongOwner.Error);
+    }
+
+    [Fact]
+    public void LocalizedArtworkChecksPngAndPackOwnership()
+    {
+        using var pack = new EditableCopy();
+        const string image = "art/locales/ja/scenes/shiori.png";
+        Directory.CreateDirectory(Path.GetDirectoryName(pack.FileAt(image))!);
+        File.Copy(pack.FileAt("art/scenes/shiori.png"), pack.FileAt(image));
+        Assert.Equal(0, Run("--project", pack.DirectoryPath).Code);
+        File.WriteAllText(pack.FileAt(image), "invalid image");
+        Assert.Contains(image, Run("--project", pack.DirectoryPath).Error);
+
+        var mods = pack.CopyMod("ryugu_sisters");
+        string path = Path.Combine(mods, "ryugu_sisters/art/locales/ja/scenes/hayate.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.Copy(pack.FileAt("art/scenes/hayate.png"), path);
+        Assert.Contains("同包基础立绘", Run("--project", pack.DirectoryPath, "--mods", mods).Error);
+    }
+
+    [Fact]
     public void ReusesCompilerDiagnosticsForDuplicateDeclarations()
     {
         using var pack = new EditableCopy();

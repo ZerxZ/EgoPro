@@ -1,5 +1,7 @@
 extends Control
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 signal confirmed(ids: Array)
 signal cancelled
 
@@ -23,15 +25,15 @@ var _browse: Button
 func setup(residents: Array, selected: Array, words: Dictionary) -> void:
 	_words = words
 	_previous = get_viewport().gui_get_focus_owner()
-	var surface := Skylight.panel(Color("f3fbff"), 20)
+	var surface := Skylight.sheet()
 	surface.set_content_margin_all(26)
 	surface.border_width_top = 7
-	surface.border_color = Color("38bbee")
+	surface.border_color = Palette.primary()
 	$Sheet.add_theme_stylebox_override("panel", surface)
-	var title := Skylight.label(_words["cast.heading"], 34)
+	var title := Skylight.label(_words["cast.heading"], 34, Palette.ink())
 	Skylight.fill(title)
 	%Header.add_child(title)
-	_total = Skylight.label("", 23, Skylight.BLUE)
+	_total = Skylight.label("", 23, Palette.accent())
 	%Header.add_child(_total)
 	_make_roster(residents)
 	var prints := residents.filter(func(person): return person.has("keepsake"))
@@ -43,7 +45,7 @@ func setup(residents: Array, selected: Array, words: Dictionary) -> void:
 	for id in selected:
 		if _names.has(id) and not _selected.has(id) and _selected.size() < 3:
 			_selected.append(id)
-	_hint = Skylight.label("", 21, Skylight.DIM)
+	_hint = Skylight.label("", 21, Palette.muted())
 	Skylight.fill(_hint)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%Footer.add_child(_hint)
@@ -82,11 +84,14 @@ func _leave_album() -> void:
 
 func _make_roster(residents: Array) -> void:
 	var families := {}
+	var labels := {}
 	for person in residents:
 		if _names.has(person.id):
 			continue
 		_names[person.id] = person.name
-		var members: Array = families.get_or_add(person.family, [])
+		var members: Array = families.get_or_add(person.family_id, [])
+		if not labels.has(person.family_id) or person.family != person.family_id:
+			labels[person.family_id] = person.family
 		members.append(person.id)
 		var button := ResidentButton.new()
 		button.name = "Resident_%d" % _tiles.size()
@@ -97,7 +102,7 @@ func _make_roster(residents: Array) -> void:
 	for family in families:
 		if family.is_empty() or families[family].size() > 3:
 			continue
-		var group := Skylight.button(family)
+		var group := Skylight.button(labels[family])
 		group.name = "Family_%d" % %Groups.get_child_count()
 		group.pressed.connect(_replace.bind(families[family]))
 		%Groups.add_child(group)

@@ -10,7 +10,11 @@
 
 立绘沿用 832 × 1216 透明 PNG，事件 CG 使用 1216 × 832。可用 [NAI 5 工具](../../tools/nai/README.md)预览提示词和检查图像。关联扩展怪兽后可在住民 ERC 中用 `set_full_portrait` 提供独立全身图，见[龙宫包](ryugu_sisters/README.md)。
 
-[工作台](../../apps/workbench/README.md)可以检阅多个包。[游戏资源白名单](../../apps/game/Resources.targets)当前只收录龙宫包。关闭任一开关会停止运行时装载，白名单仍会复制这些文件。清单不执行代码，扩展不能覆盖现有脚本或注册任意系统。住民可以附带纪念卡、使用内建联动模板的三效果怪兽及自由预组。详见[龙宫卡面和声明](ryugu_sisters/README.md)。旧版工坊、剧情钩子、覆盖优先级、主题和任意外部效果脚本尚未迁入。
+可在扩展根目录添加 [`localization/ja.json`](ryugu_sisters/localization/ja.json)。用 `dotnet run --project apps/workbench -- --export-text ryugu_sisters` 导出本包原文，译文只允许引用本包的文件。见[语言资源](../localization/README.md)。
+
+扩展卡片使用原始路径，例如 `data/cards/90001001.erc:card.c90001001.effects.3`。在工作台加 `--card 90001001 --locale ja --preview` 检查按原顺序显示的三条效果。
+
+[工作台](../../apps/workbench/README.md)可以检阅多个包。[游戏资源白名单](../../apps/game/Resources.targets)当前只收录龙宫包。关闭任一开关会停止运行时装载，白名单仍会复制这些文件。清单不执行代码，扩展不能覆盖现有脚本或注册任意系统。住民可以附带纪念卡、使用内建联动模板的三效果怪兽及自由预组。详见[龙宫卡面和声明](ryugu_sisters/README.md)。可在 `data/themes/` 按[界面主题约定](../../modules/content/README.md#界面主题)追加预设。旧版工坊、剧情钩子、覆盖优先级和任意外部效果脚本尚未迁入。
 
 ```powershell
 dotnet run --project apps/workbench -- --resident ryugu_aori --preview

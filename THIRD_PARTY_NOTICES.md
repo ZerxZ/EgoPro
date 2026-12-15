@@ -6,9 +6,15 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 ## 新版与归档的范围
 
-当前 [Godot 应用](apps/game/) 使用随包字体及系统回退、Godot .NET、EraScript、YGOProSharp 与原生 OCGCore，复用了仓库中带有 [Lucide 声明](notices/Lucide.txt)的图标和项目既有美术。下列清单也保留[归档工程](legacy/egopro/)所用组件的出处。EDO、KCG、EgoOCG、Spine、旧插件和本地卡面包均不能据此认定已接入新版。当前构建用于本机验证，未完成公开分发的素材审查。
+当前 [Godot 应用](apps/game/) 使用随包字体及系统回退、Godot .NET、EraScript、YGOProSharp 与原生 OCGCore，复用了仓库中带有 [Lucide 声明](notices/Lucide.txt)的图标和项目既有美术。下列清单也保留[归档工程](legacy/egopro/)所用组件的出处。新版使用传统 OCGCore。EDO、KCG、EgoOCG、Spine、旧插件和本地卡面包仅保留历史出处。各平台发行范围以随包文件为准。
+
+3D 牌桌使用 [Phantom Camera](https://github.com/ramokz/phantom-camera) 0.12 的 GDScript 运行时及节点图标，版权归 Marcus Skov 等贡献者，按 [MIT 许可](notices/PhantomCamera.txt)分发。宿主已移除编辑器取景器的加载逻辑。未引入编辑器面板、更新器、示例工程、字体和 C# 封装。
 
 ## 新版卡面与字体
+
+[战斗短音效](apps/game/features/duel/audio/)由项目[合成脚本](tools/duel_sounds.py)用振荡器与固定种子的噪声生成，随自有代码采用 AGPL-3.0-or-later。未采样其他游戏的录音。
+
+大厅底栏使用本项目原创的[六枚单色导航图标](content/projects/starcity/art/icons/horizon.svg)。旧版[彩色插画](content/projects/starcity/art/icons/harbor_dock.png)由本项目用 OpenAI 图像生成工具创作，保留源图，构建时排除。备战的[对阵标记](content/projects/starcity/art/icons/faceoff.svg)、席签、光纹、开关、返回和前进箭头为项目原创 SVG，背景沿用项目已有的[学院场景](content/projects/starcity/art/scenes/academy.jpg)。其他导航与剧情的线性功能图标沿用随包 Lucide 素材。
 
 星辉城原创卡按各卡的 `set_credit` 显示署名，`SC` 收录编号由本项目编排。卡背 `astral_frame.png` 为本项目生成的美术。[潮汐星盘卡套](content/projects/starcity/art/scenes/tide_sleeve.png)、[工坊桌布](content/projects/starcity/art/scenes/tide_table.png)、[潮汐牌桌](content/projects/starcity/art/scenes/tide_shrine.png)、[场区石板](content/projects/starcity/art/scenes/tide_slate.png)和[旋涡](content/projects/starcity/art/scenes/tide_well.png)为本项目用 OpenAI 图像生成工具创作的图片。[属性章](modules/egogui/godot/cards/icons/orb.png)和[星章](modules/egogui/godot/cards/icons/star.png)为本项目用 OpenAI 图像生成工具创作的透明灰度底图。字形和数字由随包字体实时绘制。卡面排版与闪箔由项目自行绘制，未引入外部卡框、游戏标志或外站着色器源码。底印不替代随包许可文件。
 
@@ -23,13 +29,33 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 | 组件 | 用途 | 随附声明 |
 |---|---|---|
-| [YGOProSharp](https://github.com/ZerxZ/YGOProSharp) | 托管接口、服务器、协议、WindBot、AgentBridge、EgoOCG | [AGPL-3.0-or-later 及上游清单](notices/YGOProSharp.txt) |
+| [YGOProSharp](https://github.com/ZerxZ/YGOProSharp) | 托管接口、服务器、协议、WindBot 和 AgentBridge | [AGPL-3.0-or-later 及上游清单](notices/YGOProSharp.txt) |
+| [IceYGO/windbot](https://github.com/IceYGO/windbot/blob/6704e85425f7a6fad74635ec4f12ad9c3473b9a3/LICENSE) 与 [IceYGO/ygosharp](https://github.com/IceYGO/ygosharp/blob/65533cacf8b8a6b21496968a24d8b213eba52d32/LICENSE) | WindBot 及原始服务端参考 | [MIT，IceYGO](notices/IceYGO.txt) |
 | [Fluorohydride/ygopro-core](https://github.com/Fluorohydride/ygopro-core) | 传统原生核心 `ocgcore` | [MIT](notices/OCG-Classic.txt) |
+| Android NDK 27.2.12479018 | Android 版 `libocgcore.so` 静态链接的 libc++ 和 libc++abi | [NDK 的 NOTICE.toolchain 对应原文，含 LLVM 例外条款](notices/Android-libcxx.txt) |
+| [Lua 5.4.8](https://www.lua.org/ftp/lua-5.4.8.tar.gz) | 传统原生核心静态链接的 Lua | [MIT，Lua.org、PUC-Rio](notices/Lua-5.4.8.txt) |
+| [EraScript](https://github.com/ZerxZ/EraScript) | 数据、脚本、对话和本地化 | [MIT](notices/EraScript.txt) |
+| [Pidgin 3.5.1](https://github.com/benjamin-hodgson/Pidgin/blob/fac0f6f59d9c1197a56b412091992472c99b6b4c/LICENSE) | EraScript 解析器 | [MIT，Benjamin Hodgson](notices/Pidgin.txt) |
+| [Lua-CSharp 0.5.8](https://github.com/nuskey8/Lua-CSharp/blob/c735770a21407226cfd1204bbe11a25de27cddf9/LICENSE) | EraScript.Runtime 的 LuaCSharp 与 LuaCSharp.Annotations | [MIT，Yusuke Nakada](notices/Lua-CSharp.txt) |
+| [SevenZip 19.0.0](https://www.nuget.org/packages/SevenZip/19.0.0) | YGOProSharp.Server 的录像压缩 | [LZMA SDK](https://www.7-zip.org/sdk.html) 原始代码由 Igor Pavlov 置于公有领域 |
 | [edo9300/ygopro-core](https://github.com/edo9300/ygopro-core/blob/master/LICENSE) | EDO OCG，`ocgcore_edo` | [AGPL-3.0-or-later，含原始引擎和 Lua 声明](notices/OCG-EDO-KCG.txt) |
 | [knight00/ocgcore-KCG](https://github.com/knight00/ocgcore-KCG/blob/master/LICENSE) | KCG OCG，`ocgcore_kcg` | [AGPL-3.0-or-later，含原始引擎和 Lua 声明](notices/OCG-EDO-KCG.txt) |
-| [EraScript](https://github.com/ZerxZ/EraScript) | 数据、脚本、对话和本地化 | [MIT](notices/EraScript.txt) |
 
-本次核对的 EDO 与 KCG 的 LICENSE 内容相同，合并附一份原文。升级任一核心都要重新核对。实际包含的平台库以对应版本包为准。WindBot、Lua、脚本运行时及其他传递依赖见 YGOProSharp 上游声明和各包中的许可。
+本次核对的 EDO 与 KCG 的 LICENSE 内容相同，合并附一份原文。升级任一核心都要重新核对。传统核心所用的 Lua 许可取自 5.4.8 源码的 `src/lua.h`。
+
+YGOProSharp 的 [WindBot 说明](https://github.com/ZerxZ/YGOProSharp/blob/b8d136f1a72f761cdfe5d8b9e79dcab3c77ad5eb/YGOProSharp.WindBot/README.md)列明其改编来源包括 [MDPro3](https://code.moenext.com/sherry_chaos/MDPro3)。IceYGO 原始代码附 MIT 声明。另按 [MDPro3 源码镜像](https://github.com/SethPDA/MDPro3/blob/1d106cc4919f6996209215441035781f6f85203b/LICENSE)补附 [GPL 第 3 版](notices/MDPro3-GPL-3.0.txt)。未打包 MDPro3 客户端、卡库、卡片脚本和美术。[SevenZip 包装项目](https://github.com/chrishaly/SevenZip)的 NuGet 元数据指向原始 LZMA SDK，未另列包装项目修改的授权条款。
+
+## Windows 和 Android 的托管依赖
+
+| 组件 | 用途 | 随附声明 |
+|---|---|---|
+| [.NET 10.0.7](https://github.com/dotnet/dotnet/tree/b16286c2284fecf303dbc12a0bb152476d662e44/src/runtime) | `win-x64` 与 `android-arm64` 运行时 | [MIT](notices/DotNet-MIT.txt) · [运行时第三方声明](notices/DotNet-10.0.7-Third-Party.txt) |
+| [Microsoft.Data.Sqlite 和 Microsoft.Data.Sqlite.Core 11.0.0](https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/src/efcore/LICENSE.txt) | 托管 SQLite 接口 | [MIT](notices/DotNet-MIT.txt) |
+| [Microsoft.Extensions 与 System.Diagnostics 11.0.0](https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/src/runtime/LICENSE.TXT) | DependencyInjection.Abstractions、Logging.Abstractions、DiagnosticSource | [MIT](notices/DotNet-MIT.txt) · [依赖包第三方声明](notices/DotNet-Packages-11.0.0-Third-Party.txt) |
+| [SQLitePCLRaw 3.0.5](https://github.com/ericsink/SQLitePCL.raw/tree/ed046114d5a30534e13294d94d78eb73de896ad4) | core、provider.e_sqlite3、bundle_e_sqlite3 和 [config.e_sqlite3](https://github.com/ericsink/SQLitePCL.raw/tree/96043b8cff323f21919df86a431c136655d81b4a) | [Apache-2.0](notices/SQLitePCLRaw-Apache-2.0.txt) · [NOTICE](notices/SQLitePCLRaw-NOTICE.txt)，Copyright 2014–2026 SourceGear, LLC |
+| [SQLite 3.53.4](https://sqlite.org/copyright.html) | `e_sqlite3.dll` 或 `libe_sqlite3.so` | [SQLite 包内公有领域声明](notices/SQLite.txt) |
+
+Microsoft.NETCore.App.Runtime 的 Windows、Android 和 Android Mono 运行时包在 10.0.7 版的许可与第三方声明仅换行不同，各保留一份。11.0.0 版微软依赖包使用相同的 MIT 正文，另附该版本的第三方声明。升级运行时或依赖时按实际发布清单重新核对。
 
 ## 独立实验与插画
 
@@ -39,7 +65,7 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 ## 渲染、插件及工具
 
-- [Godot Engine](https://godotengine.org/license/) 使用 [MIT 许可](notices/Godot.txt)。随附的[引擎第三方声明](notices/Godot-Third-Party.txt)取自官方 Godot 4.7.2 .NET 编辑器的内置清单。更新版本或使用自定义导出模板时，需按实际构建重新核对。[.NET](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT) 和 NuGet 包按实际发布的运行时及依赖分别处理。
+- [Godot Engine](https://godotengine.org/license/) 使用 [MIT 许可](notices/Godot.txt)。随附的[引擎第三方声明](notices/Godot-Third-Party.txt)取自官方 Godot 4.7.2 .NET 编辑器的内置清单。更新版本或使用自定义导出模板时，需按实际构建重新核对。
 - [Lucide](notices/Lucide.txt) 含 ISC 及 Feather 来源说明。[At-Icons](notices/At-Icons.txt)、[Phantom Camera](notices/PhantomCamera.txt)、[gdUnit4](notices/gdUnit4.txt) 保留各自的声明。测试工具不一定进入运行包。
 - EgoGui 的 Spine 适配器引用两个版本的 Spine C# Runtime。本次核对的两份 [Spine Runtimes License Agreement](notices/Spine-Runtimes.txt) 一致。其条款单独适用。发布包含该运行时的组合产物之前，需核对授权资格与分发条件，不能仅凭 EgoPro 的许可证推定可以分发。
 
@@ -53,4 +79,4 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 按实际构建记录 EgoPro、EraScript、YGOProSharp 和各原生核心的源码版本、补丁及构建脚本。发布二进制时按 [AGPL 第 6 节](https://github.com/edo9300/edopro/blob/master/COPYING) 提供该版本的对应源码。仅指向会移动的默认分支无法标明实际构建版本。修改后的程序允许用户通过网络远程交互时，按第 13 节向这些用户显著提供免费获取对应源码的途径。
 
-此清单用于定位声明，不能代替逐包核对。随包保留 LICENSE、COPYING、本文件及 notices/。若引入其他组件，补齐其声明、源码和资源授权记录后再发布。
+Windows 和 Android 发行包均须随附 LICENSE、COPYING、本文件及 notices/。请分别检查 Godot 资源包、托管发布目录和 APK 内的文件清单。发行包排除上游附带的 Decks、Dialogs、非目标平台的原生库、玩家挂载内容、个人存档、测试文件和本机参考资料。发布前逐项核实代码与素材的分发许可，补齐对应源码及构建说明。

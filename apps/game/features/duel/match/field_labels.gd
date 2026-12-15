@@ -2,6 +2,13 @@ extends Control
 ## 数据使用场上的实时攻守。数字和选择顺序在旋转的牌面上方保持正向。
 
 const Used := preload("choice_mark.svg")
+const SWORDS := preload("res://generated/starcity/art/icons/swords.svg")
+var in_flight := "":
+	set(value):
+		if value==in_flight: return
+		in_flight = value
+		queue_redraw()
+var _attacks := {}
 var _areas: Dictionary
 var _cards: Dictionary
 var _selected: Dictionary
@@ -13,7 +20,12 @@ func _init() -> void:
 	_badge.set_border_width_all(2)
 	_badge.border_color = Color("102941")
 
-func present(areas: Dictionary, cards: Dictionary, selected: Dictionary) -> void:
+func present(areas: Dictionary, cards: Dictionary, selected: Dictionary, options: Dictionary, source: String) -> void:
+	_attacks.clear()
+	if source: _attacks[source] = true
+	else:
+		for key in options:
+			if options[key].any(func(choice): return choice.kind=="attack"): _attacks[key] = false
 	_areas = areas
 	_cards = cards
 	_selected = selected
@@ -22,10 +34,16 @@ func present(areas: Dictionary, cards: Dictionary, selected: Dictionary) -> void
 func _draw() -> void:
 	var font: Font = get_tree().root.get_meta("card_numbers")
 	for key: String in _cards:
-		if not _areas.has(key): continue
+		if key==in_flight or not _areas.has(key): continue
 		var cell: Dictionary = _cards[key]
 		if cell.hidden: continue
 		var r: Rect2 = _areas[key]
+		if _attacks.has(key):
+			var badge := Rect2(r.position+Vector2(3,2),Vector2(30,30))
+			var tint := Color("ffdc73") if _attacks[key] else Color("79ebff")
+			draw_circle(badge.get_center(),16,Color("031a36ef"))
+			draw_circle(badge.get_center(),16,tint,false,1.5,true)
+			draw_texture_rect(SWORDS,badge.grow(-5.),false,tint)
 		if cell.card.has("effect_key"):
 			draw_texture_rect(Used,Rect2(r.end.x-31,r.position.y+2,29,29),false)
 		if not (key.contains("MonsterZone") or key.begins_with("EM:")): continue

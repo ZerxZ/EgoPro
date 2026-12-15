@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 const INK := Color("193653")
 const BLUE := Color("075f9d")
 const FOG := Color("e4f4fb")
@@ -22,33 +24,42 @@ static func label(caption: String, size: int = 24, color: Color = INK) -> Label:
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return item
 
+static func sheet() -> StyleBoxFlat:
+	var box := panel(Palette.paper(), 12)
+	box.border_width_top = 4
+	box.border_color = Palette.primary()
+	box.shadow_color = Color(Palette.night(), 0.28)
+	box.shadow_size = 18
+	box.shadow_offset = Vector2(0, 7)
+	return box
+
 static func button(caption: String, primary: bool = false) -> Button:
 	var btn := Button.new()
 	btn.text = caption
 	btn.custom_minimum_size = Vector2(0, 62)
 	btn.add_theme_font_size_override("font_size", 22)
-	for key in ["normal", "hover", "pressed", "disabled"]:
-		var color: Color = {
-			"normal": BLUE if primary else Color("f3fbff"),
-			"hover": Color("147cb7") if primary else Color("cfecff"),
-			"pressed": Color("104874") if primary else Color("b7dcee"),
-			"disabled": Color("dae6ed")
-		}[key]
-		var style := panel(color, 11)
-		style.corner_radius_bottom_right = 3
+	var base := Palette.primary() if primary else Palette.paper()
+	var text := Palette.on_primary() if primary else Palette.ink()
+	var tint := Palette.on_primary() if primary else Palette.primary()
+	for key in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var intensity: float = {"normal":0.0, "hover":0.09, "pressed":0.16, "hover_pressed":0.14,"disabled":0.04}[key]
+		var color := base.lerp(tint, intensity)
+		if key == "disabled": color = Palette.paper().lerp(Palette.ink(),0.05)
+		var style := panel(color, 6)
+		style.skew = Vector2(-0.085,0)
+		style.corner_radius_bottom_right = 2
 		style.content_margin_left = 22
 		style.content_margin_right = 22
 		style.border_width_bottom = 3
-		style.border_color = Color("08426a") if primary else Color("abc6d9")
+		style.border_color = color.lerp(text,0.22)
+		style.shadow_color = Color(Palette.night(), 0.12)
+		style.shadow_size = 4 if key in ["normal","hover"] else 0
+		style.shadow_offset = Vector2(0,2)
 		btn.add_theme_stylebox_override(key, style)
 	for state in ["font_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color", "font_pressed_color"]:
-		btn.add_theme_color_override(state, Color.WHITE if primary else INK)
-	btn.add_theme_color_override("font_disabled_color", DIM)
-	var ring := panel(Color.TRANSPARENT, 12)
-	ring.set_border_width_all(3)
-	ring.border_color = Color("ffc950")
-	ring.set_expand_margin_all(3)
-	btn.add_theme_stylebox_override("focus", ring)
+		btn.add_theme_color_override(state, text)
+	btn.add_theme_color_override("font_disabled_color", Palette.muted())
+	btn.add_theme_stylebox_override("focus", Palette.ring())
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return btn
 

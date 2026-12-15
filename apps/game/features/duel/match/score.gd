@@ -71,5 +71,8 @@ func holders(mine: String, other: String, status: String) -> void:
 	_sides.a.set_caption(mine,status)
 	_sides.b.set_caption(other)
 
-func change_life(team: String, delta: int) -> void:
-	_sides[team.to_lower()].change_life(delta)
+func change_life(team: String, delta: int, depleted := false) -> void:
+	_sides[team.to_lower()].change_life(delta,depleted)
+
+func life_focus(team: String) -> Vector2:
+	return position+get_global_transform().affine_inverse()*_sides[team.to_lower()].value_center()

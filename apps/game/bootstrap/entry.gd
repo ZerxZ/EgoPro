@@ -1,5 +1,7 @@
 extends Control
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 const Skylight := preload("res://generated/egogui/skin.gd")
 
 @export var font: Font
@@ -14,6 +16,7 @@ func _ready() -> void:
 	preload("res://generated/egogui/cards/badge_atlas.gd").install(get_tree().root)
 	theme = Theme.new()
 	theme.default_font = preload("res://bootstrap/typefaces.gd").install(get_tree().root,font)
+	theme.set_font("font","Button",get_tree().root.get_meta("card_emphasis"))
 	var style := Skylight.panel(Color("8e2636f8"))
 	style.set_content_margin_all(16)
 	$Notice.add_theme_stylebox_override("normal", style)
@@ -21,6 +24,7 @@ func _ready() -> void:
 	_safe_area()
 	$BackendBridge.Changed.connect(_navigate)
 	$BackendBridge.Rejected.connect(_notice)
+	get_tree().root.set_meta("save_art_window",$BackendBridge.SaveArtWindow)
 	$BackendBridge.Boot()
 
 func _safe_area() -> void:
@@ -36,6 +40,7 @@ func _navigate(model: Dictionary) -> void:
 	if model.has("display"):
 		for key in model.display:
 			get_tree().root.set_meta(key,model.display[key])
+		Palette.configure(get_tree().root)
 	if model.has("refresh"):
 		if model.screen == screen and model.revision == revision + 1 and current.has_method("refresh"):
 			current.intent.disconnect(_on_intent)
@@ -55,7 +60,7 @@ func _navigate(model: Dictionary) -> void:
 	revision = model.revision
 	$Notice.hide()
 	$Backdrop.show_scene(model.background, screen)
-	current = preload("res://bootstrap/routes.gd").instantiate(screen)
+	current = preload("res://bootstrap/routes.gd").instantiate(screen,model.get("free",false))
 	$Pages.add_child(current)
 	_connect_intent()
 	if screen == "workshop":
@@ -66,37 +71,97 @@ func _navigate(model: Dictionary) -> void:
 		current.tools_requested.connect(_open_workshop_tool.bind(current,edit))
 	if screen == "arena":
 		var ticket := revision
+		var pictures := preload("res://features/duel/local_match_art.gd").new()
+		current.add_child(pictures)
+		pictures.poll = func(keys: PackedInt32Array): return $BackendBridge.ReadWatchArt(ticket,keys)
+		var cover := func(code: int): return pictures.frame($BackendBridge.ReadWatchCover(ticket,code))
+		current.bind_catalog(
+			func(): return $BackendBridge.FreeCatalog(ticket),cover,
+			func(lineup: PackedStringArray, open: bool, action: String, index: int):
+				return $BackendBridge.ConfirmWatch(ticket,lineup,open,action,index))
+		current.bind_ygopro2(func(action: String, path: String):
+			if action!="poll": pictures.reset()
+			return $BackendBridge.WatchCatalog(ticket,action,path))
 		current.bind_feed(
-			func(people: PackedStringArray, decks: PackedStringArray, open: bool): return $BackendBridge.Watch(ticket,people,decks,open),
-			func(): return $BackendBridge.ReadWatchFrame(ticket),
+			func(people: PackedStringArray, decks: PackedStringArray, open: bool, path: String): return $BackendBridge.Watch(ticket,people,decks,open,path),
+			func(): return pictures.frame($BackendBridge.ReadWatchFrame(ticket)),
 			func(): return $BackendBridge.WatchStatus(ticket),
-			func(): return $BackendBridge.ReadScout(ticket))
+			func():
+				var seats: Array = $BackendBridge.ReadScout(ticket)
+				for seat: Dictionary in seats: pictures.frame(seat)
+				return seats)
+	var art: Node
+	if model.get("client_sources",false) or model.get("loading_cards",false) or model.get("local_art",false) or screen in ["duel","replay"]:
+		var page := revision
+		art = preload("res://features/duel/local_match_art.gd").new()
+		current.add_child(art)
+		art.poll = func(keys: PackedInt32Array): return $BackendBridge.ReadWorkshopArt(page,keys)
+		if model.get("local_art",false): art.frame(model)
+		if model.get("client_sources",false):
+			var request := func(action: String, index: int, zone: String, value: String):
+				var result: Dictionary = $BackendBridge.ReadLibrary(page,action,index,zone,value)
+				if result.has("decks"): art.reset()
+				if result.has("decks") or result.has("cards") or result.has("external"):
+					art.frame(result)
+				return result
+			current.bind_library(request,func(code: int): return art.frame($BackendBridge.ReadLibraryCover(page,code)))
+		elif model.get("loading_cards",false):
+			_restore_story_cards(page,art)
 	if screen == "duel":
 		var epoch := revision
+		var free: bool = model.get("free_duel",false)
+		if free:
+			current.bind_catalog(
+				func(): return $BackendBridge.FreeCatalog(epoch),
+				func(code: int): return art.frame($BackendBridge.ReadLibraryCover(epoch,code)),
+				func(lineup: PackedStringArray, mode: int, action: String, index: int):
+					return $BackendBridge.ConfirmFreePlay(epoch,lineup,mode,action,index))
 		current.bind_match(
 			func(decks: PackedStringArray, mode: int):
+				if free: return $BackendBridge.StartFreePlay(epoch,decks,mode)
 				if decks.size()==4: $BackendBridge.PlayTag(epoch,decks,mode)
-				else: $BackendBridge.Play(epoch,decks[0],decks[1]),
-			func(): return $BackendBridge.ReadSeat(epoch),
+				else: $BackendBridge.Play(epoch,decks[0],decks[1])
+				return true,
+			func():
+				var state: Dictionary = $BackendBridge.ReadSeat(epoch)
+				return art.frame(state) if art else state,
 			func(session: String, prompt: int, choices: PackedInt32Array):
 				return $BackendBridge.Respond(epoch,session,prompt,choices),
 			func(): $BackendBridge.LeaveSeat(epoch),
-			func(): return $BackendBridge.ReadPartner(epoch),
+			func(): return art.frame($BackendBridge.ReadPartner(epoch)),
 			func(session: String, prompt: int, choices: PackedInt32Array):
 				return $BackendBridge.PreviewMaterials(epoch,session,prompt,choices),
-			func(): return $BackendBridge.ReadSeatFault(epoch))
-	if screen in ["duel","arena"]:
+			func():
+				var failure: Dictionary = $BackendBridge.ReadSeatFault(epoch)
+				return art.frame(failure) if art else failure)
+	if screen=="replay":
+		var version := revision
+		current.bind_replay(func(index:int): return art.frame($BackendBridge.ReadReplay(version,index)))
+	if screen in ["duel","arena","replay"]:
 		var root := get_tree().root
 		model["sleeve"] = root.get_meta("sleeves")[root.get_meta("sleeve_id")]
 	current.setup(model)
-	if _return_focus.has(screen) and previous != "dialogue" and screen != "registration":
+	if _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft"]:
 		var old := current.find_child(_return_focus[screen], true, false) as BaseButton
-		if old and not old.disabled and old.is_visible_in_tree():
-			old.grab_focus.call_deferred()
+		if old and not model.get("auto_challenge",false):
+			_restore_button.call_deferred(old)
 	if get_tree().root.get_meta("reduce_motion",false): return
 	var tween := current.create_tween()
 	current.modulate.a = 0.48
 	tween.tween_property(current, "modulate:a", 1.0, 0.14)
+
+func _restore_story_cards(page: int, art: Node) -> void:
+	while is_inside_tree() and revision==page:
+		await get_tree().create_timer(0.1).timeout
+		if not is_inside_tree() or revision!=page or not is_instance_valid(art): return
+		var state: Dictionary = $BackendBridge.ReadStoryCatalog(page)
+		if state.get("loading_cards",false): continue
+		if not state.is_empty(): current.refresh_story_cards(art.frame(state))
+		return
+
+func _restore_button(button: BaseButton) -> void:
+	if not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree(): return
+	if button.get_focus_mode_with_override()!=Control.FOCUS_NONE: button.grab_focus()
 
 func _connect_intent() -> void:
 	_on_intent = _dispatch.bind(revision, current)

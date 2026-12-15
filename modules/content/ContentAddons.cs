@@ -20,8 +20,7 @@ public static class ContentAddons
                 (path == "scripts/duel/default.erk" ||
                  !extra.ContainsKey($"data/residents/{Path.GetFileNameWithoutExtension(path)}.erc")))
                 throw new InvalidDataException($"Mod {id} 的决斗口上 {path} 只能属于同包同名住民");
-            var target = path.StartsWith("data/cards/", StringComparison.Ordinal)
-                ? $"data/cards/mods/{id}/{path[11..]}" : path;
+            var target = MountedPath(id, path);
             if (!paths.Add(target)) throw new InvalidDataException($"Mod {id} 不允许覆盖 {path}");
             pending.Add(target, text);
         }
@@ -29,27 +28,35 @@ public static class ContentAddons
         return true;
     }
 
-    public static bool IsBundled(string id, string manifest)
+    // 包内译文使用作者看到的相对路径，挂载后按扩展 ID 隔离同名卡片文件。
+    internal static string MountedPath(string package, string path) =>
+        package != "@base" && path.StartsWith("data/cards/", StringComparison.Ordinal)
+            ? $"data/cards/mods/{package}/{path["data/cards/".Length..]}" : path;
+
+    public static bool IsBundled(string id, string manifest) => BundledName(id, manifest) != null;
+
+    /// <summary>只有已启用且允许随包的扩展才会返回经过清单校验的名称。</summary>
+    public static string? BundledName(string id, string manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var lines = manifest.TrimStart('\uFEFF').Split(['\r', '\n'],
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (!ContentIds.Valid(id) || lines.Length != 4 || lines[0] != $"mod(\"{id}\")"
-            || !ValidName(lines[1])
+            || ReadName(lines[1]) is not { } name
             || lines[2] is not ("set_enabled(true)" or "set_enabled(false)")
             || lines[3] is not ("set_bundle(true)" or "set_bundle(false)"))
             throw new InvalidDataException($"{id}/mod.ers 需要与目录同名的 mod、名称及 enabled、bundle 布尔字面量");
-        return lines[2] == "set_enabled(true)" && lines[3] == "set_bundle(true)";
+        return lines[2] == "set_enabled(true)" && lines[3] == "set_bundle(true)" ? name : null;
     }
 
-    private static bool ValidName(string line)
+    private static string? ReadName(string line)
     {
         const string prefix = "set_name(\"";
         const string suffix = "\")";
         if (!line.StartsWith(prefix, StringComparison.Ordinal) || !line.EndsWith(suffix, StringComparison.Ordinal)
-            || line.Length <= prefix.Length + suffix.Length) return false;
+            || line.Length <= prefix.Length + suffix.Length) return null;
         string name = line[prefix.Length..^suffix.Length];
-        return !string.IsNullOrWhiteSpace(name) && !name.Any(c => c is '"' or '\\' || char.IsControl(c));
+        return string.IsNullOrWhiteSpace(name) || name.Any(c => c is '"' or '\\' || char.IsControl(c)) ? null : name;
     }
 
     private static bool Allowed(string path)
@@ -60,7 +67,7 @@ public static class ContentAddons
                 && file.EndsWith(".erc", StringComparison.Ordinal);
         string extension = (top, folder) switch
         {
-            ("data", "residents" or "free_decks") => ".erc",
+            ("data", "residents" or "free_decks" or "themes") => ".erc",
             ("scripts", "scenes" or "duel") => ".erk",
             _ => ""
         };

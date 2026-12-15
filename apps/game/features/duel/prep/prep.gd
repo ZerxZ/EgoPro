@@ -4,8 +4,10 @@ signal start_match(self_deck: String, opponent_deck: String)
 signal back_requested
 
 const Skylight := preload("res://generated/egogui/skin.gd")
-const Nav := preload("res://generated/egogui/navigation_button.gd")
+const HUD := preload("../match/chrome.gd")
+const Formation := preload("../formation/formation.gd")
 const Picker := preload("res://features/duel/prep/picker.tscn")
+const FreePicker := preload("free_picker.gd")
 const PersonPicker := preload("../arena/seat_picker.gd")
 const Choice := preload("../arena/seat_choice.gd")
 const SwapIcon := preload("res://generated/starcity/art/icons/arrow-left-right.svg")
@@ -38,7 +40,7 @@ func setup(model: Dictionary) -> void:
 	%OpponentDeck.pressed.connect(_pick.bind(1))
 	_display()
 	_build_menu()
-	%Medal.draw.connect(_versus)
+	%Medal.draw.connect(func(): %Medal.draw_texture_rect(Formation.Emblem,Rect2(Vector2.ZERO,%Medal.size),false))
 	%Versus.item_rect_changed.connect(_place_medal)
 	%TagLineup.pick_requested.connect(_pick_seat)
 	%TagLineup.guidance_changed.connect(_note.set_text)
@@ -53,31 +55,30 @@ func _build_menu() -> void:
 	back.name = "Back"
 	back.pressed.connect(back_requested.emit)
 	%Header.add_child(back)
-	var band := PanelContainer.new()
-	var navy := Skylight.panel(Color("103555f5"), 10)
-	navy.border_width_left = 7
-	navy.border_color = Color("64dffe")
-	band.add_theme_stylebox_override("panel", navy)
-	Skylight.fill(band)
-	%Header.add_child(band)
-	var title := Skylight.row(Skylight.pad(band, 24, 0), 20)
-	title.add_child(Skylight.label(_words["prep.title"], 30, Color.WHITE))
-	_subheading = Skylight.label(_words["prep.bot"], 21, Color("bdeeff"))
+	Formation.back(back)
+	var title := Skylight.row(%Header, 18)
+	Skylight.fill(title)
+	var heading := Skylight.label(_words["prep.title"],32,HUD.Palette.ink())
+	heading.add_theme_font_override("font",Formation.heavy(self))
+	title.add_child(heading)
+	_subheading = Skylight.label(_words["prep.bot"],20, HUD.Palette.accent())
 	title.add_child(_subheading)
-	_swap_decks = Nav.new()
-	_swap_decks.configure("SwapDecks", _words["prep.swap"], SwapIcon, "sky")
-	_swap_decks.custom_minimum_size.x = 190
+	_swap_decks = Button.new()
+	_swap_decks.name = "SwapDecks"
+	_swap_decks.text = _words["prep.swap"]
+	_swap_decks.icon = SwapIcon
+	Formation.paint(_swap_decks)
+	_swap_decks.custom_minimum_size.x = 168
 	_swap_decks.pressed.connect(_swap)
 	%Header.add_child(_swap_decks)
 	var formats := ButtonGroup.new()
 	for dual: bool in [false,true]:
-		var button := Skylight.button(_words["arena.tag" if dual else "arena.single"])
+		var button := HUD.mode_button(_words["arena.tag" if dual else "arena.single"])
 		button.name = "PlayTag" if dual else "PlaySingle"
+		Formation.paint(button,"tab")
 		button.toggle_mode = true
 		button.button_group = formats
 		button.custom_minimum_size.x = 170
-		for style in ["pressed","hover_pressed"]:
-			button.add_theme_stylebox_override(style,Skylight.panel(Skylight.SUN,10))
 		button.pressed.connect(_change_format.bind(dual))
 		%Header.add_child(button)
 	_speaker.name = "Rival"
@@ -89,26 +90,29 @@ func _build_menu() -> void:
 	_talk.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	_talk.add_theme_font_size_override("font_size",22)
 	_talk.add_theme_constant_override("h_separation",12)
-	_talk.add_theme_color_override("font_color",Color.WHITE)
-	_talk.add_theme_color_override("font_pressed_color",Skylight.SUN)
+	for key in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color","font_focus_color"]:
+		_talk.add_theme_color_override(key,HUD.Palette.ink())
+	_talk.add_theme_icon_override("checked",preload("res://generated/starcity/art/icons/switch_on.svg"))
+	_talk.add_theme_icon_override("unchecked",preload("res://generated/starcity/art/icons/switch_off.svg"))
 	%Footer.add_child(_talk)
-	_note = Skylight.label(_words["prep.note"], 18, Color("d4f4ff"))
+	_note = Skylight.label(_words["prep.note"], 18, HUD.Palette.ink())
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.add_theme_color_override("font_shadow_color", Color("082946"))
-	_note.add_theme_constant_override("shadow_offset_y", 2)
 	Skylight.fill(_note)
 	%Footer.add_child(_note)
-	_start = Nav.new()
-	_start.configure("StartMatch", _words["prep.start"], StartIcon, "primary")
-	_start.pressed.connect(_begin)
-	%Footer.add_child(_start)
-	_tag_start = Nav.new()
-	_tag_start.configure("StartTag", _words["tag_prep.start"], StartIcon, "primary")
-	_tag_start.pressed.connect(_begin_tag)
-	%Footer.add_child(_tag_start)
+	_start = Formation.launch(%Footer,"StartMatch",_words["prep.start"],StartIcon,_begin)
+	_tag_start = Formation.launch(%Footer,"StartTag",_words["tag_prep.start"],StartIcon,_begin_tag)
 
 func _change_format(dual: bool) -> void:
 	if is_instance_valid(_dialog): return
+	if %TagLineup.get_child_count()>0 and dual!=%TagLineup.visible:
+		if dual:
+			%TagLineup.set_leads(_decks[_selected[0]],_speaker.item,_decks[_selected[1]])
+		else:
+			var seats: Array = %TagLineup.selection()
+			_selected = [_index(seats[0].deck.id),_index(seats[2].deck.id)]
+			_speaker.select(seats[2].person)
+			%OpponentDeck.rename_duelist(_speaker.item.name)
+			_display()
 	%Header.get_node("PlayTag" if dual else "PlaySingle").button_pressed = true
 	for control: Control in [%Versus,%Medal,_speaker,_swap_decks,_start]:
 		control.visible = not dual
@@ -119,24 +123,33 @@ func _change_format(dual: bool) -> void:
 	_subheading.text = _words["tag_prep.title" if dual else "prep.bot"]
 	_talk.text = _words["tag_prep.lines" if dual else "duel.line.toggle"]
 	_note.text = %TagLineup.guidance() if dual else _words["prep.note"]
+	if not dual and _model.get("free_duel",false):
+		var local := _decks.any(func(deck: Dictionary): return deck.external)
+		_note.text = _words["prep.local_hint" if local else "prep.source_hint"]
+		if _model.get("roster_issue","")!="": _note.text = _words[_model.roster_issue]
 	_note.add_theme_font_size_override("font_size",21 if dual else 18)
 	_fit()
 	var primary := _tag_start if dual else _start
 	primary.grab_focus.call_deferred()
+	if not dual:
+		Formation.arrive.call_deferred(%SelfDeck)
+		Formation.arrive.call_deferred(%OpponentDeck,0.036)
+		Formation.arrive.call_deferred(%Medal,0.09)
 
 func _fit() -> void:
 	var narrow := size.x < 1050
 	var dual: bool = %TagLineup.visible
-	var x := roundi(maxf(28.0, (size.x - (1480 if dual else 1240)) / 2.0))
+	var x := roundi(maxf(28.0, (size.x - (1380 if dual else 1240)) / 2.0))
 	var height := 876 if dual else 840
 	var y := roundi(maxf(16.0 if dual else 28.0, (size.y - (1480 if narrow else height)) / 2.0))
-	%Column.add_theme_constant_override("separation",14 if dual else 28)
+	%Column.add_theme_constant_override("separation",14 if dual else 24)
+	%Footer.add_theme_constant_override("separation",16 if narrow else 22)
 	for side in ["margin_left", "margin_right"]:
 		%Insets.add_theme_constant_override(side, x)
 	for side in ["margin_top", "margin_bottom"]:
 		%Insets.add_theme_constant_override(side, y + 6)
 	_subheading.visible = size.x > 1120
-	_speaker.custom_minimum_size = Vector2(308 if narrow else 354, 96)
+	_speaker.custom_minimum_size = Vector2(285 if narrow else 310, 86)
 	_note.visible = dual or not narrow
 	_speaker.size_flags_horizontal = SIZE_EXPAND_FILL if narrow else SIZE_FILL
 	_start.custom_minimum_size = Vector2(254 if narrow else 364, 88)
@@ -144,16 +157,9 @@ func _fit() -> void:
 	_place_medal.call_deferred()
 
 func _place_medal() -> void:
-	%Medal.size = Vector2(100, 78)
+	%Medal.size = Vector2(160,104)
 	%Medal.position = %Insets.position + %Column.position + %Versus.position + (%Versus.size - %Medal.size) * 0.5
 	%Medal.queue_redraw()
-
-func _versus() -> void:
-	var frame := PackedVector2Array([Vector2(18, 6), Vector2(100, 6), Vector2(82, 72), Vector2(0, 72)])
-	%Medal.draw_colored_polygon(frame, Color("103555"))
-	frame.append(frame[0])
-	%Medal.draw_polyline(frame, Color("add8e6"), 3, true)
-	%Medal.draw_string(get_theme_default_font(), Vector2(0, 50), _words["prep.versus"], HORIZONTAL_ALIGNMENT_CENTER, 100, 31, Color.WHITE)
 
 func _display() -> void:
 	%SelfDeck.show_deck(_decks[_selected[0]])
@@ -166,6 +172,9 @@ func _swap() -> void:
 func _pick_seat(seat: String, source: Button, options: Array) -> void:
 	if is_instance_valid(_dialog): return
 	_editing = source
+	if _model.get("free_duel",false) and source.item.has("art"):
+		_deck_boxes(_index(source.item.id),seat,true)
+		return
 	_dialog = PersonPicker.new()
 	_open_modal()
 	_dialog.closed.connect(close_modal)
@@ -174,12 +183,26 @@ func _pick_seat(seat: String, source: Button, options: Array) -> void:
 func _pick(index: int) -> void:
 	if is_instance_valid(_dialog): return
 	_editing = %SelfDeck if index == 0 else %OpponentDeck
+	var seat: String = _words["prep.mine" if index == 0 else "prep.rival"]
+	if _model.get("free_duel",false):
+		_deck_boxes(_selected[index],seat,false)
+		return
 	_dialog = Picker.instantiate()
 	_open_modal()
 	_dialog.cancel.connect(close_modal)
 	_dialog.chosen.connect(_assign.bind(index))
-	var seat: String = _words["prep.mine" if index == 0 else "prep.rival"]
 	_dialog.setup(_words, _decks, _selected[index], seat)
+
+func _deck_boxes(index: int, seat: String, tag: bool) -> void:
+	_dialog = FreePicker.new()
+	_open_modal()
+	_dialog.cancel.connect(close_modal)
+	if tag:
+		_dialog.chosen.connect(func(i: int):
+			_editing.select(_decks[i])
+			close_modal())
+	else: _dialog.chosen.connect(_assign.bind(0 if _editing==%SelfDeck else 1))
+	_dialog.setup(_words,_decks,index,seat,tag)
 
 func _open_modal() -> void:
 	%Insets.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED

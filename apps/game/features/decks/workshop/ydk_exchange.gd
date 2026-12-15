@@ -4,7 +4,7 @@ signal applied(draft: Dictionary)
 signal dismissed
 
 const Style := preload("res://generated/egogui/skin.gd")
-const Ui := preload("editor_style.gd")
+const Ui := preload("res://generated/egogui/decks/editor_style.gd")
 var _words: Dictionary
 var _edit: Callable
 var _revision: int
@@ -20,7 +20,7 @@ func setup(words: Dictionary, edit: Callable, revision: int) -> void:
 	_revision = revision
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet = PanelContainer.new()
-	_sheet.add_theme_stylebox_override("panel",Ui.pane(Color("0a2135fc"),0))
+	_sheet.add_theme_stylebox_override("panel",Ui.pane(0,0.99))
 	add_child(_sheet)
 	var body := Style.column(Style.pad(_sheet,28,24),17)
 	var header := Style.row(body)
@@ -36,9 +36,9 @@ func setup(words: Dictionary, edit: Callable, revision: int) -> void:
 	_text.add_theme_font_size_override("font_size",22)
 	_text.add_theme_color_override("font_color",Color.WHITE)
 	_text.add_theme_color_override("caret_color",Style.SUN)
-	var area := Ui.panel(Ui.INK,15)
+	var area := Ui.panel(Ui.Palette.deep(),15)
 	_text.add_theme_stylebox_override("normal",area)
-	_text.add_theme_stylebox_override("focus",Ui.panel(Color.TRANSPARENT,0,Ui.CYAN))
+	_text.add_theme_stylebox_override("focus",Ui.panel(Color.TRANSPARENT,0,Ui.Palette.glow()))
 	Style.fill(_text,true)
 	body.add_child(_text)
 	_note = Style.label("",21,Ui.CYAN)

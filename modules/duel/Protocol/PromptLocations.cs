@@ -15,6 +15,7 @@ internal sealed class PromptLocations
     private int _self;
     private ImmutableArray<ClassicIdleCard> _idle = [];
     private string _nextPurpose = "";
+    private bool _battle;
     public string Purpose { get; private set; } = "";
 
     public ReadOnlySpan<byte> Message => _message;
@@ -29,15 +30,28 @@ internal sealed class PromptLocations
             {
                 502 => "destroy", 503 => "banish", 505 => "return", 506 => "add",
                 509 => "special", 511 => "fusion", 512 => "synchro", 513 => "xyz",
-                514 => "target", 533 => "link", _ => ""
+                514 => "target", 533 => "link",
+                549 when _battle && packet.Length == 8 && packet[3] == _self => "attack",
+                _ => ""
             };
             return;
         }
-        if (op is (byte)GameMessage.Start or (byte)GameMessage.NewTurn) _nextPurpose = "";
+        if (op is (byte)GameMessage.Start or (byte)GameMessage.NewTurn or (byte)GameMessage.ReloadField)
+        {
+            _nextPurpose = "";
+            _battle = false;
+        }
         if (op == (byte)GameMessage.Start && packet.Length >= 3) _self = packet[2] & 0x0f;
+        if (op == (byte)GameMessage.NewPhase)
+        {
+            _battle = packet.Length == 4 && (DuelPhase)BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(2))
+                is DuelPhase.BattleStart or DuelPhase.BattleStep or DuelPhase.Battle;
+            if (_nextPurpose == "attack") _nextPurpose = "";
+        }
+        if (op == (byte)GameMessage.SelectBattleCmd) _battle = true;
         if (SeatMeter.Identify(packet) == Question.Action && op != (byte)GameMessage.Retry)
         {
-            Purpose = (GameMessage)op is GameMessage.SelectCard or GameMessage.SelectSum ? _nextPurpose : "";
+            Purpose = PurposeFor(packet.AsSpan(1));
             _nextPurpose = "";
             _message = packet[1..];
             _idle = [];
@@ -47,6 +61,28 @@ internal sealed class PromptLocations
                 if (ClassicIdlePrompt.TryRead(reader, out _, out var cards)) _idle = cards;
             }
         }
+    }
+
+    private string PurposeFor(ReadOnlySpan<byte> message)
+    {
+        // 经典核心用系统描述 31 询问直攻、30 询问战斗卷回。对方代选直攻时附有攻击怪兽。
+        if (_battle && message.Length > 1 && message[1] == _self)
+        {
+            if (message is [(byte)GameMessage.SelectYesNo, _, var id, 0, 0, 0])
+                return id switch { 31 => "direct_attack", 30 => "attack_replay", _ => "" };
+            if (message is [(byte)GameMessage.SelectEffectYn, _, _, _, _, _, <= 1,
+                    (byte)CardLocation.MonsterZone, < 7, _, 31, 0, 0, 0])
+                return "direct_attack";
+        }
+        if (_nextPurpose != "attack")
+            return (GameMessage)message[0] is GameMessage.SelectCard or GameMessage.SelectSum ? _nextPurpose : "";
+        // 只有本席单选且每个候选都可定位到怪兽区才允许承接拖放。原始卡号不参与判断。
+        if (message is not [(byte)GameMessage.SelectCard, var player, _, 1, 1, var count, ..] ||
+            player != _self || count is 0 or > 7 || message.Length != 6 + count * 8) return "";
+        for (int i = 10; i < message.Length; i += 8)
+            if (message[i] > 1 || message[i + 1] != (byte)CardLocation.MonsterZone || message[i + 2] >= 7)
+                return "";
+        return "attack";
     }
 
     public (string Side, string Zone, int Slot, string Position) Resolve(AgentLegalActionChoice choice, int count)

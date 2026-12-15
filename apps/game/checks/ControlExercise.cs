@@ -8,25 +8,35 @@ internal static class ControlExercise
 {
     internal const int Monster = 90000303;
 
-    internal static (Dictionary<string, string> Files, Deck[] Decks) Create()
+    internal static (Dictionary<string, string> Files, Deck[] Decks) Create() => PrepareField(
+        "控制权演练", "双方场上各特殊召唤1只「演练机兵」。直到下个准备阶段结束时，获得对方那只怪兽的控制权。归还后，对方受到8000伤害。",
+        Transfer, (Monster, "演练机兵", 1600, 2000, "同型机兵中，只有守备表示的一只会暂时换边。"));
+
+    // 场面演练共用同一组起手魔法与无主动效果的对手。实际铺场由 OCG 在魔法处理时执行。
+    internal static (Dictionary<string, string> Files, Deck[] Decks) PrepareField(
+        string title, string instructions, string activation,
+        params (int Code, string Name, int Attack, int Defense, string Text)[] monsters)
     {
         var files = new Dictionary<string, string>();
-        files[$"data/cards/{Monster}.erc"] = $"""
-            card("c{Monster}")
-                set_id({Monster})
-                set_name("演练机兵")
-                set_print("TEST-{Monster}")
-                set_credit("EgoPro")
-                set_ot(4)
-                set_type(17)
-                set_level(4)
-                set_race(0x20)
-                set_attribute(0x10)
-                set_atk(1600)
-                set_def(2000)
-                set_effects(["同型机兵中，只有守备表示的一只会暂时换边。"])
-            """;
-        files[$"scripts/cards/c{Monster}.lua"] = $"function c{Monster}.initial_effect(c) end";
+        foreach (var monster in monsters)
+        {
+            files[$"data/cards/{monster.Code}.erc"] = $"""
+                card("c{monster.Code}")
+                    set_id({monster.Code})
+                    set_name("{monster.Name}")
+                    set_print("TEST-{monster.Code}")
+                    set_credit("EgoPro")
+                    set_ot(4)
+                    set_type(17)
+                    set_level(4)
+                    set_race(0x20)
+                    set_attribute(0x10)
+                    set_atk({monster.Attack})
+                    set_def({monster.Defense})
+                    set_effects(["{monster.Text}"])
+                """;
+            files[$"scripts/cards/c{monster.Code}.lua"] = $"function c{monster.Code}.initial_effect(c) end";
+        }
 
         Deck Recipe(string key, string name, int[] codes, string rules, string script)
         {
@@ -49,10 +59,10 @@ internal static class ControlExercise
         }
 
         // 任意起手都能完成演练，电脑没有可以发动的效果。
-        var player = Recipe("player", "控制权演练", [
+        var player = Recipe("player", title, [
             90000110, 90000209, 90000210, 90000211, 90000212, 90000307, 90000308,
             90000309, 90000319, 90000320, 90000321, 90000331, 90000332, 90000333
-        ], "双方场上各特殊召唤1只「演练机兵」。直到下个准备阶段结束时，获得对方那只怪兽的控制权。归还后，对方受到8000伤害。", Transfer);
+        ], instructions, activation);
         var passive = Recipe("passive", "演练对手", [
             .. Enumerable.Range(90000101, 9), .. Enumerable.Range(90000201, 5)
         ], "演练用卡，无可发动效果。", "");

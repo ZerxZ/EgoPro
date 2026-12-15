@@ -19,6 +19,7 @@ public sealed class AddonTests
         var files = new Dictionary<string, string> { ["scripts/scenes/intro.erk"] = "intro" };
         var manifest = Manifest.Replace($"{key}(true)", $"{key}(false)");
         var extras = new Dictionary<string, string> { ["scripts/scenes/intro.erk"] = "override" };
+        Assert.Null(ContentAddons.BundledName("harbour", manifest));
         Assert.False(ContentAddons.Include(files, "harbour", "\uFEFF" + manifest, extras));
         Assert.Equal("intro", files["scripts/scenes/intro.erk"]);
     }

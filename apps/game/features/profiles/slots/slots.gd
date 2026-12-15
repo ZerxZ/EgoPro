@@ -1,14 +1,16 @@
 extends "res://generated/egogui/page.gd"
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 var _panel: PanelContainer
 
 func setup(model: Dictionary) -> void:
 	mount(model)
-	_panel = plate(Color("eff9fff9"))
+	_panel = plate(Palette.paper())
 	var box := Skylight.column(Skylight.pad(_panel,34,32),22)
 	var header := Skylight.row(box,20)
 	action(header,"Back","common.back","back")
-	header.add_child(Skylight.label(words["title.profiles"],34))
+	header.add_child(Skylight.label(words["title.profiles"],34,Palette.ink()))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true

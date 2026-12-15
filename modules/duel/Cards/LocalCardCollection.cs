@@ -17,6 +17,8 @@ public sealed class LocalCardCollection
     public IReadOnlyList<LocalCardReport> Reports { get; }
     // 每个有效来源占一位，避免为每张卡重复分配一组目录。
     private readonly Dictionary<int, int> _owners = [];
+    // 同号卡在不同发行批次可能新增系列。保留各桌面客户端确认时的系列值，禁止跨库拼接。
+    private readonly Dictionary<int, Dictionary<int, long>> _series = [];
     private readonly List<IReadOnlyList<string>> _folders = [];
 
     private LocalCardCollection(List<CardData> cards, LocalCardReport[] reports, StringComparer paths)
@@ -62,6 +64,8 @@ public sealed class LocalCardCollection
                     : LocalCardDatabase.LoadBytes(readDocument(source.Database, token), token);
                 seen[key] = cards.Count;
                 reports[i] = result.Merge(cards, source.ArtFolders, merged, ref remaining, token);
+                if (reports[i].Status == "ok" && client is "mdpro" or "ygopro" or "ygopro2")
+                    result._series[result._folders.Count - 1] = cards.ToDictionary(c => c.Id, c => c.Setcode);
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
@@ -102,6 +106,10 @@ public sealed class LocalCardCollection
         }
         return new("ok", cards.Count, added);
     }
+
+    // 与 Reports 中状态为 ok 的来源按同一顺序编号，原生对局还要核验当前文件。
+    public long? Series(int source, int id) =>
+        _series.TryGetValue(source, out var series) && series.TryGetValue(id, out long value) ? value : null;
 
     // 仅提供候选目录，实际读图仍由宿主逐段复验路径和文件。
     public IReadOnlyList<string> ArtFolders(int code)

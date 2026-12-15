@@ -21,6 +21,28 @@ func _exercise() -> void:
 	await _page("title","01-title")
 	await _press("Enter")
 	await _page("home","01a-home")
+	if OS.get_environment("EGOPRO_TEST_ARENA")=="player" and (
+			"37-aim" in shot_names or "37-strike" in shot_names or "37-direct" in shot_names or
+			"37-damage" in shot_names or "37-declare" in shot_names or "37-motion" in shot_names or
+			"37-break" in shot_names or "37-charge" in shot_names or "37-alert" in shot_names or "37-finish" in shot_names):
+		await preload("chain_check.gd").run(self,"battle")
+		return
+	if ("35-free" in shot_names and OS.get_environment("EGOPRO_TEST_ARENA")=="player") or (
+			"36-mixed" in shot_names and OS.get_environment("EGOPRO_TEST_ARENA")=="1"):
+		await preload("free_duel_check.gd").installed(self)
+		return
+	if "34-theme" in shot_names and OS.get_environment("EGOPRO_TEST_ARENA").is_empty():
+		await preload("theme_check.gd").run(self)
+		return
+	if OS.get_environment("EGOPRO_TEST_ARENA")=="1" and "32-watch" in shot_names:
+		await preload("watch_cue_check.gd").run(self)
+		return
+	if OS.get_environment("EGOPRO_TEST_ARENA")=="1" and ("31-ygopro2" in shot_names or "31-ygopro2-tag" in shot_names or "31-ygopro2-pick" in shot_names):
+		await preload("ygopro2_watch_check.gd").run(self)
+		return
+	if ("01e-library" in shot_names or "01e-library-live" in shot_names) and OS.get_environment("EGOPRO_TEST_ARENA").is_empty():
+		await preload("deck_library_check.gd").run(self)
+		return
 	if get_tree().root.get_meta("card_frame") != "full":
 		_fail("fresh profile should use full art")
 		return
@@ -64,18 +86,21 @@ func _exercise() -> void:
 			_fail("series switch lost the full-art layout")
 			return
 	var match_type := OS.get_environment("EGOPRO_TEST_ARENA")
+	if match_type=="player" and ("27-challenge" in shot_names or "29-personal" in shot_names or "30-local" in shot_names or "30-story" in shot_names):
+		await preload("challenge_check.gd").new().run(self)
+		return
 	if (match_type=="1" and "21-interrupt" in shot_names) or (match_type=="player" and "26-interrupt" in shot_names):
 		await preload("disconnect_check.gd").new().run(self,match_type=="1")
 		return
 	if match_type == "1":
-		await preload("res://checks/arena_check.gd").new(self).run()
+		await preload("arena_check.gd").new(self).run()
 		return
 	if OS.get_environment("EGOPRO_TEST_ARENA") == "player":
 		if "25-chain" in shot_names or "25-control" in shot_names or "26-cost" in shot_names:
 			var mode := "guard" if "26-cost" in shot_names else "control" if "25-control" in shot_names else "chain"
-			await preload("res://checks/chain_check.gd").run(self,mode)
+			await preload("chain_check.gd").run(self,mode)
 			return
-		await preload("res://checks/player_check.gd").run(self)
+		await preload("player_check.gd").run(self)
 		return
 	await _press("Chapter")
 	await _page("home","01a-intro")
@@ -140,8 +165,12 @@ func _exercise() -> void:
 	await _press("Loadout")
 	await _page("draft","01e-loadout")
 	await _press("Choice_5")
-	await preload("res://checks/workshop_check.gd").run(self)
+	await preload("workshop_check.gd").run(self)
 	if failed: return
+	if not shot_names.is_empty() and Array(shot_names).all(func(key: String): return key.begins_with("01e-")):
+		print("GAME FLOW OK / workshop / return to library")
+		get_tree().quit(0)
+		return
 	await _press("ConfirmDeck")
 	await _press("Draw")
 	await _page("practice")
@@ -171,7 +200,7 @@ func _exercise() -> void:
 	await _press("Gender_female")
 	await _press("Continue")
 	await _page("dialogue","03-intro")
-	await preload("res://checks/dialogue_check.gd").run(self)
+	await preload("dialogue_check.gd").run(self)
 	if failed: return
 	await _press("Skip")
 	await _page("draft","04-draft")
@@ -181,6 +210,13 @@ func _exercise() -> void:
 		await _page("dialogue","05-letters" if i==1 else "")
 		await _press("Advance")
 	await _page("city","06-city")
+	await _press("StreetChallenge")
+	await _page("challenge","06-table")
+	if "28-shop" in shot_names:
+		await preload("booster_check.gd").run(self)
+		if failed: return
+	await _press("Back")
+	await _page("city")
 	await _press("Practice")
 	await _page("practice","07-hand")
 	await _press("Redraw")

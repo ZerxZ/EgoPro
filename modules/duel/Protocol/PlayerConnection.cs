@@ -16,6 +16,7 @@ internal sealed class PlayerConnection : INetworkTransport
     private readonly Lock _submitting = new();
     private readonly record struct Delivery(byte[]? Packet, SeatCards? Partner, Exception? Error = null);
     private readonly ConcurrentQueue<Delivery> _inbox = new();
+    private Delivery? _battle;
     private readonly LocalHands? _hands;
     private readonly PartnerGuard? _guard;
     public SeatCards? Partner { get; private set; }
@@ -56,27 +57,45 @@ internal sealed class PlayerConnection : INetworkTransport
     // 保证先读到目标仍在场的快照。收包线程与前端演出时钟彼此独立。
     public bool Advance()
     {
-        while (_inbox.TryDequeue(out var item))
+        Delivery item = default;
+        while (_battle.HasValue || _inbox.TryDequeue(out item))
         {
+            if (_battle is { } held)
+            {
+                item = held;
+                _battle = null;
+            }
             if (item.Packet is not { } packet)
             {
                 Disconnected?.Invoke(item.Error);
                 return false;
             }
+            // Battle 与 Damage 可以分两轮送达。只查看后一包，不提前消费询问或改变盘面。
+            ReadOnlySpan<byte> following = default;
+            if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.Battle, ..] && packet.Length == 28)
+            {
+                if (!_inbox.TryPeek(out var next))
+                {
+                    _battle = item;
+                    return false;
+                }
+                if (next.Packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.Damage, ..])
+                    following = next.Packet;
+            }
             Partner = item.Partner;
-            Deliver(packet);
+            Deliver(packet, following);
             if (packet is not [(byte)StocMessage.GameMsg, var op, ..]) continue;
             if ((GameMessage)op is GameMessage.NewPhase or GameMessage.Summoned or GameMessage.SpSummoned
                 or GameMessage.FlipSummoned or GameMessage.Chained or GameMessage.ChainSolved
-                or GameMessage.Attack or GameMessage.Damage or GameMessage.Recover or GameMessage.PayLpCost)
+                or GameMessage.Attack or GameMessage.Battle or GameMessage.Damage or GameMessage.Recover or GameMessage.PayLpCost)
                 return true;
         }
         return false;
     }
 
-    private void Deliver(byte[] packet)
+    private void Deliver(byte[] packet, ReadOnlySpan<byte> following = default)
     {
-        _board.Observe(packet);
+        _board.Observe(packet, following);
         if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.ShuffleSetCard, ..])
         {
             packet = (byte[])packet.Clone();

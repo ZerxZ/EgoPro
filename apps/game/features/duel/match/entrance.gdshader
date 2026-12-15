@@ -40,32 +40,36 @@ vec3 constellation(vec2 p, float r, float a, float t, float aa, vec3 gold) {
 
 void fragment() {
 	float t = progress;
-	float rise = smoothstep(0.0, 0.27, t);
-	float fade = smoothstep(0.0, 0.125, t) * (1.0 - smoothstep(0.64, 0.98, t));
+	float rise = smoothstep(0.0, 0.29, t);
+	float fade = smoothstep(0.0, 0.125, t) * (1.0 - smoothstep(0.57, 0.91, t));
 	float unit = max(1.0, min(extent.y * 0.409, extent.x * 0.42));
 	vec2 p = (UV * extent - focus) / unit;
 	float aa = 1.4 / unit;
 	float r = length(p);
 	float a = atan(p.y, p.x + 0.00001);
-	float sweep = a + t * 0.84;
-	float orbit = 0.68 + rise * 0.25 + 0.055 * t;
+	float sweep = a + t * 0.62;
+	float orbit = 0.68 + rise * 0.25 + 0.055 * t - .28*smoothstep(.57,.89,t);
 	float glow = exp(-4.2 * abs(r - orbit * 0.8));
-	float spokes = pow(max(0.0, cos(sweep * 9.0 + sin(a * 14.0 - t * 2.8))), 9.0);
-	float haze = exp(-1.3 * r * r) * (0.45 + spokes * 0.45);
-	float rays = pow(max(0.0, cos(31.0 * a - 5.0 * t)), 16.0) * exp(-2.2 * r);
-	float halo = band(r, orbit, 0.002, aa) + band(r, orbit + 0.032, 0.0007, aa);
-	float arcs = band(r, orbit - 0.058, 0.006, aa) * smoothstep(-0.45, -0.35, cos(sweep * 6.0));
-	float ticks = band(r, orbit + 0.064, 0.014, aa) * smoothstep(0.83, 0.96, cos((a - t * 0.25) * 112.0));
-	float spark = abs(sin(4.0 * sweep)) * 0.25;
-	float d = abs(r - orbit);
-	float stars = exp(-190.0 * min(d, spark) - 13.0 * max(d, spark));
+	float haze = exp(-1.8*r*r)*.64;
+	// 一层斜向天光沿卡片后方展开，亮度在阅读卡面前回落。
+	float slant = abs(p.x-.41*p.y+.24-.55*rise);
+	float rays = smoothstep(.20,.80,slant)*(1.-smoothstep(.76,1.02,slant));
+	rays *= (.11+.20*sin(PI*rise))*exp(-.65*abs(p.y));
+	rays += .12*exp(-abs(slant-.86)*49.)*exp(-abs(p.y));
 	vec3 gold = vec3(1.0, 0.78, 0.41);
-	vec3 sky = vec3(0.012, 0.043, 0.085);
-	vec3 light = tint.rgb * (glow * 0.38 + haze + rays + arcs * 0.75);
+	vec3 sky = vec3(.022,.095,.18);
+	vec3 ice = vec3(.63,.91,1.);
+	vec3 light = tint.rgb * (glow*.33+haze) + ice*rays;
 	if (synchro_level > 0.0) {
-		light = tint.rgb * (glow * 0.32 + haze + rays) + constellation(p, r, a, t, aa, gold);
+		light += constellation(p,r,a,t,aa,gold);
 	} else {
-		light += gold * (ticks * 0.88 + halo * 0.65) + vec3(1.0, 0.95, 0.78) * stars * 2.8;
+		float halo = band(r,orbit,.002,aa)+.7*band(r,orbit+.032,.0007,aa);
+		float arcs = band(r,orbit-.054,.006,aa)*smoothstep(-.45,-.35,cos(sweep*6.));
+		float ticks = band(r,orbit+.057,.012,aa)*smoothstep(.83,.96,cos((a-t*.25)*48.));
+		float spark = abs(sin(4.*sweep))*.25;
+		float d = abs(r-orbit);
+		float stars = exp(-182.*min(d,spark)-14.*max(d,spark));
+		light += tint.rgb*(arcs*.78+ticks*.75) + ice*halo*.74 + vec3(1.,.98,.86)*stars*2.6;
 	}
-	COLOR = vec4(sky + light, fade * clamp(0.66 + length(light) * 0.54, 0.0, 1.0));
+	COLOR = vec4(sky+light,fade*clamp(.53+length(light)*.58,.0,1.));
 }

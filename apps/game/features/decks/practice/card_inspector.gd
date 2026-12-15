@@ -1,6 +1,7 @@
 extends HBoxContainer
 
 const Skylight := preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Zoom := preload("res://generated/egogui/cards/card_zoom.gd")
 
@@ -10,11 +11,12 @@ var _portrait := false
 var _zoom: Zoom
 var _face := Face.new()
 var _preview := Button.new()
+var _hint := Skylight.label("", 20, Palette.glow())
 var _details := PanelContainer.new()
 var _scroll := ScrollContainer.new()
-var _name_label := Skylight.label("", 30)
-var _number := Skylight.label("", 19, Skylight.DIM)
-var _stats := Skylight.label("", 22, Skylight.BLUE)
+var _name_label := Skylight.label("", 30, Color.WHITE)
+var _number := Skylight.label("", 19, Color("b4cee3"))
+var _stats := Skylight.label("", 22, Palette.gold())
 var _description := preload("res://generated/egogui/cards/effect_text.gd").new()
 
 
@@ -32,10 +34,10 @@ func _build_preview() -> void:
 	Skylight.fill(_preview)
 	Skylight.fill(_preview, true)
 	for state in ["normal", "hover", "pressed"]:
-		var glass := Skylight.panel(Color("091f38ef") if state == "normal" else Color("164267f7"), 16)
+		var glass := Skylight.panel(Palette.night() if state == "normal" else Palette.deep(), 12)
 		_preview.add_theme_stylebox_override(state, glass)
 	var ring := Skylight.panel(Color.TRANSPARENT,16)
-	ring.border_color = Skylight.SUN
+	ring.border_color = Palette.gold()
 	ring.set_border_width_all(3)
 	_preview.add_theme_stylebox_override("focus", ring)
 	_preview.pressed.connect(_open)
@@ -48,15 +50,15 @@ func _build_preview() -> void:
 	_face.feature(true)
 	Skylight.fill(_face, true)
 	column.add_child(_face)
-	var hint := Skylight.label(_words["inspect.zoom"], 20, Color("b1e6fa"))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(hint)
+	_hint.text = _words["inspect.zoom"]
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_hint)
 
 
 func _build_details() -> void:
-	var paper := Skylight.panel(Color("f3fbfffa"), 16)
+	var paper := Skylight.panel(Color(Palette.night(),0.97), 12)
 	paper.set_content_margin_all(16)
-	paper.border_color = Color("44c2f6")
+	paper.border_color = Palette.glow()
 	paper.border_width_left = 6
 	_details.add_theme_stylebox_override("panel", paper)
 	Skylight.fill(_details)
@@ -85,7 +87,6 @@ func set_layout(tall: bool, shelf: Container) -> void:
 	if _details.get_parent() != host:
 		_details.reparent(host, false)
 	_preview.size_flags_stretch_ratio = 0.62 if tall else 1.0
-	_number.visible = not tall
 	_portrait = tall
 	_display_stats()
 
@@ -93,15 +94,23 @@ func set_layout(tall: bool, shelf: Container) -> void:
 func show_card(card: Dictionary) -> void:
 	_card = card
 	_face.setup(card)
+	_preview.disabled = card.get("missing",false)
+	_hint.visible = not _preview.disabled
+	_preview.accessibility_name = card.description if _preview.disabled else _words["inspect.zoom"]
 	_name_label.text = card.name
 	_number.text = _words["inspect.id"].format(card)
 	_display_stats()
-	_description.display(card,_words,21,false)
+	_description.display(card,_words,21,true)
 	_scroll.scroll_vertical = 0
 
 
 func _display_stats() -> void:
 	if _card.is_empty(): return
+	_number.visible = not _portrait and not _card.get("missing",false)
+	if _card.get("missing",false):
+		_stats.text = ""
+		_stats.hide()
+		return
 	var separator := "\n" if _portrait else "　　"
 	var details: String = _card.get("class_text","")
 	_stats.text = details if _card.frame in ["spell","trap"] else (_card.stats + separator + details).strip_edges()
@@ -113,7 +122,7 @@ func refresh_style() -> void:
 
 
 func _open() -> void:
-	if is_instance_valid(_zoom) or _card.is_empty(): return
+	if is_instance_valid(_zoom) or _card.is_empty() or _preview.disabled: return
 	_face.feature(false)
 	_zoom = Zoom.new()
 	add_child(_zoom)

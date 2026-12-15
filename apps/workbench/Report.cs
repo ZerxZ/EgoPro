@@ -4,6 +4,13 @@ namespace EgoPro.Workbench;
 
 internal static class Report
 {
+    internal static void WriteCard(TextWriter output, ProjectReview project, int id, bool preview)
+    {
+        var card = project.FindCard(id) ?? throw new InvalidDataException($"找不到卡片 {id}");
+        output.WriteLine($"卡片 [{id}] {card.Name}  ·  {card.Print}");
+        if (preview) output.WriteLine(card.Desc);
+    }
+
     internal static void Write(TextWriter output, ProjectReview project, SceneQuery query,
         string[] selected, bool preview)
     {

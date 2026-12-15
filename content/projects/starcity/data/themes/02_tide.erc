@@ -1,0 +1,5 @@
+ui_theme("tide")
+    set_name("深海")
+    set_accent("#49D7EC")
+    set_base("#112C46")
+    set_gold("#FFD56C")

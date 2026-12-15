@@ -8,6 +8,24 @@ namespace EgoPro.Journey.Tests;
 public sealed class LobbyTests : StarCityCase
 {
     [Fact]
+    public void FamilyTranslationsCannotChangeTheStartingRoster()
+    {
+        var original = NewLobby().Selection;
+        var ids = original.Cast.ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(3, ids.Count);
+        var localized = Pack with
+        {
+            Residents = Pack.Residents.Select(person => person with
+            {
+                Family = ids.Contains(person.Id) ? "Group " + person.Id : "Group " + original.Cast[0]
+            }).ToArray()
+        };
+        var desk = new FrontDesk(new Prologue(localized, Cards, ProfileRoot), ProfileRoot);
+        Assert.Equal(original.Cast, desk.Selection.Cast);
+        Assert.Equal(original.Roster.Select(r => r.Id), desk.Selection.Roster.Select(r => r.Id));
+    }
+
+    [Fact]
     public void CardPrintsRoundTripAcrossBothSeriesAndDefaultToEgoFullArt()
     {
         var directory = Path.Combine(AppContext.BaseDirectory, $"display-{Guid.NewGuid():N}");
@@ -56,6 +74,44 @@ public sealed class LobbyTests : StarCityCase
             Assert.Equal(enabled, DisplayPreferences.Read(directory));
             withSleeve.Write(directory);
             Assert.Equal(withSleeve, DisplayPreferences.Read(directory));
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public void UiThemePreservesDuelSettingsAndFallsBackWhenAddonOrColorsAreMissing()
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, $"display-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "display.prefs");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllLines(path, ["rd_full", "True", "True", "astral", "True"]);
+            var old = new DisplayPreferences("rd_full", true, true, "astral", true);
+            Assert.Equal(old, DisplayPreferences.Read(directory));
+            const string colors = "#001122,#ee2244,#FFEA88";
+            var custom = old with { UiTheme = "custom", UiCustom = colors };
+            Assert.True(custom.CanApplyTheme(["sky"]));
+            custom.Write(directory);
+            var slower = DisplayPreferences.Read(directory) with { FastDuelMotion = false };
+            slower.Write(directory);
+            Assert.Equal(custom with { FastDuelMotion = false }, DisplayPreferences.Read(directory, ["sky"]));
+
+            var harbour = custom with { UiTheme = "harbour" };
+            Assert.False(harbour.CanApplyTheme(["sky"]));
+            harbour.Write(directory);
+            Assert.Equal(harbour, DisplayPreferences.Read(directory, ["sky", "harbour"]));
+            Assert.Equal(old with { UiCustom = colors }, DisplayPreferences.Read(directory, ["sky"]));
+            var bad = custom with { UiCustom = "#000000,#FFFFFF,#FFE00G" };
+            Assert.False(bad.CanApplyTheme(["sky"]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bad.Write(directory));
+            Assert.Equal(harbour, DisplayPreferences.Read(directory));
+            File.WriteAllLines(path, ["rd_full", "True", "True", "astral", "True", "custom", bad.UiCustom]);
+            Assert.Equal(old, DisplayPreferences.Read(directory));
         }
         finally
         {
@@ -177,6 +233,52 @@ public sealed class LobbyTests : StarCityCase
         Assert.Equal("error.stale", error.Key);
         Assert.Equal(90000101, Assert.Single(NewLobby().Workshop.Recipes.Single(r => r.Local).Side));
         Assert.Empty(other.Story.Profiles);
+    }
+
+    [Fact]
+    public void LoadoutResumesTheBlankSlotAndKeepsEditableRecipesAfterThePlayableChoices()
+    {
+        var desk = NewLobby();
+        var library = desk.Workshop;
+        var original = library.Playable;
+        var starter = Pack.Decks[0];
+        var covers = library.Loadout.Single(r => r.Deck.Id == starter.Id).CoverIds;
+        Assert.Equal(starter.Cover, covers[0]);
+        Assert.Contains(covers[1], starter.Extra);
+        Assert.Contains(covers[2], starter.Main);
+        Assert.Equal(covers, covers.Distinct());
+        Do(desk, "enter");
+        Do(desk, "loadout");
+        Do(desk, "new_deck");
+        var blank = library.Current!;
+        Assert.Empty(blank.Main);
+        Assert.Null(blank.Edit("add", starter.Main[0], "main"));
+        Do(desk, "back");
+        Do(desk, "edit", starter.Id);
+        Assert.Null(library.Edit(library.Current!.Revision, "new", 0, "", ""));
+        Assert.Same(blank, library.Current);
+        Do(desk, "back");
+        Do(desk, "new_deck");
+        Assert.Same(blank, library.Current);
+        Assert.Equal(starter.Main[0], Assert.Single(blank.Main));
+        Assert.Null(library.Edit(blank.Revision, "save", 0, "", "未完"));
+        var unfinished = blank.Source.Id;
+        Do(desk, "back");
+        Do(desk, "edit", starter.Id);
+        var draft = library.Current!;
+        Assert.Null(draft.Edit("pickup", starter.Main[0], ""));
+        Assert.Null(draft.Edit("pickup", starter.Cover, ""));
+        Assert.Null(library.Edit(draft.Revision, "save", 0, "", "已完成"));
+        Do(desk, "back");
+        var entries = library.Loadout.ToArray();
+        Assert.Equal(original, entries.Take(original.Length).Select(r => r.Deck));
+        Assert.Equal(library.Playable, entries.Where(r => r.Playable).Select(r => r.Deck));
+        Assert.Equal([starter.Main[0], starter.Cover], entries[^2].CoverIds);
+        Assert.Equal(unfinished, entries[^1].Deck.Id);
+        Assert.False(entries[^1].Playable);
+        Assert.Equal("error.deck", Assert.Throws<CampaignException>(() => Do(desk, "choose", unfinished)).Key);
+        Do(desk, "edit", unfinished);
+        Assert.Same(blank, library.Current);
     }
 
     [Fact]

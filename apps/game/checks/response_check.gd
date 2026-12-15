@@ -30,6 +30,7 @@ static func opposition(flow: Node, table: Control, record: Callable) -> void:
 	var tracked := false
 	var pending_step: bool = "25-step" in flow.shot_names
 	var after_step := false
+	var check_route := false
 	while not flow.failed and Time.get_ticks_msec()<limit:
 		await flow.get_tree().process_frame
 		if table.get_node("Overlays").locked:
@@ -39,6 +40,7 @@ static func opposition(flow: Node, table: Control, record: Callable) -> void:
 			var step: Dictionary = table._resolution.cue
 			if not is_same(step,last):
 				last = step
+				check_route = step.kind in ["destroy","depart"]
 				if step.kind=="draw":
 					if seen.has("draw_turn_"+str(step.turn)) or table._frame.team!="B" or table._frame.phase!="Draw":
 						flow._fail("duplicate or misattributed draw line")
@@ -66,6 +68,14 @@ static func opposition(flow: Node, table: Control, record: Callable) -> void:
 			if not table._decision.question.is_empty():
 				flow._fail("enabled a decision during effect playback")
 				return
+			if check_route and table._resolution.progress>=(.54 if after_step else .63) and table._resolution.progress<.83:
+				check_route = false
+				if not _route_ok(table._resolution,step):
+					flow._fail("departure lost its public source, route or hidden sleeve")
+					return
+				if step.destination and step.destination_side and "25-route" in flow.shot_names and not seen.has("25-route"):
+					seen["25-route"] = true
+					await flow.capture_frame("25-route")
 			if after_step:
 				if not table._resolution.paused:
 					flow._fail("lost step mode between consecutive cues")
@@ -81,16 +91,20 @@ static func opposition(flow: Node, table: Control, record: Callable) -> void:
 					flow._fail("activation did not show the confirmed effect text")
 					return
 			var shot: String = "25-enemy" if step.kind=="activate" and step.side=="B" else "25-"+step.kind
-			var capture_at := 0.30 if step.kind=="activate" else 0.40 if step.kind=="attack" else 0.26
+			var capture_at := 0.44 if step.kind=="activate" else 0.40 if step.kind=="attack" else 0.26
 			if shot=="25-enemy" and tracked and not seen.has("removal"):
 				# 从首次取对象破坏的发动开始保留一组截图，避免后续效果单独覆盖目标。
-				for previous in ["25-enemy","25-target","25-destroy","25-damage"]:
+				for previous in ["25-origin","25-enemy","25-target","25-destroy","25-route","25-damage"]:
 					seen.erase(previous)
 				seen["removal"] = true
+			if shot=="25-enemy" and step.zone and "25-origin" in flow.shot_names and not seen.has("25-origin") and table._resolution.progress>=.10:
+				seen["25-origin"] = true
+				await flow.capture_frame("25-origin")
 			if not seen.has(shot) and shot in flow.shot_names and table._resolution.progress>=capture_at:
 				seen[shot] = true
-				await flow._page("duel",shot)
-			if pending_step and step.kind=="activate" and table._resolution.progress>=0.32:
+				if step.kind in ["target","destroy","depart"]: await flow.capture_frame(shot)
+				else: await flow._page("duel",shot)
+			if pending_step and step.kind=="activate" and table._resolution.progress>=0.45:
 				pending_step = false
 				await _step(flow,table,step)
 				after_step = true
@@ -142,6 +156,26 @@ static func opposition(flow: Node, table: Control, record: Callable) -> void:
 		if not table._decision.submitted and table._decision.valid_count(): table._submit()
 	flow._fail("opponent turn failed to return")
 
+static func _route_ok(player: Control, cue: Dictionary) -> bool:
+	var impact: Control = player._impact
+	var face: Control = impact._flight
+	if not cue.destination or not cue.destination_side: return not face
+	if not face or not face.visible or (not cue.card and not face is TextureRect): return false
+	var source: Dictionary = player.strip.current_source()
+	var start: Vector2 = impact.cell(player._key).get_center()
+	var caster: Rect2 = impact.cell(source.get("origin",""))
+	var expected := caster.get_center() if caster.has_area() and not source.void and not source.done else start
+	if not expected.is_equal_approx(impact._light.get_shader_parameter("caster")): return false
+	var end: Vector2 = impact._light.get_shader_parameter("destination")
+	if cue.destination!="Hand":
+		var pile: Rect2 = impact.cell(cue.destination_side+":"+cue.destination)
+		if not end.is_equal_approx(pile.get_center()): return false
+	# 飞卡需要实际离开两端之间的直线，且与真实目的地同向。
+	var point := face.position+face.pivot_offset
+	var path := end-start
+	var along := (point-start).dot(path)
+	return along>0. and along<path.length_squared() and absf((point-start).cross(path.normalized()))>.5
+
 static func _step(flow: Node, table: Control, cue: Dictionary) -> void:
 	var player: Control = table._resolution
 	await flow._press("PauseCue")
@@ -156,6 +190,10 @@ static func _step(flow: Node, table: Control, cue: Dictionary) -> void:
 	var count: int = player._cursor+1
 	if player.history().size()!=previous+count or player.history().back().card.id!=cue.card.id:
 		flow._fail("partial history omitted the present or showed future events")
+		return
+	var shown: Array = table._history._events
+	if not table._history.visible or shown!=player.history().slice(-36):
+		flow._fail("live rail and public cue history disagree")
 		return
 	await flow._page("duel","25-step")
 	var window := flow.get_window()

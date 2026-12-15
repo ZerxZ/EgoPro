@@ -4,10 +4,13 @@ extends Node
 signal changed
 
 const Skylight = preload("res://generated/egogui/skin.gd")
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
+const Results := preload("local_results.gd")
 const KINDS := ["","monster","spell","trap"]
 
-var results := preload("local_results.gd").new()
+var results := Results.new()
+var catalog := Results.new()
+var _catalog_key := ""
 var query := ""
 var _kind := ""
 var _request: Callable
@@ -47,6 +50,9 @@ func activate(enabled: bool) -> void:
 func edit(value: String) -> void:
 	query = value
 	_dirty = true
+	queue_search()
+
+func queue_search() -> void:
 	_count.modulate.a = 0.4
 	_delay.start()
 
@@ -69,13 +75,36 @@ func _filter(kind: String) -> void:
 func invalidate() -> void:
 	_dirty = true
 	results.invalidate()
+	_catalog_key = ""
+	catalog.invalidate()
 
 func clear_catalog() -> void:
 	_delay.stop()
+	_count.hide()
 	query = ""
 	_kind = ""
 	_total = 0
 	invalidate()
+
+func refresh_catalog(value: String, filters: Dictionary, order: String, limit: int, package_size: int) -> bool:
+	_delay.stop()
+	var options := filters.duplicate()
+	options.query = value.strip_edges()
+	options["sort"] = order
+	options.limit = limit
+	var key := JSON.stringify(options)
+	var changed_query := _catalog_key!=key
+	if changed_query:
+		_catalog_key = key
+		catalog.search(_request,"catalog",key)
+		_total = catalog.local_total
+	_count.modulate.a = 1.0
+	_count.visible = catalog.total!=package_size+_total
+	_count.text = _count_format.format({"matches":catalog.total,"total":package_size+_total})
+	return changed_query
+
+func catalog_size(package_size: int) -> int:
+	return package_size+_total
 
 func refresh() -> bool:
 	if not _delay.is_stopped(): return false

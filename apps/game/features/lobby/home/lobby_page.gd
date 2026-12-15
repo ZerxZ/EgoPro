@@ -34,6 +34,7 @@ func options(about := false) -> void:
 
 func close_modal() -> bool:
 	if not is_instance_valid(modal): return false
+	if modal.has_method("close_picker") and modal.close_picker(): return true
 	var previous := modal.get_meta("previous") as Control if modal.has_meta("previous") else null
 	modal.hide()
 	modal.queue_free()

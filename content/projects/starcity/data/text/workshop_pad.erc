@@ -1,0 +1,2 @@
+ui_text("workshop.pad")
+    set_text("LB / RB 换栏　方向键选卡　A 加入或复制　X 移除　Y 查卡　B 返回")

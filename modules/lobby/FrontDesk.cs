@@ -18,14 +18,19 @@ public sealed class FrontDesk
     public ArenaRoster Arena { get; }
     public FreeDecks Workshop { get; }
     public Deck? TrialDeck { get; private set; }
-    public Deck[] DuelDecks => TrialDeck is { } trial ? [trial, .. Workshop.Playable] : Workshop.Playable;
+    public bool AutoChallenge { get; private set; }
+    public bool LocalTrial { get; private set; }
+    public StreetTable.Round? Borrowed => story.Table?.Active;
+    public Deck[] DuelDecks => Borrowed is { } round ? [round.Player, story.Table!.Opponent] :
+        TrialDeck is { } trial ? [trial, .. Workshop.Playable] : Workshop.Playable;
+    private bool _shoppingForDraft;
 
     public FrontDesk(Prologue story, string directory)
     {
         this.story = story;
-        Workshop = new(story, directory);
+        Workshop = new(story, directory, () => Area == Area.Workshop);
         Selection = new(story.Pack, directory, Workshop);
-        Reception = new(story.Pack);
+        Reception = new(story.Pack, directory);
         Arena = new(story.Pack, Workshop);
     }
     public IReadOnlyList<int> Hand { get; private set; } = [];
@@ -41,22 +46,86 @@ public sealed class FrontDesk
     public void Act(long revision, string action, string value = "", string gender = "")
     {
         if (revision != Revision) throw new CampaignException("error.stale");
+        AutoChallenge = false;
         Area = Area switch
         {
             Area.Title when action == "enter" => Area.Home,
             Area.Home => Home(action, value),
+            Area.Story when action == "edit_story" && story.Screen == Page.Challenge && story.PersonalRoute => Workshop.OpenPersonal(),
+            Area.Story when action is "borrow" or "personal" && story.Screen == Page.Challenge &&
+                story.PersonalRoute == (action == "personal") && story.Table is { } table => StartChallenge(table),
             Area.Story => Play(action, value, gender),
-            Area.Conversation => Converse(action),
+            Area.Conversation => Converse(action, value),
             Area.Loadout when action == "choose" => Equip(value),
             Area.Loadout when action == "edit" => Workshop.Open(value),
-            Area.Workshop when action == "duel" => StartTrial(),
+            Area.Loadout when action == "new_deck" => Workshop.OpenBlank(),
+            Area.Workshop when Workshop.Personal => FromPersonal(action),
+            Area.Workshop when action == "local_trial" => StartTrial(local: true),
+            Area.Workshop when action == "duel" => StartTrial(local: false),
+            Area.Duel when Borrowed != null => ReturnToTable(action),
             Area.Duel when action == "back" && TrialDeck != null => EndTrial(),
-            Area.Workshop when action == "back" => Area.Loadout,
+            Area.Workshop when action == "back" => Workshop.ReturnToLibrary(),
             Area.Practice when action == "practice" => Practice(),
             Area.Loadout or Area.Practice or Area.Arena or Area.Duel when action == "back" => Area.Home,
             _ => throw new CampaignException("error.intent")
         };
         Revision++;
+    }
+
+    // 仅由宿主从本页已读取的客户端目录解析文件，界面只提交条目 ID。
+    public void OpenClientDeck(long revision, string id, string title, string ydk)
+    {
+        if (revision != Revision) throw new CampaignException("error.stale");
+        if (Area != Area.Loadout) throw new CampaignException("error.intent");
+        Area = Workshop.OpenClient(id, title, ydk);
+        AutoChallenge = false;
+        Revision++;
+    }
+
+    private Area StartChallenge(StreetTable table)
+    {
+        if (!story.PersonalRoute) table.Borrow();
+        else if (story.Current?.StoryDeck is { External.IsEmpty: false })
+        {
+            // 读档后先恢复该角色的配方与卡库，由同一编辑器向玩家确认本局来源。
+            var area = Workshop.OpenPersonal();
+            AutoChallenge = Workshop.Current is { Dirty: false };
+            return area;
+        }
+        else table.StartPersonal();
+        return Area.Duel;
+    }
+
+    private Area FromPersonal(string action)
+    {
+        if (action == "shop")
+        {
+            story.Act(story.Revision, action);
+            _shoppingForDraft = true;
+            Workshop.ClearSelection();
+            return Area.Story;
+        }
+        if (action == "back")
+        {
+            Workshop.ClearSelection();
+            return Area.Story;
+        }
+        if (action is not ("duel" or "local_trial") || Workshop.Current is not { Dirty: false } draft ||
+            Workshop.Stock is not { CanPlay: true } || draft.HasExternal != (action == "local_trial"))
+            throw new CampaignException("error.intent");
+        Workshop.StartPersonal(story.Table!);
+        LocalTrial = draft.HasExternal;
+        Workshop.ClearSelection();
+        return Area.Duel;
+    }
+
+    private Area ReturnToTable(string action)
+    {
+        if (action == "retry_challenge") Borrowed!.Save();
+        else if (action != "back") throw new CampaignException("error.intent");
+        story.Table!.Return();
+        LocalTrial = false;
+        return Area.Story;
     }
 
     private Area Home(string action, string value)
@@ -87,35 +156,50 @@ public sealed class FrontDesk
     private Area Play(string action, string value, string gender)
     {
         story.Act(story.Revision, action, value, gender);
+        if (_shoppingForDraft && story.Screen == Page.Challenge)
+        {
+            _shoppingForDraft = false;
+            return Workshop.OpenPersonal();
+        }
         if (action is "resume" or "choose" && story.Current is { } current) Selection.Remember(current.Id);
         return story.Screen == Page.Title ? Area.Home : Area.Story;
     }
 
-    private Area Converse(string action)
+    private Area Converse(string action, string value)
     {
-        if (action == "back") return Area.Home;
-        if (action is not ("advance" or "skip")) throw new CampaignException("error.intent");
-        if (action == "advance" && Reception.Conversation.Next()) return Area.Conversation;
+        if (action == "back")
+        {
+            Reception.Conversation.Close();
+            return Area.Home;
+        }
+        if (Reception.Conversation.Handle(action, value)) return Area.Conversation;
         return Reception.RegisterAfter ? Play("new", "", "") : Area.Home;
     }
 
-    private Area StartTrial()
+    // local_trial 只由桥接层确认本局来源后派发。临时编号不写入配方、观战名单或大厅偏好。
+    private Area StartTrial(bool local)
     {
-        if (Workshop.Current is { HasExternal: true }) throw new CampaignException("error.external_export");
-        if (Workshop.Current is { Violations: > 0 }) throw new CampaignException("error.rules_conflict");
-        if (Workshop.Current is not { CanPractice: true } draft) throw new CampaignException("error.draft_size");
-        TrialDeck = draft.Source with
+        if (Workshop.Current is not { } draft) throw new CampaignException("error.intent");
+        if (!local && draft.HasExternal) throw new CampaignException("error.external_export");
+        if (local && !draft.HasExternal) throw new CampaignException("error.intent");
+        if (draft.Violations > 0) throw new CampaignException("error.rules_conflict");
+        if (!(local ? draft.CanDraw : draft.CanPractice)) throw new CampaignException("error.draft_size");
+        var source = draft.Source;
+        var trial = source with
         {
             Id = "trial:" + Guid.NewGuid().ToString("N"),
-            Name = story.Pack.Texts["recipe.trial"].Replace("{title}", draft.Source.Name),
-            Main = [.. draft.Main], Extra = [.. draft.Extra], Cover = draft.Cover
+            Name = story.Pack.Texts["recipe.trial"].Replace("{title}", source.Name),
+            Main = [.. draft.Main], Extra = [.. draft.Extra], Cover = draft.Cover, RivalDeckIds = []
         };
+        TrialDeck = trial;
+        LocalTrial = local;
         return Area.Duel;
     }
 
     private Area EndTrial()
     {
         TrialDeck = null;
+        LocalTrial = false;
         return Area.Workshop;
     }
 

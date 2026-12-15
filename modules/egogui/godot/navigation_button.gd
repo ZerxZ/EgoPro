@@ -1,4 +1,6 @@
 extends Button
+
+const Palette := preload("res://generated/egogui/palette.gd")
 ## Single label or title + hint, with a transparent cut at the opposite corners.
 var _label: String
 var _hint: String
@@ -28,12 +30,12 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var dark := _tone == "navy"
-	var fill := Color("add8e6f9")
+	var fill := Palette.paper().lerp(Palette.primary(),0.17)
 	match _tone:
-		"navy": fill = Color("103555f5")
-		"primary": fill = Color("69a5d3")
-		"sun": fill = Color("ffe67a")
-		"white": fill = Color("f5fcffed")
+		"navy": fill = Color(Palette.deep(),0.94)
+		"primary": fill = Palette.primary()
+		"sun": fill = Palette.gold()
+		"white": fill = Color(Palette.paper(),0.96)
 	if is_hovered() and not disabled: fill = fill.lightened(0.13)
 	if button_pressed: fill = fill.darkened(0.08)
 	var c := 14.0 if _large else 8.0
@@ -44,13 +46,15 @@ func _draw() -> void:
 	draw_colored_polygon(shape,fill)
 	shape.append(shape[0])
 	if has_focus() or _large:
-		draw_polyline(shape, Color("ffe88e") if has_focus() else Color.WHITE, 2.5, true)
-	var ink := Color.WHITE if dark else Color("12334f")
-	var detail := Color("b9e8fc") if dark else Color("183b5a")
+		draw_polyline(shape, Palette.gold() if has_focus() else Color.WHITE, 2.5, true)
+	var ink := Color.WHITE if dark else Palette.ink()
+	if _large: ink = Palette.on_primary()
+	if _tone == "sun": ink = Palette.on_gold()
+	var detail := Palette.glow() if dark else ink
 	var font := get_theme_font("font")
 	var pt := 34 if _large else (19 if _stack else 21)
 	var iw := 42 if _large else (30 if _stack else 23)
-	var span := minf(w-44-iw,font.get_string_size(_label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x)
+	var span := minf(w-30-iw,font.get_string_size(_label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x)
 	var left := (w-span-iw-10)/2 if _hint.is_empty() else 22.0
 	var y := (h-iw)*0.5
 	if _stack:

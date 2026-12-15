@@ -1,0 +1,3613 @@
+﻿{
+  "version": 1,
+  "blocks": [
+    {
+      "kind": "activity",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 activity 配置块。",
+      "topLevelSnippet": "activity(\"${1:activity_key}\")\n    $0",
+      "fields": {
+        "title": {
+          "name": "title",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 title。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "description": {
+          "name": "description",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 description。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "scene": {
+          "name": "scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 scene。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "dp_change": {
+          "name": "dp_change",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 dp_change。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_title",
+          "signature": {
+            "parameters": [
+              {
+                "name": "title",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 title。",
+          "documentation": "【.erc activity】设置 title。",
+          "snippet": "set_title(\"${1:title}\")"
+        },
+        {
+          "name": "set_description",
+          "signature": {
+            "parameters": [
+              {
+                "name": "description",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 description。",
+          "documentation": "【.erc activity】设置 description。",
+          "snippet": "set_description(\"${1:description}\")"
+        },
+        {
+          "name": "set_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 scene。",
+          "documentation": "【.erc activity】设置 scene。",
+          "snippet": "set_scene(\"${1:scene}\")"
+        },
+        {
+          "name": "set_dp_change",
+          "signature": {
+            "parameters": [
+              {
+                "name": "dp_change",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 dp_change。",
+          "documentation": "【.erc activity】设置 dp_change。",
+          "snippet": "set_dp_change(${1:0})"
+        },
+        {
+          "name": "activity_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 activity 作用域",
+          "documentation": "【.erc】显式闭合当前 `activity(...)` 作用域块。",
+          "snippet": "activity_end()"
+        }
+      ]
+    },
+    {
+      "kind": "booster",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "卡包的封面、售价、每包张数和四档卡池",
+      "topLevelSnippet": "booster(\"${1:booster_key}\")\n    set_name(\"${2:名称}\")\n    $0",
+      "fields": {
+        "name": {
+          "name": "name",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "卡店中显示的卡包名称",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "cover": {
+          "name": "cover",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "封面卡的卡号，必须收录在本卡包的四档卡池之一",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "price": {
+          "name": "price",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "单包售价，单位为 DP，须为正整数",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "size": {
+          "name": "size",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每包张数，取值为 1 至 15",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "rare_rate": {
+          "name": "rare_rate",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "R 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "super_rate": {
+          "name": "super_rate",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "SR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "ultra_rate": {
+          "name": "ultra_rate",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "UR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "common": {
+          "name": "common",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "普通卡池的本体卡号列表，四档之间不能重复",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "rare": {
+          "name": "rare",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "R 卡池的本体卡号列表，四档之间不能重复",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "super": {
+          "name": "super",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "SR 卡池的本体卡号列表，四档之间不能重复",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "ultra": {
+          "name": "ultra",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "UR 卡池的本体卡号列表，四档之间不能重复",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "name",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "卡店中显示的卡包名称",
+          "documentation": "【.erc booster】卡店中显示的卡包名称",
+          "snippet": "set_name(\"${1:name}\")"
+        },
+        {
+          "name": "set_cover",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cover",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "封面卡的卡号，必须收录在本卡包的四档卡池之一",
+          "documentation": "【.erc booster】封面卡的卡号，必须收录在本卡包的四档卡池之一",
+          "snippet": "set_cover(${1:0})"
+        },
+        {
+          "name": "set_price",
+          "signature": {
+            "parameters": [
+              {
+                "name": "price",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "单包售价，单位为 DP，须为正整数",
+          "documentation": "【.erc booster】单包售价，单位为 DP，须为正整数",
+          "snippet": "set_price(${1:0})"
+        },
+        {
+          "name": "set_size",
+          "signature": {
+            "parameters": [
+              {
+                "name": "size",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每包张数，取值为 1 至 15",
+          "documentation": "【.erc booster】每包张数，取值为 1 至 15",
+          "snippet": "set_size(${1:0})"
+        },
+        {
+          "name": "set_rare_rate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rare_rate",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "R 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "documentation": "【.erc booster】R 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "snippet": "set_rare_rate(${1:0})"
+        },
+        {
+          "name": "set_super_rate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "super_rate",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "SR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "documentation": "【.erc booster】SR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "snippet": "set_super_rate(${1:0})"
+        },
+        {
+          "name": "set_ultra_rate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "ultra_rate",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "UR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "documentation": "【.erc booster】UR 概率百分比，R、SR、UR 三项均为正整数且总和小于 100",
+          "snippet": "set_ultra_rate(${1:0})"
+        },
+        {
+          "name": "set_common",
+          "signature": {
+            "parameters": [
+              {
+                "name": "common",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "普通卡池的本体卡号列表，四档之间不能重复",
+          "documentation": "【.erc booster】普通卡池的本体卡号列表，四档之间不能重复",
+          "snippet": "set_common(${1:0})"
+        },
+        {
+          "name": "add_common",
+          "signature": {
+            "parameters": [
+              {
+                "name": "common",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 common 列表项",
+          "documentation": "【.erc booster】追加 common 列表项",
+          "snippet": "add_common(${1:0})"
+        },
+        {
+          "name": "set_rare",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rare",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "R 卡池的本体卡号列表，四档之间不能重复",
+          "documentation": "【.erc booster】R 卡池的本体卡号列表，四档之间不能重复",
+          "snippet": "set_rare(${1:0})"
+        },
+        {
+          "name": "add_rare",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rare",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 rare 列表项",
+          "documentation": "【.erc booster】追加 rare 列表项",
+          "snippet": "add_rare(${1:0})"
+        },
+        {
+          "name": "set_super",
+          "signature": {
+            "parameters": [
+              {
+                "name": "super",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "SR 卡池的本体卡号列表，四档之间不能重复",
+          "documentation": "【.erc booster】SR 卡池的本体卡号列表，四档之间不能重复",
+          "snippet": "set_super(${1:0})"
+        },
+        {
+          "name": "add_super",
+          "signature": {
+            "parameters": [
+              {
+                "name": "super",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 super 列表项",
+          "documentation": "【.erc booster】追加 super 列表项",
+          "snippet": "add_super(${1:0})"
+        },
+        {
+          "name": "set_ultra",
+          "signature": {
+            "parameters": [
+              {
+                "name": "ultra",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "UR 卡池的本体卡号列表，四档之间不能重复",
+          "documentation": "【.erc booster】UR 卡池的本体卡号列表，四档之间不能重复",
+          "snippet": "set_ultra(${1:0})"
+        },
+        {
+          "name": "add_ultra",
+          "signature": {
+            "parameters": [
+              {
+                "name": "ultra",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 ultra 列表项",
+          "documentation": "【.erc booster】追加 ultra 列表项",
+          "snippet": "add_ultra(${1:0})"
+        },
+        {
+          "name": "booster_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 booster 作用域",
+          "documentation": "【.erc】显式闭合当前 `booster(...)` 作用域块。",
+          "snippet": "booster_end()"
+        }
+      ]
+    },
+    {
+      "kind": "card",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 card 配置块。",
+      "topLevelSnippet": "card(\"${1:card_key}\")\n    set_name(\"${2:名称}\")\n    $0",
+      "fields": {
+        "name": {
+          "name": "name",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 name。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "materials": {
+          "name": "materials",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 materials。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "restriction": {
+          "name": "restriction",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 restriction。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "effects": {
+          "name": "effects",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 effects。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
+        "requirement": {
+          "name": "requirement",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 requirement。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "resolution": {
+          "name": "resolution",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 resolution。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "gender": {
+          "name": "gender",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 gender。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "id": {
+          "name": "id",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 id。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "print": {
+          "name": "print",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 print。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "credit": {
+          "name": "credit",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 credit。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "limit": {
+          "name": "limit",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 limit。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "first": {
+          "name": "first",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 first。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "second": {
+          "name": "second",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 second。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "also_code": {
+          "name": "also_code",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 also_code。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "ability": {
+          "name": "ability",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 ability。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "keeps_field": {
+          "name": "keeps_field",
+          "valueType": "bool",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 keeps_field。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadBool"
+        },
+        "activation_lp_cost": {
+          "name": "activation_lp_cost",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 activation_lp_cost。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "activation_lp_half": {
+          "name": "activation_lp_half",
+          "valueType": "bool",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 activation_lp_half。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadBool"
+        },
+        "ot": {
+          "name": "ot",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 ot。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "setcode": {
+          "name": "setcode",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 setcode。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadLong"
+        },
+        "type": {
+          "name": "type",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 type。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "left_scale": {
+          "name": "left_scale",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 left_scale。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "right_scale": {
+          "name": "right_scale",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 right_scale。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "pendulum_effect": {
+          "name": "pendulum_effect",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 pendulum_effect。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "link_markers": {
+          "name": "link_markers",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 link_markers。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "race": {
+          "name": "race",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 race。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "attribute": {
+          "name": "attribute",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 attribute。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "level": {
+          "name": "level",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 level。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "atk": {
+          "name": "atk",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 atk。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "def": {
+          "name": "def",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 def。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "name",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 name。",
+          "documentation": "【.erc card】设置 name。",
+          "snippet": "set_name(\"${1:name}\")"
+        },
+        {
+          "name": "set_materials",
+          "signature": {
+            "parameters": [
+              {
+                "name": "materials",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 materials。",
+          "documentation": "【.erc card】设置 materials。",
+          "snippet": "set_materials(\"${1:materials}\")"
+        },
+        {
+          "name": "set_restriction",
+          "signature": {
+            "parameters": [
+              {
+                "name": "restriction",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 restriction。",
+          "documentation": "【.erc card】设置 restriction。",
+          "snippet": "set_restriction(\"${1:restriction}\")"
+        },
+        {
+          "name": "set_effects",
+          "signature": {
+            "parameters": [
+              {
+                "name": "effects",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "设置 effects。",
+          "documentation": "【.erc card】设置 effects。",
+          "snippet": "set_effects(\"${1:item}\")"
+        },
+        {
+          "name": "add_effects",
+          "signature": {
+            "parameters": [
+              {
+                "name": "effects",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 effects 列表项",
+          "documentation": "【.erc card】追加 effects 列表项",
+          "snippet": "add_effects(\"${1:item}\")"
+        },
+        {
+          "name": "set_requirement",
+          "signature": {
+            "parameters": [
+              {
+                "name": "requirement",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 requirement。",
+          "documentation": "【.erc card】设置 requirement。",
+          "snippet": "set_requirement(\"${1:requirement}\")"
+        },
+        {
+          "name": "set_resolution",
+          "signature": {
+            "parameters": [
+              {
+                "name": "resolution",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 resolution。",
+          "documentation": "【.erc card】设置 resolution。",
+          "snippet": "set_resolution(\"${1:resolution}\")"
+        },
+        {
+          "name": "set_gender",
+          "signature": {
+            "parameters": [
+              {
+                "name": "gender",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 gender。",
+          "documentation": "【.erc card】设置 gender。",
+          "snippet": "set_gender(\"${1:gender}\")"
+        },
+        {
+          "name": "set_id",
+          "signature": {
+            "parameters": [
+              {
+                "name": "id",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 id。",
+          "documentation": "【.erc card】设置 id。",
+          "snippet": "set_id(${1:0})"
+        },
+        {
+          "name": "set_print",
+          "signature": {
+            "parameters": [
+              {
+                "name": "print",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 print。",
+          "documentation": "【.erc card】设置 print。",
+          "snippet": "set_print(\"${1:print}\")"
+        },
+        {
+          "name": "set_credit",
+          "signature": {
+            "parameters": [
+              {
+                "name": "credit",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 credit。",
+          "documentation": "【.erc card】设置 credit。",
+          "snippet": "set_credit(\"${1:credit}\")"
+        },
+        {
+          "name": "set_limit",
+          "signature": {
+            "parameters": [
+              {
+                "name": "limit",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 limit。",
+          "documentation": "【.erc card】设置 limit。",
+          "snippet": "set_limit(${1:0})"
+        },
+        {
+          "name": "set_first",
+          "signature": {
+            "parameters": [
+              {
+                "name": "first",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 first。",
+          "documentation": "【.erc card】设置 first。",
+          "snippet": "set_first(${1:0})"
+        },
+        {
+          "name": "set_second",
+          "signature": {
+            "parameters": [
+              {
+                "name": "second",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 second。",
+          "documentation": "【.erc card】设置 second。",
+          "snippet": "set_second(${1:0})"
+        },
+        {
+          "name": "set_also_code",
+          "signature": {
+            "parameters": [
+              {
+                "name": "also_code",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 also_code。",
+          "documentation": "【.erc card】设置 also_code。",
+          "snippet": "set_also_code(${1:0})"
+        },
+        {
+          "name": "set_ability",
+          "signature": {
+            "parameters": [
+              {
+                "name": "ability",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 ability。",
+          "documentation": "【.erc card】设置 ability。",
+          "snippet": "set_ability(\"${1:ability}\")"
+        },
+        {
+          "name": "set_keeps_field",
+          "signature": {
+            "parameters": [
+              {
+                "name": "keeps_field",
+                "type": "bool",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 keeps_field。",
+          "documentation": "【.erc card】设置 keeps_field。",
+          "snippet": "set_keeps_field(${1:false})"
+        },
+        {
+          "name": "set_activation_lp_cost",
+          "signature": {
+            "parameters": [
+              {
+                "name": "activation_lp_cost",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 activation_lp_cost。",
+          "documentation": "【.erc card】设置 activation_lp_cost。",
+          "snippet": "set_activation_lp_cost(${1:0})"
+        },
+        {
+          "name": "set_activation_lp_half",
+          "signature": {
+            "parameters": [
+              {
+                "name": "activation_lp_half",
+                "type": "bool",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 activation_lp_half。",
+          "documentation": "【.erc card】设置 activation_lp_half。",
+          "snippet": "set_activation_lp_half(${1:false})"
+        },
+        {
+          "name": "set_ot",
+          "signature": {
+            "parameters": [
+              {
+                "name": "ot",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 ot。",
+          "documentation": "【.erc card】设置 ot。",
+          "snippet": "set_ot(${1:0})"
+        },
+        {
+          "name": "set_setcode",
+          "signature": {
+            "parameters": [
+              {
+                "name": "setcode",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 setcode。",
+          "documentation": "【.erc card】设置 setcode。",
+          "snippet": "set_setcode(${1:0})"
+        },
+        {
+          "name": "set_type",
+          "signature": {
+            "parameters": [
+              {
+                "name": "type",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 type。",
+          "documentation": "【.erc card】设置 type。",
+          "snippet": "set_type(${1:0})"
+        },
+        {
+          "name": "set_left_scale",
+          "signature": {
+            "parameters": [
+              {
+                "name": "left_scale",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 left_scale。",
+          "documentation": "【.erc card】设置 left_scale。",
+          "snippet": "set_left_scale(${1:0})"
+        },
+        {
+          "name": "set_right_scale",
+          "signature": {
+            "parameters": [
+              {
+                "name": "right_scale",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 right_scale。",
+          "documentation": "【.erc card】设置 right_scale。",
+          "snippet": "set_right_scale(${1:0})"
+        },
+        {
+          "name": "set_pendulum_effect",
+          "signature": {
+            "parameters": [
+              {
+                "name": "pendulum_effect",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 pendulum_effect。",
+          "documentation": "【.erc card】设置 pendulum_effect。",
+          "snippet": "set_pendulum_effect(\"${1:pendulum_effect}\")"
+        },
+        {
+          "name": "set_link_markers",
+          "signature": {
+            "parameters": [
+              {
+                "name": "link_markers",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 link_markers。",
+          "documentation": "【.erc card】设置 link_markers。",
+          "snippet": "set_link_markers(${1:0})"
+        },
+        {
+          "name": "set_race",
+          "signature": {
+            "parameters": [
+              {
+                "name": "race",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 race。",
+          "documentation": "【.erc card】设置 race。",
+          "snippet": "set_race(${1:0})"
+        },
+        {
+          "name": "set_attribute",
+          "signature": {
+            "parameters": [
+              {
+                "name": "attribute",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 attribute。",
+          "documentation": "【.erc card】设置 attribute。",
+          "snippet": "set_attribute(${1:0})"
+        },
+        {
+          "name": "set_level",
+          "signature": {
+            "parameters": [
+              {
+                "name": "level",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 level。",
+          "documentation": "【.erc card】设置 level。",
+          "snippet": "set_level(${1:0})"
+        },
+        {
+          "name": "set_atk",
+          "signature": {
+            "parameters": [
+              {
+                "name": "atk",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 atk。",
+          "documentation": "【.erc card】设置 atk。",
+          "snippet": "set_atk(${1:0})"
+        },
+        {
+          "name": "set_def",
+          "signature": {
+            "parameters": [
+              {
+                "name": "def",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 def。",
+          "documentation": "【.erc card】设置 def。",
+          "snippet": "set_def(${1:0})"
+        },
+        {
+          "name": "card_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 card 作用域",
+          "documentation": "【.erc】显式闭合当前 `card(...)` 作用域块。",
+          "snippet": "card_end()"
+        }
+      ]
+    },
+    {
+      "kind": "deck",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 deck 配置块。",
+      "topLevelSnippet": "deck(\"${1:deck_key}\")\n    $0",
+      "fields": {
+        "title": {
+          "name": "title",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 title。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "short_tag": {
+          "name": "short_tag",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 short_tag。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "desc": {
+          "name": "desc",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 desc。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "accent": {
+          "name": "accent",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 accent。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "cover": {
+          "name": "cover",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 cover。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "main": {
+          "name": "main",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 main。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "extra": {
+          "name": "extra",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 extra。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_title",
+          "signature": {
+            "parameters": [
+              {
+                "name": "title",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 title。",
+          "documentation": "【.erc deck】设置 title。",
+          "snippet": "set_title(\"${1:title}\")"
+        },
+        {
+          "name": "set_short_tag",
+          "signature": {
+            "parameters": [
+              {
+                "name": "short_tag",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 short_tag。",
+          "documentation": "【.erc deck】设置 short_tag。",
+          "snippet": "set_short_tag(\"${1:short_tag}\")"
+        },
+        {
+          "name": "set_desc",
+          "signature": {
+            "parameters": [
+              {
+                "name": "desc",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 desc。",
+          "documentation": "【.erc deck】设置 desc。",
+          "snippet": "set_desc(\"${1:desc}\")"
+        },
+        {
+          "name": "set_accent",
+          "signature": {
+            "parameters": [
+              {
+                "name": "accent",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 accent。",
+          "documentation": "【.erc deck】设置 accent。",
+          "snippet": "set_accent(\"${1:accent}\")"
+        },
+        {
+          "name": "set_cover",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cover",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 cover。",
+          "documentation": "【.erc deck】设置 cover。",
+          "snippet": "set_cover(${1:0})"
+        },
+        {
+          "name": "set_main",
+          "signature": {
+            "parameters": [
+              {
+                "name": "main",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "设置 main。",
+          "documentation": "【.erc deck】设置 main。",
+          "snippet": "set_main(${1:0})"
+        },
+        {
+          "name": "add_main",
+          "signature": {
+            "parameters": [
+              {
+                "name": "main",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 main 列表项",
+          "documentation": "【.erc deck】追加 main 列表项",
+          "snippet": "add_main(${1:0})"
+        },
+        {
+          "name": "set_extra",
+          "signature": {
+            "parameters": [
+              {
+                "name": "extra",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "设置 extra。",
+          "documentation": "【.erc deck】设置 extra。",
+          "snippet": "set_extra(${1:0})"
+        },
+        {
+          "name": "add_extra",
+          "signature": {
+            "parameters": [
+              {
+                "name": "extra",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 extra 列表项",
+          "documentation": "【.erc deck】追加 extra 列表项",
+          "snippet": "add_extra(${1:0})"
+        },
+        {
+          "name": "deck_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 deck 作用域",
+          "documentation": "【.erc】显式闭合当前 `deck(...)` 作用域块。",
+          "snippet": "deck_end()"
+        }
+      ]
+    },
+    {
+      "kind": "reply",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 reply 配置块。",
+      "topLevelSnippet": "reply(\"${1:reply_key}\")\n    $0",
+      "fields": {
+        "scene": {
+          "name": "scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 scene。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 scene。",
+          "documentation": "【.erc reply】设置 scene。",
+          "snippet": "set_scene(\"${1:scene}\")"
+        },
+        {
+          "name": "reply_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 reply 作用域",
+          "documentation": "【.erc】显式闭合当前 `reply(...)` 作用域块。",
+          "snippet": "reply_end()"
+        }
+      ]
+    },
+    {
+      "kind": "resident",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 resident 配置块。",
+      "topLevelSnippet": "resident(\"${1:resident_key}\")\n    set_name(\"${2:名称}\")\n    $0",
+      "fields": {
+        "name": {
+          "name": "name",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 name。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "portrait": {
+          "name": "portrait",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 portrait。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "family": {
+          "name": "family",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 family。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "role": {
+          "name": "role",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 role。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "scene": {
+          "name": "scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 scene。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "keepsake": {
+          "name": "keepsake",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 keepsake。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "lineage": {
+          "name": "lineage",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 lineage。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "motif": {
+          "name": "motif",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 motif。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "element": {
+          "name": "element",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 element。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "stars": {
+          "name": "stars",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 stars。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "aura": {
+          "name": "aura",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 aura。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "focus_x": {
+          "name": "focus_x",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 focus_x。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "period": {
+          "name": "period",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 period。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "credit": {
+          "name": "credit",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 credit。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "full_portrait": {
+          "name": "full_portrait",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 full_portrait。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "monster": {
+          "name": "monster",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 monster。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "name",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 name。",
+          "documentation": "【.erc resident】设置 name。",
+          "snippet": "set_name(\"${1:name}\")"
+        },
+        {
+          "name": "set_portrait",
+          "signature": {
+            "parameters": [
+              {
+                "name": "portrait",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 portrait。",
+          "documentation": "【.erc resident】设置 portrait。",
+          "snippet": "set_portrait(\"${1:portrait}\")"
+        },
+        {
+          "name": "set_family",
+          "signature": {
+            "parameters": [
+              {
+                "name": "family",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 family。",
+          "documentation": "【.erc resident】设置 family。",
+          "snippet": "set_family(\"${1:family}\")"
+        },
+        {
+          "name": "set_role",
+          "signature": {
+            "parameters": [
+              {
+                "name": "role",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 role。",
+          "documentation": "【.erc resident】设置 role。",
+          "snippet": "set_role(\"${1:role}\")"
+        },
+        {
+          "name": "set_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 scene。",
+          "documentation": "【.erc resident】设置 scene。",
+          "snippet": "set_scene(\"${1:scene}\")"
+        },
+        {
+          "name": "set_keepsake",
+          "signature": {
+            "parameters": [
+              {
+                "name": "keepsake",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 keepsake。",
+          "documentation": "【.erc resident】设置 keepsake。",
+          "snippet": "set_keepsake(\"${1:keepsake}\")"
+        },
+        {
+          "name": "set_lineage",
+          "signature": {
+            "parameters": [
+              {
+                "name": "lineage",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 lineage。",
+          "documentation": "【.erc resident】设置 lineage。",
+          "snippet": "set_lineage(\"${1:lineage}\")"
+        },
+        {
+          "name": "set_motif",
+          "signature": {
+            "parameters": [
+              {
+                "name": "motif",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 motif。",
+          "documentation": "【.erc resident】设置 motif。",
+          "snippet": "set_motif(\"${1:motif}\")"
+        },
+        {
+          "name": "set_element",
+          "signature": {
+            "parameters": [
+              {
+                "name": "element",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 element。",
+          "documentation": "【.erc resident】设置 element。",
+          "snippet": "set_element(${1:0})"
+        },
+        {
+          "name": "set_stars",
+          "signature": {
+            "parameters": [
+              {
+                "name": "stars",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 stars。",
+          "documentation": "【.erc resident】设置 stars。",
+          "snippet": "set_stars(${1:0})"
+        },
+        {
+          "name": "set_aura",
+          "signature": {
+            "parameters": [
+              {
+                "name": "aura",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 aura。",
+          "documentation": "【.erc resident】设置 aura。",
+          "snippet": "set_aura(\"${1:aura}\")"
+        },
+        {
+          "name": "set_focus_x",
+          "signature": {
+            "parameters": [
+              {
+                "name": "focus_x",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 focus_x。",
+          "documentation": "【.erc resident】设置 focus_x。",
+          "snippet": "set_focus_x(${1:0})"
+        },
+        {
+          "name": "set_period",
+          "signature": {
+            "parameters": [
+              {
+                "name": "period",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 period。",
+          "documentation": "【.erc resident】设置 period。",
+          "snippet": "set_period(${1:0})"
+        },
+        {
+          "name": "set_credit",
+          "signature": {
+            "parameters": [
+              {
+                "name": "credit",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 credit。",
+          "documentation": "【.erc resident】设置 credit。",
+          "snippet": "set_credit(\"${1:credit}\")"
+        },
+        {
+          "name": "set_full_portrait",
+          "signature": {
+            "parameters": [
+              {
+                "name": "full_portrait",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 full_portrait。",
+          "documentation": "【.erc resident】设置 full_portrait。",
+          "snippet": "set_full_portrait(\"${1:full_portrait}\")"
+        },
+        {
+          "name": "set_monster",
+          "signature": {
+            "parameters": [
+              {
+                "name": "monster",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 monster。",
+          "documentation": "【.erc resident】设置 monster。",
+          "snippet": "set_monster(${1:0})"
+        },
+        {
+          "name": "resident_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 resident 作用域",
+          "documentation": "【.erc】显式闭合当前 `resident(...)` 作用域块。",
+          "snippet": "resident_end()"
+        }
+      ]
+    },
+    {
+      "kind": "rival",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 rival 配置块。",
+      "topLevelSnippet": "rival(\"${1:rival_key}\")\n    set_name(\"${2:名称}\")\n    $0",
+      "fields": {
+        "name": {
+          "name": "name",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 name。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "portrait": {
+          "name": "portrait",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 portrait。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "name",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 name。",
+          "documentation": "【.erc rival】设置 name。",
+          "snippet": "set_name(\"${1:name}\")"
+        },
+        {
+          "name": "set_portrait",
+          "signature": {
+            "parameters": [
+              {
+                "name": "portrait",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 portrait。",
+          "documentation": "【.erc rival】设置 portrait。",
+          "snippet": "set_portrait(\"${1:portrait}\")"
+        },
+        {
+          "name": "rival_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 rival 作用域",
+          "documentation": "【.erc】显式闭合当前 `rival(...)` 作用域块。",
+          "snippet": "rival_end()"
+        }
+      ]
+    },
+    {
+      "kind": "story_pack",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 story_pack 配置块。",
+      "topLevelSnippet": "story_pack(\"${1:story_pack_key}\")\n    $0",
+      "fields": {
+        "welcome": {
+          "name": "welcome",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 welcome。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "starting_dp": {
+          "name": "starting_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 starting_dp。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_welcome",
+          "signature": {
+            "parameters": [
+              {
+                "name": "welcome",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 welcome。",
+          "documentation": "【.erc story_pack】设置 welcome。",
+          "snippet": "set_welcome(\"${1:welcome}\")"
+        },
+        {
+          "name": "set_starting_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "starting_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 starting_dp。",
+          "documentation": "【.erc story_pack】设置 starting_dp。",
+          "snippet": "set_starting_dp(${1:0})"
+        },
+        {
+          "name": "story_pack_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 story_pack 作用域",
+          "documentation": "【.erc】显式闭合当前 `story_pack(...)` 作用域块。",
+          "snippet": "story_pack_end()"
+        }
+      ]
+    },
+    {
+      "kind": "street_challenge",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 street_challenge 配置块。",
+      "topLevelSnippet": "street_challenge(\"${1:street_challenge_key}\")\n    $0",
+      "fields": {
+        "rival": {
+          "name": "rival",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 rival。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "deck": {
+          "name": "deck",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 deck。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "reward_dp": {
+          "name": "reward_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 reward_dp。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "personal_reward_dp": {
+          "name": "personal_reward_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 personal_reward_dp。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_rival",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rival",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 rival。",
+          "documentation": "【.erc street_challenge】设置 rival。",
+          "snippet": "set_rival(\"${1:rival}\")"
+        },
+        {
+          "name": "set_deck",
+          "signature": {
+            "parameters": [
+              {
+                "name": "deck",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 deck。",
+          "documentation": "【.erc street_challenge】设置 deck。",
+          "snippet": "set_deck(\"${1:deck}\")"
+        },
+        {
+          "name": "set_reward_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "reward_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 reward_dp。",
+          "documentation": "【.erc street_challenge】设置 reward_dp。",
+          "snippet": "set_reward_dp(${1:0})"
+        },
+        {
+          "name": "set_personal_reward_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "personal_reward_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 personal_reward_dp。",
+          "documentation": "【.erc street_challenge】设置 personal_reward_dp。",
+          "snippet": "set_personal_reward_dp(${1:0})"
+        },
+        {
+          "name": "street_challenge_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 street_challenge 作用域",
+          "documentation": "【.erc】显式闭合当前 `street_challenge(...)` 作用域块。",
+          "snippet": "street_challenge_end()"
+        }
+      ]
+    },
+    {
+      "kind": "ui_text",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 ui_text 配置块。",
+      "topLevelSnippet": "ui_text(\"${1:ui_text_key}\")\n    $0",
+      "fields": {
+        "text": {
+          "name": "text",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 text。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_text",
+          "signature": {
+            "parameters": [
+              {
+                "name": "text",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 text。",
+          "documentation": "【.erc ui_text】设置 text。",
+          "snippet": "set_text(\"${1:text}\")"
+        },
+        {
+          "name": "ui_text_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 ui_text 作用域",
+          "documentation": "【.erc】显式闭合当前 `ui_text(...)` 作用域块。",
+          "snippet": "ui_text_end()"
+        }
+      ]
+    },
+    {
+      "kind": "ui_theme",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "声明 ui_theme 配置块。",
+      "topLevelSnippet": "ui_theme(\"${1:ui_theme_key}\")\n    set_name(\"${2:名称}\")\n    $0",
+      "fields": {
+        "name": {
+          "name": "name",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 name。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "accent": {
+          "name": "accent",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 accent。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "base": {
+          "name": "base",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 base。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "gold": {
+          "name": "gold",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 gold。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "name",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 name。",
+          "documentation": "【.erc ui_theme】设置 name。",
+          "snippet": "set_name(\"${1:name}\")"
+        },
+        {
+          "name": "set_accent",
+          "signature": {
+            "parameters": [
+              {
+                "name": "accent",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 accent。",
+          "documentation": "【.erc ui_theme】设置 accent。",
+          "snippet": "set_accent(\"${1:accent}\")"
+        },
+        {
+          "name": "set_base",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 base。",
+          "documentation": "【.erc ui_theme】设置 base。",
+          "snippet": "set_base(\"${1:base}\")"
+        },
+        {
+          "name": "set_gold",
+          "signature": {
+            "parameters": [
+              {
+                "name": "gold",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 gold。",
+          "documentation": "【.erc ui_theme】设置 gold。",
+          "snippet": "set_gold(\"${1:gold}\")"
+        },
+        {
+          "name": "ui_theme_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 ui_theme 作用域",
+          "documentation": "【.erc】显式闭合当前 `ui_theme(...)` 作用域块。",
+          "snippet": "ui_theme_end()"
+        }
+      ]
+    }
+  ]
+}

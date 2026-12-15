@@ -39,7 +39,10 @@ try {
     $env:LOCALAPPDATA = $scratch
     $env:EGOPRO_TEST_ARENA = $null
     $log = Join-Path $out 'play.log'
-    $game = Start-Process -FilePath (Join-Path $box.FullName 'EgoPro.Game.exe') -WorkingDirectory $box.FullName -WindowStyle Hidden -PassThru -ArgumentList @('--log-file',('"' + $log + '"'),'--audio-driver','Dummy','--resolution',$Resolution,'--fixed-fps','30','--disable-vsync','--quit-after','1800')
+    $display = @()
+    if ($env:GITHUB_ACTIONS -eq 'true' -and !$Shots) { $display += '--headless' }
+    $argsCommon = $display + @('--audio-driver','Dummy','--resolution',$Resolution,'--fixed-fps','30','--disable-vsync')
+    $game = Start-Process -FilePath (Join-Path $box.FullName 'EgoPro.Game.exe') -WorkingDirectory $box.FullName -WindowStyle Hidden -PassThru -ArgumentList ($argsCommon + @('--log-file',('"' + $log + '"'),'--quit-after','1800'))
     if (!$game.WaitForExit(90000)) { throw "Player timeout $log" }
     $lines = Get-Content -LiteralPath $log -Encoding utf8
     if ($game.ExitCode -ne 0 -or ($lines -match '^(SCRIPT )?ERROR:') -or !($lines -match '^GAME FLOW OK')) {
@@ -56,13 +59,20 @@ try {
         $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'spectator'
         if ($Shots) { $env:EGOPRO_GAME_SHOTS = Join-Path $out 'matches' }
         $log = Join-Path $out 'arena.log'
-        $game = Start-Process -FilePath (Join-Path $box.FullName 'EgoPro.Game.exe') -WorkingDirectory $box.FullName -WindowStyle Hidden -PassThru -ArgumentList @('--log-file',('"' + $log + '"'),'--audio-driver','Dummy','--resolution',$Resolution,'--max-fps','60','--disable-vsync','--quit-after','14000')
-        if (!$game.WaitForExit(240000)) { throw "Spectator timeout $log" }
+        # Three consecutive matches have separate room deadlines. Advance presentation at a fixed step.
+        # A headless fixed-step loop can exhaust the rendered frame limit before WindBot replies.
+        $pacing = if ($display) { @('--frame-delay','4') } else { @('--max-fps','60','--quit-after','20000') }
+        $game = Start-Process -FilePath (Join-Path $box.FullName 'EgoPro.Game.exe') -WorkingDirectory $box.FullName -WindowStyle Hidden -PassThru -ArgumentList ($argsCommon + $pacing + @('--log-file',('"' + $log + '"')))
+        if (!$game.WaitForExit(390000)) { throw "Spectator timeout $log" }
         $lines = Get-Content -LiteralPath $log -Encoding utf8
         if ($game.ExitCode -ne 0 -or ($lines -match '^(SCRIPT )?ERROR:') -or !($lines -match '^AI WATCH OK')) {
             throw "Spectator check failed $log"
         }
-        if (Test-Path -LiteralPath $env:EGOPRO_GAME_SLOTS) { throw 'AI match wrote a user profile' }
+        if ((Test-Path -LiteralPath $env:EGOPRO_GAME_SLOTS) -and
+            (Get-ChildItem -LiteralPath $env:EGOPRO_GAME_SLOTS -File -Recurse -Force |
+                Where-Object FullName -ne (Join-Path $env:EGOPRO_GAME_SLOTS 'display.prefs'))) {
+            throw 'AI match wrote a user profile'
+        }
     }
     $passed = $true
     Write-Output "OK Windows player"

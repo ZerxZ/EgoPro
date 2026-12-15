@@ -22,6 +22,14 @@ public sealed class ReadingPacingTests : StarCityCase
         Assert.True(reading.Next());
         Assert.Equal(("两人", "早安，[>]{deck}。"), Assert.Single(reading.History("[>]{deck}", null)));
         Assert.Equal(2, reading.Index);
+        Assert.Null(Assert.Single(reading.HistoryEntries("星", null)).Target);
+        Assert.Throws<CampaignException>(() => reading.Handle("rewind", "0"));
+        Assert.Throws<CampaignException>(() => reading.Handle("rewind", "1"));
+        Assert.True(reading.Next(autoPlay: true));
+        Assert.True(reading.Handle("rewind", "2"));
+        Assert.False(reading.AutoPlay);
+        reading.Close();
+        Assert.Throws<CampaignException>(() => reading.Handle("rewind", "0"));
         reading.Open("visit");
         Assert.Empty(reading.History("星", null));
     }

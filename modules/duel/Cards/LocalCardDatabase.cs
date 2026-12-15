@@ -6,14 +6,20 @@ using YGOProSharp.Abstractions.Ocg.Enums;
 
 namespace EgoPro.Duel;
 
-/// <summary>仅为本地工坊读取用户指定的独立卡库。不会注册脚本或改变对战卡表。</summary>
+/// <summary>只读用户指定的独立卡库。工坊只取可构筑卡，本局数据另含衍生物。</summary>
 public static class LocalCardDatabase
 {
     private const int MaxBytes = 64 * 1024 * 1024;
     private const int MaxRows = 50_000;
     private const int MaxText = 16 * 1024 * 1024;
 
-    public static IReadOnlyList<CardData> Load(string path, CancellationToken token)
+    public static IReadOnlyList<CardData> Load(string path, CancellationToken token) =>
+        Load(path, token, null);
+
+    internal static IReadOnlyList<CardData> LoadForPlay(string path, LocalEffectText effects, CancellationToken token) =>
+        Load(path, token, effects);
+
+    private static IReadOnlyList<CardData> Load(string path, CancellationToken token, LocalEffectText? effects)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -29,7 +35,7 @@ public static class LocalCardDatabase
                 Pooling = false
             }.ToString());
             connection.Open();
-            return Read(connection, token);
+            return Read(connection, token, effects);
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException
                                    or ArgumentException or NotSupportedException)
@@ -72,7 +78,7 @@ public static class LocalCardDatabase
         finally { buffer.Free(); }
     }
 
-    private static IReadOnlyList<CardData> Read(SqliteConnection connection, CancellationToken token)
+    private static IReadOnlyList<CardData> Read(SqliteConnection connection, CancellationToken token, LocalEffectText? effects = null)
     {
         var handle = connection.Handle!;
         raw.sqlite3_limit(handle, raw.SQLITE_LIMIT_LENGTH, 64 * 1024);
@@ -80,8 +86,8 @@ public static class LocalCardDatabase
         token.ThrowIfCancellationRequested();
         CheckSchema(connection);
         var cards = ReadData(connection, token);
-        ReadTexts(connection, cards, token);
-        var pool = cards.Values.Where(Constructible).ToArray();
+        ReadTexts(connection, cards, effects, token);
+        var pool = cards.Values.Where(c => Supported(c) && (effects != null || !IsToken(c))).ToArray();
         token.ThrowIfCancellationRequested();
         return pool.Length > 0 ? pool : throw new InvalidDataException("卡库没有可构筑的卡片");
     }
@@ -170,10 +176,12 @@ public static class LocalCardDatabase
     }
 
     // 分两次线性扫描，避免缺少索引的连接放大查询开销，或因内连接悄悄丢掉没有卡文的行。
-    private static void ReadTexts(SqliteConnection connection, Dictionary<int, CardData> cards, CancellationToken token)
+    private static void ReadTexts(SqliteConnection connection, Dictionary<int, CardData> cards,
+        LocalEffectText? effects, CancellationToken token)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT id, name, [desc] FROM main.texts NOT INDEXED";
+        string optional = effects?.Columns(connection, cards) ?? "";
+        command.CommandText = $"SELECT id, name, [desc]{optional} FROM main.texts NOT INDEXED";
         using var rows = command.ExecuteReader();
         int remaining = cards.Count, budget = MaxText;
         while (rows.Read())
@@ -189,6 +197,7 @@ public static class LocalCardDatabase
                 throw new InvalidDataException("卡库文本无效或超出长度限制");
             card.Name = name;
             if (desc.Length > 0) card.Effects.Add(desc);
+            if (optional.Length > 0) effects!.Read(card.Id, rows, ref budget);
             remaining--;
         }
         if (remaining != 0) throw new InvalidDataException("卡库缺少对应卡文");
@@ -210,6 +219,8 @@ public static class LocalCardDatabase
     }
 
     // 仅接纳常规 OCG 卡种。技能、行动卡等扩展高位与衍生物不进入自由构筑。
-    private static bool Constructible(CardData card) =>
-        (card.Type & 7) is 1 or 2 or 4 && card.Type is > 0 and < 0x8000000 && (card.Type & (int)CardType.Token) == 0;
+    private static bool Supported(CardData card) =>
+        (card.Type & 7) is 1 or 2 or 4 && card.Type is > 0 and < 0x8000000;
+
+    internal static bool IsToken(CardData card) => (card.Type & (int)CardType.Token) != 0;
 }

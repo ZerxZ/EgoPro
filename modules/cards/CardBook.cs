@@ -1,6 +1,7 @@
 using EgoPro.Domain;
 using EraScript;
 using EraScript.Ast;
+using EraScript.Config;
 
 namespace EgoPro.Cards;
 
@@ -15,7 +16,11 @@ public sealed class CardBook
     public bool Contains(int id) => _cards.ContainsKey(id);
     public CardData this[int id] => _cards[id];
 
-    public CardBook(IReadOnlyDictionary<string,string> files, IEnumerable<Deck> decks, IEnumerable<Resident>? residents = null)
+    public CardBook(IReadOnlyDictionary<string, string> files, IEnumerable<Deck> decks, IEnumerable<Resident>? residents = null)
+        : this(files, decks, residents, null) { }
+
+    public CardBook(IReadOnlyDictionary<string, string> files, IEnumerable<Deck> decks, IEnumerable<Resident>? residents,
+        Func<string, ConfigDecl, EraConfigKindDescriptor, ConfigDecl>? translate)
     {
         var printCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var compiler = new EraCompiler();
@@ -37,13 +42,21 @@ public sealed class CardBook
             if (string.IsNullOrWhiteSpace(card.Credit) || card.Credit.Any(char.IsControl))
                 throw new InvalidDataException($"{path} · invalid set_credit");
             CardRules.Read(card, decl, path);
+            // 先验证原始规则。译文只替换展示字段，完整卡文仍由同一套规则按原效果索引拼合。
+            if (string.IsNullOrWhiteSpace(card.Name)) throw new InvalidDataException(path);
+            var display = translate?.Invoke(path, decl, CardData.ConfigDescriptor) ?? decl;
+            if (!ReferenceEquals(display, decl))
+            {
+                card = CardData.FromConfigDecl(display, null);
+                CardRules.Read(card, display, path);
+            }
             AddonMonster.Bind(path, card);
             if (card.Key != $"c{card.Id}" || Path.GetFileNameWithoutExtension(path) != card.Id.ToString()
                 || string.IsNullOrWhiteSpace(card.Name) || card.Gender is not ("male" or "female" or "genderless" or "futanari")
                 || !_cards.TryAdd(card.Id, card)) throw new InvalidDataException(path);
         }
         foreach (var id in AddonCards) AddonMonster.CheckPartners(_cards[id], _cards);
-        foreach (var deck in decks) Validate(deck);
+        foreach (var deck in decks) ValidateDeck(deck);
         foreach (var r in residents ?? [])
         {
             if (r.Keepsake is not { Monster: > 0 } k) continue;
@@ -61,7 +74,32 @@ public sealed class CardBook
         return (card.Type & extraMask) != 0;
     }
 
-    private void Validate(Deck deck)
+    // 仅本局创建独立的规则目录。常驻内容包、故事和工坊目录不接收临时卡。
+    public CardBook WithLocalCards(IEnumerable<CardData> cards, IEnumerable<Deck> decks)
+    {
+        var merged = new CardBook(this);
+        foreach (var card in cards) merged._cards.TryAdd(card.Id, card);
+        foreach (var deck in decks) merged.ValidateDeck(deck);
+        return merged;
+    }
+
+    private CardBook(CardBook source)
+    {
+        _cards = new(source._cards);
+        _fullArt = new(source._fullArt);
+    }
+
+    // 观战只使用同一客户端的卡库，不装载内容包内的同号卡和角色资料。
+    public static CardBook FromLocal(IEnumerable<CardData> cards, IEnumerable<Deck> decks)
+    {
+        var book = new CardBook(cards);
+        foreach (var deck in decks) book.ValidateDeck(deck);
+        return book;
+    }
+
+    private CardBook(IEnumerable<CardData> cards) => _cards = cards.ToDictionary(card => card.Id);
+
+    public void ValidateDeck(Deck deck)
     {
         var ids = deck.Main.Concat(deck.Extra).ToArray();
         foreach (var group in ids.Where(_cards.ContainsKey).GroupBy(id => id))

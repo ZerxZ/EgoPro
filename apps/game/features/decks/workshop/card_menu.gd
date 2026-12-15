@@ -1,4 +1,4 @@
-extends "editor_sheet.gd"
+extends "res://generated/egogui/decks/editor_sheet.gd"
 
 signal chosen(action: String)
 signal inspect

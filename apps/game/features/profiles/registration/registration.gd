@@ -40,49 +40,49 @@ func _process(_delta: float) -> void:
 
 
 func _make_pass(text: Dictionary) -> void:
-    var paper := Skylight.panel(Color("f4fbfffa"), 24)
+    var paper := Skylight.sheet()
     paper.shadow_color = Color("0d244754")
     paper.shadow_size = 24
     paper.shadow_offset = Vector2(0, 9)
     paper.set_content_margin_all(8)
     %Pass.add_theme_stylebox_override("panel", paper)
-    var ink := Skylight.panel(Color("113557"), 18)
+    var ink := Skylight.panel(Palette.deep(), 18)
     ink.set_content_margin_all(34)
-    ink.border_color = Color("2ac6fa")
+    ink.border_color = Palette.primary()
     ink.border_width_bottom = 8
     %Seal.add_theme_stylebox_override("panel", ink)
     var badge := Skylight.label(text["register.badge"], 25, Color.WHITE)
     badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     %Band.add_child(badge)
     %Band.move_child(badge, 0)
-    var stamp := Skylight.label(text["register.issue"], 21, Color("94e1ff"))
+    var stamp := Skylight.label(text["register.issue"], 21, Palette.glow())
     stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     %Band.add_child(stamp)
     %Emblem.resized.connect(%Emblem.queue_redraw)
 
 
 func _make_fields(text: Dictionary, initial_name: String) -> void:
-    var greeting := Skylight.label(text["register.greeting"], 35)
+    var greeting := Skylight.label(text["register.greeting"], 35, Palette.ink())
     %Fields.add_child(greeting)
     %Fields.move_child(greeting, 0)
     editor.text = initial_name
     editor.placeholder_text = text["register.hint"]
-    editor.add_theme_color_override("font_color", Color("183859"))
-    editor.add_theme_color_override("caret_color", Color("0176c3"))
-    editor.add_theme_color_override("selection_color", Color("96d8ff"))
-    editor.add_theme_color_override("font_selected_color", Color("122744"))
-    editor.add_theme_color_override("font_placeholder_color", Color("496a84"))
-    var normal := Skylight.panel(Color.WHITE, 10)
+    editor.add_theme_color_override("font_color", Palette.ink())
+    editor.add_theme_color_override("caret_color", Palette.accent())
+    editor.add_theme_color_override("selection_color", Palette.primary())
+    editor.add_theme_color_override("font_selected_color", Palette.on_primary())
+    editor.add_theme_color_override("font_placeholder_color", Palette.muted())
+    var normal := Skylight.panel(Palette.paper(), 8)
     normal.set_border_width_all(2)
     normal.content_margin_left = 20
     normal.content_margin_right = 20
-    normal.border_color = Color("abd1e6")
+    normal.border_color = Palette.primary()
     editor.add_theme_stylebox_override("normal", normal)
     var focus := Skylight.panel(Color.TRANSPARENT, 10)
     focus.set_border_width_all(3)
-    focus.border_color = Color("0684d4")
+    focus.border_color = Palette.accent()
     editor.add_theme_stylebox_override("focus", focus)
-    var caption := Skylight.label(text["register.gender"], 23, Color("466582"))
+    var caption := Skylight.label(text["register.gender"], 23, Palette.muted())
     caption.custom_minimum_size.y = 48
     caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
     %Fields.add_child(caption)
@@ -116,14 +116,14 @@ func _select(value: String) -> void:
     for key in _buttons:
         var active: bool = key == value
         var button: Button = _buttons[key]
-        var style := Skylight.panel(Color("0b6ca8") if active else Color("dceef8"), 12)
-        style.border_color = Color("42caff") if active else Color("bbd8eb")
+        var style := Skylight.panel(Palette.primary() if active else Palette.paper(), 12)
+        style.border_color = Palette.accent() if active else Palette.muted()
         style.set_border_width_all(2)
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         hover.bg_color = hover.bg_color.lightened(0.10)
         button.add_theme_stylebox_override("hover", hover)
-        var fg := Color.WHITE if active else Color("153a58")
+        var fg := Palette.on_primary() if active else Palette.ink()
         button.add_theme_color_override("font_color", fg)
         button.add_theme_color_override("font_hover_color", fg)
         button.add_theme_color_override("font_focus_color", fg)

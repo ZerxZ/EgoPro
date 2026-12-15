@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using EgoPro.Content;
 using EgoPro.Domain;
 
 namespace EgoPro.Authoring;
@@ -16,6 +17,17 @@ internal static class Artwork
         foreach (var actor in actors)
             if (Inspect(assets, $"art/scenes/{actor.Portrait}.png") is string error)
                 yield return $"角色 {actor.Id} → {error}";
+
+        foreach (var backdrop in StoryArtwork.Backgrounds(pack))
+            if (Inspect(assets, $"art/scenes/{backdrop.Key}.png") is string problem)
+                yield return $"{backdrop.Source}:{backdrop.Line} → {problem}";
+
+        var variants = assets.Keys.Where(key => key.StartsWith("art/actors/", StringComparison.Ordinal) ||
+            key.StartsWith(StoryLocalizedArt.Prefix, StringComparison.Ordinal));
+        var required = StoryArtwork.RequiredLooks(pack).Select(look => look.BaseImage);
+        foreach (var path in variants.Union(required, StringComparer.Ordinal))
+            if (Inspect(assets, path) is string problem)
+                yield return $"角色外观 → {problem}";
 
         foreach (var actor in pack.Residents)
             if (actor.Keepsake is { FullPortrait.Length: > 0 } print &&

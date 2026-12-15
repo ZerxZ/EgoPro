@@ -5,8 +5,8 @@ using YGOProSharp.Protocol.Enums;
 
 namespace EgoPro.Duel.Protocol;
 
-/// <summary>真人席收件顺序。只保留已公开的过程，绝不把选牌候选或未公开的卡号带进战报。</summary>
-internal sealed class ResolutionTrace
+/// <summary>按席位收件顺序追踪公开过程。观众不接入真人席的卡片实例账本。</summary>
+internal sealed class ResolutionTrace(bool spectator = false)
 {
     private const int ReasonDestroy = 0x1;
     private const int ReasonRule = 0x400;
@@ -16,8 +16,12 @@ internal sealed class ResolutionTrace
     private readonly Dictionary<int, EffectActivation?> _chain = [];
     private readonly HashSet<int> _voided = [];
     private readonly List<int> _finished = [];
+    // 同一帧可以先改写 LP 再伤害。按协议原始双方记账，双打换手不换 LP。
+    private readonly int?[] _life = new int?[2];
     private int _self = -1;
     private int _building;
+    private EffectActivation? _announcement;
+    private (string Zone, int Slot) _origin = ("", -1);
     private int _resolving;
     private long _sequence;
 
@@ -26,9 +30,9 @@ internal sealed class ResolutionTrace
         _building == 0 && _resolving > 0 ? _chain.GetValueOrDefault(_resolving) : null;
     private int CurrentLink => _building != 0 ? _building : _resolving;
 
-    public ImmutableArray<DuelCue> Drain()
+    public ImmutableArray<DuelCue> Drain(bool holdResolve = false)
     {
-        if (_events.Count == 0) return [];
+        if (_events.Count == 0 || holdResolve && _events is [{ Kind: "resolve" }]) return [];
         ImmutableArray<DuelCue> result = [.. _events];
         _events.Clear();
         return result;
@@ -46,43 +50,59 @@ internal sealed class ResolutionTrace
         _building = 0;
     }
 
-    public void Observe(ReadOnlySpan<byte> packet)
+    public void Observe(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> following = default)
     {
         if (packet.Length < 2 || packet[0] != (byte)StocMessage.GameMsg) return;
         var body = packet[2..];
         var message = (GameMessage)packet[1];
         if (message == GameMessage.Start)
         {
-            _self = body is [0 or 1, ..] ? body[0] : -1;
+            _self = spectator
+                ? body.Length == 18 && body[0] is 0x10 or 0x11 ? body[0] & 1 : -1
+                : body is [0 or 1, ..] ? body[0] : -1;
             _sequence = 0;
             _events.Clear();
             ClearChain();
+            Array.Clear(_life);
+            if (body.Length == 18)
+            {
+                _life[0] = KnownLife(BinaryPrimitives.ReadInt32LittleEndian(body[2..]));
+                _life[1] = KnownLife(BinaryPrimitives.ReadInt32LittleEndian(body[6..]));
+            }
         }
         if (_self < 0) return;
         _faces.Observe(message, body);
         switch (message)
         {
             case GameMessage.Chaining:
-                // 费用在 Chaining 和 Chained 之间就可能触发一次快照。先分配序号，不读取发动卡号。
+                // 费用在 Chaining 和 Chained 之间就可能触发一次快照。确认前不展示发动卡号。
                 _building = body.Length == 16 && body[8] <= 1 ? body[15] : 0;
                 if (_building > 0 && OpenChainId == 0) OpenChainId = ++_sequence;
+                _origin = _building > 0 && PublicFieldFaces.IsField(body[8..11])
+                    ? (((CardLocation)body[9]).ToString(), body[10]) : ("", -1);
+                _announcement = spectator && _building > 0 ? AnnouncedEffect(body) : null;
                 _targets.Clear();
                 break;
             case GameMessage.BecomeTarget:
                 Targets(body);
                 break;
             case GameMessage.Chained:
-                // 能匹配描述的环已由账本调用 Confirm。其余环只记编号，不猜测卡名或效果。
-                if (body.Length == 1 && _building > 0 && body[0] == _building) _chain[_building] = null;
+                // 真人席已由实例账本确认。观众只认房间广播的连锁确认，不能把询问当成发动。
+                if (body.Length == 1 && _building > 0 && body[0] == _building)
+                {
+                    if (_announcement is { } effect) Confirm(_building, effect);
+                    else _chain[_building] = null;
+                }
                 else if (body.Length == 1 && body[0] != _building) break;
                 _building = 0;
+                _announcement = null;
                 _targets.Clear();
                 break;
             case GameMessage.ChainSolving:
                 // 旧核心仍会进入失效环的处理步骤。发动无效时还可能跳过 ChainSolved。
                 _resolving = body.Length == 1 && _chain.ContainsKey(body[0]) && !_voided.Contains(body[0])
                     ? body[0] : 0;
-                if (_resolving != 0 && _chain.Count > 1) ChainStep("resolve", _resolving);
+                if (_resolving != 0 && (spectator || _chain.Count > 1)) ChainStep("resolve", _resolving);
                 break;
             case GameMessage.ChainNegated or GameMessage.ChainDisabled when body.Length == 1:
                 if (!_chain.ContainsKey(body[0]) || !_voided.Add(body[0])) break;
@@ -99,7 +119,11 @@ internal sealed class ResolutionTrace
                     _finished.Add(_resolving);
                 if (body.Length != 1 || body[0] == _resolving) _resolving = 0;
                 break;
-            case GameMessage.ChainEnd or GameMessage.NewTurn or GameMessage.ReloadField or GameMessage.Win:
+            case GameMessage.ReloadField or GameMessage.Win:
+                Array.Clear(_life);
+                ClearChain();
+                break;
+            case GameMessage.ChainEnd or GameMessage.NewTurn:
                 ClearChain();
                 break;
             case GameMessage.Move when body.Length == 16:
@@ -112,25 +136,98 @@ internal sealed class ResolutionTrace
                 Control(body, body[12..], body[7]);
                 Control(body[8..], body[4..], body[15]);
                 break;
-            case GameMessage.Attack when body.Length == 8 && body[0] < 2 &&
-                body[1] == (byte)CardLocation.MonsterZone && body[2] < 7:
-                int target = body[4] == 1 - body[0] && body[5] == (byte)CardLocation.MonsterZone && body[6] < 7
-                    ? body[6] : -1;
-                Consequence(new("attack", Team(body[0]), "MonsterZone", body[2], _faces.At(body),
-                    TargetSlot: target, TargetCode: target < 0 ? 0 : _faces.At(body[4..])));
+            case GameMessage.Attack when body.Length == 8:
+                Combat("attack", body[..4], body[4..]);
                 break;
-            case GameMessage.Damage or GameMessage.PayLpCost or GameMessage.Recover when body.Length == 5 && body[0] < 2:
-                var kind = message switch { GameMessage.Damage => "damage", GameMessage.Recover => "recover", _ => "cost" };
-                int amount = BinaryPrimitives.ReadInt32LittleEndian(body[1..]);
-                if (amount > 0) Consequence(new(kind, Team(body[0]), Amount: amount));
+            case GameMessage.Battle when body.Length == 26:
+                // 经典 MSG_BATTLE 每方为位置 4、攻防 8、判毁 1。判毁不等于已离场。
+                // 只有本包确认交锋，不能从宣言、进入伤害步骤或扣血推断命中。
+                Combat("strike", body[..13], body[13..], following);
+                break;
+            case GameMessage.Damage or GameMessage.PayLpCost or GameMessage.Recover or GameMessage.LpUpdate:
+                LifeChange(message, body);
                 break;
         }
+    }
+
+    private static int? KnownLife(long value) => value is >= 0 and <= int.MaxValue ? (int)value : null;
+
+    private void LifeChange(GameMessage message, ReadOnlySpan<byte> body)
+    {
+        if (body.IsEmpty || body[0] > 1)
+        {
+            Array.Clear(_life);
+            return;
+        }
+        byte side = body[0];
+        int amount = body.Length == 5 ? BinaryPrimitives.ReadInt32LittleEndian(body[1..]) : -1;
+        if (amount < 0)
+        {
+            _life[side] = null;
+            return;
+        }
+        if (message == GameMessage.LpUpdate)
+        {
+            _life[side] = amount;
+            return;
+        }
+        if (amount == 0) return;
+        var kind = message switch { GameMessage.Damage => "damage", GameMessage.Recover => "recover", _ => "cost" };
+        int? before = _life[side];
+        if (before is int lp)
+            _life[side] = message == GameMessage.Recover ? KnownLife((long)lp + amount) : Math.Max(0, lp - amount);
+        Consequence(new(kind, Team(side), Amount: amount)
+        {
+            Depleted = message == GameMessage.Damage && Depletes(before, amount)
+        });
+    }
+
+    private static bool Depletes(int? before, int amount) => before is > 0 && amount >= before.Value;
+
+    // MSG_DAMAGE 不带原因。只看紧邻的完整伤害包，反伤不为攻击方蓄势，LP 留给伤害本帧更新。
+    public DuelCue ConfirmStrike(DuelCue strike, ReadOnlySpan<byte> following)
+    {
+        if (strike.Kind != "strike" || following is not
+            [(byte)StocMessage.GameMsg, (byte)GameMessage.Damage, 0 or 1, _, _, _, _]) return strike;
+        byte side = following[2];
+        if (strike.DestinationSide != Team(side) || strike.Side == strike.DestinationSide) return strike;
+        return strike with { FinalBlow = Depletes(_life[side], BinaryPrimitives.ReadInt32LittleEndian(following[3..])) };
+    }
+
+    private void Combat(string kind, ReadOnlySpan<byte> attacker, ReadOnlySpan<byte> defender,
+        ReadOnlySpan<byte> following = default)
+    {
+        static bool Monster(ReadOnlySpan<byte> loc) =>
+            loc[0] <= 1 && loc[1] == (byte)CardLocation.MonsterZone && loc[2] < 7;
+
+        // 直攻的整段防守方数据为零。位置无效时不能误导为直攻。
+        bool direct = !defender.ContainsAnyExcept((byte)0);
+        if (!Monster(attacker) || !direct && !Monster(defender)) return;
+        // 攻击对象可能在宣言后改变或翻开。两次都取当下公开的场格，绝不回填早先的宣言。
+        var cue = new DuelCue(kind, Team(attacker[0]), "MonsterZone", attacker[2], _faces.At(attacker),
+            TargetSlot: direct ? -1 : defender[2], DestinationSide: direct ? Team((byte)(1 - attacker[0])) : Team(defender[0]),
+            TargetCode: direct ? 0 : _faces.At(defender))
+        {
+            TargetDefending = (CardPosition)defender[3] is CardPosition.FaceUpDefence or CardPosition.FaceDownDefence
+        };
+        Consequence(ConfirmStrike(cue, following));
+    }
+
+    // MSG_CHAINING 由房间向全员公开。触发位置只允许场格，不保存手牌序号、私有区域或描述文本。
+    private EffectActivation AnnouncedEffect(ReadOnlySpan<byte> body)
+    {
+        int code = Math.Max(0, BinaryPrimitives.ReadInt32LittleEndian(body));
+        uint description = BinaryPrimitives.ReadUInt32LittleEndian(body[11..]);
+        int index = code > 0 && description >> 4 == code ? (int)(description & 15) : -1;
+        return new(Team(body[8]), code, index);
     }
 
     private void ClearChain()
     {
         OpenChainId = 0;
         _building = _resolving = 0;
+        _announcement = null;
+        _origin = ("", -1);
         _chain.Clear();
         _voided.Clear();
         _finished.Clear();
@@ -139,8 +236,9 @@ internal sealed class ResolutionTrace
 
     private void ChainStep(string kind, int link)
     {
+        var (zone, slot) = kind == "activate" ? _origin : ("", -1);
         if (_chain.TryGetValue(link, out var entry) && entry is { } effect)
-            _events.Add(new(kind, effect.Side, Code: effect.Code, Link: link, Activation: effect, ChainId: OpenChainId)
+            _events.Add(new(kind, effect.Side, zone, slot, effect.Code, link, Activation: effect, ChainId: OpenChainId)
             {
                 ResolvingLink = _resolving,
                 FinishedLinks = [.. _finished]

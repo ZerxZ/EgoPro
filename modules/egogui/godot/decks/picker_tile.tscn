@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://generated/egogui/decks/deck_tile.tscn" id="1"]
+[ext_resource type="Script" path="res://generated/egogui/decks/picker_tile.gd" id="2"]
+
+[node name="PickerTile" instance=ExtResource("1")]
+script = ExtResource("2")

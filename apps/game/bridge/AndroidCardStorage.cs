@@ -42,11 +42,12 @@ internal sealed class AndroidCardStorage : IDisposable
         return (ulong)bytes.Length == length ? bytes : null;
     }
 
-    public byte[]? ReadArt(string path, int id, CancellationToken token)
+    public static byte[]? ReadPicture(string path, int id, string extension) =>
+        ReadFile(path + "/" + id + extension, 8 << 20);
+
+    public byte[]? ReadArchive(string path, int id, CancellationToken token)
     {
-        if (!path.EndsWith("#pics.zip", StringComparison.Ordinal))
-            return ReadFile(path + "/" + id + ".png", 8 << 20) ?? ReadFile(path + "/" + id + ".jpg", 8 << 20);
-        // 同一挂载期复用目录索引。只在后台串行访问 ZIP，避免两个读者同时移动文件指针。
+        // 同一工坊页面复用目录索引。只在后台串行访问 ZIP，避免两个读者同时移动文件指针。
         lock (_archives)
         {
             if (token.IsCancellationRequested) return null;

@@ -1,0 +1,5 @@
+ui_theme("sky")
+    set_name("星辉晴空")
+    set_accent("#69A5D3")
+    set_base("#ADD8E6")
+    set_gold("#FFE06A")

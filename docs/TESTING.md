@@ -4,15 +4,44 @@
 
 ## 日常检查
 
+先验证本次新增或修复的行为。C# 优先指定测试方法或类，界面和对战选对应实机流程。通过后只补测直接受影响的功能，失败先复跑失败项。只修改文档时检查相关链接。下面的命令按需选用。
+
 ```powershell
 python -X utf8 tools/check_structure.py
-dotnet build EgoPro.slnx -m:1
-dotnet test EgoPro.slnx --no-build -m:1
+dotnet test tests/EgoPro.Journey.Tests -m:1 --filter "FullyQualifiedName~AChangedAliasOnlyBlocksItsOwnSlotRegardlessOfImportTiming"
+dotnet build apps/game/EgoPro.Game.csproj -m:1
 dotnet run --project apps/workbench -- --resident ryugu_aori --preview
-dotnet run --project apps/headless -- --project content/projects/starcity --start ego_resonance --mode both --rounds 3
+dotnet run --project apps/workbench -- --locale ja-JP --scene intro --preview
+dotnet run --project apps/headless -- --project content/projects/starcity --start ego_resonance --mode both --rounds 1
 ```
 
 [结构检查](../tools/check_structure.py)核对模块引用、场景和内容边界。[工作台](../apps/workbench/README.md)检阅内容与图片，不启动 Godot。[无头对局](../apps/headless/README.md)每轮轮换首席，分别检查单打和四席双打。对照名单、终场、每席询问和响应数。成功结束不能证明所有 Lua 效果正确，也不能单凭空回合判断手里没有可用卡。
+
+## 特殊情况下的全测
+
+按 [AGENTS.md](../AGENTS.md#验证) 判断是否需要全测并说明原因。先跑新增用例。仅需全量 .NET 回归时执行 `dotnet build EgoPro.slnx -m:1`，成功后执行 `dotnet test EgoPro.slnx --no-build -m:1`。如果还要验证游戏，改用下方脚本加 `-FullTests`，这两条命令无需再跑。
+
+## 发布预览版
+
+本次使用 Godot 4.7.2 .NET、.NET SDK 10.0.203、JDK 17、Android SDK 36 与 Build Tools 36.1.0。将 [EraScript](https://github.com/ZerxZ/EraScript/tree/896b03982af0797dddf84778b0d3852a5d56c24d) 和 [YGOProSharp](https://github.com/ZerxZ/YGOProSharp/tree/b8d136f1a72f761cdfe5d8b9e79dcab3c77ad5eb) 对应提交放在同级目录。原生库取自该版本 `YGOProSharp.Native/lib`。先配置 Godot 的 JDK 与 SDK 路径和配套 .NET 导出模板。
+
+```powershell
+./tools/verify.ps1 -Godot godot -ExportWindows -WatchAi -ExportAndroid
+```
+
+两个平台可单独导出。仅压缩本次输出的 `windows/` 目录，保留许可和 notices。Android 首次导出安装 Gradle 模板，`android/` 下文件尚未签名。[发行检查](../tools/check_release.py)核对实际 PCK、APK、原生核心、脚本和声明，不能代替真机验证。Windows 导出验收用隔离副本和固定演出步长，AI 观战允许设置页写入 display.prefs，禁止产生角色档案。
+
+从 [Build & Release EgoPro](../.github/workflows/release.yml) 的 Run workflow 选择 main，可单选 Windows x64、Android arm64 或同时导出，在本次运行的 `EgoPro-verified` 下载成品。手动运行不发布。普通提交不触发打包。全新构建机使用 [ci_export.ps1](../tools/ci_export.ps1) 准备工具并调用同一套验证。Windows 在无窗口模式下按实际时间等待原生房间完成。
+
+发布前同步项目版本、Android versionName、递增的 versionCode 和 Windows 版本字段。推送新标签 `v年.月.日-preview.序号` 会从源码构建两端并发布预览，`v年.月.日` 用于正式版。两个平台共用 `SHA256SUMS.txt`。签名任务单独运行，无需检出工程，使用仓库的四项 ANDROID 机密，证书和 16 KiB 对齐必须通过。没有调试签名回退。
+
+如需复用本地已验收的两端成品，先建同名的 GitHub 预发布草稿，仅上传 `EgoPro-Windows-x64.zip` 和 `EgoPro-Android-arm64.unsigned.apk`。在对应源码上创建带注释的预览标签，注释各写一行 `release-id: 草稿数字ID`、`apk-sha256: 未签名APK的小写SHA256`、`zip-sha256: Windows压缩包的小写SHA256`。推送后工作流复核两份摘要，跳过导出，将签名包和校验清单写回该草稿。发布人下载复核，移走未签名输入，确认源码链接和三个最终附件后发布。
+
+## Android 工坊验证
+
+[模拟器预设](../apps/game/export_presets.cfg)用于 x86_64 调试，包名为 `org.egopro.workshop.check`，存档与正式包隔离。Godot 4.7.2 .NET 自带的非 Gradle APK 模板面向 .NET 9，本工程使用 .NET 10 和 Gradle。先完成桌面构建与导入，在 Godot 中配置 Android SDK、JDK 17 或兼容版本，安装 Android 构建模板。已有模板时复用。仅在需要设备验证时导出调试包，不提交 Android 生成目录、密钥和 APK。
+
+验收时用自有样本目录，选择 YGOProMobile 授权目录，核对首次导入、完全退出重启、取消选择、撤权后重选和快速滑动时的内存。只有导出和核对 APK 条目不能证明设备端可以运行。
 
 ## 游戏与导出
 
@@ -20,11 +49,13 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 ./tools/verify.ps1 -Godot "Godot_v4.7.2-stable_mono_win64_console.exe" -Rendered
 ```
 
-请使用本机 .NET 编辑器的路径或在 PATH 中可用的命令名。[验证脚本](../tools/verify.ps1)先执行结构检查、构建、单测和资源导入。只传 `-Godot` 时序章以无头模式运行。每次使用独立的 `build/run-<ID>/`。默认不截屏、不录像，控制台显示各阶段结果，成功时清理日志与隔离工作目录。仅检查一个画面时可加 `-Shots 01b-full`，一次保留两种版式可加 `-Shots 01b-full,01b-full-rules`。
+请使用本机 .NET 编辑器的路径或在 PATH 中可用的命令名。[验证脚本](../tools/verify.ps1)默认只做结构检查、客户端构建、资源导入和选定的游戏流程。已有依赖且项目引用未变时，可选 `-NoRestore` 跳过还原。只传 `-Godot` 时运行无头序章。单独指定对战、观战或导出时跳过额外的无头序章。`-Shots` 选择检查分支和留图，不代表只执行该画面的单个动作。每次使用独立的 `build/run-<ID>/`。默认不截屏、不录像，控制台显示各阶段结果，成功时清理日志与隔离工作目录。仅检查一个画面时可加 `-Shots 01b-full`，一次保留两种版式可加 `-Shots 01b-full,01b-full-rules`。
 
 | 选项 | 实际检查 | 结果位置 |
 |---|---|---|
-| `-Rendered` | 在 1440 × 810、620 × 1070 和 1760 × 780 三个桌面窗口中操作序章 | 仅按指定名称写入 `shots-<尺寸>/` |
+| `-Rendered` | 在 1440 × 810 窗口中操作序章 | 仅按指定名称写入 `shots-<尺寸>/` |
+| `-Rendered -AllLayouts` | 另验 620 × 1070 竖屏和 1760 × 780 超宽屏 | 同上 |
+| `-FullTests` | 改为构建整个解决方案并运行全部 .NET 测试。游戏流程仍由其他选项决定 | 控制台 |
 | `-ExportWindows` | 生成 Windows 程序，在独立副本中执行序章，检查落盘档案 | 原包保留在 `windows/`。测试副本位于 `build/check-<ID>/scratch/game/`，程序退出后回收 |
 | `-PlayDuel` | [真人席检查](../apps/game/checks/player_check.gd)修改为 41 张，工坊开局并返回，选三张封面存盘，重载后进入 WindBot 真实询问。有合法通常召唤时通过手牌菜单执行一次并点击可用格，核对查卡放大与收起、切视角、战报、总览、离场 | 使用编辑器和独立档案，成功输出 `PLAYER OK`。可选 `24-save`、`25-rps`（开局手势）、`25-reveal`（双方亮拳）、`25-order`（轮到真人选先后攻）、`25-actions`（初次主要阶段询问，按名称指定）、`25-menu`（另验换选和右键）、`25-place`、`25-summon`（明牌入场）、`25-effect`、`25-candidates`（尝试检索，出现 `CANDIDATES OK` 才算查卡、折叠和提交已验证）、`25-position`（明确指定时尝试特殊召唤，只有输出 `POSITION OK` 才算验证了姿态预览与守备落场）、`25-player`、`25-inspector`、`25-detail`、`25-flat`、`25-log`，存入 `matches/` |
 | `-PlayDuel -Shots 26-tag,26-partner,26-control` | [搭档检查](../apps/game/checks/tag_check.gd)在单打返回后进入四席备战。轮到 A2 时查看搭档，返回同一询问并提交选择，核对核心继续推进 | 单独用 `26-guard,26-guard-board` 检查智能保护的提议、放大查卡、切回场面定位、旋转屏幕与改选。只在实际改选且核心继续推进后输出 `REVIEW OK`。`26-independent` 检查独立行动只见卡背。多种模式同时指定时依次优先保护、独立、接管。实际抽牌有随机性，以 `REVIEW OK` 为准 |
@@ -40,6 +71,23 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 
 仅复验已有 Windows 导出时，运行 `./tools/check_player.ps1 -Player "<导出目录>" -WatchAi`。[导出检查](../tools/check_player.ps1)只对测试副本添加 `override.cfg`，并隔离用户目录。交付只用原包，勿带上测试副本、截图和档案。
 
+### 会话与可选录音
+
+- [开场信件](../content/projects/starcity/scripts/scenes/intro.erk)第一句确认前不请求 `intro.wind`。使用临时测试录音时放在星辉城的 `audio/voices/zh/intro/intro.wind.ogg`。确认后同一页追加文字并播放录音，下一句不重播。测试 `[@STOP_VOICE]` 和 `[@CLEAR]` 时检查播放器停止、正文清空、回看保留整句。
+- [文本语言测试](../tests/EgoPro.Content.Tests/StoryLanguageTests.cs)检查按键回退、同包归属和占位符诊断。[工作台](../tests/EgoPro.Workbench.Tests/LanguageReviewTests.cs)检查分包导出与预览，[阅读器](../tests/EgoPro.Journey.Tests/ReadingLanguageTests.cs)检查节拍与配音。默认无界面验证还会运行[语言启动检查](../apps/game/checks/locale_check.gd)，读取构建后的日语标题和具名台词，再切到法语确认原文回退。
+- 用 `dotnet run --project apps/workbench -- --card 90001001 --locale ja-JP --preview` 检查扩展卡的三条效果。`--card 90000301` 可核对条件和处理的拼合。[大厅测试](../tests/EgoPro.Journey.Tests/LobbyTests.cs)覆盖译名冲突和缺译，Godot 的 `locale` 检查还验证住民与关联怪兽的译名和第三条效果。
+- [立绘语言测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs)检查按表情和语言逐层回退，[工作台测试](../tests/EgoPro.Workbench.Tests/ReviewTests.cs)检查同包归属与坏 PNG。可在临时包放入 `art/locales/ja/scenes/harbor.png`，切换到日语环境并重建资源，核对开场背景和四句顺序。
+- 用 `-Rendered -AllLayouts -Shots 03-intro` 在三种尺寸检查背景和主讲人分层。确认后点头，开启减少动态效果后应静止。切拍和离开页面时检查无残留动作。用[页面检查](../apps/game/checks/dialogue_check.gd)验证续读重建清屏后文字且不重播语音，使用[进度测试](../tests/EgoPro.Journey.Tests/ReadingProgressTests.cs)验证第一句第二拍可恢复且仍未读。
+- 用 `-Rendered -AllLayouts -Shots 03-intro,03-pair,03-focus,03-wipe,03-letter` 对照开场、双人站位和停顿后的镜头。林飒在右，白栞在左，打开回看时拍号保持不变，关闭后左侧放大到 1.12 倍。三种窗口均应看得见两人的脸。检查中断、减少动态效果和全员退场。用[内容测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs)验证同时换位成功、重复占位和未登场移动被拒绝。
+- `03-wipe` 检查从右向左擦入，`03-letter` 检查背景已切到卡店、镜头转向右侧且港口图已释放。[页面检查](../apps/game/checks/dialogue_check.gd)用两张现有纹理核对混合中点和结束状态。用[立绘测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs)检查同外观回退与非法键，用[工作台测试](../tests/EgoPro.Workbench.Tests/ReviewTests.cs)检查缺少普通表情、损坏 PNG 和跨包图片。
+
+- 运行 `dotnet run --project apps/workbench -- --resident ryugu_aone --preview`，检查 `welcome_ryugu` 的四句台词和三人署名。运行 [DialoguePacingTests](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs) 检查语言回退、无资源和越界键。
+- 使用临时测试包时可在 `audio/voices/zh/welcome_ryugu/welcome.chorus.ogg` 放一段获授权的音频，重新构建、导入后在隔离档案打开龙宫初遇。确认前三句静音、合说只播放一遍，打开回看暂停，关闭后继续，离开页面停止。删除测试录音并重新构建，检查无音频也能正常翻页。
+
+### 界面主题与阅读
+
+`-Rendered -Shots 34-theme` 使用[主题检查](../apps/game/checks/theme_check.gd)进入设置，取消深海预览并核对焦点，应用暮星，打开原生选色器，写入自选色，重载大厅并恢复默认。可追加 `34-dusk,34-custom,34-reload,34-story,34-table` 检查配色、开局与观战选人页。加 `-AllLayouts` 同时检查竖屏和超宽。此分支在重置后退出。剧情切换、回看与读档另用 `-Rendered -Shots 01f-tushan,03-pair,12-resume`。
+
 ## 断线与再战
 
 在 PowerShell 运行 `.\tools\verify.ps1 -Godot <编辑器路径> -PlayDuel -WatchAi -Shots 26-interrupt,21-interrupt`。两个截图名分别替换对应的常规真人、观战流程，也可单独选用。[演练](../apps/game/checks/disconnect_check.gd)只在隔离存档和调试编辑器运行，不与 `-ExportWindows` 合用。使用本地原生房间，断开观察连接，避免离开参赛席被判投降。仅首局启用[断线探针](../modules/duel/Protocol/DisconnectExercise.cs)。
@@ -52,6 +100,10 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 
 [开场对白检查](../apps/game/checks/dialogue_check.gd)在第一句确认后继续显示同一句，再翻到第二句，打开「台词回看」。列表里应只有上一句，当前句保持暂停。按返回后恢复到当前句，焦点回到回看按钮。`ReadingPacingTests` 另验 `LOG: false`、重新打开场景和玩家名替换。
 
+在回看中点「从这里读」，第一句应停在第一次显式确认，自动阅读关闭。再点「跳过已读」应停在原先未读的第二句。[进度测试](../tests/EgoPro.Journey.Tests/ReadingProgressTests.cs)另验重启续读到第一句、过期操作和末句只结算一次。[片段与节奏测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs)覆盖片段目录隔离和同拍停音清屏。
+
+同一检查还会切换「自动」，退回登记后重开开场，点击「跳过已读」并确认到达第二句。自动计时应在回看中暂停，关闭自动后停止。用 [ReadingProgressTests](../tests/EgoPro.Journey.Tests/ReadingProgressTests.cs) 检查重启续读、手动结算、改稿、损坏书签和玩家隔离。
+
 
 - [原生换牌演练](../tests/EgoPro.Duel.Tests/NativeShuffleTests.cs)让各席使用互不重叠的内存牌号。实跑明牌单打、明牌双打和公开双打，核对洗回、检索、洗手、盖牌重排、牌顶排序与再抽后的归属、盖牌遮蔽及回复计数。[协议回归](../tests/EgoPro.Duel.Tests/ProtocolTests.cs)另外冻结两次同张数的手牌，确认只刷新明牌，公开序号和发言不增加。
 - [播放与监测](../tests/EgoPro.Duel.Tests/ArenaFeedTests.cs)用可控时钟核对反复挂起、恢复、故障清队和明牌房间结束后重开公开房间。[真人席交接](../tests/EgoPro.Duel.Tests/PlayerHandoffTests.cs)在等待回答时关闭本地连接，核对撤销等待与玩家主动退出分别处理，并保留先前已收的终场。
@@ -62,14 +114,20 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 
 - [场景操作](../apps/game/checks/prologue.gd)从标题进入大厅，核对新档默认全身图、三版轮换、热载、换人。龙宫包开启时检查纪念卡与怪兽卡切换、全身图与带效果版、窄屏翻页、焦点恢复、整组问候、个人会话和切回涂山。[原生卡名检查](../tests/EgoPro.Duel.Tests/RyuguTests.cs)检阅手牌、卡组与墓地的卡名、系列、融合卡名匹配和三人各限一张。确认自由牌组后试手返回，再开始故事。
 - [工坊检查](../apps/game/checks/workshop_check.gd)验证预组首次打开的卡种顺序与无修改状态、移除后不能试手、离页保留草稿、撤销重做、跨区触摸拖动、纵滑不改牌、禁限表、筛选、收藏及详情和原画返回位置、非法 YDK 保留原稿、有效导入整步撤销与试手换框后返回。可选 `01e-workshop`、`01e-detail`、`01e-framed`、`01e-limited`、`01e-banlist`、`01e-rules`、`01e-filters` 或 `01e-ydk`。用内部样例调用粘贴按钮对应的导入函数，检查多表切换、缺卡查号、超限徽标、恢复包内限制和滚动位置。不会读写实际剪贴板。
+- 加 `-Rendered -Shots 01e-pad` 时，[手柄检查](../apps/game/checks/workshop_pad_check.gd)注入 Godot 手柄事件，跨分栏操作，删加同一副本，滚动后查卡和返回，检查卡号、焦点、滚动位置及输入框隔离。每个所选窗口均需输出 `PAD OK`。实体手柄连接、按键映射和摇杆手感另验。
+- `-Rendered -Shots 01e-library` 从大厅直接运行[牌盒检查](../apps/game/checks/deck_library_check.gd)，验证查找、切换分组、空白新组、打开与返回定位、确认出战。加 `,01e-recipes,01e-clients` 检查工坊配方、Mod 清单名称、三个客户端的普通目录和五份公共预组。隔离样例含同名同构筑，验证筛选后打开与返回定位，保存三张界面。这个入口到此结束，和故事、对战检查分开运行。
+- 三个默认客户端都已安装且允许读取其普通卡组时，可设置 `$env:EGOPRO_CDB_SAMPLE='all'`，单独运行 `-Rendered -Shots 01e-library-live`。在隔离档确认来源并重载，核对完整 ID 序列、三端筛选、打开与焦点恢复。输出普通、WindBot、主卡至少 40 张且没有解析或缺卡错误的数量。只检查构筑入口，不运行脚本，不保存截图。
 - 加 `-Rendered -Shots 01e-scale,01e-rules` 时，在 1440 × 810 的工坊另用一万条临时记录复用同一张缩图，拉到底部、切换列表并按末项附近的编号查卡，检查卡位回收与摘要。`01e-scale` 只输出 `POOL OK`，不保存样例截图。这个检查不包含大卡库读盘或独立插图的显存开销。文件读取与分区规则见[工坊禁限测试](../tests/EgoPro.Journey.Tests/WorkshopLimitsTests.cs)。
-- 用 `-Rendered -Shots 01e-cdb` 运行[本地卡库检查](../apps/game/checks/local_catalog_check.gd)。在本次隔离目录[生成小型卡库](../tools/check_card_database.py)，用自有插图测试 PNG、JPG 和缺图，检查滚轮输入、末卡可达性和卡文检索，副卡中加入本地卡，查看 YDK、禁限详情和撤销恢复。用 `01e-cdb-sources` 检查首次排序，`01e-cdb-order` [验证](../apps/game/checks/source_order_check.gd)三个客户端目录分别覆盖与复位、附加 `.cdb` 置顶、同号卡文优先、后备图和停用。检查再次进工坊与热载完成后是否直接显示本地卡片，断言前不能手动点「本地」。用 `01e-cdb-order,01e-cdb-loaded` 保留热载后右栏的画面。`01e-cdb-grid` 留网格画面，`01e-cdb-card` 留大图对照，`01e-cdb-pool` 检查右栏查卡、跨来源滚动位置恢复与横屏拖入副卡后撤销。数据库和缩图随本次临时目录清理。另见[只读校验](../tests/EgoPro.Duel.Tests/LocalCardDatabaseTests.cs)和[混合草稿测试](../tests/EgoPro.Journey.Tests/WorkshopLocalCardsTests.cs)。
-- 加 `-Rendered -Shots 01e-cdb-art,01e-cdb-grid` 时，[连续滚动检查](../apps/game/checks/catalog_art_check.gd)以项目插画制作 60 张独立小图和两张缺图记录。横屏往返滚动后核对纹理内容、缩图尺寸、缓存上限与再次访问。各窗口检查网格切换、等待搜索时的焦点和原图读取失败后的缩图回退。输出 `ART OK` 的 `median_us` 和 `worst_us` 仅计十次跳转时在主线程内更新可见卡位的耗时，单位为微秒，不含后台解码、最终显示及测试回读。临时库与图片在本次验证结束时清理。
+- 用 `-Rendered -Shots 01e-cdb` 运行[本地卡库检查](../apps/game/checks/local_catalog_check.gd)。在本次隔离目录[生成小型卡库](../tools/check_card_database.py)，用自有插图测试 PNG、JPG 和缺图，检查滚轮输入、末卡可达性和卡文检索，副卡中加入本地卡，查看 YDK、禁限详情、试手和开局确认，撤销后恢复。加 `01e-merged` 查看统一卡池。用 `01e-cdb-sources` 检查首次排序，`01e-cdb-order` [验证](../apps/game/checks/source_order_check.gd)三个客户端目录分别覆盖与复位、附加 `.cdb` 置顶、同号卡文优先、后备图和停用。加 `01e-clients` 可用隔离配方查看客户端卡组及三卡预览。检查再次进工坊与热载完成后是否直接显示本地卡片，断言前不能手动点「本地」。用 `01e-cdb-order,01e-cdb-loaded` 保留热载后右栏的画面。`01e-cdb-grid` 留网格画面，`01e-cdb-card` 留大图对照，`01e-cdb-pool` 检查右栏查卡、跨来源滚动位置恢复与横屏拖入副卡后撤销。数据库和缩图随本次临时目录清理。另见[只读校验](../tests/EgoPro.Duel.Tests/LocalCardDatabaseTests.cs)和[混合草稿测试](../tests/EgoPro.Journey.Tests/WorkshopLocalCardsTests.cs)。
+- 加 `-Rendered -Shots 01e-cdb-art,01e-cdb-grid` 时，[连续滚动检查](../apps/game/checks/catalog_art_check.gd)以项目插画制作 60 张独立小图和两张缺图记录。横屏往返滚动后核对纹理内容、缩图尺寸、缓存上限与再次访问。各窗口检查网格切换、等待搜索时的焦点和原图读取失败后的缩图回退。另验超过单批容量的 130 个请求、低内存通知和缩图缓存预算。`estimated_bytes` 按缩图尺寸估算，不含可见卡片、上传和解码中的图像。输出 `ART OK` 的 `median_us` 和 `worst_us` 仅计十次跳转时在主线程内更新可见卡位的耗时，单位为微秒，不含后台解码、最终显示及测试回读。临时库与图片在本次验证结束时清理。
 - 本机已有至少 13 张可用卡的合法样本时，可给当前测试进程设置 `EGOPRO_CDB_SAMPLE` 为明确选择的绝对文件路径，单独用 `-Rendered -Shots 01e-cdb-live` 检查真实文件首次载入和连续滚动。也可将变量设为 `mdpro`、`ygopro` 或 `ygopro2`，逐一验证[对应来源](../modules/decks/README.md#本地卡库)，也可设为 `all` 同时导入三个本机安装版，检查逐库统计、右栏卡池、首屏缩图、滚动至末卡与切换视图时的位置恢复。真实卡库只输出统计，不记录路径、卡名、正文和画面，不能和样例卡库检查混跑。
 - [来源偏好](../tests/EgoPro.Journey.Tests/LocalSourcePreferencesTests.cs)和[文档读库](../tests/EgoPro.Duel.Tests/LocalCardDatabaseTests.cs)使用模拟系统授权地址测试平台隔离、错误地址、权限丢失和内存 SQLite。[卡图包](../tests/EgoPro.Duel.Tests/LocalCardArchiveTests.cs)检查按编号读取与边界。Android 设备仍需独立验证系统选择器、取消授权、重启、撤权后重选和真实图库的内存占用。
+- `-Rendered -AllLayouts -Shots 06-table` 查看横屏、竖屏和超宽屏的街区练习桌。用 `-PlayDuel -Shots 27-challenge,27-result,27-return` 单独运行[借组实机检查](../apps/game/checks/challenge_check.gd)。试抽和重抽后查看主卡，返回练习桌，第一次借组中途离开，第二次使用当前询问应答至正常终场。核对战果、余额、密封包、原任务和重载后不会重复发奖。输出 `PLAYER OK / challenge` 记录实际胜负、回合和奖励。另用[结算测试](../tests/EgoPro.Journey.Tests/ChallengeSettlementTests.cs)和[借组流程测试](../tests/EgoPro.Journey.Tests/BorrowedMatchTests.cs)复验零 DP、跨日、首次与重复获胜、写锁和迟到回执。
+- `-PlayDuel -Shots 29-personal,29-missing,29-stock,29-return,29-replay` 运行自组实战。副卡先计划一张未持有的卡，确认不能保存与出战。经卡店买拆一包，返回原草稿撤回计划，加入能用的新卡并保存。若全包均已满编则改洗牌。检查实战返回、存档重载、逐步回放、跳至末帧与回到同一任务，输出 `PLAYER OK / personal`。加 `27-challenge` 可连续跑借组与自组。另用[持有量及独立首胜](../tests/EgoPro.Journey.Tests/StoryDeckTests.cs)和[回放遮蔽](../tests/EgoPro.Duel.Tests/PublicRecordingTests.cs)核对未抽到目标、跨角色、零 DP、重复结算和串场。
+- `-Rendered -Shots 28-shop,28-odds,28-open,28-all,28-inventory` 运行[卡店检查](../apps/game/checks/booster_check.gd)。需要同时核对竖屏和超宽屏时加 `-AllLayouts`。从练习桌进店，浏览概率与卡文、取消报价、购买存放、拆密封包、翻卡、汇总、重播，再看收据与库存并返回原任务。进入自组工坊打开持有清单，再切回借组。可追加 `29-editor,29-owned` 保留窄屏与超宽图。看到 `PACK OK / 5 cards / 520 DP` 后继续跑完故事。只留横屏关键画面和竖屏柜台、全览。另用[库存测试](../tests/EgoPro.Journey.Tests/PackInventoryTests.cs)和[柜台测试](../tests/EgoPro.Journey.Tests/BoosterCounterTests.cs)核对首胜赠包、直接购买拆包、同包重复、余额不足、写入失败、跨档和重载。
 - 经涂山契约，用按键事件输入「千帆」，选女性和星咏契约。浏览主卡与额外卡、取消邀约后再次完成、确认跨日、回大厅读档，完成另一次邀约与卡店代班，收齐线索后回信。确认能继续游戏和重看回信。正常结束日志包含 `GAME FLOW OK`。
 - Windows 检查要求只有一份新角色档案，第二天、840 DP、`lyra_magica` 和 `sail` 同时成立。观战另用空目录，要求三次正常终场并输出 `AI WATCH OK`，不应新建故事档案。
-- 需要看节奏时，在 `-PlayDuel` 下显式指定 `-Shots 25-motion,25-candidates,25-position`。仅 `25-motion` 需要本机 FFmpeg 和 libx264，从首次猜拳开始保存最长 12.4 秒、960 × 540、30 帧每秒的无声实录到 `matches/25-motion.mp4`。中间流随隔离目录回收，普通验证与通配截图均不录制。加上 `25-fast` 可在 2× 下运行，检查「减少动效」优先级、桌面倍率按钮、F 键切换与重载，成功输出 `SPEED OK`。同场指定 `01-speed` 可记录大厅设置。
+- 需要看节奏时，在 `-PlayDuel` 下显式指定 `-Shots 25-motion,25-candidates,25-position`。录制片段需要本机 FFmpeg 和 libx264。`25-motion` 从首次猜拳开始保存最长 12.4 秒、960 × 540、30 帧每秒的无声实录到 `matches/25-motion.mp4`。中间流随隔离目录回收，普通验证与通配截图均不录制。加上 `25-fast` 可在 2× 下运行，检查「减少动效」优先级、桌面倍率按钮、F 键切换与重载，成功输出 `SPEED OK`。同场指定 `01-speed` 可记录大厅设置。
 - 要看对手回合，显式指定 `-PlayDuel -Shots 25-enemy,25-target,25-destroy,25-damage,25-report,25-recall`。真人从工坊带牌上桌，正常结束回合，等待 WindBot 操作后返回主要阶段。看 `CUE /` 的实际顺序、`TIMING OK`、`REVIEW OK` 与 `OPPOSITION OK`。加 `25-mark` 检查场上已确认的实例。加 `25-step` 要求遇到一次真实发动，验证暂停、旋转、来源效果查阅、战报无后续剧透、单步与恢复，成功时输出 `STEP OK`。`25-step-620` 可选留竖屏截图。随机起手、先后攻和 AI 选择会影响能触发的事件，截图只记录实局出现的环节。
 - 选 `25-dialog` 从下一次对方抽卡阶段开始录制口上。`24-rival`、`25-player`、`25-draw`、`25-enemy` 分别截取换人、默认查卡、对手回合、对手发动。观战用 `21-away` 截取单打 B1 抽卡发言，用 `21-line` 截取四席发动发言，检查头像取景和两行台词的空间。选 `25-reaction` 可在对手发动预组中指定的取对象破坏魔法时录制一次，复用同一 FFmpeg 编码与清理流程。该局没有触发则没有视频。`25-motion`、`25-dialog` 和 `25-reaction` 每次只选一个录像。[原生破坏场景](../tests/EgoPro.Duel.Tests/NativeResolutionTests.cs)和[原生多选场景](../tests/EgoPro.Duel.Tests/NativeSelectionTests.cs)在内存构建独立测试牌组，保证规则验证不靠随机抽到某张预组卡。
 - 手工调试前将 `EGOPRO_GAME_SLOTS` 设为本次新建的独立目录。手工截图需同时设置目录 `EGOPRO_GAME_SHOTS` 和以逗号分隔的图片名 `EGOPRO_SHOT_NAMES`，`EGOPRO_TEST_ARENA=1` 只运行观战分支，设为 `player` 时只运行真人席检查。不要在个人进度上复验。
@@ -77,6 +135,40 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 - 卡面走查可用[自我共鸣构筑](../content/projects/starcity/data/free_decks/01_ego_resonance.erc)。试手打开主卡组第一张与额外卡组第一张，按「全身图版 → 全身图带效果版 → 卡框版」切换同一张卡，再查看放大与原画，检查双刻度、灵摆与怪兽效果、左下右下两支连接箭头、底印和返回焦点。重新启动同一隔离档案目录，确认样式偏好保留。
 - 自由单打进入 WindBot 对局，确认拖动、选区、连锁策略、战报、撤销与结算返回。灵狐放在灵摆区时只点亮灵摆效果，召唤检索时只点亮怪兽效果。连接召唤巡隼后检查箭头与 ATK、LINK 值。未发动的段落维持原编号，换回合移除勾选。这些步骤独立于默认序章与 AI 观战。
 - 还要人工查看图文遮挡、点击范围和返回路径。桌面竖屏和注入的中文按键无法验证手机软键盘、输入法候选栏、旋屏、触控惯性或真机性能。手柄、200% 字号和各主题也需分开记录。其余待迁移项见[设计保留清单](DESIGN_CONTINUITY.md)。
+
+## 公开演出与单步
+
+- `-PlayDuel -Shots 33-3d,25-flat` 在[真人试战](../apps/game/checks/player_check.gd)检查 Phantom Camera 对局机位和 32 个实际投影中心，再按视角键循环一次，确认原询问没有提交。`25-step` 另比对侧栏和已播放日志，`25-player-620`、`25-player-1760` 可查看竖屏和超宽。
+- `-PlayDuel -Shots 37-motion` 用相同演练连续录制，不暂停或跳过。保留 `matches/37-motion.mp4`，包含完整结算开头，最长 17 秒。仅此项按实机发声的帧号、音量和音高[离线混音](../apps/game/checks/battle_soundtrack.gd)，不录系统声音或麦克风。`BATTLE AUDIO OK` 给出画面与声点数量，音频样本数须对应所录帧数。
+- `-WatchAi -Shots 32-watch,32-attack` 走[真实单打](../apps/game/checks/watch_cue_check.gd)，从公开发动卡进入详情，检查关闭后停留在同一进度。另在破坏、离场或伤害时单步，必须先停到该事件结束后的盘面。变速至终场核对共享 LP。`32-attack` 只在宣言时留图，可加 `32-strike` 查看实际交锋。可加 `32-enter` 在第一张公开登场卡放大时暂停，检查切换三次视角后仍停在同一进度，再单步落场。`33-watch` 在 `32-watch` 流程中遇到第三回合起至少两张公开场牌时留图。
+- `-PlayDuel -Shots 37-aim,37-strike,37-damage,37-declare,37-direct` 运行[战斗演练](../apps/game/checks/battle_check.gd)。编辑器用[隔离卡组](../apps/game/checks/BattleExercise.cs)摆阵。先瞄准再取消，拖到两只同名怪兽中的第二只，点选下一次攻击，最后切到 3D 直攻。检查暂停、跳过后镜头与攻守双方归位、伤害 2200 / 2200 / 3600、终场 LP 8000 / 0。可选 `37-alert` 查看警报，`37-charge` 查看最后一击的蓄力，`37-break` 查看破坏前的裂纹，`37-finish` 查看确认归零的伤害。
+- `-PlayDuel -Shots 25-origin,25-step,25-target,25-destroy,25-damage` 查看公开发动场格、来源、对象及结果。只在实际出现时截图。`25-chain` 另跑，核对无效与处理顺序。
+
+## 混编观战
+
+- `tools/verify.ps1 -Godot $Godot -Rendered -Shots 01e-library,01e-clients,35-lineup,36-picker,36-watch` 使用隔离样例库，对比自由决斗和观战的牌组 ID，检查四席来源、取消授权和切换单双打后的阵容。分区有误的样例牌组应保留在列表里，显示原因并禁用确认，退出后原席位不变。样例不执行客户端 Lua。检查备战外观时按需追加 `35-start,35-hover`，两张分别记录「开始决斗」初始焦点和悬停，图标及文字与底色必须有明显反差。`35-tag` 和 `36-single` 分别记录搭档双打与观战单打。
+- 桌面端设置 `$env:EGOPRO_CDB_SAMPLE='all'` 与 `$env:EGOPRO_TEST_MIXED_WATCH='mdpro'`（也可用 `ygopro`、`ygopro2`），单独运行 `tools/verify.ps1 -Godot $Godot -WatchAi -Shots 36-mixed`。只指定自己信任的安装。[观战检查](../apps/game/checks/mixed_watch_check.gd)跑完两席公开和四席明牌，核对同组独立席位、手牌权限、终场清理和再战重新确认。只输出汇总，不保存客户端卡图。原生层用相同来源变量，筛选 `FullyQualifiedName~MixedWatchKeepsSeatsSeparate`。
+- 离场演出用 `-PlayDuel -Shots 25-step,25-destroy,25-target,25-route` 核对发动方、目标、去向与伤害顺序。
+
+## YGOPro2 观战
+
+只在可信的桌面安装上运行。可为本次命令指定 `EGOPRO_YGOPRO2_WATCH` 为 YGOPro2 根目录，游戏检查默认取本机安装。使用 [观战检查](../apps/game/checks/ygopro2_watch_check.gd) 的隔离档案。
+
+- `tools/verify.ps1 -Godot $Godot -WatchAi -Shots 31-ygopro2-pick` 只看选阵、牌盒、筛选、取消授权和恢复原阵容，不运行 Lua，不截卡图。
+- `-WatchAi -Shots 31-ygopro2,31-ygopro2-tag` 分别完成两席公开和四席明牌对局。可单独指定一项。核对明暗卡、席位、外部牌组、公开 LP 和终场清理，截图时隐藏含客户端卡图的牌桌。
+- [原生用例](../tests/EgoPro.Duel.Tests/LocalWatchTests.cs) 要求设置上述变量且已安装 BlueEyes、OldSchool、DarkMagician 和 CyberDragon 四副公共预组。筛选 `FullyQualifiedName~YgoPro2PresetsPlaySingleAndTagWithoutPackCards`。这里只验证指定组合，不能据此推断每个执行器都能完成任意卡组的对局。
+
+## 本地试战
+
+- 用 `-Rendered -Shots 01e-library,01e-clients,35-select,35-lineup,35-tag` 检查「我的卡组 → 卡库管理」、自由决斗来源筛选、Mod 对客户端及四席不同来源，确认两种阵容取消授权后仍在。样例牌组只进入确认窗。用 `01e-cdb-art,01e-cdb-window,01e-cdb-card` 检查印刷图裁切、手动取景保存与取消、原图回退和分段效果。
+- 有可信桌面安装时，在当前 PowerShell 进程设置 `EGOPRO_CDB_SAMPLE=all` 与 `EGOPRO_TEST_FREE_PLAY=mdpro`（也可用 `ygopro`、`ygopro2`），单独运行 `-PlayDuel -Shots 35-free`。隔离存档内确认来源、重载、从大厅进入单打和双打，核对开局手牌和离场。可另设 `EGOPRO_TEST_FREE_TEAMMATE=ygopro2` 让搭档用另一客户端的配方，脚本仍只授权前者。两处卡片数据须相符，测试不保留本机卡图。
+- 同一 `EGOPRO_TEST_FREE_PLAY` 可用于 `dotnet test tests/EgoPro.Duel.Tests -m:1 --filter "FullyQualifiedName~FreePlayMixesPackageAndAddon"`，实际运行含本体、Mod 和本机卡的原生单打与双打到结算。不设置该变量时用例不会启动本机对局。
+
+无需安装客户端时，运行 `tools/verify.ps1 -Godot $Godot -PlayDuel -Shots 30-story,30-integrated,30-saved,30-consent,30-city`。使用本项目的卡文和图片生成临时卡库，覆盖客户端预组与开局卡混编、存盘、试抽、取消确认、重载进城与封面恢复。此流程不执行外部脚本。
+
+真实对局只在确认可信的桌面安装上运行。单独指定 `EGOPRO_TEST_LOCAL_TRIAL` 为 `mdpro`、`ygopro` 或 `ygopro2` 后，执行 `tools/verify.ps1 -Godot $Godot -PlayDuel -Shots 30-local,30-table`。给当前命令临时设置变量，结束后恢复。可另指定 `EGOPRO_MASTER_DECKS` 为 YgoMaster 或 Data 目录，改用其结构预组。不要同时选择其他真人席检查。
+
+[原生验证](../tests/EgoPro.Duel.Tests/LocalTrialPlayTests.cs)用混合配方实际发动外部魔法，检查公开发动与同一环的 LP 变化。游戏端[隔离流程](../apps/game/checks/local_trial_check.gd)从街区自组的「编辑卡组」进入，检查客户端配方、混编、试手、保存到角色、真实终场、战果及回放。读档后核对三区顺序和角色身份，再从同一副故事卡组开局并退出。仅在卡库挂载前留存入口画面，真实卡图和脚本不落入验证输出。[换库时序检查](../tests/EgoPro.Journey.Tests/LocalTrialTests.cs)让两个角色共用同一份卡库，分别在打开编辑器前后加载，核对旧别名冲突只影响原卡位。
 
 ## 本机卡库排版对照
 

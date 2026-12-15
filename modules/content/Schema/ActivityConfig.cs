@@ -6,8 +6,8 @@ namespace EgoPro.Content.Schema;
 public sealed partial class ActivityConfig
 {
     [EraConfigKey] public string Key { get; set; } = "";
-    public string Title { get; set; } = "";
-    public string Description { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Title { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Description { get; set; } = "";
     public string Scene { get; set; } = "";
     public int DpChange { get; set; }
 }

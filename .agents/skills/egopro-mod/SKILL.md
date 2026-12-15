@@ -7,7 +7,7 @@ description: 为新版 EgoPro 创建并检阅随包住民 Mod、人物立绘、�
 
 从含 [EgoPro.slnx](../../../EgoPro.slnx) 的仓库根执行命令。先核对 [AGENTS.md](../../../AGENTS.md) 和[真实示例](../../../content/mods/ryugu_sisters/)。新版 Mod 可新增住民、会话、场景 PNG、纪念卡、受限联动怪兽与自由预组，参考[龙宫示例](../../../content/mods/ryugu_sisters/README.md)。两位开局宿敌仍由本体定义。
 
-立绘与卡图先查[NAI 5 工具](../../../tools/nai/README.md)。`python -X utf8 tools/nai5.py list` 查看尺寸，默认预览不联网。龙宫角色先读[旧版美术档案](../../../legacy/egopro/mods/ryugu_sisters/ART_PROMPTS.md)，共用画风和独立人物框。住民通过 `set_monster` 关联扩展怪兽，`set_full_portrait` 指定同包的透明全身图 ID。发布前检查边距与游戏内三种卡面。新增效果模板、主题、活动、技能、翻译包或覆盖现有实体需要另做宿主开发，按 [egopro-dev](../egopro-dev/SKILL.md) 追踪支持范围。
+立绘与卡图先查[NAI 5 工具](../../../tools/nai/README.md)。`python -X utf8 tools/nai5.py list` 查看尺寸，默认预览不联网。龙宫角色先读[旧版美术档案](../../../legacy/egopro/mods/ryugu_sisters/ART_PROMPTS.md)，共用画风和独立人物框。住民通过 `set_monster` 关联扩展怪兽，`set_full_portrait` 指定同包的透明全身图 ID。发布前检查边距与游戏内三种卡面。[新增界面主题](../../../modules/content/README.md#界面主题)用 `data/themes/*.erc`，每份一项 `ui_theme`，三色为 `#RRGGBB`，`custom` 保留给玩家。新增效果模板、活动、技能、翻译包或覆盖现有实体需要另做宿主开发，按 [egopro-dev](../egopro-dev/SKILL.md) 追踪支持范围。
 
 ## 创作顺序
 

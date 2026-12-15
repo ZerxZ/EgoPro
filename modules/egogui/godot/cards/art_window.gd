@@ -1,6 +1,7 @@
 extends RefCounted
 ## 画窗和全幅共用网格。采样方向始终从上到下，中心保持原比例，边缘柔和展开。
 const Sheet := preload("card_sheet.gd")
+const LocalPrint := preload("local_print.gd")
 const COLUMNS := 24
 const FULL_ROWS := [0.0,0.025,0.05,0.08,0.12,0.18,0.27,0.5,0.73,0.79,0.84,0.88,0.92,0.95,0.975,1.0]
 const FRAME_ROWS := [0.0,0.16,0.33,0.5,0.67,0.84,1.0]
@@ -22,8 +23,14 @@ static func paint(s: Sheet, box: Rect2, full := false) -> void:
 		_submit(s,_mesh(image,box,full))
 
 static func _submit(s: Sheet, mesh: Array) -> void:
+	# RenderingServer 直接使用底图 RID，需显式映射图集坐标，不能污染方图共用网格。
+	var source := s.texture
+	var uv: PackedVector2Array = mesh[3]
+	if source is LocalPrint:
+		uv = source.uv * uv
+		source = source.atlas
 	RenderingServer.canvas_item_add_triangle_array(s.canvas.get_canvas_item(),mesh[0],mesh[1],
-		mesh[2],mesh[3],PackedInt32Array(),PackedFloat32Array(),s.texture.get_rid())
+		mesh[2],uv,PackedInt32Array(),PackedFloat32Array(),source.get_rid())
 
 static func _mesh(image: Vector2, box: Rect2, full: bool) -> Array:
 	var extent := image * minf(box.size.x/image.x,box.size.y/image.y)

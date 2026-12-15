@@ -28,11 +28,12 @@ internal sealed class PlayerFeed : IDisposable
     internal Deck? Recipe => _ended || _fault != null ? null : _recipe;
 
     internal PlayerFeed(IReadOnlyDictionary<string,string> files, Deck[] decks, string mine, string opponent,
-        TimeProvider? clock = null)
-        : this(files, decks, [mine, opponent], PartnerMode.Independent, clock) { }
+        TimeProvider? clock = null, Action<SpectatorFrame>? observer = null, LocalDuelSource? localTrial = null)
+        : this(files, decks, [mine, opponent], PartnerMode.Independent, clock, observer, localTrial) { }
 
     internal PlayerFeed(IReadOnlyDictionary<string,string> files, Deck[] decks, string[] lineup, PartnerMode mode,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, Action<SpectatorFrame>? observer = null, LocalDuelSource? localTrial = null,
+        LocalDuelSource? freeSource = null)
     {
         if (lineup.Length == 4 && mode != PartnerMode.Independent)
             _recipe = decks.Single(d => d.Id == lineup[1]);
@@ -42,7 +43,8 @@ internal sealed class PlayerFeed : IDisposable
             try
             {
                 _stop.Token.ThrowIfCancellationRequested();
-                var arena = new NativeArena(files, decks, clock);
+                var arena = freeSource == null ? new NativeArena(files, decks, clock, localTrial)
+                    : NativeArena.ForFreePlay(files, decks, freeSource, clock);
                 void Publish(PlayerFrame frame)
                 {
                     last = frame;
@@ -51,7 +53,7 @@ internal sealed class PlayerFeed : IDisposable
                 void Progress(SpectatorProgress progress) => _progress = progress;
                 var result = lineup.Length == 4
                     ? await arena.PlayTagAsync(lineup, mode, _answers.Reader, Publish, _stop.Token, Progress).ConfigureAwait(false)
-                    : await arena.PlayAsync(lineup[0], lineup[1], _answers.Reader, Publish, _stop.Token, Progress).ConfigureAwait(false);
+                    : await arena.PlayAsync(lineup[0], lineup[1], _answers.Reader, Publish, _stop.Token, Progress, observer).ConfigureAwait(false);
                 _frames.Writer.TryWrite(new(Result: result));
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }

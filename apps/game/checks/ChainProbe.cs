@@ -23,6 +23,7 @@ public partial class ChainProbe : Node
         {
             "chain" => ChainExercise.Create(),
             "control" => ControlExercise.Create(),
+            "battle" => BattleExercise.Create(),
             "guard" => GuardExercise.Create(),
             _ => throw new ArgumentOutOfRangeException(nameof(exercise))
         };

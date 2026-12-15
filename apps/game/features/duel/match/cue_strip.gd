@@ -6,6 +6,7 @@ signal step
 
 const UI := preload("chrome.gd")
 const Art := preload("res://generated/egogui/cards/card_texture.gd")
+const LocalPrint := preload("res://generated/egogui/cards/local_print.gd")
 const Pause := preload("res://generated/starcity/art/icons/pause.svg")
 const Play := preload("res://generated/starcity/art/icons/play.svg")
 const Next := preload("res://generated/starcity/art/icons/skip-forward.svg")
@@ -17,6 +18,8 @@ var _current := 0
 var _tabs := HBoxContainer.new()
 var _source := Button.new()
 var _art := TextureRect.new()
+var _request: Art.Request
+var _art_card: Dictionary
 var _side := UI.Style.label("",16,UI.GOLD)
 var _title := UI.Style.label("",18,UI.FOREGROUND)
 var _pause: Button
@@ -92,19 +95,59 @@ func dock(dim: Vector2, timing: Rect2) -> void:
 	size = Vector2(width,get_combined_minimum_size().y)
 	position = Vector2(timing.end.x-width,timing.position.y-12-size.y) if wide else Vector2((dim.x-width)*.5,dim.y-36-size.y)
 
+func use_host_controls() -> void:
+	_pause.get_parent().hide()
+
 func sync(id: int) -> void:
 	if _chain_id==id: return
 	_chain_id = id
 	_links.clear()
 	_current = 0
+	_cover({})
+
+func reset() -> void:
+	_chain_id = 0
+	_links.clear()
+	_current = 0
+	_cover({})
+	_tabs.hide()
+	UI.empty(_tabs)
+	_source.hide()
+	_source.accessibility_name = ""
+	_source.tooltip_text = ""
+	_title.text = ""
+	_side.text = ""
+	set_paused(false)
+	sample(0.)
+
+func _cover(card: Dictionary) -> void:
+	# 请求属于当前已公开的一环。切换来源或重开时，旧缩图不得改写后来的卡。
+	if _request and _request.pending: _request.finished.disconnect(_loaded)
+	_request = null
+	_art_card = {}
 	_art.texture = null
+	if card.get("read_art",Callable()).is_valid():
+		_art_card = card
+		_request = card.read_art.call(true)
+		if _request.pending: _request.finished.connect(_loaded,CONNECT_ONE_SHOT)
+		_loaded()
+		return
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art.texture = Art.read(card.get("art",""),true)
+	if not _art.texture and card.has("full_art"):
+		_art.texture = Art.read(card.full_art.portrait,true)
+
+func _loaded() -> void:
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art.texture = LocalPrint.illustration(_request.texture,_art_card)
 
 func present(cue: Dictionary, card: Dictionary) -> void:
 	var id: int = cue.get("chain_id",0)
 	if id>0: sync(id)
 	_current = cue.get("link",0) if id else 0
-	if _current and cue.kind=="activate" and card:
-		_links[_current] = {"side":cue.side,"card":card,"void":"","pendulum":cue.pendulum,"done":false}
+	if _current and cue.kind=="activate" and card.get("id",0)>0 and card.has("name") and not card.get("hidden",false):
+		_links[_current] = {"side":cue.side,"card":card,"void":"","pendulum":cue.pendulum,"done":false,
+			"origin":preload("geometry.gd").key(cue.side,cue.zone,cue.slot)}
 	_source.visible = _links.has(_current)
 	_tabs.hide()
 	if not _source.visible: return
@@ -124,15 +167,14 @@ func present(cue: Dictionary, card: Dictionary) -> void:
 	plate.shadow_size = 8
 	plate.shadow_color = Color(tint,.25)
 	_source.add_theme_stylebox_override("normal",plate)
-	_art.texture = Art.read(source.card.get("art",""),true)
-	if not _art.texture and source.card.has("full_art"):
-		_art.texture = Art.read(source.card.full_art.portrait,true)
+	_cover(source.card)
 	_art.modulate = Color("8997a9") if source.void else Color.WHITE
 	_side.text = line if not source.void else _words["duel.cue."+source.void]
 	_side.add_theme_color_override("font_color",tint if not source.void else UI.PINK)
 	# 大卡亮相时已写明名称。这里提供效果段落，横幅退出后再接替它标明来源。
 	if cue.kind=="activate":
-		_side.text = _words["duel.choice_pendulum"] if cue.pendulum else _words["duel.choice_effect"].format({"n":cue.index+1})
+		if cue.pendulum: _side.text = _words["duel.choice_pendulum"]
+		elif cue.index>=0: _side.text = _words["duel.choice_effect"].format({"n":cue.index+1})
 		_title.text = _words["inspect.zoom"]
 	else: _title.text = title
 	_fit_title()
@@ -147,6 +189,19 @@ func _fit_title() -> void:
 			px = candidate
 			break
 	if _title.get_theme_font_size("font_size")!=px: _title.add_theme_font_size_override("font_size",px)
+
+func current_source() -> Dictionary:
+	return _links.get(_current,{})
+
+# 同一环已经实际离场的格子。来源随 sync/reset 清空，不记录卡号或下一条事件。
+func remember_departure(key: String, tint: Color) -> void:
+	var source := current_source()
+	if not source or source.void or source.done: return
+	var gone: Dictionary = source.get("departed",{})
+	gone.erase(key)
+	gone[key] = tint
+	if gone.size()>4: gone.erase(gone.keys().front())
+	source.departed = gone
 
 func window(processing := 0) -> Dictionary:
 	# 环数超出可用宽度时，保留被无效的环和实际处理环。不为未确认的效果补位。

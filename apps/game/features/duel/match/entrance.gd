@@ -1,15 +1,18 @@
 extends Control
-## 真人场上新出现的明牌。只收取已公开的卡面快照和落点，不从手牌或提示推测卡名。
+## 只收取已公开的卡面快照和落点，不从手牌或提示推测卡名。
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Sheet := preload("res://generated/egogui/cards/card_sheet.gd")
 const Halo := preload("entrance.gdshader")
+const Arrival := preload("arrival.gd")
 const DURATION := 1.25
 const SYNCHRO_DURATION := 1.65
 const Tempo := preload("duel_tempo.gd")
 var tempo: Tempo
+var manual_clock := false
 var _halo := ShaderMaterial.new()
 var _cards: Array[Control] = []
 var _targets: Array[Control] = []
+var _rings: Array[ColorRect] = []
 var _land: Callable
 var _elapsed := 0.0
 var _duration := DURATION
@@ -28,6 +31,7 @@ func _ready() -> void:
 func can_present(card: Dictionary) -> bool:
 	if card.get("hidden",false) or card.get("id",0) <= 0: return false
 	if card.get("frame","") in ["","spell","trap"]: return false
+	if card.get("read_art",Callable()).is_valid(): return true
 	var path: String = card.full_art.portrait if card.has("full_art") else card.get("art","")
 	return not path.is_empty() and ResourceLoader.exists(path,"Texture2D")
 
@@ -46,6 +50,10 @@ func begin(entries: Array, landed: Callable) -> void:
 	_halo.set_shader_parameter("synchro_level",float(level))
 	_duration = SYNCHRO_DURATION if level>0 else DURATION
 	for entry in entries:
+		var ring := Arrival.ring(entry.opposite,true)
+		add_child(ring)
+		move_child(ring,1)
+		_rings.append(ring)
 		var face := Face.new()
 		face.style_override = Face.showcase_style(get_tree().root)
 		face.size = Sheet.SIZE
@@ -59,7 +67,7 @@ func begin(entries: Array, landed: Callable) -> void:
 		_targets.append(entry.target)
 	_halo.set_shader_parameter("tint",Color("ff7594" if entries.front().opposite else "63e5ff"))
 	show()
-	set_process(true)
+	set_process(not manual_clock)
 	_animate()
 
 func _skip(event: InputEvent) -> void:
@@ -69,10 +77,13 @@ func _skip(event: InputEvent) -> void:
 			finish()
 
 func _process(delta: float) -> void:
+	advance(delta*tempo.rate)
+
+func advance(seconds: float) -> void:
 	if not is_visible_in_tree() or get_tree().root.get_meta("reduce_motion",false):
 		finish()
 		return
-	_elapsed += delta*tempo.rate
+	_elapsed += seconds
 	if _elapsed >= _duration:
 		finish(true)
 		return
@@ -80,9 +91,6 @@ func _process(delta: float) -> void:
 
 func _animate() -> void:
 	var t := _elapsed/_duration
-	var open := 1.0-pow(1.0-minf(1.0,t/0.29),3.0)
-	var flight := smoothstep(0.65,1.0,t)
-	var rise := sin(PI*smoothstep(0.0,0.52,t))
 	var focus := size*Vector2(0.5,0.485)
 	var height := minf(size.y*0.60,size.x*0.84/(_cards.size()*0.79))
 	var spacing := height*0.79
@@ -98,19 +106,36 @@ func _animate() -> void:
 			return
 		var cell := local*target.get_global_transform()
 		var end := cell*target.pivot_offset
+		# 同时出场的几张卡依次展开，在同一时刻落定。光圈和亮相都服从相同的播放进度。
+		var delay := .072*i/maxi(1,_cards.size()-1)
+		var phase := clampf((t-delay)/(1.-delay),0.,1.)
+		var open := 1.-pow(1.-minf(1.,phase/.33),3.)
+		var rise := sin(PI*smoothstep(.035,.48,phase))
+		var flight := smoothstep(.62,1.,phase)
+		var ring := _rings[i]
+		ring.visible = phase>.53
+		if ring.visible:
+			var bounds := target.size*cell.get_scale().abs()
+			ring.size = Vector2.ONE*maxf(bounds.x,bounds.y)*2.12
+			ring.position = end-ring.size*.5
+			ring.material.set_shader_parameter("progress",clampf((phase-.53)/.47,0.,1.))
 		var step := i-(_cards.size()-1)*0.5
-		var stage := focus+Vector2(step*spacing, height*(0.14*(1.0-open)-0.02*rise))
-		var curve := Vector2.UP*sin(PI*flight)*height*0.10
+		var stage := focus+Vector2(step*spacing*(.70+.30*open),height*(.18*(1.-open)-.033*rise+.012*absf(step)))
+		var curve := Vector2(-signf(end.x-focus.x)*.036,-.104)*sin(PI*flight)*height
 		card.position = stage.lerp(end,flight)+curve-card.pivot_offset
-		var zoom := height/Sheet.SIZE.y*(0.44+0.56*open+0.045*rise)
+		var zoom := height/Sheet.SIZE.y*(.42+.58*open+.063*rise)
 		var fit := target.size*cell.get_scale().abs()/Sheet.SIZE
 		card.scale = Vector2.ONE*lerpf(zoom,minf(fit.x,fit.y),flight)
-		card.rotation = lerp_angle(-0.15*(1.0-open),cell.get_rotation(),flight)
-		card.modulate = Color(1.0+rise*0.08,1.0+rise*0.07,1.0+rise*0.04,smoothstep(0.0,0.12,t))
+		card.rotation = lerp_angle(-.18*(1.-open)+step*.021,cell.get_rotation(),flight)
+		card.modulate = Color(1.+rise*.045,1.+rise*.08,1.+rise*.10,smoothstep(.0,.105,phase))
 
 func finish(pulse := false) -> void:
 	set_process(false)
 	hide()
+	for ring in _rings:
+		ring.hide()
+		ring.queue_free()
+	_rings.clear()
 	for face in _cards:
 		face.hide()
 		face.queue_free()

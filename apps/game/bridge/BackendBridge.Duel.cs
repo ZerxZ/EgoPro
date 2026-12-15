@@ -1,3 +1,4 @@
+using EgoPro.Domain;
 using EgoPro.Duel;
 using EgoPro.Lobby;
 using Map = Godot.Collections.Dictionary;
@@ -12,14 +13,21 @@ public partial class BackendBridge
 
     public void Play(long revision, string deckId, string opponentId)
     {
-        if (!InDuel(revision) || _files is null) return;
+        if (!InDuel(revision) || _files is null || FreeDuel) return;
+        if (_desk!.Borrowed is { } round && (_seat != null || !round.Matches(deckId, opponentId))) return;
+        if (_desk.LocalTrial && _authorizedTrial != revision) return;
+        if (_desk.LocalTrial && _desk.Borrowed == null &&
+            (deckId != _desk.TrialDeck?.Id || !_desk.Workshop.Playable.Any(deck => deck.Id == opponentId))) return;
         StopDuel();
-        _seat = new PlayerFeed(_files.Sources, _desk!.DuelDecks, deckId, opponentId, _matchClock);
+        _authorizedTrial = null;
+        if (_desk.Borrowed != null) _recording = new();
+        _seat = new PlayerFeed(_files.Sources, _desk.DuelDecks, deckId, opponentId, _matchClock,
+            _recording == null ? null : _recording.Capture, _desk.LocalTrial ? _trialSource : null);
     }
 
     public void PlayTag(long revision, string[] lineup, int mode)
     {
-        if (!InDuel(revision) || _files is null || lineup.Length != 4 ||
+        if (!InDuel(revision) || _files is null || FreeDuel || _desk!.Borrowed != null || _desk.LocalTrial || lineup.Length != 4 ||
             !Enum.IsDefined((PartnerMode)mode)) return;
         var decks = _desk!.DuelDecks;
         if (lineup.Any(id => !decks.Any(d => d.Id == id))) return;
@@ -30,15 +38,49 @@ public partial class BackendBridge
     public Map ReadPartner(long revision)
     {
         if (!InDuel(revision) || _seat?.Recipe is not { } recipe) return new();
-        return new ScoutPresenter(_desk!.Story).Show(_seat.Partner ?? new SeatCards(1, [], -1, false), recipe);
+        return new ScoutPresenter(_desk!.Story, _freeSource, mixed: true)
+            .Show(_seat.Partner ?? new SeatCards(1, [], -1, false), recipe);
     }
 
-    public Map ReadSeat(long revision) =>
-        !_matchClock.Suspended && InDuel(revision) && _seat?.Read() is { } next ? PlayerPresenter.Show(next, _desk!.Story) : new();
+    public Map ReadSeat(long revision)
+    {
+        if (_matchClock.Suspended || !InDuel(revision) || _seat?.Read() is not { } next) return new();
+        var source = _desk!.LocalTrial ? _trialSource : _freeSource;
+        var view = PlayerPresenter.Show(next, _desk.Story, source == null ? null : source.Card);
+        if (next.Result is not { } report) return view;
+        if (_desk.LocalTrial) view["local_trial"] = true;
+        if (_desk.Borrowed is not { } round) return view;
 
-    public Map ReadSeatFault(long revision) =>
-        !_matchClock.Suspended && InDuel(revision) && _seat?.ReadFault() is { } fault
-            ? PlayerPresenter.Show(fault, _desk!.Story) : new();
+        // 仅本页当前真人房间的完整终场可落盘。前端没有上报胜负、回合或 DP 的接口。
+        var outcome = report.Winner switch
+        {
+            Outcome.TeamA => ChallengeOutcome.Win,
+            Outcome.TeamB => ChallengeOutcome.Loss,
+            Outcome.Draw => ChallengeOutcome.Draw,
+            _ => throw new InvalidDataException()
+        };
+        try
+        {
+            round.Finish(report.Session, outcome, report.Turns);
+            CommitRecording();
+        }
+        catch (CampaignException ex) { view["save_error"] = ex.Key; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            view["save_error"] = "error.io";
+        }
+        view["earned"] = _desk.Story.Table!.Earned ?? 0;
+        if (!round.Personal && _desk.Story.Table.Earned > 0 && _desk.Story.Pack.Booster is { } booster)
+            view["reward_pack"] = booster.Name;
+        return view;
+    }
+
+    public Map ReadSeatFault(long revision)
+    {
+        if (_matchClock.Suspended || !InDuel(revision) || _seat?.ReadFault() is not { } fault) return new();
+        var source = _desk!.LocalTrial ? _trialSource : _freeSource;
+        return PlayerPresenter.Show(fault, _desk.Story, source == null ? null : source.Card);
+    }
 
     // 预览只读当前真人席询问，不耗用票据，也不向原生房间提交操作。
     public Map PreviewMaterials(long revision, string session, long prompt, int[] choices)
@@ -61,6 +103,9 @@ public partial class BackendBridge
 
     private void StopDuel()
     {
+        _freePlay.Cancel();
+        _freeSource = null;
+        _recording = null;
         _seat?.Dispose();
         _seat = null;
     }

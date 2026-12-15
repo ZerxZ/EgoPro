@@ -6,10 +6,10 @@ namespace EgoPro.Content.Schema;
 public sealed partial class ResidentConfig
 {
     [EraConfigKey] public string Key { get; set; } = "";
-    public string Name { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Name { get; set; } = "";
     public string Portrait { get; set; } = "";
-    public string Family { get; set; } = "";
-    public string Role { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Family { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Role { get; set; } = "";
     public string Scene { get; set; } = "";
 
     public string Keepsake { get; set; } = "";

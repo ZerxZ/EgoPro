@@ -95,7 +95,13 @@ func _draw_actor(index: int, middle: float) -> void:
 		return
 	var x := size.x * 0.5 + (slot - middle) * _spacing()
 	var width := minf(size.y * 1.16, minf(_spacing() * 1.94, size.x * 0.97))
-	var rect := art.bounds(x, 8 + distance * size.y * 0.06, width * (1 - 0.055 * distance))
+	var head_y := 8 + distance * size.y * 0.06
+	# On tall screens the foreground must reach behind the navigation strip.
+	if size.y > size.x:
+		var ratio := float(art.texture.get_width()) / art.texture.get_height()
+		var cover := (size.y - head_y) * ratio / (1.0 - art.top)
+		width = minf(size.x*1.12, maxf(width,cover))
+	var rect := art.bounds(x, head_y, width * (1 - 0.055 * distance))
 	draw_texture_rect(art.texture, rect, false, Color(1, 1, 1, fade))
 	_hit_zones.append({"id": id, "rect": rect})
 	if has_focus() and index == _focused and _focused >= 0:

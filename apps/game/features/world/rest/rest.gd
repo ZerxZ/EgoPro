@@ -1,13 +1,15 @@
 extends "res://generated/egogui/page.gd"
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 var _box: PanelContainer
 
 func setup(model: Dictionary) -> void:
 	mount(model)
-	_box = plate(Color("f0fbff"))
+	_box = plate(Palette.paper())
 	var column := Skylight.column(Skylight.pad(_box,42,38),22)
-	column.add_child(Skylight.label(words["rest.title"],38))
-	column.add_child(line(words["rest.note"],25,Skylight.DIM))
+	column.add_child(Skylight.label(words["rest.title"],38,Palette.ink()))
+	column.add_child(line(words["rest.note"],25,Palette.muted()))
 	var choices := Skylight.row(column,14)
 	var cancel := action(choices,"Back","common.cancel","back")
 	Skylight.fill(cancel)

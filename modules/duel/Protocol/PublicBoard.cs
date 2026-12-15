@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.AgentBridge;
 
@@ -8,11 +9,13 @@ internal sealed class PublicBoard(PileKnowledge piles)
 {
     private SpectatorFrame? _last;
 
-    public SpectatorFrame? Observe(AgentObservation view, TurnOrder turns, bool awaitingPhase, SpectatorVoice? voice = null)
+    public SpectatorFrame? Observe(AgentObservation view, TurnOrder turns, bool awaitingPhase, SpectatorVoice? voice = null,
+        ImmutableArray<DuelCue> cues = default, long openChainId = 0)
     {
         if (view.State is not (AgentSessionState.InDuel or AgentSessionState.DuelEnded) || view.TurnCount < 1)
             return null;
-        if (awaitingPhase && voice is null && view.State == AgentSessionState.InDuel) return null;
+        if (awaitingPhase && voice is null && cues.IsDefaultOrEmpty && view.State == AgentSessionState.InDuel) return null;
+        if (view.State == AgentSessionState.DuelEnded) openChainId = 0;
         var active = view.CurrentTurnOwner switch { "self" => "A", "opponent" => "B", _ => "" };
         int actor = turns.Actor(view.TurnCount, active);
         if (actor < 0) return null;
@@ -20,13 +23,16 @@ internal sealed class PublicBoard(PileKnowledge piles)
             ? value.ToString() : "";
         var a = piles.Project(0, VisibleSide(view.SelfSide));
         var b = piles.Project(1, VisibleSide(view.OpponentSide));
-        if (voice is null && _last is not null && _last.Turn == view.TurnCount && _last.ActiveTeam == active &&
+        if (voice is null && cues.IsDefaultOrEmpty && _last is not null && _last.OpenChainId == openChainId &&
+            _last.Turn == view.TurnCount && _last.ActiveTeam == active &&
             _last.ActiveSeat == actor && _last.Phase == phase && Unchanged(_last.TeamA, a) && Unchanged(_last.TeamB, b))
             return _last;
         _last = new SpectatorFrame(view.SessionId, (_last?.Sequence ?? 0) + 1, view.TurnCount,
             phase, active, a, b, actor, turns.FirstTeam)
         {
-            Voices = voice is { } line && line.Turn == view.TurnCount ? [line] : []
+            Voices = voice is { } line && line.Turn == view.TurnCount ? [line] : [],
+            Cues = cues.IsDefault ? [] : cues,
+            OpenChainId = openChainId
         };
         return _last;
     }

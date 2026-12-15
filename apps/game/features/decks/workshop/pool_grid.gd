@@ -26,6 +26,41 @@ func card(id: int) -> Dictionary:
 	var tile := _cells.get(id) as Slot
 	return tile.data if tile and visible else {}
 
+func showing(results: Results) -> bool:
+	return _results==results and visible
+
+func focus_visible(code: int) -> bool:
+	if not is_visible_in_tree() or not _cell.y: return false
+	var previous := _cells.get(code) as Slot
+	var top := _scroll.scroll_vertical
+	if previous and previous.position.y>=top and previous.position.y+_cell.y<=top+_scroll.size.y:
+		previous.grab_focus()
+		return true
+	return _focus_index(top_index())
+
+func navigate(tile: Button, key: Key) -> bool:
+	var index := roundi(tile.position.y/(_cell.y+_gap.y))*_columns+roundi(tile.position.x/(_cell.x+_gap.x))
+	match key:
+		KEY_LEFT: index -= 1
+		KEY_RIGHT: index += 1
+		KEY_UP: index -= _columns
+		KEY_DOWN:
+			index += _columns
+			if index-index%_columns<_count(): index = mini(index,_count()-1)
+		_: return false
+	return _focus_index(index)
+
+func _focus_index(index: int) -> bool:
+	if index<0 or index>=_count(): return false
+	var row := row_offset(index)
+	if row<_scroll.scroll_vertical: _scroll.scroll_vertical = row
+	elif row+_cell.y>_scroll.scroll_vertical+_scroll.size.y:
+		_scroll.scroll_vertical = ceili(row+_cell.y-_scroll.size.y)
+	var entry := _results.at(index) if _results else _cards[index]
+	if entry.is_empty() or not _cells.has(entry.id): return false
+	_cells[entry.id].grab_focus()
+	return true
+
 func refresh_limits() -> void:
 	for tile: Slot in _cells.values(): tile.refresh_limit()
 

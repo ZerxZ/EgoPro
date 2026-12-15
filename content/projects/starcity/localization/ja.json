@@ -1,0 +1,147 @@
+[
+  {
+    "key": "data/text/ui.erc:text.title.city",
+    "original": "星辉城    /    旧港区",
+    "translation": "星輝市    /    旧港地区"
+  },
+  {
+    "key": "data/text/ui.erc:text.title.continue",
+    "original": "继续旅程",
+    "translation": "旅を続ける"
+  },
+  {
+    "key": "data/text/ui.erc:text.title.issue",
+    "original": "第一章    ·    慢了三分钟的钟",
+    "translation": "第一章    ·    三分遅れの時計"
+  },
+  {
+    "key": "data/text/ui.erc:text.title.new",
+    "original": "开启新故事",
+    "translation": "新しい物語を始める"
+  },
+  {
+    "key": "data/text/ui.erc:text.title.profiles",
+    "original": "选择档案",
+    "translation": "セーブデータを選ぶ"
+  },
+  {
+    "key": "data/text/ui.erc:text.title.story",
+    "original": "潮汐来信",
+    "translation": "潮風の便り"
+  },
+  {
+    "key": "scripts/text/lobby.erk:text.title.line",
+    "original": "失踪的店主，在今天寄来了一封信。",
+    "translation": "姿を消した店主から、今日、一通の手紙が届いた。"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.937DC0AAF733BBFE.1",
+    "original": "{name}，帮我按住这封信！",
+    "translation": "{name}、この手紙、ちょっと押さえて！"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.937DC0AAF733BBFE.2",
+    "original": "海风已经把它送到街对面两次了。",
+    "translation": "潮風にさらわれて、もう二度も通りの向こうまで飛んでいったの。"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.059061DEF022AE9B.1",
+    "original": "收件人是你。寄件人……",
+    "translation": "宛先はあなた。差出人は……"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.059061DEF022AE9B.2",
+    "original": "是这家卡店失踪的店主。",
+    "translation": "このカードショップから姿を消した店主よ。"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.744ECD3879528BC3.1",
+    "original": "「开门那天，柜台下有三副牌。最先到的三个人，各拿一副。」",
+    "translation": "「店を開けた日、カウンターの下にデッキを三つ置いた。最初に来た三人で、一つずつ取ってほしい。」"
+  },
+  {
+    "key": "scripts/scenes/intro.erk:line.CCAED460554E19B2.1",
+    "original": "林飒从六点就守在门口。让你先挑，是她自己说的。",
+    "translation": "林飒は六時から店の前で待ってたのよ。あなたに先に選ばせたいって、自分から言い出したの。"
+  },
+  {
+    "key": "scripts/duel/default.erk:duel.draw.B1873D0C9C885C28",
+    "original": "我的回合。",
+    "translation": "私のターン。"
+  },
+  {
+    "key": "scripts/duel/default.erk:duel.draw.BDE06290A91F9D36",
+    "original": "好，下一步……",
+    "translation": "よし、次は……"
+  },
+  {
+    "key": "scripts/duel/default.erk:duel.draw.CEC62286A89C96AD",
+    "original": "轮到我了！",
+    "translation": "こっちの番だ！"
+  },
+  {
+    "key": "data/rivals/01_hayate.erc:rival.hayate.name",
+    "original": "林飒",
+    "translation": "林ハヤテ"
+  },
+  {
+    "key": "data/rivals/02_shiori.erc:rival.shiori.name",
+    "original": "白栞",
+    "translation": "白シオリ"
+  },
+  {
+    "key": "data/activities/01_hayate.erc:activity.hayate.title",
+    "original": "陪林飒跑一趟旧港",
+    "translation": "ハヤテと旧港へ"
+  },
+  {
+    "key": "data/activities/01_hayate.erc:activity.hayate.description",
+    "original": "替卡店送货，顺道看一眼旧码头的钟。",
+    "translation": "カードショップの配達ついでに、古い桟橋の時計を見に行こう。"
+  },
+  {
+    "key": "data/activities/02_shiori.erc:activity.shiori.title",
+    "original": "请白栞喝杯热可可",
+    "translation": "シオリにホットココアをごちそうする"
+  },
+  {
+    "key": "data/activities/02_shiori.erc:activity.shiori.description",
+    "original": "她带来了旧港最后一场比赛的两份记录。",
+    "translation": "彼女が持ってきたのは、旧港での最後の試合を記した二つの記録だ。"
+  },
+  {
+    "key": "data/activities/03_shop.erc:activity.shop.title",
+    "original": "在卡店代班",
+    "translation": "カードショップで店番"
+  },
+  {
+    "key": "data/activities/03_shop.erc:activity.shop.description",
+    "original": "给橱窗里的散卡标价，整理店主的旧柜台。",
+    "translation": "ショーケースのカードに値札を付け、店主の古いカウンターを整理する。"
+  },
+  {
+    "key": "data/cards/astral_mecha/90000301.erc:card.c90000301.name",
+    "original": "星钢机师 · 素体核心",
+    "translation": "星鋼機師・素体コア"
+  },
+  {
+    "key": "data/cards/astral_mecha/90000301.erc:card.c90000301.restriction",
+    "original": "同名卡效果每回合限用1次",
+    "translation": "このカード名の効果は１ターンに１度しか使用できない。"
+  },
+  {
+    "key": "data/cards/astral_mecha/90000301.erc:card.c90000301.requirement",
+    "original": "这张卡召唤成功的场合，",
+    "translation": "このカードが召喚に成功した場合、"
+  },
+  {
+    "key": "data/cards/astral_mecha/90000301.erc:card.c90000301.resolution",
+    "original": "可以从卡组把1只「星钢机甲 · 突击形态」守备表示特殊召唤。",
+    "translation": "デッキから「星鋼機甲・突撃形態」１体を守備表示で特殊召喚できる。"
+  },
+  {
+    "key": "data/cards/astral_mecha/90000302.erc:card.c90000302.name",
+    "original": "星钢机甲 · 突击形态",
+    "translation": "星鋼機甲・突撃形態"
+  }
+]

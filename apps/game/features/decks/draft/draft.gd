@@ -24,17 +24,8 @@ func setup(model: Dictionary) -> void:
         item.pressed.connect(_pick.bind(i))
         if deck.id == model.deck_id:
             first = i
-    if model.get("free", false):
-        text = text.duplicate()
-        for key in ["title", "subtitle", "confirm"]:
-            text["draft." + key] = text["loadout." + key]
     _make_footer(text)
-    var header := configure_header(text["draft.title"], text["draft.back"], 0 if model.get("free",false) else 2)
-    if model.get("free", false):
-        var edit := Skylight.button(text["workshop.edit"])
-        edit.name = "EditDeck"
-        edit.pressed.connect(func(): intent.emit("edit", {"deck_id": _decks[_selected].id}))
-        header.add_child(edit)
+    configure_header(text["draft.title"], text["draft.back"], 2)
     _pick(first)
     %Choices.get_child(first).grab_focus.call_deferred()
     _restore_choice(first)
@@ -47,24 +38,24 @@ func _restore_choice(first: int) -> void:
 
 
 func _make_footer(text: Dictionary) -> void:
-    var bg := Skylight.panel(Color("f3fbfffa"), 16)
+    var bg := Skylight.panel(Skylight.Palette.paper(), 12)
     bg.content_margin_left = 28
     bg.content_margin_right = 28
     bg.content_margin_top = 18
     bg.content_margin_bottom = 20
     bg.border_width_left = 8
-    bg.border_color = Color("38bdf8")
+    bg.border_color = Skylight.Palette.primary()
     %Summary.add_theme_stylebox_override("panel", bg)
     var head := HBoxContainer.new()
     head.add_theme_constant_override("separation", 20)
     %Brief.add_child(head)
-    _count = Skylight.label("", 23, Color("056196"))
+    _count = Skylight.label("", 23, Skylight.Palette.accent())
     head.add_child(_count)
-    var guide := Skylight.label(text["draft.subtitle"], 21, Color("3e627d"))
+    var guide := Skylight.label(text["draft.subtitle"], 21, Skylight.Palette.muted())
     guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     guide.size_flags_horizontal = SIZE_EXPAND_FILL
     head.add_child(guide)
-    _detail = Skylight.label("", 25)
+    _detail = Skylight.label("", 25, Skylight.Palette.ink())
     _detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _detail.custom_minimum_size.y = 76
     %Brief.add_child(_detail)

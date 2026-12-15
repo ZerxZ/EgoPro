@@ -1,7 +1,7 @@
 extends HBoxContainer
 
 ## 宽屏在三栏和双栏间切换。竖屏保留总览，也可放大任一栏。
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
 
 var split := false
 var _page := ""

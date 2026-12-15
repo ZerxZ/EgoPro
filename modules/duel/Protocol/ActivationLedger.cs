@@ -51,9 +51,9 @@ internal sealed class ActivationLedger
                     if (body.Length != 1) _pending.Clear();
                     else if (_pending.Remove(body[0], out var effect))
                     {
-                        _used.Add(effect);
+                        if (effect.Index >= 0) _used.Add(effect);
                         Confirmed?.Invoke(body[0], effect);
-                        _positions.Confirm(effect.Instance);
+                        if (effect.Index >= 0) _positions.Confirm(effect.Instance);
                     }
                     break;
                 case GameMessage.ChainEnd:
@@ -72,7 +72,13 @@ internal sealed class ActivationLedger
         _pending.Remove(link);
         int code = BinaryPrimitives.ReadInt32LittleEndian(body);
         uint description = BinaryPrimitives.ReadUInt32LittleEndian(body[11..]);
-        if (code <= 0 || (description >> 4) != code || _self is not (0 or 1) || body[8] > 1 || link == 0) return;
+        if (code <= 0 || _self is not (0 or 1) || body[8] > 1 || link == 0) return;
+        // 通用描述也会形成真实连锁。只播确认的卡面，不对实例或效果序号打勾。
+        if ((description >> 4) != code)
+        {
+            _pending[link] = new EffectActivation(body[8] == _self ? "A" : "B", code, -1);
+            return;
+        }
         // [4..8] 是卡片此刻所在位置，[8..11] 是触发时的控制者与位置，支付费用还可能再次移卡。
         long instance = _positions.Bind(body[4..8], code);
         _pending[link] = new EffectActivation(body[8] == _self ? "A" : "B", code, (int)(description & 15), instance);

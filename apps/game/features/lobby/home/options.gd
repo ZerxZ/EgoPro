@@ -1,5 +1,11 @@
 extends ColorRect
 
+const Palette := preload("res://generated/egogui/palette.gd")
+const ThemePicker := preload("res://features/lobby/home/theme_picker.gd")
+var _picker: Control
+var _center: CenterContainer
+var _open_theme: Button
+
 signal dismiss
 signal display_changed(payload: Dictionary)
 const Face := preload("res://generated/egogui/cards/card_face.gd")
@@ -8,28 +14,40 @@ const Style := preload("res://generated/egogui/skin.gd")
 
 func setup(text: Dictionary, about: bool) -> void:
 	set_meta("previous",get_viewport().gui_get_focus_owner())
-	color = Color("061a388e")
+	color = Color(Palette.night(),0.55)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_center = CenterContainer.new()
+	add_child(_center)
+	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",Style.panel(Color("f3fbff")))
-	center.add_child(panel)
-	var box := Style.column(Style.pad(panel,38,34),16)
+	panel.add_theme_stylebox_override("panel",Style.sheet())
+	_center.add_child(panel)
+	var box := Style.column(Style.pad(panel,36,26),11)
 	box.custom_minimum_size.x = 590
-	box.add_child(Style.label(text["home.credits" if about else "home.settings_title"],34))
+	box.add_child(Style.label(text["home.credits" if about else "home.settings_title"],34,Palette.ink()))
 	var buttons := []
 	var series: Button
 	var frame: Button
 	var sleeve: Button
 	if about:
-		var body := Style.label(text["home.notice"],23,Style.DIM)
+		var body := Style.label(text["home.notice"],23,Palette.muted())
 		body.text += "\n\n" + text["design.about"]
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(body)
 	else:
 		var root := get_tree().root
+		var current := str(root.get_meta("ui_theme","sky"))
+		var title: String = text["theme.custom"]
+		for preset in root.get_meta("ui_themes",[]):
+			if preset.id == current: title = preset.name
+		_open_theme = Style.button(text["theme.title"] + "     ·     " + title)
+		_open_theme.name = "ThemePicker"
+		_open_theme.clip_text = true
+		_open_theme.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_open_theme.tooltip_text = _open_theme.text
+		_open_theme.pressed.connect(_pick_theme.bind(text))
+		box.add_child(_open_theme)
+		buttons.append(_open_theme)
 		var row := Style.row(box)
 		series = Style.button("")
 		series.name = "CardSeries"
@@ -85,8 +103,8 @@ func setup(text: Dictionary, about: bool) -> void:
 		speed.icon = preload("res://generated/starcity/art/icons/fast-forward.svg")
 		speed.add_theme_constant_override("icon_max_width",25)
 		for state in ["normal","hover","focus","pressed"]:
-			speed.add_theme_color_override("icon_"+state+"_color",Style.BLUE)
-		speed.add_theme_color_override("icon_disabled_color",Style.DIM)
+			speed.add_theme_color_override("icon_"+state+"_color",Palette.accent())
+		speed.add_theme_color_override("icon_disabled_color",Palette.muted())
 		var show_speed := func():
 			speed.disabled = root.get_meta("reduce_motion",false)
 			var fast: bool = root.get_meta("fast_duel_motion",false)
@@ -126,15 +144,37 @@ func setup(text: Dictionary, about: bool) -> void:
 		series.focus_neighbor_right = series.get_path_to(frame)
 		frame.focus_neighbor_left = frame.get_path_to(series)
 		series.focus_neighbor_bottom = series.get_path_to(sleeve)
-		frame.focus_neighbor_top = frame.get_path_to(back)
+		frame.focus_neighbor_top = frame.get_path_to(_open_theme)
 	buttons[0].grab_focus.call_deferred()
 
-func _save() -> void:
+func _pick_theme(words: Dictionary) -> void:
+	if is_instance_valid(_picker): return
+	_center.hide()
+	_picker = ThemePicker.new()
+	add_child(_picker)
+	_picker.cancelled.connect(close_picker)
+	_picker.chosen.connect(_save)
+	_picker.setup(words)
+
+func close_picker() -> bool:
+	if not is_instance_valid(_picker): return false
+	_picker.hide()
+	_picker.queue_free()
+	_picker = null
+	_center.show()
+	_open_theme.grab_focus()
+	return true
+
+func _save(id := "", custom := "") -> void:
 	var root := get_tree().root
-	display_changed.emit({"card_frame":root.get_meta("card_frame",Face.FULL),
+	var values := {"card_frame":root.get_meta("card_frame",Face.FULL),
 		"sleeve_id":root.get_meta("sleeve_id"),
 		"fast_duel_motion":root.get_meta("fast_duel_motion",false),
-		"card_foil":root.get_meta("card_foil",true),"reduce_motion":root.get_meta("reduce_motion",false)})
+		"card_foil":root.get_meta("card_foil",true),"reduce_motion":root.get_meta("reduce_motion",false)}
+	if not id.is_empty():
+		values.ui_theme = id
+		values.ui_custom = custom
+	display_changed.emit(values)
 
 func _toggle(box: Control, caption: String, initial: bool) -> Button:
 	var b := Style.button(caption)

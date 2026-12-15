@@ -14,36 +14,62 @@ internal sealed class LocalCardMount(string directory, bool android)
     private readonly WorkshopArtQueue _art = new(android);
     private CancellationTokenSource? _cancel;
     private Task<LocalCardCollection>? _pending;
+    private Task _draining = Task.CompletedTask;
     private LocalCardSearch? _index;
+    private WorkshopCatalog? _combined;
     private LocalCardCollection? _catalog;
     private string _client = "";
     private int _skipped;
     private bool _attempted;
     private bool _deferred;
+    public (string Client, string Path)[] Sources { get; private set; } = [];
 
-    public void Cancel()
+    public long? Series(int source, int code) => _catalog?.Series(source, code);
+
+    public bool Loading => _pending != null;
+
+    // 选组与故事页面只恢复已确认来源，不弹出首次设置，也不加载 Lua。
+    public void RestoreConfigured()
     {
+        if (_attempted || Loading) return;
+        if (_order.FirstVisit) _order.Read();
+        if (!_order.Configured) return;
+        _order.FirstVisit = false;
+        if (_order.Active().Length > 0) Start();
+    }
+
+    public void Cancel(bool keepAutomaticRead = false)
+    {
+        if (!keepAutomaticRead || _order.Editing) StopReading();
         _order.Discard();
-        _art.Cancel();
-        StopReading();
+        // 离页时也归还 SAF 图库与 ZIP 索引。卡库本身仍保留，重进无需重新导入。
+        _art.Reset();
     }
 
     private void StopReading()
     {
-        _cancel?.Cancel();
-        _cancel?.Dispose();
-        _cancel = null;
+        if (_pending is not { } pending) return;
+        var cancel = _cancel!;
+        cancel.Cancel();
         _pending = null;
+        _cancel = null;
+        // 正在读取的 SAF 文档不能中断。后续加载先等旧任务释放文档，避免快速切页时并行解码整库。
+        _draining = pending.ContinueWith(done =>
+        {
+            _ = done.Exception;
+            cancel.Dispose();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public void Close()
     {
         Cancel();
         _art.Close();
+        if (android) _draining.GetAwaiter().GetResult();
     }
 
     public Map PollArt(FreeDecks decks, int[] keys) =>
-        _catalog == null || keys.Length > 128 ? new() : _art.Poll(decks, _catalog, keys);
+        _catalog == null || keys.Length > 128 ? new() : _art.Poll(decks.LocalCard, _catalog, keys);
 
     public Map Request(FrontDesk desk, string action, int code, string zone, string text)
     {
@@ -54,7 +80,7 @@ internal sealed class LocalCardMount(string directory, bool android)
                 if (_order.FirstVisit)
                 {
                     _order.Read();
-                    _order.FirstVisit = false;
+                    _order.FirstVisit = library.Personal && !_order.Configured;
                     if (!_order.Configured) return new() { ["state"] = "setup" };
                 }
                 if (!_attempted && _order.Configured && _pending == null && _order.Active().Length > 0)
@@ -70,6 +96,8 @@ internal sealed class LocalCardMount(string directory, bool android)
             case "local_cancel": StopReading(); _order.Discard(); break;
             case "local_card" when library.LocalCard(code) is { } card:
                 return WorkshopPresenter.Local(desk, card);
+            case "local_search" when zone == "catalog" && _combined != null:
+                return _combined.Page(desk, text, code, PageSize);
             case "local_search" when _index != null:
                 var matches = _index.Find(zone, text);
                 var pages = Math.Max(1, (matches.Count + PageSize - 1) / PageSize);
@@ -102,8 +130,13 @@ internal sealed class LocalCardMount(string directory, bool android)
             return _order.View("workshop.sources_authorize");
         _cancel = new();
         var token = _cancel.Token;
-        _pending = Task.Run(() => LocalCardCollection.Load(sources, token,
-            android ? AndroidCardStorage.ReadDatabase : null), token);
+        var previous = _draining;
+        _pending = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return LocalCardCollection.Load(sources, token, android ? AndroidCardStorage.ReadDatabase : null);
+        });
         return new() { ["state"] = "loading" };
     }
 
@@ -133,12 +166,14 @@ internal sealed class LocalCardMount(string directory, bool android)
         }
         _art.Reset();
         _deferred = false;
+        Sources = active.Select(s => (s.Client, s.Path)).ToArray();
         _skipped = catalog.Cards.Count - library.LocalCards.Count;
         _index = library.LocalCards.Count == 0 ? null : new(library.LocalCards);
+        _combined = _index == null ? null : new(desk);
         _catalog = _index == null ? null : catalog;
         _client = active.Length == 1 && active[0].Client != "" ? active[0].Client : "file";
         var status = Status(library);
-        status["draft"] = WorkshopPresenter.Snapshot(library);
+        if (desk.Area == Area.Workshop) status["draft"] = WorkshopPresenter.Snapshot(library);
         return status;
     }
 

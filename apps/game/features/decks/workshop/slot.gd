@@ -2,7 +2,7 @@ extends Button
 
 const Thumbnail = preload("thumbnail.gd")
 const Skylight = preload("res://generated/egogui/skin.gd")
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
 
 var data: Dictionary
 var zone: String
@@ -12,7 +12,7 @@ var _count: Label
 var _copies := 0
 var _shade: StyleBoxFlat
 var _limit: Label
-var _shown_limit := -1
+var _shown_limit := -2
 var _favorite: PanelContainer
 var star: Texture2D
 var _summary: Label
@@ -28,7 +28,8 @@ func setup(card: Dictionary, area: String, key: String) -> void:
 	_shade.set_border_width_all(2)
 	for key_name in ["pressed","normal","hover","hover_pressed"]:
 		add_theme_stylebox_override(key_name,_shade)
-	var focus := Ui.panel(Color("66e4ff26"),0,Ui.CYAN,5)
+	var glow := Ui.Palette.glow()
+	var focus := Ui.panel(Color(glow,0.15),0,glow,5)
 	focus.set_border_width_all(2)
 	add_theme_stylebox_override("focus",focus)
 	add_child(_thumbnail)
@@ -67,18 +68,25 @@ func show_card(card: Dictionary) -> void:
 
 ## 牌盘和卡池复用同一卡位。切换禁限表会原地更新 data，不需要重画缩略图。
 func refresh_limit() -> void:
-	if _shown_limit==data.limit: return
-	_shown_limit = data.limit
+	var next: int = -1 if data.get("unavailable",false) else data.limit
+	if _shown_limit==next: return
+	_shown_limit = next
 	if _shown_limit<3 and not _limit: _limit = _badge("",Color.TRANSPARENT)
 	if _limit:
 		_limit.visible = _shown_limit<3
-		_limit.text = str(_shown_limit)
+		_limit.text = "!" if _shown_limit<0 else str(_shown_limit)
 		var style := _limit.get_theme_stylebox("normal") as StyleBoxFlat
-		style.bg_color = Color("ad133a") if _shown_limit==0 else Color("ac4214")
+		style.bg_color = Color("ad133a") if _shown_limit<=0 else Color("ac4214")
 	if _count: _show_count()
 	_fit_badges()
 
 func _show_count() -> void:
+	if data.has("owned"):
+		_count.visible = true
+		var owned: int = data.owned
+		_count.text = "%d/%d" % [_copies,owned]
+		_count.add_theme_color_override("font_color",Ui.WARNING if _copies>owned else (Ui.CYAN if owned else Ui.MUTED))
+		return
 	_count.visible = _copies>0
 	var over := _copies>_shown_limit
 	_count.text = ("!" if over else "")+str(_copies)
@@ -131,9 +139,10 @@ func list_mode(enabled: bool) -> void:
 	_fit_badges()
 
 func mark(selected: bool, copies: int, favorite := false) -> void:
-	_shade.bg_color = Color("ffce6838") if selected else Color.TRANSPARENT
-	_shade.border_color = Ui.GOLD if selected else Color.TRANSPARENT
-	if _caption: _caption.add_theme_color_override("font_color",Ui.GOLD if selected else Ui.PAPER)
+	var gold := Ui.Palette.gold() if selected else Color.TRANSPARENT
+	_shade.bg_color = Color(gold,0.12) if selected else Color.TRANSPARENT
+	_shade.border_color = gold
+	if _caption: _caption.add_theme_color_override("font_color",gold if selected else Ui.PAPER)
 	if favorite and not _favorite:
 		_favorite = PanelContainer.new()
 		_favorite.add_theme_stylebox_override("panel",Skylight.panel(Color("745001"),4))
@@ -149,7 +158,7 @@ func mark(selected: bool, copies: int, favorite := false) -> void:
 	if _favorite:
 		_favorite.visible = favorite
 		_fit_badges()
-	if _count and copies!=_copies:
+	if _count and (copies!=_copies or data.has("owned")):
 		_copies = copies
 		_show_count()
 		_fit_badges()

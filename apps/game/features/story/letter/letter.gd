@@ -1,26 +1,28 @@
 extends "res://generated/egogui/page.gd"
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 var _sheet: PanelContainer
 var _send: Button
 var _choice := ""
 
 func setup(model: Dictionary) -> void:
 	mount(model)
-	_sheet = plate(Color("fffbf1fc"))
+	_sheet = plate(Palette.paper())
 	var paper := _sheet.get_theme_stylebox("panel") as StyleBoxFlat
 	paper.border_width_top = 9
-	paper.border_color = Color("2081af")
+	paper.border_color = Palette.primary()
 	var body := Skylight.column(Skylight.pad(_sheet, 48, 36), 21)
-	body.add_child(Skylight.label(words["letter.address"], 32, Skylight.BLUE))
-	body.add_child(line(words["letter.note"], 28, Skylight.INK))
-	body.add_child(line(words["letter.hint"], 21, Skylight.DIM))
+	body.add_child(Skylight.label(words["letter.address"], 32, Palette.accent()))
+	body.add_child(line(words["letter.note"], 28, Palette.ink()))
+	body.add_child(line(words["letter.hint"], 21, Palette.muted()))
 	var group := ButtonGroup.new()
 	for choice: Dictionary in model.choices:
 		var b := Skylight.button(choice.title)
 		b.name = "Reply_" + choice.id
 		b.toggle_mode = true
 		b.button_group = group
-		b.add_theme_stylebox_override("pressed", Skylight.panel(Color("a9ddf9"), 10))
+		b.add_theme_stylebox_override("pressed", Skylight.panel(Palette.paper().lerp(Palette.primary(),0.18), 10))
 		b.pressed.connect(func():
 			_choice = choice.id
 			_send.disabled = false

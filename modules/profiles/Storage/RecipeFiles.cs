@@ -45,6 +45,11 @@ public sealed class RecipeFiles(string directory)
         }
     }
 
+    // 换库时复核同一份已读原文。不要把磁盘上的新改动当作当前草稿的保存基线。
+    public IEnumerable<string> Titles => _originals.Keys;
+    public bool Contains(string title) => _originals.ContainsKey(title);
+    public string Original(string title) => Encoding.UTF8.GetString(_originals[title]);
+
     public void Save(string title, string text, bool replace)
     {
         if (!ValidName(title)) throw new CampaignException("error.recipe_name");

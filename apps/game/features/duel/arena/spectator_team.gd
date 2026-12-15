@@ -14,7 +14,7 @@ var _accent: Color
 func setup(words: Dictionary, seats: Array[Dictionary], side: String) -> void:
 	_side = side
 	_accent = UI.LIGHT if side == "A" else UI.PINK
-	var shell := Style.panel(Color("020e20cd"), 4)
+	var shell := Style.panel(Color(UI.Palette.night(),0.85), 5)
 	shell.content_margin_bottom = 4
 	shell.shadow_color = Color("0208148c")
 	shell.shadow_offset = Vector2(0, 4)
@@ -52,6 +52,12 @@ func setup(words: Dictionary, seats: Array[Dictionary], side: String) -> void:
 		row.add_child(eye)
 		_members[index] = {"panel":strip, "caption":caption, "code":code, "eye":eye}
 
+func life_center() -> Vector2:
+	return _life.value_center()
+
+func change_life(delta: int, depleted := false) -> void:
+	_life.change_life(delta,depleted)
+
 func present(frame: Dictionary, words: Dictionary, holder: int) -> void:
 	var team: Dictionary = frame[_side.to_lower()]
 	_life.present(team.lp, words["duel.dealt"].format({"n":team.hand}), frame.first == _side)
@@ -61,12 +67,12 @@ func present(frame: Dictionary, words: Dictionary, holder: int) -> void:
 	for index: int in _members:
 		var member: Dictionary = _members[index]
 		var current := index == _active
-		var box := Style.panel(UI.GOLD if current else Color("102b43ed"), 2)
+		var box := Style.panel(UI.Palette.gold() if current else UI.Palette.deep(), 3)
 		box.border_width_left = 4
 		box.border_color = Color.WHITE if current else _accent
 		box.content_margin_right = 8
 		member.panel.add_theme_stylebox_override("panel", box)
-		member.caption.add_theme_color_override("font_color", UI.INK if current else UI.FOREGROUND)
-		member.code.add_theme_color_override("font_color", UI.INK if current else _accent)
+		member.caption.add_theme_color_override("font_color", UI.Palette.on_gold() if current else UI.FOREGROUND)
+		member.code.add_theme_color_override("font_color", UI.Palette.on_gold() if current else _accent)
 		member.eye.visible = index==_holder
-		member.eye.self_modulate = UI.INK if current else _accent
+		member.eye.self_modulate = UI.Palette.on_gold() if current else _accent

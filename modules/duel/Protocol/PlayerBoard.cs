@@ -27,14 +27,14 @@ internal sealed class PlayerBoard
         _effects.Confirmed += _trace.Confirm;
     }
 
-    public void Observe(byte[] packet)
+    public void Observe(byte[] packet, ReadOnlySpan<byte> following = default)
     {
         lock (_gate)
         {
             ObserveRoom(packet);
             _phase.Observe(packet);
             _piles.Observe(packet);
-            _trace.Observe(packet);
+            _trace.Observe(packet, following);
         }
     }
 
@@ -90,7 +90,8 @@ internal sealed class PlayerBoard
         var prompt = view.PendingPrompt;
         var decision = prompt == null ? null : PlayerQuestions.Project(prompt, _locations.Message, ticket,
             choice => Choice(choice, prompt.Choices.Count, other, view.OpponentSide));
-        if (decision is { Type: "select_card" or "select_sum" } && _locations.Purpose.Length > 0)
+        if (decision is { Type: "select_card" or "select_sum" or "select_yes_no" or "select_effect_yn" } &&
+            _locations.Purpose.Length > 0)
             decision = decision with { Purpose = _locations.Purpose };
         if (decision is { Type: "announce_number" or "select_option" } && _trace.ResolvingEffect is { } resolving)
             decision = decision with { ResolvingEffect = resolving };

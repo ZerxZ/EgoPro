@@ -1,6 +1,7 @@
 extends Control
 
 signal restart
+signal retry_save
 signal leave
 signal interrupted(result: Dictionary)
 signal speed_changed(fast: bool)
@@ -27,9 +28,13 @@ var _frame := {}
 var _delay := 0.0
 var _after_motion: Callable
 var _target := ""
-var _attack_target := false
+var _attack := preload("attack_intent.gd").new()
 var _tall := false
-var flat := false
+const Views := preload("../spatial/views.gd")
+var mode := Views.Mode.SPATIAL
+var flat: bool:
+	get: return mode==Views.Mode.FLAT
+var _history := preload("live_history.gd").new()
 var _full := false
 var _show_info := true
 var _show_commands := false
@@ -58,6 +63,15 @@ func setup(model: Dictionary, read: Callable, answer: Callable, scout: Callable,
 	_fault = fault
 	_log.words = _words
 	_log.record(_words["duel.start"])
+	add_child(_history)
+	move_child(_history,$Commands.get_index())
+	_history.setup(_words)
+	_history.inspect.connect(_show_card)
+	_history.present(_log.entries)
+	$Guide.minimum_size_changed.connect(_dock_history)
+	_resolution.visibility_changed.connect(_dock_history)
+	_resolution.cue_started.connect(_review_cue)
+	$Field.reprojected.connect(_refit_markers)
 	$Field.words = _words
 	$Field.add_child(_banner)
 	$Field.add_child(_field_prompt)
@@ -149,7 +163,7 @@ func _fit() -> void:
 	if size.x < 1 or size.y < 1: return
 	_tall = size.y>size.x
 	if not _tall: $Cover.hide()
-	var rects := Layout.regions(size)
+	var rects := Layout.regions(size,mode==Views.Mode.SPATIAL)
 	if _full != rects.full:
 		# 横屏侧栏位于选卡窗与发动演出下方，竖屏抽屉则位于遮罩上方。输入顺序也跟随布局。
 		move_child($Info,$CenterPrompt.get_index() if rects.full else $Cover.get_index())
@@ -167,23 +181,40 @@ func _fit() -> void:
 	Layout.place($Score,rects.score)
 	$Score.arrange(_full)
 	Layout.place($Commands,rects.commands)
+	_dock_history()
 	_timing.arrange(size,_full,rects.commands)
 	Layout.place($Info,rects.inspector)
 	$Overlays.dock(rects.commands if _full else Rect2())
 	$Quick.clear()
 	cancel_drag()
-	$Field.switch_view(flat)
+	$Field.switch_view(flat,mode==Views.Mode.SPATIAL)
 	_field_prompt.align()
 	Layout.place($Hand,$Field.grid.hand_band(rects.hand) if _full else rects.hand)
 	$Phases.fit($Field.grid.phases,_full and not flat)
 	$Hand.switch_view(flat)
 	_resolution.layout_changed(size,_timing.get_rect())
 
+func _review_cue() -> void:
+	var entries: Array = _resolution.history()
+	_history.present(entries)
+	if entries and _resolution.cue.kind=="activate" and entries.back().card:
+		_inspect(entries.back().card)
+
+func _dock_history() -> void:
+	if not _full or not is_inside_tree() or not _history.is_inside_tree(): return
+	var rail: Rect2 = $Commands.get_rect()
+	var reserved := 200.0 if _resolution.visible else maxf(64,$Guide.get_combined_minimum_size().y)
+	rail.end.y -= reserved+12
+	Layout.place(_history,rail)
+
+func _refit_markers() -> void:
+	$Phases.fit($Field.grid.phases,_full and not flat)
+	_field_prompt.align()
+
 func switch_angle() -> void:
 	if $Info.has_modal() or $Cover.visible or $Overlays.visible: return
-	$Entrance.finish()
-	flat = not flat
-	$Toolbar.set_view(flat)
+	mode = Views.cycle(mode)
+	$Toolbar.set_view(mode)
 	_fit()
 
 func _toggle_commands() -> void:
@@ -199,6 +230,7 @@ func _show_actions() -> void:
 	var detailed := _show_commands if _full else not _field_prompt.visible
 	$Commands.visible = not centered and (detailed or _auto_commands)
 	$Toolbar.show_commands($Commands.visible)
+	_history.visible = _full and not $Commands.visible and not $OpeningPrompt.visible
 	$Guide.visible = not centered and not _field_prompt.visible and not $Commands.visible
 	_restore_focus.call_deferred()
 
@@ -244,7 +276,7 @@ func _process(delta: float) -> void:
 		$Quick.clear()
 		return
 	if _resolution.visible:
-		_resolution.advance(delta*$DuelSpeed.tempo.rate)
+		_resolution.advance(delta,$DuelSpeed.tempo.rate)
 		return
 	_delay -= delta * ($DuelSpeed.tempo.rate if _after_motion.is_valid() else 1.0)
 	if _delay > 0 or not _read.is_valid() or $Entrance.visible or $Hand.dealing_time()>0 or _banner.visible: return
@@ -288,7 +320,7 @@ func reset_handoff() -> void:
 	# 两席可能拿相同的卡。换手后不要让旧列表的卡片实例或候选继续成为输入目标。
 	cancel_drag()
 	_target = ""
-	_attack_target = false
+	_attack.clear()
 	_pinned_card = ""
 	_decision.load_prompt({})
 	$Quick.clear()
@@ -302,6 +334,7 @@ func _present(frame: Dictionary) -> void:
 	_resolution.strip.sync(frame.open_chain_id)
 	var changed_hand: bool = _tag.identify(frame) if _tag else false
 	_log.track(frame,_frame)
+	_history.present(_log.entries)
 	$Info.set_activations(frame.activated)
 	var speaking: bool = frame.has("draw_line") and _resolution.draw_phase(frame)
 	if frame.has("handoff") or (not speaking and frame.turn != _frame.get("turn",0)):
@@ -329,6 +362,7 @@ func _present(frame: Dictionary) -> void:
 func _offer(frame: Dictionary) -> void:
 	# 演出期间开始的按压不能在松开时替下一条询问作答。
 	cancel_drag()
+	var attack_target := _attack.offer(frame)
 	_decision.load_prompt(frame.prompt,frame.session)
 	_refresh()
 	if frame.prompt.is_empty():
@@ -339,13 +373,13 @@ func _offer(frame: Dictionary) -> void:
 		$Commands.hide()
 		$Guide.hide()
 		return
-	_manual(frame)
+	_manual(frame,attack_target)
 
 func _take_over(frame: Dictionary) -> void:
 	_refresh()
 	_manual(frame)
 
-func _manual(frame: Dictionary) -> void:
+func _manual(frame: Dictionary, attack_target := "") -> void:
 	if _auto_pass(): return
 	_resolution.resume()
 	$OpeningPrompt.offer(frame)
@@ -361,20 +395,27 @@ func _manual(frame: Dictionary) -> void:
 		if _auto_commands and $Toolbar/Actions.has_focus(): $Commands.focus_action()
 	elif $CenterPrompt.visible and not frame.prompt.choices.front().card.is_empty():
 		_inspect(frame.prompt.choices.front().card)
-	if not frame.invalid:
-		if frame.prompt.type == "select_position" and not _attack_target: return
+	if attack_target and _field_prompt.visible and attacking_from() and $Field.enemy_at(attack_target):
+		var targets: Array = _decision.places.get(attack_target,[])
+		if targets.size()==1 and targets[0].side=="B" and targets[0].kind=="card":
+			_answer_prompt(frame.session,frame.prompt.id,targets[0].id)
+		return
+	if not frame.invalid and frame.prompt.type=="select_position": return
 	var dest := _target
 	_target = ""
-	var expected := "select_card" if _attack_target else "select_place"
-	_attack_target = false
-	if dest and frame.prompt.type==expected and _decision.places.has(dest) and not frame.invalid and not _decision.multiple():
+	if dest and frame.prompt.type=="select_place" and _decision.places.has(dest) and not frame.invalid and not _decision.multiple():
 		_touch(dest,$Field.anchor_of(dest))
+
+func attacking_from() -> String:
+	if not _decision.attack_targeting() or not $Field.has_card(_attack.source) or $Field.enemy_at(_attack.source): return ""
+	return _attack.source
 
 func _refresh() -> void:
 	var places := {} if _decision.submitted else _decision.places
 	var selected := _decision.ordered()
 	var choosing: bool = _decision.question.get("type","") not in ["select_idle_cmd","select_battle_cmd"]
 	$Field.mark(places,selected,choosing)
+	$Field.aim_attack(attacking_from() if _decision.attack_targeting() else "")
 	$Hand.mark(places,selected,not _decision.submitted and _decision.question.get("type","") in ["select_place","select_disfield"])
 	$Phases.present(_frame,[] if _decision.submitted else _decision.question.get("choices",[]))
 	$Toolbar.can_change_phase($Phases.available())
@@ -456,13 +497,15 @@ func _drop(key: String, dest: String, setting := false) -> void:
 		$Overlays.context(matches,$Field.anchor_of(dest),_decision,_targeted.bind(dest,attack))
 
 func _targeted(choice: Dictionary, dest: String, attack: bool) -> void:
-	_attack_target = attack
-	_target = dest
-	_pick(choice)
+	_target = "" if attack else dest
+	_pick(choice,dest if attack and $Field.enemy_at(dest) else "")
 
-func _pick(choice: Dictionary) -> void:
+func _pick(choice: Dictionary, attack_target := "") -> void:
 	$Quick.clear()
 	if _decision.submitted: return
+	if choice.kind=="attack":
+		if _decision.question.get("type","")!="select_battle_cmd" or choice not in _decision.question.choices: return
+		_attack.begin(_frame,choice,attack_target)
 	if not choice.card.is_empty(): _inspect(choice.card)
 	if choice.kind == "to_end_phase" and _decision.places:
 		$Overlays.confirm(_words["duel.finish"],_words["duel.finish_note"],_words["duel.pass"],
@@ -523,9 +566,10 @@ func _send(ids: Array) -> void:
 		_refresh()
 	else:
 		_target = ""
-		_attack_target = false
+		_attack.clear()
 
 func _finish(result: Dictionary) -> void:
+	_attack.clear()
 	_banner.clear()
 	$OpeningPrompt.clear()
 	$CenterPrompt.clear()
@@ -536,9 +580,10 @@ func _finish(result: Dictionary) -> void:
 	set_process(false)
 	if result.has("winner"):
 		if _tag: result["partners"] = _tag.seats
-		$Overlays.settlement(result,restart.emit,leave.emit)
+		$Overlays.settlement(result,restart.emit,leave.emit,retry_save.emit)
 	else:
 		_after_motion = Callable()
+		_resolution.reset()
 		_decision.load_prompt({})
 		interrupted.emit(result)
 

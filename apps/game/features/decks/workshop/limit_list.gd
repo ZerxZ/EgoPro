@@ -1,4 +1,4 @@
-extends "editor_sheet.gd"
+extends "res://generated/egogui/decks/editor_sheet.gd"
 ## 独立于卡池的检索与翻页。规则和投入数由后台按当前草稿一次性给出。
 
 signal inspect(code: int)
@@ -89,8 +89,8 @@ func _sources(bar: HBoxContainer) -> void:
 	for state in ["normal","disabled","focus","hover","pressed"]:
 		_table.add_theme_stylebox_override(state,_next.get_theme_stylebox(state))
 	var popup := _table.get_popup()
-	popup.add_theme_stylebox_override("panel",Ui.pane(Ui.INK,10))
-	popup.add_theme_stylebox_override("hover",Ui.panel(Ui.GLASS,6,Ui.CYAN))
+	popup.add_theme_stylebox_override("panel",Ui.pane(10,1.0))
+	popup.add_theme_stylebox_override("hover",Ui.panel(Ui.Palette.deep(),6,Ui.Palette.glow()))
 	popup.add_theme_font_size_override("font_size",20)
 	popup.add_theme_constant_override("v_separation",16)
 	Ui.button(bar,"BanPaste",words["workshop.ban_paste"]).pressed.connect(

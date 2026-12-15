@@ -5,6 +5,7 @@ const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Sheet := preload("res://generated/egogui/cards/card_sheet.gd")
 const Art := preload("res://generated/egogui/cards/card_texture.gd")
 const Band := preload("effect_cut_in.gdshader")
+const LIFT := 0.15
 
 var _band := ShaderMaterial.new()
 var _mount := Panel.new()
@@ -21,6 +22,7 @@ var _center := Vector2.ZERO
 var _line := Vector2.ZERO
 var _unit := 1.0
 var _time := 0.0
+var origin := Rect2()
 
 func _ready() -> void:
 	hide()
@@ -73,7 +75,7 @@ func _ready() -> void:
 func begin(cue: Dictionary, words: Dictionary) -> void:
 	finish()
 	var card: Dictionary = cue.get("card",{})
-	if card.get("hidden",false) or card.get("id",0)<=0 or cue.side not in ["A","B"]: return
+	if card.get("hidden",false) or card.get("id",0)<=0 or not card.has("name") or cue.side not in ["A","B"]: return
 	var enemy: bool = cue.side=="B"
 	var tint := UI.PINK if enemy else UI.LIGHT
 	_plate.bg_color = tint
@@ -82,6 +84,9 @@ func begin(cue: Dictionary, words: Dictionary) -> void:
 	_event.text = words["duel.trigger"].format({"side":words["duel.enemy" if enemy else "duel.you"],"n":cue.link})
 	_title.text = card.name
 	_detail.text = effect_text(card,cue)
+	# 本机卡库只有整段卡文时可用于阅读，不能据此推断某一效果的序号。
+	if cue.index<0 and card.get("external",false) and card.get("printed",[]).size()==1:
+		_detail.text = card.printed[0]
 	_detail.visible = not _detail.text.is_empty()
 	var picture := Art.read(card.get("art",""))
 	var face := Face.new()
@@ -133,22 +138,40 @@ func _fit() -> void:
 func animate(t: float) -> void:
 	if not _card: return
 	_time = clampf(t,0.0,1.0)
-	_band.set_shader_parameter("progress",_time)
-	var slide := 1.0-pow(1.0-minf(1.0,_time/0.22),3.0)
-	var out := smoothstep(0.84,1.0,_time)
-	var bloom := sin(PI*smoothstep(0.06,0.32,_time))
-	var drift := Vector2(300.0*(slide-1.0)+110.0*out,12.0*cos(_time*PI))
-	_mount.position = _center-_mount.pivot_offset+drift*_unit
-	_mount.scale = Vector2.ONE*_unit*(0.59+0.155*slide+0.04*bloom-0.09*out)
-	_mount.rotation = lerpf(-0.25,-0.085,slide)+0.04*out
-	_mount.modulate = Color(1.0+bloom*0.14,1.0+bloom*0.1,1.0+bloom*0.08,smoothstep(0.025,0.12,_time)*(1.0-out))
-	_copy.position = _line+Vector2.RIGHT*_unit*(70.0*(1.0-smoothstep(0.07,0.24,_time))+105.0*out)
-	_tab.modulate.a = smoothstep(0.05,0.17,_time)*(1.0-out)
-	_title.modulate.a = smoothstep(0.09,0.21,_time)*(1.0-out)
-	_detail.modulate.a = smoothstep(0.14,0.26,_time)*(1.0-out)
+	var on_field := origin.has_area()
+	var stage := maxf(0.,(_time-LIFT)/(1.-LIFT)) if on_field else _time
+	_band.set_shader_parameter("progress",stage)
+	var slide := 1.0-pow(1.0-minf(1.0,stage/0.22),3.0)
+	var out := smoothstep(0.84,1.0,stage)
+	var bloom := sin(PI*smoothstep(0.06,0.32,stage))
+	var drift := Vector2(300.0*(slide-1.0)+110.0*out,12.0*cos(stage*PI))
+	var center := _center+drift*_unit
+	var zoom := Vector2.ONE*_unit*(0.59+0.155*slide+0.04*bloom-0.09*out)
+	var angle := lerpf(-0.25,-0.085,slide)+0.04*out
+	var reveal := smoothstep(.025,.12,stage)
+	if on_field:
+		# 只从已确认的场格起飞。同名卡、手牌和未知来源都不反查位置。
+		var fly := smoothstep(.13,.31,_time)
+		var rise := smoothstep(.02,.13,_time)
+		var height := origin.size.y*(.83+.29*rise)
+		var start := origin.get_center()+Vector2.UP*(.11*rise*origin.size.y)
+		center = start.lerp(_center+Vector2(110.*out,drift.y)*_unit,fly)
+		zoom = (Vector2(maxf(.001,smoothstep(.02,.094,_time)),1.)*height/Sheet.SIZE.y).lerp(zoom,fly)
+		angle *= fly
+		bloom += 2.4*sin(PI*smoothstep(.02,.195,_time))
+		reveal = smoothstep(.022,.067,_time)
+	_mount.position = center-_mount.pivot_offset
+	_mount.scale = zoom
+	_mount.rotation = angle
+	_mount.modulate = Color(1.0+bloom*0.14,1.0+bloom*0.1,1.0+bloom*0.08,reveal*(1.0-out))
+	_copy.position = _line+Vector2.RIGHT*_unit*(70.0*(1.0-smoothstep(0.03,0.18,stage))+105.0*out)
+	_tab.modulate.a = smoothstep(.035,.11,stage)*(1.0-out)
+	_title.modulate.a = smoothstep(.055,.135,stage)*(1.0-out)
+	_detail.modulate.a = smoothstep(.085,.18,stage)*(1.0-out)
 
 func finish() -> void:
 	hide()
+	origin = Rect2()
 	if _card:
 		_card.hide()
 		_card.queue_free()

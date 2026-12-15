@@ -24,7 +24,11 @@ public sealed class NativeShuffleTests
         foreach (var frame in frames)
         {
             Assert.True(frame.Board.Sequence >= sequence);
-            if (frame.Board.Sequence == sequence) Assert.Empty(frame.Board.Voices);
+            if (frame.Board.Sequence == sequence)
+            {
+                Assert.Empty(frame.Board.Voices);
+                Assert.Empty(frame.Board.Cues);
+            }
             sequence = frame.Board.Sequence;
             foreach (var seat in frame.Seats)
                 Assert.All(seat.Hand.Where(code => code != 0),
@@ -64,6 +68,14 @@ public sealed class NativeShuffleTests
         Assert.Equal(Enumerable.Range(0, count), frames.SelectMany(frame => frame.Voices)
             .Where(voice => voice.Kind == "activate").Select(voice => voice.Seat).Order());
         var hidden = Enumerable.Range(0, count).Select(i => First(i) + 13).ToHashSet();
+        var activations = frames.SelectMany(f => f.Cues).Where(c => c.Kind == "activate").ToArray();
+        Assert.Equal(count, activations.Length);
+        foreach (var cue in frames.SelectMany(f => f.Cues))
+        {
+            Assert.DoesNotContain(cue.Code, hidden);
+            Assert.DoesNotContain(cue.TargetCode, hidden);
+            Assert.DoesNotContain(cue.Activation?.Code ?? 0, hidden);
+        }
         foreach (var spell in frames.SelectMany(frame => frame.TeamA.Spells.Concat(frame.TeamB.Spells)))
         {
             if (spell.FaceDown) Assert.Equal((0, 0, 0), (spell.Code, spell.Attack, spell.Defense));

@@ -3,16 +3,16 @@ using EgoPro.Journey;
 
 namespace EgoPro.Lobby;
 
-public sealed class Reception(StoryPack pack)
+public sealed class Reception(StoryPack pack, string? directory = null)
 {
-    public Reading Conversation { get; } = new(pack);
+    public Reading Conversation { get; } = new(pack, directory, lobby: true);
     public bool RegisterAfter { get; private set; }
     public Duelist? Visitor { get; private set; }
     public string Location { get; private set; } = "";
 
     public void Greet(string scene, string family, Duelist? visitor, bool register = false)
     {
-        Conversation.Open(scene);
+        Conversation.Open(scene, visitor: visitor);
         Location = family;
         RegisterAfter = register;
         Visitor = visitor;

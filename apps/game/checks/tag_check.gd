@@ -22,6 +22,7 @@ static func run(flow: Node) -> void:
 			deck.grab_focus()
 			await flow._settle()
 			await flow._press("Pick_starlight_aria")
+			await flow._press("ConfirmDeck")
 	await flow._page("duel","26-tag")
 	await flow._press("StartTag")
 	if flow.failed: return

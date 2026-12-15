@@ -10,6 +10,13 @@ PACK = ROOT / "content/projects/starcity"
 GUI = ROOT / "modules/egogui/godot"
 ROUTE = GAME / "bootstrap/routes.gd"
 
+# 仅 3D 牌桌场景可以装配这些运行时节点，其他页面仍遵循各自的所有权边界。
+CAMERA_SCRIPTS = {
+    "addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd",
+    "addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd",
+    "addons/phantom_camera/scripts/resources/tween_resource.gd",
+}
+
 # 以路径标识所有者，禁止把引用切到归档中的同名项目。
 EDGES = {
     "apps/game": {"story", "content", "lobby", "duel"},
@@ -98,6 +105,9 @@ def check_ui():
                 if ref.startswith("generated/egogui/"):
                     target = GUI / ref.removeprefix("generated/egogui/")
                     scope = GUI
+                elif path == features / "duel/spatial/board_3d.tscn" and ref in CAMERA_SCRIPTS:
+                    target = GAME / ref
+                    scope = GAME / "addons/phantom_camera/scripts"
                 else:
                     target = GAME / ref
                     scope = base / path.relative_to(base).parts[0] if base == features else base

@@ -5,18 +5,24 @@ signal dismiss
 
 const Style := preload("res://generated/egogui/skin.gd")
 const Face := preload("card_face.gd")
+const LocalPrint := preload("local_print.gd")
+const CropEditor := preload("crop_editor.gd")
 const Header := preload("zoom_header.gd")
 
 var _sheet: PanelContainer
 var _row: BoxContainer
 var _gallery: MarginContainer
 var _reading: PanelContainer
+var _description: VBoxContainer
 var _paper := Style.panel(Color("07182b5c"), 12)
 var _stage: ShaderMaterial
 var _scroll: ScrollContainer
 var _back: Button
 var _previous: Control
 var _original: Button
+var _adjust: Button
+var _cropping: CropEditor
+var _face: Face
 var _original_art: Texture2D
 var _background: TextureRect
 var _art: ColorRect
@@ -48,33 +54,34 @@ func show_card(words: Dictionary, card: Dictionary, active := PackedInt32Array()
 	_gallery = Style.pad(_row,24,24)
 	Style.fill(_gallery)
 	Style.fill(_gallery,true)
-	var face := Face.new()
-	face.feature(true)
-	face.setup(card)
-	face.highlight(active)
-	_gallery.add_child(face)
-	if face.illustration(): _backdrop(veil,face.illustration())
-	if face.loading_art():
-		face.illustration_loaded.connect(_finish_art.bind(veil),CONNECT_ONE_SHOT)
-	else: _original_art = face.illustration()
+	_face = Face.new()
+	_face.feature(true)
+	_face.setup(card)
+	_face.highlight(active)
+	_gallery.add_child(_face)
+	if _face.illustration(): _backdrop(veil,_face.illustration())
+	if _face.loading_art():
+		_face.illustration_loaded.connect(_finish_art.bind(veil),CONNECT_ONE_SHOT)
+	else: _original_art = LocalPrint.original(_face.illustration())
 	_reading = PanelContainer.new()
 	_reading.add_theme_stylebox_override("panel",_paper)
 	Style.fill(_reading)
 	Style.fill(_reading,true)
 	_row.add_child(_reading)
-	var text := Style.column(_reading,24)
-	_describe(text,words,card,active)
-	_actions(text,words)
+	_description = Style.column(_reading,24)
+	_describe(_description,words,card,active)
+	_actions(_description,words,card)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
 
 func _finish_art(artwork: Texture2D, veil: Control) -> void:
 	if not artwork or is_queued_for_deletion(): return
-	_original_art = artwork
+	_original_art = LocalPrint.original(artwork)
 	_original.disabled = false
+	if _adjust: _adjust.disabled = false
 	_link_actions()
-	if _background: _background.texture = artwork
+	if _background: _set_background(artwork)
 	else: _backdrop(veil,artwork)
 	_layout()
 
@@ -82,12 +89,12 @@ func _finish_art(artwork: Texture2D, veil: Control) -> void:
 func _backdrop(veil: Control, artwork: Texture2D) -> void:
 	var image := TextureRect.new()
 	_background = image
-	image.texture = artwork
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage = ShaderMaterial.new()
 	_stage.shader = preload("zoom_stage.gdshader")
+	_set_background(artwork)
 	var root := get_tree().root
 	if root.get_meta("card_foil", true) and not root.get_meta("reduce_motion", false):
 		_stage.set_shader_parameter("motion", 1.0)
@@ -95,6 +102,15 @@ func _backdrop(veil: Control, artwork: Texture2D) -> void:
 	veil.add_child(image)
 	veil.move_child(image,0)
 	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _set_background(artwork: Texture2D) -> void:
+	_background.texture = artwork
+	var window := Vector4(0,0,1,1)
+	if artwork is LocalPrint:
+		var uv: Transform2D = artwork.uv
+		window = Vector4(uv.origin.x,uv.origin.y,uv.x.x,uv.y.y)
+	_stage.set_shader_parameter("art_window",window)
 
 
 func _describe(parent: Control, words: Dictionary, card: Dictionary, active: PackedInt32Array) -> void:
@@ -125,7 +141,7 @@ func _describe(parent: Control, words: Dictionary, card: Dictionary, active: Pac
 	rules.display(card, words, 24, true, active)
 
 
-func _actions(parent: Control, words: Dictionary) -> void:
+func _actions(parent: Control, words: Dictionary, card: Dictionary) -> void:
 	_back = Style.button(words["inspect.close"], true)
 	_back.name = "CloseCardZoom"
 	_back.pressed.connect(dismiss.emit)
@@ -135,8 +151,14 @@ func _actions(parent: Control, words: Dictionary) -> void:
 	_original.disabled = _original_art == null
 	_original.pressed.connect(_show_original.bind(words["design.return"]))
 	actions.add_child(_original)
+	if card.get("external",false) and not card.get("unavailable",false):
+		_adjust = Style.button(words["design.crop"])
+		_adjust.name = "AdjustArt"
+		_adjust.disabled = _original.disabled
+		_adjust.pressed.connect(_begin_crop.bind(words,card))
+		actions.add_child(_adjust)
 	actions.add_child(_back)
-	for btn in [_original, _back]:
+	for btn: Button in actions.get_children():
 		Style.fill(btn)
 		_action_skin(btn, btn == _back)
 	_link_actions()
@@ -144,13 +166,39 @@ func _actions(parent: Control, words: Dictionary) -> void:
 
 
 func _link_actions() -> void:
-	for btn: Button in [_original, _back]:
-		var other: Button = _back if btn == _original else _original
-		if other.disabled: other = btn
-		for direction in ["top", "bottom", "left", "right"]:
-			btn.set("focus_neighbor_" + direction, btn.get_path_to(other))
-		btn.focus_next = btn.get_path_to(other)
-		btn.focus_previous = btn.focus_next
+	var available: Array[Button] = []
+	for btn: Button in _back.get_parent().get_children():
+		if not btn.disabled: available.append(btn)
+	for i in available.size():
+		var btn := available[i]
+		btn.focus_previous = btn.get_path_to(available[i-1])
+		btn.focus_next = btn.get_path_to(available[(i+1)%available.size()])
+		btn.focus_neighbor_left = btn.focus_previous
+		btn.focus_neighbor_top = btn.focus_previous
+		btn.focus_neighbor_right = btn.focus_next
+		btn.focus_neighbor_bottom = btn.focus_next
+
+
+func _begin_crop(words: Dictionary, card: Dictionary) -> void:
+	if not _original_art or _cropping: return
+	_description.hide()
+	_cropping = CropEditor.new()
+	_reading.add_child(_cropping)
+	_cropping.closed.connect(_end_crop)
+	_cropping.preview.connect(_face.preview_window)
+	_cropping.preview.connect(_set_background)
+	_cropping.setup(words,card,_original_art,_action_skin)
+
+
+func _end_crop() -> void:
+	_reading.remove_child(_cropping)
+	_cropping.queue_free()
+	_cropping = null
+	_description.show()
+	_face.refresh_art_window()
+	_set_background(_face.illustration())
+	_adjust.grab_focus.call_deferred()
+
 
 func _action_skin(button: Button, primary: bool) -> void:
 	var ink := Color("07182b") if primary else Header.IVORY
@@ -217,7 +265,8 @@ func _layout() -> void:
 func _dismiss_outside(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		get_viewport().set_input_as_handled()
-		dismiss.emit()
+		if _cropping: _end_crop()
+		else: dismiss.emit()
 
 
 func _input(event: InputEvent) -> void:
@@ -226,9 +275,10 @@ func _input(event: InputEvent) -> void:
 			event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed):
 		get_viewport().set_input_as_handled()
 		if is_instance_valid(_art): _restore()
+		elif _cropping: _end_crop()
 		else: dismiss.emit()
 		return
-	if is_instance_valid(_art): return
+	if is_instance_valid(_art) or _cropping: return
 	if event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true):
 		_scroll.scroll_vertical += -64 if event.is_action("ui_up") else 64
 		get_viewport().set_input_as_handled()

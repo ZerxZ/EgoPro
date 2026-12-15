@@ -23,7 +23,9 @@ static func run(flow: Node, exercise: String) -> void:
 		if frame.has("winner") or frame.has("error"): result.merge(frame)
 		return frame
 	game.bind_match(
-		func(_decks: PackedStringArray,_mode: int): probe.Begin(exercise),
+		func(_decks: PackedStringArray,_mode: int) -> bool:
+			probe.Begin(exercise)
+			return true,
 		read,Callable(probe,"Respond"),Callable(probe,"LeaveSeat"),Callable(probe,"ReadPartner"),Callable())
 	if exercise=="guard":
 		await flow._press("PlayTag")
@@ -33,6 +35,7 @@ static func run(flow: Node, exercise: String) -> void:
 	if not flow.failed:
 		if exercise=="guard": await preload("guard_check.gd").play(flow,game._screen,result)
 		elif exercise=="control": await preload("control_check.gd").play(flow,game._screen,result)
+		elif exercise=="battle": await preload("battle_check.gd").new().play(flow,game._screen,result)
 		else: await _play(flow,game._screen,result)
 	probe.LeaveSeat()
 	if flow.failed: return
@@ -41,6 +44,7 @@ static func run(flow: Node, exercise: String) -> void:
 	if not flow.failed:
 		if exercise=="guard": print("PLAYER OK / native partner guard / reject + reprice + declare / lethal")
 		elif exercise=="control": print("PLAYER OK / native control exercise / transfer + return / cross-turn / lethal")
+		elif exercise=="battle": print("PLAYER OK / native battle / cancel + drag + target + direct / 8000")
 		else: print("PLAYER OK / native five-link exercise / inverse order / negated + disabled / inspect / lethal")
 		flow.get_tree().quit(0)
 

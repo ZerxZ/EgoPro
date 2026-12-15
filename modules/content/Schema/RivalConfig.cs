@@ -6,6 +6,6 @@ namespace EgoPro.Content.Schema;
 public sealed partial class RivalConfig
 {
     [EraConfigKey] public string Key { get; set; } = "";
-    public string Name { get; set; } = "";
+    [EraConfigField(Localized = true)] public string Name { get; set; } = "";
     public string Portrait { get; set; } = "";
 }

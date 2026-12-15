@@ -9,16 +9,22 @@ internal sealed class ProjectFiles
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public Dictionary<string, string> Scripts { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> Art { get; } = new(StringComparer.Ordinal);
+    public PackLanguages Languages { get; } = new();
 
-    public static ProjectFiles Open(string directory, string? modsDirectory)
+    private readonly bool _readTranslations;
+
+    private ProjectFiles(bool readTranslations) => _readTranslations = readTranslations;
+
+    public static ProjectFiles Open(string directory, string? modsDirectory, bool readTranslations = true)
     {
         var root = Path.GetFullPath(directory);
-        var source = new ProjectFiles();
+        var source = new ProjectFiles(readTranslations);
         foreach (var folder in new[] { "data", "scripts" })
             foreach (var path in Files(root, folder))
                 if (Path.GetExtension(path) is ".erc" or ".ers" or ".erk")
                     source.Scripts.Add(path, Read(root, path));
 
+        source.IncludeLanguages(root, "@base", source.Scripts.Keys);
         source.AddArt(root);
         if (modsDirectory != null)
         {
@@ -51,15 +57,37 @@ internal sealed class ProjectFiles
                     extra.Add(path, Read(root, path));
         }
         ContentAddons.Include(Scripts, id, manifest, extra);
+        IncludeLanguages(root, id, extra.Keys);
         if (Directory.Exists(Path.Combine(root, "art"))) AddArt(root, mod: true);
+    }
+
+    private void IncludeLanguages(string root, string package, IEnumerable<string> sources)
+    {
+        var translations = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (_readTranslations && Directory.Exists(Path.Combine(root, "localization")))
+            foreach (string path in Files(root, "localization"))
+                if (path.EndsWith(".json", StringComparison.Ordinal))
+                    translations.Add(path["localization/".Length..], Read(root, path));
+        Languages.Include(package, sources, translations);
     }
 
     private void AddArt(string root, bool mod = false)
     {
-        foreach (var path in Files(root, "art"))
+        var files = Files(root, "art").ToArray();
+        var local = files.ToHashSet(StringComparer.Ordinal);
+        foreach (var path in files)
         {
             if (!path.EndsWith(".png", StringComparison.Ordinal)) continue;
+            StoryLocalizedArt.ValidateOwner(path, local);
+            if (path.StartsWith("art/actors/", StringComparison.Ordinal))
+            {
+                var parts = path.Split('/');
+                if (parts.Length != 5 || !local.Contains($"art/scenes/{parts[2]}.png"))
+                    throw new InvalidDataException($"{path} 需要同包基础立绘和外观目录");
+            }
             if (mod && !path.StartsWith("art/scenes/", StringComparison.Ordinal)
+                && !path.StartsWith(StoryLocalizedArt.Prefix, StringComparison.Ordinal)
+                && !path.StartsWith("art/actors/", StringComparison.Ordinal)
                 && !path.StartsWith("art/cards/", StringComparison.Ordinal)) continue;
             if (!Art.TryAdd(path, Path.Combine(root, path)))
                 throw new InvalidDataException($"{root} 不允许覆盖 {path}");

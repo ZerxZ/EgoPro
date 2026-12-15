@@ -59,6 +59,9 @@ func ordered() -> Dictionary:
 func counters() -> bool:
 	return question.get("type","") == "select_counter"
 
+func attack_targeting() -> bool:
+	return not submitted and question.get("type","")=="select_card" and question.get("purpose","")=="attack"
+
 func multiple() -> bool:
 	return question.get("multi",false) and (question.max > 1 or question.min == 0 or
 		question.type in ["sort_card","sort_chain","select_counter","select_sum"])

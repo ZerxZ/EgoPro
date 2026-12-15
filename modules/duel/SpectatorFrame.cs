@@ -7,6 +7,8 @@ public sealed record SpectatorFrame(string Session, long Sequence, int Turn, str
     string ActiveTeam, SpectatorSide TeamA, SpectatorSide TeamB, int ActiveSeat = -1, string FirstTeam = "")
 {
     public ImmutableArray<SpectatorVoice> Voices { get; init; } = [];
+    public ImmutableArray<DuelCue> Cues { get; init; } = [];
+    public long OpenChainId { get; init; }
 }
 
 /// <summary>仅表示公开的发言时机。席位在事件发生时确定，台词由客户端按阵容选取。</summary>

@@ -1,5 +1,7 @@
 extends Control
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 ## Address all controls in one design space. The caller has already inset the safe area.
 signal intent(action: String, payload: Dictionary)
 
@@ -20,18 +22,18 @@ func configure_header(title: String, back_caption: String, step: int) -> HBoxCon
     back.pressed.connect(func() -> void: intent.emit("back", {}))
     row.add_child(back)
     var plate := PanelContainer.new()
-    var style := Skylight.panel(Color("122e4ce8"), 12)
+    var style := Skylight.panel(Color(Palette.deep(),0.94), 12)
     style.content_margin_left = 24
     style.content_margin_right = 28
     style.border_width_left = 6
-    style.border_color = Color("35c5fa")
+    style.border_color = Palette.primary()
     plate.add_theme_stylebox_override("panel", style)
     row.add_child(plate)
     var headline := HBoxContainer.new()
     headline.add_theme_constant_override("separation", 20)
     plate.add_child(headline)
     if step > 0:
-        headline.add_child(Skylight.label("%02d / 02" % step, 19, Color("87deff")))
+        headline.add_child(Skylight.label("%02d / 02" % step, 19, Palette.glow()))
     headline.add_child(Skylight.label(title, 30, Color.WHITE))
     resized.connect(_fit)
     _fit()

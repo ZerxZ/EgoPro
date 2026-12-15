@@ -5,7 +5,7 @@ signal action_requested(action: String)
 signal browse(code: int)
 
 const Skylight = preload("res://generated/egogui/skin.gd")
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
 const Thumbnail = preload("thumbnail.gd")
 const Effect = preload("res://generated/egogui/cards/effect_text.gd")
 
@@ -15,6 +15,7 @@ var _thumbnail := Thumbnail.new()
 var _identity: HBoxContainer
 var _controls: VBoxContainer
 var _preview: Button
+var _inspect: Button
 var _title: Label
 var _heading: PanelContainer
 var _banner := TextureRect.new()
@@ -42,7 +43,7 @@ var _cursor := -1
 
 func setup(words: Dictionary) -> void:
 	_words = words
-	add_theme_stylebox_override("panel",Ui.pane(Color("081b2bf2"),12))
+	add_theme_stylebox_override("panel",Ui.pane(12,0.95))
 	_panel.add_theme_constant_override("separation",10)
 	add_child(_panel)
 	_build_identity()
@@ -51,7 +52,7 @@ func setup(words: Dictionary) -> void:
 	_build_actions()
 
 func _build_identity() -> void:
-	_heading = Ui.plate(_panel,Ui.GLASS,1)
+	_heading = Ui.plate(_panel,Ui.Palette.deep(),1)
 	_banner.mouse_filter = MOUSE_FILTER_IGNORE
 	_banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -72,7 +73,7 @@ func _build_identity() -> void:
 	_preview.accessibility_name = _words["workshop.inspect"]
 	_preview.pressed.connect(inspect_requested.emit)
 	for key in ["normal","hover","pressed"]:
-		_preview.add_theme_stylebox_override(key,Skylight.panel(Color.TRANSPARENT if key=="normal" else Ui.GLASS,4))
+		_preview.add_theme_stylebox_override(key,Skylight.panel(Color.TRANSPARENT if key=="normal" else Ui.Palette.deep(),4))
 	Skylight.fill(_preview)
 	_preview.size_flags_stretch_ratio = 1.14
 	_identity.add_child(_preview)
@@ -112,7 +113,7 @@ func _value(info: VBoxContainer, title: String) -> Label:
 func _build_description() -> void:
 	_class = Skylight.label("",18,Ui.CYAN)
 	_class.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var type_style := Ui.panel(Ui.GLASS,3,Color.TRANSPARENT,6)
+	var type_style := Ui.panel(Ui.Palette.deep(),3,Color.TRANSPARENT,6)
 	type_style.content_margin_left = 10
 	_class.add_theme_stylebox_override("normal",type_style)
 	_panel.add_child(_class)
@@ -134,7 +135,8 @@ func _build_actions() -> void:
 	_favorite = _button(row,"ToggleFavorite","favorite","favorite")
 	_favorite.custom_minimum_size.x = 44
 	_favorite.size_flags_horizontal = SIZE_FILL
-	Ui.button(row,"Inspect",_words["workshop.inspect"],false,true).pressed.connect(inspect_requested.emit)
+	_inspect = Ui.button(row,"Inspect",_words["workshop.inspect"],false,true)
+	_inspect.pressed.connect(inspect_requested.emit)
 	_related = _button(row,"InspectRelated","related","related")
 	row = Skylight.row(_controls,8)
 	_side = _button(row,"AddSide","add_side","side")
@@ -212,7 +214,8 @@ func display(card: Dictionary, copies: int, zone: String, favorite: bool) -> voi
 	_short_title.text = card.name+"  "+card.attribute_text
 	_class.text = card.class_text
 	_preview.tooltip_text = card.name+"  #"+str(card.id)
-	var monster: bool = card.kind=="monster"
+	var unavailable: bool = card.get("unavailable",false)
+	var monster: bool = card.kind=="monster" and not unavailable
 	_level.visible = monster or not _panel.vertical
 	_level.text = card.level_text if monster else card.class_text
 	_attack.get_parent().visible = monster
@@ -223,13 +226,23 @@ func display(card: Dictionary, copies: int, zone: String, favorite: bool) -> voi
 	_quantity.text = _words["workshop.quantity"].format({
 		"limit":_words["workshop.limit"+str(card.limit)],"count":copies,"max":card.limit})
 	_quantity.add_theme_color_override("font_color",Ui.WARNING if card.limit==0 or copies>card.limit else Ui.CYAN)
+	if card.has("owned"):
+		var key := "personal.local_quantity" if card.get("external",false) else "personal.quantity"
+		_quantity.text = _words[key].format({"count":copies,"owned":card.owned,"max":card.limit})
+		if copies>card.owned: _quantity.add_theme_color_override("font_color",Ui.WARNING)
+	_preview.disabled = unavailable
+	_inspect.text = _words["workshop.local_cards" if unavailable else "workshop.inspect"]
+	if unavailable:
+		_level.text = ""
+		_quantity.text = _words["trial.unavailable_short"].format({"count":1})
+		_quantity.add_theme_color_override("font_color",Ui.WARNING)
 	_add.tooltip_text = _words["workshop.add_extra" if card.extra else "workshop.add_main"]
 	_add.accessibility_name = _add.tooltip_text
 	_add.text = "+1"
-	_add.disabled = copies>=card.limit or card.get("blocked",false)
+	_add.disabled = unavailable or copies>=card.limit or card.get("blocked",false)
 	_side.disabled = _add.disabled
 	_remove.disabled = copies==0
-	_switch.disabled = zone=="pool" or zone.is_empty()
+	_switch.disabled = unavailable or zone=="pool" or zone.is_empty()
 	_related.disabled = card.get("related",[]).is_empty()
 	_switch.text = _words["workshop.move_back" if zone=="side" else "workshop.move_side"]
 	_favorite.visible = not card.get("external",false)

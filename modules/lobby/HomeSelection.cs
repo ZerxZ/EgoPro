@@ -26,10 +26,10 @@ public sealed class HomeSelection
         _selected = saved.ElementAtOrDefault(1) ?? "";
         // 用引导剧本确定首组，扩展包的文件名排序不能抢走默认站位。
         var first = pack.Scenes.GetValueOrDefault(pack.Welcome)?.FirstOrDefault()?.SpeakerId;
-        string? family = pack.Residents.FirstOrDefault(r => r.Id == first)?.Family ?? pack.Residents.FirstOrDefault()?.Family;
-        Roster = pack.Residents.OrderByDescending(r => r.Family == family).ThenBy(r => r.Family, StringComparer.Ordinal).ToArray();
+        string? family = pack.Residents.FirstOrDefault(r => r.Id == first)?.FamilyId ?? pack.Residents.FirstOrDefault()?.FamilyId;
+        Roster = pack.Residents.OrderByDescending(r => r.FamilyId == family).ThenBy(r => r.FamilyId, StringComparer.Ordinal).ToArray();
         var previous = saved.Skip(2).ToArray();
-        _cast = Valid(previous) ? previous : Roster.Where(r => r.Family == family).Take(3).Select(r => r.Id).ToArray();
+        _cast = Valid(previous) ? previous : Roster.Where(r => r.FamilyId == family).Take(3).Select(r => r.Id).ToArray();
     }
 
     private bool Valid(string[] ids) => ids.Length is >= 1 and <= 3 && ids.Distinct().Count() == ids.Length

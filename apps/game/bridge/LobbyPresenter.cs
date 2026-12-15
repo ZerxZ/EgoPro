@@ -12,7 +12,7 @@ internal static class LobbyPresenter
         var story = desk.Story;
         if (desk.Area == Area.Story)
         {
-            var storyView = Presenter.Build(story);
+            var storyView = Presenter.Build(story, files, desk.Workshop.LocalCard);
             storyView["revision"] = desk.Revision;
             return storyView;
         }
@@ -26,7 +26,7 @@ internal static class LobbyPresenter
         };
         if (desk.Area is Area.Duel or Area.Arena)
         {
-            view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
+            if (desk.Borrowed == null) view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
             var dialogue = new Map();
             foreach (var (id, lines) in story.Pack.DuelLines)
                 dialogue[id] = new Map { ["draw"] = lines.Draw, ["activate"] = lines.Activate, ["chain"] = lines.Chain };
@@ -42,30 +42,54 @@ internal static class LobbyPresenter
                 Home(view, desk, files);
                 break;
             case Area.Loadout:
-                view["screen"] = "draft";
-                view["free"] = true;
-                if (desk.Workshop.Current is { } draft && desk.Workshop.Playable.Any(deck => deck.Id == draft.Source.Id))
-                    view["deck_id"] = draft.Source.Id;
-                view["background"] = PackFiles.Root + "art/scenes/arena.png";
-                view["decks"] = Presenter.Decks(story, desk.Workshop.Playable);
+                Loadout(view, desk, files);
                 break;
             case Area.Workshop:
                 view["background"] = PackFiles.Root + "art/scenes/arena.png";
-                view["pool"] = WorkshopPresenter.Pool(story);
+                view["pool"] = WorkshopPresenter.Pool(story, desk.Workshop.Personal);
                 view["draft"] = WorkshopPresenter.Snapshot(desk.Workshop);
+                view["auto_challenge"] = desk.AutoChallenge;
+                if (desk.Workshop.Personal)
+                {
+                    view["pack_name"] = story.Pack.Booster?.Name ?? "";
+                    view["pulls"] = story.Current!.Inventory.Last?.Pulls.Select(p => p.Code).Distinct().ToArray() ?? [];
+                }
                 WorkshopPresenter.AddPreferences(view, desk.Workshop.Catalog);
                 break;
             case Area.Practice:
                 view["background"] = PackFiles.Root + "art/scenes/shop.png";
-                Presenter.Cards(view, story, desk.Selection.Deck, desk.Hand);
+                Presenter.Cards(view, story, desk.Selection.Deck, desk.Hand, desk.Workshop.LocalCard);
                 break;
             case Area.Duel:
+                view["background"] = PackFiles.Root + "art/scenes/arena.png";
+                view["local_trial"] = desk.LocalTrial;
+                if (desk.Borrowed is { } round && story.Table is { } table)
+                {
+                    view["borrowed"] = true;
+                    view["personal"] = round.Personal;
+                    view["deck"] = round.Personal ? story.Pack.Texts["personal.active"] : round.Player.Name;
+                    view["deck_id"] = round.Player.Id;
+                    view["opponent_id"] = table.Opponent.Id;
+                    view["player_name"] = story.Name;
+                    view["rival"] = new Map
+                    {
+                        ["id"] = table.Rival.Id, ["name"] = table.Rival.Name,
+                        ["portrait"] = files.SceneArt(table.Rival.Portrait) ?? ""
+                    };
+                    view["speak"] = true;
+                    break;
+                }
                 var selected = desk.TrialDeck ?? desk.Selection.Deck;
                 view["deck"] = selected.Name;
                 view["deck_id"] = selected.Id;
                 view["player_name"] = desk.Active?.Name ?? story.Pack.Texts["profile.default"];
                 view["opponent_id"] = desk.Workshop.Playable.FirstOrDefault(d => d.Id != selected.Id)?.Id ?? selected.Id;
-                view["background"] = PackFiles.Root + "art/scenes/arena.png";
+                if (desk.LocalTrial)
+                {
+                    view["rival"] = new Map { ["id"] = "windbot", ["name"] = "WindBot", ["portrait"] = "" };
+                    view["speak"] = false;
+                    break;
+                }
                 view["decks"] = Presenter.Decks(story, desk.DuelDecks);
                 break;
             case Area.Arena:
@@ -79,6 +103,49 @@ internal static class LobbyPresenter
         return view;
     }
 
+    internal static void Loadout(Map view, FrontDesk desk, PackFiles files)
+    {
+        var library = desk.Workshop;
+        var last = library.Current?.Source.Id;
+        view["screen"] = "draft";
+        view["free"] = true;
+        view["background"] = PackFiles.Root + "art/scenes/arena.png";
+        view["equipped_id"] = view["deck_id"];
+        view["blank_dirty"] = library.HasChanges("blank");
+        view["unavailable"] = library.Unavailable;
+        var decks = new Items();
+        var previews = new Dictionary<int, Map>();
+        foreach (var entry in library.Loadout)
+        {
+            string id = entry.Deck.Id;
+            if (id == last) view["deck_id"] = id;
+            var item = Presenter.DeckSummary(desk.Story, entry.Deck);
+            var addon = entry.Local ? null : files.DeckAddon(id);
+            item["source"] = entry.Local ? "personal" : addon == null ? "base" : "mod";
+            item["addon"] = addon ?? "";
+            item["local"] = entry.Local;
+            item["ready"] = entry.Playable;
+            item["dirty"] = library.HasChanges(id);
+            item["external"] = entry.External;
+            item["side_count"] = entry.Side.Length;
+            var covers = new Items();
+            foreach (int code in entry.CoverIds)
+            {
+                if (!previews.TryGetValue(code, out var preview))
+                {
+                    var local = library.LocalCard(code);
+                    preview = local == null ? CardPreview.Show(desk.Story, code) : CardPreview.Show(desk.Story, local, true);
+                    if (local != null) view["local_art"] = true;
+                    previews.Add(code, preview);
+                }
+                covers.Add(preview);
+            }
+            item["covers"] = covers;
+            decks.Add(item);
+        }
+        view["decks"] = decks;
+    }
+
     private static void Home(Map view, FrontDesk desk, PackFiles files)
     {
         var story = desk.Story;
@@ -88,7 +155,7 @@ internal static class LobbyPresenter
         {
             var person = new Map
             {
-                ["id"] = r.Id, ["name"] = r.Name, ["role"] = r.Role, ["family"] = r.Family,
+                ["id"] = r.Id, ["name"] = r.Name, ["role"] = r.Role, ["family"] = r.Family, ["family_id"] = r.FamilyId,
                 ["portrait"] = files.SceneArt(r.Portrait)!, ["greeting"] = r.Greeting
             };
             if (r.Keepsake is { } card)
@@ -144,13 +211,14 @@ internal static class LobbyPresenter
         var meeting = desk.Reception;
         var line = meeting.Conversation;
         view["screen"] = "dialogue";
-        DialoguePresenter.Write(view, line, meeting.Visitor?.Name ?? desk.Story.Pack.Texts["profile.default"], meeting.Visitor);
+        DialoguePresenter.Write(view, line, meeting.Visitor?.Name ?? desk.Story.Pack.Texts["profile.default"], meeting.Visitor, files);
         view["activity"] = "";
         view["location"] = meeting.Location;
         view["end_key"] = meeting.RegisterAfter ? "home.sign" : "city.return";
-        var image = files.SceneArt(line.Scene);
+        bool staged = view.ContainsKey("speaker_id");
+        var image = staged ? null : files.StageBackground(line.Scene);
         if (image != null) { view["background"] = image; view["group_art"] = image; }
-        else if (line.Portrait.Length > 0) view["background"] = files.SceneArt(line.Portrait)!;
-        else view["portrait"] = files.SceneArt(meeting.Find(line.Current.SpeakerId).Portrait)!;
+        else if (line.Portrait.Length == 0)
+            view["portrait"] = files.Portrait(meeting.Find(line.Current.SpeakerId).Portrait, line.Current.Expression);
     }
 }

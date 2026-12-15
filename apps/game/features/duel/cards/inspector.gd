@@ -2,6 +2,8 @@ extends PanelContainer
 ## 仅记录本局可见卡片。翻看记录不改变当前操作、候选或已选择的顺序。
 
 const Style := preload("res://generated/egogui/skin.gd")
+const HUD := preload("../match/chrome.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Zoom := preload("res://generated/egogui/cards/card_zoom.gd")
 const LIMIT := 16
 signal dismiss
@@ -15,11 +17,11 @@ var _pending := false
 
 
 func _ready() -> void:
-	var plate := Style.panel(Color("07182bf7"), 10)
-	plate.set_content_margin_all(14)
-	plate.border_width_top = 3
-	plate.border_color = Color("7edcff")
-	add_theme_stylebox_override("panel", plate)
+	HUD.panel(self)
+	%Heading.add_theme_color_override("font_color",Palette.glow())
+	%Traits.add_theme_color_override("font_color",Palette.glow())
+	%Stats.add_theme_color_override("font_color",Palette.gold())
+	$Body/Divider.color = Color(Palette.glow(),0.42)
 	%Previous.pressed.connect(_move.bind(-1))
 	%Next.pressed.connect(_move.bind(1))
 	%InspectArt.pressed.connect(open_zoom)
@@ -35,7 +37,7 @@ func _ready() -> void:
 	%Stats.add_theme_font_override("font",viewport.get_meta("card_emphasis",get_theme_default_font()))
 	var scrollbar: VScrollBar = %Details.get_v_scroll_bar()
 	for state in ["scroll","grabber","grabber_highlight","grabber_pressed"]:
-		var rail := Style.panel(Color("18344b") if state=="scroll" else Color("598ba6"),4)
+		var rail := Style.panel(Palette.deep() if state=="scroll" else Color(Palette.glow(),0.68 if state=="grabber" else 1.0),4)
 		rail.set_content_margin_all(4)
 		scrollbar.add_theme_stylebox_override(state,rail)
 	resized.connect(_update_heading)
@@ -65,23 +67,16 @@ func _fit_name() -> void:
 
 func _skin(button: Button) -> void:
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	var ring := Style.panel(Color.TRANSPARENT, 8)
-	ring.set_border_width_all(2)
-	ring.border_color = Style.SUN
-	button.add_theme_stylebox_override("focus", ring)
 	if button == %InspectArt:
+		var ring := Palette.ring()
+		ring.skew = Vector2.ZERO
+		ring.set_expand_margin_all(0)
+		button.add_theme_stylebox_override("focus", ring)
 		for state in ["normal", "hover", "pressed", "disabled"]:
 			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		return
+	HUD.dress(button)
 	button.add_theme_font_size_override("font_size", 17 if button in [%Zoom, %CloseDrawer] else 26)
-	button.add_theme_color_override("font_color", Color("ceefff"))
-	button.add_theme_color_override("font_disabled_color", Color("7898af"))
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var ink: Color = {
-			"normal": Color("1d4568"), "hover": Color("215e8b"),
-			"pressed": Color("18517a"), "disabled": Color("112d48")
-		}[state]
-		button.add_theme_stylebox_override(state, Style.panel(ink, 7))
 
 
 func setup(words: Dictionary) -> void:

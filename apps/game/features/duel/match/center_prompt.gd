@@ -84,15 +84,19 @@ func offer(frame: Dictionary) -> void:
 		var yes := _find(choices,"chain_activate" if chain else "yes")
 		var no := _find(choices,"pass_chain" if chain else "no")
 		if yes.is_empty() or no.is_empty(): return
+		var battle: bool = not chain and ask.get("purpose","") in ["direct_attack","attack_replay"]
 		subject = yes.card
-		note = yes.effect
+		note = "" if battle else yes.effect
 		var printed: PackedStringArray = subject.get("printed",PackedStringArray())
-		if ask.type=="select_effect_yn" and printed.size()==1 and not subject.get("pendulum",false):
+		if battle:
+			%Question.text = _words["ask."+ask.purpose]
+		elif ask.type=="select_effect_yn" and printed.size()==1 and not subject.get("pendulum",false):
 			note = printed[0]
 		if chain and subject.is_empty(): return
 		for item: Dictionary in [no,yes]:
 			var label: String = item.label
-			if ask.type=="select_effect_yn": label = _words["play.activate" if item==yes else "play.decline_effect"]
+			if battle: label = _words["play."+ask.purpose+"."+item.kind]
+			elif ask.type=="select_effect_yn": label = _words["play.activate" if item==yes else "play.decline_effect"]
 			var button := UI.button(%Options,"Answer_"+item.kind,label,
 				picked.emit.bind(frame.session,ask.id,item.id),item==yes,60)
 			button.custom_minimum_size.x = 280

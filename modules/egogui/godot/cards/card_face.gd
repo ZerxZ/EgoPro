@@ -9,6 +9,7 @@ const Compact := preload("print_compact.gd")
 const Full := preload("print_full.gd")
 const Thumbnail := preload("full_thumbnail.gd")
 const CardTexture := preload("card_texture.gd")
+const LocalPrint := preload("local_print.gd")
 const Framed := preload("print_framed.gd")
 const Styles := preload("card_styles.gd")
 const RDPrint := preload("rd_print.gd")
@@ -23,6 +24,7 @@ var _card := {}
 var _texture: Texture2D
 var _request: CardTexture.Request
 var _placeholder := false
+var _viewers := StringName()
 var _figure: Texture2D
 var _trim: Texture2D
 var _compact := false
@@ -60,6 +62,11 @@ func setup(card: Dictionary, compact := false, artwork: Texture2D = null) -> voi
 	if _request and _request.pending: _request.finished.disconnect(_finish_art)
 	_request = null
 	_card = {} if card.get("hidden", false) or card.get("id", 0) <= 0 else card
+	var group := LocalPrint.viewers(_card.id) if _card.get("external",false) else StringName()
+	if group!=_viewers:
+		if not _viewers.is_empty(): remove_from_group(_viewers)
+		_viewers = group
+		if not _viewers.is_empty(): add_to_group(_viewers)
 	if _card.has("read_art") and not artwork:
 		_request = _card.read_art.call(compact)
 		if _request.pending: _request.finished.connect(_finish_art,CONNECT_ONE_SHOT)
@@ -72,6 +79,20 @@ func illustration() -> Texture2D:
 	return null if _placeholder else _texture
 
 
+func preview_window(view: LocalPrint) -> void:
+	_texture = view
+	queue_redraw()
+
+
+func refresh_art_window() -> void:
+	if _placeholder or not _texture or loading_art(): return
+	var updated := LocalPrint.illustration(LocalPrint.original(_texture),_card)
+	if updated==_texture: return
+	_texture = updated
+	queue_redraw()
+	illustration_loaded.emit(_texture)
+
+
 func loading_art() -> bool:
 	return _request != null and _request.pending
 
@@ -79,11 +100,11 @@ func loading_art() -> bool:
 func _finish_art() -> void:
 	# 原图暂时不可用时保留同卡缩图，不能据此开放原图按钮。
 	if _request.texture: _set_art(_request.texture)
-	illustration_loaded.emit(_request.texture)
+	illustration_loaded.emit(illustration() if _request.texture else null)
 
 
 func _set_art(image: Texture2D) -> void:
-	_texture = image
+	_texture = LocalPrint.illustration(image,_card)
 	_placeholder = not _texture and _card.has("placeholder")
 	if _placeholder: _texture = CardTexture.read(_card.placeholder,true)
 	queue_redraw()
@@ -150,20 +171,12 @@ func _draw() -> void:
 		_portrait.hide()
 		_portrait.set_process(false)
 	if minf(size.x, size.y) < 4: return
-	# YGOPro 的完整印刷图已经含有标题、边框与效果，直接适配卡位。
-	if _card.get("external",false) and not _placeholder and _texture:
-		var ratio := float(_texture.get_width())/_texture.get_height()
-		if ratio>=0.62 and ratio<=0.78:
-			var extent := _texture.get_size()
-			extent *= minf(size.x/extent.x,size.y/extent.y)
-			draw_texture_rect(_texture,Rect2((size-extent)*0.5,extent),false)
-			return
 	var root := get_tree().root
 	var mode: String = style_override if style_override else root.get_meta("card_frame", FULL)
 	var path: String = root.get_meta("card_trim", "") if _card.is_empty() else _card.get("trim", "")
 	_trim = _image(path, _trim) if _card.is_empty() else null
 	var page := Sheet.new(self, _card, _texture, _trim)
-	page.active = _active
+	if not _card.get("external",false): page.active = _active
 	if _card.is_empty():
 		Compact.back(page)
 		return

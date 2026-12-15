@@ -15,6 +15,9 @@ public sealed class DeckDraft
     private int _cursor;
     private DraftRecipe Current => _history[_cursor];
 
+    internal IReadOnlyDictionary<int, DraftCard> Cards => _pool;
+    public DraftCard? MissingCard(int id) => _pool.GetValueOrDefault(id) is { Missing: true } card ? card : null;
+    public int Unavailable => Main.Concat(Extra).Concat(Side).Distinct().Count(id => _pool[id].Missing);
     public Deck Source => Copy(_source);
     public IReadOnlyList<int> Main => Current.Main;
     public IReadOnlyList<int> Extra => Current.Extra;
@@ -33,12 +36,14 @@ public sealed class DeckDraft
     // 卡号不同的异画也会消耗同名额度。预览复用实际构筑校验，不写历史或递增票据。
     public string? CheckAddition(int code, bool side)
     {
-        if (!_pool.TryGetValue(code, out var card)) return "error.draft_card";
+        if (!_pool.TryGetValue(code, out var card) || card.Missing) return "error.draft_card";
         string zone = side ? "side" : card.Extra ? "extra" : "main";
         return Check(Current.Replace(zone, Current.Cards(zone).Add(code)), false);
     }
 
-    public bool CanPractice => !HasExternal && Deck.ValidDuelSize(Main, Extra) && Violations == 0;
+    // 试手只抽主卡副本。任何分区含外部卡都不能把这副牌交给本体的原生房间。
+    public bool CanDraw => Deck.ValidDuelSize(Main, Extra) && Violations == 0 && Unavailable == 0;
+    public bool CanPractice => !HasExternal && CanDraw;
     public IReadOnlyList<LimitRow> ReadLimits() => _limits.Rows(Current);
     public long Revision { get; private set; }
 
@@ -68,7 +73,11 @@ public sealed class DeckDraft
     }
 
     /// <summary>同一工坊的所有草稿先校验、再同时换库。保留各自的限表、编辑位置和原始配方。</summary>
-    public static void ReplaceLocalPool(IEnumerable<DeckDraft> drafts, DraftPool previous, DraftPool next)
+    public static void ReplaceLocalPool(IEnumerable<DeckDraft> drafts, DraftPool previous, DraftPool next) =>
+        PreparePoolChange(drafts, previous, next)();
+
+    // 自由配方和各角色的编辑历史全部验证成功后才在同一主线程提交。
+    public static Action PreparePoolChange(IEnumerable<DeckDraft> drafts, DraftPool previous, DraftPool next)
     {
         var all = drafts.ToArray();
         var referenced = new HashSet<int>();
@@ -87,8 +96,15 @@ public sealed class DeckDraft
             }
         }
         next.ValidateReplacement(previous, referenced);
+        if (referenced.Any(id => previous.Cards.GetValueOrDefault(id)?.Missing == true))
+            foreach (var draft in all)
+                if (draft._history.Append(draft._original).Any(r => r.Validate(next.Cards) != null))
+                    throw new InvalidOperationException("已存卡组的同名限制与当前卡库冲突");
         var prepared = all.Select(draft => (Draft: draft, Limits: new DraftLimits(next.Cards, draft.Table))).ToArray();
-        foreach (var (draft, limits) in prepared) draft.BindPool(next, limits);
+        return () =>
+        {
+            foreach (var (draft, limits) in prepared) draft.BindPool(next, limits);
+        };
     }
 
     private void BindPool(DraftPool pool, DraftLimits limits)
@@ -127,7 +143,7 @@ public sealed class DeckDraft
                 Random.Shared.Shuffle(shuffled);
                 return Commit(Current with { Main = [.. shuffled] });
             case "add" or "remove" or "duplicate":
-                if (!_pool.TryGetValue(code, out var card)) return "error.draft_card";
+                if (!_pool.TryGetValue(code, out var card) || card.Missing && action != "remove") return "error.draft_card";
                 if (action == "add" && zone == "auto") zone = card.Extra ? "extra" : "main";
                 var cards = Current.Cards(zone);
                 if (cards.IsDefault) return "error.draft_zone";
@@ -203,6 +219,9 @@ public sealed class DeckDraft
     public string ExportYdk() => DraftYdk.Write(Current);
     public string ExportYdke() => DraftYdk.Encode(Current);
 
+    public string? ImportDeck(Deck deck, int[] side, int[] pickups) =>
+        Commit(new([.. deck.Main], [.. deck.Extra], [.. side]) { Pickups = [.. pickups] }, importing: true);
+
     public string? ImportYdk(string text) =>
         DraftYdk.Read(text, out var parsed) is { } error ? error : Commit(parsed, importing: true);
 
@@ -210,6 +229,8 @@ public sealed class DeckDraft
     {
         if (next.Pickups.Length != 0)
             next = next with { Pickups = [.. next.Pickups.Where(id => next.Main.Contains(id) || next.Extra.Contains(id))] };
+        if (importing && next.Main.Concat(next.Extra).Concat(next.Side).Any(id => MissingCard(id) != null))
+            return "error.draft_card";
         if (Check(next, importing) is { } error) return error;
         if (next.SameAs(Current)) return null;
         if (CanRedo) _history.RemoveRange(_cursor + 1, _history.Count - _cursor - 1);

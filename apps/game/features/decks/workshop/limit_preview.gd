@@ -4,7 +4,7 @@ extends PanelContainer
 signal inspect(code: int)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
-const Ui := preload("editor_style.gd")
+const Ui := preload("res://generated/egogui/decks/editor_style.gd")
 const Thumbnail := preload("thumbnail.gd")
 const Effect := preload("res://generated/egogui/cards/effect_text.gd")
 
@@ -17,10 +17,11 @@ var _stats: Label
 var _code := 0
 
 func setup(words: Dictionary) -> void:
-	add_theme_stylebox_override("panel",Ui.panel(Ui.INK,18))
+	add_theme_stylebox_override("panel",Ui.pane(18,1.0))
 	var body := Skylight.column(self,18)
 	var hero := Skylight.row(body,18)
 	var art := Ui.button(hero,"BanPreview","")
+	art.theme_type_variation = &"WorkshopTile"
 	art.accessibility_name = words["workshop.inspect"]
 	art.custom_minimum_size = Vector2(122,171)
 	art.pressed.connect(func(): inspect.emit(_code))
@@ -32,8 +33,8 @@ func setup(words: Dictionary) -> void:
 	Skylight.fill(info)
 	_title = Skylight.label("",25,Ui.PAPER)
 	_title.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
-	_traits = Skylight.label("",19,Ui.CYAN)
-	_stats = Skylight.label("",18,Ui.GOLD)
+	_traits = Skylight.label("",19,Ui.Palette.glow())
+	_stats = Skylight.label("",18,Ui.Palette.gold())
 	for line: Label in [_title,_traits,_stats]:
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.max_lines_visible = 2

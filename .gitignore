@@ -2,6 +2,7 @@
 .godot/
 .mono/
 /android/
+/apps/game/android/
 export_credentials.cfg
 *.translation
 *.pck

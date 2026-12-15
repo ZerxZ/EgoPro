@@ -1,6 +1,7 @@
 extends Control
 
 const Skylight = preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const Art = preload("res://features/duel/arena/seat_art.gd")
 const HUD := preload("../match/chrome.gd")
 
@@ -21,11 +22,8 @@ func setup(report: Dictionary, words: Dictionary, waiting: String, replay: Calla
 	add_child(_panel)
 	var buttons: HBoxContainer
 	if report.has("winner"):
-		var style := Skylight.panel(Color("edfaff"),15)
+		var style := Skylight.sheet()
 		style.set_content_margin_all(24)
-		style.shadow_color = Color("03132299")
-		style.shadow_size = 24
-		style.shadow_offset = Vector2(0,8)
 		_panel.add_theme_stylebox_override("panel",style)
 		var body := Skylight.column(_panel,20)
 		_summary(body)
@@ -93,7 +91,7 @@ func _interruption(waiting: String) -> void:
 func _summary(body: VBoxContainer) -> void:
 	var title: String = _words["arena.outcome." + result.winner]
 	var reason: String = _words.get("arena.reason." + result.win_type,"")
-	body.add_child(_heading(title if reason.is_empty() else title+"   ·   "+reason,38,Skylight.INK))
+	body.add_child(_heading(title if reason.is_empty() else title+"   ·   "+reason,38,Palette.ink()))
 	_teams = BoxContainer.new()
 	_teams.add_theme_constant_override("separation",18)
 	body.add_child(_teams)
@@ -103,7 +101,7 @@ func _summary(body: VBoxContainer) -> void:
 		Skylight.fill(squad)
 		var victor: bool = result.winner == "Team"+team.to_upper()
 		var plate := PanelContainer.new()
-		plate.add_theme_stylebox_override("panel",Skylight.panel(Skylight.SUN if victor else Color("123956"),7))
+		plate.add_theme_stylebox_override("panel",Skylight.panel(Palette.gold() if victor else Palette.deep(),7))
 		squad.add_child(plate)
 		var nameplate: String = _words["arena.team_"+team]
 		if result.first == team.to_upper():
@@ -111,15 +109,15 @@ func _summary(body: VBoxContainer) -> void:
 		var key := "arena.shared_lp" if count==2 else "arena.lp"
 		nameplate += "      " + _words[key].format({"lp":result[team+"_lp"]})
 		plate.custom_minimum_size.y = 56
-		plate.add_child(_heading(nameplate,25,Skylight.INK if victor else Color.WHITE))
+		plate.add_child(_heading(nameplate,25,Palette.on_gold() if victor else Color.WHITE))
 		for i in count:
 			_member(squad,i if team=="a" else i+count)
 	var stats := Skylight.row(body,14)
 	for key: String in ["rounds","summons","chains","attacks"]:
 		var group := Skylight.column(stats,1)
 		Skylight.fill(group)
-		group.add_child(_heading(_words["arena."+key],20,Skylight.DIM))
-		group.add_child(_heading(str(result["turn" if key=="rounds" else key]),30,Skylight.INK))
+		group.add_child(_heading(_words["arena."+key],20,Palette.muted()))
+		group.add_child(_heading(str(result["turn" if key=="rounds" else key]),30,Palette.ink()))
 
 func _member(squad: Control, index: int) -> void:
 	var member: Dictionary = result.seats[index]
@@ -132,8 +130,8 @@ func _member(squad: Control, index: int) -> void:
 	var text := Skylight.column(row,1)
 	Skylight.fill(text)
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
-	var caption := Skylight.label(Art.code(index,result.seats.size())+"   "+member.name,24)
-	var deck := Skylight.label(member.deck,21,Skylight.DIM)
+	var caption := Skylight.label(Art.code(index,result.seats.size())+"   "+member.name,24,Palette.ink())
+	var deck := Skylight.label(member.deck,21,Palette.muted())
 	for label in [caption,deck]:
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.tooltip_text = label.text

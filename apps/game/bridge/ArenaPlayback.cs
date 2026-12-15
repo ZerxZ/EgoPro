@@ -14,7 +14,8 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
 {
     public ArenaPlayback(ImmutableArray<ArenaSeat> seats) : this(seats, TimeProvider.System) { }
 
-    private const int Capacity = 512;
+    // 每次发动、处理和移动都独立切帧。为长局保留约百回合的空间，按实际入队量分配。
+    internal const int Capacity = 4096;
     private readonly Lock _sync = new();
     private readonly Queue<ArenaUpdate> _frames = new();
     private readonly long _started = clock.GetTimestamp();
@@ -104,6 +105,7 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
                     ? "error.arena_protocol_timeout" : "error.arena_ai_timeout",
                     timeout.WaitingSeats, (int)timeout.WaitTime.TotalSeconds, _last),
                 SpectatorBotException bot => new("error.arena_bot", [bot.Seat], 0, _last),
+                LocalDuelScriptException => new("trial.scripts", [], 0, _last),
                 DuelDisconnectedException => new("error.arena_disconnected", [], 0, _last),
                 TimeoutException => new("error.arena_protocol_timeout", [], (int)clock.GetElapsedTime(_started).TotalSeconds, _last),
                 InvalidDataException => new("error.arena_protocol", [], 0, _last),

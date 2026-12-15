@@ -1,4 +1,4 @@
-extends "editor_sheet.gd"
+extends "res://generated/egogui/decks/editor_sheet.gd"
 ## 仅编辑本轮排序，不直接读盘。保存后才让宿主按顺序读取启用的卡库。
 
 signal applied(result: Dictionary)

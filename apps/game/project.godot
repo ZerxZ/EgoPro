@@ -11,10 +11,16 @@ config_version=5
 [application]
 
 config/name="EgoPro"
+config/version="2026.12.15-preview.1"
 run/main_scene="res://bootstrap/entry.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="EgoPro-Next"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+config/icon="res://generated/starcity/art/scenes/tide_well.png"
+
+[autoload]
+
+PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 
 [display]
 
@@ -34,3 +40,4 @@ project/assembly_name="EgoPro.Game"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

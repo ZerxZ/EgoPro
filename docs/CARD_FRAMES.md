@@ -2,6 +2,12 @@
 
 大厅设置和试手页共用[显示偏好](../modules/lobby/DisplayPreferences.cs)。新档默认 **Ego 全身图**。点「Ego ⇄」或「RD ⇄」切换系列，旁边的样式按钮只切换本系列的版式。[系列和版式](../modules/egogui/godot/cards/card_styles.gd)切换时保留当前卡片，重启后沿用上次的选择。相册中的怪兽卡可单独试排，不覆盖全局偏好。点大卡可放大和查看原画，右键或 Esc 逐层返回。
 
+## 本机卡图
+
+MDPro3、YGOPro 系列和自定义 CDB 的卡片共用[画窗取景](../modules/egogui/godot/cards/local_print.gd)。宽高比 0.68 至 0.735 的图片按完整印刷图处理，普通卡取方形插画，灵摆卡取宽画窗。其他比例按独立插画处理。以卡库字段绘制卡名、星阶、类型和数值，沿用玩家选定的系列与版式。外部卡不添加项目署名。连续编号效果在详情中分段，排版不参与规则判断。
+
+取景只引用原纹理，不写回本机。特殊边框或比例相近的立绘可能裁偏，放大后可点「调整取景」拖动和缩放，预览后保存，或恢复自动取景。[本机偏好](../modules/profiles/Storage/LocalArtWindows.cs)只按卡号记录相对位置与尺寸。同号异图共用设置，原图不变。
+
 ## RD 系列
 
 观察 [KONAMI 卡片说明](https://www.konami.com/yugioh/rushduel/howto/)中的[怪兽](https://www.konami.com/yugioh/rushduel/howto/images/card-type-monster.png)、[魔法](https://www.konami.com/yugioh/rushduel/howto/images/card-type-magic.png)和[陷阱](https://www.konami.com/yugioh/rushduel/howto/images/card-type-trap.png)实卡布局。[RD 题栏和读数](../modules/egogui/godot/cards/rd_legend.gd)使用项目已有字体、徽章、卡种色和插画。切换只影响印刷外观，卡号、效果索引、构筑限制和原生对局规则不变。未引入外部卡图和标识。

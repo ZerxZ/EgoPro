@@ -26,16 +26,31 @@ internal static class ArenaPresenter
         ["seconds"] = status.Seconds, ["buffered"] = status.Buffered
     };
 
-    public static Map Show(ArenaUpdate update, Prologue run, PackFiles files)
+    public static Map Show(ArenaUpdate update, Prologue run, PackFiles files, LocalDuelSource? source = null, bool mixed = false)
     {
-        if (update.Frame is { } frame) return Board(frame, run);
+        bool PackCard(int code) => (source == null || mixed) && run.Cards.Contains(code);
+        Map Project(SpectatorFrame value) => source == null ? Board(value, run) : Board(value, run, source.Card, !mixed);
+        if (update.Frame is { } frame)
+        {
+            var view = Project(frame);
+            Map Face(DuelCue cue)
+            {
+                if (PackCard(cue.Code)) return CardPreview.Show(run, cue.Code);
+                return source?.Card(cue.Code) is { } card ? CardPreview.Show(run, card, true) : new();
+            }
+            view["cues"] = CuePresenter.Show(frame.Cues, Face,
+                code => PackCard(code) ? run.Cards[code] : null,
+                source == null ? null : source.Card);
+            view["open_chain_id"] = frame.OpenChainId;
+            return view;
+        }
         if (update.Fault is { } fault)
         {
             var error = new Map
             {
                 ["error"] = fault.Key, ["waiting"] = fault.Waiting.ToArray(), ["seconds"] = fault.Seconds
             };
-            if (fault.Last is { } last) error["last"] = Board(last with { Voices = [] }, run);
+            if (fault.Last is { } last) error["last"] = Project(last with { Voices = [] });
             return error;
         }
         var summary = Result(update.Report!);
@@ -62,13 +77,14 @@ internal static class ArenaPresenter
         ["a_lp"] = report.TeamALp, ["b_lp"] = report.TeamBLp
     };
 
-    private static Map Board(SpectatorFrame frame, Prologue run) => new()
+    internal static Map Board(SpectatorFrame frame, Prologue run, Func<int, EgoPro.Cards.CardData?>? local = null,
+        bool localOnly = false) => new()
     {
         ["session"] = frame.Session, ["sequence"] = frame.Sequence,
         ["turn"] = frame.Turn, ["team"] = frame.ActiveTeam, ["phase"] = frame.Phase,
         ["seat"] = frame.ActiveSeat, ["first"] = frame.FirstTeam,
         ["voices"] = Voices(frame),
-        ["a"] = Side(frame.TeamA, run), ["b"] = Side(frame.TeamB, run)
+        ["a"] = Side(frame.TeamA, run, local, localOnly), ["b"] = Side(frame.TeamB, run, local, localOnly)
     };
 
     private static Items Voices(SpectatorFrame frame)
@@ -79,19 +95,22 @@ internal static class ArenaPresenter
         return result;
     }
 
-    private static Map Side(SpectatorSide side, Prologue run)
+    private static Map Side(SpectatorSide side, Prologue run, Func<int, EgoPro.Cards.CardData?>? local, bool localOnly)
     {
-        Items Row(IEnumerable<SpectatorCard> cards)
+        Items Row(IEnumerable<SpectatorCard> cards, bool monsters)
         {
             var result = new Items();
             foreach (var card in cards)
             {
-                bool visible = !card.FaceDown && card.Code > 0 && run.Cards.Contains(card.Code);
+                bool builtIn = !localOnly && run.Cards.Contains(card.Code);
+                bool visible = !card.FaceDown && card.Code > 0 && (local != null || builtIn);
                 var cell = new Map { ["slot"] = card.Zone, ["hidden"] = !visible, ["card"] = new Map(),
                     ["defending"] = card.Defending };
                 if (visible)
                 {
-                    cell["card"] = CardPreview.Show(run, card.Code);
+                    cell["card"] = builtIn ? CardPreview.Show(run, card.Code)
+                        : local?.Invoke(card.Code) is { } external ? CardPreview.Show(run, external, true)
+                        : CardPreview.PublicPlaceholder(run, card, monsters);
                     cell["atk"] = card.Attack;
                     cell["def"] = card.Defense;
                 }
@@ -103,7 +122,7 @@ internal static class ArenaPresenter
         {
             ["lp"] = side.Lp, ["hand"] = side.HandCount, ["deck"] = side.DeckCount, ["grave"] = side.GraveCount,
             ["extra"] = side.ExtraCount, ["banished"] = side.BanishedCount,
-            ["monsters"] = Row(side.Monsters), ["spells"] = Row(side.Spells)
+            ["monsters"] = Row(side.Monsters, true), ["spells"] = Row(side.Spells, false)
         };
     }
 }

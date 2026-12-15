@@ -5,6 +5,9 @@ const Stage := preload("res://features/lobby/cast/stage.tscn")
 const Picker := preload("res://features/lobby/cast/picker.tscn")
 const Layout := preload("res://features/lobby/home/home_layout.gd")
 
+const Dock := preload("home_dock.gd")
+const Cards := preload("home_cards.gd")
+
 var _model: Dictionary
 var _ready_for_layout := false
 var _stage: Control
@@ -22,7 +25,7 @@ func setup(model: Dictionary) -> void:
 	_actions(model)
 	_dock()
 	var status: String = words[model.chapter.status].format(model.chapter)
-	navigation("Chapter",words["home.updates"],"star","white",_chapter,status)
+	Cards.chapter(canvas,words["home.updates"],status,model.chapter.art,_chapter)
 	_speaker(model)
 	_ready_for_layout = true
 	adapt()
@@ -40,28 +43,23 @@ func _header(model: Dictionary) -> void:
 	navigation("Reload",words["home.refresh"],"refresh-cw","sky",send("reload"))
 	navigation("Settings",words["home.settings"],"settings","sky",options)
 	navigation("About",words["home.short_about"],"info","white",options.bind(true))
-	var picker := navigation("Swap",words["home.switch"],"users","sky",_picker,"",true)
-	picker.visible = not model.residents.is_empty()
+	canvas.get_node("Settings").tooltip_text = words["home.settings_title"]
 
 func _actions(model: Dictionary) -> void:
 	var profile: Dictionary = model.current
-	navigation("Loadout",model.deck,"layers","navy",send("loadout"))
-	navigation("Watch",words["home.spectate"],"eye","sky",send("arena"))
-	navigation("Duel",words["duel.title"],"swords","sun",send("duel"))
 	var primary: Button
 	if profile.is_empty():
-		primary = navigation("New",words["home.new"],"compass","primary",send("new"),words["home.chapter"])
+		primary = Cards.story(canvas,"New",words["home.new"],words["home.chapter"],send("new"))
 	else:
-		primary = navigation("Resume",words["home.resume"],"compass","primary",send("resume",{"id":profile.id}),words["home.mission"].format(profile))
-		navigation("New",words["home.again"],"pencil","sky",send("new"))
-	navigation("Profiles",words["home.files"],"folder-open","sky",send("profiles"))
+		primary = Cards.story(canvas,"Resume",words["home.resume"],words["home.mission"].format(profile),send("resume",{"id":profile.id}))
+		navigation("New",words["home.again"],"pencil","white",send("new"))
 	primary.grab_focus.call_deferred()
 
 func _dock() -> void:
-	navigation("DeckHub",words["home.deck"],"layers","sky",send("loadout"),"",true)
-	navigation("Draw",words["home.draw"],"play","sky",send("practice"),"",true)
-	navigation("Arena",words["home.watch"],"eye","sky",send("arena"),"",true)
-	navigation("Cast",words["home.cast"],"users","sky",_picker,"",true).visible = not _model.residents.is_empty()
+	var swap := Callable() if _model.residents.is_empty() else _picker
+	Dock.mount(canvas,words,[send("loadout"),send("practice"),send("duel"),send("arena"),swap,send("profiles")])
+	canvas.get_node("Loadout").tooltip_text = _model.deck
+	canvas.get_node("Swap").tooltip_text = words["home.swap"]
 
 func _speaker(model: Dictionary) -> void:
 	if model.cast.is_empty(): return
@@ -69,7 +67,7 @@ func _speaker(model: Dictionary) -> void:
 	var member: Dictionary = model.residents.filter(func(x): return x.id == id)[0]
 	var talk := send("group") if model.group else send("talk",{"id":id})
 	var headline: String = member.family + "   /   " + words["home.chat"] if model.group else member.name
-	_dialogue = navigation("Greet",headline,"book-open","navy",talk,member.greeting)
+	_dialogue = Cards.greeting(canvas,headline,member.greeting,talk)
 	_dialogue.tooltip_text = words["home.tap"]
 
 func _change_cast(ids: Array) -> void:

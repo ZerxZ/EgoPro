@@ -149,16 +149,52 @@ func guard(person: Dictionary, items: Array[Dictionary], frame: Dictionary, allo
 func restore_review() -> bool:
 	return is_instance_valid(_review) and _review.is_visible_in_tree() and _review.restore()
 
-func settlement(result: Dictionary, rematch: Callable, leave: Callable) -> void:
+func settlement(result: Dictionary, rematch: Callable, leave: Callable, retry_save: Callable) -> void:
+	if result.has("earned"):
+		_challenge(result,leave,retry_save)
+		return
 	_open(words["duel.title"],false,Vector2(770,490) if result.has("partners") else Vector2(630,382))
 	Readout.result(_body,words,result)
 	var row := Style.row(_body,12)
+	if result.get("local_trial",false):
+		var workshop := UI.button(row,"ReturnWorkshop",words["workshop.return"],_apply.bind(leave),true)
+		Style.fill(workshop)
+		locked = true
+		workshop.grab_focus()
+		return
 	var back := UI.button(row,"Resume",words["duel.prep"],_apply.bind(leave))
 	var again := UI.button(row,"Accept",words["duel.again"],_apply.bind(rematch),true)
 	Style.fill(back)
 	Style.fill(again)
 	locked = true
 	back.grab_focus()
+
+func _challenge(result: Dictionary, leave: Callable, retry_save: Callable) -> void:
+	_open(words["challenge.title"],false,Vector2(630,446))
+	Readout.result(_body,words,result)
+	var failed := result.has("save_error")
+	var note: String = words["challenge.recorded"]
+	if failed:
+		note = words["challenge.unsaved"]+"  ·  "+words.get(result.save_error,"")
+	elif result.earned>0:
+		note = words["challenge.earned"].format({"dp":result.earned})
+		if result.has("reward_pack"): note += words["booster.award"].format(result)
+	var label := Style.label(note,21,UI.PINK if failed else UI.GOLD)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_body.add_child(label)
+	var row := Style.row(_body,12)
+	locked = true
+	if failed:
+		# 写入仍失败时保留同一结算页，允许再次保存原战果。
+		Style.fill(UI.button(row,"DiscardChallenge",words["challenge.leave"],leave))
+		var retry := UI.button(row,"RetryChallenge",words["challenge.retry_save"],retry_save,true)
+		Style.fill(retry)
+		retry.grab_focus()
+	else:
+		var back := UI.button(row,"ReturnChallenge",words["challenge.return"],leave,true)
+		Style.fill(back)
+		back.grab_focus()
 
 func history(events: Array[Dictionary]) -> void:
 	_open(words["duel.history"]+"  "+str(events.size()),false,Vector2(580,minf(size.y-80,695)),"history")

@@ -10,12 +10,16 @@ internal sealed class ArenaFeed : IDisposable
 {
     private readonly Dictionary<string, string> _files;
     private readonly Deck[] _decks;
+    private readonly YgoPro2Decks? _catalog;
+    private readonly LocalDuelSource? _mixed;
     private readonly TimeProvider _clock;
     private Match? _active;
     private bool _disposed;
 
-    public ArenaFeed(IReadOnlyDictionary<string, string> files, Deck[] decks, TimeProvider? clock = null)
+    public ArenaFeed(IReadOnlyDictionary<string, string> files, Deck[] decks, TimeProvider? clock = null,
+        LocalDuelSource? mixed = null)
     {
+        _mixed = mixed;
         _clock = clock ?? TimeProvider.System;
         _files = files.Where(p => p.Key.StartsWith("data/cards/", StringComparison.Ordinal) ||
                                   p.Key.StartsWith("scripts/cards/", StringComparison.Ordinal))
@@ -25,6 +29,15 @@ internal sealed class ArenaFeed : IDisposable
             Main = [.. deck.Main], Extra = [.. deck.Extra], RivalDeckIds = [.. deck.RivalDeckIds]
         }).ToArray();
     }
+
+    public ArenaFeed(YgoPro2Decks catalog, ImmutableArray<ArenaSeat> seats, TimeProvider clock)
+        : this(new Dictionary<string, string>(), catalog.Decks.Where(d => seats.Any(s => s.DeckId == d.Id)).ToArray(), clock)
+    {
+        _catalog = catalog;
+    }
+
+    internal LocalDuelSource? Source => _active?.Source;
+    internal bool Mixed => _mixed != null;
 
     public ArenaStatus? Status
     {
@@ -55,16 +68,28 @@ internal sealed class ArenaFeed : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         Stop();
         if (open) Recipes = [.. seats.Select(s => _decks.Single(d => d.Id == s.DeckId))];
-        _active = new Match(seats, _clock);
-        var playback = _active.Playback;
-        var token = _active.Cancellation.Token;
-        _active.Worker = Task.Run(async () =>
+        var match = _active = new Match(seats, _clock);
+        var playback = match.Playback;
+        var token = match.Cancellation.Token;
+        match.Worker = Task.Run(async () =>
         {
             try
             {
                 token.ThrowIfCancellationRequested();
-                var arena = new NativeArena(_files, _decks, _clock);
                 var lineup = seats.Select(s => s.DeckId).ToArray();
+                NativeArena arena;
+                if (_catalog != null)
+                {
+                    var source = _catalog.Prepare(lineup, token);
+                    match.Source = source;
+                    arena = NativeArena.ForLocalWatch(source, _decks, _clock);
+                }
+                else if (_mixed != null)
+                {
+                    match.Source = _mixed;
+                    arena = NativeArena.ForMixedWatch(_files, _decks, _mixed, _clock);
+                }
+                else arena = new NativeArena(_files, _decks, _clock);
                 var result = open
                     ? await arena.WatchLocalAsync(lineup, playback.PublishLocal, token, playback.Progress).ConfigureAwait(false)
                     : await arena.WatchAsync(lineup, token, playback.Publish, playback.Progress).ConfigureAwait(false);
@@ -94,6 +119,7 @@ internal sealed class ArenaFeed : IDisposable
     {
         public readonly ArenaPlayback Playback = new(seats, clock);
         public readonly CancellationTokenSource Cancellation = new();
+        public volatile LocalDuelSource? Source;
         public Task Worker = Task.CompletedTask;
         private Task? _cancel;
 

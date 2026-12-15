@@ -46,6 +46,26 @@ with sqlite3.connect(folder / "cards.cdb") as db:
         db.execute("INSERT INTO texts VALUES(?,?,?)", (90079000+i,name,effect))
 db.close()
 if "--order" in sys.argv:
+    # 仅在隔离目录展示自有的三卡封面，以不同分区配比检查客户端配方。
+    decks = folder / "WindBot" / "Decks"
+    decks.mkdir(parents=True)
+    titles = ["苍雷战骑 · 雷光突袭", "星辉巡游 · 夜幕双星", "棱镜剑士 · 折光之阵", "疾风侦察 · 逐风航路", "方晶重盾 · 守望星城"]
+    ids = [90079999-i for i in range(6)] + [90079000+i for i in range(10)]
+    for i, title in enumerate(titles):
+        order = ids[i:] + ids[:i]
+        main = (order * 3)[:40+i]
+        lines = ["#main", *map(str, main), "#extra", "!side", *map(str, order[12+i:])]
+        (decks / (title + ".ydk")).write_text("\n".join(lines)+"\n", encoding="utf-8")
+        if "--library" in sys.argv and i in (0, 2, 4):
+            # 三个客户端的普通目录。刻意与公共预组同名同构筑，验证来源和选择不串位。
+            relative = {0: "Games/MDPro3/Deck", 2: "deck", 4: "Games/YGOPro2/deck"}[i]
+            location = folder / relative
+            location.mkdir(parents=True)
+            (location / (title + ".ydk")).write_text("\n".join(lines)+"\n", encoding="utf-8")
+            if i == 2:
+                # 主卡数量合规，故意把效果怪兽放进额外。备战应保留牌盒并指出分区问题。
+                invalid = [*lines[:lines.index("#extra")], "#extra", str(order[-1]), "!side"]
+                (location / "星轨演习 · 待调整.ydk").write_text("\n".join(invalid)+"\n", encoding="utf-8")
     # 同号异文，无插图。优先时应从较低顺位的库补图。
     (folder / "扩展").mkdir()
     with sqlite3.connect(folder / "扩展" / "星轨校订.cdb") as patch:

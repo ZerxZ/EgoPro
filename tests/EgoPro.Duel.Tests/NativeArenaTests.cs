@@ -49,6 +49,9 @@ public sealed partial class NativeArenaTests(ITestOutputHelper log)
             Assert.Equal(result.TeamALp, frames[^1].TeamA.Lp);
             Assert.Equal(result.TeamBLp, frames[^1].TeamB.Lp);
             Assert.Equal(result.Chains, frames.Sum(f => f.Voices.Count(v => v.Kind is "activate" or "chain")));
+            Assert.Equal(result.Chains, frames.Sum(f => f.Cues.Count(c => c.Kind == "activate")));
+            Assert.Equal(result.Attacks, frames.Sum(f => f.Cues.Count(c => c.Kind == "attack")));
+            Assert.Equal(0, frames[^1].OpenChainId);
             var spokenDraws = new HashSet<int>();
             for (int i = 0; i < frames.Count; i++)
             {
@@ -119,7 +122,7 @@ public sealed partial class NativeArenaTests(ITestOutputHelper log)
         };
         var catalog = new ArenaCatalog(files, []);
         using var runtime = new NativeOcgRuntime();
-        catalog.Initialize(runtime, AppContext.BaseDirectory);
+        catalog.Initialize(runtime);
         Assert.Throws<InvalidDataException>(() => catalog.VerifyScripts(runtime.DuelFactory));
     }
 

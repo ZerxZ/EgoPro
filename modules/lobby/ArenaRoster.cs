@@ -16,10 +16,13 @@ public sealed class ArenaRoster(StoryPack pack, FreeDecks library)
     ];
 
     // 顺序始终为 A1、B1 或 A1、A2、B1、B2。先后攻交给本局核心决定。
-    public ImmutableArray<ArenaSeat> Select(string[] people, string[] decks)
+    public ImmutableArray<ArenaSeat> Select(string[] people, string[] decks) => Select(people, decks, library.Playable);
+
+    // 每场只接受一个目录。调用方不能通过席位参数把其他来源的配方带入本场。
+    public ImmutableArray<ArenaSeat> Select(string[] people, string[] decks, IEnumerable<Deck> catalog)
     {
         if (people.Length is not (2 or 4) || people.Length != decks.Length) return [];
-        var available = library.Playable.ToDictionary(d => d.Id, StringComparer.Ordinal);
+        var available = catalog.ToDictionary(d => d.Id, StringComparer.Ordinal);
         var seats = ImmutableArray.CreateBuilder<ArenaSeat>(people.Length);
         for (int i = 0; i < people.Length; i++)
         {

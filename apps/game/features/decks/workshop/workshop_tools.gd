@@ -8,6 +8,7 @@ var _layout: Control
 var _return_to: Control
 var _edit: Callable
 var _practice: Control
+var _recipes: Recipes
 var _style_changed := false
 
 func setup(page: Control, edit: Callable, tool: String) -> void:
@@ -22,12 +23,12 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 	if tool == "draw":
 		_draw_hand()
 	elif tool in ["recipes","save"]:
-		var recipes := Recipes.new()
-		add_child(recipes)
-		recipes.dismissed.connect(_close)
-		recipes.applied.connect(_imported)
-		recipes.edited.connect(page.apply_draft)
-		recipes.setup(page.words,edit,page.draft,tool=="save",page.cards)
+		_recipes = Recipes.new()
+		add_child(_recipes)
+		_recipes.dismissed.connect(_close)
+		_recipes.applied.connect(_imported)
+		_recipes.edited.connect(page.apply_draft)
+		_recipes.setup(page.words,edit,page.draft,tool=="save",page.cards,_cover)
 	else:
 		var dialog := Exchange.new()
 		add_child(dialog)
@@ -36,9 +37,15 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 		dialog.setup(page.words,edit,page.draft.revision)
 
 func _imported(draft: Dictionary) -> void:
-	if draft.id != _page.draft.id: _page._select_first(draft)
+	# 故事导入替换的是同一角色的草稿，不会换配方 ID。
+	if draft.id != _page.draft.id or draft.has("owned"): _page._select_first(draft)
 	_page.apply_draft(draft)
 	_close()
+
+func _cover(code: int) -> Dictionary:
+	if code<=0: return {}
+	if _page.cards.has(code): return _page.cards[code]
+	return _page._local.lookup(code,_page.draft.revision)
 
 func _draw_hand() -> void:
 	var result: Dictionary = _edit.call(_page.draft.revision,"draw",0,"","")
@@ -72,6 +79,7 @@ func _practice_intent(action: String, data: Dictionary) -> void:
 
 func close_modal() -> bool:
 	if is_instance_valid(_practice) and _practice.close_modal(): return true
+	if is_instance_valid(_recipes) and _recipes.close_modal(): return true
 	_close()
 	return true
 

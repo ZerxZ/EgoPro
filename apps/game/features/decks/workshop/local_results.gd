@@ -2,6 +2,7 @@ extends RefCounted
 ## 同一查询的编号顺序由宿主维护。只保留与当前可见区域相交的几批卡面。
 
 var total := 0
+var local_total := 0
 var error := "workshop.no_result"
 var _request: Callable
 var _kind := ""
@@ -18,6 +19,7 @@ func search(request: Callable, kind: String, query: String) -> void:
 	_batches[0] = initial.get("cards",[])
 	_batch_size = maxi(1,_batches[0].size())
 	total = initial.get("total",0)
+	local_total = initial.get("local_total",0)
 	error = initial.get("error","workshop.no_result")
 
 func invalidate() -> void:

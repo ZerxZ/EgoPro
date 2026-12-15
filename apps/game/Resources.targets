@@ -2,9 +2,31 @@
   <!-- Godot 的 res:// 只看得到项目内部。构建按白名单投影内容，源码各有唯一位置。 -->
   <Target Name="StageGameResources" BeforeTargets="PrepareForBuild">
     <ItemGroup>
-      <_Gui Include="../../modules/egogui/godot/**/*.gd;../../modules/egogui/godot/**/*.gd.uid;../../modules/egogui/godot/**/*.tscn;../../modules/egogui/godot/**/*.gdshader;../../modules/egogui/godot/**/*.gdshader.uid;../../modules/egogui/godot/**/*.png" />
-      <_StarCity Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk;../../content/projects/starcity/**/*.png;../../content/projects/starcity/**/*.jpg;../../content/projects/starcity/**/*.svg;../../content/projects/starcity/**/*.lua" />
+      <_Gui Include="../../modules/egogui/godot/**/*.gd;../../modules/egogui/godot/**/*.gd.uid;../../modules/egogui/godot/**/*.tscn;../../modules/egogui/godot/**/*.gdshader;../../modules/egogui/godot/**/*.gdshader.uid;../../modules/egogui/godot/**/*.png;../../modules/egogui/godot/**/*.svg" />
+      <_StarCity Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk;../../content/projects/starcity/**/*.png;../../content/projects/starcity/**/*.jpg;../../content/projects/starcity/**/*.svg;../../content/projects/starcity/**/*.lua"
+                 Exclude="../../content/projects/starcity/art/icons/harbor_dock.png" />
       <_Bundled Include="../../content/mods/ryugu_sisters/mod.ers;../../content/mods/ryugu_sisters/**/*.erc;../../content/mods/ryugu_sisters/**/*.erk;../../content/mods/ryugu_sisters/**/*.png" />
+      <_CityTexts Include="../../content/projects/starcity/localization/*.json" />
+      <_ModTexts Include="../../content/mods/ryugu_sisters/localization/*.json" />
+      <_Legal Include="../../LICENSE;../../COPYING;../../THIRD_PARTY_NOTICES.md;../../notices/*.txt" />
+      <_Copy Include="@(_Legal)">
+        <Destination>generated/legal/%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Obsolete Include="generated/legal/*" Exclude="@(_Legal->'generated/legal/%(Filename)%(Extension)')" />
+      <_Copy Include="@(_CityTexts)">
+        <Destination>generated/starcity/localization/%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Copy Include="@(_ModTexts)">
+        <Destination>generated/mods/ryugu_sisters/localization/%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_CityVoices Include="../../content/projects/starcity/audio/voices/**/*.ogg" />
+      <_SisterVoices Include="../../content/mods/ryugu_sisters/audio/voices/**/*.ogg" />
+      <_Copy Include="@(_CityVoices)">
+        <Destination>generated/starcity/audio/voices/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+      </_Copy>
+      <_Copy Include="@(_SisterVoices)">
+        <Destination>generated/mods/ryugu_sisters/audio/voices/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+      </_Copy>
       <_Copy Include="@(_Bundled)">
         <Destination>generated/mods/ryugu_sisters/%(RecursiveDir)%(Filename)%(Extension)</Destination>
       </_Copy>
@@ -14,11 +36,28 @@
       <_Copy Include="@(_StarCity)">
         <Destination>generated/starcity/%(RecursiveDir)%(Filename)%(Extension)</Destination>
       </_Copy>
-      <_Obsolete Include="generated/egogui/**/*.gd;generated/egogui/**/*.gd.uid;generated/egogui/**/*.tscn;generated/egogui/**/*.gdshader;generated/egogui/**/*.gdshader.uid;generated/egogui/**/*.gdshaderinc;generated/egogui/**/*.gdshaderinc.uid;generated/egogui/**/*.png;generated/starcity/**/*.erc;generated/starcity/**/*.ers;generated/starcity/**/*.erk;generated/starcity/**/*.png;generated/starcity/**/*.jpg;generated/starcity/**/*.svg;generated/starcity/**/*.lua;generated/mods/**/*.png;generated/mods/**/*.erc;generated/mods/**/*.ers;generated/mods/**/*.erk"
+      <_Obsolete Include="generated/starcity/localization/*.json;generated/mods/ryugu_sisters/localization/*.json;generated/starcity/audio/voices/**/*.ogg;generated/mods/ryugu_sisters/audio/voices/**/*.ogg;generated/egogui/**/*.gd;generated/egogui/**/*.gd.uid;generated/egogui/**/*.tscn;generated/egogui/**/*.gdshader;generated/egogui/**/*.gdshader.uid;generated/egogui/**/*.gdshaderinc;generated/egogui/**/*.gdshaderinc.uid;generated/egogui/**/*.png;generated/egogui/**/*.svg;generated/starcity/**/*.erc;generated/starcity/**/*.ers;generated/starcity/**/*.erk;generated/starcity/**/*.png;generated/starcity/**/*.jpg;generated/starcity/**/*.svg;generated/starcity/**/*.lua;generated/mods/**/*.png;generated/mods/**/*.erc;generated/mods/**/*.ers;generated/mods/**/*.erk"
                  Exclude="@(_Copy->'%(Destination)')" />
     </ItemGroup>
     <Error Condition="'@(_Gui)' == '' or '@(_StarCity)' == ''" Text="Missing content/projects/starcity or modules/egogui/godot" />
     <Copy SourceFiles="@(_Copy)" DestinationFiles="@(_Copy->'%(Destination)')" SkipUnchangedFiles="true" />
     <Delete Files="@(_Obsolete)" />
+  </Target>
+
+  <!-- WindBot 的样例牌组、口上和多平台库均为上游构建输出，不是游戏内容。
+       上游 ProjectReference 在交叉发布时可能按宿主 RID 选择原生库。 -->
+  <Target Name="SelectGameRuntime" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'android-arm64' Or '$(RuntimeIdentifier)' == 'android-x64'">
+    <PropertyGroup>
+      <_CoreName Condition="'$(RuntimeIdentifier)' == 'win-x64'">ocgcore.dll</_CoreName>
+      <_CoreName Condition="'$(_CoreName)' == ''">libocgcore.so</_CoreName>
+      <_CoreFile>$(MSBuildProjectDirectory)/../../../YGOProSharp/YGOProSharp.Native/lib/$(RuntimeIdentifier)/$(_CoreName)</_CoreFile>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_CoreFile)')" Text="Missing OCGCore for $(RuntimeIdentifier)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '(?i)^((Decks|Dialogs|runtimes)[/\\]|ocgcore\.dll$|libocgcore\.so$)'))" />
+      <ResolvedFileToPublish Include="$(_CoreFile)" RelativePath="$(_CoreName)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 </Project>

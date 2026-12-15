@@ -16,14 +16,14 @@ static func key(side: String, zone: String, slot: int) -> String:
 		return "EM:" + str(slot if side == "A" else 11-slot)
 	return "%s:%s:%s" % [side,zone,slot]
 
-func fit(dim: Vector2, flat: bool) -> void:
+func fit(dim: Vector2, flat: bool, offset := Vector2.ZERO) -> void:
 	rects.clear()
 	polygons.clear()
 	phases.clear()
 	_flat = flat
 	_unit = minf(dim.y / 5.08,dim.x/6.60)
 	_pitch = minf(dim.x/7.12,_unit*1.48)
-	origin = dim * 0.5
+	origin = dim * 0.5+offset
 	if _unit <= 0.0: return
 	for side in ["A","B"]:
 		var direction := 1 if side == "A" else -1

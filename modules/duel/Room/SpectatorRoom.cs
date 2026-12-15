@@ -9,8 +9,9 @@ using YGOProSharp.Protocol;
 
 namespace EgoPro.Duel.Room;
 
-internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFiles files, Action<SpectatorFrame>? publish,
-    PlayerSeat? player, Action<SpectatorProgress>? progress, TimeProvider clock, Action<LocalWatchFrame>? local = null)
+internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, Action<SpectatorFrame>? publish,
+    PlayerSeat? player, Action<SpectatorProgress>? progress, TimeProvider clock, Action<LocalWatchFrame>? local = null,
+    bool matchBotExecutor = false)
 {
     private readonly List<(int Seat, WindBotSession Bot)> _bots = [];
     private readonly PlayerInput? _input = player != null ? new() : null;
@@ -28,7 +29,7 @@ internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFile
         bool tag = decks.Length == 4;
         var options = new ServerOptions
         {
-            RootPath = files.DirectoryPath, ClientVersion = ClientVersion,
+            ClientVersion = ClientVersion,
             EnableNetworkListener = false, AutoLoadExpansions = false, EnableChatCommands = false,
             Game = new GameOptions
             {
@@ -40,7 +41,8 @@ internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFile
         host.StartBackgroundLoop(tickDelayMilliseconds: 2, embedded: true);
         await using var service = new WindBotService(new WindBotRuntimeOptions
         {
-            CardRepository = catalog.Named, TickDelayMilliseconds = 2, DuelStartChatDelayMilliseconds = 0
+            CardRepository = catalog.Named, TickDelayMilliseconds = 2, DuelStartChatDelayMilliseconds = 0,
+            EnableLuaDecks = false, EnableLuaDialogs = false
         });
 
         using var duelist = player?.Join(_progress.Session, Connect(0, host), catalog, ClientVersion, _hands);
@@ -76,11 +78,20 @@ internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFile
         INetworkTransport? connection = null)
     {
         ct.ThrowIfCancellationRequested();
+        var deck = decks[seat];
         var bot = new WindBotInfo
         {
-            Name = $"AI-{seat + 1}", Deck = "Lucky", DeckFile = files.Write(seat, decks[seat]),
-            Version = ClientVersion, Chat = false
+            Name = $"AI-{seat + 1}", Version = ClientVersion,
+            Deck = "Lucky", DeckData = new(deck.Id, deck.Main, deck.Extra, [], []),
+            // WindBot 关闭聊天仍会查找 default.json。显式选用已禁用的 Lua 源，口上完全交给 ERK。
+            Chat = false, Dialog = "silent.lua"
         };
+        if (matchBotExecutor)
+        {
+            // 仅本地来源的公共预组可按文件名匹配已注册的 C# 执行器，不从磁盘取牌。
+            bot.Deck = service.GetAvailableDecks().FirstOrDefault(d => d.Kind == "csharp" &&
+                string.Equals(d.File, deck.Tag, StringComparison.OrdinalIgnoreCase))?.Name ?? "Lucky";
+        }
         _bots.Add((seat, service.StartBot(bot, connection ?? Connect(seat, host), ct)));
         await UntilAsync(() => host.ExecuteSynchronized(() =>
             host.Game?.Players[seat]?.Name == bot.Name), $"席位 {seat} 入座", ct);

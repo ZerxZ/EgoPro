@@ -1,0 +1,6 @@
+ui_text("story_cards.guide")
+    set_text("初始牌、开包所得和已导入的本地卡都能加入故事卡组。")
+ui_text("story_cards.ready")
+    set_text("已载入 {count} 种本地卡。开局前可确认卡片效果来源。")
+ui_text("story_cards.reload")
+    set_text("{count} 种卡尚未载入。可在「编辑卡组」中重新选择卡库。")

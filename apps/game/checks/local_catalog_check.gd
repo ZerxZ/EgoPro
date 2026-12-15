@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ArtCheck := preload("catalog_art_check.gd")
+const Library := preload("deck_library_check.gd")
 
 static func run(flow: Node, editor: Control) -> void:
 	var live: bool = "01e-cdb-live" in flow.shot_names
@@ -8,25 +9,17 @@ static func run(flow: Node, editor: Control) -> void:
 	var fixture := OS.get_environment("EGOPRO_GAME_SLOTS").get_base_dir().path_join("catalog")
 	var path := OS.get_environment("EGOPRO_CDB_SAMPLE") if live else fixture.path_join("cards.cdb")
 	if not live:
-		# 只为本次隔离目录制作小尺寸样本，三种窗口共用。最后两张故意缺图。
 		if not FileAccess.file_exists(path) or not DirAccess.dir_exists_absolute(fixture.path_join("pics")):
 			flow._fail("missing isolated card database")
 			return
-		for i in 6:
-			var source: int = [102,101,108,105,106,107][i]
-			var base := fixture.path_join("pics").path_join(str(90079999-i))
-			if FileAccess.file_exists(base+".jpg") or FileAccess.file_exists(base+".png"): continue
-			var image := (load("res://generated/starcity/art/cards/90000%d.png" % source) as Texture2D).get_image()
-			image.resize(360,360,Image.INTERPOLATE_LANCZOS)
-			if i==0: image.save_png(base+".png")
-			else: image.save_jpg(base+".jpg")
-		if stress: ArtCheck.prepare(editor,fixture)
+		ArtCheck.prepare(editor,fixture,54 if stress else 0)
 	var revision: int = editor.draft.revision
-	await flow._press("LocalCards")
+	await Library.manage_from_editor(flow)
 	if flow.failed: return
-	var sources := editor.find_child("LocalSources",true,false)
+	var library: Control = flow.app.current
+	var sources := library.find_child("LocalSources",true,false)
 	if live and path in ["mdpro","ygopro","ygopro2","all"]:
-		await _installed(flow,editor,path)
+		await _installed(flow,path)
 		return
 	for i in 3: await flow._press("SourceToggle_"+str(i))
 	if flow.failed: return
@@ -37,7 +30,7 @@ static func run(flow: Node, editor: Control) -> void:
 			if sources._poll.is_stopped(): break
 			await flow.get_tree().process_frame
 		await flow._settle()
-		if editor.draft.revision!=revision or editor.draft.mounted or sources.rows[3].status!="missing":
+		if library._request.call("local_state",0,"","").total!=0 or sources.rows[3].status!="missing":
 			flow._fail("bad file changed workshop")
 			return
 		sources._change("remove",3)
@@ -46,18 +39,28 @@ static func run(flow: Node, editor: Control) -> void:
 		sources._apply()
 		sources.find_child("LocalCancel",true,false).pressed.emit()
 		await flow._settle()
-		if editor.draft.revision!=revision or editor.draft.mounted:
+		if library._request.call("local_state",0,"","").total!=0:
 			flow._fail("cancelled file changed workshop")
 			return
 	var start := Time.get_ticks_msec()
 	await flow._press("SourceApply")
-	for i in 360:
-		if not is_instance_valid(editor._sheet) or flow.failed: break
-		await flow.get_tree().process_frame
+	await Library.return_to_editor(flow)
+	if flow.failed: return
+	editor = flow.app.current
 	var elapsed := Time.get_ticks_msec()-start
 	if not editor.draft.mounted or editor.draft.revision<=revision:
 		flow._fail("cannot mount local catalog")
 		return
+	if not unified(editor):
+		flow._fail("manual import did not extend the default catalog")
+		return
+	if not live:
+		if "01e-merged" in flow.shot_names:
+			await ArtCheck.wait_ready(flow,editor.get_node("LocalArtStream"))
+			await flow._page("workshop","01e-merged")
+			if flow.failed: return
+		await _add_from_catalog(flow,editor)
+		if flow.failed: return
 	await flow._press("LocalCards")
 	var browser := editor.find_child("LocalBrowser",true,false)
 	if not browser or browser._total<13:
@@ -109,9 +112,13 @@ static func run(flow: Node, editor: Control) -> void:
 	if not other or other.card.side_error!="error.draft_limit":
 		flow._fail("same name capacity ignored on local card")
 		return
-	if not editor.draft.external or editor.draft.ready or not editor.draft.side.has(90079999) or not editor.find_child("Save",true,false).disabled:
-		flow._fail("local side card failed to lock the native deck")
+	if not editor.draft.external or editor.draft.ready or not editor.draft.drawable or not editor.draft.side.has(90079999):
+		flow._fail("local side card lost the distinction between native play and practice")
 		return
+	for action in ["Save","TryHand","WorkshopDuel"]:
+		if editor.find_child(action,true,false).disabled:
+			flow._fail("local side card disabled "+action)
+			return
 	var chosen: int = browser._selected.id
 	var texture: Texture2D = browser.items._cells[chosen]._thumbnail.face.illustration()
 	await flow._press("LocalToggleView")
@@ -161,9 +168,12 @@ static func run(flow: Node, editor: Control) -> void:
 	if not editor.cards.has(90079999) or not editor.draft.external:
 		flow._fail("lost local cards after reentering the workshop")
 		return
-	if not editor.get_node("%Pool").is_local() or not editor.find_child("Pool_90079999",true,false):
-		flow._fail("reentering the workshop did not display the mounted source")
+	if not unified(editor):
+		flow._fail("reentering the workshop did not restore the full catalog")
 		return
+	await query(flow,editor,"90079999")
+	if flow.failed: return
+	await flow._press("ResetSearch")
 	await flow._press("Ydk")
 	if flow.failed: return
 	if not editor.find_child("YdkText",true,false).text.contains("90079999"):
@@ -180,11 +190,64 @@ static func run(flow: Node, editor: Control) -> void:
 	if flow.failed: return
 	limits._choose(0)
 	await flow._press("CloseBanlist")
+	await flow._press("Save")
+	await flow._press("CloseRecipes")
+	await flow._press("TryHand")
+	await flow._press("Redraw")
+	if flow.failed: return
+	if not editor.find_child("Trial",true,false) or not editor.close_modal():
+		flow._fail("local deck could not redraw or leave practice")
+		return
+	await flow._settle()
+	await flow._press("WorkshopDuel")
+	await flow._press("TrialBack")
+	if flow.failed: return
+	if flow.app.current!=editor or not editor.draft.external or not editor.draft.side.has(90079999):
+		flow._fail("script check discarded or changed the local draft")
+		return
 	await flow._press("Undo")
 	if editor.draft.external or not editor.draft.ready or editor.draft.dirty:
 		flow._fail("undo did not unlock the original deck")
 		return
-	print("CDB OK browse, image, missing art, limits, side, YDK, undo")
+	print("CDB OK unified catalog, image, missing art, limits, side, YDK, practice, script guard, undo")
+
+static func unified(editor: Control) -> bool:
+	var pool := editor.get_node("%Pool")
+	return editor.draft.mounted and pool._source==0 and pool._local!=null and pool._local._total>0 and (
+		pool._grid._count()==pool._cards.size()+pool._local._total)
+
+static func query(flow: Node, editor: Control, text: String) -> void:
+	var pool := editor.get_node("%Pool")
+	pool.search.grab_focus()
+	pool.search.text = text
+	pool.search.text_changed.emit(text)
+	await flow.get_tree().create_timer(0.18).timeout
+	await flow._settle()
+	if pool._source!=0 or not pool.search.has_focus() or pool.search.text!=text:
+		flow._fail("catalog query lost focus or changed source")
+		return
+	if not _visible(pool.scroll,pool._grid._cells,int(text)) or pool._grid._count()!=1:
+		flow._fail("catalog query did not isolate the requested card")
+
+static func _add_from_catalog(flow: Node, editor: Control) -> void:
+	var pool := editor.get_node("%Pool")
+	var original: PackedInt32Array = editor.draft.main
+	await query(flow,editor,str(original[0]))
+	if flow.failed: return
+	if not is_same(pool._grid._cells[original[0]].data,editor.cards[original[0]]):
+		flow._fail("combined catalog replaced the package card")
+		return
+	await query(flow,editor,"90079998")
+	if flow.failed: return
+	await flow._press("Pool_90079998")
+	await flow._press("AddCard")
+	if not editor.draft.external or not editor.draft.main.has(90079998) or not editor.draft.drawable:
+		flow._fail("combined search could not add a local card to the main deck")
+		return
+	await flow._press("Undo")
+	await flow._press("ResetSearch")
+	if editor.draft.main!=original or editor.draft.external or not unified(editor):
+		flow._fail("combined catalog change did not undo cleanly")
 
 static func _last_id(editor: Control, total: int) -> int:
 	# 宿主将超出范围的批号钳制到最后一批。只核对末卡，不记录本机卡号。
@@ -274,6 +337,7 @@ static func _scroll_pool(flow: Node, editor: Control) -> void:
 		flow._fail("inline local catalog did not scroll to the final card")
 		return
 	await flow._press("Catalog")
+	await flow._press("ResetSearch")
 	await flow._press("LocalPool")
 	if not pool.is_local() or absi(scroll.scroll_vertical-offset)>1 or not _visible(scroll,pool._grid._cells,last):
 		flow._fail("inline local catalog lost the scroll position across sources")
@@ -282,19 +346,20 @@ static func _scroll_pool(flow: Node, editor: Control) -> void:
 	await flow._settle()
 	if fits: await flow._press("ToggleList")
 
-static func _installed(flow: Node, editor: Control, client: String) -> void:
+static func _installed(flow: Node, client: String) -> void:
 	# 只在调用者指定的本机客户端上检查。此段不保存界面、卡号、路径或卡文。
 	var ids := ["mdpro","ygopro","ygopro2"]
 	for i in 3:
 		if client!="all" and ids[i]!=client: await flow._press("SourceToggle_"+str(i))
 	await flow._press("SourceApply")
-	for frame in 950:
-		if not is_instance_valid(editor._sheet) or flow.failed: break
-		await flow.get_tree().process_frame
+	await Library.return_to_editor(flow)
+	if flow.failed: return
+	var editor: Control = flow.app.current
 	var pool := editor.get_node("%Pool")
-	if not pool.is_local() or editor._local.client!=("file" if client=="all" else client) or pool._grid._cells.is_empty():
+	if not unified(editor) or editor._local.client!=("file" if client=="all" else client) or pool._grid._cells.is_empty():
 		flow._fail("client did not open the right-hand pool: "+client)
 		return
+	await flow._press("LocalPool")
 	await ArtCheck.wait_ready(flow,editor.get_node("LocalArtStream"))
 	var count := 0
 	for slot in pool._grid._cells.values():
@@ -313,12 +378,13 @@ static func _installed(flow: Node, editor: Control, client: String) -> void:
 	print("CDB LIVE OK client=%s rows=%d thumbnails=%d" % [client,pool._local._total,count])
 	await flow._press("Catalog")
 	if client=="all":
-		await flow._press("LocalCards")
-		await flow._press("ManageSources")
+		await Library.manage_from_editor(flow)
 		if flow.failed: return
-		for row: Dictionary in editor._sheet.rows:
+		for row: Dictionary in flow.app.current._sheet.rows:
 			if row.status!="ok" or row.count<=0:
 				flow._fail("an installed client was skipped")
 				return
 			print("SOURCE OK / %s / rows=%d new=%d" % [row.client,row.count,row.added])
 		await flow._press("SourcesBack")
+		await Library.return_to_editor(flow)
+		if not flow.failed: await preload("client_recipe_check.gd").run(flow,flow.app.current)

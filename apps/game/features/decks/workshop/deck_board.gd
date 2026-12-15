@@ -4,7 +4,7 @@ signal created(slot: Button)
 signal command(verb: String)
 
 const Skylight = preload("res://generated/egogui/skin.gd")
-const Ui = preload("editor_style.gd")
+const Ui = preload("res://generated/egogui/decks/editor_style.gd")
 const Slot = preload("slot.gd")
 const ZONES := ["main","extra","side"]
 const TINTS := {"main":Ui.CYAN,"extra":Ui.VIOLET,"side":Ui.GOLD}
@@ -25,7 +25,7 @@ var _words: Dictionary
 
 func setup(words: Dictionary, summary: Control) -> void:
 	_words = words
-	add_theme_stylebox_override("panel",Ui.pane(Color("07182bab"),9))
+	add_theme_stylebox_override("panel",Ui.pane(9,0.70))
 	_stack = Skylight.column(self,8)
 	var tools := Skylight.row(_stack,6)
 	_title = Skylight.label("",23,Ui.PAPER)
@@ -147,7 +147,7 @@ func display(draft: Dictionary, cards: Dictionary) -> void:
 		for index in list.size():
 			var card: Dictionary = cards[list[index]]
 			var group: String = card.frame if zone=="extra" else card.kind
-			types[group] = types.get(group,0)+1
+			if not card.get("unavailable",false): types[group] = types.get(group,0)+1
 			if index < grid.get_child_count():
 				grid.get_child(index).show_card(card)
 				continue

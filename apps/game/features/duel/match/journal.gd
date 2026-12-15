@@ -25,7 +25,11 @@ func event(cue: Dictionary, turn: int) -> Dictionary:
 		card = card.duplicate()
 		card["recorded_effect"] = cue.index
 		card["recorded_turn"] = turn
-	return {"caption":caption,"kind":cue.kind,"team":cue.side,"card":card}
+	return {"caption":caption,"kind":cue.kind,"team":cue.side,"card":card,
+		"link":cue.link,"resolving":cue.resolving,"zone":cue.zone,"destination":cue.destination,
+		"destination_side":cue.destination_side,"amount":cue.amount,"defender":cue.get("defender",""),
+		"direct":cue.kind in ["attack","strike"] and cue.target_slot<0,
+		"pendulum":cue.get("pendulum",false)}
 
 func track(frame: Dictionary, old: Dictionary) -> void:
 	new_effect = ""
@@ -64,8 +68,11 @@ func describe(cue: Dictionary) -> String:
 	if cue.resolving>0 and cue.resolving!=cue.link:
 		link = words["duel.cue.link"].format({"n":cue.resolving})+" → "+link
 	if cue.kind=="activate":
+		var title: String = cue.card.get("name",words["inspect.hidden"])
+		if cue.index<0:
+			return link+words["duel.activated_card"].format({"side":side,"card":title})
 		return link+words["duel.p_activated" if cue.pendulum else "duel.activated"].format({
-			"side":side,"card":cue.card.name,"n":cue.index+1})
+			"side":side,"card":title,"n":cue.index+1})
 	var action: String = words["duel.cue."+cue.kind]
 	if cue.kind=="control":
 		var receiver: String = words["duel.you" if cue.destination_side=="A" else "duel.enemy"]
@@ -87,7 +94,8 @@ func describe(cue: Dictionary) -> String:
 		if cue.destination_side and cue.destination_side!=cue.side:
 			owner = words["duel.you" if cue.destination_side=="A" else "duel.enemy"]
 		dest = "  →  "+owner+words.get("zone."+cue.destination,cue.destination)
-	if cue.kind=="attack" and cue.target_slot>=0:
+	if cue.kind=="attack" and cue.target_slot<0: action = words["duel.cue.direct"]
+	if cue.kind in ["attack","strike"] and cue.target_slot>=0:
 		dest = "  →  "+(cue.defender if cue.defender else words["inspect.hidden"])
 	return link+subject+"   "+action+dest
 

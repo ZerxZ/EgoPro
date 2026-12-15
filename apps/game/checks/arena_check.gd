@@ -19,6 +19,10 @@ func run() -> void:
 	var frozen: Dictionary = _node("Table")._frame
 	await _flow._press("Angle")
 	await _flow._press("Angle")
+	await _flow._press("Angle")
+	if not _node("Table")._field.spatial:
+		_flow._fail("watch camera failed to return to 3D")
+		return
 	await _sizes("21-paused")
 	await _flow._settle()
 	if _node("Table")._frame != frozen:
@@ -63,6 +67,7 @@ func run() -> void:
 			for seat in ["A1","B2"]:
 				await _flow._press("Deck_"+seat)
 				await _flow._press("Pick_astral_mecha")
+				await _flow._press("ConfirmDeck")
 			if _flow.failed: return
 			_team = _node("Lineup").seats()
 			if _team.size() != 4 or _team[1].id != "tushan_ruotao" or _team[0].deck_id != "astral_mecha" or _team[3].deck_id != _team[0].deck_id:
@@ -148,12 +153,16 @@ func _finish(mode: String) -> bool:
 			if voice.seat<0 or voice.seat>=_team.size() or voice.turn!=frame.turn or not table._speech._actor.text.begins_with(_team[voice.seat].name):
 				_flow._fail("commentary did not match public speaker")
 				return false
-			if mode=="Tag" and not voiced and voice.kind!="draw" and "21-line" in _flow.shot_names:
-				voiced = true
-				await _flow.capture_frame("21-line")
 			if mode=="Single" and not voiced and voice.seat==1 and voice.kind=="draw" and "21-away" in _flow.shot_names:
 				voiced = true
 				await _flow.capture_frame("21-away")
+		var stage: Control = table.sequence.show
+		if mode=="Tag" and not voiced and stage.visible and stage.cue.kind=="activate" and stage.progress>.47 and stage._speech.visible:
+			if frame.voices.is_empty() or not stage._speech._actor.text.begins_with(_team[frame.voices[0].seat].name):
+				_flow._fail("activation did not match tag speaker")
+				return false
+			voiced = true
+			await _flow.capture_frame("21-line")
 		for side in [frame.a,frame.b]:
 			for cell in side.monsters+side.spells:
 				if cell.hidden and (not cell.card.is_empty() or cell.has("atk") or cell.has("def")):

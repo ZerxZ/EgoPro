@@ -1,15 +1,19 @@
 extends RefCounted
 
 static func run(flow: Node) -> void:
-	await flow._press("EditDeck")
-	if flow.app.current.find_child("SourcesBack",true,false):
-		await flow._page("workshop","01e-cdb-sources")
+	if "01e-cdb-sources" in flow.shot_names:
+		await flow._press("ManageSources")
+		await flow._page("draft","01e-cdb-sources")
 		await flow._press("SourcesBack")
+	await flow._press("EditDeck")
 	await flow._page("workshop","01e-workshop")
 	if flow.failed: return
 	var editor: Control = flow.app.current
 	if "01e-scale" in flow.shot_names and flow.get_window().size==Vector2i(1440,810):
 		await _scale_pool(flow,editor)
+		if flow.failed: return
+	if "01e-pad" in flow.shot_names:
+		await preload("workshop_pad_check.gd").run(flow,editor)
 		if flow.failed: return
 	var original: PackedInt32Array = editor.draft.main
 	var groups: Array[String] = []
@@ -110,13 +114,14 @@ static func run(flow: Node) -> void:
 	if editor.draft.main != original:
 		flow._fail("YDK import must be a single undo step")
 		return
-	var catalog_checks := ["01e-cdb","01e-cdb-live","01e-cdb-art","01e-cdb-grid","01e-cdb-card","01e-cdb-sources","01e-cdb-pool","01e-cdb-order"]
+	var catalog_checks := ["01e-merged","01e-cdb","01e-cdb-live","01e-cdb-art","01e-cdb-grid","01e-cdb-card","01e-cdb-sources","01e-cdb-pool","01e-cdb-order"]
 	if catalog_checks.any(func(label: String): return label in flow.shot_names):
 		await preload("local_catalog_check.gd").run(flow,editor)
 		if flow.failed: return
 		editor = flow.app.current
 		if "01e-cdb-pool" in flow.shot_names and not editor.tall:
-			await flow._press("LocalPool")
+			await preload("local_catalog_check.gd").query(flow,editor,"90079998")
+			if flow.failed: return
 			var source := editor.find_child("Pool_90079998",true,false) as Control
 			var target := editor.find_child("SideSection",true,false) as Control
 			await _drag(flow,_center(source),_center(target))
@@ -124,6 +129,7 @@ static func run(flow: Node) -> void:
 				flow._fail("dragging an unselected local card did not add it once")
 				return
 			await flow._press("Undo")
+			await flow._press("ResetSearch")
 		if "01e-cdb-order" in flow.shot_names:
 			await preload("source_order_check.gd").run(flow,editor)
 			if flow.failed: return

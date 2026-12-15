@@ -3,6 +3,7 @@ extends PanelContainer
 signal inspected(card: Dictionary)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
 const CardTile := preload("res://features/decks/practice/card_tile.gd")
 const SECTIONS := ["hand", "main", "extra"]
 
@@ -17,7 +18,7 @@ var _positions: Dictionary = {}
 
 
 func setup(model: Dictionary) -> void:
-	var surface := Skylight.panel(Color("0b2540ed"), 18)
+	var surface := Skylight.panel(Color(Palette.night(),0.93), 12)
 	surface.set_content_margin_all(18)
 	add_theme_stylebox_override("panel", surface)
 	_catalog = model
@@ -40,6 +41,16 @@ func setup(model: Dictionary) -> void:
 func set_portrait(tall: bool) -> void:
 	_tall = tall
 	_resize_tiles()
+
+
+func refresh_story_cards(model: Dictionary) -> void:
+	var previous: Array = _catalog[_section]
+	_catalog = model
+	var selected: int = _selection.get(_section,0)
+	for i in previous.size():
+		if not previous[i].get("missing",false) or model[_section][i].get("missing",false): continue
+		_grid.get_child(i).restore_card(model[_section][i])
+		if i==selected: inspected.emit(model[_section][i])
 
 
 func refresh_style() -> void:
@@ -102,13 +113,16 @@ func _tint_tabs() -> void:
 	for i in SECTIONS.size():
 		var selected: bool = SECTIONS[i] == _section
 		var button := _tabs.get_child(i) as Button
-		var base := Skylight.panel(Color("d9f4ff") if selected else Color("224a6b"), 10)
-		base.border_width_bottom = 4
-		base.border_color = Color("47cbff") if selected else Color("356385")
+		var base := Skylight.panel(Palette.glow() if selected else Palette.deep(), 5)
+		base.skew.x = -0.10
+		base.border_width_bottom = 2
+		base.border_color = base.bg_color.darkened(0.23) if selected else Color(Palette.glow(),0.42)
 		button.add_theme_stylebox_override("normal", base)
 		var hover: StyleBoxFlat = base.duplicate()
 		hover.bg_color = hover.bg_color.lightened(0.10)
 		button.add_theme_stylebox_override("hover", hover)
-		var fg := Skylight.INK if selected else Color.WHITE
-		for key in ["font_color", "font_focus_color", "font_hover_color"]:
+		button.add_theme_stylebox_override("pressed", base)
+		button.add_theme_stylebox_override("hover_pressed", hover)
+		var fg := Palette.night() if selected else Color.WHITE
+		for key in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			button.add_theme_color_override(key, fg)

@@ -1,5 +1,7 @@
 extends Button
 
+const Palette := preload("res://generated/egogui/palette.gd")
+
 ## A deck can receive keyboard focus without changing the saved selection.
 @onready var _cover: TextureRect = $Cover
 @onready var _canvas: Control = $Overlay
@@ -71,8 +73,8 @@ func _paint() -> void:
         return
     var edge := Rect2(Vector2.ZERO, size)
     if _tall:
-        _canvas.draw_rect(Rect2(w * 0.57, 0, w * 0.43, h), Color("061d37"))
-    var ink := Color("102b47")
+        _canvas.draw_rect(Rect2(w * 0.57, 0, w * 0.43, h), Palette.night())
+    var ink := Palette.deep()
     _canvas.draw_colored_polygon(PackedVector2Array([
         Vector2.ZERO, Vector2(98, 0), Vector2(79, 56), Vector2(0, 56)
     ]), ink)
@@ -81,10 +83,10 @@ func _paint() -> void:
     _canvas.draw_string(font, Vector2(23, 38), _number, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
     if _selected:
         var center := Vector2(w - 43, 42)
-        _canvas.draw_circle(center, 24, Color("ffdd67"), true, -1.0, true)
+        _canvas.draw_circle(center, 24, Palette.gold(), true, -1.0, true)
         _canvas.draw_polyline(PackedVector2Array([
             center + Vector2(-11, 0), center + Vector2(-3, 8), center + Vector2(12, -9)
-        ]), ink, 5, true)
+        ]), Palette.on_gold(), 5, true)
     var x := w * 0.48 if _tall else 28.0
     var y := (h * 0.5) if _tall else (h - 69)
     var available := maxf(1, w - x - 24)
@@ -97,4 +99,4 @@ func _paint() -> void:
     var stroke := 6.0 if _selected else 2.0
     _canvas.draw_rect(edge.grow(-stroke * 0.5), _accent if _selected else Color("e4f6ffd4"), false, stroke)
     if has_focus():
-        _canvas.draw_rect(edge.grow(-10), Color("ffdd67"), false, 2.5)
+        _canvas.draw_rect(edge.grow(-10), Palette.gold(), false, 2.5)

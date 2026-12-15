@@ -1,6 +1,11 @@
+@IMPORT { read_letter, pair } FROM "../fragments/letter.erk"
+@ALIAS 林飒 = hayate.smile
+
 @EVENT("intro")
 @KOJO letter_on_the_counter
-    hayate.smile: {name}，帮我按住这封信！[-]海风已经把它送到街对面两次了。
-    shiori.normal: 收件人是你。寄件人……[WAIT 0.3]是这家卡店失踪的店主。
-    hayate.normal: 「开门那天，柜台下有三副牌。最先到的三个人，各拿一副。」
-    shiori.smile: 林飒从六点就守在门口。让你先挑，是她自己说的。
+    @SCENE harbor fade 0.35
+    林飒: {name}，帮我按住这封信！[-][@ANIMATE hayate nod 0.3 & @VOICE intro.wind]海风已经把它送到街对面两次了。
+    @LET guest = "shiori"
+    @CALL pair("hayate", guest)
+    shiori.normal: 收件人是你。寄件人……[WAIT 0.3][@FACE hayate normal 0.18 & @CAMERA left 1.12 0.3]是这家卡店失踪的店主。
+    @CALL read_letter(hour: "六")

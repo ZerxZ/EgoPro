@@ -41,7 +41,7 @@ public sealed partial class NativeArenaTests
             """;
         var catalog = new ArenaCatalog(files, [deck]);
         using var runtime = new NativeOcgRuntime();
-        catalog.Initialize(runtime, AppContext.BaseDirectory);
+        catalog.Initialize(runtime);
         using var session = runtime.DuelFactory.Create(42U);
         var errors = new List<string>();
         session.SetErrorHandler(errors.Add);
