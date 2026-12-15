@@ -1,5 +1,6 @@
 """Verify the exported game, not the editor's intermediate output."""
 import argparse
+from hashlib import sha256
 from pathlib import Path
 import struct
 import zipfile
@@ -80,8 +81,10 @@ def android(path):
                 require(f.read(4) == b"\x7fELF", f"Not ELF: {lib}")
                 f.seek(18)
                 require(f.read(2) == b"\xb7\x00", f"Not arm64: {lib}")
-        require(apk.read(prefix + "libocgcore.so") == (CORES / "android-arm64/libocgcore.so").read_bytes(),
-                "Android OCGCore mismatch")
+        core = apk.read(prefix + "libocgcore.so")
+        source = (CORES / "android-arm64/libocgcore.so").read_bytes()
+        require(core == source, f"Android OCGCore mismatch: APK {sha256(core).hexdigest()}, "
+                f"source {sha256(source).hexdigest()}")
         require(not any(n.split("/")[-1].lower() in {"ocgcore.dll", "e_sqlite3.dll"} for n in names),
                 "Windows library in APK")
         for lib in ("EgoPro.Game.dll", "YGOProSharp.WindBot.dll"):

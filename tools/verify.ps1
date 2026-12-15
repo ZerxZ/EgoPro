@@ -227,7 +227,15 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $game 'android/build/build.gradle'))) {
             $options += '--install-android-build-template'
         }
-        Invoke-GameEditor 'export-android' ($options + @('--export-release', 'EgoPro Android', $apk))
+        # Godot's Gradle template tests for the presence of doNotStrip. An installed NDK
+        # can otherwise rewrite even an already stripped OCGCore during packaging.
+        $previousStrip = $env:ORG_GRADLE_PROJECT_doNotStrip
+        try {
+            $env:ORG_GRADLE_PROJECT_doNotStrip = 'true'
+            Invoke-GameEditor 'export-android' ($options + @('--export-release', 'EgoPro Android', $apk))
+        } finally {
+            $env:ORG_GRADLE_PROJECT_doNotStrip = $previousStrip
+        }
         python -X utf8 (Join-Path $PSScriptRoot 'check_release.py') --android $apk
         if ($LASTEXITCODE) { throw 'Android package check failed' }
         Write-Output "Unsigned Android package $apk"

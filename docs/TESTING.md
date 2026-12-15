@@ -31,6 +31,8 @@ dotnet run --project apps/headless -- --project content/projects/starcity --star
 
 两个平台可单独导出。仅压缩本次输出的 `windows/` 目录，保留许可和 notices。Android 首次导出安装 Gradle 模板，`android/` 下文件尚未签名。[发行检查](../tools/check_release.py)核对实际 PCK、APK、原生核心、脚本和声明，不能代替真机验证。Windows 导出验收用隔离副本和固定演出步长，AI 观战允许设置页写入 display.prefs，禁止产生角色档案。
 
+Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`，避免构建机上的 NDK 再次处理已编译的原生库。APK 中的 `libocgcore.so` 必须与对应的 YGOProSharp 库逐字节一致。若失败，先对照检查器输出的两个 SHA-256。
+
 从 [Build & Release EgoPro](../.github/workflows/release.yml) 的 Run workflow 选择 main，可单选 Windows x64、Android arm64 或同时导出，在本次运行的 `EgoPro-verified` 下载成品。手动运行不发布。普通提交不触发打包。全新构建机使用 [ci_export.ps1](../tools/ci_export.ps1) 准备工具并调用同一套验证。Windows 在无窗口模式下按实际时间等待原生房间完成。
 
 发布前同步项目版本、Android versionName、递增的 versionCode 和 Windows 版本字段。推送新标签 `v年.月.日-preview.序号` 会从源码构建两端并发布预览，`v年.月.日` 用于正式版。两个平台共用 `SHA256SUMS.txt`。签名任务单独运行，无需检出工程，使用仓库的四项 ANDROID 机密，证书和 16 KiB 对齐必须通过。没有调试签名回退。
