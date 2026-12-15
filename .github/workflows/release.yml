@@ -2,17 +2,26 @@ name: Build & Release EgoPro (Windows / Android)
 
 on:
   push:
-    tags: ['v[0-9]*']
+    tags:
+      - 'v[0-9]*'
   workflow_dispatch:
     inputs:
+      version_override:
+        description: '可选自定义版本号（留空自动生成 YYYY.MM.DD-r序号）'
+        required: false
+        default: ''
       build_desktop:
-        description: 打包 Windows x64
+        description: '打包桌面端 (Windows x64)'
         type: boolean
         default: true
       build_android:
-        description: 打包 Android arm64 并签名
+        description: '打包安卓 APK (arm64-v8a，固定密钥签名)'
         type: boolean
         default: true
+      publish_prerelease:
+        description: '手动触发时同时发布 GitHub Pre-Release'
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,6 +31,14 @@ permissions:
   contents: read
 
 env:
+  GODOT_TAG: '4.7.2-stable'
+  DOTNET_VERSION: '10.0.203'
+  OCG_NATIVE_CORES: 'YGOProSharp.Native:ocgcore'
+  # 规避 Godot 4 Windows *_console.exe Job Object 等待 Roslyn/MSBuild 常驻编译服务导致导出后永久挂起（godotengine/godot#110101）
+  UseSharedCompilation: 'false'
+  MSBUILDDISABLENODEREUSE: '1'
+  DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   WINDOWS: EgoPro-Windows-x64.zip
   UNSIGNED: EgoPro-Android-arm64.unsigned.apk
   SIGNED: EgoPro-Android-arm64.apk
@@ -29,7 +46,8 @@ env:
   ANDROID: ${{ github.event_name == 'push' || inputs.build_android }}
 
 jobs:
-  plan:
+  version-and-test:
+    name: 📌 Version & Quality Gate
     if: >-
       github.repository == 'ZerxZ/EgoPro' &&
       ((github.event_name == 'push' && github.event.created && !github.event.deleted) ||
@@ -37,11 +55,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      release_version: ${{ steps.ver.outputs.RELEASE_VERSION }}
+      android_version_code: ${{ steps.ver.outputs.ANDROID_VERSION_CODE }}
       draft: ${{ steps.source.outputs.draft }}
       apk: ${{ steps.source.outputs.apk }}
       zip: ${{ steps.source.outputs.zip }}
       tag: ${{ steps.source.outputs.tag }}
     steps:
+      - name: Compute release version and Android versionCode
+        id: ver
+        shell: bash
+        env:
+          OVERRIDE: ${{ inputs.version_override }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            RV="$GITHUB_REF_NAME"
+          elif [[ -n "$OVERRIDE" ]]; then
+            RV="$OVERRIDE"
+          else
+            RV="$(date -u '+%Y.%m.%d')-r$GITHUB_RUN_NUMBER"
+          fi
+          CLEAN="${RV#v}"
+          [[ "$CLEAN" =~ ^([0-9]{1,4})\.([0-9]{1,2})\.([0-9]{1,2})(-[A-Za-z0-9][A-Za-z0-9.-]{0,40})?$ ]] || {
+            echo '::error::Use X.Y.Z or YYYY.MM.DD-preview.N'
+            exit 1
+          }
+          MAJ="${BASH_REMATCH[1]}"
+          MIN="${BASH_REMATCH[2]}"
+          PAT="${BASH_REMATCH[3]}"
+          VC=$(( 10#$MAJ * 1000000 + 10#$MIN * 10000 + 10#$PAT * 100 + ($GITHUB_RUN_NUMBER % 100) ))
+          (( VC > 0 && VC <= 2100000000 ))
+          echo "RELEASE_VERSION=$RV" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_VERSION_CODE=$VC" >> "$GITHUB_OUTPUT"
+          echo "Version=$RV | Android versionCode=$VC"
       - name: Choose source build or pinned local exports
         id: source
         shell: bash
@@ -51,7 +98,6 @@ jobs:
           set -euo pipefail
           [[ "$DESKTOP" == true || "$ANDROID" == true ]] || { echo 'Choose at least one platform.'; exit 1; }
           [[ "$GITHUB_EVENT_NAME" == push ]] || exit 0
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+(\.[0-9]+){2}(-preview\.[0-9]+)?$ ]]
           base="repos/$GITHUB_REPOSITORY"
           ref=$(gh api "$base/git/ref/tags/$GITHUB_REF_NAME" --jq .object)
           tag=$(jq -er .sha <<< "$ref")
@@ -72,17 +118,15 @@ jobs:
           [[ "$draft" =~ ^[1-9][0-9]*$ && "$apk" =~ ^[0-9a-f]{64}$ && "$zip" =~ ^[0-9a-f]{64}$ ]]
           printf 'draft=%s\napk=%s\nzip=%s\n' "$draft" "$apk" "$zip" >> "$GITHUB_OUTPUT"
 
+  # 复用一次 Godot 导入及原生依赖构建，平台选择由手动参数控制。
   build:
-    needs: plan
-    if: needs.plan.outputs.draft == ''
+    needs: version-and-test
+    if: needs.version-and-test.outputs.draft == ''
     runs-on: windows-2025
     timeout-minutes: 50
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      MSBUILDDISABLENODEREUSE: '1'
-      DOTNET_CLI_USE_MSBUILD_SERVER: '0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout EgoPro
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: EgoPro
           persist-credentials: false
@@ -94,26 +138,62 @@ jobs:
             tools
             tests
             labs
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout EraScript
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ZerxZ/EraScript
           ref: 896b03982af0797dddf84778b0d3852a5d56c24d
           path: EraScript
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout YGOProSharp
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ZerxZ/YGOProSharp
           ref: b8d136f1a72f761cdfe5d8b9e79dcab3c77ad5eb
           path: YGOProSharp
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: 10.0.203
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         if: env.ANDROID == 'true'
         with:
           distribution: temurin
           java-version: '17'
+      - name: Cache Gradle Dependencies
+        if: env.ANDROID == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ env.GODOT_TAG }}-${{ hashFiles('EgoPro/apps/game/export_presets.cfg') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-${{ env.GODOT_TAG }}-
+      - name: Patch project and platform versions in the runner checkout
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          VER_CODE: ${{ needs.version-and-test.outputs.android_version_code }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = os.environ['REL_VER'].removeprefix('v')
+          path = Path('EgoPro/apps/game/export_presets.cfg')
+          text = path.read_text(encoding="utf-8")
+          text = re.sub(r'^version/code=\d+$', f'version/code={os.environ["VER_CODE"]}', text, flags=re.M)
+          text = re.sub(r'^version/name="[^"]*"$', f'version/name="{version}"', text, flags=re.M)
+          win = version.split("-")[0] + "." + str(int(os.environ["VER_CODE"]) % 100)
+          text = re.sub(r'^application/(file|product)_version="[^"]*"$', rf'application/\1_version="{win}"', text, flags=re.M)
+          path.write_text(text, encoding="utf-8")
+          project = path.with_name("project.godot")
+          text = re.sub(r'^config/version="[^"]*"$', f'config/version="{version}"', project.read_text(encoding="utf-8"), flags=re.M)
+          project.write_text(text, encoding="utf-8")
+          PY
       - name: Export and exercise the game
         shell: pwsh
         working-directory: EgoPro
@@ -127,10 +207,11 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [plan, build]
+    name: 🚀 Publish Release
+    needs: [version-and-test, build]
     if: >-
-      !cancelled() && needs.plan.result == 'success' &&
-      (needs.build.result == 'success' || needs.plan.outputs.draft != '')
+      !cancelled() && needs.version-and-test.result == 'success' &&
+      (needs.build.result == 'success' || needs.version-and-test.outputs.draft != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -139,14 +220,15 @@ jobs:
       run:
         shell: bash
     env:
-      DRAFT: ${{ needs.plan.outputs.draft }}
-      TAG_SHA: ${{ needs.plan.outputs.tag }}
-      APK_HASH: ${{ needs.plan.outputs.apk }}
-      ZIP_HASH: ${{ needs.plan.outputs.zip }}
+      DRAFT: ${{ needs.version-and-test.outputs.draft }}
+      TAG_SHA: ${{ needs.version-and-test.outputs.tag }}
+      APK_HASH: ${{ needs.version-and-test.outputs.apk }}
+      ZIP_HASH: ${{ needs.version-and-test.outputs.zip }}
       CERT_SHA256: 07db2b63bab7123054ea47ed28b0eb6d112e2383309f38ef00e50c19f53fd419
     steps:
       # No source checkout or execution of the project in this job.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: env.DRAFT == ''
         with:
           name: export-inputs
@@ -166,6 +248,75 @@ jobs:
           gh api -H 'Accept: application/octet-stream' "$base/releases/assets/$asset" > "$UNSIGNED"
           printf '%s  %s\n' "$APK_HASH" "$UNSIGNED" | sha256sum --check
           echo "INPUT_ID=$asset" >> "$GITHUB_ENV"
+      - name: Audit Android APK Native ELF ABI (arm64-v8a Bionic Gate)
+        if: env.ANDROID == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, struct, sys, zipfile
+
+          apk_path = os.environ['UNSIGNED']
+          errors = []
+          with zipfile.ZipFile(apk_path, "r") as z:
+              names = z.namelist()
+              arm64_sos = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
+              print(f"Found {len(arm64_sos)} arm64-v8a native libraries:")
+              cores = [pair.split(":")[1] for pair in os.environ["OCG_NATIVE_CORES"].split()]
+              for req in (
+                  *(f"lib/arm64-v8a/lib{core}.so" for core in cores),
+                  "lib/arm64-v8a/libe_sqlite3.so",
+                  "lib/arm64-v8a/libgodot_android.so",
+                  "lib/arm64-v8a/libmonosgen-2.0.so",
+                  "lib/arm64-v8a/libSystem.Native.so",
+              ):
+                  if names.count(req) != 1:
+                      errors.append(f"Missing or duplicate required native library: {req}")
+
+              for so in sorted(arm64_sos):
+                  data = z.read(so)
+                  if len(data) < 64 or data[:4] != b"\x7fELF":
+                      errors.append(f"{so}: not a valid ELF binary")
+                      continue
+                  ei_class = data[4]
+                  e_machine = struct.unpack_from("<H", data, 18)[0]
+                  if ei_class != 2 or e_machine != 183:
+                      errors.append(f"{so}: expected ELF64 aarch64 (class=2, machine=183), got class={ei_class}, machine={e_machine}")
+                      continue
+                  e_shoff = struct.unpack_from("<Q", data, 40)[0]
+                  e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 58)
+                  needed = []
+                  if e_shoff and e_shnum:
+                      secs = [struct.unpack_from("<IIQQQQIIQQ", data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+                      shstr_off = secs[e_shstrndx][4]
+                      cstr = lambda o: data[o:data.find(b"\0", o)].decode("utf-8", "replace")
+                      dyn = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynamic"), None)
+                      dynstr = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynstr"), None)
+                      if dyn and dynstr:
+                          pos, end = dyn[4], dyn[4] + dyn[5]
+                          while pos < end:
+                              tag, val = struct.unpack_from("<qQ", data, pos)
+                              pos += 16
+                              if tag == 0:
+                                  break
+                              if tag == 1:
+                                  needed.append(cstr(dynstr[4] + val))
+                  bad_deps = [d for d in needed if d in ("libc.so.6", "libstdc++.so.6", "libgcc_s.so.1", "libm.so.6") or d.startswith("ld-linux")]
+                  if bad_deps:
+                      errors.append(f"{so}: linked against desktop Linux glibc ({bad_deps}) instead of Android Bionic!")
+                  print(f"  [OK] {so} ({len(data)} B, aarch64, needed={needed})")
+
+              leaked = [n for n in names if (n.startswith("lib/") and n.endswith(".so") and not n.startswith("lib/arm64-v8a/"))
+                        or ("runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64", "android-x64", "android-arm", "android-x86")))]
+              if leaked:
+                  errors.append(f"Foreign desktop/x64 runtime binaries leaked into Android APK: {leaked[:8]}")
+
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("[PASS] Android APK native ELF64 aarch64 / Bionic ABI audit passed!")
+          PY
       - name: Check application and align native libraries
         if: env.ANDROID == 'true'
         run: |
@@ -207,33 +358,58 @@ jobs:
           [[ "${cert,,}" == "$CERT_SHA256" ]]
           zipalign -c -P 16 4 "$SIGNED"
 
-      - name: Produce checksums for the selected platforms
+      - name: Generate SHA256SUMS & Release Notes
+        shell: bash
+        env:
+          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+          VC: ${{ needs.version-and-test.outputs.android_version_code }}
+          CERT_SHA: ${{ env.CERT_SHA256 }}
         run: |
           set -euo pipefail
-          mkdir final
+          mkdir release_assets
+          if [[ "$DESKTOP" == true && -z "$DRAFT" ]]; then mv "$WINDOWS" release_assets/; fi
+          if [[ "$ANDROID" == true ]]; then mv "$SIGNED" release_assets/; fi
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          if [[ -n "$DRAFT" ]]; then
+            printf '%s  %s\n' "$ZIP_HASH" "$WINDOWS" >> SHA256SUMS.txt
+          fi
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          cat > ../release_notes.md <<EOF
+          ## EgoPro ${REL_VER}
+
+          EgoPro 自有代码采用 [AGPL-3.0-or-later](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/COPYING)。
+          [本次构建的项目源码](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}) · [授权范围](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/LICENSE) · [第三方声明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/THIRD_PARTY_NOTICES.md)
+
+          [构建说明及依赖源码](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/TESTING.md#发布预览版)。两端均含许可及第三方声明。
+
+          ### 下载与运行
+
+          以本次附件为准。用同一发布页的 \`SHA256SUMS.txt\` 核对下载文件。
+          EOF
           if [[ "$DESKTOP" == true ]]; then
-            if [[ -n "$DRAFT" ]]; then
-              printf '%s  %s\n' "$ZIP_HASH" "$WINDOWS" > final/SHA256SUMS.txt
-            else
-              mv "$WINDOWS" final/
-              (cd final && sha256sum "$WINDOWS" > SHA256SUMS.txt)
-            fi
+            echo '- Windows x64 请完整解压后运行 `EgoPro.Game.exe`。' >> ../release_notes.md
           fi
           if [[ "$ANDROID" == true ]]; then
-            mv "$SIGNED" final/
-            (cd final && sha256sum "$SIGNED" >> SHA256SUMS.txt)
+            cat >> ../release_notes.md <<EOF
+
+          ### Android arm64-v8a
+
+          - \`versionCode=${VC}\`
+          - 固定证书签名，包名 \`org.egopro.next\`
+          - 证书 SHA-256 \`${CERT_SHA:-N/A}\`
+          EOF
           fi
-          cat final/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Keep manual builds in Actions
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: EgoPro-verified
-          path: final/*
+          path: release_assets/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-      - name: Create a versioned release or return verified files to the pinned draft
+      - name: Verify the tag and return locally prepared previews to their draft
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -246,7 +422,7 @@ jobs:
               .draft and .prerelease and .tag_name == env.GITHUB_REF_NAME and (.assets | length) == 2 and
               any(.assets[]; .name == env.UNSIGNED and (.id | tostring) == env.INPUT_ID) and
               any(.assets[]; .name == env.WINDOWS and .digest == ("sha256:" + env.ZIP_HASH))' > /dev/null
-            for file in final/*; do
+            for file in release_assets/*; do
               name=$(basename "$file")
               curl --fail --silent --show-error --request POST --header @- \
                 --header 'Content-Type: application/octet-stream' --upload-file "$file" \
@@ -254,12 +430,16 @@ jobs:
                 <<< "Authorization: Bearer $GH_TOKEN" |
                 jq -e --arg name "$name" '.state == "uploaded" and .name == $name' > /dev/null
             done
-          else
-            flags=()
-            if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then flags+=(--prerelease --latest=false); fi
-            gh release create "$GITHUB_REF_NAME" final/* --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "EgoPro $GITHUB_REF_NAME · Windows / Android" "${flags[@]}" \
-              --notes "Windows x64 请完整解压后运行 EgoPro.Game.exe。Android arm64 请安装签名 APK。
-
-          [构建说明及依赖源码](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/TESTING.md#发布预览版) · [第三方声明](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/THIRD_PARTY_NOTICES.md)"
           fi
+      - name: Create or Update Versioned GitHub Release
+        if: env.DRAFT == '' && (github.ref_type == 'tag' || inputs.publish_prerelease)
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('prerelease-{0}', needs.version-and-test.outputs.release_version) }}
+          name: ${{ github.ref_type == 'tag' && format('EgoPro {0}', needs.version-and-test.outputs.release_version) || format('EgoPro Pre-Release {0}', needs.version-and-test.outputs.release_version) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_type != 'tag' || contains(github.ref_name, '-') }}
+          overwrite_files: false
+          fail_on_unmatched_files: true
+          body_path: release_notes.md
+          files: release_assets/*
