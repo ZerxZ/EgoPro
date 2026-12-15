@@ -64,8 +64,37 @@ public sealed class DeckDraft
     public void ExtendPool(DraftPool expanded)
     {
         expanded.ValidateExtension(_pool);
-        _limits = new(expanded.Cards, Table);
-        _pool = expanded.Cards;
+        BindPool(expanded, new(expanded.Cards, Table));
+    }
+
+    /// <summary>同一工坊的所有草稿先校验、再同时换库。保留各自的限表、编辑位置和原始配方。</summary>
+    public static void ReplaceLocalPool(IEnumerable<DeckDraft> drafts, DraftPool previous, DraftPool next)
+    {
+        var all = drafts.ToArray();
+        var referenced = new HashSet<int>();
+        foreach (var draft in all)
+        {
+            if (!ReferenceEquals(draft._pool, previous.Cards))
+                throw new InvalidOperationException("草稿与卡库不属于同一会话");
+            referenced.Add(draft._source.Cover);
+            // 撤销上限可能已挤掉初始配方。重置和重做都必须继续可用。
+            foreach (var recipe in draft._history.Append(draft._original))
+            {
+                referenced.UnionWith(recipe.Main);
+                referenced.UnionWith(recipe.Extra);
+                referenced.UnionWith(recipe.Side);
+                referenced.UnionWith(recipe.Pickups);
+            }
+        }
+        next.ValidateReplacement(previous, referenced);
+        var prepared = all.Select(draft => (Draft: draft, Limits: new DraftLimits(next.Cards, draft.Table))).ToArray();
+        foreach (var (draft, limits) in prepared) draft.BindPool(next, limits);
+    }
+
+    private void BindPool(DraftPool pool, DraftLimits limits)
+    {
+        _limits = limits;
+        _pool = pool.Cards;
         Revision++;
     }
 

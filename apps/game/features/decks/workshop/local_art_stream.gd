@@ -12,6 +12,11 @@ func _init() -> void:
 	name = "LocalArtStream"
 	set_process(false)
 
+func reset() -> void:
+	_waiting.clear()
+	_recent.clear()
+	set_process(false)
+
 func read(compact: bool, code: int) -> Art.Request:
 	# 两种分辨率独立排队。原图请求排在缩图前，关闭详情即可释放原图。
 	var key := code if compact else -code

@@ -14,7 +14,7 @@ public partial class BackendBridge : Node
     [Signal] public delegate void RejectedEventHandler(string reason);
 
     private FrontDesk? _desk;
-    private LocalCardMount _localCards = new();
+    private LocalCardMount? _localCards;
     private PackFiles? _files;
     private ArenaFeed? _arena;
     private readonly MatchClock _matchClock = new(TimeProvider.System);
@@ -64,8 +64,13 @@ public partial class BackendBridge : Node
                 ["reduce_motion"] = settings.ReduceMotion, ["card_trim"] = CardPreview.Trim
             };
             _preferencesPath = directory;
-            _localCards.Close();
-            _localCards = new();
+            _localCards?.Close();
+            _localCards = OS.GetName() switch
+            {
+                "Android" => new(directory, true),
+                "Windows" or "Linux" or "macOS" or "FreeBSD" or "NetBSD" or "OpenBSD" or "BSD" => new(directory, false),
+                _ => null
+            };
             StopDuel();
             _arena?.Dispose();
             _arena = null;
@@ -123,7 +128,7 @@ public partial class BackendBridge : Node
                 _ => ""
             };
             _desk.Act(revision, action, value, Field("gender"));
-            if (_desk.Area != Area.Workshop) _localCards.Cancel();
+            if (_desk.Area != Area.Workshop) _localCards?.Cancel();
             if (_desk.Area != Area.Arena) _arena?.Stop();
             if (_desk.Area != Area.Duel) StopDuel();
             var next = action == "cast" && _desk.Area == Area.Home
@@ -144,7 +149,7 @@ public partial class BackendBridge : Node
 
     public override void _ExitTree()
     {
-        _localCards.Close();
+        _localCards?.Close();
         StopDuel();
         _arena?.Dispose();
     }

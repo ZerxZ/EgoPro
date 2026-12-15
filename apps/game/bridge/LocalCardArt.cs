@@ -3,45 +3,66 @@ using Godot;
 
 namespace EgoPro.Game;
 
-/// <summary>只解析卡库旁的 pics/数字.jpg 或 .png。文件名来自已准入的卡号，视图拿不到磁盘路径。</summary>
+/// <summary>只在选定来源的图片目录内按卡号取图，视图拿不到磁盘路径。</summary>
 internal static class LocalCardArt
 {
     // 每个工作任务独占一张 CPU 图像，移交后仅主线程能创建纹理。
-    public static Image? Decode(string database, int id, bool compact, CancellationToken token)
+    public static Image? Decode(IReadOnlyList<string> folders, int id, bool compact, CancellationToken token,
+        AndroidCardStorage? storage)
     {
-        var folder = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(database))!, "pics"));
+        foreach (var path in folders)
+        {
+            if (token.IsCancellationRequested) return null;
+            try
+            {
+                var image = storage == null
+                    ? ReadFolder(new DirectoryInfo(path), id, compact, token)
+                    : Pixels(storage.ReadArt(path, id, token), compact, token);
+                if (image != null) return image;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                                       or NotSupportedException or OverflowException) { }
+        }
+        return null;
+    }
+
+    private static Image? ReadFolder(DirectoryInfo folder, int id, bool compact, CancellationToken token)
+    {
+        if (!Regular(folder)) return null;
+        foreach (string extension in new[] { ".png", ".jpg" })
+        {
+            if (token.IsCancellationRequested) return null;
+            var file = new FileInfo(Path.Combine(folder.FullName, id + extension));
+            if (!file.Exists || (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) continue;
+            using var input = file.OpenRead();
+            if (input.Length is < 24 or > 8 * 1024 * 1024) continue;
+            byte[] bytes = new byte[input.Length];
+            input.ReadExactly(bytes);
+            if (Pixels(bytes, compact, token) is { } pixels) return pixels;
+        }
+        return null;
+    }
+
+    private static Image? Pixels(byte[]? bytes, bool compact, CancellationToken token)
+    {
+        if (bytes is not { Length: >= 24 and <= 8 * 1024 * 1024 }) return null;
+        bool png = bytes[0] == 137;
+        if (!SafeSize(bytes, png) || token.IsCancellationRequested) return null;
+        var pixels = new Image();
         try
         {
-            if (!Regular(folder)) return null;
-            foreach (string extension in new[] { ".jpg", ".png" })
-            {
-                if (token.IsCancellationRequested) return null;
-                var file = new FileInfo(Path.Combine(folder.FullName, id + extension));
-                if (!file.Exists || (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) continue;
-                using var input = file.OpenRead();
-                if (input.Length is < 24 or > 8 * 1024 * 1024) continue;
-                byte[] bytes = new byte[input.Length];
-                input.ReadExactly(bytes);
-                bool png = extension == ".png";
-                if (!SafeSize(bytes, png) || token.IsCancellationRequested) continue;
-                var pixels = new Image();
-                try
-                {
-                    if ((png ? pixels.LoadPngFromBuffer(bytes) : pixels.LoadJpgFromBuffer(bytes)) != Error.Ok) continue;
-                    if (token.IsCancellationRequested) return null;
-                    if (compact)
-                        while (Math.Max(pixels.GetWidth(), pixels.GetHeight()) > 384)
-                            pixels.ShrinkX2();
-                    pixels.GenerateMipmaps();
-                    var result = pixels;
-                    pixels = null;
-                    return result;
-                }
-                finally { pixels?.Dispose(); }
-            }
+            if ((png ? pixels.LoadPngFromBuffer(bytes) : pixels.LoadJpgFromBuffer(bytes)) != Error.Ok) return null;
+            if (token.IsCancellationRequested) return null;
+            if (compact)
+                while (Math.Max(pixels.GetWidth(), pixels.GetHeight()) > 384)
+                    pixels.ShrinkX2();
+            pixels.GenerateMipmaps();
+            var result = pixels;
+            pixels = null;
+            return result;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return null;
+        finally { pixels?.Dispose(); }
     }
 
     private static bool Regular(DirectoryInfo directory) =>

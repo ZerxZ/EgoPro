@@ -63,6 +63,13 @@ public sealed class FreeDecks
     public void MountLocal(IReadOnlyList<CardData> cards)
     {
         if (_localCards.Count != 0) throw new InvalidOperationException("本次会话已载入本地卡库");
+        ReplaceLocal(cards);
+    }
+
+    /// <summary>按来源优先级取首张可用的同号卡。空列表卸载，替换失败时沿用原卡库和所有草稿。</summary>
+    public void ReplaceLocal(IReadOnlyList<CardData> cards)
+    {
+        if (cards.Count == 0 && _localCards.Count == 0) return;
         var index = new Dictionary<int, CardData>();
         foreach (var card in cards)
         {
@@ -70,14 +77,15 @@ public sealed class FreeDecks
                 || card.Limit is < 0 or > 3 || (card.Type & 7) is not (1 or 2 or 4)) continue;
             index.TryAdd(card.Id, card);
         }
-        if (index.Count == 0) throw new InvalidDataException("本地卡库没有可追加的卡片");
+        if (cards.Count != 0 && index.Count == 0) throw new InvalidDataException("本地卡库没有可追加的卡片");
 
         var sorted = CardCatalog.InDeckOrder(_package.All.Concat(index.Values)).ToArray();
-        var expanded = BuildPool(sorted);
-        foreach (var draft in _drafts.Values) draft.ExtendPool(expanded);
-        _pool = expanded;
+        var next = BuildPool(sorted);
+        var ordered = Array.AsReadOnly(sorted.Where(c => index.ContainsKey(c.Id)).ToArray());
+        DeckDraft.ReplaceLocalPool(_drafts.Values, _pool, next);
+        _pool = next;
         _localCards = index;
-        LocalCards = Array.AsReadOnly(sorted.Where(c => index.ContainsKey(c.Id)).ToArray());
+        LocalCards = ordered;
     }
 
     private static string LocalId(string name) => "local:" + name;

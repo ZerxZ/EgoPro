@@ -45,3 +45,21 @@ with sqlite3.connect(folder / "cards.cdb") as db:
         name, effect = spells[i] if i < len(spells) else (f"星辉信标 {i+1}", "抽1张卡。")
         db.execute("INSERT INTO texts VALUES(?,?,?)", (90079000+i,name,effect))
 db.close()
+if "--order" in sys.argv:
+    # 同号异文，无插图。优先时应从较低顺位的库补图。
+    (folder / "扩展").mkdir()
+    with sqlite3.connect(folder / "扩展" / "星轨校订.cdb") as patch:
+        patch.execute("CREATE TABLE datas(id INTEGER PRIMARY KEY,ot,alias,setcode,type,level,race,attribute,atk,def)")
+        patch.execute("CREATE TABLE texts(id INTEGER PRIMARY KEY,name,desc)")
+        patch.execute("INSERT INTO datas VALUES(90079999,4,0,0,33,6,32,16,2400,1600)")
+        patch.execute("INSERT INTO texts VALUES(90079999,'苍雷战骑 雷欧 · 破晓','校订版卡文')")
+    patch.close()
+    # 三种非默认安装位置。YGOPro 直接用上方的 cards.cdb 与 pics。
+    for location, count in (("MDPro3/Data/locales/zh-CN", 5), ("YGOPro2/cdb", 9)):
+        target = folder / "Games" / location
+        target.mkdir(parents=True)
+        with sqlite3.connect(target / "cards.cdb") as client:
+            client.execute("ATTACH DATABASE ? AS sample", (str(folder / "cards.cdb"),))
+            client.execute("CREATE TABLE datas AS SELECT * FROM sample.datas ORDER BY id LIMIT ?", (count,))
+            client.execute("CREATE TABLE texts AS SELECT * FROM sample.texts WHERE id IN (SELECT id FROM datas)")
+        client.close()

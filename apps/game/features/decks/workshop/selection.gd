@@ -162,6 +162,13 @@ func fit(portrait: bool) -> void:
 func refresh_style() -> void:
 	_thumbnail.face.refresh_style()
 
+func forget_external(remaining: Dictionary) -> void:
+	for index in range(_history.size()-1,-1,-1):
+		if remaining.has(_history[index]): continue
+		_history.remove_at(index)
+		if index<=_cursor: _cursor -= 1
+	_viewed = -1
+
 func _art(card: Dictionary) -> void:
 	_thumbnail.setup(card)
 	_banner.texture = _thumbnail.face.illustration()

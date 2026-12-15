@@ -15,7 +15,7 @@ dotnet test tests/EgoPro.Duel.Tests/EgoPro.Duel.Tests.csproj -m:1 --logger 'cons
 
 [NativeArena](NativeArena.cs) 使用现有卡片目录和卡组契约，检查 40 张主卡、0 至 15 张额外卡、分区与同名合计上限。使用 C# 调用时可自行指定每席卡组 ID。双打的 0、1 号席位为 A 队，2、3 号席位为 B 队。原生库接入仅通过 YGOProSharp。入口无需 Godot、世界模型、剧情脚本、用户存档或外部卡库。
 
-[LocalCardDatabase](Cards/LocalCardDatabase.cs)仅供[本地构筑](../decks/README.md#本地卡库)只读查阅卡片和导出编号，不会为原生房间注册卡片或装载外部脚本。
+[本地构筑](../decks/README.md#本地卡库)通过 [LocalCardCollection](Cards/LocalCardCollection.cs) 按已确认的来源顺序合并卡文与卡图候选位置。[LocalCardDatabase](Cards/LocalCardDatabase.cs) 共用表结构与容量校验，桌面直接只读打开本机文件，Android 由宿主递交授权文档的内存快照。[LocalCardArchive](Cards/LocalCardArchive.cs) 仅索引卡图包中的数字卡号。上述数据用于工坊查卡、临时构筑和导出编号，不会为原生房间注册卡片或装载外部脚本。
 
 [本地房间](Room/SpectatorRoom.cs)采用大师规则 5，单打初始 8,000 LP，双打每队 16,000 LP。房间只开放内存传输。WindBot 使用 Lucky 通用策略，从本局临时 YDK 读取已经校验的卡组。运行目录须可写，结束或取消时回收临时文件。由于上游 WindBot 配置在进程中共享，同一进程的各局按次序执行。
 

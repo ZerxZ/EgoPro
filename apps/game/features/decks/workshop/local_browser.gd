@@ -2,23 +2,19 @@ extends "editor_sheet.gd"
 ## 卡库由宿主只读载入。页面只保留当前页，查卡和翻页不改变工坊的选中卡或搜索记录。
 
 signal inspect(code: int)
+signal configure
 
 const Entry := preload("local_card_row.gd")
 const Preview := preload("limit_preview.gd")
 const KINDS := ["","monster","spell","trap"]
-const Folder := preload("res://generated/starcity/art/icons/folder-open.svg")
+const Settings := preload("res://generated/starcity/art/icons/settings.svg")
 const GridIcon := preload("res://generated/starcity/art/icons/layers.svg")
 const ListIcon := preload("res://generated/starcity/art/icons/menu.svg")
 
 var items: GridContainer
 var grid_mode := false
 var _request: Callable
-var _poll := Timer.new()
 var _delay := Timer.new()
-var _prompt: VBoxContainer
-var _state: Label
-var _choose: Button
-var _cancel: Button
 var _count: Label
 var _panes: BoxContainer
 var _scroll: ScrollContainer
@@ -51,30 +47,21 @@ func setup(text: Dictionary, request: Callable) -> void:
 	_count.name = "LocalCount"
 	bar.add_child(_count)
 	bar.move_child(_back,-1)
-	_prompt = Skylight.column(body,14)
-	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
-	Skylight.fill(_prompt,true)
-	_state = _caption(_prompt,"workshop.local_hint",22,Ui.PAPER)
-	_state.name = "LocalState"
-	_choose = Ui.button(_prompt,"LocalChoose",words["workshop.local_choose"],true)
-	_choose.icon = Folder
-	_choose.custom_minimum_size = Vector2(260,56)
-	_choose.size_flags_horizontal = SIZE_SHRINK_CENTER
-	_choose.pressed.connect(_pick_file)
-	_cancel = Ui.button(_prompt,"LocalCancel",words["common.cancel"])
-	_cancel.custom_minimum_size = Vector2(160,50)
-	_cancel.size_flags_horizontal = SIZE_SHRINK_CENTER
-	_cancel.pressed.connect(func(): _load_state(_request.call("local_cancel",0,"","")))
-	_caption(_prompt,"workshop.local_pics",18,Ui.MUTED)
+	var manage := Ui.button(bar,"ManageSources",words["workshop.sources_title"])
+	manage.icon = Settings
+	manage.pressed.connect(configure.emit)
+	bar.move_child(_back,-1)
 	_caption(body,"error.external_export",17,Ui.MUTED)
-	_poll.wait_time = 0.1
-	_poll.timeout.connect(_refresh_state)
-	add_child(_poll)
 	_delay.one_shot = true
 	_delay.wait_time = 0.15
 	_delay.timeout.connect(_find)
 	add_child(_delay)
-	_refresh_state()
+	var state: Dictionary = _request.call("local_state",0,"","")
+	_total = state.total
+	if state.client!="file": bar.get_child(0).text = words["workshop.local_"+state.client]
+	_build_browser()
+	_find()
+	if state.skipped>0: _feedback.text = words["workshop.local_skip"].format({"n":state.skipped})
 
 func _caption(parent: Control, key: String, pixels: int, ink: Color) -> Label:
 	var label := Skylight.label(words[key],pixels,ink)
@@ -82,50 +69,6 @@ func _caption(parent: Control, key: String, pixels: int, ink: Color) -> Label:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(label)
 	return label
-
-func _pick_file() -> void:
-	var picker := FileDialog.new()
-	picker.title = words["workshop.local_choose"]
-	picker.access = FileDialog.ACCESS_FILESYSTEM
-	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	picker.use_native_dialog = true
-	picker.add_filter("*.cdb",words["workshop.local_title"])
-	picker.file_selected.connect(select_file)
-	picker.file_selected.connect(picker.queue_free.unbind(1))
-	picker.canceled.connect(picker.queue_free)
-	add_child(picker)
-	picker.popup_centered_ratio(0.8)
-
-func select_file(path: String) -> void:
-	if not _panes and _poll.is_stopped():
-		_load_state(_request.call("local_mount",0,"",path))
-
-func _refresh_state() -> void:
-	_load_state(_request.call("local_state",0,"",""))
-
-func _load_state(result: Dictionary) -> void:
-	var status: String = result.get("state","error")
-	if status=="loading" and not _poll.is_stopped(): return
-	_poll.stop()
-	if status=="ready":
-		_total = result.total
-		_prompt.hide()
-		_build_browser()
-		_find()
-		if result.skipped>0:
-			_feedback.text = words["workshop.local_skip"].format({"n":result.skipped})
-		return
-	var pending := status=="loading"
-	_choose.visible = not pending
-	_cancel.visible = pending
-	var key := "workshop.local_loading" if pending else "workshop.local_hint"
-	if status=="error": key = result.get("error","workshop.local_invalid")
-	_state.text = words.get(key,words["workshop.local_invalid"])
-	_state.add_theme_color_override("font_color",Ui.WARNING if status=="error" else Ui.PAPER)
-	if pending:
-		_poll.start()
-		_cancel.grab_focus.call_deferred()
-	else: _choose.grab_focus.call_deferred()
 
 func _build_browser() -> void:
 	_panes = BoxContainer.new()
@@ -314,15 +257,12 @@ func _insert(zone: String) -> void:
 	_feedback.add_theme_color_override("font_color",Ui.GOLD)
 
 func _fit_sheet() -> void:
-	var extent := Vector2(780,334)
+	var extent := Vector2(968,574)
 	if _panes:
 		_panes.vertical = size.x<1170
 		extent = Vector2(1280,1360 if _panes.vertical else 980)
 	_panel.custom_minimum_size = extent.min(size-Vector2(54,60))
 
 func close() -> void:
-	if not _poll.is_stopped():
-		_poll.stop()
-		_request.call("local_cancel",0,"","")
 	_delay.stop()
 	super.close()

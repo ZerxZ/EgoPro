@@ -7,6 +7,8 @@ signal preference(action: String, code: int, text: String)
 const Skylight = preload("res://generated/egogui/skin.gd")
 const Ui = preload("editor_style.gd")
 const Filter = preload("card_filters.gd")
+const LocalPool = preload("local_pool.gd")
+const LOCAL := 3
 const SORTS := ["rank","id","atk","def","level","name"]
 
 var scroll := ScrollContainer.new()
@@ -33,6 +35,8 @@ var _words: Dictionary
 var _sources: Array[Button] = []
 var _tabs: Array[Button] = []
 var _source := 0
+var _local: LocalPool
+var _builtin_query := ""
 var _limit := -1
 var _sort := 0
 var _list_mode := false
@@ -57,7 +61,7 @@ func setup(words: Dictionary, model: Dictionary) -> void:
 	Skylight.fill(_panel,true)
 	var entry := Skylight.row(_panel,6)
 	search = Ui.entry(entry,"Search",words["workshop.search"])
-	search.text_changed.connect(func(_value: String): _reset_positions())
+	search.text_changed.connect(_search_changed)
 	search.text_submitted.connect(_submitted)
 	_related = Ui.button(entry,"Related",words["workshop.related"])
 	_related.pressed.connect(_toggle_related)
@@ -117,6 +121,60 @@ func setup(words: Dictionary, model: Dictionary) -> void:
 	preferences(model)
 	_switch(0)
 
+func bind_local(request: Callable, label: String) -> void:
+	if _local:
+		if is_local(): _switch(0)
+		_local.clear_catalog()
+		_sources[LOCAL].text = label
+		_sources[LOCAL].tooltip_text = label
+		_sources[LOCAL].visible = not label.is_empty()
+		return
+	if label.is_empty(): return
+	_local = LocalPool.new()
+	_panel.add_child(_local)
+	_local.setup(search.get_parent(),_advanced.get_parent(),_words,request)
+	_local.changed.connect(_change_local)
+	_touch_rows.append(_local)
+	# 第四个来源优先显示客户端原名，给原有三个入口保留文字和计数。
+	for source in _sources:
+		source.icon = null
+		source.clip_text = true
+		source.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var caption: String = _words["workshop.local_source"] if label.is_empty() else label
+	var tab := Ui.button(_sources[0].get_parent(),"LocalPool",caption,false,true)
+	tab.size_flags_stretch_ratio = 1.15
+	tab.tooltip_text = caption
+	tab.pressed.connect(show_local)
+	_sources.append(tab)
+	_fit()
+
+func show_local() -> void:
+	if not _local: return
+	_switch(LOCAL)
+	_sources[LOCAL].grab_focus.call_deferred()
+
+func is_local() -> bool:
+	return _source==LOCAL
+
+func local_card(code: int) -> Dictionary:
+	return _local.card(code) if _local else {}
+
+func _change_local() -> void:
+	if not is_local(): return
+	_positions.erase(_key(false))
+	_positions.erase(_key(true))
+	_apply()
+
+func _search_changed(value: String) -> void:
+	if not is_local():
+		_reset_positions()
+		return
+	# 输入法连续提交时合并查询。旧的命中区域不能响应右键和拖入。
+	stop_glide()
+	_grid.hide()
+	_empty.hide()
+	_local.edit(value)
+
 func preferences(model: Dictionary) -> void:
 	favorites = model.get("favorites",PackedInt32Array())
 	_searches = model.get("searches",PackedStringArray())
@@ -147,6 +205,9 @@ func _restore_query(text: String) -> void:
 	search.caret_column = text.length()
 
 func _submitted(value: String) -> void:
+	if is_local():
+		_local.submit(value)
+		return
 	if not value.strip_edges().is_empty(): preference.emit("search",0,value.strip_edges())
 	_advanced.grab_focus.call_deferred()
 
@@ -157,12 +218,23 @@ func focus_search() -> void:
 
 func _switch(source: int) -> void:
 	_positions[_key()] = scroll.scroll_vertical
+	var external := source==LOCAL
+	if external!=is_local():
+		if external: _builtin_query = search.text
+		search.max_length = 128 if external else 0
+		search.placeholder_text = _words["workshop.local_search" if external else "workshop.search"]
+		search.text = _local.query if external else _builtin_query
+		_local.activate(external)
+		_tabs[0].get_parent().visible = not external
+		_related.visible = not external
+		_advanced.visible = not external
 	_source = source
 	if source==2: _history_order = _recent.duplicate()
 	_history.get_parent().visible = source==2
 	_clear_recent.visible = source==2
-	_order.visible = source!=2
+	_order.visible = source!=2 and not external
 	for i in _sources.size(): Ui.select(_sources[i],source==i)
+	if _local: _fit()
 	_apply(_positions.get(_key(),0))
 
 func _clear_cards() -> void:
@@ -171,8 +243,8 @@ func _clear_cards() -> void:
 	_apply()
 	_sources[2].grab_focus()
 
-func _key() -> int:
-	return _source*5+_limit+(20 if _list_mode else 0)
+func _key(list_view := _list_mode) -> int:
+	return _source*5+(0 if is_local() else _limit)+(20 if list_view else 0)
 
 func _filter(limit: int) -> void:
 	_positions[_key()] = scroll.scroll_vertical
@@ -180,7 +252,7 @@ func _filter(limit: int) -> void:
 	_apply(_positions.get(_key(),0))
 
 func browse_related() -> void:
-	if _source==2: _switch(0)
+	if _source==2 or is_local(): _switch(0)
 	if not _related_ids.is_empty() and _before_related.anchor!=_card.id: _toggle_related()
 	_toggle_related()
 
@@ -213,6 +285,10 @@ func _toggle_related() -> void:
 	_related.disabled = _related_ids.is_empty() and _card.get("related",[]).is_empty()
 
 func _reset() -> void:
+	if is_local():
+		search.text = ""
+		_local.reset()
+		return
 	if not _related_ids.is_empty(): _toggle_related()
 	filters = {}
 	search.clear()
@@ -226,8 +302,9 @@ func apply_filters(options: Dictionary) -> void:
 
 func refresh_limits() -> void:
 	_grid.refresh_limits()
+	if _local: _local.invalidate()
 	# 不重建卡池，保留输入法、关联浏览和各分组的滚动位置。
-	if _limit>=0: _apply(scroll.scroll_vertical)
+	if is_local() or _limit>=0: _apply(scroll.scroll_vertical)
 
 func _reset_positions() -> void:
 	_positions.clear()
@@ -237,6 +314,16 @@ func _apply(position := 0) -> void:
 	stop_glide()
 	_filter_revision += 1
 	var pending := _filter_revision
+	if is_local():
+		if not _local.read_page(): return
+		_empty.text = _words[_local.empty_key]
+		_empty.visible = _local.cards.is_empty()
+		_grid.display(_local.cards)
+	else: _apply_builtin()
+	await get_tree().process_frame
+	if pending==_filter_revision: scroll.set_deferred("scroll_vertical",position)
+
+func _apply_builtin() -> void:
 	var needle := search.text.strip_edges().to_lower()
 	var matches: Array[Dictionary] = []
 	var recent: Array[Dictionary] = []
@@ -265,8 +352,6 @@ func _apply(position := 0) -> void:
 	if _source==2 and _recent.is_empty(): _empty.text = _words["workshop.empty_recent"]
 	_empty.visible = found==0
 	_grid.display(matches)
-	await get_tree().process_frame
-	if pending==_filter_revision: scroll.set_deferred("scroll_vertical",position)
 
 func _sort_cards() -> void:
 	_sort = (_sort+1)%SORTS.size()
@@ -294,9 +379,14 @@ func _fit() -> void:
 	for row in _touch_rows: row.custom_minimum_size.y = 56 if compact else 0
 	var columns := clampi(floori(available/92),4,6) if compact else clampi(floori(available/74),5,9)
 	if _list_mode: columns = 1
+	elif is_local(): columns = 6 if available>=540 else 4
 	elif _split: columns = 5
 	var width := maxf(1,floorf(available/columns)-2)
-	_grid.fit(columns,Vector2(width,120 if _list_mode else floorf(width*1.4)+20),_list_mode)
+	var height := 120.0 if _list_mode else floorf(width*1.4)+20
+	if is_local() and not _list_mode:
+		var rows := 2 if columns==6 else 3
+		height = minf(height,maxf(124,floorf((scroll.size.y+4)/rows)-4))
+	_grid.fit(columns,Vector2(width,height),_list_mode)
 
 func _toggle_view(view: Button) -> void:
 	_positions[_key()] = scroll.scroll_vertical

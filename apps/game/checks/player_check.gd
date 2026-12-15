@@ -8,6 +8,7 @@ static func run(flow: Node) -> void:
 	await flow._press("Loadout")
 	await flow._press("Choice_5")
 	await flow._press("EditDeck")
+	if flow.app.current.find_child("SourcesBack",true,false): await flow._press("SourcesBack")
 	await flow._page("workshop")
 	if flow.failed: return
 	var editor: Control = flow.app.current

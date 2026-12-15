@@ -9,6 +9,7 @@ const Slot = preload("slot.gd")
 const Filters = preload("card_filters.gd")
 const Limits = preload("limit_list.gd")
 const Browser = preload("local_browser.gd")
+const Sources = preload("local_sources.gd")
 const Sheet = preload("editor_sheet.gd")
 const Keys = preload("editor_keys.gd")
 const CardMenu = preload("card_menu.gd")
@@ -74,6 +75,7 @@ func setup(model: Dictionary) -> void:
 	_select_first(model.draft)
 	apply_draft(model.draft)
 	%Selection.find_child("Inspect",true,false).grab_focus.call_deferred()
+	_local.start.call_deferred()
 
 func _bind_slot(tile: Slot) -> void:
 	%Gesture.attach(tile)
@@ -151,18 +153,34 @@ func _select_first(snapshot: Dictionary) -> void:
 	_zone = "pool"
 	_index = -1
 
-func apply_draft(snapshot: Dictionary) -> void:
+func replace_catalog(snapshot: Dictionary) -> void:
+	%Gesture.cancel()
+	for id: int in cards.keys():
+		if cards[id].get("external",false): cards.erase(id)
+	%Selection.forget_external(cards)
+	if not cards.has(_code): _select_first(snapshot)
+	_relation_code = 0
+	apply_draft(snapshot,true)
+
+func apply_draft(snapshot: Dictionary, replaced := false) -> void:
 	%Gesture.cancel()
 	_local.sync(snapshot,cards)
 	for id: int in draft.get("blocked",[]):
 		if cards.has(id): cards[id].blocked = false
 	for id: int in snapshot.blocked:
 		if cards.has(id): cards[id].blocked = true
-	if snapshot.has("limits") and (draft.get("table","")!=snapshot.table or draft.get("mounted",false)!=snapshot.mounted):
+	var attached: bool = replaced or (snapshot.mounted and not draft.get("mounted",false))
+	var limits_changed: bool = snapshot.has("limits") and (draft.get("table","")!=snapshot.table or attached)
+	draft = snapshot
+	if attached:
+		var title: String = words.get("workshop.local_"+_local.client,words["workshop.local_source"])
+		if not snapshot.mounted: title = ""
+		_library.tooltip_text = title
+		%Pool.bind_local(_local.request,title)
+	if limits_changed:
 		for card: Dictionary in cards.values():
 			if not card.get("external",false): card.limit = snapshot.limits.get(card.id,card.base_limit)
 		%Pool.refresh_limits()
-	draft = snapshot
 	Ui.select(_library,draft.mounted)
 	_counts.clear()
 	for zone in ZONES:
@@ -210,10 +228,8 @@ func _choose(code: int, zone: String, inspect: bool, index: int) -> void:
 	Ui.icons(menu,_icons)
 
 func _select(code: int, zone: String, inspect: bool, index := -1) -> void:
-	if not cards.has(code):
-		var local_card := _local.lookup(code,draft.revision)
-		if local_card.is_empty(): return
-		cards[code] = local_card
+	if not _ensure_card(code): return
+	if code!=_code: _local.release_preview(_code,cards,_counts)
 	# 只保留正在看的卡的关联表，避免大系列把整份成员名单复制到每张卡。
 	if _relation_code!=code:
 		if cards.has(_relation_code): cards[_relation_code].erase("related")
@@ -230,6 +246,15 @@ func _select(code: int, zone: String, inspect: bool, index := -1) -> void:
 	%Pool.mark(cards[code],_counts)
 	%Selection.display(cards[code],_counts.get(code,0),_zone,%Pool.favorites.has(code))
 	if inspect: _inspect()
+
+func _ensure_card(code: int) -> bool:
+	if cards.has(code): return true
+	var card: Dictionary = %Pool.local_card(code)
+	if card.is_empty(): card = _local.lookup(code,draft.revision)
+	if card.is_empty(): return false
+	card.blocked = draft.blocked.has(code)
+	cards[code] = card
+	return true
 
 func _shortcut(action_name: String, tile: Slot) -> void:
 	var code: int = tile.data.id
@@ -274,7 +299,10 @@ func _preference(action_name: String, code: int, query: String) -> void:
 	if action_name=="favorite": _select(_code,_zone,false,_index)
 
 func _drop(code: int, source: String, target: String, index: int, destination: int) -> void:
-	if source=="pool": _submit("add",code,target)
+	if source=="pool":
+		if not _ensure_card(code): return
+		_submit("add",code,target)
+		if code!=_code: _local.release_preview(code,cards,_counts)
 	elif target=="pool": _submit("remove",code,source,str(index))
 	elif target==source: _submit("reorder",index,target,str(destination))
 	else: _submit("move",code,target,source+":"+str(index))
@@ -346,7 +374,7 @@ func _blocked() -> bool:
 	return is_instance_valid(_zoom) or is_instance_valid(_sheet) or canvas.has_node("WorkshopTools")
 
 func _filters() -> void:
-	if _blocked(): return
+	if _blocked() or %Pool.is_local(): return
 	var dialog := Filters.new()
 	_show_sheet(dialog)
 	dialog.applied.connect(func(options: Dictionary):
@@ -363,10 +391,41 @@ func _limits() -> void:
 
 func _browse_local() -> void:
 	if _blocked(): return
+	if not draft.mounted:
+		_configure_sources()
+		return
 	var browser := Browser.new()
 	_show_sheet(browser)
 	browser.inspect.connect(_inspect)
+	browser.configure.connect(_configure_sources)
 	browser.setup(words,_local.request)
+
+func _configure_sources() -> void:
+	if _sheet is Browser:
+		_sheet.restore = null
+		close_modal()
+	if _blocked(): return
+	var sources := Sources.new()
+	_show_sheet(sources)
+	sources.restore = _library
+	sources.applied.connect(_sources_result.bind(true))
+	sources.setup(words,_local.request)
+
+func _sources_result(result: Dictionary, manual: bool) -> void:
+	if manual: close_modal()
+	if result.has("error"):
+		_library.tooltip_text = words[result.error]
+		_feedback(_library.tooltip_text,true)
+		return
+	if result.get("deferred",false):
+		_feedback(words["workshop.sources_deferred"],true)
+		return
+	if result.total>0 and manual:
+		_modes.show_pool()
+		%Pool.show_local()
+	var key := "workshop.sources_empty" if result.total==0 else "workshop.sources_success"
+	if result.issues>0: key = "workshop.sources_partial"
+	_feedback(words[key].format({"total":result.total,"n":result.issues}),result.issues>0)
 
 func _read_limits(action: String, index: int, source: String) -> Dictionary:
 	if action=="local_card": return _local.lookup(index,draft.revision)

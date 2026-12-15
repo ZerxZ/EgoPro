@@ -24,34 +24,45 @@ static func run(flow: Node, editor: Control) -> void:
 	var revision: int = editor.draft.revision
 	await flow._press("LocalCards")
 	if flow.failed: return
-	var browser := editor.find_child("LocalBrowser",true,false)
+	var sources := editor.find_child("LocalSources",true,false)
+	if live and path in ["mdpro","ygopro","ygopro2","all"]:
+		await _installed(flow,editor,path)
+		return
+	for i in 3: await flow._press("SourceToggle_"+str(i))
+	if flow.failed: return
 	if not live:
-		browser.select_file(path+".missing")
+		sources.add_file(path+".missing")
+		await flow._press("SourceApply")
 		for i in 120:
-			if browser._poll.is_stopped(): break
+			if sources._poll.is_stopped(): break
 			await flow.get_tree().process_frame
 		await flow._settle()
-		if editor.draft.revision!=revision or editor.draft.mounted:
+		if editor.draft.revision!=revision or editor.draft.mounted or sources.rows[3].status!="missing":
 			flow._fail("bad file changed workshop")
 			return
-		browser.select_file(path)
-		# 在首次轮询前取消，哪怕工作线程已经完成也不能把结果交给下一次请求。
-		browser.find_child("LocalCancel",true,false).pressed.emit()
+		sources._change("remove",3)
+	sources.add_file(path)
+	if not live:
+		sources._apply()
+		sources.find_child("LocalCancel",true,false).pressed.emit()
 		await flow._settle()
 		if editor.draft.revision!=revision or editor.draft.mounted:
 			flow._fail("cancelled file changed workshop")
 			return
 	var start := Time.get_ticks_msec()
-	browser.select_file(path)
-	for i in 240:
-		if browser.find_child("LocalNext",true,false): break
+	await flow._press("SourceApply")
+	for i in 360:
+		if not is_instance_valid(editor._sheet) or flow.failed: break
 		await flow.get_tree().process_frame
 	var elapsed := Time.get_ticks_msec()-start
-	if not editor.draft.mounted or editor.draft.revision<=revision or browser._total<13:
-		flow._fail("cannot mount or page local catalog, mounted=%s count=%d revision=%d status=%s" % [
-			editor.draft.mounted,browser._total,editor.draft.revision,browser._state.text])
+	if not editor.draft.mounted or editor.draft.revision<=revision:
+		flow._fail("cannot mount local catalog")
 		return
-	await flow._settle()
+	await flow._press("LocalCards")
+	var browser := editor.find_child("LocalBrowser",true,false)
+	if not browser or browser._total<13:
+		flow._fail("cannot page local catalog")
+		return
 	var stream := editor.get_node("LocalArtStream")
 	await ArtCheck.wait_ready(flow,stream)
 	if stress: await ArtCheck.run(flow,browser)
@@ -124,6 +135,29 @@ static func run(flow: Node, editor: Control) -> void:
 	await flow._press("ReturnToCard")
 	await flow._press("CloseCardZoom")
 	await flow._press("CloseLocal")
+	await flow._press("LocalPool")
+	await flow._press("LocalPoolNext")
+	await flow._press("Catalog")
+	await flow._press("LocalPool")
+	var pool := editor.get_node("%Pool")
+	if flow.failed: return
+	if pool._local.page!=1 or not pool.is_local():
+		flow._fail("local source lost its page")
+		return
+	await flow._press("LocalPoolPrev")
+	await ArtCheck.wait_ready(flow,stream)
+	await flow._press("Pool_90079999")
+	if editor._code!=90079999 or not editor.cards[90079999].external:
+		flow._fail("inline local selection did not reach the inspector")
+		return
+	await flow._page("workshop","01e-cdb-pool")
+	pool.search.text = "下降600"
+	pool.search.text_submitted.emit(pool.search.text)
+	await flow._settle()
+	if pool._local.cards.size()!=1 or pool._local.cards[0].id!=90079999:
+		flow._fail("inline card text search failed")
+		return
+	await flow._press("ResetSearch")
 	await flow._press("Back")
 	await flow._press("EditDeck")
 	await flow._page("workshop")
@@ -153,3 +187,40 @@ static func run(flow: Node, editor: Control) -> void:
 		flow._fail("undo did not unlock the original deck")
 		return
 	print("CDB OK browse, image, missing art, limits, side, YDK, undo")
+
+static func _installed(flow: Node, editor: Control, client: String) -> void:
+	# 只在调用者指定的本机客户端上检查。此段不保存界面、卡号、路径或卡文。
+	var ids := ["mdpro","ygopro","ygopro2"]
+	for i in 3:
+		if client!="all" and ids[i]!=client: await flow._press("SourceToggle_"+str(i))
+	await flow._press("SourceApply")
+	for frame in 950:
+		if not is_instance_valid(editor._sheet) or flow.failed: break
+		await flow.get_tree().process_frame
+	var pool := editor.get_node("%Pool")
+	if not pool.is_local() or editor._local.client!=("file" if client=="all" else client) or pool._local.cards.size()!=12:
+		flow._fail("client did not open the right-hand pool: "+client)
+		return
+	await ArtCheck.wait_ready(flow,editor.get_node("LocalArtStream"))
+	var count := 0
+	for slot in pool._grid._cells.values():
+		var art: Texture2D = slot._thumbnail.face.illustration()
+		if art: count += 1
+	if count==0:
+		flow._fail("no artwork loaded from client: "+client)
+		return
+	await flow._press("LocalPoolNext")
+	await flow._press("LocalPoolPrev")
+	if flow.failed: return
+	print("CDB LIVE OK client=%s rows=%d thumbnails=%d" % [client,pool._local._total,count])
+	await flow._press("Catalog")
+	if client=="all":
+		await flow._press("LocalCards")
+		await flow._press("ManageSources")
+		if flow.failed: return
+		for row: Dictionary in editor._sheet.rows:
+			if row.status!="ok" or row.count<=0:
+				flow._fail("an installed client was skipped")
+				return
+			print("SOURCE OK / %s / rows=%d new=%d" % [row.client,row.count,row.added])
+		await flow._press("SourcesBack")

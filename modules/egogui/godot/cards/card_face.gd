@@ -150,6 +150,14 @@ func _draw() -> void:
 		_portrait.hide()
 		_portrait.set_process(false)
 	if minf(size.x, size.y) < 4: return
+	# YGOPro 的完整印刷图已经含有标题、边框与效果，直接适配卡位。
+	if _card.get("external",false) and not _placeholder and _texture:
+		var ratio := float(_texture.get_width())/_texture.get_height()
+		if ratio>=0.62 and ratio<=0.78:
+			var extent := _texture.get_size()
+			extent *= minf(size.x/extent.x,size.y/extent.y)
+			draw_texture_rect(_texture,Rect2((size-extent)*0.5,extent),false)
+			return
 	var root := get_tree().root
 	var mode: String = style_override if style_override else root.get_meta("card_frame", FULL)
 	var path: String = root.get_meta("card_trim", "") if _card.is_empty() else _card.get("trim", "")

@@ -19,7 +19,7 @@ if ($Shots -and !($Rendered -or $ExportWindows -or $WatchAi -or $PlayDuel)) {
 if ($ExportWindows -and ('21-interrupt' -cin $Shots -or '26-interrupt' -cin $Shots)) {
     throw 'Disconnect exercises require the debug editor. Omit -ExportWindows.'
 }
-$fixtureCatalog = '01e-cdb' -cin $Shots -or '01e-cdb-art' -cin $Shots -or '01e-cdb-grid' -cin $Shots -or '01e-cdb-card' -cin $Shots
+$fixtureCatalog = [bool]($Shots -cmatch '^01e-cdb(-art|-grid|-card|-sources|-pool|-order)?$')
 if ($fixtureCatalog -and '01e-cdb-live' -cin $Shots) {
     throw 'Run 01e-cdb-live separately from the isolated catalog shots.'
 }
@@ -61,6 +61,10 @@ function Invoke-GameEditor {
         if (!($lines -match '^ART OK')) { throw "Missing independent image check. See $log" }
         $lines -match '^ART OK'
     }
+    if ($Label.StartsWith('flow') -and '01e-cdb-order' -cin $Shots) {
+        if (!($lines -match '^SOURCES OK')) { throw "Missing source priority check. See $log" }
+        $lines -match '^SOURCES OK'
+    }
     if ($Label -eq 'arena') { $lines -match '^ARENA |^AI WATCH OK' }
     if ($Label -eq 'player') { $lines -match '^(PLAYER OK|CANDIDATES OK|POSITION |TIMING OK|MARK OK|REVIEW OK|GUARD OK|OPPOSITION OK|VOICE OK|CUE /)' }
     Write-Output "OK $Label"
@@ -84,11 +88,12 @@ try {
     if ($fixtureCatalog) {
         $options = @()
         if ('01e-cdb-art' -cin $Shots) { $options += '--art' }
+        if ('01e-cdb-order' -cin $Shots) { $options += '--order' }
         python -X utf8 (Join-Path $PSScriptRoot 'check_card_database.py') $scratch @options
         if ($LASTEXITCODE) { throw 'Local catalog fixture failed' }
     }
     Invoke-GameEditor 'import' @('--headless','--import')
-    $flowFrames = if ($fixtureCatalog) { '2300' } else { '1800' }
+    $flowFrames = if ('01e-cdb-order' -cin $Shots) { '2700' } elseif ($fixtureCatalog) { '2300' } else { '1800' }
     if ($Rendered) {
         foreach ($size in '1440x810','620x1070','1760x780') {
             $env:EGOPRO_GAME_SLOTS = Join-Path $scratch "profiles-$size"

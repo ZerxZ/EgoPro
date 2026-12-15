@@ -15,13 +15,30 @@ public sealed class DraftPool
         _packageCount = Cards.Values.Count(c => !c.External);
     }
 
-    internal void ValidateExtension(IReadOnlyDictionary<int, DraftCard> original)
+    internal void ValidateExtension(IReadOnlyDictionary<int, DraftCard> original, bool packageOnly = false)
     {
-        // 仅能追加本地卡，已有卡只允许改变其在全池中的排序序号。
+        // 包内卡只允许改变其在全池中的排序序号。追加模式还必须保留全部旧卡。
         if (_packageCount != original.Values.Count(c => !c.External))
             throw new InvalidDataException("不能修改包内卡池");
         foreach (var (id, card) in original)
+        {
+            if (packageOnly && card.External) continue;
             if (!Cards.TryGetValue(id, out var item) || item != (card with { SortRank = item.SortRank }))
                 throw new InvalidDataException("不能替换已有卡片");
+        }
+    }
+
+    internal void ValidateReplacement(DraftPool previous, IEnumerable<int> references)
+    {
+        ValidateExtension(previous.Cards, packageOnly: true);
+        foreach (int id in references)
+        {
+            if (!previous.Cards.TryGetValue(id, out var old) || !old.External) continue;
+            // 与 DraftRecipe 的同名比较一致，卡图、卡文和排序变化不影响构筑。
+            if (!Cards.TryGetValue(id, out var next) || !next.External || old.Extra != next.Extra ||
+                old.Limit != next.Limit || old.AlsoCode != next.AlsoCode ||
+                !StringComparer.OrdinalIgnoreCase.Equals(old.Name.Trim().Normalize(), next.Name.Trim().Normalize()))
+                throw new InvalidOperationException("草稿或编辑历史中仍有卡片依赖原卡库");
+        }
     }
 }

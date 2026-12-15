@@ -76,6 +76,9 @@ func _render(offset: float) -> void:
 				tile.show_card(_cards[index])
 			_cells[id] = tile
 			_mark(tile)
+		elif not is_same(tile.data,_cards[index]):
+			# 切表后本地库按页返回新的卡面字典，卡号和焦点仍然不变。
+			tile.show_card(_cards[index])
 		tile.size = _cell
 		tile.position = Vector2(index%_columns,floori(float(index)/_columns))*step
 		tile.list_mode(_list_mode)

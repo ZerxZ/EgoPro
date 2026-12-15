@@ -63,6 +63,77 @@ public sealed class WorkshopLocalCardsTests : StarCityCase
     }
 
     [Fact]
+    public void ReplacementChecksInactiveRedoAndCoverBeforeChangingAnyDraft()
+    {
+        var library = EnterWorkshop().Workshop;
+        var first = library.Current!;
+        library.MountLocal(LocalSet());
+        var old = library.LocalCards;
+        Assert.Null(library.Edit(first.Revision, "open", 0, "", Pack.Decks[1].Id));
+        var second = library.Current!;
+        Assert.Null(library.Edit(second.Revision, "limit_import", 0, "", $"!练习赛\n{Fusion} 1"));
+        Assert.Null(second.Edit("add", Fusion, "auto"));
+        Assert.Null(second.Edit("pickup", Fusion, ""));
+        Assert.Null(second.Edit("undo", 0, ""));
+        Assert.Null(second.Edit("undo", 0, ""));
+        Assert.False(second.HasExternal);
+        Assert.Null(library.Edit(second.Revision, "open", 0, "", Pack.Decks[0].Id));
+        var tickets = (first.Revision, second.Revision);
+
+        Assert.Throws<InvalidOperationException>(() => library.ReplaceLocal([]));
+        foreach (var incompatible in new CardData[]
+        {
+            new() { Id = Fusion, Name = "远行机车", Type = 0x11 },
+            new() { Id = Fusion, Name = "同号新卡", Type = 0x61 },
+            new() { Id = Fusion, Name = "远行机车", Type = 0x61, AlsoCode = Spell },
+            new() { Id = Fusion, Name = "远行机车", Type = 0x61, Limit = 2 }
+        })
+            Assert.Throws<InvalidOperationException>(() => library.ReplaceLocal([incompatible]));
+        Assert.Equal(tickets, (first.Revision, second.Revision));
+        Assert.Same(old, library.LocalCards);
+        Assert.Same(first, library.Current);
+        Assert.True(second.CanRedo);
+
+        var preferred = new CardData { Id = Fusion, Name = " 远行机车 ", Type = 0x61, Atk = 2800 };
+        library.ReplaceLocal([preferred, LocalSet()[1]]);
+        Assert.Same(preferred, Assert.Single(library.LocalCards));
+        Assert.Null(library.LocalCard(Spell));
+        Assert.Empty(first.EffectiveLimits);
+        Assert.Equal(1, second.EffectiveLimits[Fusion]);
+        Assert.Null(second.Edit("redo", 0, ""));
+        Assert.Null(second.Edit("redo", 0, ""));
+        Assert.Equal(Fusion, second.Cover);
+        Assert.Equal("error.draft_limit", second.Edit("add", Fusion, "side"));
+    }
+
+    [Fact]
+    public void EmptyReplacementUnloadsOnlyAfterTheLastReferenceLeavesHistory()
+    {
+        var library = EnterWorkshop().Workshop;
+        var draft = library.Current!;
+        library.MountLocal(LocalSet());
+        Assert.Null(draft.Edit("add", Spell, "side"));
+        Assert.Null(draft.Edit("remove", Spell, "side"));
+        Assert.False(draft.HasExternal);
+        Assert.Throws<InvalidOperationException>(() => library.ReplaceLocal([]));
+        Assert.Null(draft.Edit("undo", 0, ""));
+        Assert.Null(draft.Edit("undo", 0, ""));
+        Assert.Null(draft.Move(draft.Main[0], "main", "side"));
+        var edited = draft.ExportYdk();
+        var ticket = draft.Revision;
+        var collision = new CardData { Id = draft.Main[0], Name = "外部同号", Type = 4 };
+        Assert.Throws<InvalidDataException>(() => library.ReplaceLocal([collision]));
+        Assert.Equal(ticket, draft.Revision);
+        library.ReplaceLocal([]);
+        Assert.Empty(library.LocalCards);
+        Assert.Equal(ticket + 1, draft.Revision);
+        Assert.Equal(edited, draft.ExportYdk());
+        Assert.Equal("error.draft_card", draft.Edit("add", Spell, "side"));
+        Assert.Null(draft.Edit("undo", 0, ""));
+        Assert.False(draft.Dirty);
+    }
+
+    [Fact]
     public void EvenSideOnlyLocalCardsRequireExportAndNeverEnterPersonalRecipesOrRooms()
     {
         var lobby = EnterWorkshop();

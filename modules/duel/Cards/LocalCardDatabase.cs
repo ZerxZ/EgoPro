@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using EgoPro.Cards;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -28,16 +29,7 @@ public static class LocalCardDatabase
                 Pooling = false
             }.ToString());
             connection.Open();
-            var handle = connection.Handle!;
-            raw.sqlite3_limit(handle, raw.SQLITE_LIMIT_LENGTH, 64 * 1024);
-            using var cancellation = token.Register(() => raw.sqlite3_interrupt(handle));
-            token.ThrowIfCancellationRequested();
-            CheckSchema(connection);
-            var cards = ReadData(connection, token);
-            ReadTexts(connection, cards, token);
-            var pool = cards.Values.Where(Constructible).ToArray();
-            token.ThrowIfCancellationRequested();
-            return pool.Length > 0 ? pool : throw new InvalidDataException("卡库没有可构筑的卡片");
+            return Read(connection, token);
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException
                                    or ArgumentException or NotSupportedException)
@@ -48,13 +40,65 @@ public static class LocalCardDatabase
         }
     }
 
-    private static string LocalFile(string path)
+    /// <summary>从授权文档的独立快照读库，不为 SQLite 创建临时文件或缓存连接。</summary>
+    public static IReadOnlyList<CardData> LoadBytes(byte[] data, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (data is not { Length: >= 100 and <= MaxBytes } || !data.AsSpan().StartsWith("SQLite format 3\0"u8))
+            throw new InvalidDataException("卡库格式无效或超过 64 MiB");
+
+        // SQLite 内存库不能打开 WAL 格式。仅在快照副本上切换读写版本，保留原始文档。
+        if (data[18] == 2 && data[19] == 2)
+        {
+            data = (byte[])data.Clone();
+            data[18] = data[19] = 1;
+        }
+        var buffer = GCHandle.Alloc(data, GCHandleType.Pinned);
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:;Cache=Private;Pooling=False");
+            connection.Open();
+            int status = raw.sqlite3_deserialize(connection.Handle!, "main", buffer.AddrOfPinnedObject(),
+                data.Length, data.Length, raw.SQLITE_DESERIALIZE_READONLY);
+            if (status != raw.SQLITE_OK) throw new InvalidDataException("无法打开卡库快照");
+            return Read(connection, token);
+        }
+        catch (SqliteException)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new InvalidDataException("无法读取卡库快照，请检查文件和表结构");
+        }
+        // SQLite 借用固定缓冲区。先关闭连接再解除固定，不把托管内存交给 SQLite 释放。
+        finally { buffer.Free(); }
+    }
+
+    private static IReadOnlyList<CardData> Read(SqliteConnection connection, CancellationToken token)
+    {
+        var handle = connection.Handle!;
+        raw.sqlite3_limit(handle, raw.SQLITE_LIMIT_LENGTH, 64 * 1024);
+        using var cancellation = token.Register(() => raw.sqlite3_interrupt(handle));
+        token.ThrowIfCancellationRequested();
+        CheckSchema(connection);
+        var cards = ReadData(connection, token);
+        ReadTexts(connection, cards, token);
+        var pool = cards.Values.Where(Constructible).ToArray();
+        token.ThrowIfCancellationRequested();
+        return pool.Length > 0 ? pool : throw new InvalidDataException("卡库没有可构筑的卡片");
+    }
+
+    internal static string LocalFile(string path)
+    {
+        string full = LocalPath(path, out bool directory);
+        return directory ? throw new InvalidDataException("请选择本机的 .cdb 文件") : full;
+    }
+
+    // 目录定位和实际读库均逐段复验，不能先用 File.Exists 穿过未检查的父目录。
+    internal static string LocalPath(string path, out bool directory)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
-            path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
-            !Path.GetExtension(path).Equals(".cdb", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择本机的 .cdb 文件");
-        string full = Path.GetFullPath(path);
+            path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal))
+            throw new InvalidDataException("请选择本机的卡库或客户端目录");
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         string root = Path.GetPathRoot(full)!;
         if (root.Length > 3 || full.AsSpan(root.Length).Contains(':') ||
             new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
@@ -62,12 +106,19 @@ public static class LocalCardDatabase
 
         // 从根向下检查，避免先访问指向网络共享的目录链接。
         string current = root;
+        FileAttributes attributes = FileAttributes.Directory;
         foreach (string part in full[root.Length..].Split(Path.DirectorySeparatorChar))
         {
             current = Path.Combine(current, part);
-            if ((File.GetAttributes(current) & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+            attributes = File.GetAttributes(current);
+            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                 throw new InvalidDataException("卡库路径不能经过链接或设备");
         }
+        directory = (attributes & FileAttributes.Directory) != 0;
+        if (directory) return full;
+        if (!Path.GetExtension(path).Equals(".cdb", StringComparison.OrdinalIgnoreCase) ||
+            !Path.GetExtension(full).Equals(".cdb", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请选择本机的 .cdb 文件");
         if (new FileInfo(full).Length is <= 0 or > MaxBytes)
             throw new InvalidDataException("卡库为空或超过 64 MiB");
         if (File.Exists(full + "-wal") || File.Exists(full + "-journal"))

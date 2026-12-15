@@ -141,7 +141,9 @@ func _move(point: Vector2) -> void:
 	if _mode==Mode.PRESS:
 		if delta.length()<(MOUSE_SLOP if _finger==MOUSE else TOUCH_SLOP): return
 		_hold.stop()
-		if _source=="pool" and absf(delta.x)<=absf(delta.y)*1.25:
+		# 快速甩到牌盘时第一帧可能已经越过卡池。只有仍在卡池、且确实能滚动时才锁定纵滑。
+		var bar: VScrollBar = _pool.scroll.get_v_scroll_bar()
+		if _source=="pool" and absf(delta.x)<=absf(delta.y)*1.25 and bar.max_value>bar.page and _board.over(point).is_empty():
 			_mode = Mode.SCROLL
 			_tile = null
 		else:
