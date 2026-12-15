@@ -1,7 +1,13 @@
+@TEXT greeting
+    茶喝到第二杯，刚好轮到我的回合。
+
+@TEXT inscription
+    茶凉之前，再陪我一回合吧。
+    ……我刚刚又续满了哦。
+
 @EVENT("talk_ryugu_aone")
 @KOJO tea_intermission
     ryugu_aone.smile: {honorific}，我泡了你上次多喝半杯的那种茶。今天练同调，我把每一步都写在小卡片上了。
     ryugu_aori.normal: 青音，第三步「等对手把茶喝完再继续」，这一条也要写进去吗？
     ryugu_aoya.smile: 有用。二姐每次都趁杯子见底之前续满。上回我一下午都没轮到出牌。
     ryugu_aone.smile: 哎呀，让你发现了。那今天，茶壶就放在你们那边吧。
-    @RETURN true

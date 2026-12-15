@@ -8,6 +8,9 @@ const ORDER := ["Draw","Standby","Main1","Battle","Main2","End"]
 const TRANSITIONS := {"to_battle_phase":"Battle","to_m2":"Main2","to_end_phase":"End"}
 var _choices := {}
 var _dial: Button
+var _rim := ShaderMaterial.new()
+var _code := UI.Style.label("", 25, Color.WHITE)
+var _caption := UI.Style.label("", 14, UI.GOLD)
 var _words: Dictionary
 var _last_style := ""
 
@@ -26,11 +29,33 @@ func setup(words: Dictionary) -> void:
 	_dial.name = "PhaseDial"
 	_dial.tooltip_text = words["table.phases_hint"]
 	_dial.pressed.connect(request_menu.emit)
-	_dial.add_theme_font_size_override("font_size",17)
-	_dial.add_theme_color_override("font_disabled_color",Color.WHITE)
-	_dial.add_theme_color_override("font_color",Color.WHITE)
 	add_child(_dial)
+	var compass := TextureRect.new()
+	compass.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	compass.texture = UI.compass_texture()
+	compass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	compass.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_rim.shader = preload("phase_compass.gdshader")
+	compass.material = _rim
+	_dial.add_child(compass)
+	compass.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var label := UI.Style.column(compass, -4)
+	label.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	label.alignment = BoxContainer.ALIGNMENT_CENTER
+	_code.add_theme_font_override("font", get_tree().root.get_meta("card_numbers"))
+	for line in [_code, _caption]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.clip_text = true
+		label.add_child(line)
+	_dial.resized.connect(_fit_text)
 	present({},[])
+
+func _fit_text() -> void:
+	var font := _caption.get_theme_font("font")
+	var px := 14
+	while px > 11 and font.get_string_size(_caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _dial.size.x * 0.69:
+		px -= 1
+	_caption.add_theme_font_size_override("font_size", px)
 
 func fit(rects: Array[Rect2], full := false) -> void:
 	if not rects: return
@@ -59,24 +84,32 @@ func present(frame: Dictionary, choices: Array) -> void:
 	var enemy: bool = frame.get("team") == "B"
 	var tint := UI.PINK if enemy else UI.LIGHT
 	var code: String = _words.get("table.phase."+phase,"")
-	_dial.text = code+"\n"+_words.get("arena.phase."+phase,"") if code else "—"
+	_code.text = code if code else "—"
+	_caption.text = _words.get("arena.phase."+phase,"")
+	_caption.visible = not _caption.text.is_empty()
+	_dial.accessibility_name = _caption.text
 	var state := str(enemy,phase,_choices.keys())
 	if _last_style == state: return
 	_last_style = state
+	_fit_text()
 	_dial.disabled = not available()
 	_dial.mouse_filter = MOUSE_FILTER_IGNORE if _dial.disabled else MOUSE_FILTER_STOP
 	_dial.focus_mode = FOCUS_NONE if _dial.disabled else FOCUS_ALL
 	_dial.mouse_default_cursor_shape = CURSOR_ARROW if _dial.disabled else CURSOR_POINTING_HAND
-	var ring := UI.Style.panel(Color("682a45") if enemy else Color("074371"),52)
-	ring.set_border_width_all(3)
+	_rim.set_shader_parameter("hue", Color("f6406e") if enemy else Color("1597cf"))
+	_caption.add_theme_color_override("font_color",tint if _dial.disabled else UI.GOLD)
+	var ring := UI.Style.panel(UI.INK,52)
+	ring.set_border_width_all(2)
 	ring.border_color = tint if _dial.disabled else UI.GOLD
+	ring.set_expand_margin_all(1 if _dial.disabled else 3)
 	ring.shadow_color = Color("030e20b0")
 	ring.shadow_offset = Vector2(0,5)
 	ring.shadow_size = 8
 	for mode in ["normal","disabled"]: _dial.add_theme_stylebox_override(mode,ring)
 	var hot := ring.duplicate() as StyleBoxFlat
-	hot.bg_color = Color("1075ad")
-	for mode in ["hover","pressed"]: _dial.add_theme_stylebox_override(mode,hot)
+	hot.border_color = Color.WHITE
+	hot.shadow_color = Color("ffcd68a0")
+	for mode in ["hover","pressed","focus"]: _dial.add_theme_stylebox_override(mode,hot)
 	for i in ORDER.size():
 		var b: Button = get_child(i)
 		var active: bool = ORDER[i] == phase
@@ -85,7 +118,8 @@ func present(frame: Dictionary, choices: Array) -> void:
 		b.mouse_filter = MOUSE_FILTER_IGNORE if b.disabled else MOUSE_FILTER_STOP
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		var fill := tint if active else Color("082238") if b.disabled else Color("204565")
-		var box := UI.Style.panel(fill,7)
+		var box := UI.Style.panel(fill,4)
+		box.skew.x = 0.08
 		box.corner_radius_bottom_right = 1
 		box.set_border_width_all(1 if b.disabled else 2)
 		box.border_color = tint if active else Color("477797") if b.disabled else UI.GOLD

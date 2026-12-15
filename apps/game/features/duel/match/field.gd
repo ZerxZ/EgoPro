@@ -11,14 +11,10 @@ signal dropped(key: String, target: String)
 const BoardGrid := preload("res://features/duel/match/geometry.gd")
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Labels := preload("field_labels.gd")
-const Gem := preload("res://generated/starcity/art/icons/gem.svg")
-const Swords := preload("res://generated/starcity/art/icons/swords.svg")
-const Spell := preload("res://generated/starcity/art/icons/zap.svg")
-const FieldSpell := preload("res://generated/starcity/art/icons/compass.svg")
-const Orb := preload("res://generated/egogui/cards/icons/orb.png")
-const SKY := Color("78e1ff")
-const RED := Color("ffa5b3")
-const GOLD := Color("ffe68a")
+const Tiles := preload("tide_tiles.gd")
+const Arrival := preload("arrival.gd")
+const Transfer := preload("control_shift.gd")
+const ActionLight := preload("action_light.gd")
 var words: Dictionary
 var sleeve: Texture2D
 var grid := BoardGrid.new()
@@ -27,6 +23,7 @@ var _flat := false
 var _cards := {}
 var _owners := {}
 var _labels := Labels.new()
+var _tiles := Tiles.new()
 var _stack := preload("deck_stack.gd").new()
 var _faces := {}
 var _counts := {}
@@ -37,6 +34,9 @@ var _start := Vector2.ZERO
 var _hovered := ""
 var _pointer := -1
 var _selecting := false
+var _entrance: Control
+var _pending := {}
+var tempo := preload("duel_tempo.gd").new()
 
 func _ready() -> void:
 	clip_contents = true
@@ -46,7 +46,8 @@ func _ready() -> void:
 	mouse_exited.connect(func(): _hovered = ""; queue_redraw())
 	_layout()
 
-func set_board(state: Dictionary) -> void:
+func set_board(state: Dictionary, entrance: Control = null, animated := true) -> void:
+	if is_instance_valid(_entrance): _entrance.finish()
 	var previous := _cards
 	_cards = {}
 	_owners.clear()
@@ -63,15 +64,45 @@ func set_board(state: Dictionary) -> void:
 				if previous.has(key) and previous[key] == entry: continue
 				var portrait := _portrait(key,entry,side=="B")
 				portrait.rotation = PI*0.5 if entry.defending else 0.0
-				if not get_tree().root.get_meta("reduce_motion",false):
-					portrait.modulate = Color(1.7,1.9,2.1,0.2)
-					create_tween().tween_property(portrait,"modulate",Color.WHITE,0.20)
+				if previous.has(key) and previous[key].hidden==entry.hidden and previous[key].defending==entry.defending and \
+						previous[key].card.get("id")==entry.card.get("id"):
+					continue
+				if animated and not get_tree().root.get_meta("reduce_motion",false) and _areas.has(key):
+					if Transfer.arrived(state,side,row,entry): continue
+					var reveal: bool = not previous.has(key) or previous[key].hidden
+					if reveal and not entry.hidden:
+						if entrance and row == "MonsterZone" and entrance.can_present(entry.card):
+							_pending[key] = {"target":portrait, "card":entry.card, "opposite":side=="B"}
+							continue
+						Arrival.flash(portrait,side == "B",row == "MonsterZone",tempo)
+					portrait.modulate = Color(1.45,1.63,1.78,0.4)
+					tempo.tween(portrait).tween_property(portrait,"modulate",Color.WHITE,0.20)
 	for key in _faces.keys():
 		if not _cards.has(key):
 			_faces[key].hide()
 			_faces[key].queue_free()
 			_faces.erase(key)
 	_layout()
+	if not _pending.is_empty():
+		_entrance = entrance
+		_entrance.begin(_pending.values(),_land)
+
+func _land(pulse: bool) -> void:
+	_entrance = null
+	for key in _pending:
+		var target: Control = _pending[key].target
+		target.visible = _areas.has(key)
+		if pulse and target.visible: Arrival.flash(target,_pending[key].opposite,true,tempo)
+	_pending.clear()
+	_present_labels()
+	queue_redraw()
+
+func _present_labels() -> void:
+	var areas := _areas
+	if not _pending.is_empty():
+		areas = _areas.duplicate()
+		for key in _pending: areas.erase(key)
+	_labels.present(areas,_cards,_selected)
 
 func _portrait(key: String, entry: Dictionary, opposite: bool) -> Control:
 	if _faces.has(key) and (_faces[key] is TextureRect) != entry.hidden:
@@ -104,10 +135,13 @@ func mark(actions: Dictionary, ordered: Dictionary, choosing := false) -> void:
 	_marked = actions
 	_selected = ordered
 	_selecting = choosing
-	_labels.present(_areas,_cards,_selected)
+	for key: String in _faces:
+		ActionLight.show_for(_faces[key],actions.get(key,[]),ordered.has(key))
+	_present_labels()
 	queue_redraw()
 
 func switch_view(flat: bool) -> void:
+	if is_instance_valid(_entrance): _entrance.finish()
 	_flat = flat
 	_hovered = ""
 	_layout()
@@ -118,12 +152,35 @@ func enemy_at(key: String) -> bool:
 func has_card(key: String) -> bool:
 	return _cards.has(key)
 
+func conceal_departure(key: String, card: Dictionary) -> void:
+	if not _faces.has(key) or not _cards.has(key): return
+	var cell: Dictionary = _cards[key]
+	if cell.hidden != card.is_empty() or not cell.hidden and cell.card.get("id") != card.id: return
+	lift_card(key)
+
+# 转移事件给出了确切原格。即使换边时变成里侧，也要移走上一帧的正面图。
+func lift_card(key: String) -> void:
+	if not _faces.has(key): return
+	_faces[key].hide()
+	_faces[key].queue_free()
+	_faces.erase(key)
+	_cards.erase(key)
+	_owners.erase(key)
+	_present_labels()
+	queue_redraw()
+
+func flash_source(key: String) -> void:
+	if not _faces.has(key) or not _cards.has(key): return
+	var face: Control = _faces[key]
+	face.modulate = Color(2.5,1.9,1.25)
+	tempo.tween(face).tween_property(face,"modulate",Color.WHITE,0.42)
+
 func _layout() -> void:
 	grid.fit(size,_flat)
 	for key: String in _faces:
 		var face: Control = _faces[key]
-		face.visible = _areas.has(key)
-		if not face.visible: continue
+		face.visible = _areas.has(key) and not _pending.has(key)
+		if not _areas.has(key): continue
 		var cell: Rect2 = _areas[key]
 		var dim := cell.size - Vector2(10,6)
 		var vertical := key.contains("MonsterZone") or key.begins_with("EM")
@@ -131,7 +188,7 @@ func _layout() -> void:
 		face.size = Vector2(dim.y,dim.x) if _cards[key].defending else dim
 		face.pivot_offset = face.size/2
 		face.position = cell.get_center()-face.pivot_offset-Vector2(0,10 if vertical and not _cards[key].hidden else 0)
-	_labels.present(_areas,_cards,_selected)
+	_present_labels()
 	queue_redraw()
 
 func zone_at(point: Vector2) -> String:
@@ -166,6 +223,11 @@ func _release_zone(point: Vector2, key: String) -> String:
 	return "forward" if actions.any(func(c): return c.kind == "attack") else ""
 
 func _gui_input(event: InputEvent) -> void:
+	if is_instance_valid(_entrance):
+		if (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)) and event.pressed:
+			_entrance.finish()
+			accept_event()
+		return
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
 		if event is InputEventScreenDrag and event.index != _pointer: return
 		var key := zone_at(event.position)
@@ -203,46 +265,31 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	for key: String in _areas:
 		var r: Rect2 = _areas[key]
-		var base := SKY if key.begins_with("A:") else RED
-		var is_pile := _counts.has(key)
-		var special := key.begins_with("EM")
-		if is_pile or special: base = Color("e4c686")
 		var active: bool = _marked.has(key) or _selected.has(key)
-		var tint := GOLD if active else base
-		var lit := key == _hovered or active
-		if is_pile:
-			_pile(key,r,GOLD if lit else base,lit)
+		if _counts.has(key):
+			_pile(key,r,key == _hovered or active)
 			continue
-		var shape: PackedVector2Array = grid.polygons[key]
-		draw_colored_polygon(shape, Color("051426aa"))
-		draw_colored_polygon(shape,Color(tint,0.31 if lit else 0.098))
-		var outline := shape + PackedVector2Array([shape[0]])
-		if active: draw_polyline(outline,Color(GOLD,0.2),8,true)
-		draw_polyline(outline,Color(tint,1 if lit else 0.58),3 if active else 1.4,true)
-		if not _cards.has(key):
-			var icon: Texture2D = Gem if special else Swords if key.contains("MonsterZone") else Spell
-			if key.ends_with("SpellZone:5"): icon = FieldSpell
-			var dim := Vector2.ONE*(31 if active else 23)
-			draw_texture_rect(icon,Rect2(r.get_center()-dim/2,dim),false,Color(tint,1.0 if lit else 0.32))
-			if key.ends_with("SpellZone:5"): _text(words["table.field"],r,r.end.y-8,16,tint,false)
+		var occupied := _cards.has(key) and not _pending.has(key)
+		_tiles.zone(self,key,r,grid.polygons[key],occupied,active and not _pending.has(key),key == _hovered)
+		if not _cards.has(key) and key.ends_with("SpellZone:5"):
+			_text(words["table.field"],r,r.end.y-13,16,Tiles.GOLD if active else Color("def8ee"),false)
 
-func _pile(key: String, rect: Rect2, tint: Color, lit: bool) -> void:
+func _pile(key: String, rect: Rect2, lit: bool) -> void:
 	var pile := key.get_slice(":",1)
 	var n: int = _counts[key]
 	var mid := rect.get_center()
+	var tint := Tiles.GOLD
 	if pile in ["Grave","Removed"]:
-		var color := Color("58bdff") if pile=="Grave" else Color("ea7fff")
-		var dim := Vector2.ONE*(minf(rect.size.y,rect.size.x)-9)
-		draw_texture_rect(Orb,Rect2(mid-dim/2,dim),false,GOLD if lit else color)
-		tint = GOLD if lit else color.lightened(0.53)
+		tint = _tiles.well(self,rect,pile=="Grave",lit)
 	else:
-		_stack.paint(self,rect,key,n,sleeve,_flat,lit,tint)
+		_stack.paint(self,rect,key,1 if n < 0 else n,sleeve,_flat,lit,tint)
 	var font: Font = get_tree().root.get_meta("card_numbers")
 	var y := mid.y+3
-	draw_string_outline(font,Vector2(rect.position.x,y),str(n),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,30,7,Color("021229"))
-	_text(str(n),rect,y,30,Color.WHITE,true)
+	var count_text := "?" if n < 0 else str(n)
+	draw_string_outline(font,Vector2(rect.position.x,y),count_text,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,30,7,Color("021229"))
+	_text(count_text,rect,y,30,Color.WHITE,true)
 	var caption: String = words["zone."+pile]
-	y = mid.y+minf(rect.size.y*0.32,31)
+	y = mid.y+minf(rect.size.y*0.26,26)
 	draw_string_outline(get_theme_default_font(),Vector2(rect.position.x,y),caption,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,17,5,Color("021229"))
 	_text(caption,rect,y,17,tint,false)
 

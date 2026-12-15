@@ -15,12 +15,14 @@ var sleeve: Texture2D
 var _words: Dictionary
 var _backs: Control
 var _angle: Button
+var _partner: Button
 var _turn: Button
 var _overview: Button
 var _actions: Button
 var _sleeves: Array[TextureRect] = []
 var _notice: Label
 var _timer: Timer
+var _edge: StyleBoxFlat
 
 func setup(words: Dictionary) -> void:
 	_words = words
@@ -45,6 +47,8 @@ func setup(words: Dictionary) -> void:
 	add_child(_backs)
 	_notice = UI.Style.label("",17,UI.GOLD)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.add_theme_color_override("font_outline_color", Color("021228"))
+	_notice.add_theme_constant_override("outline_size", 5)
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.max_lines_visible = 2
 	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -59,23 +63,50 @@ func setup(words: Dictionary) -> void:
 	_turn.custom_minimum_size.x = 264
 	_turn.tooltip_text = words["table.phases_hint"]
 	_turn.add_theme_font_size_override("font_size",19)
-	_turn.add_theme_stylebox_override("disabled",_turn.get_theme_stylebox("normal"))
+	_turn.add_theme_font_override("font", get_tree().root.get_meta("card_heading"))
+	_edge = UI.strip(UI.LIGHT)
+	_turn.add_theme_stylebox_override("normal", _edge)
+	_turn.add_theme_stylebox_override("disabled", _edge)
 	can_change_phase(false)
 
-func arrange(full: bool) -> void:
+func enable_partner(view: Callable) -> void:
+	_partner = UI.button(self,"ViewPartner",_words["partner.scout"],view)
+	_partner.icon = preload("res://generated/starcity/art/icons/users.svg")
+	_partner.add_theme_constant_override("icon_max_width",18)
+
+func arrange(full: bool, speed: Button) -> void:
 	_actions.visible = full
 	if full:
+		Layout.place(speed,Rect2(334,10,86,50))
+		var turn_width := 374.0
+		if _partner:
+			var left := 428 if speed.visible else 334
+			Layout.place(_partner,Rect2(left,10,96,50))
+			turn_width = clampf(size.x-2*(left+116),264,412)
 		Layout.place(_angle,Rect2(96,10,126,50))
 		Layout.place(_overview,Rect2(size.x-316,size.y-60,96,50))
 		Layout.place(_actions,Rect2(size.x-212,size.y-60,98,50))
-		Layout.place(_turn,Rect2((size.x-374)/2,7,374,48))
+		Layout.place(_turn,Rect2((size.x-turn_width)/2,7,turn_width,48))
 		Layout.place(_backs,Rect2((size.x-464)/2,55,464,34))
 	else:
 		Layout.place(_angle,Rect2(0,0,126,size.y))
 		Layout.place(_overview,Rect2(134,0,94,size.y))
-		Layout.place(_turn,Rect2(size.x-264,0,264,size.y))
-		Layout.place(_backs,Rect2(236,0,size.x-508,size.y))
+		Layout.place(speed,Rect2(position+Vector2(236,0),Vector2(86,size.y)))
+		var left := 330 if speed.visible else 236
+		if _partner:
+			Layout.place(_partner,Rect2(left,0,96,size.y))
+			left += 104
+		var turn_width := clampf(size.x-left-148,264,344) if _partner else 264.0
+		Layout.place(_turn,Rect2(size.x-turn_width,0,turn_width,size.y))
+		Layout.place(_backs,Rect2(left,0,maxf(0,_turn.position.x-left-8),size.y))
 	_arrange_hand()
+	_fit_turn()
+
+func _fit_turn() -> void:
+	var px := 19
+	var font := _turn.get_theme_font("font")
+	while px > 14 and font.get_string_size(_turn.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > _turn.size.x-32: px -= 1
+	_turn.add_theme_font_size_override("font_size",px)
 
 func show_commands(open: bool) -> void:
 	_actions.text = _words["table.close" if open else "table.actions"]
@@ -96,14 +127,15 @@ func update_board(frame: Dictionary, phase: String, activation: String) -> void:
 	_arrange_hand()
 	var enemy: bool = frame.team == "B"
 	if frame.turn:
-		_turn.text = _words["table.turn"].format({"n":frame.turn,"phase":phase,
-			"side":_words["duel.enemy" if enemy else "duel.you"]})
-		var px := 19
-		var font := _turn.get_theme_font("font")
-		while px>14 and font.get_string_size(_turn.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>238: px -= 1
-		_turn.add_theme_font_size_override("font_size",px)
-	_turn.add_theme_color_override("font_color",UI.PINK if enemy else UI.GOLD)
-	_turn.add_theme_color_override("font_disabled_color",UI.PINK if enemy else UI.GOLD)
+		var key := "partner.turn" if frame.has("turn_label") else "table.turn"
+		_turn.text = _words[key].format({"n":frame.turn,"phase":phase,
+			"side":frame.get("turn_label",_words["duel.enemy" if enemy else "duel.you"])})
+		if frame.has("turn_label"): _turn.tooltip_text = _turn.text+"\n"+_words["table.phases_hint"]
+		_fit_turn()
+	var tint := UI.PINK if enemy else UI.LIGHT
+	_edge.border_color = tint
+	_turn.add_theme_color_override("font_color",tint)
+	_turn.add_theme_color_override("font_disabled_color",tint)
 
 func _hand_count(count: int) -> void:
 	var shown := mini(10,count)

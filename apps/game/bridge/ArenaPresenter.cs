@@ -35,7 +35,7 @@ internal static class ArenaPresenter
             {
                 ["error"] = fault.Key, ["waiting"] = fault.Waiting.ToArray(), ["seconds"] = fault.Seconds
             };
-            if (fault.Last is { } last) error["last"] = Board(last, run);
+            if (fault.Last is { } last) error["last"] = Board(last with { Voices = [] }, run);
             return error;
         }
         var summary = Result(update.Report!);
@@ -67,8 +67,17 @@ internal static class ArenaPresenter
         ["session"] = frame.Session, ["sequence"] = frame.Sequence,
         ["turn"] = frame.Turn, ["team"] = frame.ActiveTeam, ["phase"] = frame.Phase,
         ["seat"] = frame.ActiveSeat, ["first"] = frame.FirstTeam,
+        ["voices"] = Voices(frame),
         ["a"] = Side(frame.TeamA, run), ["b"] = Side(frame.TeamB, run)
     };
+
+    private static Items Voices(SpectatorFrame frame)
+    {
+        var result = new Items();
+        foreach (var voice in frame.Voices)
+            result.Add(new Map { ["seat"] = voice.Seat, ["turn"] = voice.Turn, ["kind"] = voice.Kind });
+        return result;
+    }
 
     private static Map Side(SpectatorSide side, Prologue run)
     {

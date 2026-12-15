@@ -10,11 +10,13 @@ internal sealed class ArenaFeed : IDisposable
 {
     private readonly Dictionary<string, string> _files;
     private readonly Deck[] _decks;
+    private readonly TimeProvider _clock;
     private Match? _active;
     private bool _disposed;
 
-    public ArenaFeed(IReadOnlyDictionary<string, string> files, Deck[] decks)
+    public ArenaFeed(IReadOnlyDictionary<string, string> files, Deck[] decks, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _files = files.Where(p => p.Key.StartsWith("data/cards/", StringComparison.Ordinal) ||
                                   p.Key.StartsWith("scripts/cards/", StringComparison.Ordinal))
             .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
@@ -33,13 +35,27 @@ internal sealed class ArenaFeed : IDisposable
             return match.Playback.Status;
         }
     }
-    public ArenaUpdate? Read() => _active?.Playback.Read();
+    private ImmutableArray<SeatCards> _hands = [];
+    internal ImmutableArray<SeatCards> Hands => _active?.Playback.Interrupted == false ? _hands : [];
+    internal Deck[] Recipes { get; private set; } = [];
 
-    public void Start(ImmutableArray<ArenaSeat> seats)
+    public ArenaUpdate? Read()
+    {
+        var next = _active?.Playback.Read();
+        if (next != null)
+        {
+            _hands = next.Hands.IsDefault ? [] : next.Hands;
+            if (next.Frame == null) Recipes = [];
+        }
+        return next;
+    }
+
+    public void Start(ImmutableArray<ArenaSeat> seats, bool open = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Stop();
-        _active = new Match(seats);
+        if (open) Recipes = [.. seats.Select(s => _decks.Single(d => d.Id == s.DeckId))];
+        _active = new Match(seats, _clock);
         var playback = _active.Playback;
         var token = _active.Cancellation.Token;
         _active.Worker = Task.Run(async () =>
@@ -47,9 +63,11 @@ internal sealed class ArenaFeed : IDisposable
             try
             {
                 token.ThrowIfCancellationRequested();
-                var arena = new NativeArena(_files, _decks);
-                var result = await arena.WatchAsync(seats.Select(s => s.DeckId).ToArray(), token,
-                    playback.Publish, playback.Progress).ConfigureAwait(false);
+                var arena = new NativeArena(_files, _decks, _clock);
+                var lineup = seats.Select(s => s.DeckId).ToArray();
+                var result = open
+                    ? await arena.WatchLocalAsync(lineup, playback.PublishLocal, token, playback.Progress).ConfigureAwait(false)
+                    : await arena.WatchAsync(lineup, token, playback.Publish, playback.Progress).ConfigureAwait(false);
                 if (!token.IsCancellationRequested) playback.Finish(result);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -61,6 +79,8 @@ internal sealed class ArenaFeed : IDisposable
     {
         var previous = _active;
         _active = null;
+        _hands = [];
+        Recipes = [];
         if (previous is not null) _ = previous.CancelAsync();
     }
 
@@ -70,9 +90,9 @@ internal sealed class ArenaFeed : IDisposable
         Stop();
     }
 
-    private sealed class Match(ImmutableArray<ArenaSeat> seats)
+    private sealed class Match(ImmutableArray<ArenaSeat> seats, TimeProvider clock)
     {
-        public readonly ArenaPlayback Playback = new(seats);
+        public readonly ArenaPlayback Playback = new(seats, clock);
         public readonly CancellationTokenSource Cancellation = new();
         public Task Worker = Task.CompletedTask;
         private Task? _cancel;

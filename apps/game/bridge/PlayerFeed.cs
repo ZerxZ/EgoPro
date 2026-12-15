@@ -7,7 +7,7 @@ namespace EgoPro.Game;
 // 每场只有一位本地操作者。旧局留下的命令、面板和队列都不能进入下一局。
 internal sealed class PlayerFeed : IDisposable
 {
-    internal sealed record Update(PlayerFrame? Frame = null, DuelReport? Result = null, string? Error = null,
+    internal sealed record Update(PlayerFrame? Frame = null, DuelReport? Result = null, PlayerFault? Fault = null,
         string? Waiting = null);
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<PlayerReply> _answers = Channel.CreateUnbounded<PlayerReply>();
@@ -16,39 +16,73 @@ internal sealed class PlayerFeed : IDisposable
         SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest
     });
     private readonly Task _worker;
-    private (string Session, long Id)? _pending;
+    private (string Session, PlayerPrompt Prompt)? _pending;
     private volatile SpectatorProgress? _progress;
+    private volatile PlayerFault? _fault;
+    private bool _ended, _disposed;
     private string? _lastWait;
 
-    internal PlayerFeed(IReadOnlyDictionary<string,string> files, Deck[] decks, string mine, string opponent)
+    private SeatCards? _partner;
+    private readonly Deck? _recipe;
+    internal SeatCards? Partner => _ended || _fault != null ? null : _partner;
+    internal Deck? Recipe => _ended || _fault != null ? null : _recipe;
+
+    internal PlayerFeed(IReadOnlyDictionary<string,string> files, Deck[] decks, string mine, string opponent,
+        TimeProvider? clock = null)
+        : this(files, decks, [mine, opponent], PartnerMode.Independent, clock) { }
+
+    internal PlayerFeed(IReadOnlyDictionary<string,string> files, Deck[] decks, string[] lineup, PartnerMode mode,
+        TimeProvider? clock = null)
     {
+        if (lineup.Length == 4 && mode != PartnerMode.Independent)
+            _recipe = decks.Single(d => d.Id == lineup[1]);
         _worker = Task.Run(async () =>
         {
+            PlayerFrame? last = null;
             try
             {
                 _stop.Token.ThrowIfCancellationRequested();
-                var arena = new NativeArena(files, decks);
-                var result = await arena.PlayAsync(mine, opponent, _answers.Reader,
-                    frame => _frames.Writer.TryWrite(new(Frame: frame)), _stop.Token,
-                    progress => _progress = progress).ConfigureAwait(false);
+                var arena = new NativeArena(files, decks, clock);
+                void Publish(PlayerFrame frame)
+                {
+                    last = frame;
+                    _frames.Writer.TryWrite(new(Frame: frame));
+                }
+                void Progress(SpectatorProgress progress) => _progress = progress;
+                var result = lineup.Length == 4
+                    ? await arena.PlayTagAsync(lineup, mode, _answers.Reader, Publish, _stop.Token, Progress).ConfigureAwait(false)
+                    : await arena.PlayAsync(lineup[0], lineup[1], _answers.Reader, Publish, _stop.Token, Progress).ConfigureAwait(false);
                 _frames.Writer.TryWrite(new(Result: result));
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                _frames.Writer.TryWrite(new(Error: ex switch
-                {
-                    SpectatorTimeoutException { WaitingSeats.IsEmpty: false } => "duel.timeout",
-                    TimeoutException => "error.arena_protocol_timeout",
-                    _ => "duel.interrupted"
-                }));
+                if (!_stop.IsCancellationRequested) _fault = PlayerFault.Capture(ex, last);
             }
-            finally { _frames.Writer.TryComplete(); }
+            finally
+            {
+                last = null;
+                _answers.Writer.TryComplete();
+                _frames.Writer.TryComplete();
+            }
         });
+    }
+
+    // 查牌、对话框和逐段播放期间也能轮询故障。仅主线程出队，正常结果仍排在演出之后。
+    internal Update? ReadFault()
+    {
+        if (_ended || _fault is not { } fault) return null;
+        _ended = true;
+        _pending = null;
+        _partner = null;
+        while (_frames.Reader.TryRead(out _)) { }
+        return new(Fault: fault);
     }
 
     internal Update? Read()
     {
+        if (_ended) return null;
+        if (ReadFault() is { } fault) return fault;
         if (!_frames.Reader.TryRead(out var update))
         {
             // 等真人选择时即使对方也被询问，仍保留本席票据与多选内容。
@@ -58,7 +92,9 @@ internal sealed class PlayerFeed : IDisposable
             _lastWait = wait;
             return new(Waiting: wait);
         }
-        _pending = update.Frame is { Prompt: { } ask } state ? (state.Board.Session, ask.Id) : null;
+        _ended = update.Result != null;
+        _partner = update.Frame?.Partner;
+        _pending = update.Frame is { Prompt: { } ask } state ? (state.Board.Session, ask) : null;
         _lastWait = update.Frame is { Prompt: null } ? Waiting() : null;
         return update with { Waiting = _lastWait };
     }
@@ -68,19 +104,28 @@ internal sealed class PlayerFeed : IDisposable
         if (_frames.Reader.TryPeek(out _)) return "duel.playback";
         var progress = _progress;
         if (progress == null) return "duel.wait";
-        return progress.WaitingSeats.Contains(1) ? "duel.thinking" : "duel.protocol";
+        return progress.WaitingSeats.Any(index => index > 0) ? "duel.thinking" : "duel.protocol";
     }
+
+    private PlayerPrompt? Current(string session, long id) =>
+        !_ended && _fault == null && _pending is { } p && p.Session == session && p.Prompt.Id == id ? p.Prompt : null;
+
+    internal MaterialSelection? Preview(string session, long id, int[] picks) =>
+        Current(session, id) is { Sum: not null } ask ? ask.AnalyzeSum(picks) : null;
 
     internal bool Respond(PlayerReply answer)
     {
-        if (_pending != (answer.Session, answer.PromptId) || !_answers.Writer.TryWrite(answer)) return false;
+        if (Current(answer.Session, answer.PromptId) is null || !_answers.Writer.TryWrite(answer)) return false;
         _pending = null;
         return true;
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = _ended = true;
         _pending = null;
+        _partner = null;
         _ = DrainAsync();
     }
 

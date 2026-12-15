@@ -16,15 +16,15 @@ description: 维护新版 EgoPro 的 Godot 客户端、EgoGui、纯 C# 领域、
 | 建档、选牌、行动、回信 | [故事流程](../../../modules/story/) → [世界](../../../modules/world/) → [档案](../../../modules/profiles/)、[卡组](../../../modules/decks/)、[收支](../../../modules/economy/)。[模拟](../../../modules/simulation/)和 [Arch 实验](../../../labs/arch/)独立 |
 | 新的声明或公式 | [内容读取](../../../modules/content/README.md) → [跨模块契约](../../../modules/contracts/) → 使用方和[作者工具](../../../modules/authoring/)。查 [EraScript](../erascript/SKILL.md) 的工程约定 |
 | 原创卡、AI 单打与双打、观战停顿 | [卡表](../../../modules/cards/) → [原生对局](../../../modules/duel/README.md) → [无头入口](../../../apps/headless/)及[对局定位](references/duels.md) |
-| 组卡、封面、试手与实战 | [构筑规则](../../../modules/decks/README.md) → [独立草稿](../../../modules/lobby/FreeDecks.cs) → [工坊操作](../../../apps/game/checks/workshop_check.gd)和[试战验证](../../../apps/game/checks/player_check.gd)。核对预组默认排序与个人排法、分区、YDK／YDKE、保存冲突、热载保护和工坊返回 |
+| 组卡、封面、试手与实战 | [构筑规则](../../../modules/decks/README.md) → [独立草稿](../../../modules/lobby/FreeDecks.cs) → [工坊操作](../../../apps/game/checks/workshop_check.gd)和[试战验证](../../../apps/game/checks/player_check.gd)。核对预组默认排序与个人排法、分区、YDK／YDKE、保存冲突、热载保护和工坊返回。变更[外部表](../../../modules/decks/README.md#外部禁限表)或虚拟卡池时，复验切表、跨区配额、错表回滚、缺卡查号和长列表回收。[本地卡库](../../../modules/decks/README.md#本地卡库)用 `-Rendered -Shots 01e-cdb` 复查浏览、导出、禁限和试战隔离，改动卡图时加 `01e-cdb-art,01e-cdb-grid` 核对独立纹理、翻页与选中项 |
 | 资源和导出 | [源内容](../../../content/projects/starcity/)、[随包扩展](../../../content/mods/) → [构建白名单](../../../apps/game/Resources.targets) → [导出预设](../../../apps/game/export_presets.cfg)。先核对[随包限制](../egopro-mod/references/loading.md) |
 
 ## 实现与边界
 
 1. 写清初始状态、操作、预期反馈和会破坏预期的反例。按 ID 找到真正提交状态的模块，避免从翻译文本猜操作。每个文件围绕单一职责，先考虑可读性。
 2. `modules/` 的 C# 保持纯 .NET 10。业务逻辑、可见性检查、存档提交放到相应模块。Godot 信号、文件读取与参数转换留在 [bridge](../../../apps/game/bridge/)。页面只管理表现与输入。主线程消费后台消息，离场解除订阅并取消本局。
-3. 配置和可本地化文本用 `.erc`，发牌规则用 `.ers`，场景用 `.erk`。卡片效果走独立 OCG Lua。加载脚本沿用现有沙箱、严格文件分离和生成绑定。禁止为内容脚本开放系统库、文件或网络。
-4. 保留同级 `../EraScript` 与 `../YGOProSharp` 单向引用。修改引用时检查[结构约束](../../../tools/check_structure.py)和[第三方说明](../../../THIRD_PARTY_NOTICES.md)。不改上游、不接入外部私有卡库、不把未授权原件加入发行物。禁止手改或提交 `apps/game/generated/`。
+3. 配置和界面标签用 `.erc`，发牌规则用 `.ers`，所有台词用 `.erk`。跨场景台词写在 `scripts/text/`，问候、题词和回信末句用对应场景的 `@TEXT greeting`、`@TEXT inscription`、`@TEXT reply`，演出写在 `@KOJO`。卡片效果走独立 OCG Lua。加载脚本沿用现有沙箱、严格文件分离和生成绑定。禁止为内容脚本开放系统库、文件或网络。
+4. 保留同级 `../EraScript` 与 `../YGOProSharp` 单向引用。修改引用时检查[结构约束](../../../tools/check_structure.py)和[第三方说明](../../../THIRD_PARTY_NOTICES.md)。不改上游。外部卡库仅供工坊在用户选定后只读访问，不把外部卡库、插画和脚本加入发行物。禁止手改或提交 `apps/game/generated/`。
 5. [旧工程](../../../legacy/egopro/)及[旧开发说明](../../../legacy/egopro/.agents/skills/egopro-dev/SKILL.md)仅供历史对照。禁止把归档工程、工具、脚本或输出接到新版构建、验证与资源路径。迁移时重新建立本层契约和测试。
 
 ## 验证

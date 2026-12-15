@@ -3,6 +3,18 @@ extends RefCounted
 static var _small: Dictionary[String,WeakRef] = {}
 static var _large: Dictionary[String,WeakRef] = {}
 
+## 同一插画的多个卡位共享一次请求。等待原图时 texture 可先持有缩图。
+class Request:
+	extends RefCounted
+	signal finished
+	var texture: Texture2D
+	var pending := true
+
+	func finish(image: Texture2D) -> void:
+		pending = false
+		texture = image
+		finished.emit()
+
 static func read(path: String, compact := false) -> Texture2D:
 	if path.is_empty(): return null
 	var cache := _small if compact else _large

@@ -16,13 +16,15 @@ var _identity: HBoxContainer
 var _controls: VBoxContainer
 var _preview: Button
 var _title: Label
-var _heading: HBoxContainer
+var _heading: PanelContainer
+var _banner := TextureRect.new()
+var _reveal: Tween
 var _attribute: Label
 var _short_title: Label
-var _record: Label
 var _class: Label
-var _stats: Label
-var _code: Label
+var _level: Label
+var _attack: Label
+var _defense: Label
 var _quantity: Label
 var _effect := Effect.new()
 var _viewed := -1
@@ -40,23 +42,29 @@ var _cursor := -1
 
 func setup(words: Dictionary) -> void:
 	_words = words
-	var style := Skylight.panel(Color("f8fcff"),8)
-	style.set_content_margin_all(12)
-	add_theme_stylebox_override("panel",style)
-	_panel.add_theme_constant_override("separation",12)
+	add_theme_stylebox_override("panel",Ui.pane(Color("081b2bf2"),12))
+	_panel.add_theme_constant_override("separation",10)
 	add_child(_panel)
 	_build_identity()
+	_thumbnail.face.illustration_loaded.connect(func(image: Texture2D): _banner.texture = image)
 	_build_description()
 	_build_actions()
 
 func _build_identity() -> void:
-	_heading = Skylight.row(_panel,8)
-	_title = Skylight.label("",24)
+	_heading = Ui.plate(_panel,Ui.GLASS,1)
+	_banner.mouse_filter = MOUSE_FILTER_IGNORE
+	_banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_banner.self_modulate = Color(1,1,1,0.17)
+	_heading.add_child(_banner)
+	var row := Skylight.row(Skylight.pad(_heading,10,5),8)
+	_title = Skylight.label("",24,Ui.PAPER)
+	_title.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	Skylight.fill(_title)
-	_heading.add_child(_title)
-	_attribute = Skylight.label("",18,Skylight.BLUE)
-	_heading.add_child(_attribute)
+	row.add_child(_title)
+	_attribute = Skylight.label("",19,Ui.GOLD)
+	row.add_child(_attribute)
 	_identity = Skylight.row(_panel,12)
 	_preview = Button.new()
 	_preview.name = "Preview"
@@ -64,43 +72,48 @@ func _build_identity() -> void:
 	_preview.accessibility_name = _words["workshop.inspect"]
 	_preview.pressed.connect(inspect_requested.emit)
 	for key in ["normal","hover","pressed"]:
-		_preview.add_theme_stylebox_override(key,Skylight.panel(Color.TRANSPARENT if key=="normal" else Color("c6e8fa"),4))
+		_preview.add_theme_stylebox_override(key,Skylight.panel(Color.TRANSPARENT if key=="normal" else Ui.GLASS,4))
 	Skylight.fill(_preview)
-	_preview.size_flags_stretch_ratio = 1.08
+	_preview.size_flags_stretch_ratio = 1.14
 	_identity.add_child(_preview)
 	_preview.add_child(_thumbnail)
+	_thumbnail.face.thumbnail_caption = false
 	_thumbnail.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var info := Skylight.column(_identity,4)
 	Skylight.fill(info)
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	_short_title = Skylight.label("",22)
-	_stats = Skylight.label("",20)
-	_stats.add_theme_constant_override("line_spacing",4)
-	_quantity = Skylight.label("",17)
-	_code = Skylight.label("",16,Skylight.DIM)
-	_record = Skylight.label("",16,Skylight.DIM)
-	for line in [_short_title,_stats,_quantity,_code,_record]:
+	_short_title = Skylight.label("",22,Ui.PAPER)
+	_level = Skylight.label("",19,Ui.GOLD)
+	for line in [_short_title,_level]:
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info.add_child(line)
+	_attack = _value(info,"ATK")
+	_defense = _value(info,"DEF")
+	_quantity = Skylight.label("",17,Ui.CYAN)
+	_quantity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	info.add_child(_quantity)
 	var history := Skylight.row(info,4)
 	_back = Ui.button(history,"PrevInspected",_words["workshop.prev"],false,true)
 	_next = Ui.button(history,"NextInspected",_words["workshop.next"],false,true)
 	for btn: Button in [_back,_next]:
 		btn.add_theme_font_size_override("font_size",16)
-		for state in ["normal","hover","pressed","disabled"]:
-			var bg := btn.get_theme_stylebox(state)
-			bg.content_margin_left = 4
-			bg.content_margin_right = 4
+		btn.theme_type_variation = &"WorkshopQuiet"
 	_back.pressed.connect(step.bind(-1))
 	_next.pressed.connect(step.bind(1))
 
+func _value(info: VBoxContainer, title: String) -> Label:
+	var row := Skylight.row(info,10)
+	row.add_child(Skylight.label(title,17,Ui.MUTED))
+	var value := Skylight.label("",23,Ui.PAPER)
+	value.theme_type_variation = &"WorkshopBadge"
+	row.add_child(value)
+	return value
+
 func _build_description() -> void:
-	_class = Skylight.label("",18,Skylight.BLUE)
+	_class = Skylight.label("",18,Ui.CYAN)
 	_class.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var type_style := Skylight.panel(Color.TRANSPARENT,0)
-	type_style.border_color = Color("bed6e9")
-	type_style.border_width_bottom = 1
-	type_style.content_margin_bottom = 8
+	var type_style := Ui.panel(Ui.GLASS,3,Color.TRANSPARENT,6)
+	type_style.content_margin_left = 10
 	_class.add_theme_stylebox_override("normal",type_style)
 	_panel.add_child(_class)
 	_reading = ScrollContainer.new()
@@ -134,7 +147,7 @@ func _button(row: HBoxContainer, id: String, key: String, action: String, primar
 
 func fit(portrait: bool) -> void:
 	_panel.vertical = not portrait
-	_identity.custom_minimum_size.y = 0 if portrait else 224
+	_identity.custom_minimum_size.y = 0 if portrait else 188
 	_identity.size_flags_horizontal = SIZE_EXPAND_FILL if portrait else SIZE_FILL
 	_controls.size_flags_horizontal = SIZE_EXPAND_FILL if portrait else SIZE_FILL
 	for row in _controls.get_children():
@@ -142,12 +155,26 @@ func fit(portrait: bool) -> void:
 	_identity.size_flags_stretch_ratio = 1.32 if portrait else 1.0
 	_heading.visible = not portrait
 	_short_title.visible = portrait
-	_record.visible = not portrait
+	_level.visible = portrait or _attack.get_parent().visible
 	_class.visible = not portrait
 	_reading.visible = not portrait
 
 func refresh_style() -> void:
 	_thumbnail.face.refresh_style()
+
+func _art(card: Dictionary) -> void:
+	_thumbnail.setup(card)
+	_banner.texture = _thumbnail.face.illustration()
+	var tint: Color = Ui.KIND_COLORS[card.kind]
+	var style := _heading.get_theme_stylebox("panel") as StyleBoxFlat
+	style.bg_color = Ui.INK.lerp(tint,0.22)
+	style.border_color = Color(tint,0.58)
+	_class.add_theme_color_override("font_color",tint)
+	if _reveal: _reveal.kill()
+	_thumbnail.modulate = Color.WHITE
+	if get_tree().root.get_meta("reduce_motion",false): return
+	_reveal = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_reveal.tween_property(_thumbnail,"modulate",Color.WHITE,0.18).from(Color(1.48,1.35,1.14,0.7))
 
 func step(direction: int) -> void:
 	var target := _cursor+direction
@@ -163,36 +190,42 @@ func display(card: Dictionary, copies: int, zone: String, favorite: bool) -> voi
 		_cursor = _history.size()-1
 	_back.disabled = _cursor<=0
 	_next.disabled = _cursor>=_history.size()-1
-	_record.text = _words["workshop.visited"].format({"index":_cursor+1,"total":_history.size()})
+	var history: String = _words["workshop.visited"].format({"index":_cursor+1,"total":_history.size()})
+	for button: Button in [_back,_next]:
+		button.tooltip_text = history
+		button.accessibility_description = history
 	if _viewed!=card.id:
 		_viewed = card.id
-		_thumbnail.setup(card)
-		_effect.display(card,_words,19,false)
+		_art(card)
+		_effect.display(card,_words,19,true)
 		_reading.scroll_vertical = 0
 	_title.text = card.name
 	_title.tooltip_text = card.name
 	_attribute.text = card.attribute_text
 	_short_title.text = card.name+"  "+card.attribute_text
 	_class.text = card.class_text
-	_class.add_theme_color_override("font_color",Ui.KIND_COLORS[card.kind])
-	_code.text = "#"+str(card.id)
-	if card.frame in ["spell","trap"]:
-		_stats.text = card.class_text
-	else:
-		_stats.text = card.level_text+"\nATK   "+str(card.atk)
-		if card.frame!="link": _stats.text += "\nDEF   "+str(card.def)
+	_preview.tooltip_text = card.name+"  #"+str(card.id)
+	var monster: bool = card.kind=="monster"
+	_level.visible = monster or not _panel.vertical
+	_level.text = card.level_text if monster else card.class_text
+	_attack.get_parent().visible = monster
+	_defense.get_parent().visible = monster and card.frame!="link"
+	if monster:
+		_attack.text = "?" if card.atk<0 else str(card.atk)
+		if card.frame!="link": _defense.text = "?" if card.def<0 else str(card.def)
 	_quantity.text = _words["workshop.quantity"].format({
 		"limit":_words["workshop.limit"+str(card.limit)],"count":copies,"max":card.limit})
-	_quantity.add_theme_color_override("font_color",Color("903448") if card.limit==0 else Skylight.BLUE)
+	_quantity.add_theme_color_override("font_color",Ui.WARNING if card.limit==0 or copies>card.limit else Ui.CYAN)
 	_add.tooltip_text = _words["workshop.add_extra" if card.extra else "workshop.add_main"]
 	_add.accessibility_name = _add.tooltip_text
 	_add.text = "+1"
-	_add.disabled = copies>=card.limit
+	_add.disabled = copies>=card.limit or card.get("blocked",false)
 	_side.disabled = _add.disabled
 	_remove.disabled = copies==0
 	_switch.disabled = zone=="pool" or zone.is_empty()
 	_related.disabled = card.get("related",[]).is_empty()
 	_switch.text = _words["workshop.move_back" if zone=="side" else "workshop.move_side"]
+	_favorite.visible = not card.get("external",false)
 	_favorite.tooltip_text = _words["workshop.favorited" if favorite else "workshop.favorite"]
 	_favorite.accessibility_name = _favorite.tooltip_text
 	_favorite.text = ""

@@ -1,4 +1,5 @@
 using EraScript.Ast;
+using EraScript.Config;
 
 namespace EgoPro.Cards;
 
@@ -40,6 +41,18 @@ internal static class CardRules
             throw new InvalidDataException($"{path} · invalid set_link_markers or LINK rating");
 
         bool pendulum = (card.Type & 0x1000000) != 0;
+        // 生成绑定会跳过溢出的 int，不能让错误的费用静默退回到未声明。
+        var cost = config.Entries.FirstOrDefault(entry => entry.Key == "activation_lp_cost");
+        if (cost != null && (!EraConfigAstReader.TryReadInt(cost.Value, out int lp) || lp < 0))
+            throw new InvalidDataException($"{path} · set_activation_lp_cost 需为非负整数");
+        var half = config.Entries.FirstOrDefault(entry => entry.Key == "activation_lp_half");
+        if (half != null && half.Value is not BoolLiteralExpr)
+            throw new InvalidDataException($"{path} · set_activation_lp_half 需为布尔值");
+        if (card.ActivationLpHalf && card.ActivationLpCost > 0)
+            throw new InvalidDataException($"{path} · 固定费用和半数 LP 费用不能同时生效");
+        if ((card.ActivationLpHalf || card.ActivationLpCost > 0) && (pendulum || card.Effects.Count != 1))
+            throw new InvalidDataException($"{path} · LP 费用仅适用于单效果非灵摆卡");
+
         bool Has(string key) => config.Entries.Count(entry => entry.Key == key) == 1;
         if (pendulum && (!Has("left_scale") || !Has("right_scale") ||
             card.LeftScale is < 0 or > 13 || card.RightScale is < 0 or > 13 ||

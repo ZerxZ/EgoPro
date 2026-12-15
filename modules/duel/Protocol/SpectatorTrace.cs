@@ -15,10 +15,15 @@ internal sealed class SpectatorTrace(bool tag)
     private volatile bool _error;
     private int? _reason;
     private int _drawCards;
+    private int _drawTurn;
+    private readonly Dictionary<byte, int> _speakers = [];
 
     // 此函数先于 AgentDuelSession 执行。误发到观众连接的私有包不交给上游自动处理。
-    public bool Accept(byte[] packet)
+    public bool Accept(byte[] packet) => Accept(packet, out _);
+
+    public bool Accept(byte[] packet, out SpectatorVoice? voice)
     {
+        voice = null;
         if (SeatMeter.Identify(packet) != Question.None)
         {
             _prompts++;
@@ -53,17 +58,39 @@ internal sealed class SpectatorTrace(bool tag)
                     break;
                 }
                 Turns.BeginTurn(packet[2]);
+                _speakers.Clear();
                 if (_turns > 0 && !_acted) _empty++;
                 _turns++;
                 _acted = false;
+                break;
+            case GameMessage.NewPhase:
+                // 开局发牌、效果抽牌都不会触发抽卡阶段台词。
+                if (packet is [_, _, (byte)DuelPhase.Draw, 0] && _drawTurn != _turns)
+                {
+                    int actor = Turns.Holder();
+                    if (actor < 0) break;
+                    _drawTurn = _turns;
+                    voice = new(actor, _turns, "draw");
+                }
                 break;
             case GameMessage.Summoned or GameMessage.SpSummoned or GameMessage.FlipSummoned:
                 _summons++;
                 _acted = true;
                 break;
+            case GameMessage.Chaining:
+                // 只记触发时的控制者和连锁序号，不保留描述、卡号或当前位置。
+                if (packet.Length != 18 || packet[17] == 0) _speakers.Clear();
+                else _speakers[packet[17]] = Turns.Holder(packet[10]);
+                break;
             case GameMessage.Chained:
+                if (packet.Length != 3) _speakers.Clear();
+                else if (_speakers.Remove(packet[2], out int seat) && seat >= 0)
+                    voice = new(seat, _turns, packet[2] == 1 ? "activate" : "chain");
                 _chains++;
                 _acted = true;
+                break;
+            case GameMessage.ChainEnd:
+                _speakers.Clear();
                 break;
             case GameMessage.Attack:
                 _attacks++;
@@ -77,8 +104,15 @@ internal sealed class SpectatorTrace(bool tag)
                     packet.AsSpan(4).Clear();
                 }
                 break;
+            case GameMessage.SwapGraveDeck:
+                if (packet is not [_, _, <= 1]) _error = true;
+                break;
+            case GameMessage.ShuffleSetCard:
+                if (!SetCardShuffle.PrepareForAgent(packet)) _error = true;
+                break;
             case GameMessage.Swap:
-                if (!MaskSwap(packet)) _error = true;
+                if (!PublicFieldFaces.PrepareSwapForAgent(packet)) _error = true;
+                else _acted = true;
                 break;
             case GameMessage.Move:
                 if (packet.Length != 18) _error = true;
@@ -86,13 +120,13 @@ internal sealed class SpectatorTrace(bool tag)
                 {
                     if (packet[11] is (byte)CardLocation.MonsterZone or (byte)CardLocation.SpellZone)
                         _acted = true;
-                    if (packet[11] is (byte)CardLocation.Hand or (byte)CardLocation.Deck || !FaceUp(packet[13]))
+                    if (packet[11] is (byte)CardLocation.Hand or (byte)CardLocation.Deck || !PublicFieldFaces.FaceUp(packet[13]))
                         packet.AsSpan(2, 4).Clear();
                 }
                 break;
             case GameMessage.PosChange:
                 if (packet.Length != 11) _error = true;
-                else if (!FaceUp(packet[10])) packet.AsSpan(2, 4).Clear();
+                else if (!PublicFieldFaces.FaceUp(packet[10])) packet.AsSpan(2, 4).Clear();
                 _acted = true;
                 break;
             case GameMessage.Set:
@@ -115,20 +149,6 @@ internal sealed class SpectatorTrace(bool tag)
             GameMessage.SwapGraveDeck or GameMessage.Swap or GameMessage.Win => true,
             _ => false
         };
-    }
-
-    private static bool FaceUp(byte position) => (CardPosition)position is
-        CardPosition.FaceUpAttack or CardPosition.FaceUpDefence or CardPosition.FaceUp;
-
-    // MSG_SWAP 携带原位置，AgentBridge 却按目的位置设置表示形式。
-    // 先按各自原表示遮蔽，再对调位置字节，避免交换后把里侧牌当作表侧牌。
-    private static bool MaskSwap(Span<byte> packet)
-    {
-        if (packet.Length != 18) return false;
-        if (!FaceUp(packet[9])) packet.Slice(2, 4).Clear();
-        if (!FaceUp(packet[17])) packet.Slice(10, 4).Clear();
-        (packet[9], packet[17]) = (packet[17], packet[9]);
-        return true;
     }
 
     // 原生协议抽卡帧为 STOC、MSG、队伍、数量和卡号数组。最高位只用于已公开的抽卡。

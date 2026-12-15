@@ -1,0 +1,25 @@
+@EVENT("draw")
+@KOJO duel_draw
+    shiori:
+        轮到我翻页了。
+        让我想想……好。
+        下一行，该我写了。
+
+@EVENT("activate")
+@KOJO duel_activate
+    shiori:
+        你漏看了一行。
+        这里，画个圈。
+        这张牌，正好用得上。
+        答案在这一页。
+        我在这里留了书签。
+        这一手，我记得。
+        你也在等这张吗？
+        刚好对上了。
+        再往下读一行。
+
+@EVENT("chain")
+@KOJO duel_chain
+    shiori:
+        这句后面还有个逗号。
+        让我补上一笔。

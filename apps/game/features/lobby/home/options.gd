@@ -3,6 +3,7 @@ extends ColorRect
 signal dismiss
 signal display_changed(payload: Dictionary)
 const Face := preload("res://generated/egogui/cards/card_face.gd")
+const Styles := preload("res://generated/egogui/cards/card_styles.gd")
 const Style := preload("res://generated/egogui/skin.gd")
 
 func setup(text: Dictionary, about: bool) -> void:
@@ -19,6 +20,9 @@ func setup(text: Dictionary, about: bool) -> void:
 	box.custom_minimum_size.x = 590
 	box.add_child(Style.label(text["home.credits" if about else "home.settings_title"],34))
 	var buttons := []
+	var series: Button
+	var frame: Button
+	var sleeve: Button
 	if about:
 		var body := Style.label(text["home.notice"],23,Style.DIM)
 		body.text += "\n\n" + text["design.about"]
@@ -26,18 +30,33 @@ func setup(text: Dictionary, about: bool) -> void:
 		box.add_child(body)
 	else:
 		var root := get_tree().root
-		var frame := Style.button("")
+		var row := Style.row(box)
+		series = Style.button("")
+		series.name = "CardSeries"
+		series.custom_minimum_size.x = 128
+		row.add_child(series)
+		buttons.append(series)
+		frame = Style.button("")
 		frame.name = "ChangeFrame"
+		Style.fill(frame)
 		var refresh := func():
-			frame.text = text["design.appearance"].format({"frame":text["design." + root.get_meta("card_frame",Face.FULL)]})
+			var mode: String = root.get_meta("card_frame",Face.FULL)
+			series.text = Styles.series_caption(mode,text)
+			series.tooltip_text = Styles.series_hint(mode,text)
+			series.accessibility_name = series.tooltip_text
+			frame.text = text["design.appearance"].format({"frame":text["design." + Styles.base(mode)]})
 		refresh.call()
+		series.pressed.connect(func():
+			root.set_meta("card_frame",Styles.other(root.get_meta("card_frame",Face.FULL)))
+			refresh.call()
+			_save())
 		frame.pressed.connect(func():
 			root.set_meta("card_frame",Face.next_style(root))
 			refresh.call()
 			_save())
-		box.add_child(frame)
+		row.add_child(frame)
 		buttons.append(frame)
-		var sleeve := Style.button("")
+		sleeve = Style.button("")
 		sleeve.name = "ChangeSleeve"
 		sleeve.expand_icon = true
 		sleeve.add_theme_constant_override("icon_max_width",42)
@@ -61,9 +80,29 @@ func setup(text: Dictionary, about: bool) -> void:
 			root.set_meta("card_foil",on)
 			_save())
 		buttons.append(foil)
+		var speed := Style.button("")
+		speed.name = "DuelSpeedSetting"
+		speed.icon = preload("res://generated/starcity/art/icons/fast-forward.svg")
+		speed.add_theme_constant_override("icon_max_width",25)
+		for state in ["normal","hover","focus","pressed"]:
+			speed.add_theme_color_override("icon_"+state+"_color",Style.BLUE)
+		speed.add_theme_color_override("icon_disabled_color",Style.DIM)
+		var show_speed := func():
+			speed.disabled = root.get_meta("reduce_motion",false)
+			var fast: bool = root.get_meta("fast_duel_motion",false)
+			speed.text = text["home.duel_reduced" if speed.disabled else "home.duel_fast" if fast else "home.duel_normal"]
+		show_speed.call()
+		speed.pressed.connect(func():
+			root.set_meta("fast_duel_motion",not root.get_meta("fast_duel_motion",false))
+			show_speed.call()
+			_save())
+		box.add_child(speed)
+		buttons.append(speed)
 		var motion := _toggle(box,text["home.motion"],get_tree().root.get_meta("reduce_motion",false))
+		motion.name = "ReduceMotion"
 		motion.toggled.connect(func(on: bool):
 			root.set_meta("reduce_motion",on)
+			show_speed.call()
 			_save())
 		buttons.append(motion)
 		if not OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
@@ -83,12 +122,18 @@ func setup(text: Dictionary, about: bool) -> void:
 		b.focus_neighbor_bottom = b.focus_next
 		b.focus_neighbor_left = b.get_path_to(b)
 		b.focus_neighbor_right = b.get_path_to(b)
+	if series:
+		series.focus_neighbor_right = series.get_path_to(frame)
+		frame.focus_neighbor_left = frame.get_path_to(series)
+		series.focus_neighbor_bottom = series.get_path_to(sleeve)
+		frame.focus_neighbor_top = frame.get_path_to(back)
 	buttons[0].grab_focus.call_deferred()
 
 func _save() -> void:
 	var root := get_tree().root
 	display_changed.emit({"card_frame":root.get_meta("card_frame",Face.FULL),
 		"sleeve_id":root.get_meta("sleeve_id"),
+		"fast_duel_motion":root.get_meta("fast_duel_motion",false),
 		"card_foil":root.get_meta("card_foil",true),"reduce_motion":root.get_meta("reduce_motion",false)})
 
 func _toggle(box: Control, caption: String, initial: bool) -> Button:

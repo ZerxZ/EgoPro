@@ -21,6 +21,19 @@ public sealed partial class PackReaderTests
     }
 
     [Fact]
+    public void ChangingOneReplyUpdatesItsLabelAndSpokenQuoteOnly()
+    {
+        const string path = "scripts/scenes/reply_sail.erk";
+        var files = Sample();
+        files[path] = files[path].Replace("@TEXT reply: 搭船去接你", "@TEXT reply: 在码头等我");
+        var pack = PackReader.Load(files);
+        Assert.Equal("在码头等我", pack.Replies.Single(reply => reply.Id == "sail").Title);
+        Assert.Contains("「在码头等我」", pack.Scenes["reply_sail"][1].Text);
+        Assert.Contains("「在店里等你」", pack.Scenes["reply_wait"][1].Text);
+        Assert.DoesNotContain(pack.Scenes["reply_sail"], line => line.Text.Contains("{#"));
+    }
+
+    [Fact]
     public void StoryWithoutRepliesStillLoads()
     {
         var files = Sample().Where(entry => !entry.Key.StartsWith("data/replies/", StringComparison.Ordinal)
@@ -33,7 +46,6 @@ public sealed partial class PackReaderTests
     }
 
     [Theory]
-    [InlineData("搭船去接你", "")]
     [InlineData("reply_sail", "")]
     [InlineData("reply_sail", "missing_scene")]
     [InlineData("reply_sail", "intro")]

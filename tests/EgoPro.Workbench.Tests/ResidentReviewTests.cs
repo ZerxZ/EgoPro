@@ -5,6 +5,23 @@ namespace EgoPro.Workbench.Tests;
 public sealed partial class ReviewTests
 {
     [Fact]
+    public void ResidentAppearingOnlyInAChorusIsListedByIdAndPreviewedOnce()
+    {
+        using var pack = new EditableCopy();
+        var mods = pack.CopyMod("ryugu_sisters");
+        File.WriteAllText(Path.Combine(mods, "ryugu_sisters/scripts/scenes/welcome_ryugu.erk"), """
+            @EVENT("welcome_ryugu")
+            @KOJO welcome
+                ryugu_aori,ryugu_aone,ryugu_aoya.smile: 一起吃饭吧！ [AS: 三姐妹]
+            """);
+        var result = Run("--project", pack.DirectoryPath, "--mods", mods, "--resident", "ryugu_aone", "--preview");
+        Assert.Equal(0, result.Code);
+        Assert.Contains("场景 [welcome_ryugu]  1 句  ·  龙宫青璃 [ryugu_aori]、龙宫青音 [ryugu_aone]、龙宫青夜 [ryugu_aoya]", result.Output);
+        Assert.Contains("01  三姐妹  一起吃饭吧！", result.Output);
+        Assert.Contains("welcome_ryugu", result.Output.Split('\n').Single(line => line.Contains("出场")));
+    }
+
+    [Fact]
     public void BuiltInReviewFindsBundledResidentsAndPreservesGroupDialogue()
     {
         var result = Run("--resident", "ryugu_aori", "--preview");

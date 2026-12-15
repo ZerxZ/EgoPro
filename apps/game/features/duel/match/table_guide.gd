@@ -2,14 +2,12 @@ extends VBoxContainer
 ## 收起完整行动栏时仍给出当前询问允许的阶段操作。所有入口都发送原选项。
 
 signal pick(item: Dictionary)
-signal cycle
 
 const UI := preload("chrome.gd")
 const Swords := preload("res://generated/starcity/art/icons/swords.svg")
 const End := preload("res://generated/starcity/art/icons/skip-forward.svg")
 var _words: Dictionary
 var _hint: Label
-var _chain: Button
 var _options := {}
 var _buttons := {}
 var _edge := Vector2.ZERO
@@ -26,9 +24,6 @@ func setup(words: Dictionary) -> void:
 	_hint.add_theme_color_override("font_outline_color",Color("061a33"))
 	_hint.add_theme_constant_override("outline_size",6)
 	add_child(_hint)
-	_chain = UI.button(self,"QuickChain","",cycle.emit,false,44)
-	_chain.add_theme_font_size_override("font_size",16)
-	_chain.tooltip_text = words["duel.chain_keys"]
 	for kind in ["to_battle_phase","to_m2","to_end_phase"]:
 		var button := UI.button(self,"Go_"+kind,words["play."+kind],_act.bind(kind),true,52)
 		button.icon = Swords if kind=="to_battle_phase" else End
@@ -47,9 +42,6 @@ func _pin() -> void:
 
 func _act(kind: String) -> void:
 	if _options.has(kind): pick.emit(_options[kind])
-
-func show_chain(mode: String) -> void:
-	_chain.text = _words["duel.chain_"+mode]
 
 func waiting(key: String) -> void:
 	_hint.show()

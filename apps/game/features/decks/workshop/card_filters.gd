@@ -16,7 +16,7 @@ func setup(text: Dictionary, cards: Dictionary, current: Dictionary) -> void:
 	var attributes := {}
 	var races := {}
 	for card: Dictionary in cards.values():
-		if card.kind!="monster": continue
+		if card.kind!="monster" or card.get("external",false): continue
 		attributes[card.attribute] = card.attribute_text
 		races[card.race] = text.get("design.race."+str(card.race),card.class_text)
 		if card.frame=="ritual": frames.ritual = text["design.ritual"]
@@ -29,12 +29,12 @@ func setup(text: Dictionary, cards: Dictionary, current: Dictionary) -> void:
 	ranges.add_theme_constant_override("v_separation",7)
 	content.add_child(ranges)
 	for field: String in FIELDS:
-		ranges.add_child(Skylight.label(words["workshop.range_"+field],19))
+		ranges.add_child(Skylight.label(words["workshop.range_"+field],19,Ui.PAPER))
 		_bound(ranges,field,"min",current)
-		ranges.add_child(Skylight.label("—",20,Skylight.DIM))
+		ranges.add_child(Skylight.label("—",20,Ui.MUTED))
 		_bound(ranges,field,"max",current)
 	var footer := Skylight.row(body)
-	_error = Skylight.label("",19,Color("903448"))
+	_error = Skylight.label("",19,Ui.WARNING)
 	Skylight.fill(_error)
 	footer.add_child(_error)
 	Ui.button(footer,"ClearFilters",words["workshop.clear"]).pressed.connect(_clear)
@@ -42,7 +42,7 @@ func setup(text: Dictionary, cards: Dictionary, current: Dictionary) -> void:
 
 func _group(key: String, labels: Dictionary, current: Dictionary) -> void:
 	var row := Skylight.row(content,12)
-	var title := Skylight.label(words["workshop.filter_"+key],19)
+	var title := Skylight.label(words["workshop.filter_"+key],19,Ui.CYAN)
 	title.custom_minimum_size.x = 80
 	row.add_child(title)
 	var grid := GridContainer.new()

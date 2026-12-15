@@ -11,12 +11,15 @@ internal static class CardPreview
     internal static string FullPath(CardData card, string portrait) =>
         $"{PackFiles.Mods}{card.AddonId}/art/scenes/{portrait}.png";
 
-    internal static Map Show(Prologue run, int id)
+    internal static Map Show(Prologue run, int id) => Show(run, run.Cards[id], false);
+
+    internal static Map Show(Prologue run, CardData card, bool external)
     {
-        var card = run.Cards[id];
+        int id = card.Id;
         var text = run.Pack.Texts;
+        string description = external ? card.Effects.FirstOrDefault() ?? "" : card.Desc;
         string stats = text["card." + card.Format].Replace("{level}", card.Level.ToString())
-            .Replace("{atk}", card.Atk.ToString()).Replace("{def}", card.Def.ToString());
+            .Replace("{atk}", card.Atk < 0 ? "?" : card.Atk.ToString()).Replace("{def}", card.Def < 0 ? "?" : card.Def.ToString());
         string frame = card.Type switch
         {
             _ when card.Format is "spell" or "trap" => card.Format,
@@ -33,16 +36,16 @@ internal static class CardPreview
         var preview = new Map
         {
             ["id"] = id, ["print"] = card.Print, ["credit"] = card.Credit,
-            ["name"] = card.Name, ["description"] = card.Desc, ["stats"] = stats,
+            ["name"] = card.Name, ["description"] = description, ["stats"] = stats,
             ["link_directions"] = Directions(card.LinkMarkers, text),
             ["link_markers"] = card.LinkMarkers, ["left_scale"] = card.LeftScale, ["right_scale"] = card.RightScale,
             ["pendulum_effect"] = card.PendulumEffect, ["pendulum_index"] = card.Effects.Count,
             ["materials"] = card.Materials, ["restriction"] = card.Restriction,
-            ["printed"] = card.Effects.Select(rule => rule.Replace("{requirement}",
+            ["printed"] = external ? card.Effects.ToArray() : card.Effects.Select(rule => rule.Replace("{requirement}",
                     card.Requirement.Length == 0 ? "" : card.Requirement + "\n")
                 .Replace("{resolution}", card.Resolution)).ToArray(),
-            ["effects"] = Sections(card, text), ["quick"] = frame == "spell" && (card.Type & 0x10000) != 0,
-            ["art"] = Presenter.CardArt(run.Cards, id), ["format"] = card.Format, ["type"] = card.Type,
+            ["effects"] = external ? Array.Empty<string>() : Sections(card, text), ["quick"] = frame == "spell" && (card.Type & 0x10000) != 0,
+            ["art"] = external ? "" : Presenter.CardArt(run.Cards, id), ["format"] = card.Format, ["type"] = card.Type,
             ["atk"] = card.Atk, ["def"] = card.Def, ["level"] = card.Level,
             ["frame"] = frame, ["pendulum"] = (card.Type & 0x1000000) != 0, ["trim"] = Trim, ["attribute"] = card.Attribute, ["race"] = card.Race,
             ["attribute_text"] = text.GetValueOrDefault("design.attr." + attr, ""),
@@ -50,7 +53,7 @@ internal static class CardPreview
             ["level_text"] = frame == "link" ? $"LINK-{card.Level}" : card.Level == 0 ? "" : text[frame == "rank" ? "design.rank" : "design.level"]
                 .Replace("{n}", card.Level.ToString())
         };
-        if (run.Cards.FullArt(id) is { } art)
+        if (!external && run.Cards.FullArt(id) is { } art)
             preview["full_art"] = new Map
             {
                 ["portrait"] = FullPath(card, art.FullPortrait), ["motif"] = art.Motif,
@@ -63,7 +66,7 @@ internal static class CardPreview
     {
         if (markers == 0) return "";
         return string.Join(text["design.sep"], Enumerable.Range(0, 9)
-            .Where(i => (markers & (1 << i)) != 0).Select(i => text[$"design.arrow.{i}"]));
+            .Where(i => i != 4 && (markers & (1 << i)) != 0).Select(i => text[$"design.arrow.{i}"]));
     }
 
     private static string[] Sections(CardData card, IReadOnlyDictionary<string,string> text)
@@ -77,8 +80,15 @@ internal static class CardPreview
 
     private static string[] Traits(CardData card, string frame, IReadOnlyDictionary<string,string> text)
     {
-        if (frame == "spell") return [text[(card.Type & 0x10000) != 0 ? "design.quick" : "design.spell"]];
-        if (frame == "trap") return [text["design.trap"]];
+        if (frame is "spell" or "trap")
+        {
+            string kind = (card.Type & 0x1f0080) switch
+            {
+                0x80 => "ritual_spell", 0x10000 => "quick", 0x20000 => "continuous_" + frame,
+                0x40000 => "equip", 0x80000 => "field", 0x100000 => "counter", _ => frame
+            };
+            return [text["design." + kind]];
+        }
         var parts = new List<string>();
         if (text.TryGetValue($"design.race.{card.Race}", out var race)) parts.Add(race);
         if (frame is not ("monster" or "normal")) parts.Add(text["design." + (frame == "rank" ? "rank_card" : frame)]);

@@ -12,10 +12,12 @@ func display(card: Dictionary, words: Dictionary, pixels: int, dark: bool, activ
 	add_theme_constant_override("separation",16 if pixels >= 22 else 12)
 	var normal := Color("e6f4ff") if dark else Color("122e49")
 	var secondary := Color("b4cee3") if dark else Color("365776")
-	if card.get("pendulum",false):
+	if card.get("pendulum",false) and not card.get("pendulum_effect","").is_empty():
 		var used := active.has(card.pendulum_index)
 		var heading: BoxContainer = Style.column(self,4) if pixels < 22 else _line(self)
-		_label(heading,words["design.p_used" if used else "design.p_effect"],pixels-2,
+		var title: String = words["design.p_used" if used else "design.p_effect"]
+		if used and card.has("recorded_turn"): title = words["design.p_recorded"].format({"turn":card.recorded_turn})
+		_label(heading,title,pixels-2,
 			Color("ffcf61" if dark else "895300") if used else Color("4de1c6" if dark else "006557"))
 		_label(heading,words["design.scales"].format({"l":card.left_scale,"r":card.right_scale}),pixels-2,secondary,pixels<22)
 		var pane := PanelContainer.new()
@@ -66,7 +68,10 @@ func display(card: Dictionary, words: Dictionary, pixels: int, dark: bool, activ
 		var column := Style.column(row,8 if pixels >= 22 else 4)
 		column.size_flags_horizontal = SIZE_EXPAND_FILL
 		column.mouse_filter = MOUSE_FILTER_IGNORE
-		if used: _label(column,words["design.activated"].format({"n":i+1}),pixels-4,Color("ffcf61" if dark else "795000"))
+		if used:
+			var key := "design.recorded" if card.has("recorded_turn") else "design.activated"
+			var title: String = words[key].format({"n":i+1,"turn":card.get("recorded_turn",0)})
+			_label(column,title,pixels-4,Color("ffcf61" if dark else "795000"))
 		var lines := effects[i].split("\n",true,1)
 		if lines.size() == 2:
 			_label(column,lines[0],pixels-1,ink if used else secondary)

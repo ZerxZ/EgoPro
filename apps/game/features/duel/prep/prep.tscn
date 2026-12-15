@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://features/duel/prep/prep.gd" id="1"]
 [ext_resource type="Script" path="res://features/duel/prep/seat.gd" id="2"]
+[ext_resource type="Script" path="res://features/duel/prep/tag_lineup.gd" id="3"]
 
 [node name="Preparation" type="Control"]
 layout_mode = 3
@@ -51,6 +52,13 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_default_cursor_shape = 2
 script = ExtResource("2")
+
+[node name="TagLineup" type="VBoxContainer" parent="Insets/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("3")
 
 [node name="Footer" type="HBoxContainer" parent="Insets/Column"]
 unique_name_in_owner = true

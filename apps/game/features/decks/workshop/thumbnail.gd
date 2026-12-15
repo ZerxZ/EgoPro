@@ -11,6 +11,7 @@ func _init() -> void:
 	ratio = Sheet.SIZE.x/Sheet.SIZE.y
 	stretch_mode = STRETCH_FIT
 	face.compact_border = 4.5
+	face.min_caption_width = 90
 	add_child(face)
 
 func setup(card: Dictionary) -> void:

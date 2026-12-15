@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://features/decks/workshop/workshop.gd" id="1"]
 [ext_resource type="Script" path="res://features/decks/workshop/card_pool.gd" id="2"]
 [ext_resource type="Script" path="res://features/decks/workshop/deck_board.gd" id="3"]
 [ext_resource type="Script" path="res://features/decks/workshop/selection.gd" id="4"]
 [ext_resource type="Script" path="res://features/decks/workshop/card_gesture.gd" id="5"]
+[ext_resource type="Texture2D" path="res://generated/starcity/art/scenes/tide_table.png" id="6"]
 
 [node name="Workshop" type="Control"]
 layout_mode = 3
@@ -18,12 +19,22 @@ script = ExtResource("1")
 [node name="Workspace" type="Control" parent="."]
 layout_mode = 0
 
+[node name="Observatory" type="TextureRect" parent="Workspace"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 6
+
 [node name="Shade" type="ColorRect" parent="Workspace"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.65, 0.828, 0.916, 0.91)
+color = Color(0.016, 0.062, 0.114, 0.3)
 mouse_filter = 2
 
 [node name="Layout" type="MarginContainer" parent="Workspace"]
@@ -32,12 +43,12 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_bottom = 9
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 10
 
 [node name="Body" type="VBoxContainer" parent="Workspace/Layout"]
 layout_mode = 2
-theme_override_constants/separation = 9
+theme_override_constants/separation = 11
 
 [node name="Header" type="HBoxContainer" parent="Workspace/Layout/Body"]
 unique_name_in_owner = true
@@ -48,7 +59,7 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 11
+theme_override_constants/separation = 14
 
 [node name="Selection" type="PanelContainer" parent="Workspace/Layout/Body/Panes"]
 unique_name_in_owner = true

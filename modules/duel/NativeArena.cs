@@ -13,11 +13,13 @@ public sealed class NativeArena
     private static readonly SemaphoreSlim RuntimeGate = new(1, 1);
     private readonly Dictionary<string, Deck> _decks = new(StringComparer.Ordinal);
     private readonly ArenaCatalog _catalog;
+    private readonly TimeProvider _clock;
     public IReadOnlyCollection<string> DeckIds => _decks.Keys;
     public int CardCount => _catalog.Named.GetAllCards().Count;
 
-    public NativeArena(IReadOnlyDictionary<string,string> files, IEnumerable<Deck> decks)
+    public NativeArena(IReadOnlyDictionary<string,string> files, IEnumerable<Deck> decks, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         foreach (Deck deck in decks)
         {
             if (string.IsNullOrWhiteSpace(deck.Id) || !Deck.ValidDuelSize(deck.Main, deck.Extra) ||
@@ -34,6 +36,21 @@ public sealed class NativeArena
         Action<SpectatorFrame>? publish = null, Action<SpectatorProgress>? progress = null) =>
         RunAsync(seats, publish, null, token, progress);
 
+    public Task<DuelReport> WatchLocalAsync(IReadOnlyList<string> seats, Action<LocalWatchFrame> publish,
+        CancellationToken token = default, Action<SpectatorProgress>? progress = null) =>
+        RunAsync(seats, null, null, token, progress, publish ?? throw new ArgumentNullException(nameof(publish)));
+
+    public Task<DuelReport> PlayTagAsync(IReadOnlyList<string> seats, PartnerMode mode,
+        ChannelReader<PlayerReply> replies, Action<PlayerFrame> publish, CancellationToken token = default,
+        Action<SpectatorProgress>? progress = null)
+    {
+        if (seats.Count != 4) throw new ArgumentException("双打需要四席", nameof(seats));
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        ArgumentNullException.ThrowIfNull(replies);
+        ArgumentNullException.ThrowIfNull(publish);
+        return RunAsync(seats, null, new PlayerSeat(replies, publish, mode), token, progress);
+    }
+
     /// <summary>真人对电脑。该局返回的 A 队固定为真人，不随先后攻改变。</summary>
     public Task<DuelReport> PlayAsync(string deckId, string opponentId, ChannelReader<PlayerReply> replies,
         Action<PlayerFrame> publish, CancellationToken token = default, Action<SpectatorProgress>? progress = null)
@@ -44,14 +61,20 @@ public sealed class NativeArena
     }
 
     private async Task<DuelReport> RunAsync(IReadOnlyList<string> seats, Action<SpectatorFrame>? publish,
-        PlayerSeat? player, CancellationToken token, Action<SpectatorProgress>? progress)
+        PlayerSeat? player, CancellationToken token, Action<SpectatorProgress>? progress,
+        Action<LocalWatchFrame>? local = null)
     {
         if (seats.Count is not (2 or 4)) throw new ArgumentException("必须提供两个或四个席位", nameof(seats));
         Deck[] selected = seats.Select(id => _decks.TryGetValue(id, out var deck) ? deck :
             throw new ArgumentException($"未知卡组 {id}", nameof(seats))).ToArray();
         // 上一局清理未完成时，不可提前释放其共享运行时，也不能让新房间无限等待。
-        if (!await RuntimeGate.WaitAsync(TimeSpan.FromSeconds(12), token).ConfigureAwait(false))
-            throw new TimeoutException("等待原生对局运行时超时");
+        long start = _clock.GetTimestamp();
+        var remaining = TimeSpan.FromSeconds(12);
+        while (!await RuntimeGate.WaitAsync(remaining, token).ConfigureAwait(false))
+        {
+            remaining = TimeSpan.FromSeconds(12) - _clock.GetElapsedTime(start);
+            if (remaining.TotalMilliseconds < 1) throw new TimeoutException("等待原生对局运行时超时");
+        }
         try
         {
             token.ThrowIfCancellationRequested();
@@ -59,7 +82,7 @@ public sealed class NativeArena
             using var runtime = new NativeOcgRuntime();
             _catalog.Initialize(runtime, scratch.DirectoryPath);
             _catalog.VerifyScripts(runtime.DuelFactory);
-            return await new SpectatorRoom(_catalog, selected, scratch, publish, player, progress)
+            return await new SpectatorRoom(_catalog, selected, scratch, publish, player, progress, _clock, local)
                 .RunAsync(runtime.DuelFactory, token).ConfigureAwait(false);
         }
         finally

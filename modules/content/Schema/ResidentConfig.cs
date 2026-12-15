@@ -11,7 +11,6 @@ public sealed partial class ResidentConfig
     public string Family { get; set; } = "";
     public string Role { get; set; } = "";
     public string Scene { get; set; } = "";
-    public string Greeting { get; set; } = "";
 
     public string Keepsake { get; set; } = "";
     public string Lineage { get; set; } = "";
@@ -24,5 +23,4 @@ public sealed partial class ResidentConfig
     public string Credit { get; set; } = "";
     public string FullPortrait { get; set; } = "";
     public int Monster { get; set; }
-    public string Inscription { get; set; } = "";
 }

@@ -16,6 +16,13 @@ $solution = Join-Path $root 'EgoPro.slnx'
 if ($Shots -and !($Rendered -or $ExportWindows -or $WatchAi -or $PlayDuel)) {
     throw 'Shots require -Rendered, -WatchAi, -PlayDuel or -ExportWindows'
 }
+if ($ExportWindows -and ('21-interrupt' -cin $Shots -or '26-interrupt' -cin $Shots)) {
+    throw 'Disconnect exercises require the debug editor. Omit -ExportWindows.'
+}
+$fixtureCatalog = '01e-cdb' -cin $Shots -or '01e-cdb-art' -cin $Shots -or '01e-cdb-grid' -cin $Shots -or '01e-cdb-card' -cin $Shots
+if ($fixtureCatalog -and '01e-cdb-live' -cin $Shots) {
+    throw 'Run 01e-cdb-live separately from the isolated catalog shots.'
+}
 $run = New-VerificationOutput 'run'
 $scratch = Join-Path $run 'scratch'
 $passed = $false
@@ -39,10 +46,23 @@ function Invoke-GameEditor {
     }
     if ($code -ne 0 -or !(Test-Path -LiteralPath $log)) { throw "$Label failed" }
     $lines = Get-Content -LiteralPath $log -Encoding utf8
-    if ($lines -match '^(SCRIPT )?ERROR:') { throw "Editor reported errors. See $log" }
+    if ($lines -match '^(SCRIPT |SHADER )?ERROR:') { throw "Editor reported errors. See $log" }
     if ($Label.StartsWith('flow') -and !($lines -match '^GAME FLOW OK')) { throw "Incomplete run. See $log" }
+    if ($Label -eq 'flow-1440x810' -and '01e-scale' -cin $Shots) {
+        if (!($lines -match '^POOL OK')) { throw "Missing pool check. See $log" }
+        $lines -match '^POOL OK'
+    }
+    if ($Label.StartsWith('flow') -and ($fixtureCatalog -or '01e-cdb-live' -cin $Shots)) {
+        $marker = if ('01e-cdb-live' -cin $Shots) { '^CDB LIVE OK' } else { '^CDB OK' }
+        if (!($lines -match $marker)) { throw "Missing local catalog check. See $log" }
+        $lines -match $marker
+    }
+    if ($Label -eq 'flow-1440x810' -and '01e-cdb-art' -cin $Shots) {
+        if (!($lines -match '^ART OK')) { throw "Missing independent image check. See $log" }
+        $lines -match '^ART OK'
+    }
     if ($Label -eq 'arena') { $lines -match '^ARENA |^AI WATCH OK' }
-    if ($Label -eq 'player') { $lines -match '^PLAYER OK' }
+    if ($Label -eq 'player') { $lines -match '^(PLAYER OK|CANDIDATES OK|POSITION |TIMING OK|MARK OK|REVIEW OK|GUARD OK|OPPOSITION OK|VOICE OK|CUE /)' }
     Write-Output "OK $Label"
 }
 
@@ -61,24 +81,52 @@ try {
     dotnet test $solution --no-build -m:1 -v:q
     if ($LASTEXITCODE) { throw 'Tests failed' }
     $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'profiles'
+    if ($fixtureCatalog) {
+        $options = @()
+        if ('01e-cdb-art' -cin $Shots) { $options += '--art' }
+        python -X utf8 (Join-Path $PSScriptRoot 'check_card_database.py') $scratch @options
+        if ($LASTEXITCODE) { throw 'Local catalog fixture failed' }
+    }
     Invoke-GameEditor 'import' @('--headless','--import')
+    $flowFrames = if ($fixtureCatalog) { '2300' } else { '1800' }
     if ($Rendered) {
         foreach ($size in '1440x810','620x1070','1760x780') {
             $env:EGOPRO_GAME_SLOTS = Join-Path $scratch "profiles-$size"
             if ($Shots) { $env:EGOPRO_GAME_SHOTS = Join-Path $run "shots-$size" }
-            Invoke-GameEditor "flow-$size" @('--resolution',$size,'--fixed-fps','30','--disable-vsync','--quit-after','1800','res://checks/prologue.tscn')
+            Invoke-GameEditor "flow-$size" @('--resolution',$size,'--fixed-fps','30','--disable-vsync','--quit-after',$flowFrames,'res://checks/prologue.tscn')
         }
     } else {
         $env:EGOPRO_GAME_SHOTS = $null
-        Invoke-GameEditor 'flow' @('--headless','--fixed-fps','30','--quit-after','1800','res://checks/prologue.tscn')
+        Invoke-GameEditor 'flow' @('--headless','--fixed-fps','30','--quit-after',$flowFrames,'res://checks/prologue.tscn')
     }
     if ($PlayDuel) {
         $env:EGOPRO_TEST_ARENA = 'player'
         $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'player'
         if ($Shots) { $env:EGOPRO_GAME_SHOTS = Join-Path $run 'matches' }
-        Invoke-GameEditor 'player' @('--resolution','1440x810','--disable-vsync','--max-fps','60','--quit-after','4200','res://checks/prologue.tscn')
+        $timing = @('--max-fps','60')
+        $reaction = '25-reaction' -cin $Shots
+        $clips = @('25-motion','25-reaction','25-dialog' | Where-Object { $_ -cin $Shots })
+        if ($clips.Count -gt 1) { throw 'Choose one of 25-motion, 25-reaction or 25-dialog per run' }
+        $record = $clips.Count -eq 1
+        if ($record) {
+            $encoder = (Get-Command ffmpeg -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            $timing = @('--fixed-fps','30','--max-fps','40')
+        }
+        $frameLimit = if ('26-handoff' -cin $Shots -or '26-cost' -cin $Shots) { '7800' } elseif ('25-step' -cin $Shots) { '6600' } else { '4200' }
+        Invoke-GameEditor 'player' (@('--resolution','1440x810','--disable-vsync') + $timing + @('--quit-after',$frameLimit,'res://checks/prologue.tscn'))
         $env:EGOPRO_TEST_ARENA = $null
         if (!(Select-String -LiteralPath (Join-Path $run 'player.log') -Pattern '^PLAYER OK')) { throw 'Player check incomplete' }
+        if ($record) {
+            $inputClip = Join-Path $scratch 'player/live.mjpeg'
+            if ($reaction -and !(Test-Path -LiteralPath $inputClip)) {
+                Write-Output 'No targeted removal spell activated in this match. No reaction clip.'
+            } else {
+                $clip = Join-Path $run ("matches/" + $clips[0] + ".mp4")
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $clip) | Out-Null
+                & $encoder -nostdin -loglevel error -f mjpeg -framerate 30 -i $inputClip -pix_fmt yuv420p -c:v libx264 -movflags +faststart -crf 17 $clip
+                if ($LASTEXITCODE) { throw 'Duel clip encoding failed' }
+            }
+        }
     }
     if ($WatchAi -and !$ExportWindows) {
         $env:EGOPRO_TEST_ARENA = '1'

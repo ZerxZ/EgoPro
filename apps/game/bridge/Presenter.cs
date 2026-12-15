@@ -33,11 +33,7 @@ internal static class Presenter
                 break;
             case Page.Dialogue:
                 Reading line = run.Dialogue;
-                result["speaker"] = line.Current.Speaker;
-                result["line"] = line.Render(run.Name, player);
-                result["scene"] = line.Scene;
-                result["index"] = line.Index;
-                result["count"] = line.Count;
+                DialoguePresenter.Write(result, line, run.Name, player);
                 result["activity"] = line.Activity?.Title ?? "";
                 result["change"] = line.Activity?.DpChange ?? 0;
                 break;

@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    ryugu_aone:
+        茶还热着，正好。
+        轮到我了，请多指教。
+        要再添一杯吗？
+
+@EVENT("activate")
+@KOJO duel_activate
+    ryugu_aone:
+        这一拍，刚刚好。
+        听，音色变了。
+        等的就是这一刻。
+        接下来，听这段。
+        该换个节奏了。
+        这一手，送给你。
+        请听好，下一拍。
+        让它响起来吧！
+
+@EVENT("chain")
+@KOJO duel_chain
+    ryugu_aone:
+        我来和上一声。
+        还有一个音。

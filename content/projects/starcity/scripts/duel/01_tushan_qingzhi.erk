@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    tushan_qingzhi:
+        账本翻页，该我了。
+        这一回合，我来。
+        嗯，时辰到了。
+
+@EVENT("activate")
+@KOJO duel_activate
+    tushan_qingzhi:
+        这笔账，可要记清。
+        方才那一手，算在这里。
+        签好了，就照约定办吧。
+        给你看看我的批注。
+        这一页，先别翻。
+        该兑现约定了。
+        我还留了一手。
+        算盘借我一用。
+
+@EVENT("chain")
+@KOJO duel_chain
+    tushan_qingzhi:
+        且慢，还有一条。
+        容我添上一笔。

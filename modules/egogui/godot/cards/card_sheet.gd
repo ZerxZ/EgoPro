@@ -18,9 +18,7 @@ var data: Dictionary
 var active := PackedInt32Array()
 var texture: Texture2D
 var trim: Texture2D
-var serif: Font
 var heading: Font
-var numbers: Font
 var body: Font
 var print_face: Font
 var emphasis: Font
@@ -42,11 +40,9 @@ func _init(target: Control, card: Dictionary, art: Texture2D, edge: Texture2D) -
 	var root := target.get_tree().root
 	var fallback := target.get_theme_default_font()
 	heading = root.get_meta("card_heading", fallback)
-	serif = root.get_meta("card_serif",heading)
 	body = root.get_meta("card_body", fallback)
 	print_face = root.get_meta("card_print",body)
 	emphasis = root.get_meta("card_emphasis",heading)
-	numbers = root.get_meta("card_numbers", fallback)
 	frame = data.get("frame", data.get("format", ""))
 	accent = PALETTE.get(frame, Color("9cd8fc"))
 	pendulum = data.get("pendulum", false)
@@ -98,8 +94,7 @@ func illustration(rect: Rect2) -> void:
 
 func band(text: String, rect: Rect2, pixels: int, color: Color, align := HORIZONTAL_ALIGNMENT_CENTER, override_font: Font = null) -> void:
 	if text.is_empty(): return
-	var font := numbers if text.to_utf8_buffer().size() == text.length() else heading
-	if override_font: font = override_font
+	var font := override_font if override_font else emphasis
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
 	if width <= 0.0: return
 	var fit := minf(1, rect.size.x / width)
@@ -125,8 +120,8 @@ func crest(center: Vector2, radius: float) -> void:
 	Badges.stamp(canvas,center,radius*1.07,key)
 	var box := Rect2(center-Vector2.ONE*radius*0.68,Vector2.ONE*radius*1.36)
 	var pixels := roundi(radius*1.27)
-	band(mark,Rect2(box.position+Vector2.DOWN*radius*0.065,box.size),pixels,NIGHT,HORIZONTAL_ALIGNMENT_CENTER,serif)
-	band(mark,box,pixels,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,serif)
+	band(mark,Rect2(box.position+Vector2.DOWN*radius*0.065,box.size),pixels,NIGHT,HORIZONTAL_ALIGNMENT_CENTER,heading)
+	band(mark,box,pixels,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,heading)
 
 
 func speed_icon(center: Vector2, radius: float) -> void:

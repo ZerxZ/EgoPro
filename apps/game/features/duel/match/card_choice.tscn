@@ -1,0 +1,155 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/duel/match/card_choice.gd" id="1"]
+[ext_resource type="Texture2D" path="res://generated/starcity/art/icons/square-stack.svg" id="2"]
+[ext_resource type="Texture2D" path="res://generated/starcity/art/icons/eye.svg" id="3"]
+[ext_resource type="Shader" path="res://features/duel/match/choice_glass.gdshader" id="4"]
+[ext_resource type="Script" path="res://features/duel/match/choice_sequence.gd" id="5"]
+
+[sub_resource type="ShaderMaterial" id="Glass"]
+resource_local_to_scene = true
+shader = ExtResource("4")
+
+[node name="CardChoice" type="PanelContainer"]
+visible = false
+z_index = 3
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -300.0
+offset_right = 300.0
+offset_top = -14.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+script = ExtResource("1")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Header" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Glyph" type="TextureRect" parent="Body/Header"]
+self_modulate = Color(0.52,0.93,1,1)
+custom_minimum_size = Vector2(30,0)
+layout_mode = 2
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Question" type="Label" parent="Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 23
+text_overrun_behavior = 3
+
+[node name="Count" type="Label" parent="Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 2
+
+[node name="FoldCandidates" type="Button" parent="Body/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52,42)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="Gallery" type="PanelContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Glass" type="ColorRect" parent="Body/Gallery"]
+unique_name_in_owner = true
+layout_mode = 2
+material = SubResource("Glass")
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="Body/Gallery"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Track" type="ScrollContainer" parent="Body/Gallery/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0,236)
+layout_mode = 2
+size_flags_horizontal = 3
+follow_focus = true
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 0
+
+[node name="Cards" type="HBoxContainer" parent="Body/Gallery/Row/Track"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Sequence" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0,50)
+theme_override_constants/separation = 10
+script = ExtResource("5")
+
+[node name="Hint" type="Label" parent="Body/Sequence"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+text_overrun_behavior = 3
+horizontal_alignment = 1
+
+[node name="Trail" type="ScrollContainer" parent="Body/Sequence"]
+layout_mode = 2
+size_flags_horizontal = 3
+follow_focus = true
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 0
+
+[node name="Items" type="HBoxContainer" parent="Body/Sequence/Trail"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 9
+alignment = 1
+
+[node name="ChainDetail" type="ScrollContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0,68)
+horizontal_scroll_mode = 0
+
+[node name="Effect" type="Label" parent="Body/ChainDetail"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.82,0.93,1,1)
+autowrap_mode = 3
+
+[node name="Tools" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="InspectCandidate" type="Button" parent="Body/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90,50)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+icon = ExtResource("3")
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Actions" type="HBoxContainer" parent="Body/Tools"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12

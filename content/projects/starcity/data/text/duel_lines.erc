@@ -1,0 +1,6 @@
+ui_text("duel.line.phase")
+    set_text("第{turn}回合  /  抽卡阶段")
+ui_text("prep.speaker")
+    set_text("更换对手")
+ui_text("duel.line.toggle")
+    set_text("对手台词")

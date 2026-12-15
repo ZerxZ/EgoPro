@@ -20,7 +20,7 @@ func _draw() -> void:
 		draw_polyline([mid+Vector2(-0.54,0)*r,mid+Vector2(-0.14,0.42)*r,
 			mid+Vector2(0.55,-0.41)*r],ink,r*0.21,true)
 		return
-	var font: Font = get_tree().root.get_meta("card_numbers",get_theme_default_font())
+	var font: Font = get_tree().root.get_meta("card_emphasis",get_theme_default_font())
 	var px := roundi(r*1.52)
 	var y := mid.y+(font.get_ascent(px)-font.get_descent(px))*0.5
 	draw_string(font,Vector2(0,y),str(_number),HORIZONTAL_ALIGNMENT_CENTER,size.x,px,ink)

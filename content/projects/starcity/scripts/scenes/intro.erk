@@ -1,7 +1,6 @@
 @EVENT("intro")
 @KOJO letter_on_the_counter
-    hayate.smile: {name}，帮我按住这封信！海风已经把它送到街对面两次了。
-    shiori.normal: 收件人是你。寄件人……是这家卡店失踪的店主。
+    hayate.smile: {name}，帮我按住这封信！[-]海风已经把它送到街对面两次了。
+    shiori.normal: 收件人是你。寄件人……[WAIT 0.3]是这家卡店失踪的店主。
     hayate.normal: 「开门那天，柜台下有三副牌。最先到的三个人，各拿一副。」
     shiori.smile: 林飒从六点就守在门口。让你先挑，是她自己说的。
-    @RETURN true

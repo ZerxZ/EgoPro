@@ -8,6 +8,63 @@ namespace EgoPro.Journey.Tests;
 public sealed class LobbyTests : StarCityCase
 {
     [Fact]
+    public void CardPrintsRoundTripAcrossBothSeriesAndDefaultToEgoFullArt()
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, $"display-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "display.prefs");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Assert.Equal("full", DisplayPreferences.Read(directory).Frame);
+            foreach (var frame in new[] { "framed", "full", "full_rules", "rd_framed", "rd_full", "rd_full_rules" })
+            {
+                var settings = new DisplayPreferences(frame, false, false, "astral", true);
+                settings.Write(directory);
+                Assert.Equal(settings, DisplayPreferences.Read(directory));
+            }
+            File.WriteAllLines(path, ["rd_unknown", "True", "False"]);
+            Assert.Equal("full", DisplayPreferences.Read(directory).Frame);
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public void FastDuelMotionIsOptInAndPreservesEarlierDisplaySettings()
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, $"display-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "display.prefs");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Assert.False(DisplayPreferences.Read(directory).FastDuelMotion);
+            File.WriteAllLines(path, ["framed", "False", "True"]);
+            var original = new DisplayPreferences("framed", false, true);
+            Assert.Equal(original, DisplayPreferences.Read(directory));
+
+            var withSleeve = original with { Sleeve = "astral" };
+            File.AppendAllLines(path, ["astral"]);
+            Assert.Equal(withSleeve, DisplayPreferences.Read(directory));
+            File.AppendAllLines(path, ["invalid"]);
+            Assert.Equal(withSleeve, DisplayPreferences.Read(directory));
+
+            var enabled = withSleeve with { FastDuelMotion = true };
+            enabled.Write(directory);
+            Assert.Equal(enabled, DisplayPreferences.Read(directory));
+            withSleeve.Write(directory);
+            Assert.Equal(withSleeve, DisplayPreferences.Read(directory));
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
     public void DraftSurvivesNavigationButNeverChangesTheSelectedDeckOrAcceptsLateEdits()
     {
         var desk = NewLobby();

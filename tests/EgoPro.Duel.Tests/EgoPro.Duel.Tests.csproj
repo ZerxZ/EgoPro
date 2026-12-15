@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);EGOPRO_CHAIN_TESTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
@@ -11,6 +12,11 @@
     <ProjectReference Include="../../apps/headless/EgoPro.Headless.csproj" />
     <Compile Include="../../apps/game/bridge/ArenaFeed.cs" Link="Bridge/ArenaFeed.cs" />
     <Compile Include="../../apps/game/bridge/ArenaPlayback.cs" Link="Bridge/ArenaPlayback.cs" />
+    <Compile Include="../../apps/game/bridge/MatchClock.cs" Link="Bridge/MatchClock.cs" />
+    <Compile Include="../../apps/game/bridge/PlayerFault.cs" Link="Bridge/PlayerFault.cs" />
+    <Compile Include="../../apps/game/checks/ChainExercise.cs" Link="Checks/ChainExercise.cs" />
+    <Compile Include="../../apps/game/checks/ControlExercise.cs" Link="Checks/ControlExercise.cs" />
+    <Compile Include="../../apps/game/checks/GuardExercise.cs" Link="Checks/GuardExercise.cs" />
     <Content Include="../../content/projects/starcity/data/cards/**/*.erc" LinkBase="starcity/data/cards" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../content/projects/starcity/data/decks/*.erc" LinkBase="starcity/data/decks" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../content/projects/starcity/data/free_decks/*.erc" LinkBase="starcity/data/free_decks" CopyToOutputDirectory="PreserveNewest" />

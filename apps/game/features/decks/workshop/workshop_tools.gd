@@ -18,7 +18,7 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 	_layout.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	_layout.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	color = Color("092138f6")
+	color = Color("030e1bd9")
 	if tool == "draw":
 		_draw_hand()
 	elif tool in ["recipes","save"]:

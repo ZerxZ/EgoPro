@@ -15,8 +15,8 @@
 - 立绘与背景放在源包 `art/scenes`，卡图放在 [art/cards](../../../../content/projects/starcity/art/cards/)。把可翻译文本和按钮与静态插画分离。只收录拥有相应权限的素材，记录来源和许可。双向检查立绘、文本、卡面和安全区，避免动画过程中改变命中范围或重复触发。
 - [旧界面指南](../../../../legacy/egopro/.agents/skills/egopro-dev/references/ui.md)仅供历史对照。请勿在新版使用其 C# 画布宿主、路径和验收工具。
 
-- [构筑工坊](../../../../apps/game/features/decks/workshop/)对照旧版三栏和双栏截图，卡池纵滑、横拖及查卡历史分开验证。卡套经 [sleeve.gd](../../../../modules/egogui/godot/cards/sleeve.gd) 共用缩图。回合交接只从已播放帧读取当前席，不能遮挡真人询问或截获输入。
+- [构筑工坊](../../../../apps/game/features/decks/workshop/)对照旧版三栏和双栏截图，卡池纵滑、横拖及查卡历史分开验证。卡套经 [sleeve.gd](../../../../modules/egogui/godot/cards/sleeve.gd) 共用缩图。[操作高亮](../../../../apps/game/features/duel/match/action_light.gd)取自真人当前可选项，动作说明放在悬停、点按菜单和无障碍描述中。不要把可发动或已选标记写成已发动。回合交接只从已播放帧读取当前席，不能遮挡真人询问或截获输入。
 
 ## 屏幕回归
 
-在仓库根执行 `./tools/verify.ps1 -Godot godot -Rendered`。按需加 `-Shots 01b-full,01b-full-rules` 选取对应画面，结果在 `build/run-*/shots-*`。成功日志只在加 `-KeepLogs` 时保留。脚本使用独立档案，覆盖的页面以[流程检查](../../../../apps/game/checks/prologue.gd)为准。触摸拖动、中文输入法、手机安全区、焦点和手柄需要对应设备验证。
+在仓库根执行 `./tools/verify.ps1 -Godot godot -Rendered`。卡面系列与版式见[卡面说明](../../../../docs/CARD_FRAMES.md)，默认 Ego 全身图。`rd_framed`、`rd_full`、`rd_full_rules` 可验证同一卡片的 RD 系列。按需加 `-Shots 01b-full,01b-full-rules` 选取对应画面，结果在 `build/run-*/shots-*`。成功日志只在加 `-KeepLogs` 时保留。脚本使用独立档案，覆盖的页面以[流程检查](../../../../apps/game/checks/prologue.gd)为准。触摸拖动、中文输入法、手机安全区、焦点和手柄需要对应设备验证。

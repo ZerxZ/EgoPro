@@ -10,26 +10,27 @@ namespace EgoPro.Duel.Cards;
 
 internal sealed class ArenaCatalog
 {
+    public CardBook Book { get; }
     public InMemoryCardRepository Cards { get; }
     public InMemoryNamedCardRepository Named { get; }
     private readonly InMemoryScriptProvider _scripts;
 
     public ArenaCatalog(IReadOnlyDictionary<string, string> files, IEnumerable<Deck> decks)
     {
-        var book = new CardBook(files, decks);
-        var cards = new List<NamedCard>(book.Count);
+        Book = new CardBook(files, decks);
+        var cards = new List<NamedCard>(Book.Count);
         foreach (var path in files.Keys.Where(p => p.StartsWith("data/cards/", StringComparison.Ordinal)
                                                    && p.EndsWith(".erc", StringComparison.Ordinal)))
         {
             int id = int.Parse(Path.GetFileNameWithoutExtension(path), System.Globalization.CultureInfo.InvariantCulture);
-            CardData card = book[id];
+            CardData card = Book[id];
             cards.Add(new NamedCard(id, card.Ot, 0, card.Setcode, card.Type, card.Level,
                 card.LeftScale, card.RightScale, card.Race, card.Attribute, card.Atk, card.Def,
                 card.LinkMarkers, card.Name, card.Desc));
         }
         Cards = new InMemoryCardRepository(cards);
         Named = new InMemoryNamedCardRepository(cards);
-        _scripts = ScriptLibrary.Bind(cards.Select(c => c.Id), files, book);
+        _scripts = ScriptLibrary.Bind(cards.Select(c => c.Id), files, Book);
     }
 
     public void Initialize(NativeOcgRuntime runtime, string scratch) =>

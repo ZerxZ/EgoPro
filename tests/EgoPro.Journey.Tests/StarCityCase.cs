@@ -31,6 +31,7 @@ public abstract class StarCityCase : IDisposable
     }
 
     protected EgoPro.Lobby.FrontDesk NewLobby() => new(NewGame(), _root);
+    protected string ProfileRoot => _root;
 
     protected Prologue NewGame() => new(Pack, Cards, _root);
 

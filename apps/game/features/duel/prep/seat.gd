@@ -38,8 +38,12 @@ func show_deck(deck: Dictionary) -> void:
 	_deck = deck
 	_art = load(deck.art) as Texture2D if ResourceLoader.exists(deck.art) else null
 	_count = _words["draft.count"].format({"main":deck.main_count, "extra":deck.extra_count})
-	accessibility_name = _role + "  " + _name_text + "  " + deck.name + "  " + _words["prep.change"]
 	tooltip_text = deck.description
+	rename_duelist(_name_text)
+
+func rename_duelist(duelist: String) -> void:
+	_name_text = duelist
+	accessibility_name = _role + "  " + _name_text + "  " + _deck.name + "  " + _words["prep.change"]
 	queue_redraw()
 
 func _shine(value: float) -> void:

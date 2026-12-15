@@ -7,7 +7,7 @@ namespace EgoPro.Game;
 internal sealed record ArenaStatus(string State, ImmutableArray<int> Waiting, int Seconds, int Buffered);
 internal sealed record ArenaFault(string Key, ImmutableArray<int> Waiting, int Seconds, SpectatorFrame? Last);
 internal sealed record ArenaUpdate(SpectatorFrame? Frame = null, DuelReport? Report = null,
-    ImmutableArray<ArenaSeat> Seats = default, ArenaFault? Fault = null);
+    ImmutableArray<ArenaSeat> Seats = default, ArenaFault? Fault = null, ImmutableArray<SeatCards> Hands = default);
 
 /// <summary>原生进度不占用播放帧。暂停只停止消费，故障优先于未播放的帧，正常结算排在最后。</summary>
 internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvider clock)
@@ -16,13 +16,14 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
 
     private const int Capacity = 512;
     private readonly Lock _sync = new();
-    private readonly Queue<SpectatorFrame> _frames = new();
+    private readonly Queue<ArenaUpdate> _frames = new();
     private readonly long _started = clock.GetTimestamp();
     private long _lastSignal = clock.GetTimestamp();
     private SpectatorProgress? _progress;
     private SpectatorFrame? _last;
     private ArenaUpdate? _ending;
     private bool _finished;
+    public bool Interrupted { get { lock (_sync) return _ending?.Fault != null; } }
 
     public ArenaStatus Status
     {
@@ -66,14 +67,17 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
         }
     }
 
-    public void Publish(SpectatorFrame frame)
+    public void Publish(SpectatorFrame frame) => Enqueue(frame, []);
+    public void PublishLocal(LocalWatchFrame frame) => Enqueue(frame.Board, frame.Seats);
+
+    private void Enqueue(SpectatorFrame frame, ImmutableArray<SeatCards> hands)
     {
         lock (_sync)
         {
             if (_finished) return;
             _lastSignal = clock.GetTimestamp();
             if (_frames.Count == Capacity) _frames.Dequeue();
-            _frames.Enqueue(frame);
+            _frames.Enqueue(new(Frame: frame, Hands: hands));
             _last = frame;
         }
     }
@@ -100,6 +104,7 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
                     ? "error.arena_protocol_timeout" : "error.arena_ai_timeout",
                     timeout.WaitingSeats, (int)timeout.WaitTime.TotalSeconds, _last),
                 SpectatorBotException bot => new("error.arena_bot", [bot.Seat], 0, _last),
+                DuelDisconnectedException => new("error.arena_disconnected", [], 0, _last),
                 TimeoutException => new("error.arena_protocol_timeout", [], (int)clock.GetElapsedTime(_started).TotalSeconds, _last),
                 InvalidDataException => new("error.arena_protocol", [], 0, _last),
                 _ => new("error.arena", [], 0, _last)
@@ -119,7 +124,7 @@ internal sealed class ArenaPlayback(ImmutableArray<ArenaSeat> seats, TimeProvide
     {
         lock (_sync)
         {
-            if (_frames.TryDequeue(out var frame)) return new(Frame: frame);
+            if (_frames.TryDequeue(out var frame)) return frame;
             var ending = _ending;
             _ending = null;
             return ending;

@@ -2,6 +2,10 @@
 
 > 新版 EgoPro 对接从 [EgoPro.Content.csproj](../../../../modules/content/EgoPro.Content.csproj)、[PackCatalog](../../../../modules/content/PackCatalog.cs) 和 [ScriptSandbox](../../../../modules/content/EraScript/ScriptSandbox.cs) 开始。下文路径相对上游示例，禁止将标准库和未注册模块直接引入游戏沙箱。
 
+[场景编译器](../../../../modules/content/Dialogue/SceneCompiler.cs)在 VM 释放之前调用 `EraDialoguePlayer.Plan`。[分段规则](../../../../modules/content/Dialogue/StoryPresentation.cs)将文字、确认、定时和清屏步骤转成普通数据。决斗口上读取 `plan.VisibleText`。姓名和牌组占位符在[阅读时](../../../../modules/story/Reading.cs)逐段替换，防止玩家输入被解释成节奏标签。
+
+编译合说要先核对 `plan.SpeakerIds`，再计算显示称呼。`StoryLine.SpeakerId` 只表示主立绘，场景检索和大厅同台判定用 `SpeakerIds`。`Reading.History` 只提供已读的可记录台词。禁止执行脚本来重建历史。
+
 ## 1. Roslyn Source Generator Attributes (`EraScript.Attributes`)
 
 Use the core, runtime and analyzer references below. Adjust paths relative to your project.
@@ -77,7 +81,6 @@ var (compiled, _) = await rt.LoadKojoAsync("""
     @ORDER_READY("latte", PRIORITY: 100)
     @KOJO serve
         @横幅 "拿铁做好了"
-        @RETURN true
     """, "kojo/serve.erk");
 int fired = await rt.Hooks.InvokeAsync(rt.State, "OrderReady");
 ```

@@ -10,6 +10,20 @@ public sealed class RecipeFiles(string directory)
     private readonly Dictionary<string, byte[]> _originals = new(StringComparer.OrdinalIgnoreCase);
     private string Preferences => Path.Combine(_root, "catalog.prefs");
 
+    // 卡表只读。无文件时使用包内规则，已有文件损坏则由工坊提示。
+    public string? ReadLimitFile(int maxBytes)
+    {
+        var path = new FileInfo(Path.Combine(_root, "lflist.conf"));
+        if (path.LinkTarget != null || path.Directory?.LinkTarget != null)
+            throw new InvalidDataException("不能通过链接读取卡表");
+        if (!path.Exists) return null;
+        using var file = path.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (file.Length <= 0 || file.Length > maxBytes) throw new InvalidDataException("卡表大小无效");
+        var data = new byte[file.Length];
+        file.ReadExactly(data);
+        return new UTF8Encoding(false, true).GetString(data);
+    }
+
     public static bool ValidName(string name) =>
         name is { Length: > 0 and <= 36 } && name.Trim() == name && !name.EndsWith('.') &&
         !name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c)) &&

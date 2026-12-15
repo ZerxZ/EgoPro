@@ -31,20 +31,63 @@ public static class CardCatalog
         return (type & 0x20000) != 0 ? 21 : (type & 0x100000) != 0 ? 22 : 20;
     }
 
-    // 只采信作者声明的伙伴、附加卡名与系列字段，不从翻译后的效果文推断规则。
+    // 单张查询入口。批量生成工坊卡池时直接复用同一个 CardRelations。
     public static int[] Related(CardData card, IEnumerable<CardData> pool) =>
-        [.. pool.Where(other => card.Id != other.Id && (References(card, other) || References(other, card)
-            || card.AlsoCode > 0 && card.AlsoCode == other.AlsoCode || SharesSeries(card.Setcode, other.Setcode)))
-            .Select(c => c.Id).Order()];
+        new CardRelations(pool).Related(card);
+}
 
-    private static bool References(CardData a, CardData b) =>
-        a.First == b.Id || a.Second == b.Id || a.AlsoCode == b.Id;
+/// <summary>按本次装载的卡池建立关联索引。只读声明字段，不从翻译后的卡文推断关系。</summary>
+public sealed class CardRelations
+{
+    private readonly HashSet<int> _ids = [];
+    private readonly Dictionary<int, List<int>> _partners = [];
+    private readonly Dictionary<int, List<int>> _aliases = [];
+    private readonly Dictionary<int, List<int>> _series = [];
 
-    private static bool SharesSeries(long a, long b)
+    public CardRelations(IEnumerable<CardData> cards)
     {
-        for (ulong x = (ulong)a; x != 0; x >>= 16)
-            for (ulong y = (ulong)b; y != 0; y >>= 16)
-                if ((x & 0xfff) != 0 && (x & 0xfff) == (y & 0xfff)) return true;
-        return false;
+        foreach (var card in cards)
+        {
+            _ids.Add(card.Id);
+            Index(_partners, card.First, card.Id);
+            Index(_partners, card.Second, card.Id);
+            Index(_aliases, card.AlsoCode, card.Id);
+            foreach (int series in Series(card.Setcode)) Index(_series, series, card.Id);
+        }
+    }
+
+    public int[] Related(CardData card)
+    {
+        var matches = new HashSet<int>();
+        if (_ids.Contains(card.First)) matches.Add(card.First);
+        if (_ids.Contains(card.Second)) matches.Add(card.Second);
+        if (_ids.Contains(card.AlsoCode)) matches.Add(card.AlsoCode);
+        if (_partners.TryGetValue(card.Id, out var partners)) matches.UnionWith(partners);
+        if (_aliases.TryGetValue(card.Id, out var aliases)) matches.UnionWith(aliases);
+        // 即使原卡未装载，共用同一附加卡名的卡仍然互相关联。
+        if (_aliases.TryGetValue(card.AlsoCode, out var shared)) matches.UnionWith(shared);
+        foreach (int series in Series(card.Setcode))
+            if (_series.TryGetValue(series, out var members)) matches.UnionWith(members);
+        matches.Remove(card.Id);
+        var result = matches.ToArray();
+        Array.Sort(result);
+        return result;
+    }
+
+    private static void Index(Dictionary<int, List<int>> index, int key, int id)
+    {
+        if (key <= 0) return;
+        if (!index.TryGetValue(key, out var members)) index.Add(key, members = []);
+        members.Add(id);
+    }
+
+    // 每个 16 位字段的低 12 位表示基础系列，高 4 位是子系列标记。
+    private static IEnumerable<int> Series(long packed)
+    {
+        for (ulong bits = unchecked((ulong)packed); bits != 0; bits >>= 16)
+        {
+            int series = (int)(bits & 0xfff);
+            if (series != 0) yield return series;
+        }
     }
 }

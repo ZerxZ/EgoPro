@@ -1,6 +1,7 @@
+@TEXT reply: 在店里等你
+
 @EVENT("reply_wait")
 @KOJO the_fourth_chair
     shiori.normal: 旧港的钟慢三分钟。给票根上的到岸时间加回三分钟，店主正好坐了四分钟的船。
-    hayate.smile: {name}，你那封「在店里等你」的回信有用啦！快开门，店主在外头腾不出手！
+    hayate.smile: {name}，你那封「{#reply}」的回信有用啦！快开门，店主在外头腾不出手！
     shiori.smile: 原来是抱着一把椅子啊。嗯，三个人再往里挤一挤，刚好够摆第四把。
-    @RETURN true

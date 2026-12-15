@@ -6,6 +6,8 @@ using Xunit.Abstractions;
 
 namespace EgoPro.Duel.Tests;
 
+// WindBot 和原生卡库在进程内共享。让测试按局排队，避免其他用例的等待耗尽房间的超时预算。
+[Collection(nameof(NativeArena))]
 public sealed partial class NativeArenaTests(ITestOutputHelper log)
 {
     private static NativeArena Open() => DuelProject.Open(Path.Combine(AppContext.BaseDirectory, "starcity"));
@@ -46,6 +48,8 @@ public sealed partial class NativeArenaTests(ITestOutputHelper log)
             Assert.Equal(result.Turns, frames[^1].Turn);
             Assert.Equal(result.TeamALp, frames[^1].TeamA.Lp);
             Assert.Equal(result.TeamBLp, frames[^1].TeamB.Lp);
+            Assert.Equal(result.Chains, frames.Sum(f => f.Voices.Count(v => v.Kind is "activate" or "chain")));
+            var spokenDraws = new HashSet<int>();
             for (int i = 0; i < frames.Count; i++)
             {
                 var frame = frames[i];
@@ -57,6 +61,15 @@ public sealed partial class NativeArenaTests(ITestOutputHelper log)
                 int team = (frame.FirstTeam == "A" ? 0 : 1) ^ ((frame.Turn - 1) % 2);
                 Assert.Equal(team == 0 ? "A" : "B", frame.ActiveTeam);
                 Assert.Equal(decks.Length == 2 ? team : team * 2 + (frame.Turn - 1) / 2 % 2, frame.ActiveSeat);
+                foreach (var voice in frame.Voices)
+                {
+                    Assert.Equal(frame.Turn, voice.Turn);
+                    Assert.InRange(voice.Seat, 0, decks.Length - 1);
+                    if (voice.Kind != "draw") continue;
+                    Assert.Equal("Draw", frame.Phase);
+                    Assert.Equal(frame.ActiveSeat, voice.Seat);
+                    Assert.True(spokenDraws.Add(voice.Turn));
+                }
                 Assert.All(new[] { frame.TeamA, frame.TeamB }, side =>
                 {
                     Assert.True(side.HandCount >= 0);
@@ -67,6 +80,7 @@ public sealed partial class NativeArenaTests(ITestOutputHelper log)
                     }
                 });
             }
+            Assert.NotEmpty(spokenDraws);
             log.WriteLine($"frames={frames.Count} monsters={frames.Max(f => f.TeamA.Monsters.Length + f.TeamB.Monsters.Length)} " +
                 $"phase={string.Join(",", frames.Select(f => f.Phase).Distinct())}");
             log.WriteLine($"native seats={decks.Length} first={result.FirstTeam} turns={result.Turns} winner={result.Winner} " +

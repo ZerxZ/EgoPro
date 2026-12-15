@@ -10,17 +10,15 @@ static func install(root: Window, fallback: Font) -> Font:
 	digits.base_font = Figures
 	digits.spacing_glyph = 1
 	root.set_meta("card_numbers",digits)
-	var print_face := FontVariation.new()
-	print_face.base_font = WenKai
-	print_face.fallbacks = [Sans,fallback]
-	root.set_meta("card_print",print_face)
-	var emphasis := FontVariation.new()
-	emphasis.base_font = WenKai
-	emphasis.variation_embolden = 0.21
-	emphasis.fallbacks = [Sans,fallback]
-	root.set_meta("card_emphasis",emphasis)
+	# 对战卡与检视页共用字形，字重按用途分级。手写题词只用于人物纪念卡。
+	var inscription := FontVariation.new()
+	inscription.base_font = WenKai
+	inscription.fallbacks = [Sans,fallback]
+	root.set_meta("album_inscription",inscription)
+	root.set_meta("album_title",_weight(760, fallback, Serif))
+	root.set_meta("card_print",_weight(550, fallback))
+	root.set_meta("card_emphasis",_weight(640, fallback))
 	root.set_meta("card_heading",_weight(700, fallback))
-	root.set_meta("card_serif",_weight(760, fallback, Serif))
 	root.set_meta("card_body",_weight(480, fallback))
 	return _weight(560, fallback)
 

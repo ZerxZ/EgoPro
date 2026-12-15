@@ -1,5 +1,6 @@
 card("c90000316")
     set_id(90000316)
+    set_keeps_field(true)
     set_print("SC04-004")
     set_credit("© EgoPro contributors")
     set_ot(4)

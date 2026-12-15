@@ -24,10 +24,30 @@ func run() -> void:
 	if _node("Table")._frame != frozen:
 		_flow._fail("paused playback advanced")
 		return
+	# 桌面只注入桥接节点的系统通知。后台房间有缓冲时，挂起期间读取也不能消费下一帧。
+	var bridge := _flow.app.get_node("BackendBridge") as Node
+	var until := Time.get_ticks_msec()+5000
+	while _flow.app.current._status.call().get("buffered",0)==0:
+		if Time.get_ticks_msec()>=until:
+			_flow._fail("missing buffered frames before suspend")
+			return
+		await _flow.get_tree().process_frame
+	bridge.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var during: Dictionary = _flow.app.current._read.call()
+	var status: Dictionary = _flow.app.current._status.call()
+	bridge.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	if not during.is_empty() or not status.is_empty() or not _flow.app.current._paused or not is_same(_node("Table")._frame,frozen):
+		_flow._fail("suspension consumed playback or cancelled manual pause")
+		return
 	await _flow._press("Pause")
 	if _flow.app.current._paused:
 		_flow._fail("playback did not resume")
 		return
+	while is_same(_node("Table")._frame,frozen):
+		if Time.get_ticks_msec()>=until:
+			_flow._fail("no frame after resume")
+			return
+		await _flow.get_tree().process_frame
 	await _flow._press("Pause")
 	await _flow._press("Back")
 	await _flow._page("home")
@@ -36,6 +56,7 @@ func run() -> void:
 	for mode in ["Single","Tag","Replay"]:
 		if mode == "Tag":
 			await _flow._press("Tag")
+			await _flow._press("OpenHands")
 			await _flow._press("Person_A2")
 			await _flow._page("arena","20-picker")
 			await _flow._press("Pick_tushan_ruotao")
@@ -53,7 +74,34 @@ func run() -> void:
 			_team = _node("Lineup").seats()
 		await _flow._press("Replay" if mode == "Replay" else "Start")
 		if not await _first_frame(): return
-		if mode=="Tag": await _flow._page("arena","20-handoff")
+		if mode=="Tag":
+			await _flow._page("arena","20-handoff")
+			await _flow._press("OpenScout")
+			var inspected: Dictionary = _node("Table")._frame
+			for member in _node("Table")._frame.hands:
+				if member.seen: continue
+				await _flow._press("ScoutSeat_"+str(member.seat))
+				if not _node("ScoutHand").disabled or not _node("ScoutMain").button_pressed:
+					_flow._fail("inactive seat should open on its recipe")
+					return
+				break
+			await _flow._press("ScoutSeat_3")
+			await _flow._press("ScoutMain")
+			await _flow._page("arena","21-open-deck")
+			await _flow._press("ScoutCard_0")
+			await _flow._press("CloseCardZoom")
+			if _flow.get_tree().root.gui_get_focus_owner()!=_node("ScoutCard_0"):
+				_flow._fail("card focus lost after zoom")
+				return
+			await _flow._press("ScoutExtra")
+			if not is_same(_node("Table")._frame,inspected):
+				_flow._fail("scouting advanced playback")
+				return
+			await _flow._press("CloseScout")
+			if _flow.failed: return
+		elif mode=="Single" and _node("Table")._frame.has("hands"):
+			_flow._fail("private analysis in public room")
+			return
 		await _flow._press("Speed")
 		await _flow._press("Speed")
 		if not await _finish(mode): return
@@ -85,6 +133,8 @@ func _first_frame() -> bool:
 func _finish(mode: String) -> bool:
 	var start := Time.get_ticks_msec()
 	var shot := false
+	var heard := false
+	var voiced := false
 	var table := _node("Table")
 	var session: String = table._frame.session
 	while not _flow.failed and not _node("Result"):
@@ -92,6 +142,18 @@ func _finish(mode: String) -> bool:
 			_flow._fail("invalid arena ending " + mode)
 			return false
 		var frame: Dictionary = table._frame
+		if table._speech.visible and table._spoken>0.38:
+			heard = true
+			var voice: Dictionary = frame.voices.front()
+			if voice.seat<0 or voice.seat>=_team.size() or voice.turn!=frame.turn or not table._speech._actor.text.begins_with(_team[voice.seat].name):
+				_flow._fail("commentary did not match public speaker")
+				return false
+			if mode=="Tag" and not voiced and voice.kind!="draw" and "21-line" in _flow.shot_names:
+				voiced = true
+				await _flow.capture_frame("21-line")
+			if mode=="Single" and not voiced and voice.seat==1 and voice.kind=="draw" and "21-away" in _flow.shot_names:
+				voiced = true
+				await _flow.capture_frame("21-away")
 		for side in [frame.a,frame.b]:
 			for cell in side.monsters+side.spells:
 				if cell.hidden and (not cell.card.is_empty() or cell.has("atk") or cell.has("def")):
@@ -101,6 +163,21 @@ func _finish(mode: String) -> bool:
 		if frame.session != session or frame.seat < 0 or frame.seat >= _team.size() or (frame.seat < split) != (frame.team=="A"):
 			_flow._fail("public board seat/session mismatch")
 			return false
+		if mode=="Single":
+			if frame.has("hands") or _node("OpenScout").visible or not _flow.app.current._scout.call().is_empty():
+				_flow._fail("private cards accessible during public playback")
+				return false
+		else:
+			var views: Array = frame.get("hands",[])
+			if views.size()!=4 or not views[frame.seat].active or views.filter(func(seat): return seat.active).size()!=2:
+				_flow._fail("watch hands lost on rotation")
+				return false
+			for i in 2:
+				var holder: Dictionary = table._holder(i)
+				var count: int = frame.a.hand if i==0 else frame.b.hand
+				if holder.is_empty() or not holder.seen or holder.hand.size()!=count or table._faces[i]._snapshot!=holder.hand:
+					_flow._fail("watch hand differs from playing seat or public count")
+					return false
 		if not shot and frame.turn >= 3 and frame.a.monsters.size()+frame.b.monsters.size() >= 2:
 			shot = true
 			await _flow._press("Pause")
@@ -123,7 +200,13 @@ func _finish(mode: String) -> bool:
 			await _flow._press("Pause")
 		await _flow.get_tree().process_frame
 	if _flow.failed: return false
+	if not heard:
+		_flow._fail("missing public duelist lines")
+		return false
 	var result: Dictionary = _node("Result").result
+	if table._frame.has("hands") or result.has("hands") or not _flow.app.current._scout.call().is_empty():
+		_flow._fail("private cards remained available after the final board")
+		return false
 	if result.session != session or result.seats.size() != _team.size() or result.a_lp != table._frame.a.lp or result.b_lp != table._frame.b.lp:
 		_flow._fail("public result differs from the final board")
 		return false

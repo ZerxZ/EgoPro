@@ -17,15 +17,22 @@ internal static class Report
             foreach (var deck in pack.FreeDecks) output.WriteLine($"自由追加 [{deck.Id}] {deck.Name}");
         }
         var scope = selected.ToHashSet(StringComparer.Ordinal);
+        void DuelLines(string id)
+        {
+            if (!preview || !pack.DuelLines.TryGetValue(id, out var lines)) return;
+            foreach (var (label, pool) in new[] { ("抽卡阶段", lines.Draw), ("发动", lines.Activate), ("连锁", lines.Chain) })
+                if (pool.Length > 0) output.WriteLine($"     {label}  {string.Join(" / ", pool)}");
+        }
         foreach (var actor in pack.Rivals.Where(r => query.Rival == null || r.Id == query.Rival))
         {
-            var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerId == actor.Id)).ToList();
+            var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerIds.Contains(actor.Id))).ToList();
             if (scenes.Count == 0 && selected.Length < pack.Scenes.Count) continue;
             output.WriteLine($"角色 [{actor.Id}] {actor.Name}  ·  art/scenes/{actor.Portrait}.png  →  {string.Join("、", scenes)}");
+            DuelLines(actor.Id);
         }
         foreach (var actor in pack.Residents.Where(r => query.Resident == null || r.Id == query.Resident))
         {
-            var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerId == actor.Id)).ToList();
+            var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerIds.Contains(actor.Id))).ToList();
             if (scenes.Count == 0) continue;
             output.WriteLine($"住民 [{actor.Id}] {actor.Name}  ·  {actor.Family}  ·  {actor.Role}  ·  art/scenes/{actor.Portrait}.png");
             output.WriteLine($"     日常 {actor.Scene}  ·  出场 {string.Join("、", scenes)}");
@@ -34,6 +41,7 @@ internal static class Report
             if (preview && actor.Keepsake is { Inscription.Length: > 0 } print)
                 output.WriteLine($"     题词  {print.Inscription.Replace("\n", " / ")}  ·  {print.Credit}");
             if (preview) output.WriteLine($"     问候  {actor.Greeting}");
+            DuelLines(actor.Id);
         }
         foreach (var activity in pack.Activities.Where(a => scope.Contains(a.Scene)
                      && (query.Activity == null || a.Id == query.Activity)))
@@ -44,10 +52,14 @@ internal static class Report
         foreach (var reply in pack.Replies.Where(r => scope.Contains(r.Scene)))
             output.WriteLine($"回信 [{reply.Id}] {reply.Title}  →  {reply.Scene}");
 
+        var cast = pack.Rivals.Select(r => (r.Id, r.Name))
+            .Concat(pack.Residents.Select(r => (r.Id, r.Name)))
+            .ToDictionary(r => r.Id, r => r.Name, StringComparer.Ordinal);
         foreach (string id in selected)
         {
             var lines = pack.Scenes[id];
-            var speakers = lines.Select(line => $"{line.Speaker} [{line.SpeakerId}]").Distinct();
+            var speakers = lines.SelectMany(line => line.SpeakerIds).Distinct()
+                .Select(key => $"{cast[key]} [{key}]");
             output.WriteLine($"场景 [{id}]  {lines.Length} 句  ·  {string.Join("、", speakers)}");
             if (!preview) continue;
             for (int i = 0; i < lines.Length; i++)

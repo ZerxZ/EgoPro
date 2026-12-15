@@ -29,7 +29,7 @@ public sealed class Reception(StoryPack pack)
         if (cast.Count < 2) return null;
         var ids = cast.ToHashSet(StringComparer.Ordinal);
         return pack.Scenes.FirstOrDefault(row => row.Key.StartsWith("welcome_", StringComparison.Ordinal)
-            && ids.SetEquals(row.Value.Select(line => line.SpeakerId))).Key;
+            && ids.SetEquals(row.Value.SelectMany(line => line.SpeakerIds))).Key;
     }
 
     public void Meet(IReadOnlyList<string> cast, Duelist? visitor)

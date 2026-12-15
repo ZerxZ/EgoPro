@@ -4,7 +4,9 @@ signal intent(action: String, payload: Dictionary)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
 const Face := preload("res://generated/egogui/cards/card_face.gd")
+const Styles := preload("res://generated/egogui/cards/card_styles.gd")
 var _words: Dictionary
+var _series: Button
 var _cycle: Button
 var _heading: Label
 
@@ -41,6 +43,11 @@ func _header(deck: String) -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	Skylight.fill(title)
 	headings.add_child(title)
+	_series = Skylight.button("")
+	_series.name = "CardSeries"
+	_series.custom_minimum_size = Vector2(116, 68)
+	_series.pressed.connect(_switch_frame.bind(true))
+	%Header.add_child(_series)
 	_cycle = Skylight.button("")
 	_cycle.name = "CardFrame"
 	_cycle.custom_minimum_size = Vector2(246, 68)
@@ -56,13 +63,17 @@ func _header(deck: String) -> void:
 
 func _frame_caption() -> void:
 	var frame: String = get_tree().root.get_meta("card_frame", Face.FULL)
-	_cycle.text = _words["practice.frame"].format({"frame":_words["design."+frame]})
-	_cycle.tooltip_text = _words["design.appearance"].format({"frame":_words["design." + frame]})
+	_series.text = Styles.series_caption(frame, _words)
+	_series.tooltip_text = Styles.series_hint(frame, _words)
+	_series.accessibility_name = _series.tooltip_text
+	var caption: String = _words["design." + Styles.base(frame)]
+	_cycle.text = _words["practice.frame"].format({"frame":caption})
+	_cycle.tooltip_text = _words["design.appearance"].format({"frame":caption})
 
 
-func _switch_frame() -> void:
+func _switch_frame(change_series := false) -> void:
 	var root := get_tree().root
-	var frame := Face.next_style(root)
+	var frame := Styles.other(root.get_meta("card_frame", Face.FULL)) if change_series else Face.next_style(root)
 	root.set_meta("card_frame", frame)
 	_frame_caption()
 	%Inspector.refresh_style()

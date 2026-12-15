@@ -1,7 +1,6 @@
 extends SubViewport
 ## 所有卡片共用一张透明图集。只有初始化和改变配色时重新渲染。
-const ORB := preload("icons/orb.png")
-const STAR := preload("icons/star.png")
+const Textures := preload("card_texture.gd")
 const SHADER := preload("badge_color.gdshader")
 const DEFAULTS := {
 	"1": Color("d48643"), "2": Color("187efa"), "4": Color("fe3323"), "8": Color("0cb67b"),
@@ -15,6 +14,8 @@ var _surface := Control.new()
 var _colors := {}
 var _regions := {}
 var _paint := ShaderMaterial.new()
+var _orb := Textures.read("res://generated/egogui/cards/icons/orb.png",true)
+var _star := Textures.read("res://generated/egogui/cards/icons/star.png",true)
 
 static func install(root: Window) -> void:
 	if root.has_meta(META): return
@@ -30,6 +31,7 @@ func _init() -> void:
 	size = Vector2i(COLUMNS,ceili(float(DEFAULTS.size())/COLUMNS))*CELL
 	_surface.size = size
 	_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_surface.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_paint.shader = SHADER
 	_surface.material = _paint
 	_surface.draw.connect(_compose)
@@ -54,12 +56,11 @@ func _compose() -> void:
 	for key in _regions:
 		var star: bool = key == "rank" or key == "level"
 		var tint := Color(_colors[key],0.5 if star else 1.0)
-		_surface.draw_texture_rect(STAR if star else ORB,_regions[key],false,tint)
+		_surface.draw_texture_rect(_star if star else _orb,_regions[key],false,tint)
 
 static func stamp(target: Control, center: Vector2, radius: float, key: String) -> void:
 	var root := target.get_tree().root
 	if not root.has_meta(META): install(root)
 	var atlas: SubViewport = root.get_meta(META)
 	var bounds := Rect2(center-Vector2.ONE*radius,Vector2.ONE*radius*2.0)
-	target.draw_circle(center,radius,Color("061326"),true,-1,true)
 	target.draw_texture_rect_region(atlas.get_texture(),bounds,atlas._regions.get(key,atlas._regions["0"]))

@@ -7,8 +7,8 @@ const Skylight = preload("res://generated/egogui/skin.gd")
 const Ui = preload("editor_style.gd")
 const Slot = preload("slot.gd")
 const ZONES := ["main","extra","side"]
-const TINTS := {"main":Color("d4e8f4"),"extra":Color("d4e8f4"),"side":Color("f7e6c6")}
-const MAT := Color("9fbfdc")
+const TINTS := {"main":Ui.CYAN,"extra":Ui.VIOLET,"side":Ui.GOLD}
+const MAT := Color("04142463")
 
 var _zones := {}
 var _grids := {}
@@ -25,66 +25,63 @@ var _words: Dictionary
 
 func setup(words: Dictionary, summary: Control) -> void:
 	_words = words
-	var trim := Skylight.panel(Color("f3fbff"),8)
-	trim.set_content_margin_all(9)
-	add_theme_stylebox_override("panel",trim)
-	_stack = Skylight.column(self,6)
+	add_theme_stylebox_override("panel",Ui.pane(Color("07182bab"),9))
+	_stack = Skylight.column(self,8)
 	var tools := Skylight.row(_stack,6)
-	_title = Skylight.label("",22)
-	var title_style := Skylight.panel(Color("e5f1fb"),5)
-	title_style.content_margin_left = 10
-	_title.add_theme_stylebox_override("normal",title_style)
+	_title = Skylight.label("",23,Ui.PAPER)
+	_title.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	Skylight.fill(_title)
 	tools.add_child(_title)
 	for pair in [["SortDeck","sort"],["Shuffle","shuffle"],["Undo","undo"],["Redo","redo"]]:
 		var btn := Ui.button(tools,pair[0],words["workshop."+pair[1]])
+		btn.theme_type_variation = &"WorkshopQuiet"
 		btn.pressed.connect(command.emit.bind(pair[1]))
 		if pair[1]=="undo": _undo = btn
 		if pair[1]=="redo": _redo = btn
 	for key in ["monster","spell","trap","extra","side"]:
 		var group := Skylight.row(summary,5)
-		var badge := Skylight.label(words["workshop.badge_"+key],17,Color.WHITE)
-		var tag := Skylight.panel(Ui.KIND_COLORS[key],4)
+		var badge := Skylight.label(words["workshop.badge_"+key],17,Ui.INK)
+		var tag := Ui.panel(Ui.KIND_COLORS[key],0,Color.TRANSPARENT,5)
 		tag.content_margin_left = 5
 		tag.content_margin_right = 5
 		badge.add_theme_stylebox_override("normal",tag)
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		group.add_child(badge)
-		var label := Skylight.label("",21)
+		var label := Skylight.label("",25,Ui.PAPER)
+		label.theme_type_variation = &"WorkshopBadge"
 		label.custom_minimum_size.x = 33
 		group.add_child(label)
 		_totals[key] = label
 	for zone in ZONES: _section(zone)
 
 func _section(zone: String) -> void:
-	var section := Ui.plate(_stack,MAT,5)
+	var section := Ui.plate(_stack,MAT,3)
 	section.name = zone.capitalize()+"Section"
 	Skylight.fill(section,true)
 	_zones[zone] = section
 	var body := BoxContainer.new()
-	body.add_theme_constant_override("separation",4)
+	body.add_theme_constant_override("separation",2)
 	section.add_child(body)
-	var heading := Ui.plate(body,TINTS[zone],1)
-	var bar := Skylight.row(Skylight.pad(heading,8,1),2)
-	var label := Skylight.label("",19)
+	var tint: Color = TINTS[zone]
+	var heading := PanelContainer.new()
+	heading.add_theme_stylebox_override("panel",Ui.panel(Ui.INK.lerp(tint,0.18),0,Color.TRANSPARENT,6))
+	body.add_child(heading)
+	var bar := Skylight.row(Skylight.pad(heading,10,1),2)
+	var label := Skylight.label("",19,tint)
+	label.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
 	Skylight.fill(label)
 	bar.add_child(label)
 	_labels[zone] = label
-	var stats := Skylight.label("",17,Skylight.DIM)
+	var stats := Skylight.label("",16,Ui.PAPER)
 	bar.add_child(stats)
 	_stats[zone] = stats
 	var holder := Control.new()
 	Skylight.fill(holder)
 	Skylight.fill(holder,true)
 	body.add_child(holder)
-	var empty := Skylight.label(_words["workshop.empty"],19,Skylight.INK)
-	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	holder.add_child(empty)
-	empty.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_empty[zone] = empty
+	_empty[zone] = _empty_row(holder,tint)
 	var grid := GridContainer.new()
 	grid.name = zone.capitalize()+"Grid"
 	grid.add_theme_constant_override("h_separation",0)
@@ -95,19 +92,41 @@ func _section(zone: String) -> void:
 	_grids[zone] = grid
 	holder.resized.connect(_fit.bind(zone))
 
+func _empty_row(holder: Control, tint: Color) -> Control:
+	var row := Skylight.row(holder,6)
+	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cell := Ui.panel(Color(tint,0.035),0,Color(tint,0.18),6)
+	for i in 9:
+		if i==4:
+			var hint := Skylight.label(_words["workshop.empty"],18,Ui.MUTED)
+			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hint.size_flags_stretch_ratio = 2.0
+			Skylight.fill(hint)
+			row.add_child(hint)
+		else:
+			var slot := Panel.new()
+			slot.add_theme_stylebox_override("panel",cell)
+			Skylight.fill(slot)
+			row.add_child(slot)
+	return row
+
 func fit(dense: bool) -> void:
 	_dense = dense
 	for zone in ZONES:
 		var body: BoxContainer = _zones[zone].get_child(0)
 		body.vertical = not dense
 		body.get_child(0).custom_minimum_size.x = 82 if dense else 0
-		_stats[zone].visible = not dense
+		# 主卡构成已在页眉随编辑刷新，牌盘只补充额外与副卡的分项。
+		_stats[zone].visible = not dense and zone!="main"
 		_labels[zone].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if dense else HORIZONTAL_ALIGNMENT_LEFT
-		_zones[zone].size_flags_stretch_ratio = (4.0 if dense else 3.08) if zone=="main" else 1.0
 		_heading(zone)
 
 func _heading(zone: String) -> void:
 	var count: int = _grids[zone].get_child_count()
+	var weight := 0.81 if count==0 and not _dense else 1.0
+	if zone=="main": weight = 4.0 if _dense else 3.36
+	_zones[zone].size_flags_stretch_ratio = weight
 	_labels[zone].text = _words["workshop."+zone]+("\n" if _dense else "   ")+str(count)
 
 func display(draft: Dictionary, cards: Dictionary) -> void:
@@ -208,4 +227,5 @@ func _contains(item: Control, point: Vector2) -> bool:
 func highlight(target: String) -> void:
 	for zone in ZONES:
 		var style: StyleBoxFlat = _zones[zone].get_theme_stylebox("panel")
-		style.bg_color = Skylight.SUN if zone==target else MAT
+		style.bg_color = Color("7853219a") if zone==target else MAT
+		style.border_color = Ui.GOLD if zone==target else Ui.LINE

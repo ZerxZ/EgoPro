@@ -5,6 +5,9 @@ static func run(flow: Node) -> void:
 	await flow._page("workshop","01e-workshop")
 	if flow.failed: return
 	var editor: Control = flow.app.current
+	if "01e-scale" in flow.shot_names and flow.get_window().size==Vector2i(1440,810):
+		await _scale_pool(flow,editor)
+		if flow.failed: return
 	var original: PackedInt32Array = editor.draft.main
 	var groups: Array[String] = []
 	for tile in editor.find_child("MainGrid",true,false).get_children():
@@ -50,17 +53,24 @@ static func run(flow: Node) -> void:
 		return
 	var main := editor.find_child("Main_0",true,false) as Control
 	var side := editor.find_child("SideSection",true,false) as Control
-	await _drag(flow, main.get_global_rect().get_center(),side.get_global_rect().get_center())
+	await _drag(flow, _center(main), _center(side))
+	if flow.failed: return
 	if editor.draft.side.size() != 1 or editor.draft.main.size() != 39:
 		flow._fail("a cross-zone drop must move exactly one copy")
 		return
 	await flow._press("Undo")
 	var scroll := editor.find_child("PoolScroll",true,false) as ScrollContainer
-	var start := (scroll.find_child("Pool_*",true,false) as Control).get_global_rect().get_center()
-	await _drag(flow,start,start-Vector2(0,125))
+	var start := _center(scroll.find_child("Pool_*",true,false) as Control)
+	await _drag(flow,start,start-Vector2(0,125),true)
+	if flow.failed: return
 	var offset := scroll.scroll_vertical
 	if offset <= 0 or editor.draft.main != original or not editor.draft.side.is_empty():
 		flow._fail("vertical pool gesture must scroll without changing cards")
+		return
+	await _limits(flow,editor,original)
+	if flow.failed: return
+	if scroll.scroll_vertical!=offset:
+		flow._fail("switching lists reset the pool scroll")
 		return
 	await flow._press("Limited")
 	await flow._page("workshop","01e-limited")
@@ -97,6 +107,11 @@ static func run(flow: Node) -> void:
 	if editor.draft.main != original:
 		flow._fail("YDK import must be a single undo step")
 		return
+	var catalog_checks := ["01e-cdb","01e-cdb-live","01e-cdb-art","01e-cdb-grid","01e-cdb-card"]
+	if catalog_checks.any(func(label: String): return label in flow.shot_names):
+		await preload("local_catalog_check.gd").run(flow,editor)
+		if flow.failed: return
+		editor = flow.app.current
 	await flow._press("TryHand")
 	await flow._press("Redraw")
 	await flow._press("CardFrame")
@@ -112,18 +127,118 @@ static func run(flow: Node) -> void:
 	await flow._press("Back")
 	await flow._page("draft")
 
-static func _drag(flow: Node, start: Vector2, end: Vector2) -> void:
+static func _center(item: Control) -> Vector2:
+	return item.get_global_transform_with_canvas() * (item.size * 0.5)
+
+static func _limits(flow: Node, editor: Control, original: PackedInt32Array) -> void:
+	# 不读写系统剪贴板，使用与点击粘贴相同的导入函数。
+	await flow._press("Banlist")
+	if flow.failed: return
+	var dialog := editor.find_child("LimitList",true,false)
+	var code := original[0]
+	var source := "!星辉城 · 冬季邀请赛\n%d 0\n90079999 1\n" % code
+	var used := {code:true}
+	for id in original:
+		if not used.has(id) and used.size()<7:
+			source += "%d %d\n" % [id,1 if used.size()%2 else 2]
+			used[id] = true
+	dialog.import_text(source+"!公开练习\n90079999 2")
+	await flow._page("workshop","01e-rules")
+	if flow.failed: return
+	var rev: int = editor.draft.revision
+	if editor.draft.ready or editor.draft.violations==0 or editor.draft.main!=original or editor.draft.dirty \
+			or not editor.find_child("Save",true,false).disabled or editor.cards[code].limit!=0 \
+			or editor.find_child("Main_0",true,false)._shown_limit!=0 or editor.find_child("Pool_"+str(code),true,false)._shown_limit!=0:
+		flow._fail("new rules did not reach the deck and pool without an edit")
+		return
+	await flow._press("BanInDeck")
+	await flow._press("BanForbidden")
+	await flow._press("BanCard_"+str(code))
+	await flow._press("CloseCardZoom")
+	if flow.failed: return
+	await flow._press("BanInDeck")
+	await flow._press("BanAll")
+	var search := dialog.find_child("BanSearch",true,false) as LineEdit
+	search.text = "90079999"
+	search.text_changed.emit(search.text)
+	await flow._settle()
+	if not dialog.find_child("BanPick_90079999",true,false) or dialog.find_child("BanCard_90079999",true,false):
+		flow._fail("unmounted card needs an id without a card preview")
+		return
+	dialog.import_text("!invalid\n90079999 4")
+	if editor.draft.revision!=rev or search.text!="90079999":
+		flow._fail("failed list import changed draft or search")
+		return
+	await flow._press("BanNextTable")
+	if not editor.draft.ready or editor.draft.main!=original:
+		flow._fail("legal table did not release trial")
+		return
+	await flow._press("BanNextTable")
+	await flow._press("CloseBanlist")
+	if editor.draft.table!="" or editor.cards[code].limit!=editor.cards[code].base_limit:
+		flow._fail("pack limits not restored")
+
+static func _drag(flow: Node, start: Vector2, end: Vector2, diagonal := false) -> void:
+	var gesture := flow.app.current.get_node("%Gesture") as Node
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = true
 	touch.position = start
 	flow.get_tree().root.push_input(touch,true)
+	if not gesture.is_processing_input():
+		flow._fail("workshop did not capture touch at " + str(start))
+		return
 	await flow.get_tree().process_frame
 	var drag := InputEventScreenDrag.new()
+	if diagonal:
+		drag.position = start-Vector2(20,18)
+		flow.get_tree().root.push_input(drag,true)
+		if gesture._preview.visible:
+			flow._fail("slightly diagonal pool movement started a drag")
+			return
 	drag.relative = end-start
 	drag.position = end
 	flow.get_tree().root.push_input(drag,true)
 	await flow.get_tree().process_frame
+	if not gesture.is_processing_input():
+		flow._fail("drag interrupted before release at %s, focused=%s" % [end,flow.get_window().has_focus()])
+		return
 	touch = InputEventScreenTouch.new()
 	touch.position = end
 	flow.get_tree().root.push_input(touch,true)
+	await flow._settle()
+
+static func _scale_pool(flow: Node, editor: Control) -> void:
+	# 只测列表开销。复用同一张已授权插图，不扩充卡库，不写入档案。
+	var sample: Array[Dictionary] = []
+	var template: Dictionary = editor.cards.values()[0]
+	for i in 10000:
+		var card := template.duplicate()
+		card.id = 91000000+i
+		card.name = str(card.id)
+		card.sort_rank = i
+		sample.append(card)
+	var pool := preload("res://features/decks/workshop/card_pool.gd").new()
+	editor.canvas.add_child(pool)
+	pool.size = Vector2(466,740)
+	var start := Time.get_ticks_msec()
+	pool.setup(editor.words,{"pool":sample})
+	var setup_ms := Time.get_ticks_msec()-start
+	await flow._settle()
+	pool.scroll.scroll_vertical = 10000000
+	await flow._settle()
+	var last := pool.find_child("Pool_91009999",true,false)
+	if not last or last.data.id!=91009999 or pool._grid.get_child_count()>80 or pool.find_child("Pool_91000000",true,false):
+		flow._fail("large pool did not recycle the first row or reach its end")
+		return
+	pool._toggle_view(pool.find_child("ToggleList",true,false))
+	await flow._settle()
+	pool.search.text = "91009998"
+	pool.search.text_changed.emit(pool.search.text)
+	await flow._settle()
+	var row := pool.find_child("Pool_91009998",true,false)
+	if not row or not row._summary.text.begins_with("91009998") or pool._grid._cells.size()!=1:
+		flow._fail("list reused a previous card after filtering")
+		return
+	print("POOL OK / 10000 rows / ",pool._grid.get_child_count()," slots / setup ",setup_ms," ms")
+	pool.queue_free()
 	await flow._settle()

@@ -1,6 +1,20 @@
 # 卡面与检视
 
-大厅设置和试手页共用[显示偏好](../modules/lobby/DisplayPreferences.cs)。首次进入默认全身图版。已有偏好按保存的值显示。点试手页右上角的样式按钮可在以下三种样式间循环。切换时保留当前卡片，重启后沿用上次的选择。点大卡进入放大窗口，可查看未加文字的原画。返回后保留所选卡片。放大时右键或 Esc 先收起原画，再退出放大。
+大厅设置和试手页共用[显示偏好](../modules/lobby/DisplayPreferences.cs)。新档默认 **Ego 全身图**。点「Ego ⇄」或「RD ⇄」切换系列，旁边的样式按钮只切换本系列的版式。[系列和版式](../modules/egogui/godot/cards/card_styles.gd)切换时保留当前卡片，重启后沿用上次的选择。相册中的怪兽卡可单独试排，不覆盖全局偏好。点大卡可放大和查看原画，右键或 Esc 逐层返回。
+
+## RD 系列
+
+观察 [KONAMI 卡片说明](https://www.konami.com/yugioh/rushduel/howto/)中的[怪兽](https://www.konami.com/yugioh/rushduel/howto/images/card-type-monster.png)、[魔法](https://www.konami.com/yugioh/rushduel/howto/images/card-type-magic.png)和[陷阱](https://www.konami.com/yugioh/rushduel/howto/images/card-type-trap.png)实卡布局。[RD 题栏和读数](../modules/egogui/godot/cards/rd_legend.gd)使用项目已有字体、徽章、卡种色和插画。切换只影响印刷外观，卡号、效果索引、构筑限制和原生对局规则不变。未引入外部卡图和标识。
+
+| [版式](../modules/egogui/godot/cards/rd_print.gd) | 画面与阅读顺序 |
+|---|---|
+| 卡框版 · `rd_framed` | 卡名左对齐。题栏、属性角、卡边与卡种行共用连续纸纹。画窗左下是星阶，红色 ATK、蓝色 DEF 与数字直接落在插画渐暗处，下接浅底卡文。 |
+| 全身图版 · `rd_full` | 插画延伸到边缘，保留题名、属性、卡种和读数，完整效果见详情。 |
+| 全身图带效果版 · `rd_full_rules` | 同一张插画向深色底过渡。条件和效果读取本地化卡文，已发动的段落按真实索引标记。 |
+
+[RD 小卡](../modules/egogui/godot/cards/rd_thumbnail.gd)在手牌保留读数，工坊窄格以插画和卡种色为主。登场与发动特写选同系列全身图。魔陷不印星阶与攻守，连接、灵摆等沿用原卡的箭头和刻度。龙宫三姐妹两种全身图保留透明立绘和独立冰晶背景。
+
+## Ego 系列
 
 | 样式 | 画面 | 效果文 |
 |---|---|---|
@@ -10,7 +24,7 @@
 
 大卡和手牌缩略图中的卡名都沿卡片中线排版。大卡标题在 500 宽的画布上左右各留 84，星阶缺席时位置不变。长名先减小字号，再按剩余宽度收窄。标题、插画和底印的间隔参考 [Carbon 间距指南](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview)。
 
-[工坊和牌桌小卡](../modules/egogui/godot/cards/full_thumbnail.gd)沿用全身图的画窗和卡种色边。工坊窄格加粗色框，单侧最多占卡宽的 8%，保留整幅插画，手牌显示卡名、星阶、属性与数值，场牌的攻守只取本局快照。两种全身图在小尺寸下共用无卡文版，打开详情可查看所选版式。相同插画共用[缩放纹理](../modules/egogui/godot/cards/card_texture.gd)，关闭视图后可释放。
+[工坊和牌桌小卡](../modules/egogui/godot/cards/full_thumbnail.gd)沿用全身图的画窗和卡种色边。工坊窄格加粗色框，单侧最多占卡宽的 8%，保留整幅插画，工坊检视和牌桌查卡的小图把卡名和数值让给旁边的文字区。[手牌](../apps/game/features/duel/match/hand.gd)显示卡名、星阶、属性与数值。斜视下各牌中心在同一圆弧上，牌顶随弧度倾斜，整排统一预留底角空间。俯视平铺。场牌的攻守只取本局快照。两种全身图在小尺寸下共用无卡文版，打开详情可查看所选版式。相同插画共用[缩放纹理](../modules/egogui/godot/cards/card_texture.gd)，关闭视图后可释放。
 
 [画窗](../modules/egogui/godot/cards/art_window.gd)用同一张网格保留插画中心比例，沿边缘逐渐铺满。竖幅两侧逐步压暗，[全幅渐变](../modules/egogui/godot/cards/art_spread.gd)在标题和数值后收光。可点「查看原画」对照底稿。图注沿插画底部居中，两侧短线接到同一块底色。三版共用[题栏与数值](../modules/egogui/godot/cards/card_legend.gd)、[底印](../modules/egogui/godot/cards/imprint.gd)和卡种色。底印直接排在同一片底色上，细线下依次为卡号、署名、收录号和箔标。无收录号时空位让给署名。魔法与陷阱不显示怪兽攻守，速攻魔法带闪电标记。普通手牌缩略图优先卡名、星阶和战斗数值，场上另按本局快照显示即时攻守。缩略图点开可查底印，未知卡只用卡背。
 
@@ -20,12 +34,12 @@
 
 ## 阅读顺序和图标
 
-[放大视图](../modules/egogui/godot/cards/card_zoom.gd)横屏左图右文，竖屏上图下文。卡面固定，阅读区可独立滚动，原画和收起按钮始终可见。参考 [Carbon 字体层级](https://www.carbondesignsystem.com/building-blocks/foundations/typography/type-sets)区分标题、数值、规则和辅助信息。以 36、26、24、18 为设计字号，组内间距 8，段落间距 16，分区间距 24，阅读区内边距 32。界面用 Noto Sans SC，保留卡面自身的印刷字体。已确认发动的段落以黄底、勾选和文字共同提示。
+[放大视图](../modules/egogui/godot/cards/card_zoom.gd)横屏左图右文，竖屏上图下文。卡面固定，阅读区可独立滚动，原画和收起按钮始终可见。参考 [Carbon 字体层级](https://www.carbondesignsystem.com/building-blocks/foundations/typography/type-sets)区分标题、数值、规则和辅助信息。左右共用插画衬底，卡号、署名与收录号只在卡面底印出现一次。[详情抬头](../modules/egogui/godot/cards/zoom_header.gd)的卡名、攻守数字、效果正文分别用 40、32、24 设计字号。分区间距 24，阅读区横屏内边距 32，竖屏 24。已确认发动的段落以黄底、勾选和文字共同提示。
 
 排版参考 oooooohmygosh 的[视觉动线篇](https://www.bilibili.com/video/BV1FZ4y1g74Y/)和[主体文字篇](https://www.bilibili.com/video/BV1tp4y1e7ur/)。本项目让插画和卡名承担辨识，攻守与 LINK 数字集中在图注下。素材与使用限制左右对齐，再依次列出每个效果。编号与条件对齐，较亮的处理结果另起一行。两条效果间距为设计尺寸下的 12 像素，正文在 22 至 17 之间选取字号。无法完整排下时按[实际行宽截取](../modules/egogui/godot/cards/card_excerpt.gd)并显示省略号，放大后仍可滚动阅读完整卡文。
 
-- [字体入口](../apps/game/bootstrap/typefaces.gd)分别为卡名、数字和正文配置 Noto Serif SC、Barlow Semi Condensed Bold 与霞鹜文楷 GB 屏幕阅读版，Noto Sans SC 负责界面与回退。[卡文测量](../modules/egogui/godot/cards/effect_layout.gd)优先在句界和引用卡名之前换行。标点只影响换行。
-- [徽章图集](../modules/egogui/godot/cards/badge_atlas.gd)将两张透明灰度底图交给[同一着色器](../modules/egogui/godot/cards/badge_color.gdshader)。512 × 384 图集供全局复用，启动和修改配色时各绘制一次。属性字和数值不写入贴图。
+- [字体入口](../apps/game/bootstrap/typefaces.gd)统一使用 Noto Sans SC，正文、印字、攻守与卡名的字重分别为 480、550、640、700。人物纪念卡保留宋体标题与文楷题词。[卡文测量](../modules/egogui/godot/cards/effect_layout.gd)优先在句界和引用卡名之前换行。标点只影响换行。
+- [徽章图集](../modules/egogui/godot/cards/badge_atlas.gd)将两张透明灰度底图交给[同一着色器](../modules/egogui/godot/cards/badge_color.gdshader)。通过圆形透明蒙版消除底图白边，512 × 384 图集供全局复用，启动和修改配色时各绘制一次。属性字和数值不写入贴图。
 - 主题代码可在游戏入口初始化完成后调用 `get_tree().root.get_meta("card_badges").apply_palette({"level":"ff3413", "rank":"182241", "star":"ffc320"})`。前两项分别改等级和阶级的底色，第三项改星色。属性使用十进制字符串键 `1`、`2`、`4`、`8`、`16`、`32`、`64`，依次为地、水、炎、风、光、暗、神。魔法与陷阱用 `spell`、`trap`。未指定项恢复默认。这是前端配色接口，尚无游戏内取色器。
 
 ## 灵摆与连接
@@ -59,11 +73,11 @@
 
 [效果注册](../content/projects/starcity/scripts/cards/lib/base.lua)默认用第一条效果。第二条写作 `s.numbered(2, action)`。传统 OCGCore 描述号低四位对应从零开始的索引，每张卡最多 16 条，包含灵摆效果。身份和逻辑与语言无关。
 
-[本席记录](../modules/duel/Protocol/ActivationLedger.cs)先记下 `MSG_CHAINING`，等对应连锁的 `MSG_CHAINED` 才点亮整段，用对勾替代序号。只提问、取消和没有匹配描述号的事件不点亮。场上按发动方、原始卡号、效果索引区分，同侧同卡号的副本共享记录。战报每回合只列出同一项的首次发动。换回合清空。标记仅表示本回合已发动，不判断是否结算成功或能否再次发动。
+[本席记录](../modules/duel/Protocol/ActivationLedger.cs)先记下 `MSG_CHAINING`，等对应连锁的 `MSG_CHAINED` 才点亮整段，用对勾替代序号。只提问、取消和没有匹配描述号的事件不点亮。[位置追踪](../modules/duel/Protocol/ActivationPositions.cs)按实际卡片区分同名副本，移动或换位后保留能够连续确认的绑定，洗牌、不可见和替换时停止沿用。战报逐次记录，点卡图只强调当次效果。换回合清空当前卡面勾选。标记仅表示本回合已发动，不判断是否结算成功或能否再次发动。
 
 ## 动效与可读性
 
-[背光](../modules/egogui/godot/cards/backlight.gd)只给当前检视的大卡添加一圈贴合圆角的窄带，合成一次绘制，绘制在父卡片后方。指针移动或触摸滑动改变光源位置。缩略图、场上卡、卡背和放大窗口后方的检视卡不启用动效。关闭卡背氛围光或启用减少动态效果即可停用。标题、正文、数字的字体来源见[随包声明](../THIRD_PARTY_NOTICES.md)。
+[背光](../modules/egogui/godot/cards/backlight.gd)只给当前检视的大卡添加一圈贴合圆角的窄带，合成一次绘制，绘制在父卡片后方。指针移动或触摸滑动改变光源位置。缩略图、场上卡、卡背和放大窗口后方的检视卡不启用这种背光。关闭卡背氛围光或启用减少动态效果即可停用。真人决斗的[操作高亮](../apps/game/features/duel/match/action_light.gd)独立于大卡背光，减少动态效果时保留静态轮廓。标题、正文、数字的字体来源见[随包声明](../THIRD_PARTY_NOTICES.md)。
 
 ## 设计对照
 

@@ -15,16 +15,53 @@ public sealed partial class PackReaderTests
                 set_family("旧港商会")
                 set_role("引航员")
                 set_scene("port_chat")
-                set_greeting("早班船到港了。")
             """,
         [TalkPath] = """
+            @TEXT greeting
+                早班船到港了。
+
             @EVENT("port_chat")
             @KOJO greeting
                 lan.smile: 要搭船吗？
                 hayate.normal: 有两个林飒，船票可别开错了。
-                @RETURN true
             """
     };
+
+    [Fact]
+    public void DuelLinesUseOnlyTheResidentAndFallBackForMissingMoments()
+    {
+        const string script = "scripts/duel/99_lan.erk";
+        var files = Sample();
+        var mod = Guest();
+        mod[script] = """
+            @EVENT("draw")
+            @KOJO my_turn
+                lan.normal: 起航。
+                lan.smile: 风向变了。
+            @EVENT("chain")
+            @KOJO my_response
+                lan.normal: 顺风。
+                @RETURN
+            """;
+        Assert.True(ContentAddons.Include(files, "harbour", AddonTests.Manifest, mod));
+        var pack = PackReader.Load(files);
+        Assert.Equal(["起航。", "风向变了。"], pack.DuelLines["lan"].Draw);
+        Assert.Equal(["顺风。"], pack.DuelLines["lan"].Chain);
+        Assert.Contains("发动效果！", pack.DuelLines["lan"].Activate);
+        Assert.DoesNotContain("起航。", pack.DuelLines["hayate"].Draw);
+        Assert.DoesNotContain("draw", pack.Scenes.Keys);
+        foreach (var invalid in new[]
+        {
+            mod[script].Replace("lan.normal", "hayate.normal"),
+            mod[script].Replace("draw", "another"),
+            mod[script].Replace("起航。", new string('台', 49)),
+            mod[script] + "\n" + mod[script].Replace("my_turn", "second")
+        })
+        {
+            files[script] = invalid;
+            Assert.Contains(script, Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
+        }
+    }
 
     [Fact]
     public void ResidentsAndRivalsShareDialogueButKeepTheirIdentitiesAndSeats()
@@ -62,7 +99,6 @@ public sealed partial class PackReaderTests
     [InlineData("set_role(\"引航员\")", "")]
     [InlineData("set_family(\"旧港商会\")", "")]
     [InlineData("set_scene(\"port_chat\")", "")]
-    [InlineData("set_greeting(\"早班船到港了。\")", "")]
     [InlineData("set_portrait(\"guest_lan\")", "")]
     [InlineData("guest_lan", "guest_lan.png")]
     [InlineData("guest_lan", "../lan")]

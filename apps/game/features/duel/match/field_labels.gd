@@ -1,6 +1,7 @@
 extends Control
 ## 数据使用场上的实时攻守。数字和选择顺序在旋转的牌面上方保持正向。
 
+const Used := preload("choice_mark.svg")
 var _areas: Dictionary
 var _cards: Dictionary
 var _selected: Dictionary
@@ -21,10 +22,13 @@ func present(areas: Dictionary, cards: Dictionary, selected: Dictionary) -> void
 func _draw() -> void:
 	var font: Font = get_tree().root.get_meta("card_numbers")
 	for key: String in _cards:
-		if not _areas.has(key) or not (key.contains("MonsterZone") or key.begins_with("EM:")): continue
+		if not _areas.has(key): continue
 		var cell: Dictionary = _cards[key]
 		if cell.hidden: continue
 		var r: Rect2 = _areas[key]
+		if cell.card.has("effect_key"):
+			draw_texture_rect(Used,Rect2(r.end.x-31,r.position.y+2,29,29),false)
+		if not (key.contains("MonsterZone") or key.begins_with("EM:")): continue
 		var stats := str(cell.atk) + " / " + str(cell.def)
 		if cell.card.get("frame") == "link": stats = str(cell.atk)+" / L"+str(cell.card.level)
 		var px := 19

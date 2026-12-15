@@ -23,6 +23,12 @@ public sealed partial class CardData
     public int Second { get; set; }
     public int AlsoCode { get; set; }
     public string Ability { get; set; } = "";
+    // 仅用于搭档智能保护。未声明时，不假定发动效果会保留己方场上的卡。
+    public bool KeepsField { get; set; }
+    // 单效果卡的固定发动费用，0 表示未声明。实际支付仍由 OCG Lua 决定。
+    public int ActivationLpCost { get; set; }
+    // 支付发动时当前 LP 的一半（向下取整）。与正的固定费用互斥。
+    public bool ActivationLpHalf { get; set; }
     public int Ot { get; set; }
     public long Setcode { get; set; }
     public int Type { get; set; }

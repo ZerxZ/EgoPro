@@ -1,7 +1,13 @@
+@TEXT greeting
+    ……这本书借完了。直播的事，回去再说。
+
+@TEXT inscription
+    ……别在图书馆叫我白龙。
+    今晚直播，记得来。
+
 @EVENT("talk_ryugu_aoya")
 @KOJO the_missing_chapter
     ryugu_aoya.normal: ……{sibling}，别念书脊上的字。借书证还夹在里面。
     ryugu_aone.smile: 《怎样让你的第一次仪式召唤像奇迹一样》。昨晚直播的开场白就出自这里吧？
     ryugu_aori.normal: 我记得你刚喊完「看好了，绝对神抽」，画面就切到了书架。后来抽到什么了？
     ryugu_aoya.smile: ……又一本。我的意思是，又一张仪式魔法。{sibling}，这一段，可不许剪进集锦。
-    @RETURN true

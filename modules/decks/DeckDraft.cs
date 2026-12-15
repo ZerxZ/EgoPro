@@ -3,13 +3,12 @@ using EgoPro.Domain;
 
 namespace EgoPro.Decks;
 
-public sealed record DraftCard(int Id, string Name, int Limit, bool Extra, int AlsoCode, int SortRank = 0);
-
 /// <summary>自由预组的临时编辑会话。已验快照可撤销，原预组与故事配方始终独立。</summary>
 public sealed class DeckDraft
 {
     private const int UndoLimit = 64;
-    private readonly Dictionary<int, DraftCard> _pool;
+    private IReadOnlyDictionary<int, DraftCard> _pool;
+    private DraftLimits _limits;
     private Deck _source;
     private DraftRecipe _original;
     private readonly List<DraftRecipe> _history;
@@ -26,19 +25,48 @@ public sealed class DeckDraft
     public bool CanUndo => _cursor > 0;
     public bool CanRedo => _cursor < _history.Count - 1;
     public bool Dirty => !_original.SameAs(Current);
-    public bool CanPractice => Deck.ValidDuelSize(Main, Extra);
+    public LimitTable? Table => _limits.Table;
+    public IReadOnlyDictionary<int, int> EffectiveLimits => _limits.Effective;
+    public int[] BlockedCards => _limits.Blocked(Current);
+    public int Violations => _limits.Violations(Current);
+    public bool HasExternal => Main.Any(IsExternal) || Extra.Any(IsExternal) || Side.Any(IsExternal);
+    // 卡号不同的异画也会消耗同名额度。预览复用实际构筑校验，不写历史或递增票据。
+    public string? CheckAddition(int code, bool side)
+    {
+        if (!_pool.TryGetValue(code, out var card)) return "error.draft_card";
+        string zone = side ? "side" : card.Extra ? "extra" : "main";
+        return Check(Current.Replace(zone, Current.Cards(zone).Add(code)), false);
+    }
+
+    public bool CanPractice => !HasExternal && Deck.ValidDuelSize(Main, Extra) && Violations == 0;
+    public IReadOnlyList<LimitRow> ReadLimits() => _limits.Rows(Current);
     public long Revision { get; private set; }
 
     public DeckDraft(Deck source, IEnumerable<DraftCard> pool, IEnumerable<int>? side = null,
         IEnumerable<int>? pickups = null, bool arrangePreset = false)
+        : this(source, new DraftPool(pool), side, pickups, arrangePreset) { }
+
+    public DeckDraft(Deck source, DraftPool pool, IEnumerable<int>? side = null,
+        IEnumerable<int>? pickups = null, bool arrangePreset = false)
     {
-        _pool = pool.ToDictionary(c => c.Id);
+        _pool = pool.Cards;
+        _limits = new(_pool, null);
         _source = Copy(source);
         _original = new([.. _source.Main], [.. _source.Extra], [.. side ?? []]) { Pickups = [.. pickups ?? []] };
         if (_original.Validate(_pool) is { } error) throw new InvalidDataException(error);
         // 预组的首次整理是编辑起点，不写回内容包，也不产生未保存标记或撤销步骤。
         if (arrangePreset) _original = Arrange(_original);
         _history = [_original];
+    }
+
+    private bool IsExternal(int code) => _pool[code].External;
+
+    public void ExtendPool(DraftPool expanded)
+    {
+        expanded.ValidateExtension(_pool);
+        _limits = new(expanded.Cards, Table);
+        _pool = expanded.Cards;
+        Revision++;
     }
 
     private static Deck Copy(Deck deck) => deck with
@@ -136,18 +164,25 @@ public sealed class DeckDraft
 
     public void RenewTicket(long previous) => Revision = Math.Max(Revision, previous) + 1;
 
+    public void SelectTable(LimitTable? table)
+    {
+        if (ReferenceEquals(Table, table)) return;
+        _limits = new(_pool, table);
+        Revision++;
+    }
+
     public string ExportYdk() => DraftYdk.Write(Current);
     public string ExportYdke() => DraftYdk.Encode(Current);
 
     public string? ImportYdk(string text) =>
-        DraftYdk.Read(text, out var parsed) is { } error ? error : Commit(parsed);
+        DraftYdk.Read(text, out var parsed) is { } error ? error : Commit(parsed, importing: true);
 
-    private string? Commit(DraftRecipe next)
+    private string? Commit(DraftRecipe next, bool importing = false)
     {
         if (next.Pickups.Length != 0)
             next = next with { Pickups = [.. next.Pickups.Where(id => next.Main.Contains(id) || next.Extra.Contains(id))] };
+        if (Check(next, importing) is { } error) return error;
         if (next.SameAs(Current)) return null;
-        if (next.Validate(_pool) is { } error) return error;
         if (CanRedo) _history.RemoveRange(_cursor + 1, _history.Count - _cursor - 1);
         _history.Add(next);
         if (_history.Count > UndoLimit + 1) _history.RemoveAt(0);
@@ -155,4 +190,7 @@ public sealed class DeckDraft
         Revision++;
         return null;
     }
+
+    private string? Check(DraftRecipe next, bool importing) =>
+        next.Validate(_pool) ?? (_limits.Accepts(next, importing ? null : Current) ? null : "error.draft_limit");
 }

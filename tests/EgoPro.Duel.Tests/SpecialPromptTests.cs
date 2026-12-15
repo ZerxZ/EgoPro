@@ -16,6 +16,58 @@ public sealed class SpecialPromptTests
     private const byte Hand = (byte)CardLocation.Hand;
 
     [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(1, false, false)]
+    [InlineData(0, true, false)]
+    [InlineData(2, true, false)]
+    public async Task ChainWindowUsesTimingAndNeverOffersPassForForcedEffects(int special, bool forced, bool free)
+    {
+        using var wire = new PromptWire();
+        var ask = wire.Ask(ChainPacket((byte)special, forced));
+        Assert.Equal(free, ask.FreeChainWindow);
+        Assert.Equal(!forced, ask.CanCancel);
+        Assert.Equal(!forced, ask.Choices.Any(c => c.Kind == "pass_chain"));
+        Assert.Equal([1, 3], ask.Choices.Where(c => c.Kind == "chain_activate").Select(c => c.Slot));
+        Assert.Empty(wire.Sent);
+        Assert.True((await wire.Reply(0)!).Success);
+        Assert.Equal(forced ? new byte[] { Response, 0, 0, 0, 0 }
+            : new byte[] { Response, 255, 255, 255, 255 }, Assert.Single(wire.Sent));
+    }
+
+    [Fact]
+    public void UnknownChainLayoutDoesNotAdvertiseAFreeWindow()
+    {
+        using var wire = new PromptWire();
+        var ask = wire.Ask([.. ChainPacket(0, false), 0]);
+        Assert.Null(ask.FreeChainWindow);
+        Assert.Empty(wire.Sent);
+    }
+
+    private static byte[] ChainPacket(byte special, bool forced) =>
+    [
+        Game, (byte)GameMessage.SelectChain, 0, 2, special, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, (byte)(forced ? 1 : 0), 7, 0, 0, 0, 0, Monster, 1, 0, 0, 0, 0, 0,
+        0, 0, 7, 0, 0, 0, 0, Monster, 3, 0, 0, 0, 0, 0
+    ];
+
+    [Fact]
+    public void CardSelectionOnlyCarriesTheCurrentRecognizedPurpose()
+    {
+        var source = new PromptLocations();
+        byte[] choice = [Game, (byte)GameMessage.SelectCard, 0, 0, 1, 1, 1, 7, 0, 0, 0, 0, Hand, 0, 0];
+        source.Observe([Game, (byte)GameMessage.Hint, 3, 0, 0xfa, 1, 0, 0]); // 506
+        source.Observe(choice);
+        Assert.Equal("add", source.Purpose);
+        source.Observe([Game, (byte)GameMessage.Retry]);
+        Assert.Equal("add", source.Purpose);
+        source.Observe(choice);
+        Assert.Empty(source.Purpose);
+        source.Observe([Game, (byte)GameMessage.Hint, 3, 0, 0xff, 0xff, 0xff, 0xff]);
+        source.Observe(choice);
+        Assert.Empty(source.Purpose);
+    }
+
+    [Theory]
     [InlineData(GameMessage.SortChain, "sort_chain")]
     [InlineData(GameMessage.SortCard, "sort_card")]
     public async Task OrderIsExplicitAndEncodedByOriginalPosition(GameMessage opcode, string type)
@@ -75,11 +127,65 @@ public sealed class SpecialPromptTests
         var ask = wire.Ask([Game, (byte)GameMessage.SelectSum, 0, 0, 7, 0, 0, 0, 1, 2, 1,
             6, 0, 0, 0, 0, Monster, 0, 3, 0, 0, 0, 2,
             7, 0, 0, 0, 0, Monster, 1, 1, 0, 4, 0, 8, 0, 0, 0, 0, Monster, 2, 2, 0, 0, 0]);
-        Assert.Equal(new SumRequirement(true, 7, 3, 3), ask.Sum);
+        Assert.Equal(new MaterialValue(3), Assert.Single(ask.Sum!.Fixed));
+        Assert.Equal((true, 7, 3, 3), (ask.Sum.Exact, ask.Sum.Target, ask.Sum.FixedMin, ask.Sum.FixedMax));
         Assert.Equal((1, 4, 1), (ask.Choices[0].Value, ask.Choices[0].Alternative, ask.Choices[0].Slot));
-        Assert.False((await wire.Reply(0, 1)!).Success);
+        Assert.Equal<int>([0], ask.AnalyzeSum([]).Selectable);
+        Assert.Equal<int>([4, 7], ask.AnalyzeSum([0]).Totals);
+        Assert.False(ask.AnalyzeSum([1]).HasCompletion);
+        Assert.Null(wire.Reply(0, 1));
+        Assert.Empty(wire.Sent);
         Assert.True((await wire.Reply(0)!).Success);
         Assert.Equal(new byte[] { Response, 2, 0, 0 }, Assert.Single(wire.Sent));
+    }
+
+    [Fact]
+    public async Task LockedAlternateCanSatisfyTheTargetWithoutAnOptionalPick()
+    {
+        using var wire = new PromptWire();
+        var ask = wire.Ask([Game, (byte)GameMessage.SelectSum, 0, 0, 6, 0, 0, 0, 0, 1, 1,
+            6, 0, 0, 0, 0, Monster, 0, 6, 0, 2, 0, 1,
+            7, 0, 0, 0, 0, Monster, 1, 4, 0, 0, 0]);
+        var state = ask.AnalyzeSum([]);
+        Assert.True(state.CanSubmit);
+        Assert.Equal<int>([2, 6], state.Totals);
+        Assert.Equal<int>([0], state.Selectable);
+        Assert.True((await wire.Reply()!).Success);
+        Assert.Equal(new byte[] { Response, 1, 0 }, Assert.Single(wire.Sent));
+    }
+
+    [Fact]
+    public async Task AtLeastUsesTheCoreLowerAndUpperBoundsAndRejectsRedundantCards()
+    {
+        using var wire = new PromptWire();
+        var ask = wire.Ask([Game, (byte)GameMessage.SelectSum, 1, 0, 8, 0, 0, 0, 0, 0, 1,
+            6, 0, 0, 0, 0, Monster, 0, 2, 0, 9, 0, 2,
+            7, 0, 0, 0, 0, Monster, 1, 6, 0, 0, 0, 8, 0, 0, 0, 0, Monster, 2, 1, 0, 0, 0]);
+        // 2+1 不够，9+1 又可移去 1。传统核心按上下界接收这组双值，不能按单条取值组合误拦。
+        Assert.True(ask.AnalyzeSum([1]).CanSubmit);
+        Assert.Empty(ask.AnalyzeSum([0]).Selectable);
+        Assert.Null(wire.Reply(0, 1));
+        Assert.Empty(wire.Sent);
+        Assert.True((await wire.Reply(1)!).Success);
+        Assert.Equal(new byte[] { Response, 2, 0, 1 }, Assert.Single(wire.Sent));
+    }
+
+    [Fact]
+    public void LargeDualValuesKeepAccurateConfirmationEvenWhenDisplayedSumsAreAbbreviated()
+    {
+        int[] deltas = [1, 2, 4, 8, 16, 64];
+        int[] all = [0, 1, 2, 3, 4, 5];
+        var ask = new PlayerPrompt(1, "select_sum", false, 1, 6, true,
+            [.. deltas.Select((d, i) => new PlayerChoice(i, "sum_card", "", 0, "", "", "", i, "", 1, 1 + d))],
+            Sum: new SumRequirement(true, 71, []));
+        var state = ask.AnalyzeSum(all);
+        Assert.True(state.TotalsTruncated);
+        Assert.True(state.CanSubmit);
+        Assert.Equal<int>([6, 71, 101], state.Totals);
+        var gap = ask with { Sum = new SumRequirement(true, 49, []) };
+        Assert.False(gap.AnalyzeSum(all).CanSubmit);
+        Assert.False(ask.AnalyzeSum([1, 1]).CanSubmit);
+        Assert.False(ask.AnalyzeSum([8]).CanSubmit);
     }
 
     [Fact]

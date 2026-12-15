@@ -6,6 +6,9 @@ const Contour := preload("../card_contour.gd")
 const Excerpt := preload("../card_excerpt.gd")
 const Band := preload("../card_rules_band.gd")
 const Imprint := preload("../imprint.gd")
+const Styles := preload("../card_styles.gd")
+const RDPrint := preload("../rd_print.gd")
+const CardTexture := preload("../card_texture.gd")
 const INK := Color("061125")
 var _person: Dictionary
 var _print: Dictionary
@@ -16,8 +19,9 @@ var _mode := "framed"
 var _active := PackedInt32Array()
 
 
-static func art_end(monster: bool, mode: String) -> float:
+static func art_end(monster: bool, mode: String, card: Dictionary) -> float:
 	if not monster: return 430.
+	if Styles.is_rd(mode): return RDPrint.boundary(card,Styles.base(mode))-44.0
 	if mode == "full": return 560.
 	if mode == "full_rules": return 370.
 	return 340.
@@ -29,11 +33,13 @@ func setup(person: Dictionary, text: Dictionary, monster: bool, mode: String) ->
 	_person = person
 	_print = person.keepsake
 	_mode = mode
-	if mode == "framed":
+	if mode=="rd_framed":
+		_portrait = CardTexture.read(person.monster.art)
+	elif mode == "framed":
 		_portrait = load(person.portrait)
 	else:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_portrait = preload("../card_texture.gd").read(person.monster.full_art.portrait)
+		_portrait = CardTexture.read(person.monster.full_art.portrait)
 	_monster = monster
 	if monster:
 		_card = person.monster
@@ -52,9 +58,18 @@ func highlight(active: PackedInt32Array) -> void:
 
 func _draw() -> void:
 	var s := Sheet.new(self, _card, _portrait, null)
+	if not _monster:
+		s.heading = get_tree().root.get_meta("album_title",s.heading)
+		s.body = get_tree().root.get_meta("album_inscription",s.body)
 	var tint := Color(_print.aura).lightened(.38)
 	s.active = _active
-	var bottom := art_end(_monster, _mode)
+	var bottom := art_end(_monster,_mode,_card)
+	if _monster and Styles.is_rd(_mode):
+		var layout := Styles.base(_mode)
+		if layout!="framed": _full_body(bottom)
+		RDPrint.paint(s,layout,layout!="framed")
+		Imprint.paint(s)
+		return
 	if _mode == "framed":
 		_picture(s, bottom)
 	else:

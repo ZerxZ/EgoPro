@@ -57,4 +57,14 @@ internal sealed class TurnOrder(bool tag)
             return seat;
         }
     }
+
+    // 发动者可以是非回合方。交接完成前不猜测哪一席持牌。
+    public int Holder(int? side = null)
+    {
+        lock (_sync)
+        {
+            if (_currentSide < 0 || _actors[^1] < 0 || side is < 0 or > 1) return -1;
+            return _holders[side ?? _currentSide];
+        }
+    }
 }

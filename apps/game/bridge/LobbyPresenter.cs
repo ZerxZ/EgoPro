@@ -24,6 +24,14 @@ internal static class LobbyPresenter
             ["background"] = PackFiles.Root + "art/scenes/academy.jpg",
             ["deck"] = desk.Selection.Deck.Name, ["deck_id"] = desk.Selection.Deck.Id
         };
+        if (desk.Area is Area.Duel or Area.Arena)
+        {
+            view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
+            var dialogue = new Map();
+            foreach (var (id, lines) in story.Pack.DuelLines)
+                dialogue[id] = new Map { ["draw"] = lines.Draw, ["activate"] = lines.Activate, ["chain"] = lines.Chain };
+            view["duel_lines"] = dialogue;
+        }
         switch (desk.Area)
         {
             case Area.Title:
@@ -63,7 +71,6 @@ internal static class LobbyPresenter
             case Area.Arena:
                 view["background"] = PackFiles.Root + "art/scenes/arena.png";
                 view["decks"] = Presenter.Decks(story, desk.Workshop.Playable);
-                view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
                 break;
             case Area.Conversation:
                 Dialogue(view, desk, files);
@@ -137,11 +144,7 @@ internal static class LobbyPresenter
         var meeting = desk.Reception;
         var line = meeting.Conversation;
         view["screen"] = "dialogue";
-        view["scene"] = line.Scene;
-        view["index"] = line.Index;
-        view["count"] = line.Count;
-        view["speaker"] = line.Current.Speaker;
-        view["line"] = line.Render(meeting.Visitor?.Name ?? desk.Story.Pack.Texts["profile.default"], meeting.Visitor);
+        DialoguePresenter.Write(view, line, meeting.Visitor?.Name ?? desk.Story.Pack.Texts["profile.default"], meeting.Visitor);
         view["activity"] = "";
         view["location"] = meeting.Location;
         view["end_key"] = meeting.RegisterAfter ? "home.sign" : "city.return";

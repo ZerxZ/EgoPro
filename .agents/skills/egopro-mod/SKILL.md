@@ -21,7 +21,7 @@ set_enabled(true)
 set_bundle(true)
 ```
 
-3. 添加 `data/residents/*.erc`、`scripts/scenes/*.erk` 和 `art/scenes/<立绘ID>.png`。完整示例见[人物与对白](references/content.md)。一个声明一个文件，个人会话需要本人发言。可另写多人初遇。场景不包含分支、扣款或状态写入。
+3. 添加 `data/residents/*.erc`、`scripts/scenes/*.erk` 和 `art/scenes/<立绘ID>.png`。完整示例见[人物与对白](references/content.md)。一个声明一个文件，个人会话在顶层用 `@TEXT greeting` 写问候，纪念卡可用 `@TEXT inscription` 写题词。`@KOJO` 仍需要本人发言。可另写多人初遇。场景不包含分支、扣款或状态写入。 可另附 `scripts/duel/` 口上文件，与该住民 ERC 文件主名一致。
 4. 阅读[装载与验收](references/loading.md)。工作台扫描多个扩展目录，游戏构建单独使用[白名单](../../../apps/game/Resources.targets)。目前内置 `ryugu_sisters`。在工作台可预览的新包仍需加入游戏构建白名单并重新构建、导入，才能进入游戏。只创作内容时不要擅自修改项目文件。
 5. 交付时说明源目录、依赖、是否已纳入白名单、入口、实际检查结果与未验证项目。检查上游语法用 [erascript](../erascript/SKILL.md)，判定可用命令以[当前宿主](../../../modules/content/README.md)为准。
 

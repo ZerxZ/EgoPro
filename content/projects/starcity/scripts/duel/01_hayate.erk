@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    hayate:
+        听，发车铃响了！
+        我的回合，出发！
+        这次换我领跑！
+
+@EVENT("activate")
+@KOJO duel_activate
+    hayate:
+        就是现在，提速！
+        这张，抢个先手！
+        弯道见，别眨眼！
+        给你留了个惊喜！
+        把这张，送到最前面！
+        来得及，赶得上！
+        听见引擎声了吗？
+        下一棒，交给你啦！
+
+@EVENT("chain")
+@KOJO duel_chain
+    hayate:
+        等等，我也跟上！
+        哈，这里能超车！

@@ -16,6 +16,10 @@ public static class ContentAddons
         foreach (var (path, text) in extra)
         {
             if (!Allowed(path)) throw new InvalidDataException($"Mod {id} 不支持路径 {path}");
+            if (path.StartsWith("scripts/duel/", StringComparison.Ordinal) &&
+                (path == "scripts/duel/default.erk" ||
+                 !extra.ContainsKey($"data/residents/{Path.GetFileNameWithoutExtension(path)}.erc")))
+                throw new InvalidDataException($"Mod {id} 的决斗口上 {path} 只能属于同包同名住民");
             var target = path.StartsWith("data/cards/", StringComparison.Ordinal)
                 ? $"data/cards/mods/{id}/{path[11..]}" : path;
             if (!paths.Add(target)) throw new InvalidDataException($"Mod {id} 不允许覆盖 {path}");
@@ -57,7 +61,7 @@ public static class ContentAddons
         string extension = (top, folder) switch
         {
             ("data", "residents" or "free_decks") => ".erc",
-            ("scripts", "scenes") => ".erk",
+            ("scripts", "scenes" or "duel") => ".erk",
             _ => ""
         };
         return extension != "" && file.Length > extension.Length && file.EndsWith(extension, StringComparison.Ordinal)

@@ -5,7 +5,6 @@ signal inspect(card: Dictionary)
 signal submit
 signal undo
 signal cancel
-signal change_chain
 signal fill_counters
 
 const UI := preload("res://features/duel/match/chrome.gd")
@@ -19,7 +18,6 @@ var _footer: VBoxContainer
 var _buttons := {}
 var _ok: Button
 var _back: Button
-var _chain: Button
 var _fill: Button
 var _retry := false
 
@@ -28,20 +26,16 @@ func setup(words: Dictionary) -> void:
 	UI.panel(self,UI.GOLD)
 	var body := Style.column(self,9)
 	_title = Style.label("",21,UI.GOLD)
+	_title.focus_mode = FOCUS_CLICK
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_title)
 	_hint = Style.label("",17,UI.LIGHT)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_hint)
-	_chain = UI.button(body,"ChainMode","",change_chain.emit,false,40)
 	_list = UI.scroll(body)
 	_footer = Style.column(body,8)
 	resized.connect(_fit_title)
 	wait("duel.wait")
-
-func show_chain(mode: String) -> void:
-	_chain.text = _words["duel.chain_"+mode]
-	_chain.tooltip_text = _words["duel.chain_keys"]
 
 func wait(key: String) -> void:
 	UI.empty(_list)
@@ -95,7 +89,7 @@ func offer(decision: Decision, retry: bool) -> void:
 	refresh(decision)
 	_list.get_parent().scroll_vertical = 0
 	var focus := get_viewport().gui_get_focus_owner()
-	if is_visible_in_tree() and (not focus or focus == _chain): focus_action()
+	if is_visible_in_tree() and (not focus or focus == _title): focus_action()
 
 func focus_action() -> void:
 	if not is_visible_in_tree(): return
@@ -103,7 +97,12 @@ func focus_action() -> void:
 		if not choice.disabled:
 			choice.grab_focus()
 			return
-	_chain.grab_focus()
+	# 只有阶段切换、放弃或确认可用时，列表可能为空。
+	for button in _footer.find_children("*","Button",true,false):
+		if button.is_visible_in_tree() and not button.disabled:
+			button.grab_focus()
+			return
+	if _title.visible: _title.grab_focus()
 
 func refresh(decision: Decision) -> void:
 	var ask := decision.question
@@ -127,26 +126,8 @@ func refresh(decision: Decision) -> void:
 		_ok.text = _words["duel.submit"]+" "+str(decision.picked.size())
 		_hint.show()
 		if _fill: _fill.disabled = decision.valid_count()
-		_hint.text = _summary(decision)
+		_hint.text = decision.summary(_words)
 		if _retry and decision.picked.is_empty(): _hint.text = _words["duel.retry"] + "\n" + _hint.text
-
-func _summary(decision: Decision) -> String:
-	var ask := decision.question
-	var values := {"n":decision.picked.size(),"min":ask.min,"max":ask.max}
-	match ask.type:
-		"sort_card","sort_chain": return _words["duel.sort_count"].format(values)
-		"select_counter": return _words["duel.counter_count"].format(values)
-		"select_tribute":
-			values.weight = decision.tribute_weight()
-			return _words["duel.tribute_count"].format(values)
-		"select_sum":
-			if ask.get("sum",{}):
-				var bounds := decision.material_range()
-				values.total = str(bounds.x) if bounds.x == bounds.y else "%d–%d" % [bounds.x,bounds.y]
-				values.target = ask.sum.target
-				var key := "duel.sum_exact" if ask.sum.exact else "duel.sum_min"
-				return _words["duel.picked"].format(values) + "\n" + _words[key].format(values)
-	return _words["duel.picked"].format(values)
 
 func focus_phase() -> void:
 	for child in _footer.get_children():

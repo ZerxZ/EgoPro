@@ -3,6 +3,7 @@ extends Control
 const Crystal := preload("crystal.gdshader")
 const Print := preload("keepsake_print.gd")
 const Sheet := preload("../card_sheet.gd")
+const Styles := preload("../card_styles.gd")
 const Contour := preload("../card_contour.gd")
 const MOTIFS := {"fusion": 0, "synchro": 1, "ritual": 2}
 
@@ -20,10 +21,11 @@ func setup(person: Dictionary, text: Dictionary, animate: bool, monster: bool, m
 	_material.shader = Crystal
 	_material.set_shader_parameter("motif", MOTIFS[info.motif])
 	_material.set_shader_parameter("aura", Color(info.aura))
-	if monster and not person.monster.has("full_art"): mode = "framed"
-	var height := Print.art_end(monster, mode) - 34.
+	if monster and not person.monster.has("full_art"):
+		mode = "rd_framed" if Styles.is_rd(mode) else "framed"
+	var height := Print.art_end(monster,mode,person.monster if monster else {}) - 34.
 	_material.set_shader_parameter("window_height", height)
-	_material.set_shader_parameter("full_body", mode != "framed")
+	_material.set_shader_parameter("full_body", Styles.base(mode) != "framed")
 	var sky := ColorRect.new()
 	sky.position = Vector2(7, 36)
 	sky.size = Vector2(486, height)

@@ -35,6 +35,74 @@ public sealed class StarterCardsTests : StarCityCase
         }
     }
 
+    [Fact]
+    public void RelatedCardsUseTheLoadedSeriesInCardNumberOrder()
+    {
+        var index = new CardRelations(Cards.All.Reverse());
+        var series = Enumerable.Range(90000101, 10).ToArray();
+        foreach (int id in series)
+            Assert.Equal(series.Where(code => code != id), index.Related(Cards[id]));
+    }
+
+    [Fact]
+    public void PartnerNamesAndPackedSeriesAreDirectBidirectionalLinks()
+    {
+        var anchor = new CardData
+        {
+            Id = 90008001, First = 90008003, Second = 90008002, AlsoCode = 90008099,
+            Setcode = unchecked((long)0xF123_0000_1000_0456UL)
+        };
+        var first = new CardData { Id = anchor.First };
+        var second = new CardData { Id = anchor.Second, Setcode = 0x1123_2456 };
+        var mentions = new CardData { Id = 90008004, Second = anchor.Id };
+        var alias = new CardData { Id = 90008005, AlsoCode = anchor.Id };
+        var shared = new CardData { Id = 90008006, AlsoCode = anchor.AlsoCode };
+        var subseries = new CardData { Id = 90008007, Setcode = 0x3123 };
+        var unrelated = new CardData { Id = 90008008, First = first.Id, Setcode = 0x2000 };
+        var index = new CardRelations([unrelated, subseries, shared, mentions, second, first, anchor, alias]);
+
+        Assert.Equal([second.Id, first.Id, mentions.Id, alias.Id, shared.Id, subseries.Id], index.Related(anchor));
+        Assert.Equal([anchor.Id, unrelated.Id], index.Related(first));
+        Assert.Equal([anchor.Id], index.Related(alias));
+        Assert.Equal([anchor.Id], index.Related(shared));
+        Assert.Equal([first.Id], index.Related(unrelated));
+    }
+
+    [Fact]
+    public void FixedLpCostsReferOnlyToTheSingleActivatedEffect()
+    {
+        Assert.Equal(600, Cards[90000209].ActivationLpCost);
+        Assert.Equal(600, Cards[90000306].ActivationLpCost);
+        Assert.Equal(500, Cards[90000333].ActivationLpCost);
+        Assert.Equal(800, Cards[90000339].ActivationLpCost);
+        Assert.Equal(0, Cards[90000305].ActivationLpCost);
+    }
+
+    [Theory]
+    [InlineData(90000306, "-1")]
+    [InlineData(90000306, "2147483648")]
+    [InlineData(90000305, "500")]
+    public void RejectsInvalidOrAmbiguousActivationCosts(int id, string cost)
+    {
+        string path = $"data/cards/astral_mecha/{id}.erc";
+        string source = Files[path].Replace("set_activation_lp_cost(600)", "", StringComparison.Ordinal);
+        var files = new Dictionary<string, string> { [path] = source + $"\n    set_activation_lp_cost({cost})\n" };
+        var error = Assert.Throws<InvalidDataException>(() => new CardBook(files, []));
+        Assert.Contains(path, error.Message);
+    }
+
+    [Theory]
+    [InlineData(90000306, "true")]
+    [InlineData(90000305, "true")]
+    [InlineData(90000306, "1")]
+    public void RejectsConflictingMultiEffectOrNonBooleanHalfCosts(int id, string half)
+    {
+        string path = $"data/cards/astral_mecha/{id}.erc";
+        var files = new Dictionary<string, string> { [path] = Files[path] + $"\n    set_activation_lp_half({half})\n" };
+        var error = Assert.Throws<InvalidDataException>(() => new CardBook(files, []));
+        Assert.Contains(path, error.Message);
+    }
+
     [Theory]
     [InlineData("print", "")]
     [InlineData("print", "sc03-002")]

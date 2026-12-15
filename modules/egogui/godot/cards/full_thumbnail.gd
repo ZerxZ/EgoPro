@@ -8,8 +8,8 @@ const Arrows := preload("link_arrows.gd")
 const Star := preload("star_mark.gd")
 const Pendulum := preload("pendulum.gd")
 
-static func paint(s: Sheet, board: bool, figure: Texture2D, border: float) -> void:
-	var caption := not board and s.bounds.size.x >= 90
+static func paint(s: Sheet, board: bool, figure: Texture2D, border: float, show_caption: bool) -> void:
+	var caption := show_caption and not board and s.bounds.size.x >= 90
 	if figure:
 		var aura := Color(s.data.full_art.aura)
 		var ink := Sheet.NIGHT.lerp(aura,0.12)

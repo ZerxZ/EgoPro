@@ -8,7 +8,7 @@ internal sealed class CastCatalog
 {
     private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
     public List<Rival> Rivals { get; } = [];
-    public List<Resident> Residents { get; } = [];
+    private readonly List<(ResidentConfig Actor, ResidentKeepsake? Card)> _residents = [];
     public List<(string Id, string Name)> Speakers { get; } = [];
 
     public void AddRival(string path, RivalConfig rival)
@@ -21,10 +21,9 @@ internal sealed class CastCatalog
     {
         Register(path, resident.Key, resident.Name, resident.Portrait);
         if (string.IsNullOrWhiteSpace(resident.Family) || string.IsNullOrWhiteSpace(resident.Role)
-            || string.IsNullOrWhiteSpace(resident.Greeting) || !ContentIds.Valid(resident.Scene))
-            throw new InvalidDataException($"{path} 住民须提供家族、身份、问候和独立对话场景 ID");
-        Residents.Add(new Resident(resident.Key, resident.Name, resident.Portrait,
-            resident.Family, resident.Role, resident.Scene, resident.Greeting) { Keepsake = keepsake });
+            || !ContentIds.Valid(resident.Scene))
+            throw new InvalidDataException($"{path} 住民须提供家族、身份和独立对话场景 ID");
+        _residents.Add((resident, keepsake));
     }
 
     private void Register(string path, string id, string name, string portrait)
@@ -38,15 +37,31 @@ internal sealed class CastCatalog
         Speakers.Add((id, name));
     }
 
-    public void CheckScenes(IReadOnlyDictionary<string, StoryLine[]> scenes, HashSet<string> reserved)
+    public string DuelSpeaker(string path)
     {
-        foreach (var actor in Residents)
+        var matches = _paths.Where(p => path == $"scripts/duel/{Path.GetFileNameWithoutExtension(p.Value)}.erk")
+            .Select(p => p.Key).ToArray();
+        return matches is [var speaker] ? speaker :
+            throw new InvalidDataException($"{path} 需与唯一的宿敌或住民 ERC 同名");
+    }
+
+    public Resident[] ResolveResidents(IReadOnlyDictionary<string, CompiledScene> scenes, HashSet<string> reserved)
+    {
+        var residents = new List<Resident>();
+        foreach (var (actor, card) in _residents)
         {
-            if (!scenes.TryGetValue(actor.Scene, out var lines)
-                || !lines.Any(line => line.SpeakerId == actor.Id && !string.IsNullOrWhiteSpace(line.Text)))
-                throw new InvalidDataException($"{_paths[actor.Id]} 缺少 {actor.Id} 本人的对话 {actor.Scene}");
+            if (!scenes.TryGetValue(actor.Scene, out var scene)
+                || !scene.Lines.Any(line => line.SpeakerIds.Contains(actor.Key) && !string.IsNullOrWhiteSpace(line.Text)))
+                throw new InvalidDataException($"{_paths[actor.Key]} 缺少 {actor.Key} 本人的对话 {actor.Scene}");
             if (!reserved.Add(actor.Scene))
-                throw new InvalidDataException($"{_paths[actor.Id]} 对话场景 {actor.Scene} 已被占用");
+                throw new InvalidDataException($"{_paths[actor.Key]} 对话场景 {actor.Scene} 已被占用");
+
+            residents.Add(new Resident(actor.Key, actor.Name, actor.Portrait, actor.Family, actor.Role,
+                actor.Scene, scene.RequireText("greeting"))
+            {
+                Keepsake = KeepsakeCatalog.BindInscription(card, scene)
+            });
         }
+        return [.. residents];
     }
 }

@@ -12,7 +12,7 @@ internal sealed class PackCatalog
     private readonly EraCompiler _compiler = new();
     private readonly KeepsakeCatalog _keepsakes = new();
     private readonly HashSet<(string Kind, string Id)> _ids = [];
-    private readonly List<(string Path, Reply Choice)> _replies = [];
+    private readonly List<(string Path, ReplyConfig Choice)> _replies = [];
     public PackConfig? Pack { get; private set; }
     public List<DeckConfig> Decks { get; } = [];
     public List<Deck> FreeDecks { get; } = [];
@@ -31,7 +31,7 @@ internal sealed class PackCatalog
         TextConfig.RegisterToCatalog(_compiler.Catalog);
     }
 
-    public void Read(string path, string text)
+    private EraScriptFile Compile(string path, string text)
     {
         var result = _compiler.Compile(text, path, strictFileSeparation: true);
         if (!result.Success || result.Ast is null)
@@ -40,12 +40,31 @@ internal sealed class PackCatalog
                 .Select(d => $"{path}({d.Span.Line},{d.Span.Column}) {d.Code} {d.Message}");
             throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         }
-        if (DeckReader.IsRecipe(path) && result.Ast.Declarations is not [ConfigDecl { Kind: "deck" }])
+        return result.Ast;
+    }
+
+    public void ReadTexts(string path, string source)
+    {
+        var file = Compile(path, source);
+        if (file.Declarations.Count == 0) throw new InvalidDataException($"{path} 缺少 @TEXT");
+        foreach (var decl in file.Declarations)
+        {
+            if (decl is not KojoTextDecl text)
+                throw new InvalidDataException($"{path}({decl.Span.Line}) 界面台词文件只允许 @TEXT");
+            if (!Texts.TryAdd(text.Key, text.Text))
+                throw new InvalidDataException($"{path}({text.Span.Line}) 文本键 {text.Key} 重复");
+        }
+    }
+
+    public void Read(string path, string text)
+    {
+        var file = Compile(path, text);
+        if (DeckReader.IsRecipe(path) && file.Declarations is not [ConfigDecl { Kind: "deck" }])
             throw new InvalidDataException($"{path} 需声明一副卡组");
         if (path.StartsWith("data/residents/", StringComparison.Ordinal)
-            && result.Ast.Declarations is not [ConfigDecl { Kind: "resident" }])
+            && file.Declarations is not [ConfigDecl { Kind: "resident" }])
             throw new InvalidDataException($"{path} 只允许一项 resident 声明");
-        foreach (var decl in result.Ast.Declarations)
+        foreach (var decl in file.Declarations)
         {
             if (decl is not ConfigDecl cfg || string.IsNullOrWhiteSpace(cfg.Key))
                 throw new InvalidDataException($"{path} 只允许带 ID 的配置声明");
@@ -55,6 +74,11 @@ internal sealed class PackCatalog
                 throw new InvalidDataException($"{path} {cfg.Key} 含重复字段");
             foreach (var field in cfg.Entries)
             {
+                // 自定义配置允许扩展字段。对已经迁移的台词给出明确提示，避免旧包静默丢字。
+                if (cfg.Kind == "resident" && field.Key is "greeting" or "inscription")
+                    throw new InvalidDataException($"{path} 请把 set_{field.Key} 移到个人会话 .erk 的 @TEXT {field.Key}");
+                if (cfg.Kind == "reply" && field.Key == "title")
+                    throw new InvalidDataException($"{path} 请把 set_title 移到回信结局 .erk 的 @TEXT reply");
                 if (field.Key is not ("starting_dp" or "dp_change" or "cover" or "element" or "stars" or "focus_x" or "period" or "monster")) continue;
                 if (!EraConfigAstReader.TryReadLong(field.Value, out long value) ||
                     value is < int.MinValue or > int.MaxValue)
@@ -97,9 +121,9 @@ internal sealed class PackCatalog
                 break;
             case "reply":
                 var reply = ReplyConfig.FromConfigDecl(cfg, null);
-                if (string.IsNullOrWhiteSpace(reply.Title) || string.IsNullOrWhiteSpace(reply.Scene))
-                    throw new InvalidDataException($"{path} 回信须提供标题和结局场景");
-                _replies.Add((path, new Reply(reply.Key, reply.Title, reply.Scene)));
+                if (string.IsNullOrWhiteSpace(reply.Scene))
+                    throw new InvalidDataException($"{path} 回信须提供结局场景");
+                _replies.Add((path, reply));
                 break;
             case "ui_text":
                 var entry = TextConfig.FromConfigDecl(cfg, null);
@@ -112,7 +136,7 @@ internal sealed class PackCatalog
         }
     }
 
-    public Reply[] ResolveScenes(IReadOnlyDictionary<string, StoryLine[]> scenes)
+    public (Resident[] Residents, Reply[] Replies) ResolveScenes(IReadOnlyDictionary<string, CompiledScene> scenes)
     {
         var reserved = Activities.Select(a => a.Scene).Append("intro").Append("arrival")
             .ToHashSet(StringComparer.Ordinal);
@@ -121,15 +145,18 @@ internal sealed class PackCatalog
             if (!scenes.ContainsKey(Pack.Welcome) || !reserved.Add(Pack.Welcome))
                 throw new InvalidDataException($"story_pack 迎接场景 {Pack.Welcome} 缺失或已被占用");
         }
-        Cast.CheckScenes(scenes, reserved);
+        var residents = Cast.ResolveResidents(scenes, reserved);
+        var replies = new List<Reply>();
         foreach (var (path, reply) in _replies)
         {
-            if (!scenes.ContainsKey(reply.Scene))
+            if (!scenes.TryGetValue(reply.Scene, out var scene))
                 throw new InvalidDataException($"{path} 找不到回信场景 {reply.Scene}");
             if (!reserved.Add(reply.Scene))
                 throw new InvalidDataException($"{path} 回信场景 {reply.Scene} 已被占用");
+            replies.Add(new Reply(reply.Key, scene.RequireText("reply"), reply.Scene));
         }
-        return _replies.Select(r => r.Choice).ToArray();
+        foreach (var scene in scenes.Values) scene.CheckBindings();
+        return (residents, [.. replies]);
     }
 
     public void Validate()

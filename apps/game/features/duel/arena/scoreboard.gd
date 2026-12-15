@@ -2,6 +2,7 @@ extends Control
 
 const Skylight = preload("res://generated/egogui/skin.gd")
 const Art = preload("res://features/duel/arena/seat_art.gd")
+const HUD := preload("../match/chrome.gd")
 
 var result: Dictionary
 var _words: Dictionary
@@ -14,42 +15,39 @@ signal footer_changed(height: float)
 func setup(report: Dictionary, words: Dictionary, waiting: String, replay: Callable, menu: Callable) -> void:
 	result = report
 	_words = words
+	# 底栏上方展示最后一个公开局面，输入仍由本层独占。
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel = PanelContainer.new()
-	var style := Skylight.panel(Color("edfaff"),15)
-	style.set_content_margin_all(24)
-	style.shadow_color = Color("03132299")
-	style.shadow_size = 24
-	style.shadow_offset = Vector2(0,8)
-	_panel.add_theme_stylebox_override("panel",style)
 	add_child(_panel)
-	var body := Skylight.column(_panel,20)
 	var buttons: HBoxContainer
 	if report.has("winner"):
+		var style := Skylight.panel(Color("edfaff"),15)
+		style.set_content_margin_all(24)
+		style.shadow_color = Color("03132299")
+		style.shadow_size = 24
+		style.shadow_offset = Vector2(0,8)
+		_panel.add_theme_stylebox_override("panel",style)
+		var body := Skylight.column(_panel,20)
 		_summary(body)
 		buttons = Skylight.row(body,16)
 	else:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_failure = BoxContainer.new()
-		_failure.add_theme_constant_override("separation",18)
-		body.add_child(_failure)
-		var message: String = words.get(report.error,words["error.arena"])
-		if not waiting.is_empty():
-			var detail := "arena.bot_seat" if report.error=="error.arena_bot" else "arena.timeout_seat"
-			message += "\n" + words[detail].format({"seats":waiting,"seconds":report.get("seconds",0)})
-		elif report.get("seconds",0)>0:
-			message += "  " + words["arena.timeout"].format({"seconds":report.seconds})
-		var note := Skylight.label(message,21)
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		Skylight.fill(note)
-		_failure.add_child(note)
+		_interruption(waiting)
 		buttons = Skylight.row(_failure,16)
+		buttons.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var again := Skylight.button(words["arena.replay"],true)
 	again.name = "Replay"
 	again.pressed.connect(replay)
 	var choose := Skylight.button(words["arena.mode"])
 	choose.name = "Modes"
 	choose.pressed.connect(menu)
+	if _failure:
+		again.icon = preload("res://generated/starcity/art/icons/refresh-cw.svg")
+		choose.icon = preload("res://generated/starcity/art/icons/users.svg")
 	for button: Button in [again,choose]:
+		if _failure:
+			HUD.dress(button,button == again)
+			button.custom_minimum_size = Vector2(202,56)
+			button.add_theme_constant_override("icon_max_width",22)
 		Skylight.fill(button)
 		buttons.add_child(button)
 	again.grab_focus.call_deferred()
@@ -59,6 +57,38 @@ func setup(report: Dictionary, words: Dictionary, waiting: String, replay: Calla
 	if not get_tree().root.get_meta("reduce_motion",false):
 		_panel.modulate.a = 0.45
 		_panel.create_tween().tween_property(_panel,"modulate:a",1.0,0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+
+func _interruption(waiting: String) -> void:
+	HUD.panel(_panel,HUD.GOLD,18)
+	_failure = BoxContainer.new()
+	_failure.add_theme_constant_override("separation",18)
+	_panel.add_child(_failure)
+	var row := Skylight.row(_failure,16)
+	Skylight.fill(row)
+	var icon := TextureRect.new()
+	icon.texture = preload("res://generated/starcity/art/icons/info.svg")
+	icon.self_modulate = HUD.GOLD
+	icon.custom_minimum_size = Vector2(32,32)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(icon)
+	var text := Skylight.column(row,3)
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	Skylight.fill(text)
+	var note := Skylight.label(_words.get(result.error,_words["error.arena"]),22,HUD.FOREGROUND)
+	note.name = "FaultReason"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_child(note)
+	var detail := ""
+	if not waiting.is_empty():
+		var key := "arena.bot_seat" if result.error=="error.arena_bot" else "arena.timeout_seat"
+		detail = _words[key].format({"seats":waiting,"seconds":result.get("seconds",0)})
+	elif result.get("seconds",0)>0:
+		detail = _words["arena.timeout"].format({"seconds":result.seconds})
+	if detail.is_empty(): return
+	var context := Skylight.label(detail,19,HUD.LIGHT)
+	context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_child(context)
 
 func _summary(body: VBoxContainer) -> void:
 	var title: String = _words["arena.outcome." + result.winner]

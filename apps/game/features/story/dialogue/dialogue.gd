@@ -3,6 +3,8 @@ extends "res://generated/egogui/page.gd"
 var _card: PanelContainer
 var _header: HBoxContainer
 var _body: Label
+var _history: PanelContainer
+var _history_button: Button
 
 func setup(model: Dictionary) -> void:
 	mount(model)
@@ -32,6 +34,11 @@ func setup(model: Dictionary) -> void:
 	action(_header,"Back","common.back","back")
 	if model.activity.is_empty():
 		action(_header,"Skip","dialogue.skip","skip")
+	if not model.history.is_empty():
+		_history_button = Skylight.button(words["dialogue.history"])
+		_history_button.name = "History"
+		_header.add_child(_history_button)
+		_history_button.pressed.connect(_open_history.bind(model.history))
 	_card = plate(Color("0b2643f3"))
 	var style := _card.get_theme_stylebox("panel") as StyleBoxFlat
 	style.border_width_top = 4
@@ -43,7 +50,8 @@ func setup(model: Dictionary) -> void:
 	info.add_child(speaker)
 	var location: String = model.activity if model.activity else model.get("location", words["title.issue"])
 	info.add_child(Skylight.label(location,20,Skylight.SUN))
-	_body = line(model.line,31,Color.WHITE)
+	_body = line("",31,Color.WHITE)
+	_body.name = "Speech"
 	_body.custom_minimum_size.y = 98
 	box.add_child(_body)
 	var controls := Skylight.row(box,16)
@@ -57,13 +65,39 @@ func setup(model: Dictionary) -> void:
 		elif model.activity: key = "dialogue.confirm"
 		elif model.scene == "intro": key = "dialogue.choice"
 		else: key = "dialogue.city"
-	var advance := action(controls,"Advance",key,"advance",true)
+	var advance := Skylight.button(words[key],true)
+	advance.name = "Advance"
+	controls.add_child(advance)
 	advance.custom_minimum_size.x = 195
 	if final and model.activity:
 		advance.text += "    %+d DP" % model.change
+	var playback := preload("res://features/story/dialogue/playback.gd").new()
+	add_child(playback)
+	playback.finished.connect(func() -> void: intent.emit("advance",{}))
+	playback.start(_body,advance,model.beats,model.speed,words["dialogue.advance"])
 	advance.grab_focus.call_deferred()
 	_card.minimum_size_changed.connect(adapt)
 	adapt()
+
+func _open_history(entries: Array) -> void:
+	if _history: return
+	_card.hide()
+	_header.hide()
+	var panel := preload("res://features/story/dialogue/history.gd").new()
+	_history = panel
+	canvas.add_child(panel)
+	panel.closed.connect(close_modal)
+	panel.setup(entries,words)
+
+func close_modal() -> bool:
+	if not _history: return false
+	_history.hide()
+	_history.queue_free()
+	_history = null
+	_header.show()
+	_card.show()
+	_history_button.grab_focus()
+	return true
 
 func adapt() -> void:
 	if not _body: return

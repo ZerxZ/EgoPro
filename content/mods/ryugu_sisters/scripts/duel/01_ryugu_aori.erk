@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    ryugu_aori:
+        好，开盘。
+        下一步，由我报价。
+        轮到我掌舵了。
+
+@EVENT("activate")
+@KOJO duel_activate
+    ryugu_aori:
+        时机成熟，成交。
+        这是我的底牌。
+        这一手，值得投资。
+        这就是我的报价。
+        轮到我出牌了。
+        好，落笔吧。
+        风险我来承担。
+        这一步，早有打算。
+
+@EVENT("chain")
+@KOJO duel_chain
+    ryugu_aori:
+        等等，我加码。
+        条件得改一改。

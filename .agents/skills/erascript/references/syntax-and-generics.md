@@ -2,6 +2,8 @@
 
 > 新版 EgoPro 的文件位置与可用命令见[工程约定](../SKILL.md)和[住民场景示例](../../egopro-mod/references/content.md)。下文为上游语言参考。当前场景只用受限的 `@EVENT` 与已登记说话人。
 
+`@CALL` 允许前向调用。剧情合说可写 `ryugu_aori,ryugu_aone.smile: 你好！ [AS: 两姐妹]`，用 `LOG: false` 略过本句回看。上游 `@CHOICE` 会过滤隐藏选项并拒绝锁定结果，EgoPro 当前未安装通用 `ask`。
+
 ## 1. Gradual type inference
 
 Use inferred local types and annotate public contracts where useful. These examples show what the compiler can infer.
@@ -147,7 +149,7 @@ chara("aria")
 
     夜色降临，街道外下起了细雨。
     > 时间: 晚上九点，街灯刚刚亮起。
-    aria.surprised: 咦？[-]你这么晚还在这里吗？
+    aria.surprised: 咦？[WAIT 0.25]你这么晚还在这里吗？
     leo.smirk：哼，[shake]别浪费时间了。
     .smile: 一起加油吧，{player}！
 
@@ -164,9 +166,11 @@ chara("aria")
         world.dp += bonus
     }
 
-    @RETURN true
 ```
 - Built-in `.erk` directives use **`@` and uppercase names** (`@KOJO`, `@TALK`/`@EVENT`/`@COMMAND`/`@DAILY`, `@IMPORT`, `@IF`/`@ELSEIF`/`@ELSE`, `@MATCH`/`@CASE`, `@RANDOM`, `@WHILE`/`@BREAK`/`@CONTINUE`, `@CALL`/`@JUMP`, `@CHOICE`, `@DO`, `@RETURN`), while dialogue text supports any language.
+- EgoPro reads file-local `@TEXT` blocks without playing them. Use `@TEXT greeting` or `@TEXT inscription` above the personal event. Keep `@TEXT reply` with its corresponding story ending. Indent each body.
+- Indent repeated lines under `ryugu_aone:` for the normal expression or `ryugu_aone.smile:` to specify one. Each indented line is a separate utterance. Dedent for the next speaker. Story and lobby dialogue can use `[-]` or `[PAUSE]` for confirmation and `[WAIT 0.3]` for a delay. A final `[>]` skips the default prompt. Explicit waits and the final activity confirmation still apply. Duel lines and previews show only visible text.
+- End `@KOJO` at the last line. An early `@RETURN` also returns `true`. EgoPro collects spoken lines and does not install the optional cast, caption, pacing or audio components. Check the game host before borrowing general EraScript examples.
 - Files under `kojo/<chara_key>/*.erk` automatically bind `self` and `<chara_key>` to `Chara` (including per-character `expressions` whitelists) and extract `kojo.<chara_key>.*` localization keys.
 
 - Prefer named placeholders such as `{player}` in translatable lines. Runtime interpolation such as `${aria.favor}` can trigger `ERA301` and fail `ers check --strict`.

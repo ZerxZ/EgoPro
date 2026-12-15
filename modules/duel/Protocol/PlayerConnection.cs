@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Net;
 using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.AgentBridge;
@@ -13,26 +14,90 @@ internal sealed class PlayerConnection : INetworkTransport
     private readonly InMemoryNetworkTransport _wire;
     private readonly PlayerBoard _board;
     private readonly Lock _submitting = new();
+    private readonly record struct Delivery(byte[]? Packet, SeatCards? Partner, Exception? Error = null);
+    private readonly ConcurrentQueue<Delivery> _inbox = new();
+    private readonly LocalHands? _hands;
+    private readonly PartnerGuard? _guard;
+    public SeatCards? Partner { get; private set; }
+    private volatile bool _started;
     private byte[]? _counters;
 
-    public PlayerConnection(InMemoryNetworkTransport wire, PlayerBoard board)
+    public PlayerConnection(InMemoryNetworkTransport wire, PlayerBoard board, LocalHands? hands = null,
+        PartnerGuard? guard = null)
     {
         _wire = wire;
         _board = board;
+        _hands = hands;
+        _guard = guard;
+        if (guard != null) guard.Review += Queue;
         wire.DataReceived += Receive;
+        wire.Disconnected += DisconnectedFromRoom;
+    }
+
+    private void Queue(byte[] packet) => _inbox.Enqueue(new(packet, _hands?.Snapshot()[0]));
+
+    private void DisconnectedFromRoom(Exception? error)
+    {
+        // 两席都必须先处理已收的最后一次费用、伤害和胜负。入座时还没有分段消费循环。
+        if (_started) _inbox.Enqueue(new(null, null, error));
+        else Disconnected?.Invoke(error);
     }
 
     private void Receive(byte[] packet)
     {
+        if (_guard != null && (SeatMeter.Identify(packet) != Question.None || PartnerGuard.IsSelectionHint(packet))) return;
+        // 入座、提交卡组和猜拳仍然直通。开局后只由房间循环按协议顺序驱动真人席。
+        if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.Start, ..]) _started = true;
+        if (_started) Queue(packet);
+        else Deliver(packet);
+    }
+
+    // AgentBridge 一次 Update 会吃完整个缓冲区。把回合交接、召唤和连锁切开，
+    // 保证先读到目标仍在场的快照。收包线程与前端演出时钟彼此独立。
+    public bool Advance()
+    {
+        while (_inbox.TryDequeue(out var item))
+        {
+            if (item.Packet is not { } packet)
+            {
+                Disconnected?.Invoke(item.Error);
+                return false;
+            }
+            Partner = item.Partner;
+            Deliver(packet);
+            if (packet is not [(byte)StocMessage.GameMsg, var op, ..]) continue;
+            if ((GameMessage)op is GameMessage.NewPhase or GameMessage.Summoned or GameMessage.SpSummoned
+                or GameMessage.FlipSummoned or GameMessage.Chained or GameMessage.ChainSolved
+                or GameMessage.Attack or GameMessage.Damage or GameMessage.Recover or GameMessage.PayLpCost)
+                return true;
+        }
+        return false;
+    }
+
+    private void Deliver(byte[] packet)
+    {
         _board.Observe(packet);
+        if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.ShuffleSetCard, ..])
+        {
+            packet = (byte[])packet.Clone();
+            if (!SetCardShuffle.PrepareForAgent(packet))
+                throw new InvalidDataException("盖卡重排位置无效");
+        }
+        else if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.Swap, ..])
+        {
+            // 账本、演出与其他订阅者读取原包，只有 AgentBridge 使用目的位置朝向。
+            packet = (byte[])packet.Clone();
+            if (!PublicFieldFaces.PrepareSwapForAgent(packet))
+                throw new InvalidDataException("场卡交换位置无效");
+        }
         // 两种排序同构。先记录真正种类，再走通用排序入口，避免连锁被自动提交为原序。
-        if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.SortChain, ..])
+        else if (packet is [(byte)StocMessage.GameMsg, (byte)GameMessage.SortChain, ..])
             packet[1] = (byte)GameMessage.SortCard;
         DataReceived?.Invoke(packet);
     }
 
     public event Action? Connected { add => _wire.Connected += value; remove => _wire.Connected -= value; }
-    public event Action<Exception?>? Disconnected { add => _wire.Disconnected += value; remove => _wire.Disconnected -= value; }
+    public event Action<Exception?>? Disconnected;
     public event Action<byte[]>? DataReceived;
     public bool IsConnected => _wire.IsConnected;
     public IPAddress RemoteIPAddress => _wire.RemoteIPAddress;
@@ -41,7 +106,9 @@ internal sealed class PlayerConnection : INetworkTransport
     public void Close(Exception? error = null)
     {
         _wire.DataReceived -= Receive;
-        _wire.Close(error);
+        _wire.Disconnected -= DisconnectedFromRoom;
+        if (_guard != null) _guard.Review -= Queue;
+        else _wire.Close(error);
     }
     public void Dispose() => Close();
 
@@ -80,6 +147,7 @@ internal sealed class PlayerConnection : INetworkTransport
             picks.Length == 0 && !prompt.CanCancel && !(prompt.Multi && prompt.Min == 0) ||
             picks.Length != picks.Distinct().Count() ||
             picks.Any(i => !prompt.Choices.Any(c => c.Index == i))) return null;
+        if (prompt.Sum is not null && !prompt.AnalyzeSum(picks).CanSubmit) return null;
         return Submit(picks);
     }
 
@@ -109,8 +177,19 @@ internal sealed class PlayerConnection : INetworkTransport
         return data;
     }
 
-    public void BeginSend(byte[] data) => _wire.BeginSend(ManualResponse(data) ?? data);
+    // 智能保护的入座、卡组与准备完全由 WindBot 负责。镜像席只能应答交接的询问。
+    private bool Allow(ReadOnlySpan<byte> data) =>
+        _guard is null || _started && _guard.ClaimAnswer(data);
 
-    public Task SendAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
-        _wire.SendAsync(ManualResponse(data.Span) is { } manual ? manual : data, cancellationToken);
+    public void BeginSend(byte[] data)
+    {
+        var outgoing = ManualResponse(data) ?? data;
+        if (Allow(outgoing)) _wire.BeginSend(outgoing);
+    }
+
+    public Task SendAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
+    {
+        if (ManualResponse(data.Span) is { } manual) data = manual;
+        return Allow(data.Span) ? _wire.SendAsync(data, cancellationToken) : Task.CompletedTask;
+    }
 }

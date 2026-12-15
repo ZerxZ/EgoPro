@@ -9,6 +9,7 @@ const UI := preload("res://features/duel/match/chrome.gd")
 const Style := UI.Style
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Readout := preload("readout.gd")
+const CardAction := preload("card_action.gd")
 var words: Dictionary
 var locked := false
 var log_open := false
@@ -22,6 +23,7 @@ var _rail := Rect2()
 var _drawer := ""
 var _center_size := Vector2.ZERO
 var _shade: ColorRect
+var _review: Control
 
 func _ready() -> void:
 	hide()
@@ -59,6 +61,12 @@ func _open(caption: String, pin: bool, dim: Vector2, drawer := "") -> void:
 		_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_box = PanelContainer.new()
 	add_child(_box)
+	if drawer == "actions":
+		_box.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+		_box.mouse_filter = MOUSE_FILTER_IGNORE
+		_box.size = dim
+		_move()
+		return
 	UI.panel(_box,UI.GOLD,16)
 	_box.size = dim
 	_body = Style.column(_box,10)
@@ -77,7 +85,10 @@ func select_by_number(index: int) -> bool:
 	return true
 
 func reclaim_focus() -> void:
-	var resume := find_child("Resume",true,false) as Button
+	if is_instance_valid(_review) and _review.is_visible_in_tree():
+		_review.focus_safe()
+		return
+	var resume := find_child("Act_*" if _drawer == "actions" else "Resume",true,false) as Button
 	if resume: resume.grab_focus()
 
 func _move() -> void:
@@ -92,7 +103,7 @@ func _move() -> void:
 		_box.size = _center_size
 		_box.position = (size-_box.size)/2
 		return
-	var spot := _anchor-Vector2(_box.size.x/2,_box.size.y+14)
+	var spot := _anchor-Vector2(_box.size.x/2,_box.size.y+(6 if _drawer=="actions" else 14))
 	if spot.y<70: spot.y = _anchor.y+90
 	_box.position = spot.clamp(Vector2(15,10),size-_box.size-Vector2(15,10))
 
@@ -122,8 +133,24 @@ func confirm(title: String, note: String, yes: String, action: Callable, no: Str
 	locked = reject.is_valid()
 	back.grab_focus()
 
+func guard(person: Dictionary, items: Array[Dictionary], frame: Dictionary, allow: Callable, takeover: Callable, info: Control) -> void:
+	close()
+	var focus := get_viewport().gui_get_focus_owner()
+	_focus = weakref(focus) if focus else null
+	_pinned = false
+	locked = true
+	show()
+	_review = preload("partner_review.tscn").instantiate()
+	add_child(_review)
+	_review.accepted.connect(_apply.bind(allow),CONNECT_ONE_SHOT)
+	_review.declined.connect(_apply.bind(takeover),CONNECT_ONE_SHOT)
+	_review.setup(words,person,items,frame,info)
+
+func restore_review() -> bool:
+	return is_instance_valid(_review) and _review.is_visible_in_tree() and _review.restore()
+
 func settlement(result: Dictionary, rematch: Callable, leave: Callable) -> void:
-	_open(words["duel.title"],false,Vector2(630,382))
+	_open(words["duel.title"],false,Vector2(770,490) if result.has("partners") else Vector2(630,382))
 	Readout.result(_body,words,result)
 	var row := Style.row(_body,12)
 	var back := UI.button(row,"Resume",words["duel.prep"],_apply.bind(leave))
@@ -169,6 +196,14 @@ func cards(title: String, items: Array, current: String) -> void:
 		b.add_child(face)
 		face.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,5)
 		face.setup(card,true)
+		if card.has("effect_key"):
+			var used := TextureRect.new()
+			used.mouse_filter = MOUSE_FILTER_IGNORE
+			used.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			used.texture = preload("choice_mark.svg")
+			b.add_child(used)
+			used.position = Vector2(3,62)
+			used.size = Vector2(30,30)
 	UI.button(_body,"Resume",words["duel.keep"],close).grab_focus()
 
 func overview(frame: Dictionary) -> void:
@@ -200,7 +235,19 @@ func overview(frame: Dictionary) -> void:
 	UI.button(_body,"Resume",words["duel.keep"],close).grab_focus()
 
 func context(items: Array, anchor: Vector2, decision: RefCounted, on_pick := Callable()) -> void:
+	if items.is_empty(): return
 	_anchor = anchor
+	if CardAction.supports(items, decision):
+		_open("", true, CardAction.extent(items.size()), "actions")
+		var row := Style.row(_box, CardAction.GAP)
+		row.mouse_filter = MOUSE_FILTER_IGNORE
+		for item in items:
+			var action := CardAction.new()
+			row.add_child(action)
+			var callback := on_pick.bind(item) if on_pick.is_valid() else pick.emit.bind(item)
+			action.setup(item, words, _apply.bind(callback), true)
+		row.get_child(0).grab_focus()
+		return
 	var many: bool = items.any(func(item): return item.card != items.front().card)
 	var title: String = words["duel.action"] if many else items.front().card.get("name",words["duel.action"])
 	_open(title,true,Vector2(326,135+mini(items.size(),4)*(76 if many else 57)))

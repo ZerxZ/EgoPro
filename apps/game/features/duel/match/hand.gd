@@ -7,20 +7,27 @@ signal hovered(key: String, rect: Rect2)
 signal clear_hover
 signal aim(key: String, origin: Vector2, tip: Vector2)
 signal released
-const Face := preload("res://generated/egogui/cards/card_face.gd")
+const Motion := preload("hand_motion.gd")
+const Tempo := preload("duel_tempo.gd")
 const Style := preload("res://generated/egogui/skin.gd")
+const ActionLight := preload("action_light.gd")
 const WINDOW := 10
+const MAX_TILT := 0.235
+const EDGE_PAD := 14.0
+const MAX_SAG := 0.175
 enum Gesture { PENDING, BROWSE, PLAY }
+var tempo: Tempo
 var _as_set := false
 var sleeve: Texture2D
 var words: Dictionary
 var _cover: TextureRect
 var _cards := []
-var _tiles: Array[Control] = []
-var _badges: Array[Label] = []
+var _tiles: Array[Motion] = []
+var _deck_origin := Vector2.INF
 var _marks := {}
 var _selected := {}
 var _lift := -1
+var _pinned := false
 var _held := -1
 var _origin := Vector2.ZERO
 var _pointer := -1
@@ -30,60 +37,110 @@ var _flat := false
 var _stride := 1.0
 var _gesture := Gesture.PENDING
 var _folded := false
+var _rise: Tween
+var _progress := 1.0
+var _raised_edge := Vector2.ZERO
+var _shade := Style.panel(Color("020b18d9"), 6)
 
 func _ready() -> void:
-	resized.connect(_layout)
+	set_process(false)
+	_shade.shadow_color = Color("000711a6")
+	_shade.shadow_offset = Vector2(0, 5)
+	_shade.shadow_size = 8
+	resized.connect(func():
+		_settle()
+		_layout())
 	mouse_exited.connect(func():
 		if _held == -1: _raise(-1))
 
-func present(cards: Array) -> void:
+func set_deck_origin(origin: Vector2) -> void:
+	_deck_origin = origin
+
+func dealing_time() -> float:
+	var remaining := 0.0
+	for tile in _tiles:
+		remaining = maxf(remaining,tile.remaining())
+	return remaining/tempo.rate
+
+func _settle() -> void:
+	if not is_processing(): return
+	set_process(false)
+	for tile in _tiles: tile.finish()
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or get_tree().root.get_meta("reduce_motion",false):
+		_settle()
+		return
+	for tile in _tiles: tile.advance(delta*tempo.rate)
+	set_process(dealing_time() > 0.0)
+	queue_redraw()
+
+func present(cards: Array, handoff := false) -> void:
 	if _cards == cards: return
 	released.emit()
 	var follow := _cards.size() >= WINDOW and is_equal_approx(_scroll,_cards.size()-WINDOW)
-	_cards = cards
-	for item in _tiles:
-		item.hide()
-		item.queue_free()
-	_tiles.clear()
-	_badges.clear()
-	if follow: _scroll = maxi(0,cards.size()-WINDOW)
 	_reset()
+	# 同名卡按旧手牌顺序逐个匹配。新帧的槽位始终是唯一的操作目标。
+	var previous := {}
+	for i in _tiles.size():
+		var code: int = _cards[i].get("id",0)
+		if not previous.has(code): previous[code] = []
+		previous[code].append(i)
+		_tiles[i].remember()
+	var old_cards := _cards
+	var old_tiles := _tiles
+	_cards = cards
+	_tiles = []
+	if follow: _scroll = maxi(0,cards.size()-WINDOW)
 	for card in _cards:
-		var tile := Face.new()
-		add_child(tile)
-		tile.setup(card,true)
+		var pool: Array = previous.get(card.get("id",0),[])
+		var tile: Motion
+		if pool.is_empty():
+			tile = Motion.new()
+			add_child(tile)
+			tile.setup(card)
+		else:
+			# 有连续位置证据时优先复用该张牌。标记变化本身不触发重新抽牌。
+			var at := pool.find_custom(func(i): return old_cards[i].get("effect_key")==card.get("effect_key"))
+			var index: int = pool.pop_at(maxi(at,0))
+			tile = old_tiles[index]
+			if old_cards[index] != card: tile.face.setup(card,true)
+			move_child(tile,-1)
+		tile.set_used(card.has("effect_key"))
 		_tiles.append(tile)
-		_badges.append(_badge(tile))
+	for pool in previous.values():
+		for i in pool:
+			old_tiles[i].hide()
+			old_tiles[i].queue_free()
 	_layout()
-
-func _badge(tile: Control) -> Label:
-	var badge := Style.label("",16,Color("fff1aa"))
-	badge.hide()
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge.clip_text = true
-	var tag := Style.panel(Color("053056ee"),6)
-	tag.border_width_bottom = 2
-	tag.border_color = Color("ffe477")
-	badge.add_theme_stylebox_override("normal",tag)
-	tile.add_child(badge)
-	return badge
+	queue_redraw()
+	if _folded or not _deck_origin.is_finite() or get_tree().root.get_meta("reduce_motion",false):
+		_settle()
+		return
+	var delay := 0.0
+	for tile in _tiles:
+		if handoff: tile.pass_hand(size.x*.5)
+		delay = tile.arrange(_deck_origin,sleeve,_flat,delay)
+	set_process(dealing_time() > 0.0)
 
 func mark(actions: Dictionary, selected: Dictionary, fold := false) -> void:
 	_marks = actions
 	_selected = selected
 	if _folded != fold:
+		_settle()
 		_folded = fold
 		mouse_filter = MOUSE_FILTER_IGNORE if fold else MOUSE_FILTER_STOP
 		_reset()
 	for i in _tiles.size():
-		var options: Array = actions.get(_key(i),[])
+		var key := _key(i)
+		var options: Array = actions.get(key,[]) if not fold else []
+		ActionLight.show_for(_tiles[i].face,options,selected.has(key))
 		var captions := PackedStringArray()
 		for item in options:
-			if item.kind in ["summon","spsummon","activate","set_monster","set_spell"]:
-				captions.append(words["play."+item.kind])
-		var message := " / ".join(captions)
-		if message.length()>7: message = words["table.actions_count"].format({"n":captions.size()})
-		_badges[i].text = message
+			var title: String = words.get("play."+item.kind,"")
+			if title and not captions.has(title): captions.append(title)
+		_tiles[i].accessibility_description = " / ".join(captions)
 	_layout()
 
 func dragging() -> bool:
@@ -102,8 +159,8 @@ func toggle_set() -> void:
 		_cover.texture = sleeve
 		_cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_cover.mouse_filter = MOUSE_FILTER_IGNORE
-		_tiles[_held].add_child(_cover)
-		_tiles[_held].self_modulate.a = 0.0
+		_tiles[_held].face.add_child(_cover)
+		_tiles[_held].face.self_modulate.a = 0.0
 		_cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	else: _clear_cover()
 
@@ -123,6 +180,8 @@ func cancel_drag() -> bool:
 	return true
 
 func _reset() -> void:
+	_pinned = false
+	_end_rise()
 	_gesture = Gesture.PENDING
 	_clear_cover()
 	_lift = -1
@@ -131,48 +190,57 @@ func _reset() -> void:
 	_delta = Vector2.ZERO
 
 func switch_view(flat: bool) -> void:
+	_settle()
 	cancel_drag()
+	_end_rise()
+	_pinned = false
 	_lift = -1
 	_flat = flat
 	_layout()
 
 func _layout() -> void:
-	if _tiles.is_empty(): return
+	if _tiles.is_empty() or size.x <= 0 or size.y <= EDGE_PAD + 12: return
 	var browsing := _tiles.size()>WINDOW
 	var available := size.y-12 if browsing else size.y
-	var h := minf(206,available*0.88)
+	# 为整扇牌预留弧高和两端的牌角。抽牌或出牌时保持卡片尺寸不变。
+	var h := minf(198,available*0.84 if _flat else (available-EDGE_PAD)/1.25)
 	var zoom := 1.74 if _flat else 1.33
 	var shown := mini(_tiles.size(),WINDOW)
-	_stride = clampf((size.x-zoom*h*0.73)/maxi(1,shown-1),46,h*0.77)
-	var span := _stride*(shown-1)
+	_stride = clampf((size.x-zoom*h*0.73)/maxi(1,shown-1),46,h*(0.77 if _flat else 0.75))
+	var half_span := _stride*(shown-1)*0.5
+	# 横坐标等距，便于横滑和选牌。各牌中心在同一圆弧上，牌顶与圆弧相切。
+	var radius := maxf(h*6.6,half_span/sin(MAX_TILT))
+	var sag_limit := h*MAX_SAG
+	radius = maxf(radius,(half_span*half_span+sag_limit*sag_limit)/(2.0*sag_limit))
+	var edge := 0.0 if _flat else asin(half_span/radius)
+	var lower := h*(0.36*sin(edge)+0.5*cos(edge))
+	var center_y := available-EDGE_PAD-lower-half_span*tan(edge*0.5)
 	_scroll = clampf(_scroll,0,maxi(0,_tiles.size()-WINDOW))
 	for i in _tiles.size():
 		var tile := _tiles[i]
-		var shift := _stride*(i-_scroll)-span/2
-		var fraction := clampf(shift/(size.x/2),-1,1)
+		var shift := _stride*(i-_scroll)-half_span
+		tile.visible = absf(shift) <= minf((size.x-h*0.72)/2,half_span+_stride*0.5)
+		if not tile.visible: continue
 		tile.size = Vector2(h*0.72,h)
 		tile.pivot_offset = tile.size/2
-		var arc := 0.0 if _flat else fraction*fraction*6
-		tile.position = Vector2(size.x/2+shift, available-h*0.53-7+arc)-tile.pivot_offset
-		tile.rotation = 0.0 if _flat else fraction*0.20
-		tile.visible = absf(shift) <= (size.x-tile.size.x)/2
+		tile.rotation = 0.0 if _flat else asin(shift/radius)
+		var sag := shift*tan(tile.rotation*0.5)
+		tile.position = Vector2(size.x/2+shift,center_y+sag)-tile.pivot_offset
 		tile.z_index = 0
 		tile.scale = Vector2.ONE
 		tile.modulate = Color.WHITE
-		var badge := _badges[i]
-		badge.visible = not _folded and i != _lift and not badge.text.is_empty() and _stride>=84
-		badge.size = Vector2(minf(tile.size.x-12,_stride-6),26)
-		badge.position = Vector2(5,tile.size.y*0.82-27)
-		badge.add_theme_font_size_override("font_size",14 if badge.size.x<102 else 16)
 		if _folded:
 			tile.position.y += h*0.17
 			tile.scale = Vector2.ONE*0.68
 			tile.modulate.a = 0.62
 			continue
 		if i == _lift:
-			tile.position.y = available-h*(0.5*zoom)-7-tile.pivot_offset.y
-			tile.scale = Vector2.ONE*zoom
-			tile.rotation = 0
+			# 悬停捷径始终锚定最终位置，补间不挤动操作区。
+			_raised_edge = Vector2(size.x/2+shift, available-h*zoom-12)
+			var target_y := _raised_edge.y + tile.pivot_offset.y * (zoom-1.0)
+			tile.position.y = lerpf(tile.position.y, target_y, _progress)
+			tile.scale = Vector2.ONE*lerpf(1.0, zoom, _progress)
+			tile.rotation *= 1.0 - _progress
 			tile.z_index = 2
 			if _held == i and dragging():
 				tile.scale = Vector2.ONE
@@ -198,22 +266,54 @@ func _has_point(point: Vector2) -> bool:
 	return _hit(point) != -1
 
 func card_at(point: Vector2) -> String:
+	_settle()
 	var index := _hit(point-position)
 	return _key(index) if index >= 0 else ""
 
+func pin(key: String, anchor: Vector2) -> Vector2:
+	for i in _tiles.size():
+		if _tiles[i].visible and _key(i)==key:
+			_raise(i)
+			_pinned = true
+			return _anchor(i)
+	return anchor
+
+func unpin() -> void:
+	if not _pinned: return
+	_pinned = false
+	_raise(-1)
+
 func _raise(i: int) -> void:
+	if _pinned: return
 	if _lift == i: return
+	if i >= 0: _settle()
+	_end_rise()
 	_lift = i
+	if i >= 0 and _pointer == -1 and not get_tree().root.get_meta("reduce_motion", false):
+		_progress = 0.0
+		_rise = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_rise.tween_method(_lift_to, 0.0, 1.0, 0.115)
 	_layout()
 	if i >= 0: inspect.emit(_cards[i])
+
+func _lift_to(amount: float) -> void:
+	_progress = amount
+	_layout()
+
+func _end_rise() -> void:
+	if _rise: _rise.kill()
+	_rise = null
+	_progress = 1.0
 
 func _key(i: int) -> String: return "A:Hand:"+str(i)
 
 func _anchor(i: int) -> Vector2:
+	if i == _lift: return position + _raised_edge
 	var tile := _tiles[i]
 	return position+tile.position+tile.pivot_offset-Vector2(0,tile.pivot_offset.y*tile.scale.y)
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventMouseButton: _settle()
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		if event.pressed and _pointer == -1:
 			clear_hover.emit()
@@ -237,6 +337,7 @@ func _gui_input(event: InputEvent) -> void:
 			else: released.emit()
 			_layout()
 		elif event is InputEventMouseMotion:
+			if is_processing() and event.relative.is_zero_approx(): return
 			var i := _hit(event.position)
 			if _lift != i:
 				_raise(i)
@@ -248,10 +349,13 @@ func _gui_input(event: InputEvent) -> void:
 	var pointer: int = event.index if event is InputEventScreenTouch else -2
 	if event.pressed and _pointer == -1:
 		clear_hover.emit()
+		_held = _hit(event.position)
+		if _progress < 1.0:
+			_end_rise()
+			_layout()
 		_gesture = Gesture.PENDING
 		_origin = event.position
 		_pointer = pointer
-		_held = _hit(event.position)
 		_raise(_held)
 	elif not event.pressed and _pointer == pointer:
 		released.emit()
@@ -275,13 +379,13 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	for i in _tiles.size():
 		var face := _tiles[i]
-		if not face.visible: continue
-		var tint := Color("ffd963") if _selected.has(_key(i)) else Color("50e2ff")
-		if not _marks.has(_key(i)) and i != _lift: continue
-		draw_set_transform(face.position+face.pivot_offset,face.rotation,face.scale)
-		draw_rect(Rect2(-face.pivot_offset,face.size).grow(4),Color(tint,0.18),false,9,true)
-		draw_rect(Rect2(-face.pivot_offset,face.size).grow(2),tint,false,3,true)
-		if _selected.has(_key(i)):
+		if not face.visible or not face.visual.visible: continue
+		var pose := face.get_transform()*face.visual.get_transform()
+		draw_set_transform_matrix(pose.translated_local(face.pivot_offset))
+		var bounds := Rect2(-face.pivot_offset,face.size)
+		if not _folded: draw_style_box(_shade, bounds)
+		if not _folded and _selected.has(_key(i)):
+			var tint := ActionLight.PICKED
 			var spot := Vector2(0,-face.pivot_offset.y-17)
 			draw_circle(spot,14,tint)
 			draw_string(get_theme_default_font(),spot+Vector2(-12,6),str(_selected[_key(i)]),HORIZONTAL_ALIGNMENT_CENTER,24,17,Color("142b46"))

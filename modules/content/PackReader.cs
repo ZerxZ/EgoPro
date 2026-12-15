@@ -27,29 +27,34 @@ public static class PackReader
         {
             if (path.StartsWith("data/", StringComparison.Ordinal) && path.EndsWith(".erc", StringComparison.Ordinal))
                 config.Read(path, text);
+            else if (path.StartsWith("scripts/text/", StringComparison.Ordinal) && path.EndsWith(".erk", StringComparison.Ordinal))
+                config.ReadTexts(path, text);
         }
         config.Validate();
         if (!files.TryGetValue(DealRule.Path, out string? rule))
             throw new InvalidDataException($"缺少 {DealRule.Path}");
         Deck[] decks = await DealRule.AssignAsync(config.Decks, rule);
-        var scenes = new Dictionary<string, StoryLine[]>(StringComparer.Ordinal);
+        var scenes = new Dictionary<string, CompiledScene>(StringComparer.Ordinal);
         foreach (var (path, text) in files)
         {
             if (!path.StartsWith("scripts/scenes/", StringComparison.Ordinal) ||
                 !path.EndsWith(".erk", StringComparison.Ordinal)) continue;
-            var (key, lines) = await SceneCompiler.ReadAsync(path, text, config.Cast.Speakers);
-            if (!scenes.TryAdd(key, lines))
-                throw new InvalidDataException($"{path} 的剧情 ID {key} 重复");
+            var scene = await SceneCompiler.ReadAsync(path, text, config.Cast.Speakers);
+            if (!scenes.TryAdd(scene.Id, scene))
+                throw new InvalidDataException($"{path} 的剧情 ID {scene.Id} 重复");
         }
         foreach (var id in config.Activities.Select(a => a.Scene).Append("intro").Append("arrival"))
             if (!scenes.ContainsKey(id)) throw new InvalidDataException($"scripts/scenes/ 缺少剧情 {id}");
 
+        var (residents, replies) = config.ResolveScenes(scenes);
+        var lines = scenes.ToDictionary(s => s.Key, s => s.Value.Lines, StringComparer.Ordinal);
         return new StoryPack(config.Pack!.Key, config.Pack.StartingDp, decks, [.. config.Cast.Rivals],
-            [.. config.Activities], config.Texts, scenes)
+            [.. config.Activities], config.Texts, lines)
         {
             FreeDecks = [.. config.FreeDecks],
-            Replies = config.ResolveScenes(scenes),
-            Residents = [.. config.Cast.Residents],
+            DuelLines = await DuelDialogueCompiler.ReadAsync(files, config.Cast),
+            Replies = replies,
+            Residents = residents,
             Welcome = config.Pack.Welcome
         };
     }

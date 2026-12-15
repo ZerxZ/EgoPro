@@ -33,10 +33,11 @@ static func paint(s: Sheet) -> void:
 	s.band(stat_line(s,narrow), foot.grow(-5), 86, Sheet.NIGHT if s.pendulum else Color.WHITE)
 
 static func stat_line(s: Sheet, narrow := false) -> String:
+	var attack := "?" if s.data.get("atk",0)<0 else str(s.data.get("atk",0))
 	if s.frame == "link":
-		return "%d / L%d" % [s.data.atk,s.data.level]
+		return "%s / L%d" % [attack,s.data.level]
 	if s.data.get("level", 0) > 0:
-		return str(s.data.atk) if narrow else "%d / %d" % [s.data.atk, s.data.def]
+		return attack if narrow else attack+" / "+("?" if s.data.def<0 else str(s.data.def))
 	return s.data.get("class_text",s.data.get("stats",""))
 
 

@@ -6,6 +6,7 @@ signal dismissed
 
 const Style := preload("res://generated/egogui/skin.gd")
 const Thumbnail := preload("thumbnail.gd")
+const Ui := preload("editor_style.gd")
 var _words: Dictionary
 var _source: Dictionary
 var _edit: Callable
@@ -24,17 +25,15 @@ func setup(words: Dictionary, edit: Callable, draft: Dictionary, saving: bool, c
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet = PanelContainer.new()
 	add_child(_sheet)
-	_sheet.add_theme_stylebox_override("panel",Style.panel(Color("e5f5ff")))
+	_sheet.add_theme_stylebox_override("panel",Ui.pane(Color("0a2135fc"),0))
 	var body := Style.column(Style.pad(_sheet,28,22),18)
 	var header := Style.row(body)
-	var title := Style.label(words["recipe.save_title" if saving else "recipe.title"],32)
+	var title := Style.label(words["recipe.save_title" if saving else "recipe.title"],30,Ui.PAPER)
 	Style.fill(title)
 	header.add_child(title)
-	var back := Style.button(words["common.back"])
-	back.name = "CloseRecipes"
+	var back := Ui.button(header,"CloseRecipes",words["common.back"])
 	back.pressed.connect(dismissed.emit)
-	header.add_child(back)
-	_message = Style.label("",21,Style.DIM)
+	_message = Style.label("",21,Ui.MUTED)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_message)
 	resized.connect(_fit)
@@ -48,31 +47,21 @@ func _fit() -> void:
 
 func _name_entry(body: VBoxContainer, cards: Dictionary) -> void:
 	_message.text = _words["recipe.save_hint" if _source.ready else "recipe.incomplete"]
-	_title = LineEdit.new()
-	_title.name = "RecipeName"
-	_title.placeholder_text = _words["recipe.name"]
+	_title = Ui.entry(body,"RecipeName",_words["recipe.name"])
 	_title.max_length = 36
 	_title.custom_minimum_size.y = 70
 	_title.add_theme_font_size_override("font_size",26)
-	_title.add_theme_color_override("font_color",Color.WHITE)
-	_title.add_theme_color_override("caret_color",Style.SUN)
-	var input := Style.panel(Color("133654"),10)
-	input.set_content_margin_all(15)
-	_title.add_theme_stylebox_override("normal",input)
-	_title.add_theme_stylebox_override("focus",Style.panel(Color.TRANSPARENT))
-	body.add_child(_title)
 	_title.text = _source.name if _source.local else _words["recipe.copy_name"].format({"title":_source.name})
 	if _source.id.begins_with("draft:"): _title.text = ""
 	if _source.main.size()+_source.extra.size(): _covers(body,cards)
 	var row := Style.row(body)
 	var counts := Style.label(_words["recipe.stats"].format({"main":_source.main.size(),
-		"extra":_source.extra.size(),"side":_source.side.size()}),21,Style.BLUE)
+		"extra":_source.extra.size(),"side":_source.side.size()}),21,Ui.CYAN)
 	Style.fill(counts)
 	row.add_child(counts)
-	_accept = Style.button("",true)
-	_accept.name = "SaveRecipe"
+	_accept = Ui.button(row,"SaveRecipe","",true)
+	_accept.custom_minimum_size = Vector2(158,56)
 	_accept.pressed.connect(_save)
-	row.add_child(_accept)
 	_title.text_submitted.connect(func(_value: String): _save())
 	_title.text_changed.connect(_refresh)
 	_refresh(_title.text)
@@ -80,7 +69,7 @@ func _name_entry(body: VBoxContainer, cards: Dictionary) -> void:
 	_title.select_all.call_deferred()
 
 func _covers(body: VBoxContainer, cards: Dictionary) -> void:
-	body.add_child(Style.label(_words["recipe.covers"],19,Style.BLUE))
+	body.add_child(Style.label(_words["recipe.covers"],19,Ui.CYAN))
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,9 +114,9 @@ func _refresh_covers() -> void:
 		var index: int = _source.pickups.find(id)
 		badge.visible = index>=0
 		badge.text = str(index+1)
-		var background := Style.panel(Style.SUN if index>=0 else Color("779cbe"),6)
+		var background := Style.panel(Ui.GOLD if index>=0 else Ui.GLASS,6)
 		tile.add_theme_stylebox_override("normal",background)
-		tile.add_theme_stylebox_override("hover",Style.panel(Style.BLUE,6))
+		tile.add_theme_stylebox_override("hover",Style.panel(Ui.CYAN,6))
 
 func _refresh(value: String) -> void:
 	var trimmed := value.strip_edges()
@@ -157,24 +146,17 @@ func _browse(body: VBoxContainer) -> void:
 	for i in library.entries.size():
 		var entry: Dictionary = library.entries[i]
 		var current: bool = entry.id == _source.id
-		var row := Style.button("",current)
-		row.name = "Recipe_%s" % i
+		var row := Ui.button(list,"Recipe_%s" % i,"",current)
 		row.custom_minimum_size.y = 98
 		row.pressed.connect(_apply.bind("open",entry.id))
-		list.add_child(row)
 		_row_contents(row,entry,current)
 		if current: selected = row
 	var footer := Style.row(body)
-	var blank := Style.button(_words["recipe.resume" if library.blank_dirty else "recipe.new"])
-	blank.name = "EmptyRecipe"
+	var blank := Ui.button(footer,"EmptyRecipe",_words["recipe.resume" if library.blank_dirty else "recipe.new"],false,true)
 	blank.pressed.connect(_apply.bind("new",""))
-	Style.fill(blank)
-	footer.add_child(blank)
-	var reset := Style.button(_words["recipe.restore"])
-	reset.name = "RestoreRecipe"
+	var reset := Ui.button(footer,"RestoreRecipe",_words["recipe.restore"])
 	reset.disabled = not _source.dirty
 	reset.pressed.connect(_apply.bind("reset",""))
-	footer.add_child(reset)
 	var focus := selected if selected else blank
 	focus.grab_focus.call_deferred()
 	await get_tree().process_frame
@@ -204,14 +186,14 @@ func _row_contents(button: Button, entry: Dictionary, selected: bool) -> void:
 		fan.add_child(art)
 	var labels := Style.column(line,3)
 	Style.fill(labels)
-	var title := Style.label(entry.name,24,Color.WHITE if selected else Style.INK)
+	var title := Style.label(entry.name,24,Ui.INK if selected else Ui.PAPER)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	labels.add_child(title)
-	labels.add_child(Style.label(_words["recipe.stats"].format(entry),19,Color("d4f4ff") if selected else Style.DIM))
+	labels.add_child(Style.label(_words["recipe.stats"].format(entry),19,Ui.INK if selected else Ui.MUTED))
 	var status := "recipe.saved" if entry.local else "recipe.preset"
 	if not entry.ready: status = "recipe.pending"
 	if entry.dirty: status = "recipe.draft"
-	line.add_child(Style.label(_words[status],21,Style.SUN if selected else Style.BLUE))
+	line.add_child(Style.label(_words[status],21,Ui.INK if selected else Ui.CYAN))
 
 func _apply(action: String, text: String) -> void:
 	var result: Dictionary = _edit.call(_source.revision,action,0,"",text)
@@ -220,4 +202,4 @@ func _apply(action: String, text: String) -> void:
 
 func _problem(key: String) -> void:
 	_message.text = _words.get(key,_words["error.draft_action"])
-	_message.add_theme_color_override("font_color",Color("9b2442"))
+	_message.add_theme_color_override("font_color",Ui.WARNING)

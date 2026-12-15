@@ -36,6 +36,6 @@
 
 ## 给 Mod 作者
 
-- 参考[青璃的 ERC](data/residents/01_ryugu_aori.erc)。纪念卡是可选的一组字段。`set_keepsake` 为全局唯一收录号，`set_lineage` 为原型文字，`set_motif` 接受 `fusion`、`synchro`、`ritual`。星数、属性、六位十六进制颜色、横向焦点百分比、循环秒数和署名分别由 `stars`、`element`、`aura`、`focus_x`（0–100）、`period`（4–60）、`credit` 提供。题词 `inscription` 可以用 `\n` 分两行，省略时使用问候。`monster` 可选，关联实际怪兽卡号。可再声明 `set_full_portrait("ryugu_aori_full")`，指向该怪兽包的 `art/scenes/ryugu_aori_full.png`。每张扩展怪兽仅可绑定一份全身图。省略时保留原卡图。
+- 参考[青璃的 ERC](data/residents/01_ryugu_aori.erc)。纪念卡是可选的一组字段。`set_keepsake` 为全局唯一收录号，`set_lineage` 为原型文字，`set_motif` 接受 `fusion`、`synchro`、`ritual`。星数、属性、六位十六进制颜色、横向焦点百分比、循环秒数和署名分别由 `stars`、`element`、`aura`、`focus_x`（0–100）、`period`（4–60）、`credit` 提供。问候和题词见[青璃的 ERK](scripts/scenes/talk_ryugu_aori.erk)。`@TEXT greeting` 提供大厅问候，`@TEXT inscription` 可直接写一至两行，合计至多 100 个字符，省略时使用问候。`monster` 可选，关联实际怪兽卡号。可再声明 `set_full_portrait("ryugu_aori_full")`，指向该怪兽包的 `art/scenes/ryugu_aori_full.png`。每张扩展怪兽仅可绑定一份全身图。省略时保留原卡图。
 - 卡图使用已有透明住民头肩立绘与[冰晶材质](../../../modules/egogui/godot/cards/keepsake/crystal.gdshader)的游戏渲染图，保存为 `art/cards/<卡号>.png`。卡片 ERC 放在 `data/cards/<卡号>.erc`，主卡怪兽使用 `0x21`，`set_first`、`set_second` 引用同包其余两张卡。当前模板为 `convergence`、`resonance`、`breakthrough`。青璃模板的第一搭档提供抗性，青音模板需要第一搭档在场才能叫出第二搭档，青夜模板需要两者同时在场。模板选定对应的[宿主 Lua](../../projects/starcity/scripts/cards/lib/)，Mod 不加载任意 Lua 或 Shader 文件。
 - 两个开关任一关闭时，三位住民、场景、怪兽卡和额外预组一同退出。构建白名单仍复制随包文件。重新构建、导入后在大厅热载或重启。运行 `dotnet run --project apps/workbench -- --resident ryugu_aori --preview` 检阅。

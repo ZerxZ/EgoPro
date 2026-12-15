@@ -1,0 +1,19 @@
+@EVENT("draw")
+@KOJO duel_draw
+    duelist:
+        我的回合。
+        轮到我了！
+        好，下一步……
+
+@EVENT("activate")
+@KOJO duel_activate
+    duelist:
+        发动效果！
+        看这张！
+        接下来，轮到它了！
+
+@EVENT("chain")
+@KOJO duel_chain
+    duelist:
+        连锁发动！
+        我接上这一手！

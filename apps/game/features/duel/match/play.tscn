@@ -15,6 +15,11 @@
 [ext_resource type="Script" path="res://features/duel/match/toolbar.gd" id="12"]
 [ext_resource type="Script" path="res://features/duel/match/phases.gd" id="13"]
 [ext_resource type="Script" path="res://features/duel/match/table_guide.gd" id="14"]
+[ext_resource type="PackedScene" path="res://features/duel/match/center_prompt.tscn" id="15"]
+[ext_resource type="PackedScene" path="res://features/duel/match/card_choice.tscn" id="16"]
+[ext_resource type="PackedScene" path="res://features/duel/match/opening_prompt.tscn" id="17"]
+[ext_resource type="Script" path="res://features/duel/match/entrance.gd" id="18"]
+[ext_resource type="Script" path="res://features/duel/match/speed_switch.gd" id="19"]
 
 [node name="Play" type="Control"]
 script = ExtResource("1")
@@ -47,6 +52,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("9")
 
+[node name="CenterPrompt" parent="." instance=ExtResource("15")]
+
 [node name="Toolbar" type="Control" parent="."]
 mouse_filter = 2
 script = ExtResource("12")
@@ -68,6 +75,23 @@ script = ExtResource("11")
 visible = false
 z_index = 2
 script = ExtResource("10")
+
+[node name="Entrance" type="Control" parent="."]
+visible = false
+z_index = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("18")
+
+[node name="CardChoice" parent="." instance=ExtResource("16")]
+
+[node name="OpeningPrompt" parent="." instance=ExtResource("17")]
+
+[node name="DuelSpeed" type="Button" parent="."]
+z_index = 3
+script = ExtResource("19")
 
 [node name="Cover" type="ColorRect" parent="."]
 visible = false

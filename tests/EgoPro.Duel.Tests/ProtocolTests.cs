@@ -3,6 +3,7 @@ using Xunit;
 using YGOProSharp.Abstractions.Ocg.Enums;
 using YGOProSharp.Protocol.Enums;
 using YGOProSharp.AgentBridge;
+using YGOProSharp.Core.Cards;
 using YGOProSharp.Protocol;
 
 namespace EgoPro.Duel.Tests;
@@ -109,6 +110,158 @@ public sealed class ProtocolTests
         // 同一回合再次交接时，不能靠回合序号推测。
         Assert.True(trace.Accept([stoc, (byte)GameMessage.TagSwap, 1, .. new byte[8]]));
         Assert.Equal(rotation[3] ^ 1, trace.Turns.Actor(8, rotation[3] < 2 ? "A" : "B"));
+    }
+
+    [Fact]
+    public void OnlyTheAuthorizedTimelineSeesHandReorderingBeforeTheNextDraw()
+    {
+        const byte game = (byte)StocMessage.GameMsg;
+        var (client, server) = InMemoryNetworkTransport.CreatePair();
+        using var host = server;
+        var trace = new SpectatorTrace(false);
+        var hands = new LocalHands(2, false);
+        var observer = new ObserverTransport(client, trace, playback: true, hands: hands);
+        using var session = new AgentDuelSession("shuffle", Guid.Empty, "test", "local", "", observer,
+            () => EmptyNamedCardRepository.Instance, 0x1362, joinAsObserver: true, extendedJoinGame: true);
+        var local = new List<LocalWatchFrame>();
+        var visible = new List<SpectatorFrame>();
+        var projection = new WatchProjection(observer, trace.Turns, visible.Add, local.Add);
+        var forwarded = new List<GameMessage>();
+        observer.DataReceived += data => forwarded.Add((GameMessage)data[1]);
+        byte[] start = [game, (byte)GameMessage.Start, 0, 5, .. new byte[8], 40, 0, 0, 0, 40, 0, 0, 0];
+        hands.Observe(0, start);
+        start[2] = 0x10;
+        host.BeginSend(start);
+        hands.Observe(0, [game, (byte)GameMessage.Draw, 0, 2, 11, 0, 0, 0, 22, 0, 0, 0]);
+        host.BeginSend([game, (byte)GameMessage.Draw, 0, 2, .. new byte[8]]);
+        host.BeginSend([game, (byte)GameMessage.NewTurn, 0]);
+        host.BeginSend([game, (byte)GameMessage.NewPhase, (byte)DuelPhase.Draw, 0]);
+        hands.Observe(0, [game, (byte)GameMessage.ShuffleHand, 0, 2, 22, 0, 0, 0, 11, 0, 0, 0]);
+        host.BeginSend([game, (byte)GameMessage.ShuffleHand, 0, 2, .. new byte[8]]);
+        host.BeginSend([game, (byte)GameMessage.UpdateData, 0, (byte)CardLocation.Hand]);
+        host.BeginSend([game, (byte)GameMessage.DeckTop, 0, 0, 99, 0, 0, 128]);
+        hands.Observe(0, [game, (byte)GameMessage.Draw, 0, 1, 33, 0, 0, 0]);
+        host.BeginSend([game, (byte)GameMessage.Draw, 0, 1, .. new byte[4]]);
+
+        for (int i = 0; i < 4; i++)
+        {
+            var voice = observer.Advance();
+            projection.Present(session.GetObservation(AgentObservationDetail.Minimal), voice);
+        }
+        Assert.Equal([1L, 2L], visible.Select(frame => frame.Sequence));
+        Assert.Equal([1L, 1L, 2L], local.Select(frame => frame.Board.Sequence));
+        Assert.Single(local[0].Board.Voices);
+        Assert.Empty(local[1].Board.Voices);
+        Assert.Equal([11, 22], local[0].Seats[0].Hand.ToArray());
+        Assert.Equal([22, 11], local[1].Seats[0].Hand.ToArray());
+        Assert.Equal([22, 11, 33], local[2].Seats[0].Hand.ToArray());
+        Assert.Equal([GameMessage.Start, GameMessage.Draw, GameMessage.NewTurn, GameMessage.NewPhase,
+            GameMessage.Draw], forwarded);
+    }
+
+    [Fact]
+    public void GraveExchangeAfterGoingSecondDoesNotInventExtraDeckCounts()
+    {
+        const byte game = (byte)StocMessage.GameMsg;
+        var piles = new PileKnowledge();
+        SpectatorSide side = new(8000, 3, 6, 4, 25, 0, [], []);
+        piles.Observe([game, (byte)GameMessage.Start, 0x11, 5, .. new byte[16]]);
+        piles.Observe([game, (byte)GameMessage.SwapGraveDeck, 1]);
+        Assert.Equal(side with { DeckCount = -1, ExtraCount = -1 }, piles.Project(0, side));
+        Assert.Same(side, piles.Project(1, side));
+        piles.Observe([game, (byte)GameMessage.SwapGraveDeck, 1]);
+        piles.Observe([game, (byte)GameMessage.TagSwap, 1, 35, 0, 0, 0, .. new byte[4]]);
+        Assert.Equal(side with { GraveCount = -1 }, piles.Project(0, side));
+        piles.Observe([game, (byte)GameMessage.Start, 0x10, 5, .. new byte[16]]);
+        Assert.Same(side, piles.Project(0, side));
+    }
+
+    [Fact]
+    public void SpectatorDisconnectCannotOvertakeQueuedWinAndDuelEnd()
+    {
+        const byte game = (byte)StocMessage.GameMsg;
+        var (client, server) = InMemoryNetworkTransport.CreatePair();
+        using var observer = new ObserverTransport(client, new SpectatorTrace(false), playback: true);
+        using var host = server;
+        var session = new YGOClient(observer);
+        var received = new List<string>();
+        session.PacketReceivedRaw += data => received.Add(data.Span[0] == game
+            ? ((GameMessage)data.Span[1]).ToString() : ((StocMessage)data.Span[0]).ToString());
+        session.Disconnected += _ => received.Add("closed");
+
+        // 服务端结束时，观察者还没消费上一次抽卡口上。
+        host.BeginSend([game, (byte)GameMessage.Start, 0x10, 5, .. new byte[16]]);
+        host.BeginSend([game, (byte)GameMessage.NewTurn, 0]);
+        Assert.Null(observer.Advance());
+        Assert.True(observer.AwaitingPhase);
+        host.BeginSend([game, (byte)GameMessage.NewPhase, (byte)DuelPhase.Draw, 0]);
+        host.BeginSend([game, (byte)GameMessage.Win, 0, 1]);
+        host.BeginSend([(byte)StocMessage.DuelEnd]);
+        host.Close();
+
+        Assert.Equal(new SpectatorVoice(0, 1, "draw"), observer.Advance());
+        session.Update();
+        Assert.False(observer.AwaitingPhase);
+        Assert.Equal(["Start", "NewTurn", "NewPhase"], received);
+        Assert.Null(observer.Advance());
+        session.Update();
+        Assert.Equal(["Start", "NewTurn", "NewPhase", "Win", "DuelEnd", "closed"], received);
+    }
+
+    [Fact]
+    public void EarlySpectatorDisconnectStillReachesTheSessionWithoutInventingAnEnding()
+    {
+        var (client, server) = InMemoryNetworkTransport.CreatePair();
+        using var observer = new ObserverTransport(client, new SpectatorTrace(false), playback: true);
+        using var host = server;
+        var session = new YGOClient(observer);
+        session.PacketReceivedRaw += _ => Assert.Fail("Unexpected room data");
+        host.Close();
+        Assert.Null(observer.Advance());
+        session.Update();
+        Assert.False(session.IsConnected);
+    }
+
+    [Fact]
+    public void SpectatorSpeechWaitsForPublicConfirmationAndRetainsTheOriginalHolder()
+    {
+        const byte game = (byte)StocMessage.GameMsg;
+        var (client, server) = InMemoryNetworkTransport.CreatePair();
+        using var observer = new ObserverTransport(client, new SpectatorTrace(true), playback: true);
+        using var host = server;
+        var delivered = new List<GameMessage>();
+        observer.DataReceived += data => delivered.Add((GameMessage)data[1]);
+        observer.BeginReceive();
+        byte[] draw = [game, (byte)GameMessage.NewPhase, (byte)DuelPhase.Draw, 0];
+        byte[] Begin(byte controller, byte link) =>
+            [game, (byte)GameMessage.Chaining, 1, 2, 3, 4, .. new byte[4], controller, .. new byte[6], link];
+
+        // 两回合在同一次轮询前全部到达。B1 先手，A2 在交给 A1 前响应。
+        host.BeginSend([game, (byte)GameMessage.Start, 0x11, 5, .. new byte[16]]);
+        host.BeginSend([game, (byte)GameMessage.NewTurn, 0]);
+        host.BeginSend(draw);
+        host.BeginSend(draw);
+        host.BeginSend([game, (byte)GameMessage.Draw, 0, 1, 0, 0, 0, 0]);
+        host.BeginSend(Begin(0, 1));
+        host.BeginSend([game, (byte)GameMessage.Chained, 1]);
+        host.BeginSend(Begin(1, 2));
+        host.BeginSend([game, (byte)GameMessage.Chained, 2]);
+        host.BeginSend([game, (byte)GameMessage.Chained, 2]);
+        host.BeginSend(Begin(0, 3));
+        host.BeginSend([game, (byte)GameMessage.ChainEnd]);
+        host.BeginSend([game, (byte)GameMessage.Chained, 3]);
+        host.BeginSend([game, (byte)GameMessage.NewTurn, 1]);
+        host.BeginSend([game, (byte)GameMessage.TagSwap, 1, .. new byte[8]]);
+        host.BeginSend(draw);
+
+        Assert.Equal(new SpectatorVoice(2, 1, "draw"), observer.Advance());
+        Assert.Equal([GameMessage.Start, GameMessage.NewTurn, GameMessage.NewPhase], delivered);
+        Assert.Equal(new SpectatorVoice(2, 1, "activate"), observer.Advance());
+        Assert.Equal(new SpectatorVoice(1, 1, "chain"), observer.Advance());
+        Assert.Equal(new SpectatorVoice(0, 2, "draw"), observer.Advance());
+        Assert.Null(observer.Advance());
+        Assert.DoesNotContain(GameMessage.Chaining, delivered);
+        Assert.DoesNotContain(GameMessage.Chained, delivered);
     }
 
     [Fact]

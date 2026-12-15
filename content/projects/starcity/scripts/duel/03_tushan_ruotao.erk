@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    tushan_ruotao:
+        嘘，我的回合啦。
+        轮到我讲秘密了！
+        让我瞧瞧……
+
+@EVENT("activate")
+@KOJO duel_activate
+    tushan_ruotao:
+        猜猜我藏了什么？
+        噔噔！是这一张！
+        这个消息，够新鲜吧？
+        这回可要看仔细哦。
+        这张我忍好久啦！
+        嘿，轮到你出场！
+        楼下都听得见哦。
+        还有个故事要听吗？
+
+@EVENT("chain")
+@KOJO duel_chain
+    tushan_ruotao:
+        哎，话还没说完呢！
+        我也有个小道消息！

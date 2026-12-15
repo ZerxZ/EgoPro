@@ -10,14 +10,14 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 ## 新版卡面与字体
 
-星辉城原创卡按各卡的 `set_credit` 显示署名，`SC` 收录编号由本项目编排。卡背 `astral_frame.png` 为本项目生成的美术。[潮汐星盘卡套](content/projects/starcity/art/scenes/tide_sleeve.png)与[决斗桌布](content/projects/starcity/art/scenes/tide_table.png)为本项目用 OpenAI 图像生成工具创作的图片。[属性章](modules/egogui/godot/cards/icons/orb.png)和[星章](modules/egogui/godot/cards/icons/star.png)为本项目用 OpenAI 图像生成工具创作的透明灰度底图。字形和数字由随包字体实时绘制。卡面排版与闪箔由项目自行绘制，未引入外部卡框、游戏标志或外站着色器源码。底印不替代随包许可文件。
+星辉城原创卡按各卡的 `set_credit` 显示署名，`SC` 收录编号由本项目编排。卡背 `astral_frame.png` 为本项目生成的美术。[潮汐星盘卡套](content/projects/starcity/art/scenes/tide_sleeve.png)、[工坊桌布](content/projects/starcity/art/scenes/tide_table.png)、[潮汐牌桌](content/projects/starcity/art/scenes/tide_shrine.png)、[场区石板](content/projects/starcity/art/scenes/tide_slate.png)和[旋涡](content/projects/starcity/art/scenes/tide_well.png)为本项目用 OpenAI 图像生成工具创作的图片。[属性章](modules/egogui/godot/cards/icons/orb.png)和[星章](modules/egogui/godot/cards/icons/star.png)为本项目用 OpenAI 图像生成工具创作的透明灰度底图。字形和数字由随包字体实时绘制。卡面排版与闪箔由项目自行绘制，未引入外部卡框、游戏标志或外站着色器源码。底印不替代随包许可文件。
 
 | 用途 | 随包字体与来源 | 随附声明 |
 |---|---|---|
-| 中文卡名 | [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) | [SIL OFL 1.1](notices/notoserifsc-OFL.txt) |
-| 卡文、图注和效果详情 | [霞鹜文楷 GB 屏幕阅读版 v1.530](https://github.com/lxgw/LxgwWenKai-Screen/releases/tag/v1.530) | [SIL OFL 1.1](notices/lxgwwenkaiscreen-OFL.txt) |
-| 界面和缺字回退 | [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) | [SIL OFL 1.1](notices/notosanssc-OFL.txt) |
-| 攻守与编号 | [Barlow Semi Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) | [SIL OFL 1.1](notices/barlowsemicondensed-OFL.txt) |
+| 人物纪念卡标题 | [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) | [SIL OFL 1.1](notices/notoserifsc-OFL.txt) |
+| 人物纪念卡题词 | [霞鹜文楷 GB 屏幕阅读版 v1.530](https://github.com/lxgw/LxgwWenKai-Screen/releases/tag/v1.530) | [SIL OFL 1.1](notices/lxgwwenkaiscreen-OFL.txt) |
+| 对战卡名、印刷数值、卡文、界面和缺字回退 | [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) | [SIL OFL 1.1](notices/notosanssc-OFL.txt) |
+| 牌桌 LP、阶段和场上即时数值 | [Barlow Semi Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) | [SIL OFL 1.1](notices/barlowsemicondensed-OFL.txt) |
 
 ## 决斗核心及语言运行时
 

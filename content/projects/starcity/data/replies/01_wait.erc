@@ -1,3 +1,2 @@
 reply("wait")
-    set_title("在店里等你")
     set_scene("reply_wait")

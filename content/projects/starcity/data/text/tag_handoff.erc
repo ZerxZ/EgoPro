@@ -1,0 +1,4 @@
+ui_text("partner.self")
+    set_text("你操作")
+ui_text("partner.return")
+    set_text("回到你的手牌")

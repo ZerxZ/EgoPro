@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using EgoPro.Domain;
 using EgoPro.Duel.Cards;
 using EgoPro.Duel.Protocol;
@@ -6,20 +5,26 @@ using WindBot;
 using YGOProSharp.Abstractions.Ocg;
 using YGOProSharp.AgentBridge;
 using YGOProSharp.Server;
+using YGOProSharp.Protocol;
 
 namespace EgoPro.Duel.Room;
 
 internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFiles files, Action<SpectatorFrame>? publish,
-    PlayerSeat? player, Action<SpectatorProgress>? progress)
+    PlayerSeat? player, Action<SpectatorProgress>? progress, TimeProvider clock, Action<LocalWatchFrame>? local = null)
 {
     private readonly List<(int Seat, WindBotSession Bot)> _bots = [];
+    private readonly PlayerInput? _input = player != null ? new() : null;
     private readonly SpectatorTrace _trace = new(decks.Length == 4);
-    private readonly PublicBoard? _board = publish is null ? null : new(publish);
-    private readonly RoomProgress _progress = new(decks.Length, progress);
+    private readonly LocalHands? _hands = local != null ? new(decks.Length, false) :
+        player?.Mode is PartnerMode.Share or PartnerMode.Control or PartnerMode.Guard ? new(4, true) : null;
+    private readonly PlayerSeat? _partner = player?.Mode is PartnerMode.Control or PartnerMode.Guard
+        ? player.PartnerSeat() : null;
+    private readonly RoomProgress _progress = new(decks.Length, progress, clock);
     private const int ClientVersion = 0x1362;
 
     public async Task<DuelReport> RunAsync(IDuelFactory factory, CancellationToken ct)
     {
+        using var input = _input; // 最后释放，确保所有连接的断开通知已经结束。
         bool tag = decks.Length == 4;
         var options = new ServerOptions
         {
@@ -38,19 +43,37 @@ internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFile
             CardRepository = catalog.Named, TickDelayMilliseconds = 2, DuelStartChatDelayMilliseconds = 0
         });
 
-        using var duelist = player?.Join(_progress.Session, _progress.Seats[0].Attach(host), catalog, ClientVersion);
+        using var duelist = player?.Join(_progress.Session, Connect(0, host), catalog, ClientVersion, _hands);
         if (duelist is null) await SeatAsync(0, host, service, ct);
-        else await PlayerSeat.ReadyAsync(duelist, decks[0], ct);
+        else await ReadyAsync(duelist, decks[0], ct);
         // 先确认观众已离开临时席位，再让剩余 AI 入座，避免满员自动开局丢失首帧。
-        using var observer = new ObserverTransport(host.CreateLocalTransport(), _trace);
+        using var observer = new ObserverTransport(host.CreateLocalTransport(), _trace, playback: publish != null || local != null,
+            hands: local != null ? _hands : null);
+        input?.Watch(observer);
         using var session = new AgentDuelSession(_progress.Session, Guid.Empty, "Spectator", "local", "",
             observer, () => catalog.Named, ClientVersion, joinAsObserver: true, extendedJoinGame: true);
         await UntilAsync(() => session.GetObservation(AgentObservationDetail.None).IsObserver, "观众入座", ct);
-        for (int i = 1; i < decks.Length; i++) await SeatAsync(i, host, service, ct);
-        return await WatchAsync(session, duelist, ct);
+        var ally = _partner != null ? Connect(1, host) : null;
+        var guard = player?.Mode == PartnerMode.Guard ? new PartnerGuard(ally!) : null;
+        using var companion = _partner?.Join(_progress.Session, ally!, catalog, ClientVersion, _hands, guard);
+        if (companion != null && guard == null)
+            await ReadyAsync(companion, decks[1], ct);
+        else await SeatAsync(1, host, service, ct, guard);
+        for (int i = 2; i < decks.Length; i++) await SeatAsync(i, host, service, ct);
+        return await WatchAsync(observer, session, duelist, companion, ct);
     }
 
-    private async Task SeatAsync(int seat, YGOProSharpServerHost host, WindBotService service, CancellationToken ct)
+    private InMemoryNetworkTransport Connect(int seat, YGOProSharpServerHost host)
+    {
+        var wire = _progress.Seats[seat].Attach(host);
+        _input?.Watch(wire);
+        if (_hands != null && (local != null || seat == 1))
+            wire.DataReceived += packet => _hands.Observe(seat, packet);
+        return wire;
+    }
+
+    private async Task SeatAsync(int seat, YGOProSharpServerHost host, WindBotService service, CancellationToken ct,
+        INetworkTransport? connection = null)
     {
         ct.ThrowIfCancellationRequested();
         var bot = new WindBotInfo
@@ -58,55 +81,72 @@ internal sealed class SpectatorRoom(ArenaCatalog catalog, Deck[] decks, SeatFile
             Name = $"AI-{seat + 1}", Deck = "Lucky", DeckFile = files.Write(seat, decks[seat]),
             Version = ClientVersion, Chat = false
         };
-        _bots.Add((seat, service.StartBot(bot, _progress.Seats[seat].Attach(host), ct)));
+        _bots.Add((seat, service.StartBot(bot, connection ?? Connect(seat, host), ct)));
         await UntilAsync(() => host.ExecuteSynchronized(() =>
             host.Game?.Players[seat]?.Name == bot.Name), $"席位 {seat} 入座", ct);
     }
 
+    private async Task ReadyAsync(AgentDuelSession session, Deck deck, CancellationToken ct)
+    {
+        await UntilAsync(() => session.GetObservation(AgentObservationDetail.None).State switch
+        {
+            AgentSessionState.Lobby or AgentSessionState.InDuel => true,
+            AgentSessionState.Disconnected => throw new InvalidDataException("真人席入座前已断开"),
+            _ => false
+        }, "真人席入座", ct);
+        await PlayerSeat.ReadyAsync(session, deck, ct);
+    }
+
     private async Task UntilAsync(Func<bool> ready, string stage, CancellationToken ct)
     {
-        long start = Stopwatch.GetTimestamp();
+        long start = clock.GetTimestamp();
         while (!ready())
         {
             CheckBots(ct);
             var wait = _progress.Sample();
-            if (Stopwatch.GetElapsedTime(start).TotalSeconds > 8) throw new SpectatorTimeoutException(wait, stage, 0);
+            if (clock.GetElapsedTime(start).TotalSeconds > 8) throw new SpectatorTimeoutException(wait, stage, 0);
             await Task.Delay(5, ct);
         }
     }
 
-    private async Task<DuelReport> WatchAsync(AgentDuelSession observer, AgentDuelSession? duelist, CancellationToken ct)
+    private async Task<DuelReport> WatchAsync(ObserverTransport transport, AgentDuelSession observer,
+        AgentDuelSession? duelist, AgentDuelSession? companion, CancellationToken ct)
     {
-        long start = Stopwatch.GetTimestamp();
+        WatchProjection? projection = local != null || publish != null
+            ? new(transport, _trace.Turns, publish, local) : null;
+        long start = clock.GetTimestamp();
         while (true)
         {
             CheckBots(ct);
+            bool closed = _input?.Closed == true;
+            var voice = transport.Advance();
             var view = observer.GetObservation(AgentObservationDetail.Minimal);
             _trace.Check(view);
             if (view.State == AgentSessionState.DuelEnded)
             {
                 var report = _trace.Finish(view, _progress.Seats.Select(m => m.Snapshot()).ToArray());
-                _board?.Observe(view, _trace.Turns);
+                projection?.Present(view);
                 ct.ThrowIfCancellationRequested();
                 if (duelist is null) return report;
-                await UntilAsync(() => duelist.GetObservation(AgentObservationDetail.None).State == AgentSessionState.DuelEnded,
+                await UntilAsync(() => player!.ReceivedEnd(duelist, ct),
                     "真人席终场", ct);
                 return player!.Finish(duelist.GetObservation(AgentObservationDetail.Full), report);
             }
-            if (view.State == AgentSessionState.Disconnected)
-                throw new InvalidDataException($"观众在终场前断线 session={_progress.Session}");
-            _board?.Observe(view, _trace.Turns);
+            if (view.State == AgentSessionState.Disconnected || closed && !_progress.Seats.Any(s => s.ReceivedEnd))
+                throw new DuelDisconnectedException();
+            projection?.Present(view, voice);
             var wait = _progress.Sample(view.LastEventSeq);
-            if (duelist != null && await player!.StepAsync(duelist, ct))
+            if (!closed && _input != null && (duelist != null && await player!.StepAsync(duelist, _input, ct) ||
+                companion != null && await _partner!.StepAsync(companion, _input, ct)))
             {
                 _progress.ResumeAfterInput();
                 continue;
             }
             if (wait.WaitTime.TotalSeconds > 12)
                 throw new SpectatorTimeoutException(wait, view.State.ToString(), view.TurnCount);
-            if (duelist is null && Stopwatch.GetElapsedTime(start).TotalSeconds > 90)
+            if (duelist is null && clock.GetElapsedTime(start).TotalSeconds > 90)
                 throw new TimeoutException($"session={_progress.Session} turn={view.TurnCount} 观战超过 90 秒");
-            await Task.Delay(8, ct);
+            if (voice is null) await Task.Delay(8, ct);
         }
     }
 

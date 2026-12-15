@@ -10,9 +10,9 @@ static func heading(s: Sheet, ink: Color) -> void:
 	# 无星阶的魔法、陷阱和连接卡也保留左侧空间，让卡名始终在整张牌的中线上。
 	Star.badge(s,Vector2(48,HEADER_Y),21)
 	s.crest(Vector2(452,HEADER_Y),23)
-	var width := s.serif.get_string_size(s.data.name,HORIZONTAL_ALIGNMENT_LEFT,-1,33).x
+	var width := s.heading.get_string_size(s.data.name,HORIZONTAL_ALIGNMENT_LEFT,-1,33).x
 	var size := clampi(floori(33*TITLE.size.x/maxf(1,width)),29,33)
-	s.band(s.data.name,TITLE,size,ink,HORIZONTAL_ALIGNMENT_CENTER,s.serif)
+	s.band(s.data.name,TITLE,size,ink,HORIZONTAL_ALIGNMENT_CENTER,s.heading)
 
 static func caption(s: Sheet, y: float, edge: Color, pixels: int) -> void:
 	var quick: bool = s.data.get("quick",false)
@@ -27,6 +27,8 @@ static func caption(s: Sheet, y: float, edge: Color, pixels: int) -> void:
 	s.band(s.data.class_text,Rect2(start+icon,y-16,width-icon,32),pixels,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,s.print_face)
 
 static func figures(s: Sheet, center_y: float, height: int, ink: Color, accent: Color) -> void:
+	# 保留窄卡上的字距，避免四位数字被横向压缩。
+	height = roundi(height*0.86)
 	var link := s.frame == "link"
 	for i in 2:
 		var x := 42 + i * 236

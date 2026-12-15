@@ -4,27 +4,31 @@ using YGOProSharp.AgentBridge;
 namespace EgoPro.Duel.Protocol;
 
 /// <summary>严格白名单投影。不持有观众连接的原始对象、手牌、提示或事件文本。</summary>
-internal sealed class PublicBoard(Action<SpectatorFrame> publish)
+internal sealed class PublicBoard(PileKnowledge piles)
 {
     private SpectatorFrame? _last;
 
-    public void Observe(AgentObservation view, TurnOrder turns)
+    public SpectatorFrame? Observe(AgentObservation view, TurnOrder turns, bool awaitingPhase, SpectatorVoice? voice = null)
     {
         if (view.State is not (AgentSessionState.InDuel or AgentSessionState.DuelEnded) || view.TurnCount < 1)
-            return;
+            return null;
+        if (awaitingPhase && voice is null && view.State == AgentSessionState.InDuel) return null;
         var active = view.CurrentTurnOwner switch { "self" => "A", "opponent" => "B", _ => "" };
         int actor = turns.Actor(view.TurnCount, active);
-        if (actor < 0) return;
-        string phase = Enum.TryParse<DuelPhase>(view.CurrentPhase, out var value) && Enum.IsDefined(value)
+        if (actor < 0) return null;
+        string phase = !awaitingPhase && Enum.TryParse<DuelPhase>(view.CurrentPhase, out var value) && Enum.IsDefined(value)
             ? value.ToString() : "";
-        var a = VisibleSide(view.SelfSide);
-        var b = VisibleSide(view.OpponentSide);
-        if (_last is not null && _last.Turn == view.TurnCount && _last.ActiveTeam == active &&
+        var a = piles.Project(0, VisibleSide(view.SelfSide));
+        var b = piles.Project(1, VisibleSide(view.OpponentSide));
+        if (voice is null && _last is not null && _last.Turn == view.TurnCount && _last.ActiveTeam == active &&
             _last.ActiveSeat == actor && _last.Phase == phase && Unchanged(_last.TeamA, a) && Unchanged(_last.TeamB, b))
-            return;
+            return _last;
         _last = new SpectatorFrame(view.SessionId, (_last?.Sequence ?? 0) + 1, view.TurnCount,
-            phase, active, a, b, actor, turns.FirstTeam);
-        publish(_last);
+            phase, active, a, b, actor, turns.FirstTeam)
+        {
+            Voices = voice is { } line && line.Turn == view.TurnCount ? [line] : []
+        };
+        return _last;
     }
 
     private static bool Unchanged(SpectatorSide previous, SpectatorSide current) =>

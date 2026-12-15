@@ -1,5 +1,6 @@
 card("c90000333")
     set_id(90000333)
+    set_activation_lp_cost(500)
     set_print("SC05-009")
     set_credit("© EgoPro contributors")
     set_ot(4)

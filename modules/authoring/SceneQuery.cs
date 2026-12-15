@@ -29,12 +29,12 @@ public sealed record SceneQuery(string? Rival = null, string? Activity = null,
         if (Rival is not null)
         {
             if (!pack.Rivals.Any(r => r.Id == Rival)) throw new InvalidDataException($"找不到角色 {Rival}");
-            entries = entries.Where(pair => pair.Value.Any(line => line.SpeakerId == Rival));
+            entries = entries.Where(pair => pair.Value.Any(line => line.SpeakerIds.Contains(Rival)));
         }
         if (Resident is not null)
         {
             if (!pack.Residents.Any(r => r.Id == Resident)) throw new InvalidDataException($"找不到住民 {Resident}");
-            entries = entries.Where(pair => pair.Value.Any(line => line.SpeakerId == Resident));
+            entries = entries.Where(pair => pair.Value.Any(line => line.SpeakerIds.Contains(Resident)));
         }
         return entries.Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray();
     }

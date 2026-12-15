@@ -14,7 +14,7 @@ internal sealed class KeepsakeCatalog
     public ResidentKeepsake? Read(string path, ConfigDecl cfg, ResidentConfig r)
     {
         var fields = cfg.Entries.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
-        if (!fields.Overlaps(Fields) && !fields.Contains("inscription") && !fields.Contains("monster")
+        if (!fields.Overlaps(Fields) && !fields.Contains("monster")
             && !fields.Contains("full_portrait")) return null;
         foreach (var field in Fields)
             if (!fields.Contains(field))
@@ -34,10 +34,6 @@ internal sealed class KeepsakeCatalog
             throw new InvalidDataException($"{path} focus_x 须为 0 至 100，period 须为 4 至 60 秒");
         if (string.IsNullOrWhiteSpace(r.Credit) || r.Credit.Length > 40 || r.Credit.Any(char.IsControl))
             throw new InvalidDataException($"{path} credit 需要 1 至 40 位单行署名");
-        if (fields.Contains("inscription") && (string.IsNullOrWhiteSpace(r.Inscription)
-            || r.Inscription.Split('\n').Length > 2 || r.Inscription.Length > 100
-            || r.Inscription.Any(c => c != '\n' && char.IsControl(c))))
-            throw new InvalidDataException($"{path} inscription 需要 1 至 100 位文字，最多两行");
         if (fields.Contains("monster") && r.Monster is < 90000001 or > 99999999)
             throw new InvalidDataException($"{path} monster 需要原创怪兽卡号");
         if (fields.Contains("full_portrait") && (!ContentIds.Valid(r.FullPortrait) || r.Monster == 0))
@@ -45,6 +41,16 @@ internal sealed class KeepsakeCatalog
         if (!_editions.TryAdd(r.Keepsake, path))
             throw new InvalidDataException($"{path} 纪念卡收录号 {r.Keepsake} 与 {_editions[r.Keepsake]} 重复");
         return new ResidentKeepsake(r.Keepsake, r.Lineage, r.Motif, r.Element, r.Stars, r.Aura, r.FocusX, r.Period,
-            r.Credit, r.Inscription, r.Monster, r.FullPortrait);
+            r.Credit, "", r.Monster, r.FullPortrait);
+    }
+
+    public static ResidentKeepsake? BindInscription(ResidentKeepsake? card, CompiledScene scene)
+    {
+        if (scene.TakeText("inscription") is not { } text) return card;
+        if (card is null)
+            throw new InvalidDataException($"{scene.Path} @TEXT inscription 需要住民纪念卡");
+        if (text.Length > 100 || text.Split('\n').Length > 2 || text.Any(c => c != '\n' && char.IsControl(c)))
+            throw new InvalidDataException($"{scene.Path} @TEXT inscription 需要 1 至 100 位文字，最多两行");
+        return card with { Inscription = text };
     }
 }

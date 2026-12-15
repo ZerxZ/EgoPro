@@ -4,6 +4,7 @@ signal applied(draft: Dictionary)
 signal dismissed
 
 const Style := preload("res://generated/egogui/skin.gd")
+const Ui := preload("editor_style.gd")
 var _words: Dictionary
 var _edit: Callable
 var _revision: int
@@ -19,15 +20,15 @@ func setup(words: Dictionary, edit: Callable, revision: int) -> void:
 	_revision = revision
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet = PanelContainer.new()
-	_sheet.add_theme_stylebox_override("panel",Style.panel(Color("edfaff")))
+	_sheet.add_theme_stylebox_override("panel",Ui.pane(Color("0a2135fc"),0))
 	add_child(_sheet)
 	var body := Style.column(Style.pad(_sheet,28,24),17)
 	var header := Style.row(body)
-	var title := Style.label(words["workshop.ydk_title"],32)
+	var title := Style.label(words["workshop.ydk_title"],30,Ui.PAPER)
 	Style.fill(title)
 	header.add_child(title)
 	_button(header,"CloseYdk","common.back",dismissed.emit)
-	var help := Style.label(words["workshop.ydk_hint"],21,Style.DIM)
+	var help := Style.label(words["workshop.ydk_hint"],21,Ui.MUTED)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(help)
 	_text = TextEdit.new()
@@ -35,13 +36,12 @@ func setup(words: Dictionary, edit: Callable, revision: int) -> void:
 	_text.add_theme_font_size_override("font_size",22)
 	_text.add_theme_color_override("font_color",Color.WHITE)
 	_text.add_theme_color_override("caret_color",Style.SUN)
-	var area := Style.panel(Color("103451"),10)
-	area.set_content_margin_all(15)
+	var area := Ui.panel(Ui.INK,15)
 	_text.add_theme_stylebox_override("normal",area)
-	_text.add_theme_stylebox_override("focus",Style.panel(Color.TRANSPARENT,10))
+	_text.add_theme_stylebox_override("focus",Ui.panel(Color.TRANSPARENT,0,Ui.CYAN))
 	Style.fill(_text,true)
 	body.add_child(_text)
-	_note = Style.label("",21,Style.BLUE)
+	_note = Style.label("",21,Ui.CYAN)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_note)
 	var buttons := Style.row(body,16)
@@ -68,15 +68,14 @@ func _fit() -> void:
 	_sheet.custom_minimum_size = Vector2(minf(size.x-56,990),minf(size.y-60,940))
 
 func _button(parent: Control, id: String, key: String, action: Callable, primary := false) -> Button:
-	var button := Style.button(_words[key],primary)
-	button.name = id
+	var button := Ui.button(parent,id,_words[key],primary)
+	button.custom_minimum_size = Vector2(108,52)
 	button.pressed.connect(action)
-	parent.add_child(button)
 	return button
 
 func _message(key: String, error := false) -> void:
 	_note.text = _words[key]
-	_note.add_theme_color_override("font_color", Color("9b2442") if error else Style.BLUE)
+	_note.add_theme_color_override("font_color",Ui.WARNING if error else Ui.CYAN)
 
 func _changed() -> void:
 	_apply.disabled = _text.text == _source or _text.text.strip_edges().is_empty()

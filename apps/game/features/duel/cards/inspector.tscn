@@ -42,15 +42,19 @@ visible = false
 custom_minimum_size = Vector2(72, 42)
 layout_mode = 2
 
-[node name="InspectArt" type="Button" parent="Body"]
-unique_name_in_owner = true
+[node name="Summary" type="HBoxContainer" parent="Body"]
 layout_mode = 2
-size_flags_vertical = 3
-size_flags_stretch_ratio = 1.45
+theme_override_constants/separation = 14
+
+[node name="InspectArt" type="Button" parent="Body/Summary"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 124)
+layout_mode = 2
+size_flags_vertical = 4
 flat = true
 clip_contents = true
 
-[node name="Face" type="Control" parent="Body/InspectArt"]
+[node name="Face" type="Control" parent="Body/Summary/InspectArt"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -61,11 +65,46 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2")
 
-[node name="Zoom" type="Button" parent="Body"]
+[node name="Identity" type="VBoxContainer" parent="Body/Summary"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CardName" type="Label" parent="Body/Summary/Identity"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+autowrap_mode = 3
+max_lines_visible = 2
+text_overrun_behavior = 3
+
+[node name="Traits" type="Label" parent="Body/Summary/Identity"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.58, 0.87, 1, 1)
+autowrap_mode = 3
+
+[node name="Zoom" type="Button" parent="Body/Summary/Identity"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 clip_text = true
+
+[node name="Stats" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(1, 0.85, 0.52, 1)
+autowrap_mode = 3
+
+[node name="Divider" type="ColorRect" parent="Body"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 2)
+mouse_filter = 2
+color = Color(0.4, 0.84, 0.98, 0.44)
 
 [node name="Details" type="ScrollContainer" parent="Body"]
 unique_name_in_owner = true
@@ -73,40 +112,8 @@ layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Text" type="VBoxContainer" parent="Body/Details"]
+[node name="Effect" type="VBoxContainer" parent="Body/Details"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="CardName" type="Label" parent="Body/Details/Text"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
-autowrap_mode = 3
-
-[node name="Traits" type="Label" parent="Body/Details/Text"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 19
-theme_override_colors/font_color = Color(0.58, 0.87, 1, 1)
-autowrap_mode = 3
-
-[node name="Stats" type="Label" parent="Body/Details/Text"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 21
-theme_override_colors/font_color = Color(1, 0.85, 0.52, 1)
-autowrap_mode = 3
-
-[node name="Effect" type="VBoxContainer" parent="Body/Details/Text"]
-unique_name_in_owner = true
-layout_mode = 2
 script = ExtResource("3")
-
-[node name="Number" type="Label" parent="Body/Details/Text"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.65, 0.79, 0.88, 1)
-autowrap_mode = 3

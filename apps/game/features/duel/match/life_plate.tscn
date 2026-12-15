@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/duel/match/life_plate.gd" id="1"]
+[ext_resource type="Shader" path="res://features/duel/match/life_plate.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="Plate"]
+resource_local_to_scene = true
+shader = ExtResource("2")
+
+[node name="LifePlate" type="Control"]
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="Glass" type="TextureRect" parent="."]
+material = SubResource("Plate")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Inset" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_bottom = 10
+
+[node name="Line" type="HBoxContainer" parent="Inset"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Identity" type="VBoxContainer" parent="Inset/Line"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="Inset/Line/Identity"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Count" type="HBoxContainer" parent="Inset/Line/Identity"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 7
+
+[node name="Hand" type="Label" parent="Inset/Line/Identity/Count"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.82, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 16
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Change" type="Label" parent="Inset/Line/Identity/Count"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+
+[node name="LP" type="Label" parent="Inset/Line"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 23
+text = "LP"
+vertical_alignment = 1
+
+[node name="Value" type="Label" parent="Inset/Line"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.96, 1)
+theme_override_colors/font_shadow_color = Color(0.006, 0.03, 0.09, 0.9)
+theme_override_constants/shadow_offset_y = 3
+theme_override_font_sizes/font_size = 44
+text = "—"
+vertical_alignment = 1
+
+[node name="Dismiss" type="Timer" parent="."]
+wait_time = 1.65
+one_shot = true

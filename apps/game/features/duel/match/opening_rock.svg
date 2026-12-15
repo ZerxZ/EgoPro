@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 144 144">
+  <defs>
+    <linearGradient id="silk" x1="0" y1="0" x2=".43" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".55" stop-color="#e4faff"/><stop offset="1" stop-color="#85c8ed"/>
+    </linearGradient>
+    <linearGradient id="band">
+      <stop stop-color="#e79d52"/><stop offset=".4" stop-color="#ffedac"/><stop offset="1" stop-color="#cf8b45"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#0c2747" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="url(#silk)">
+    <path d="M45 113Q45 101 32 91Q19 81 20 64L20 47Q19 34 32 32L40 31Q43 21 55 21L65 23Q73 16 82 21L91 26Q108 23 112 39L118 66Q123 84 104 96L94 111Z"/>
+    <path d="M40 31L38 57Q39 65 48 65T60 56L63 25M61 52Q63 61 73 60T83 46L86 24M84 48Q90 57 101 50L105 39M20 53Q22 65 32 64L39 58" fill="none"/>
+    <path d="M77 98Q81 81 99 72L67 72Q55 71 55 62T68 52L103 51Q116 52 119 66"/>
+    <path d="M36 81L54 95 69 96" stroke="#70a9c8" fill="none" stroke-width="3"/>
+    <path fill="url(#band)" d="M44 111l52-1 1 17-28 7-26-8z"/>
+    <path fill="#164465" d="M61 120l9-10 10 10-10 11z" stroke-width="2.4"/>
+    <path fill="#78faff" stroke="none" d="M65 120l5-6 6 6-6 7z"/>
+  </g>
+</svg>

@@ -1,0 +1,24 @@
+@EVENT("draw")
+@KOJO duel_draw
+    ryugu_aoya:
+        ……换我。
+        这一局，还没下播。
+        好，镜头给我。
+
+@EVENT("activate")
+@KOJO duel_activate
+    ryugu_aoya:
+        看这里，别快进。
+        ……现在，发动。
+        刚才那段，记得剪进去。
+        嘘，开始了。
+        ……这张，给你看。
+        这段，留个回放。
+        正好卡在这一帧。
+        只演示一次哦。
+
+@EVENT("chain")
+@KOJO duel_chain
+    ryugu_aoya:
+        先别切镜头。
+        我接。

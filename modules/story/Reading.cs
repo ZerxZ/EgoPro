@@ -29,7 +29,26 @@ public sealed partial class Reading(StoryPack pack)
     }
 
     // 单遍替换，名字本身包含的花括号不能触发第二轮插值。
-    public string Render(string name, Duelist? duelist) => Token().Replace(Current.Text, match =>
+    public string Render(string name, Duelist? duelist) => RenderText(Current.Text, name, duelist);
+
+    // 当前句可能还有尚未显示的片段，回看只收录本场景已完成的句子。
+    public IEnumerable<(string Speaker, string Text)> History(string name, Duelist? duelist) =>
+        pack.Scenes[Scene].Take(Index)
+            .Where(line => line.IncludeInBacklog)
+            .Select(line => (line.Speaker, RenderText(line.Text, name, duelist)));
+
+    public StoryBeat[] RenderBeats(string name, Duelist? duelist)
+    {
+        var beats = Current.Beats.Select(beat => beat with { Text = RenderText(beat.Text, name, duelist) }).ToArray();
+        if (beats.Length == 0) return [new StoryBeat(Render(name, duelist))];
+
+        // 计时器可以推进剧情，最后一次活动结算必须由玩家主动确认。
+        if (Activity is not null && Index + 1 == Count && beats[^1].DelaySeconds is not null)
+            return [.. beats, new StoryBeat("")];
+        return beats;
+    }
+
+    private string RenderText(string text, string name, Duelist? duelist) => Token().Replace(text, match =>
     {
         string key = match.Groups[1].Value;
         if (key == "name") return name;

@@ -62,22 +62,29 @@ func _navigate(model: Dictionary) -> void:
 		var version := revision
 		var edit := func(draft: int, action: String, code: int, zone: String, text: String):
 			return $BackendBridge.EditDraft(version,draft,action,code,zone,text)
-		current.bind_editor(edit)
+		current.bind_editor(edit,func(keys: PackedInt32Array): return $BackendBridge.ReadWorkshopArt(version,keys))
 		current.tools_requested.connect(_open_workshop_tool.bind(current,edit))
 	if screen == "arena":
 		var ticket := revision
 		current.bind_feed(
-			func(people: PackedStringArray, decks: PackedStringArray): return $BackendBridge.Watch(ticket,people,decks),
-			func(): return $BackendBridge.ReadPublicFrame(ticket),
-			func(): return $BackendBridge.WatchStatus(ticket))
+			func(people: PackedStringArray, decks: PackedStringArray, open: bool): return $BackendBridge.Watch(ticket,people,decks,open),
+			func(): return $BackendBridge.ReadWatchFrame(ticket),
+			func(): return $BackendBridge.WatchStatus(ticket),
+			func(): return $BackendBridge.ReadScout(ticket))
 	if screen == "duel":
 		var epoch := revision
 		current.bind_match(
-			func(mine: String, other: String): $BackendBridge.Play(epoch,mine,other),
+			func(decks: PackedStringArray, mode: int):
+				if decks.size()==4: $BackendBridge.PlayTag(epoch,decks,mode)
+				else: $BackendBridge.Play(epoch,decks[0],decks[1]),
 			func(): return $BackendBridge.ReadSeat(epoch),
 			func(session: String, prompt: int, choices: PackedInt32Array):
 				return $BackendBridge.Respond(epoch,session,prompt,choices),
-			func(): $BackendBridge.LeaveSeat(epoch))
+			func(): $BackendBridge.LeaveSeat(epoch),
+			func(): return $BackendBridge.ReadPartner(epoch),
+			func(session: String, prompt: int, choices: PackedInt32Array):
+				return $BackendBridge.PreviewMaterials(epoch,session,prompt,choices),
+			func(): return $BackendBridge.ReadSeatFault(epoch))
 	if screen in ["duel","arena"]:
 		var root := get_tree().root
 		model["sleeve"] = root.get_meta("sleeves")[root.get_meta("sleeve_id")]

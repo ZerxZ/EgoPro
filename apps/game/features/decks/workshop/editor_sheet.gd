@@ -15,14 +15,14 @@ var restore: Control
 func open_sheet(text: Dictionary, title: String, close_id: String) -> void:
 	words = text
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	color = Color("0d2441d9")
+	color = Color("030e1bd9")
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel = Ui.plate(center,Color("eff9ff"),23)
+	_panel = Ui.plate(center,Color("0a2135fc"),23)
 	body = Skylight.column(_panel,14)
 	var bar := Skylight.row(body)
-	var heading := Skylight.label(words[title],27)
+	var heading := Skylight.label(words[title],27,Ui.PAPER)
 	Skylight.fill(heading)
 	bar.add_child(heading)
 	_back = Ui.button(bar,close_id,words["workshop.back"])

@@ -15,8 +15,8 @@ var _pending := false
 
 
 func _ready() -> void:
-	var plate := Style.panel(Color("091e35f5"), 13)
-	plate.set_content_margin_all(16)
+	var plate := Style.panel(Color("07182bf7"), 10)
+	plate.set_content_margin_all(14)
 	plate.border_width_top = 3
 	plate.border_color = Color("7edcff")
 	add_theme_stylebox_override("panel", plate)
@@ -30,9 +30,14 @@ func _ready() -> void:
 	var viewport := get_tree().root
 	if viewport.has_meta("card_heading"):
 		%CardName.add_theme_font_override("font", viewport.get_meta("card_heading"))
-	if viewport.has_meta("card_body"):
-		for label in [%Traits,%Number]:
-			label.add_theme_font_override("font",viewport.get_meta("card_body"))
+	%CardName.resized.connect(_fit_name)
+	%Traits.add_theme_font_override("font",viewport.get_meta("card_print",get_theme_default_font()))
+	%Stats.add_theme_font_override("font",viewport.get_meta("card_emphasis",get_theme_default_font()))
+	var scrollbar: VScrollBar = %Details.get_v_scroll_bar()
+	for state in ["scroll","grabber","grabber_highlight","grabber_pressed"]:
+		var rail := Style.panel(Color("18344b") if state=="scroll" else Color("598ba6"),4)
+		rail.set_content_margin_all(4)
+		scrollbar.add_theme_stylebox_override(state,rail)
 	resized.connect(_update_heading)
 	visibility_changed.connect(_refresh_visible)
 
@@ -42,6 +47,20 @@ func _update_heading() -> void:
 	%Heading.add_theme_font_size_override("font_size",17 if size.x<284 else 21)
 	if _index >= 0 and _index < _history.size() and _history.size()>1:
 		%Heading.text += "  %d/%d" % [_index+1,_history.size()]
+
+
+func _fit_name() -> void:
+	var title: Label = %CardName
+	if title.text.is_empty() or title.size.x <= 0: return
+	# 只为差一两个字就能放下的卡名缩小字号。长名继续用两行。
+	var font := title.get_theme_font("font")
+	var pixels := 21
+	for candidate in range(21,17,-1):
+		if font.get_string_size(title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x <= title.size.x:
+			pixels = candidate
+			break
+	if title.get_theme_font_size("font_size") != pixels:
+		title.add_theme_font_size_override("font_size",pixels)
 
 
 func _skin(button: Button) -> void:
@@ -67,7 +86,8 @@ func _skin(button: Button) -> void:
 
 func setup(words: Dictionary) -> void:
 	_words = words
-	%Face.feature(true)
+	%Face.compact_border = 4
+	%Face.thumbnail_caption = false
 	%Heading.text = words["inspect.title"]
 	%Previous.accessibility_name = words["inspect.previous"]
 	%Next.accessibility_name = words["inspect.next"]
@@ -130,8 +150,7 @@ func _display() -> void:
 	var known := _index >= 0 and _index < _history.size()
 	var hidden := _index == _history.size()
 	var card: Dictionary = _history[_index] if known else {}
-	%Face.setup(card)
-	%Face.highlight(_marks(card))
+	%Face.setup(card,true)
 	%Previous.disabled = _index < 1
 	%Next.disabled = _index + 1 >= _history.size()
 	_update_heading()
@@ -139,11 +158,12 @@ func _display() -> void:
 	%InspectArt.disabled = not known
 	%InspectArt.mouse_default_cursor_shape = CURSOR_POINTING_HAND if known else CURSOR_ARROW
 	%CardName.text = card.name if known else _words["inspect.hidden"] if hidden else ""
+	%CardName.tooltip_text = %CardName.text
+	_fit_name()
 	%Stats.text = " ".join(card.stats.split(" ", false)) if known and card.frame not in ["spell","trap"] else ""
 	%Traits.text = card.get("class_text", "")
 	%Effect.display(card,_words,20,true,_marks(card),_words["inspect.unknown" if hidden else "inspect.hint"])
-	%Number.text = _words["inspect.id"].format(card) if known else ""
-	for label in [%CardName, %Stats, %Traits, %Number]:
+	for label in [%CardName, %Stats, %Traits]:
 		label.visible = not label.text.is_empty()
 	%Details.scroll_vertical = 0
 
@@ -157,17 +177,16 @@ func set_activations(entries: Dictionary) -> void:
 		_pending = true
 		return
 	if not current.is_empty() and _marks(current) != old:
-		%Face.highlight(_marks(current))
 		%Effect.display(current,_words,20,true,_marks(current))
 
 
 func _marks(card: Dictionary) -> PackedInt32Array:
-	return _active.get(card.get("effect_key",""),PackedInt32Array())
+	if card.has("recorded_effect"): return PackedInt32Array([card.recorded_effect])
+	return _active.get(card.get("effect_key",0),PackedInt32Array())
 
 
 func open_zoom() -> void:
 	if has_modal() or _index < 0 or _index >= _history.size(): return
-	%Face.feature(false)
 	_zoom = Zoom.new()
 	add_child(_zoom)
 	_zoom.dismiss.connect(close_modal)
@@ -180,7 +199,6 @@ func has_modal() -> bool:
 
 func close_modal() -> bool:
 	if not has_modal(): return false
-	%Face.feature(true)
 	_zoom.close()
 	_zoom = null
 	return true

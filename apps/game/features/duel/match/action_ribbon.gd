@@ -2,6 +2,7 @@ extends HBoxContainer
 ## 未点击时只提供悬停捷径，不接管键盘焦点。按钮与卡片之间留一条可经过的区域。
 signal pick(action: Dictionary)
 const UI := preload("chrome.gd")
+const CardAction := preload("card_action.gd")
 var _source := ""
 var _path := Rect2()
 var _delay := 0.0
@@ -9,7 +10,8 @@ var _bridge := Rect2()
 
 func _ready() -> void:
 	hide()
-	add_theme_constant_override("separation",6)
+	add_theme_constant_override("separation",CardAction.GAP)
+	set_process(false)
 
 func clear() -> void:
 	_source = ""
@@ -23,24 +25,29 @@ func offer(key: String, region: Rect2, decision: RefCounted, words: Dictionary) 
 	if decision.submitted or not decision.places.has(key): return
 	if decision.question.type not in ["select_idle_cmd","select_battle_cmd"]: return
 	var choices: Array = decision.places[key]
-	if choices.size() > 4: return
+	if choices.is_empty() or choices.size() > 4: return
 	UI.empty(self)
 	_source = key
+	var compact := CardAction.supports(choices, decision)
 	for choice in choices:
+		if compact:
+			var action := CardAction.new()
+			add_child(action)
+			action.setup(choice, words, _choose.bind(choice), false)
+			continue
 		var b := UI.button(self,"Quick_"+str(choice.id),decision.caption(choice,words,false),
 			_choose.bind(choice),true,45)
 		b.custom_minimum_size.x = 110
 		b.focus_mode = FOCUS_NONE
 		b.tooltip_text = choice.effect
-	var width := choices.size()*116.0-6
-	var left := clampf(region.get_center().x-width/2,8.0,get_parent().size.x-width-8)
-	var top := region.position.y-54 if region.position.y > 146 else region.end.y+8
+	var dim := CardAction.extent(choices.size()) if compact else Vector2(choices.size()*116.0-6,45)
+	var left := clampf(region.get_center().x-dim.x/2,8.0,get_parent().size.x-dim.x-8)
+	var top := region.position.y-dim.y-6 if region.position.y > dim.y+70 else region.end.y+6
 	position = Vector2(left,top)
-	size = Vector2(width,45)
+	size = dim
 	_path = region.merge(Rect2(position,size)).grow(5)
-	var y := region.position.y if top < region.position.y else region.end.y
-	_bridge = Rect2(region.get_center().x-42,minf(y,top),84,absf(top-y)+45)
-	_delay = 0.14
+	_bridge = Rect2(position,dim).grow(9)
+	_delay = 0.075
 	set_process(true)
 
 func _choose(action: Dictionary) -> void:

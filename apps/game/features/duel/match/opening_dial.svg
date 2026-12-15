@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="glass">
+      <stop stop-color="#0b172a"/><stop offset="0.62" stop-color="#213c52"/>
+      <stop offset="0.72" stop-color="#39596f"/><stop offset="0.75" stop-color="#081222"/>
+      <stop offset="0.81" stop-color="#122434"/><stop offset="0.82" stop-color="#a1efff" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#9ccdfb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" x2=".8" y1="0" y2="1">
+      <stop stop-color="#c5e0ff"/><stop offset=".24" stop-color="#fff"/>
+      <stop offset=".52" stop-color="#4f6c91"/><stop offset=".77" stop-color="#fff"/><stop offset="1" stop-color="#789fce"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="127" fill="url(#glass)"/>
+  <g fill="none" stroke="url(#rim)">
+    <circle cx="128" cy="128" r="104" stroke-width="2"/>
+    <circle cx="128" cy="128" r="99" stroke-width="4" stroke-dasharray="1 5.48"/>
+    <circle cx="128" cy="128" r="93" stroke-width="1.4"/>
+    <circle cx="128" cy="128" r="88" stroke-width=".6" opacity=".58"/>
+    <path d="M37 73Q62 31 107 24M149 24Q194 31 219 73M37 183Q62 225 107 232M149 232Q194 225 219 183" stroke-width="3.5"/>
+  </g>
+  <path fill="#fff" d="M128 5l4 14 14 4-14 3-4 14-4-14-14-3 14-4zM128 251l4-14 14-4-14-3-4-14-4 14-14 3 14 4zM5 128l16-5 16 5-16 5zM251 128l-16-5-16 5 16 5z"/>
+</svg>

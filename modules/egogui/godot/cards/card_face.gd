@@ -1,6 +1,8 @@
 extends Control
 ## 共用可见快照。背光只在卡面后方绘制，不接管按钮输入。
 
+signal illustration_loaded(texture: Texture2D)
+
 const Keepsake := preload("keepsake/keepsake.gd")
 const Sheet := preload("card_sheet.gd")
 const Compact := preload("print_compact.gd")
@@ -8,6 +10,9 @@ const Full := preload("print_full.gd")
 const Thumbnail := preload("full_thumbnail.gd")
 const CardTexture := preload("card_texture.gd")
 const Framed := preload("print_framed.gd")
+const Styles := preload("card_styles.gd")
+const RDPrint := preload("rd_print.gd")
+const RDThumbnail := preload("rd_thumbnail.gd")
 const Backlight := preload("backlight.gd")
 const FRAMED := "framed"
 const FULL := "full"
@@ -16,10 +21,14 @@ const Imprint := preload("imprint.gd")
 
 var _card := {}
 var _texture: Texture2D
+var _request: CardTexture.Request
+var _placeholder := false
 var _figure: Texture2D
 var _trim: Texture2D
 var _compact := false
 var compact_border := 0.0
+var thumbnail_caption := true
+var min_caption_width := 0.0
 var on_board := false
 var style_override := ""
 var _light: Backlight
@@ -30,10 +39,12 @@ var _active := PackedInt32Array()
 
 
 static func next_style(root: Window) -> String:
-	match root.get_meta("card_frame", FULL):
-		FRAMED: return FULL
-		FULL: return FULL_RULES
-		_: return FRAMED
+	return Styles.next(root.get_meta("card_frame", FULL))
+
+
+static func showcase_style(root: Window) -> String:
+	# 登场和发动时效果已在旁边展示，保留系列，给插画让出卡文区域。
+	return Styles.other(FULL) if Styles.is_rd(root.get_meta("card_frame",FULL)) else FULL
 
 
 func _init() -> void:
@@ -46,8 +57,35 @@ func setup(card: Dictionary, compact := false, artwork: Texture2D = null) -> voi
 	_clear_portrait()
 	_figure = null
 	_compact = compact
+	if _request and _request.pending: _request.finished.disconnect(_finish_art)
+	_request = null
 	_card = {} if card.get("hidden", false) or card.get("id", 0) <= 0 else card
-	_texture = artwork if artwork and not _card.is_empty() else CardTexture.read(_card.get("art",""),compact)
+	if _card.has("read_art") and not artwork:
+		_request = _card.read_art.call(compact)
+		if _request.pending: _request.finished.connect(_finish_art,CONNECT_ONE_SHOT)
+		_set_art(_request.texture)
+	else:
+		_set_art(artwork if artwork and not _card.is_empty() else CardTexture.read(_card.get("art",""),compact))
+
+
+func illustration() -> Texture2D:
+	return null if _placeholder else _texture
+
+
+func loading_art() -> bool:
+	return _request != null and _request.pending
+
+
+func _finish_art() -> void:
+	# 原图暂时不可用时保留同卡缩图，不能据此开放原图按钮。
+	if _request.texture: _set_art(_request.texture)
+	illustration_loaded.emit(_request.texture)
+
+
+func _set_art(image: Texture2D) -> void:
+	_texture = image
+	_placeholder = not _texture and _card.has("placeholder")
+	if _placeholder: _texture = CardTexture.read(_card.placeholder,true)
 	queue_redraw()
 
 
@@ -123,25 +161,35 @@ func _draw() -> void:
 		return
 
 	var small := _compact or page.bounds.size.x < 155
-	if (small or on_board) and mode in [FULL,FULL_RULES]:
-		if _card.has("full_art") and not _figure:
+	var rd := Styles.is_rd(mode)
+	var layout := Styles.base(mode)
+	if (small or on_board) and (rd or layout!=FRAMED):
+		if layout!=FRAMED and _card.has("full_art") and not _figure:
 			_figure = CardTexture.read(_card.full_art.portrait,true)
-		Thumbnail.paint(page,on_board,_figure,compact_border)
+		if rd:
+			var caption := thumbnail_caption and page.bounds.size.x >= min_caption_width
+			RDThumbnail.paint(page,layout==FRAMED,on_board,null if layout==FRAMED else _figure,compact_border,caption)
+		else:
+			Thumbnail.paint(page,on_board,_figure,compact_border,thumbnail_caption)
 	elif on_board:
 		Compact.field(page,Rect2(Vector2.ZERO,size),_card.get("opponent",false))
 	elif small:
 		Compact.paint(page)
-	elif mode in [FULL,FULL_RULES]:
-		if _card.has("full_art"):
-			var animate: bool = _featured and root.get_meta("card_foil", true) and not root.get_meta("reduce_motion", false)
-			_show_portrait(page, mode, animate)
-			return
-		Full.paint(page,mode == FULL_RULES)
+	elif layout!=FRAMED and _card.has("full_art"):
+		var animate: bool = _featured and root.get_meta("card_foil", true) and not root.get_meta("reduce_motion", false)
+		_show_portrait(page, mode, animate)
+		return
+	elif rd:
+		RDPrint.paint(page,layout)
+	elif layout!=FRAMED:
+		Full.paint(page,layout == FULL_RULES)
 	else:
 		Framed.paint(page)
+	if _placeholder:
+		page.band(_card.name.left(2),Rect2(44,210,412,140),124 if small else 80,Color("d4eef5"))
 	if small or on_board: return
 	Imprint.paint(page)
-	if not _featured or not _texture: return
+	if not _featured or not _texture or _placeholder: return
 	if not root.get_meta("card_foil", true) or root.get_meta("reduce_motion", false): return
 	if not _light:
 		_light = Backlight.new()

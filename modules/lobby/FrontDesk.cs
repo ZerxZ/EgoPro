@@ -101,6 +101,8 @@ public sealed class FrontDesk
 
     private Area StartTrial()
     {
+        if (Workshop.Current is { HasExternal: true }) throw new CampaignException("error.external_export");
+        if (Workshop.Current is { Violations: > 0 }) throw new CampaignException("error.rules_conflict");
         if (Workshop.Current is not { CanPractice: true } draft) throw new CampaignException("error.draft_size");
         TrialDeck = draft.Source with
         {

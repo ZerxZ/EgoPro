@@ -1,7 +1,9 @@
+@TEXT greeting
+    嘘，二楼那扇窗正好看得见旧港的钟。
+
 @EVENT("talk_tushan_ruotao")
 @KOJO window_over_the_pier
     tushan_ruotao.smile: {name}，二〇四那扇窗我擦了三遍。往左能看见码头的钟，往右能看见渡船靠岸。
     tushan_feiying.normal: 等等，渡船明明在左边。我刚才还看见它进港呢。
     tushan_qingzhi.normal: 绯樱，你看的是衣柜门上的镜子。
     tushan_ruotao.smile: 所以呀，我问楼里的邻居时，总让他们先画下自己站在哪儿。要不，两份证词就能多出一条船来。
-    @RETURN true

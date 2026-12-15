@@ -8,6 +8,7 @@ const Ui = preload("editor_style.gd")
 const Slot = preload("slot.gd")
 const Filters = preload("card_filters.gd")
 const Limits = preload("limit_list.gd")
+const Browser = preload("local_browser.gd")
 const Sheet = preload("editor_sheet.gd")
 const Keys = preload("editor_keys.gd")
 const CardMenu = preload("card_menu.gd")
@@ -17,28 +18,39 @@ var draft: Dictionary
 var cards: Dictionary[int, Dictionary] = {}
 var _edit: Callable
 var _code := 0
+var _relation_code := 0
 var _zone := "pool"
 var _index := -1
 var _counts := {}
 var _zoom: Zoom
 var _sheet: Sheet
 var _pool_offset := 0
+var _heading: Label
 var _summary: HBoxContainer
 var _message: Label
 var _status: Label
 var _hint_timer := Timer.new()
 var _try: Button
 var _duel: Button
+var _banlist: Button
+var _local := preload("local_catalog.gd").new()
+var _library: Button
+var _save: Button
 var _modes := preload("workspace_modes.gd").new()
 var _icons: String
 
-func bind_editor(edit: Callable) -> void:
+func bind_editor(edit: Callable, poll_art: Callable) -> void:
 	_edit = edit
+	_local.bind(self,edit,poll_art)
 
 func setup(model: Dictionary) -> void:
 	mount(model)
+	canvas.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
+	canvas.theme = Ui.make_theme(get_theme_default_font(),get_tree().root.get_meta("card_emphasis"))
 	_icons = model.icons
-	for card: Dictionary in model.pool: cards[card.id] = card
+	for card: Dictionary in model.pool:
+		card.base_limit = card.limit
+		cards[card.id] = card
 	_toolbar()
 	_footer()
 	%Gesture.setup(canvas,%Pool,%Board,load(_icons+"star.svg"))
@@ -69,20 +81,28 @@ func _bind_slot(tile: Slot) -> void:
 
 func _toolbar() -> void:
 	_header("Back","back").pressed.connect(func(): intent.emit("back",{}))
-	_summary = Skylight.row(Ui.plate(%Header,Color("9fbfdc"),7),8)
+	_heading = Skylight.label(words["workshop.title"],26,Ui.PAPER)
+	_heading.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
+	%Header.add_child(_heading)
+	_summary = Skylight.row(Ui.plate(%Header,Ui.PANEL,8),8)
 	var space := Control.new()
 	Skylight.fill(space)
 	%Header.add_child(space)
-	_header("Banlist","banlist").pressed.connect(_limits)
+	_library = _header("LocalCards","local_cards")
+	_library.pressed.connect(_browse_local)
+	_banlist = _header("Banlist","banlist")
+	_banlist.pressed.connect(_limits)
 	%Header.add_child(_modes)
 	_modes.setup(words,%Selection,%Board,%Pool)
 	_header("Ydk","ydk").pressed.connect(_open_tool.bind("ydk"))
-	_header("Save","save").pressed.connect(_open_tool.bind("save"))
-	_try = _header("TryHand","try",true)
+	_header("Recipes","recipes").pressed.connect(_open_tool.bind("recipes"))
+	_save = _header("Save","save",true)
+	_save.pressed.connect(_open_tool.bind("save"))
+	_try = _header("TryHand","try")
 	_try.pressed.connect(_open_tool.bind("draw"))
 	_duel = _header("WorkshopDuel","duel")
+	_duel.theme_type_variation = &"WorkshopGold"
 	_duel.pressed.connect(_open_tool.bind("duel"))
-	_header("Recipes","recipes").pressed.connect(_open_tool.bind("recipes"))
 
 func _header(id: String, key: String, primary := false) -> Button:
 	var btn := Ui.button(%Header,id,words["workshop."+key],primary)
@@ -90,14 +110,17 @@ func _header(id: String, key: String, primary := false) -> Button:
 	return btn
 
 func _footer() -> void:
-	_message = Skylight.label(words["workshop.hint"],18)
+	_message = Skylight.label(words["workshop.hint"],17,Ui.MUTED)
 	_message.name = "Feedback"
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Skylight.fill(_message)
 	%Footer.add_child(_message)
-	_status = Skylight.label("",18)
+	_status = Skylight.label("",18,Ui.CYAN)
 	_status.name = "DraftStatus"
 	%Footer.add_child(_status)
+	for line in [_message,_status]:
+		line.add_theme_color_override("font_outline_color",Ui.INK)
+		line.add_theme_constant_override("outline_size",5)
 	_hint_timer.one_shot = true
 	_hint_timer.wait_time = 3.0
 	_hint_timer.timeout.connect(func(): _feedback(words["workshop.hint"],false,false))
@@ -107,6 +130,7 @@ func adapt() -> void:
 	var inset := roundi(maxf(15,(canvas.size.x-1830)*0.5))
 	for edge in ["margin_left","margin_right"]: %Layout.add_theme_constant_override(edge,inset)
 	if not _summary: return
+	_heading.visible = not tall
 	_summary.get_parent().visible = not tall
 	%Header.add_theme_constant_override("separation",5 if tall else 10)
 	for child in %Header.get_children():
@@ -129,19 +153,41 @@ func _select_first(snapshot: Dictionary) -> void:
 
 func apply_draft(snapshot: Dictionary) -> void:
 	%Gesture.cancel()
+	_local.sync(snapshot,cards)
+	for id: int in draft.get("blocked",[]):
+		if cards.has(id): cards[id].blocked = false
+	for id: int in snapshot.blocked:
+		if cards.has(id): cards[id].blocked = true
+	if snapshot.has("limits") and (draft.get("table","")!=snapshot.table or draft.get("mounted",false)!=snapshot.mounted):
+		for card: Dictionary in cards.values():
+			if not card.get("external",false): card.limit = snapshot.limits.get(card.id,card.base_limit)
+		%Pool.refresh_limits()
 	draft = snapshot
+	Ui.select(_library,draft.mounted)
 	_counts.clear()
 	for zone in ZONES:
 		for id: int in draft[zone]:
 			_counts[id] = _counts.get(id,0)+1
 	_try.disabled = not draft.ready
 	_duel.disabled = not draft.ready
-	_try.tooltip_text = "" if draft.ready else words["workshop.invalid"]
+	var conflict: bool = draft.violations>0
+	_save.disabled = conflict or draft.external
+	_save.tooltip_text = words["error.external_export" if draft.external else "error.rules_conflict"] if _save.disabled else ""
+	_try.tooltip_text = _save.tooltip_text if _save.disabled else ("" if draft.ready else words["workshop.invalid"])
 	_duel.tooltip_text = _try.tooltip_text
+	var external: bool = not draft.table.is_empty()
+	Ui.select(_banlist,external)
+	_banlist.tooltip_text = draft.table if external else words["workshop.rules_base"]
+	_banlist.accessibility_description = _banlist.tooltip_text
 	_status.text = words["workshop.saved" if draft.get("local",false) else "workshop.clean"]
 	if draft.dirty: _status.text = words["workshop.draft"]
 	if not draft.ready: _status.text = words["recipe.dirty_short" if draft.dirty else "workshop.invalid"]
-	_status.add_theme_color_override("font_color",Skylight.INK if draft.ready else Color("8a2237"))
+	if draft.external: _status.text = words["workshop.external_only"]
+	if external:
+		var title: String = draft.table.left(16)+"…" if draft.table.length()>16 else draft.table
+		_status.text = words["workshop.rules_status"].format({"name":title,"n":draft.violations}) if conflict else title+"   ·   "+_status.text
+	var tint := Ui.GOLD if draft.dirty else Ui.CYAN
+	_status.add_theme_color_override("font_color",tint if draft.ready else Ui.WARNING)
 	%Board.display(draft,cards)
 	_select(_code,_zone,false,_index)
 	if is_node_ready() and not get_viewport().gui_get_focus_owner() and not _blocked():
@@ -164,6 +210,16 @@ func _choose(code: int, zone: String, inspect: bool, index: int) -> void:
 	Ui.icons(menu,_icons)
 
 func _select(code: int, zone: String, inspect: bool, index := -1) -> void:
+	if not cards.has(code):
+		var local_card := _local.lookup(code,draft.revision)
+		if local_card.is_empty(): return
+		cards[code] = local_card
+	# 只保留正在看的卡的关联表，避免大系列把整份成员名单复制到每张卡。
+	if _relation_code!=code:
+		if cards.has(_relation_code): cards[_relation_code].erase("related")
+		_relation_code = code
+		var related: Dictionary = {} if cards[code].get("external",false) else _edit.call(draft.revision,"related",code,"","")
+		cards[code].related = related.get("ids",PackedInt32Array())
 	_code = code
 	_zone = zone
 	_index = index
@@ -176,9 +232,12 @@ func _select(code: int, zone: String, inspect: bool, index := -1) -> void:
 	if inspect: _inspect()
 
 func _shortcut(action_name: String, tile: Slot) -> void:
+	var code: int = tile.data.id
+	var zone := tile.zone
+	var index := tile.get_index()
 	tile.grab_focus()
-	_select(tile.data.id,tile.zone,false,tile.get_index())
-	if action_name=="add" and tile.zone!="pool":
+	_select(code,zone,false,index)
+	if action_name=="add" and zone!="pool":
 		_submit("duplicate",_code,_zone,str(_index))
 	elif action_name=="add": _action("auto")
 	elif action_name=="inspect": _inspect()
@@ -244,7 +303,8 @@ func _submit(verb: String, code := 0, zone := "", source := "") -> void:
 
 func _feedback(message: String, error := false, temporary := true) -> void:
 	_message.text = message
-	_message.add_theme_color_override("font_color",Color("8a2237") if error else Skylight.INK)
+	var tint := Ui.PAPER if temporary else Ui.MUTED
+	_message.add_theme_color_override("font_color",Ui.WARNING if error else tint)
 	if temporary: _hint_timer.start()
 
 func _input(event: InputEvent) -> void:
@@ -271,7 +331,7 @@ func _input(event: InputEvent) -> void:
 		"search": _modes.show_search()
 		"draw":
 			if draft.ready: _open_tool("draw")
-			else: _feedback(words["workshop.invalid"],true)
+			else: _feedback(_try.tooltip_text,true)
 		"prev","next": %Selection.step(1 if key=="next" else -1)
 		"filters": _filters()
 		"add","remove","switch": _shortcut(key,focus)
@@ -299,7 +359,20 @@ func _limits() -> void:
 	var list := Limits.new()
 	_show_sheet(list)
 	list.inspect.connect(_inspect)
-	list.setup(words,cards)
+	list.setup(words,cards,_read_limits)
+
+func _browse_local() -> void:
+	if _blocked(): return
+	var browser := Browser.new()
+	_show_sheet(browser)
+	browser.inspect.connect(_inspect)
+	browser.setup(words,_local.request)
+
+func _read_limits(action: String, index: int, source: String) -> Dictionary:
+	if action=="local_card": return _local.lookup(index,draft.revision)
+	var result: Dictionary = _edit.call(draft.revision,action,index,"",source)
+	if result.has("draft"): apply_draft(result.draft)
+	return result
 
 func _show_sheet(sheet: Sheet) -> void:
 	%Gesture.cancel()
@@ -320,11 +393,18 @@ func _inspect(code := 0) -> void:
 	_zoom = Zoom.new()
 	add_child(_zoom)
 	_zoom.dismiss.connect(close_modal)
-	_zoom.show_card(words,cards[_code if code==0 else code])
+	var id: int = _code if code==0 else code
+	_zoom.show_card(words,cards[id] if cards.has(id) else _local.lookup(id,draft.revision))
 	_lock(_sheet if _sheet else %Layout,true)
 
 func _open_tool(tool: String) -> void:
 	if _blocked(): return
+	if tool in ["save","duel","draw"] and draft.external:
+		_feedback(words["error.external_export"],true)
+		return
+	if tool in ["save","duel","draw"] and draft.violations>0:
+		_feedback(words["error.rules_conflict"],true)
+		return
 	%Gesture.cancel()
 	tools_requested.emit(tool)
 

@@ -3,13 +3,14 @@ extends Control
 signal dismissed
 const Skylight := preload("res://generated/egogui/skin.gd")
 const Keepsake := preload("res://generated/egogui/cards/keepsake/keepsake.gd")
+const Styles := preload("res://generated/egogui/cards/card_styles.gd")
 const GAP := 26.0
 var _entries: Array
 var _residents: Array
 var _monsters: Array
 var _monster := false
-const STYLES := ["framed", "full", "full_rules"]
-var _style := 0
+var _style := "full"
+var _series: Button
 var _cycle: Button
 var _switch: Button
 var _title: Label
@@ -30,17 +31,20 @@ func setup(entries: Array, words: Dictionary) -> void:
 	_entries = entries
 	_monsters = entries.filter(func(actor): return actor.has("monster"))
 	_words = words
-	_style = maxi(0, STYLES.find(get_tree().root.get_meta("card_frame", "full")))
+	_style = get_tree().root.get_meta("card_frame", "full")
 	_title = Skylight.label(words["album.title"], 36, Color("d3f0ff"))
 	_title.clip_text = true
 	Skylight.fill(_title)
 	$Header.add_child(_title)
 	if not _monsters.is_empty():
 		_switch = _button($Header, "SwitchPrints", "album.monster", _switch_mode)
+		_series = _button($Header, "CardSeries", "design.ego", _next_style.bind(true))
+		_series.custom_minimum_size.x = 116
+		_series.hide()
 	if _monsters.any(func(actor): return actor.monster.has("full_art")):
 		_cycle = _button($Header, "ChangePrintStyle", "design.full", _next_style)
-		_cycle.text = _style_action()
 		_cycle.hide()
+	if _series: _frame_caption()
 	var root := get_tree().root
 	_playing = root.get_meta("card_foil",true) and not root.get_meta("reduce_motion",false)
 	_play = _button($Header, "PausePrints", "album.pause", _toggle)
@@ -73,10 +77,12 @@ func _arrange() -> void:
 	$Pager.visible = _entries.size() > capacity
 	_show_page()
 	_title.visible = size.x > 960 or not _monster
+	$Header.add_theme_constant_override("separation", 10 if _monster and size.x<=960 else 20)
 	$Header.alignment = BoxContainer.ALIGNMENT_CENTER
 	var buttons := [_back]
 	if _play.visible: buttons.push_front(_play)
 	if _cycle and _cycle.visible: buttons.push_front(_cycle)
+	if _series and _series.visible: buttons.push_front(_series)
 	if _switch: buttons.push_front(_switch)
 	if $Pager.visible: buttons.append_array([$Pager/PreviousPrints, $Pager/NextPrints])
 	for i in buttons.size():
@@ -94,8 +100,9 @@ func _show_page() -> void:
 			child.queue_free()
 		for i in count:
 			var print_card := Keepsake.new()
+			print_card.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
 			$Prints.add_child(print_card)
-			print_card.setup(_entries[_first+i], _words, _playing, _monster, STYLES[_style] if _monster else "framed")
+			print_card.setup(_entries[_first+i], _words, _playing, _monster, _style if _monster else "framed")
 		_displayed = _first
 	var available := size.y - 112. - (116. if $Pager.visible else 34.)
 	var w := minf(available / 1.4, (size.x - 80. - GAP*(_capacity-1))/_capacity)
@@ -111,6 +118,7 @@ func _show_page() -> void:
 func _switch_mode() -> void:
 	var actor: Dictionary = _entries[_first]
 	_monster = not _monster
+	_series.visible = _monster
 	if _cycle: _cycle.visible = _monster
 	_entries = _monsters if _monster else _residents
 	_first = maxi(_entries.find(actor), 0)
@@ -120,14 +128,18 @@ func _switch_mode() -> void:
 	_arrange()
 
 
-func _style_action() -> String:
-	var name_key: String = "design." + STYLES[(_style + 1) % STYLES.size()]
-	return _words["album.switch"].format({"style": _words[name_key]})
+func _frame_caption() -> void:
+	_series.text = Styles.series_caption(_style, _words)
+	_series.tooltip_text = Styles.series_hint(_style, _words)
+	_series.accessibility_name = _series.tooltip_text
+	if _cycle:
+		var name_key := "design." + Styles.base(Styles.next(_style))
+		_cycle.text = _words["album.switch"].format({"style": _words[name_key]})
 
 
-func _next_style() -> void:
-	_style = (_style + 1) % STYLES.size()
-	_cycle.text = _style_action()
+func _next_style(change_series := false) -> void:
+	_style = Styles.other(_style) if change_series else Styles.next(_style)
+	_frame_caption()
 	_displayed = -1
 	_show_page()
 

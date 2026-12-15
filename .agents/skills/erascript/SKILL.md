@@ -16,7 +16,8 @@ description: >
 |---|---|
 | [星辉城配置](../../../content/projects/starcity/data/) `.erc` | Xmake 风格调用。[PackCatalog](../../../modules/content/PackCatalog.cs) 注册 `story_pack`、`deck`、`rival`、`resident`、`activity`、`reply`、`ui_text`。卡片定义由 [CardBook](../../../modules/cards/CardBook.cs) 单独读取。每张卡、每个角色、每副预组独立一份文件 |
 | [发牌规则](../../../content/projects/starcity/scripts/deal.ers) | [DealRule](../../../modules/content/EraScript/DealRule.cs) 调用 `rival_index(selected, seat)`，核对每次选牌后给两名宿敌分配剩余牌组的结果。索引从 0 开始 |
-| [场景](../../../content/projects/starcity/scripts/scenes/) `.erk` | [SceneCompiler](../../../modules/content/Dialogue/SceneCompiler.cs) 每个文件调用一个具名 `@EVENT`，产出有顺序的台词。发言人来自宿敌与住民 ID。[Reading](../../../modules/story/Reading.cs) 在显示时处理姓名、称呼和牌组占位符。开局、选牌和回信选择由故事流程管理 |
+| [场景](../../../content/projects/starcity/scripts/scenes/) `.erk` | [SceneCompiler](../../../modules/content/Dialogue/SceneCompiler.cs) 每个文件调用一个具名 `@EVENT`，产出有顺序的台词。发言人来自宿敌与住民 ID。[Reading](../../../modules/story/Reading.cs) 在显示时处理姓名、称呼和牌组占位符。开局、选牌和回信选择由故事流程管理。场景文件顶层的 `@TEXT greeting`、`@TEXT inscription` 和 `@TEXT reply` 分别提供住民问候、纪念卡题词与回信末句，不计入演出句数。 |
+| [决斗口上](../../../content/projects/starcity/scripts/duel/) `.erk` | [DuelDialogueCompiler](../../../modules/content/Dialogue/DuelDialogueCompiler.cs) 每个角色一个与 ERC 同名的文件，按 draw、activate、chain 各自选择一句。纯对白写到最后一句即可，未定义事件使用 `default.erk`。普通场景仍按一个文件一个事件编译。 |
 | [住民 Mod](../../../content/mods/ryugu_sisters/) | [ContentAddons](../../../modules/content/ContentAddons.cs) 只读四行字面量 `mod.ers`。清单不执行代码，启用且允许随包的扩展可追加住民、纪念卡、场景、配套 PNG、受限三人联动怪兽和自由预组，参见[可用字段](../../../content/mods/ryugu_sisters/README.md)。游戏构建还有单独白名单，见[装载说明](../egopro-mod/references/loading.md) |
 | [卡片效果](../../../content/projects/starcity/scripts/cards/) | 由 OCG 原生 Lua 运行，绑定和验证方式见[决斗模块](../../../modules/duel/README.md) |
 
@@ -52,6 +53,17 @@ Start with the project's build script, neighboring content and host registration
 2. For a new `.erc` scope, use `[EraConfig("recipe", RegistryName = "Recipes")]`, `[EraConfigKey]` and field descriptors. For a new `.erk` event use `[EraKojoHook]`. For an action use `[EraKojoLibrary]` plus `[EraKojoCommand]`. Use `Localized = true` for a player-facing command's text.
 3. Apply each generated `RegisterToCatalog` to the compiler, workspace and embedded LSP catalogs that parse this content. Install executable modules and command libraries into the actual VM with `InstallToLua` or `InstallToBackend`. A schema-only command needs a separate implementation. A custom context type also needs a registered type and a runtime value.
 4. Verify the feature through the project's real host. Check `compiled.Diagnostics` and `compiled.ParaTranzEntries`. Run `ers check <data-directory>` for self-contained configs. That command cannot reproduce project-specific registrations or execute `build.ers`.
+
+EgoPro 的 `.erk` 指令统一大写。段落自然结束，提前结束用 `@RETURN`。当前宿主采集台词并读取静态文本，尚未安装上游的舞台组件。下文通用示例中的登场、字幕、音乐和选项等指令需宿主单独提供。
+
+单行可写 `@TEXT reply: 在店里等你`，台词用 `「{#reply}」` 引用同文件文案。只修改声明即可同步界面和剧情。见[回信结局](../../../content/projects/starcity/scripts/scenes/reply_wait.erk)。多条短文案可用一个 `@TEXT` 加多行缩进的 `键: 正文`，见[大厅](../../../content/projects/starcity/scripts/text/lobby.erk)。不要把宿主提供的 `{name}` 写成文案引用。
+
+同一角色连续说话时，可以单写 `ryugu_aone:`，下一层每行一句，等同于逐行写 `ryugu_aone.normal:`。见[青音的决斗口上](../../../content/mods/ryugu_sisters/scripts/duel/02_ryugu_aone.erk)。切换角色时退回原缩进。剧情与大厅用[分段播放器](../../../apps/game/features/story/dialogue/playback.gd)处理 `[-]` 确认和 `[WAIT 0.3]` 定时停顿。正文末尾的 `[>]` 自动继续，保留句中的显式确认。活动最后必须手动确认。每行只占一个剧情序号，决斗和预览只用可见正文。`@TEXT` 按字面显示。
+
+剧情和大厅可用 `@CALL sisters` 调用后文段落，按[龙宫初遇](../../../content/mods/ryugu_sisters/scripts/scenes/welcome_ryugu.erk)的写法合说。`AS` 只改本句显示名。所有角色都要注册，首位提供单人立绘。`LOG: false` 略过当前场景的玩家回看。决斗口上禁用合说和 `AS`。
+
+迁移旧稿时，先把原来的 `[-]` 改成 `[WAIT 0.25]`，再把原来的 `[>]` 改成 `[-]` 或 `[PAUSE]`。
+
 
 ## Core Patterns
 
@@ -114,7 +126,6 @@ In a strict project, put the hook in `kojo/aria/opening.erk`. This example assum
         @DO aria.favor += 8
     @CHOICE "later" 稍后再来
         @RETURN false
-    @RETURN true
 ```
 
 `@BGM "morning_bossa"` calls `bgm("morning_bossa")`. The host supplies `{player}`. Use `${aria.favor}` for an expression evaluated by the script. Keep translatable script text in quoted strings with placeholders. A backtick template in a localized call may trigger `ERA301`.

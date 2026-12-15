@@ -5,6 +5,7 @@ using Xunit.Abstractions;
 
 namespace EgoPro.Duel.Tests;
 
+[Collection(nameof(NativeArena))]
 public sealed class PlayerSeatTests(ITestOutputHelper log)
 {
     [Fact]
@@ -19,6 +20,12 @@ public sealed class PlayerSeatTests(ITestOutputHelper log)
         var result = await arena.PlayAsync("astral_mecha", "vanguard_leon", input.Reader, Receive, limit.Token);
         Assert.Contains(frames, f => f.Hand.Length >= 5 && f.Hand.All(code => code > 0));
         Assert.Contains("select_idle_cmd", seen);
+        var rounds = frames.Select(f => f.Opening).OfType<OpeningHands>().ToArray();
+        Assert.NotEmpty(rounds);
+        Assert.All(rounds, hands => Assert.Equal(0, hands.Mine));
+        Assert.All(rounds.SkipLast(1), hands => Assert.Equal("draw", hands.Outcome));
+        Assert.Equal(rounds[^1].Outcome == "win", seen.Contains("select_turn_order"));
+        Assert.NotEqual("draw", rounds[^1].Outcome);
         Assert.Equal(result.TeamALp, frames[^1].Board.TeamA.Lp);
         Assert.Equal(result.TeamBLp, frames[^1].Board.TeamB.Lp);
         if (result.Reason == 1)
@@ -74,6 +81,74 @@ public sealed class PlayerSeatTests(ITestOutputHelper log)
             Assert.NotEqual(previous, session);
             previous = session;
         }
+    }
+
+    [Theory]
+    [InlineData(PartnerMode.Control)]
+    [InlineData(PartnerMode.Guard)]
+    [InlineData(PartnerMode.Independent)]
+    [InlineData(PartnerMode.Share)]
+    public async Task TagKeepsPrivateHandsAndReplyTicketsBoundToTheSeat(PartnerMode mode)
+    {
+        var arena = DuelProject.Open(Path.Combine(AppContext.BaseDirectory, "starcity"));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var input = Channel.CreateUnbounded<PlayerReply>();
+        var asked = new HashSet<int>();
+        var holders = new HashSet<int>();
+        long last = 0;
+        bool seen = false;
+        int reviews = 0;
+        var report = await arena.PlayTagAsync(["astral_mecha","vanguard_leon","vanguard_leon","astral_mecha"],
+            mode, input.Reader, Receive, limit.Token);
+        Assert.Equal(4, report.Seats.Count);
+        Assert.Contains(0, asked);
+        Assert.Contains(1, holders);
+        Assert.Equal(mode != PartnerMode.Independent, seen);
+        if (mode == PartnerMode.Control) Assert.Contains(1, asked);
+        if (mode is PartnerMode.Share or PartnerMode.Independent) Assert.DoesNotContain(1, asked);
+        Assert.All(report.Seats, s => Assert.Equal(s.Requests, s.Replies));
+        log.WriteLine($"turns={report.Turns} tickets={last} review={reviews} winner={report.Winner}");
+
+        void Receive(PlayerFrame frame)
+        {
+            if (frame.Board.Turn > 0) holders.Add(frame.Board.ActiveSeat);
+            if (frame.Partner is { } partner)
+            {
+                Assert.NotEqual(PartnerMode.Independent, mode);
+                Assert.Equal(1, partner.Seat);
+                seen |= partner.Hand.Any(code => code > 0);
+            }
+            if (frame.LocalSeat == 1 && mode == PartnerMode.Independent) Assert.Empty(frame.Hand);
+            if (frame.Prompt is not { } prompt) return;
+            Assert.True(prompt.Id > last && prompt.Id < 500, $"stale or repeated {prompt.Type} / {frame.Error}");
+            last = prompt.Id;
+            if (frame.Reviewing)
+            {
+                reviews++;
+                Assert.Equal(PartnerMode.Guard, mode);
+                Assert.Equal(1, frame.LocalSeat);
+            }
+            if (frame.Board.Turn > 0) asked.Add(frame.LocalSeat);
+            if (!frame.Reviewing || frame.Manual || frame.Error != null) Assert.Empty(frame.Proposal);
+            int[] choice = frame.Proposal.IsEmpty ? Pick(prompt) : [.. frame.Proposal];
+            input.Writer.TryWrite(new(frame.Board.Session, last - 1, [0]));
+            input.Writer.TryWrite(new(frame.Board.Session, last, choice));
+        }
+    }
+
+    [Fact]
+    public async Task LocalAnalysisUsesSeparateSeatHandsEvenWhenDecksRepeat()
+    {
+        var arena = DuelProject.Open(Path.Combine(AppContext.BaseDirectory, "starcity"));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var seen = new HashSet<int>();
+        await arena.WatchLocalAsync(Enumerable.Repeat("vanguard_leon", 4).ToArray(), frame =>
+        {
+            Assert.Equal(4, frame.Seats.Length);
+            Assert.True(frame.Seats[frame.Board.ActiveSeat].Active);
+            foreach (var s in frame.Seats.Where(s => s.Hand.Any(c => c > 0))) seen.Add(s.Seat);
+        }, limit.Token);
+        Assert.Equal(4, seen.Count);
     }
 
     // 简短的操作脚本，只存在于测试项目。真人席在正式游戏中必须等待操作。

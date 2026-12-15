@@ -25,11 +25,22 @@ func _exercise() -> void:
 		_fail("fresh profile should use full art")
 		return
 	await _press("Settings")
+	var fast := "25-fast" in shot_names
+	if fast:
+		await _press("DuelSpeedSetting")
+		await _press("ReduceMotion")
+		if not app.current.find_child("DuelSpeedSetting",true,false).disabled:
+			_fail("reduced motion should override the animation speed")
+			return
+		await _press("ReduceMotion")
+		await _page("home","01-speed")
 	for expected in ["full_rules","framed","full"]:
 		await _press("ChangeFrame")
 		if get_tree().root.get_meta("card_frame") != expected:
 			_fail("cannot switch print style to " + expected)
 			return
+	await _press("CardSeries")
+	await capture_frame("rd-settings")
 	var sleeve: String = get_tree().root.get_meta("sleeve_id")
 	await _press("ChangeSleeve")
 	if get_tree().root.get_meta("sleeve_id") == sleeve:
@@ -39,13 +50,31 @@ func _exercise() -> void:
 	await _press("Dismiss")
 	await _press("Reload")
 	await _page("home")
-	if get_tree().root.get_meta("sleeve_id") != sleeve or get_tree().root.get_meta("card_frame") != "full":
+	if get_tree().root.get_meta("fast_duel_motion",false)!=fast:
+		_fail("duel speed preference lost on reload")
+		return
+	if get_tree().root.get_meta("sleeve_id") != sleeve or get_tree().root.get_meta("card_frame") != "rd_full":
 		_fail("sleeve or print selection lost")
 		return
-	if OS.get_environment("EGOPRO_TEST_ARENA") == "1":
+	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() or "rd-duel" not in shot_names:
+		await _press("Settings")
+		await _press("CardSeries")
+		await _press("Dismiss")
+		if get_tree().root.get_meta("card_frame")!="full":
+			_fail("series switch lost the full-art layout")
+			return
+	var match_type := OS.get_environment("EGOPRO_TEST_ARENA")
+	if (match_type=="1" and "21-interrupt" in shot_names) or (match_type=="player" and "26-interrupt" in shot_names):
+		await preload("disconnect_check.gd").new().run(self,match_type=="1")
+		return
+	if match_type == "1":
 		await preload("res://checks/arena_check.gd").new(self).run()
 		return
 	if OS.get_environment("EGOPRO_TEST_ARENA") == "player":
+		if "25-chain" in shot_names or "25-control" in shot_names or "26-cost" in shot_names:
+			var mode := "guard" if "26-cost" in shot_names else "control" if "25-control" in shot_names else "chain"
+			await preload("res://checks/chain_check.gd").run(self,mode)
+			return
 		await preload("res://checks/player_check.gd").run(self)
 		return
 	await _press("Chapter")
@@ -63,6 +92,14 @@ func _exercise() -> void:
 				await _press("ChangePrintStyle")
 				await _page("home","01b-full-rules")
 				await _press("ChangePrintStyle")
+				await _press("CardSeries")
+				for layout in ["framed","full","full_rules"]:
+					await capture_frame("rd-album-"+layout)
+					await _press("ChangePrintStyle")
+				await _press("CardSeries")
+				if get_tree().root.get_meta("card_frame")!="full":
+					_fail("browsing album changed saved series")
+					return
 			await _page("home","01b-monsters")
 		var next := app.current.find_child("NextPrints",true,false) as Button
 		if next and next.is_visible_in_tree():
@@ -134,7 +171,8 @@ func _exercise() -> void:
 	await _press("Gender_female")
 	await _press("Continue")
 	await _page("dialogue","03-intro")
-	await _press("Advance")
+	await preload("res://checks/dialogue_check.gd").run(self)
+	if failed: return
 	await _press("Skip")
 	await _page("draft","04-draft")
 	await _press("Choice_1")
@@ -149,6 +187,8 @@ func _exercise() -> void:
 	await _press("MainTab")
 	await _press("Card_2")
 	await _page("practice","08-cards")
+	await _check_rd()
+	if failed: return
 	await _press("ExtraTab")
 	await _press("Card_1")
 	await _page("practice","09-extra")
@@ -190,7 +230,9 @@ func _exercise() -> void:
 	await _press("Send")
 	await _page("dialogue","17-ending")
 	await _press("Skip")
+	await _page("city")
 	await _press("Back")
+	await _page("home")
 	await _press("Chapter")
 	await _page("home","17a-journal")
 	await _press("OpenStory")
@@ -205,6 +247,22 @@ func _exercise() -> void:
 	if not failed:
 		print("GAME FLOW OK / ", get_tree().root.size, " / revision ", app.revision)
 		get_tree().quit(0)
+
+func _check_rd() -> void:
+	var inspector: Control = app.current.get_node("%Inspector")
+	var card_id: int = inspector._card.id
+	await _press("CardSeries")
+	for layout in ["rd_full","rd_full_rules","rd_framed"]:
+		if get_tree().root.get_meta("card_frame")!=layout or inspector._card.id!=card_id:
+			_fail("practice lost selected card or layout " + layout)
+			return
+		await capture_frame(layout+"-tray")
+		if layout in shot_names:
+			await _press("ZoomCard")
+			await capture_frame(layout)
+			await _press("CloseCardZoom")
+		await _press("CardFrame")
+	await _press("CardSeries")
 
 func _check_swipe() -> void:
 	var stage := app.current.find_child("CastStage",true,false) as Control
@@ -246,6 +304,10 @@ func _page(expected: String, image := "") -> void:
 	if not get_tree().root.gui_get_focus_owner():
 		_fail("missing focus: " + expected)
 		return
+	await capture_frame(image)
+
+# 短演出从已确认的进度直接取这一帧。等待布局稳定的七帧在 4× 时可能已经播到下一段。
+func capture_frame(image: String) -> void:
 	if image and snapshots and ("*" in shot_names or image in shot_names):
 		DirAccess.make_dir_recursive_absolute(snapshots)
 		await RenderingServer.frame_post_draw
@@ -262,16 +324,19 @@ func _press(id: String) -> void:
 	if not Rect2(Vector2.ZERO,app.size).has_point(point):
 		_fail("outside viewport: " + id + " " + str(point))
 		return
+	await _click(point)
+
+func _click(point: Vector2) -> void:
 	var moved := InputEventMouseMotion.new()
 	moved.position = point
 	get_tree().root.push_input(moved,true)
+	# 普通点击在同一帧内派发，避免桌面鼠标移动插入按下与松开之间。拖动另走跨帧检查。
 	for pressed in [true,false]:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.position = point
 		click.pressed = pressed
 		get_tree().root.push_input(click,true)
-		await get_tree().process_frame
 	await _settle()
 
 func _settle() -> void:

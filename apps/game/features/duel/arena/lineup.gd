@@ -31,6 +31,12 @@ func setup(model: Dictionary, start: Callable, header: HBoxContainer) -> void:
 			button.add_theme_stylebox_override(style,Skylight.panel(Skylight.SUN,10))
 		button.pressed.connect(_switch.bind(dual))
 		_modes.add_child(button)
+	_build_teams(model)
+	_add_watch_footer(words,start)
+	_switch(false)
+
+func _build_teams(model: Dictionary, player: Dictionary = {}) -> void:
+	var words: Dictionary = model.text
 	_teams = BoxContainer.new()
 	_teams.add_theme_constant_override("separation",24)
 	Skylight.fill(_teams,true)
@@ -52,12 +58,22 @@ func setup(model: Dictionary, start: Callable, header: HBoxContainer) -> void:
 			var member := Skylight.column(squad,0)
 			Skylight.fill(member,true)
 			if index == 1: _partners.append(member)
-			var person := _choice(member,seat,"Person_",model.duelists,offset,words["arena.change_person"])
+			var fixed := seat == "A1" and not player.is_empty()
+			var person := _choice(member,seat,"Person_",[player] if fixed else model.duelists,
+					offset,"" if fixed else words["arena.change_person"])
+			if fixed:
+				person.disabled = true
+				person.focus_mode = Control.FOCUS_NONE
+				person.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			Skylight.fill(person,true)
 			_people.append(person)
 			var deck := _choice(member,seat,"Deck_",model.decks,maxi(0,first)+offset,words["arena.change_deck"])
 			deck.custom_minimum_size.y = 90
 			_decks.append(deck)
+	resized.connect(_fit)
+	_fit()
+
+func _add_watch_footer(words: Dictionary, start: Callable) -> void:
 	var footer := Skylight.row(self,20)
 	var prompt := Skylight.label(words["arena.prompt"],21,Color("d9f3ff"))
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -70,9 +86,6 @@ func setup(model: Dictionary, start: Callable, header: HBoxContainer) -> void:
 	_start.custom_minimum_size = Vector2(322,84)
 	_start.pressed.connect(start)
 	footer.add_child(_start)
-	resized.connect(_fit)
-	_fit()
-	_switch(false)
 
 func _choice(parent: Control, seat: String, prefix: String, options: Array, index: int, caption: String) -> Choice:
 	var button := Choice.new()

@@ -1,5 +1,5 @@
 extends RefCounted
-## 战报只根据前后可见帧生成。实战结算独立读取协议报告中的胜因、LP 与统计。
+## 战报只用可见快照和确认事件。实战结算独立读取协议报告中的胜因、LP 与统计。
 
 const UI := preload("chrome.gd")
 const Style := UI.Style
@@ -19,19 +19,28 @@ static func entry(list: VBoxContainer, event: Dictionary, view: Callable) -> voi
 	list.add_child(plate)
 	var row := Style.row(plate,7)
 	if event.card:
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(43,60)
-		button.accessibility_name = event.card.name
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.pressed.connect(view)
-		row.add_child(button)
 		var face := Face.new()
-		button.add_child(face)
-		face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		face.custom_minimum_size = Vector2(43,60)
+		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(face)
 		face.setup(event.card,true)
+		# PanelContainer 将透明按钮叠在图文上，整行可点且不拉伸卡图。
+		var button := Button.new()
+		if event.kind == "activate": button.name = "ReviewEffect"
+		button.accessibility_name = event.caption
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.flat = true
+		button.add_theme_stylebox_override("hover",Style.panel(Color("8dddff20"),4))
+		button.add_theme_stylebox_override("pressed",Style.panel(Color("ffe19032"),4))
+		var focus := Style.panel(Color.TRANSPARENT,4)
+		focus.set_border_width_all(2)
+		focus.border_color = UI.GOLD
+		button.add_theme_stylebox_override("focus",focus)
+		button.pressed.connect(view)
+		plate.add_child(button)
 	elif not turn:
 		var icon := TextureRect.new()
-		icon.texture = Heart if event.kind == "lp" else Effect
+		icon.texture = Heart if event.kind in ["lp","damage","cost","recover"] else Effect
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		icon.self_modulate = tint
 		row.add_child(icon)
@@ -63,6 +72,16 @@ static func result(body: VBoxContainer, words: Dictionary, report: Dictionary) -
 			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			stack.add_child(item)
 			Style.fill(item,true)
+		if report.has("partners"):
+			for member in report.partners.slice(0 if key=="a" else 2,2 if key=="a" else 4):
+				var caption := Style.label(member.person.name,19,team)
+				var deck := Style.label(member.deck.name,17,UI.FOREGROUND)
+				for item in [caption,deck]:
+					item.clip_text = true
+					item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+					item.tooltip_text = item.text
+					item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					stack.add_child(item)
 	var stats := Style.row(body,12)
 	for key: String in ["turn","summons","chains","attacks"]:
 		var cell := Style.column(stats,0)
