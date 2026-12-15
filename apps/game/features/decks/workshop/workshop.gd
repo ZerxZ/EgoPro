@@ -417,6 +417,8 @@ func _sources_result(result: Dictionary, manual: bool) -> void:
 		_library.tooltip_text = words[result.error]
 		_feedback(_library.tooltip_text,true)
 		return
+	if not manual and result.total>0:
+		%Pool.show_loaded_source()
 	if result.get("deferred",false):
 		_feedback(words["workshop.sources_deferred"],true)
 		return

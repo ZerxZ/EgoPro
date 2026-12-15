@@ -16,32 +16,52 @@ static func prepare(editor: Control, folder: String) -> void:
 			image.save_jpg(path,0.86)
 
 static func run(flow: Node, browser: Control) -> void:
-	# 只统计当前页构建耗时，不把等待后台像素或下面的 GPU 回读计入按键处理。
 	if flow.get_window().size==Vector2i(620,1070): return
 	var stream := flow.app.current.get_node("LocalArtStream") as Node
+	var scroll: ScrollContainer = browser._scroll
+	var bar := scroll.get_v_scroll_bar()
+	var bottom := ceili(bar.max_value-bar.page)
+	var first: int = browser._selected.id
+	var step := maxi(1,floori(scroll.size.y/77.0)-1)*77
+	if bottom<=0:
+		flow._fail("art sample did not create a scrollable list")
+		return
+	# 快速来回后再逐段检查。只统计滚动触发的同步工作，不计解码和 GPU 回读。
 	var times: Array[int] = []
-	for page in [1,2,3,4,0,1,2,3,4,0]:
+	for part in [1,2,3,4,0,1,2,3,4,0]:
 		var start := Time.get_ticks_usec()
-		browser._find(page)
+		scroll.scroll_vertical = roundi(bottom*part/4.0)
 		times.append(Time.get_ticks_usec()-start)
 		await flow.get_tree().process_frame
 	times.sort()
 	var signatures := {}
 	var peak := 0
-	for page in [0,1,2,3,4,5,0]:
-		if page!=browser._page: browser._find(page)
+	var stops := range(0,bottom,step)
+	stops.append(bottom)
+	stops.append(0)
+	for offset in stops:
+		scroll.scroll_vertical = offset
+		await flow.get_tree().process_frame
 		await wait_ready(flow,stream)
 		if flow.failed: return
 		peak = maxi(peak,stream._recent.size())
-		for row in browser.items.get_children():
+		if browser._selected.get("id")!=first or browser._preview._code!=first or (
+				offset==bottom and browser.items._cells.has(first)) or (
+				offset==0 and not browser.items._cells.has(first)):
+			flow._fail("local art scrolling lost the preview or failed to recycle entries")
+			return
+		for row in browser.items._cells.values():
 			var code: int = row.card.id
 			var texture: Texture2D = row._thumbnail.face.illustration()
 			if code in [90079992,90079993]:
-				if texture: flow._fail("missing artwork received a stale texture")
+				if texture:
+					flow._fail("missing artwork received a stale texture")
+					return
 				continue
 			if not texture or texture.get_width()>384:
 				flow._fail("invalid or absent thumbnail")
 				return
+			if offset!=0 and signatures.has(code): continue
 			var signature := hash(texture.get_image().get_data())
 			if signatures.get(code,signature)!=signature:
 				flow._fail("same card changed after eviction")

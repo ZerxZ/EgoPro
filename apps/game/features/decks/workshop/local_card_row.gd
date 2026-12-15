@@ -19,6 +19,7 @@ var _grid := false
 
 func build() -> void:
 	theme_type_variation = &"WorkshopButton"
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	custom_minimum_size.y = 72
 	Skylight.fill(self)
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -81,8 +82,11 @@ func display(words: Dictionary, item: Dictionary) -> void:
 	_thumbnail.setup(card)
 	set_copies(words,card.copies)
 
+static func height_for(grid: bool, width: float) -> float:
+	return ceilf(maxf(width-12,54)*1.4)+59 if grid else 72.0
+
 func arrange(grid: bool, width: float) -> void:
-	custom_minimum_size.y = ceilf(maxf(width-12,54)*1.4)+59 if grid else 72.0
+	custom_minimum_size.y = height_for(grid,width)
 	if grid: _fit_name(width-9)
 	if grid==_grid: return
 	_grid = grid

@@ -47,12 +47,15 @@ static func run(flow: Node, editor: Control) -> void:
 	if not _correct(editor):
 		flow._fail("approved source order did not auto-load")
 		return
-	await flow._press("LocalPool")
+	if not editor.get_node("%Pool").is_local():
+		flow._fail("the reloaded source is mounted but the built-in pool is still selected")
+		return
 	await preload("catalog_art_check.gd").wait_ready(flow,editor.get_node("LocalArtStream"))
 	var tile := editor.find_child("Pool_90079999",true,false)
-	if not tile or not tile._thumbnail.face.illustration():
+	if not tile or not tile.is_visible_in_tree() or not tile._thumbnail.face.illustration():
 		flow._fail("missing artwork did not fall back to the next source")
 		return
+	await flow._page("workshop","01e-cdb-loaded")
 	await flow._press("LocalCards")
 	await flow._press("ManageSources")
 	if flow.failed: return
@@ -65,7 +68,7 @@ static func run(flow: Node, editor: Control) -> void:
 	await flow._page("workshop","01e-cdb-order")
 	await flow._press("SourceNone")
 	await _wait(flow,editor)
-	if editor.draft.mounted or not editor.draft.ready:
+	if editor.draft.mounted or not editor.draft.ready or editor.get_node("%Pool").is_local():
 		flow._fail("disabling local imports did not restore the built-in catalog")
 		return
 	print("SOURCES OK / three client folders + reset + reorder + auto-load + fallback + off")

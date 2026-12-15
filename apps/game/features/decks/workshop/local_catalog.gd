@@ -1,5 +1,5 @@
 extends RefCounted
-## 浏览页只持有当页结果。牌盘按实际入组编号取卡，图片只在需要绘制时索取。
+## 浏览页只持有可见区域附近的结果。牌盘按实际入组编号取卡，图片只在需要绘制时索取。
 
 var _page: Control
 var _edit: Callable
@@ -22,6 +22,7 @@ func start() -> void:
 	match result.get("state",""):
 		"unsupported": _page._library.hide()
 		"setup": _page._configure_sources()
+		"ready": _page._sources_result(result,false)
 		"loading":
 			_page._library.disabled = true
 			_page._library.tooltip_text = _page.words["workshop.local_loading"]

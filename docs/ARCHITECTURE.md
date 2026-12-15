@@ -77,11 +77,11 @@ EgoPro/
 
 [本地卡库](../modules/decks/README.md#本地卡库)与原生房间的卡片目录分开。[桥接](../apps/game/bridge/LocalCardMount.cs)首次进入工坊读取[本机偏好](../modules/profiles/Storage/LocalSourcePreferences.cs)，首次配置须由玩家确认。桌面三个客户端各自可覆盖根目录，Android 仅列 YGOProMobile。两端分文件保存来源标识、顺序、开关与路径或授权 URI。自定义来源与预置项统一排序。
 
-[只读合并](../modules/duel/Cards/LocalCardCollection.cs)按来源顺序保留首份卡文，按卡号记录可补图的来源。[桌面解析](../modules/duel/Cards/LocalCardSource.cs)逐段复验本机路径。[安卓桥接](../apps/game/bridge/AndroidCardStorage.cs)通过 Godot SAF 访问授权目录或单个文档，不把 URI 转成本机路径。SQLite 从内存只读加载，图库按需从散图或[可定位 ZIP](../modules/duel/Cards/LocalCardArchive.cs)读取。校验页面与草稿版本后才接收结果，离页取消未完成的任务。切换前校验各份草稿、原始快照与历史，无法安全切换时将生效时间延后至下次启动。右栏和独立浏览器按页查询，各自保留筛选状态，按编号共用[卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)。不挂外部 Lua。路径仅存本机来源偏好，卡文仅在内存中使用。角色档案、战报和发布资源不包含这些数据。
+[只读合并](../modules/duel/Cards/LocalCardCollection.cs)按来源顺序保留首份卡文，按卡号记录可补图的来源。[桌面解析](../modules/duel/Cards/LocalCardSource.cs)逐段复验本机路径。[安卓桥接](../apps/game/bridge/AndroidCardStorage.cs)通过 Godot SAF 访问授权目录或单个文档，不把 URI 转成本机路径。SQLite 从内存只读加载，图库按需从散图或[可定位 ZIP](../modules/duel/Cards/LocalCardArchive.cs)读取。校验页面与草稿版本后才接收结果，离页取消未完成的任务。切换前校验各份草稿、原始快照与历史，无法安全切换时将生效时间延后至下次启动。右栏和独立浏览器各自保留筛选条件，通过[查询窗口](../apps/game/features/decks/workshop/local_results.gd)按可见行取数。宿主每批返回至多 12 张，滚动时释放越界批次。两处按编号共用[卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)。不挂外部 Lua。路径仅存本机来源偏好，卡文仅在内存中使用。角色档案、战报和发布资源不包含这些数据。
 
 [本地卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)按页面版本校验，只接受当前库中的卡号。两个后台任务独立读盘、解码和缩图，主线程每帧最多上传两张纹理。[工坊](../apps/game/features/decks/workshop/local_art_stream.gd)只对存活的卡位保留待取图请求，按最近使用顺序缓存至多 36 张缩图，牌盘正在使用的纹理独立持有。原图只随详情保留。离页发出取消，销毁宿主前收回剩余任务。
 
-[关联索引](../modules/cards/CardCatalog.cs)按加载的声明建立，工坊只查询当前选卡的关联编号。[虚拟卡池](../apps/game/features/decks/workshop/pool_grid.gd)按可见行和上下缓冲行复用卡位，搜索和排序在数据上执行。手势按下时记录卡号、位置与卡位绑定版本。纵滑后释放卡位引用，点击与拖动遇到换牌则取消。
+[关联索引](../modules/cards/CardCatalog.cs)按加载的声明建立，工坊只查询当前选卡的关联编号。[虚拟卡池](../apps/game/features/decks/workshop/virtual_card_grid.gd)按可见行和上下缓冲行复用卡位，搜索和排序在数据上执行。手势按下时记录卡号、位置与卡位绑定版本。纵滑后释放卡位引用，点击与拖动遇到换牌则取消。
 
 ## 对局状态的归属
 

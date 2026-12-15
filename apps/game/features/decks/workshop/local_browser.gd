@@ -1,17 +1,17 @@
 extends "editor_sheet.gd"
-## 卡库由宿主只读载入。页面只保留当前页，查卡和翻页不改变工坊的选中卡或搜索记录。
+## 选择按卡片记录，独立于滚动中的可见卡位。
 
 signal inspect(code: int)
 signal configure
 
-const Entry := preload("local_card_row.gd")
 const Preview := preload("limit_preview.gd")
 const KINDS := ["","monster","spell","trap"]
 const Settings := preload("res://generated/starcity/art/icons/settings.svg")
 const GridIcon := preload("res://generated/starcity/art/icons/layers.svg")
 const ListIcon := preload("res://generated/starcity/art/icons/menu.svg")
 
-var items: GridContainer
+var items := preload("browser_grid.gd").new()
+var _results := preload("local_results.gd").new()
 var grid_mode := false
 var _request: Callable
 var _delay := Timer.new()
@@ -23,17 +23,14 @@ var _search: LineEdit
 var _toggle: Button
 var _tabs: Array[Button] = []
 var _kind := ""
-var _page := 0
 var _total := 0
-var _before: Button
-var _after: Button
-var _page_text: Label
 var _right: VBoxContainer
 var _preview: Preview
 var _add: Button
 var _side: Button
 var _feedback: Label
-var _selected: Entry
+var _selected: Dictionary = {}
+var _view_revision := 0
 
 func setup(text: Dictionary, request: Callable) -> void:
 	name = "LocalBrowser"
@@ -95,23 +92,13 @@ func _build_browser() -> void:
 		tab.pressed.connect(_filter.bind(kind))
 		_tabs.append(tab)
 	_scroll.reparent(left,false)
-	items = GridContainer.new()
-	items.name = "LocalResults"
-	items.add_theme_constant_override("h_separation",6)
-	items.add_theme_constant_override("v_separation",5)
-	content.add_child(items)
+	content.hide()
+	items.words = words
+	items.setup(_scroll)
+	items.picked.connect(_pick)
 	_scroll.resized.connect(_fit_results)
 	_none = _caption(left,"workshop.no_result",22,Ui.MUTED)
 	Skylight.fill(_none,true)
-	var pager := Skylight.row(left)
-	_before = Ui.button(pager,"LocalPrev",words["workshop.ban_page_before"])
-	_before.pressed.connect(_turn.bind(-1))
-	_page_text = Skylight.label("",19,Ui.PAPER)
-	_page_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Skylight.fill(_page_text)
-	pager.add_child(_page_text)
-	_after = Ui.button(pager,"LocalNext",words["workshop.ban_page_after"])
-	_after.pressed.connect(_turn.bind(1))
 	_right = Skylight.column(_panes,10)
 	Skylight.fill(_right)
 	Skylight.fill(_right,true)
@@ -138,77 +125,51 @@ func _build_browser() -> void:
 	_tabs[0].grab_focus.call_deferred()
 
 func _switch_view() -> void:
-	# 原位重排，不重新发起查询或重建卡面。右侧卡文保留当前的阅读位置。
+	var anchor := items.top_index()
+	_view_revision += 1
+	var pending := _view_revision
 	grid_mode = not grid_mode
 	_toggle.text = words["workshop.list" if grid_mode else "workshop.grid"]
 	_toggle.icon = ListIcon if grid_mode else GridIcon
 	_fit_results()
+	# 网格换回单列后内容高度会变大，等滚动条收到新上限再恢复位置。
 	await get_tree().process_frame
-	if is_visible_in_tree() and is_instance_valid(_selected):
-		_scroll.ensure_control_visible(_selected)
+	if pending==_view_revision and is_visible_in_tree():
+		_scroll.set_deferred("scroll_vertical",items.row_offset(anchor))
 
 func _fit_results() -> void:
-	if not items.is_inside_tree(): return
-	var available := maxf(_scroll.size.x-12,1)
-	var columns := 1
-	if grid_mode: columns = 6 if available>=600 else (4 if available>=372 else 3)
-	items.columns = columns
-	var width := floorf((available-6*(columns-1))/columns)
-	for entry: Entry in items.get_children():
-		entry.arrange(grid_mode,width)
+	if items.is_inside_tree(): items.arrange(grid_mode)
 
 func _filter(kind: String) -> void:
 	_kind = kind
 	_find()
 
-func _turn(step: int) -> void:
-	_find(_page+step if _delay.is_stopped() else 0)
-	if _before.disabled and _after.disabled: _tabs[KINDS.find(_kind)].grab_focus()
-	elif step<0 and _before.disabled: _after.grab_focus()
-	elif step>0 and _after.disabled: _before.grab_focus()
-
-func _find(page := 0) -> void:
+func _find() -> void:
 	_delay.stop()
-	var result: Dictionary = _request.call("local_search",page,_kind,_search.text.strip_edges())
+	_view_revision += 1
 	var focus := get_viewport().gui_get_focus_owner()
-	if focus and (content.is_ancestor_of(focus) or _right.is_ancestor_of(focus)):
+	if focus and (items.is_ancestor_of(focus) or _right.is_ancestor_of(focus)):
 		_tabs[KINDS.find(_kind)].grab_focus()
-	_selected = null
 	_scroll.scroll_vertical = 0
+	_results.search(_request,_kind,_search.text)
 	for i in _tabs.size(): Ui.select(_tabs[i],KINDS[i]==_kind)
-	_page = result.get("page",0)
-	var hits: Array = result.get("cards",[])
-	_scroll.visible = not hits.is_empty()
-	_none.visible = hits.is_empty()
-	_none.text = words[result.get("error","workshop.no_result")]
-	_right.visible = not hits.is_empty()
-	_count.text = words["workshop.local_count"].format({"matches":result.get("total",0),"total":_total})
-	_before.disabled = _page<=0
-	_after.disabled = _page+1>=result.get("pages",0)
-	_page_text.text = "" if hits.is_empty() else "%d  /  %d" % [_page+1,result.pages]
-	# 翻页时保留仍需的卡位，换名后再绑定，避免同一张卡在新旧页的位置冲突。
-	for entry: Entry in items.get_children():
-		if entry.get_index()>=hits.size() or entry.is_pressed():
-			items.remove_child(entry)
-			entry.queue_free()
-		else: entry.name = "Slot"+str(entry.get_index())
-	for i in hits.size():
-		var entry: Entry
-		if i<items.get_child_count(): entry = items.get_child(i)
-		else:
-			entry = Entry.new()
-			items.add_child(entry)
-			entry.build()
-			entry.pressed.connect(_pick.bind(entry))
-		entry.display(words,hits[i])
-		if not _selected: _pick(entry)
-	_fit_results()
+	_scroll.visible = _results.total>0
+	_none.visible = _results.total==0
+	_none.text = words[_results.error]
+	_right.visible = _results.total>0
+	_count.text = words["workshop.local_count"].format({"matches":_results.total,"total":_total})
+	items.display_results(_results)
+	if _results.total>0: _pick(_results.at(0))
+	else:
+		_selected = {}
+		items.select(0)
 
-func _pick(entry: Entry) -> void:
-	if _selected: _selected.select(false)
-	_selected = entry
-	entry.select(true)
-	var card := entry.card
+func _pick(card: Dictionary) -> void:
+	if not _delay.is_stopped():
+		_find()
+		return
+	_selected = card
+	items.select(card.id)
 	_preview.display(words,card)
 	_add.text = words["workshop.add_extra" if card.extra else "workshop.add_main"]
 	_feedback.text = ""
@@ -216,7 +177,7 @@ func _pick(entry: Entry) -> void:
 	_availability()
 
 func _availability() -> void:
-	var card := _selected.card
+	var card := _selected
 	var was_focused := _add.has_focus() or _side.has_focus()
 	_add.disabled = not card.add_error.is_empty()
 	_side.disabled = not card.side_error.is_empty()
@@ -224,33 +185,33 @@ func _availability() -> void:
 	_side.tooltip_text = words.get(card.side_error,"")
 	if _add.disabled and _side.disabled:
 		_feedback.text = _add.tooltip_text
-		if was_focused: _selected.grab_focus()
+		if was_focused:
+			var row := items._cells.get(card.id) as Button
+			if row: row.grab_focus()
+			else: _tabs[KINDS.find(_kind)].grab_focus()
 
 func _inspect(code: int) -> void:
 	if not _delay.is_stopped():
 		_find()
 		return
-	if _selected and _selected.card.id==code: inspect.emit(code)
+	if _selected.get("id")==code: inspect.emit(code)
 
 func _insert(zone: String) -> void:
 	if not _delay.is_stopped():
 		_find()
 		return
-	var card := _selected.card
+	var card := _selected
 	var result: Dictionary = _request.call("local_add",card.id,zone,"")
 	if result.has("error"):
 		_feedback.text = words[result.error]
 		_feedback.add_theme_color_override("font_color",Ui.WARNING)
 		return
-	# 同名异画、附加卡名和分区上限可能同时影响其它行，只更新当前页的额度。
-	var current: Dictionary = _request.call("local_search",_page,_kind,_search.text.strip_edges())
+	# 同名卡可能影响多行。按编号单独复验选中项，其余行在进入视口时读取新额度。
+	_results.invalidate()
+	items.display_results(_results)
+	var current: Dictionary = _request.call("local_card",card.id,"","")
 	if current.has("error"): return
-	for item: Dictionary in current.cards:
-		var row := items.get_node_or_null("LocalPick_"+str(item.id)) as Entry
-		if row:
-			row.card.add_error = item.add_error
-			row.card.side_error = item.side_error
-			row.set_copies(words,item.copies)
+	_selected = current
 	_availability()
 	if zone=="auto": zone = "extra" if card.extra else "main"
 	_feedback.text = words["workshop.added"].format({"name":card.name,"zone":words["workshop."+zone]})

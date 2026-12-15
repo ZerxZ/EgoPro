@@ -1,5 +1,5 @@
 extends Node
-## 只在工坊页面内复用缩图。待处理项仅记录弱引用，翻页销毁的卡位不再消耗上传带宽。
+## 只在工坊页面内复用缩图。待处理项仅记录弱引用，卡位换绑后可取消无人查看的旧图。
 
 const Art := preload("res://generated/egogui/cards/card_texture.gd")
 const MAX_THUMBNAILS := 36

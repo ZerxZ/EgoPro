@@ -125,6 +125,7 @@ func bind_local(request: Callable, label: String) -> void:
 	if _local:
 		if is_local(): _switch(0)
 		_local.clear_catalog()
+		_forget_local_position()
 		_sources[LOCAL].text = label
 		_sources[LOCAL].tooltip_text = label
 		_sources[LOCAL].visible = not label.is_empty()
@@ -134,7 +135,6 @@ func bind_local(request: Callable, label: String) -> void:
 	_panel.add_child(_local)
 	_local.setup(search.get_parent(),_advanced.get_parent(),_words,request)
 	_local.changed.connect(_change_local)
-	_touch_rows.append(_local)
 	# 第四个来源优先显示客户端原名，给原有三个入口保留文字和计数。
 	for source in _sources:
 		source.icon = null
@@ -153,17 +153,28 @@ func show_local() -> void:
 	_switch(LOCAL)
 	_sources[LOCAL].grab_focus.call_deferred()
 
+func show_loaded_source() -> void:
+	# 再进工坊和后台读库完成都默认展示本地卡。玩家已经在查卡时，保留其输入和焦点。
+	if not _local or _source!=0 or scroll.scroll_vertical>0: return
+	if not search.text.is_empty() or not filters.is_empty() or _limit>=0 or not _related_ids.is_empty(): return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus and is_ancestor_of(focus): return
+	_switch(LOCAL)
+
 func is_local() -> bool:
 	return _source==LOCAL
 
 func local_card(code: int) -> Dictionary:
-	return _local.card(code) if _local else {}
+	return _grid.card(code) if is_local() else {}
 
 func _change_local() -> void:
 	if not is_local(): return
-	_positions.erase(_key(false))
-	_positions.erase(_key(true))
+	_forget_local_position()
 	_apply()
+
+func _forget_local_position() -> void:
+	_positions.erase(_key(false,LOCAL))
+	_positions.erase(_key(true,LOCAL))
 
 func _search_changed(value: String) -> void:
 	if not is_local():
@@ -243,8 +254,8 @@ func _clear_cards() -> void:
 	_apply()
 	_sources[2].grab_focus()
 
-func _key(list_view := _list_mode) -> int:
-	return _source*5+(0 if is_local() else _limit)+(20 if list_view else 0)
+func _key(list_view := _list_mode, source := _source) -> int:
+	return source*5+(0 if source==LOCAL else _limit)+(20 if list_view else 0)
 
 func _filter(limit: int) -> void:
 	_positions[_key()] = scroll.scroll_vertical
@@ -315,10 +326,10 @@ func _apply(position := 0) -> void:
 	_filter_revision += 1
 	var pending := _filter_revision
 	if is_local():
-		if not _local.read_page(): return
-		_empty.text = _words[_local.empty_key]
-		_empty.visible = _local.cards.is_empty()
-		_grid.display(_local.cards)
+		if not _local.refresh(): return
+		_empty.text = _words[_local.results.error]
+		_empty.visible = _local.results.total==0
+		_grid.display_results(_local.results)
 	else: _apply_builtin()
 	await get_tree().process_frame
 	if pending==_filter_revision: scroll.set_deferred("scroll_vertical",position)
@@ -383,17 +394,15 @@ func _fit() -> void:
 	elif _split: columns = 5
 	var width := maxf(1,floorf(available/columns)-2)
 	var height := 120.0 if _list_mode else floorf(width*1.4)+20
-	if is_local() and not _list_mode:
-		var rows := 2 if columns==6 else 3
-		height = minf(height,maxf(124,floorf((scroll.size.y+4)/rows)-4))
 	_grid.fit(columns,Vector2(width,height),_list_mode)
 
 func _toggle_view(view: Button) -> void:
+	var anchor := _grid.top_index()
 	_positions[_key()] = scroll.scroll_vertical
 	_list_mode = not _list_mode
 	view.text = _words["workshop.grid" if _list_mode else "workshop.list"]
 	_fit()
-	_apply(_positions.get(_key(),0))
+	_apply(_grid.row_offset(anchor) if is_local() else _positions.get(_key(),0))
 
 func mark(card: Dictionary, counts: Dictionary) -> void:
 	# 浏览历史时保留当前位置，切回此页才重新按最近浏览顺序排列。
