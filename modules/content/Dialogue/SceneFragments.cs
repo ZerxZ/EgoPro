@@ -8,7 +8,7 @@ internal static class SceneFragments
 {
     internal static IEraFileSystem Load(IReadOnlyDictionary<string, string> files)
     {
-        var compiler = new EraCompiler();
+        var compiler = new EraCompiler(ScriptSandbox.CreateCatalog());
         var fragments = new EraMemoryFileSystem(readOnly: true);
         foreach (var (path, text) in files)
         {

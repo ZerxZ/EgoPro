@@ -72,6 +72,12 @@ public sealed class LobbyTests : StarCityCase
             var enabled = withSleeve with { FastDuelMotion = true };
             enabled.Write(directory);
             Assert.Equal(enabled, DisplayPreferences.Read(directory));
+            var quiet = enabled with { SoundEffects = false };
+            quiet.Write(directory);
+            Assert.Equal(quiet, DisplayPreferences.Read(directory));
+            var effectsOnly = enabled with { DuelMusic = false };
+            effectsOnly.Write(directory);
+            Assert.Equal(effectsOnly, DisplayPreferences.Read(directory));
             withSleeve.Write(directory);
             Assert.Equal(withSleeve, DisplayPreferences.Read(directory));
         }

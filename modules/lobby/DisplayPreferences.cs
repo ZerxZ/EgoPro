@@ -1,7 +1,8 @@
 namespace EgoPro.Lobby;
 
 public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMotion,
-    string Sleeve = "tide", bool FastDuelMotion = false, string UiTheme = "sky", string UiCustom = "")
+    string Sleeve = "tide", bool FastDuelMotion = false, string UiTheme = "sky", string UiCustom = "",
+    bool SoundEffects = true, bool DuelMusic = true)
 {
     public static bool Recognized(string frame) => frame is
         "framed" or "full" or "full_rules" or "rd_framed" or "rd_full" or "rd_full_rules";
@@ -35,7 +36,9 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
             var fast = rest is [_, var speed, ..] && bool.TryParse(speed, out var enabled) && enabled;
             var custom = rest is [_, _, _, var colors, ..] && ValidPalette(colors) ? colors : "";
             var theme = rest is [_, _, var key, ..] && ValidTheme(key, custom, available) ? key : "sky";
-            return new(frame, sparkle, reduced, sleeve, fast, theme, custom);
+            var effects = rest is not [_, _, _, _, var sfx, ..] || !bool.TryParse(sfx, out var playSfx) || playSfx;
+            var music = rest is not [_, _, _, _, _, var bgm, ..] || !bool.TryParse(bgm, out var playMusic) || playMusic;
+            return new(frame, sparkle, reduced, sleeve, fast, theme, custom, effects, music);
         }
         return new("full", true, false);
     }
@@ -52,7 +55,8 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
         try
         {
             File.WriteAllLines(temp,
-                [Frame, Foil.ToString(), ReduceMotion.ToString(), Sleeve, FastDuelMotion.ToString(), UiTheme, UiCustom]);
+                [Frame, Foil.ToString(), ReduceMotion.ToString(), Sleeve, FastDuelMotion.ToString(), UiTheme, UiCustom,
+                 SoundEffects.ToString(), DuelMusic.ToString()]);
             File.Move(temp, path, true);
         }
         finally { File.Delete(temp); }

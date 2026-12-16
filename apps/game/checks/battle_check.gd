@@ -44,12 +44,17 @@ func play(flow: Node, table: Control, result: Dictionary) -> void:
 				flow._fail("battle ended without two targeted strikes and a direct hit: "+str(_damage))
 			elif _record:
 				await flow.get_tree().create_timer(.8).timeout
+				if table.get_node("DuelMusic").playing:
+					flow._fail("battle music continued after the result fade")
 				table.set_meta("stop_recording",true)
 				await RenderingServer.frame_post_draw
 			return
 		if table.resolving():
 			if is_same(previous,cue): continue
 			if cue.kind=="strike":
+				if _record and not table.get_node("DuelMusic").playing:
+					flow._fail("battle music did not start")
+					return
 				var closing: bool = cue.get("final_blow",false)
 				if closing!=(_strikes==2):
 					flow._fail("final blow must match only the third battle")

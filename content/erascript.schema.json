@@ -2919,6 +2919,159 @@
       ]
     },
     {
+      "kind": "retail_product",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "店铺整盒预组，ID 引用本体开局预组或本体自由预组",
+      "topLevelSnippet": "retail_product(\"${1:retail_product_key}\")\n    $0",
+      "fields": {
+        "cost": {
+          "name": "cost",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每盒进货成本，正整数 DP",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "standard": {
+          "name": "standard",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "常规标价，须高于进货成本",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "premium": {
+          "name": "premium",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "溢价标价，须高于常规标价",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_cost",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cost",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每盒进货成本，正整数 DP",
+          "documentation": "【.erc retail_product】每盒进货成本，正整数 DP",
+          "snippet": "set_cost(${1:0})"
+        },
+        {
+          "name": "set_standard",
+          "signature": {
+            "parameters": [
+              {
+                "name": "standard",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "常规标价，须高于进货成本",
+          "documentation": "【.erc retail_product】常规标价，须高于进货成本",
+          "snippet": "set_standard(${1:0})"
+        },
+        {
+          "name": "set_premium",
+          "signature": {
+            "parameters": [
+              {
+                "name": "premium",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "溢价标价，须高于常规标价",
+          "documentation": "【.erc retail_product】溢价标价，须高于常规标价",
+          "snippet": "set_premium(${1:0})"
+        },
+        {
+          "name": "retail_product_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 retail_product 作用域",
+          "documentation": "【.erc】显式闭合当前 `retail_product(...)` 作用域块。",
+          "snippet": "retail_product_end()"
+        }
+      ]
+    },
+    {
       "kind": "rival",
       "aliases": [],
       "registryName": null,
@@ -3031,6 +3184,175 @@
           "detail": "显式结束当前 rival 作用域",
           "documentation": "【.erc】显式闭合当前 `rival(...)` 作用域块。",
           "snippet": "rival_end()"
+        }
+      ]
+    },
+    {
+      "kind": "single_price",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "散卡报价，ID 为 N、R、SR 或 UR。每个本体卡号只能列入一档",
+      "topLevelSnippet": "single_price(\"${1:single_price_key}\")\n    $0",
+      "fields": {
+        "codes": {
+          "name": "codes",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "本体卡号列表，已有卡包收录的卡按最高稀有度标价",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "buy": {
+          "name": "buy",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "玩家买入一张所付的 DP，须为高于卖出价的正整数",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "sell": {
+          "name": "sell",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "玩家卖出一张所得的 DP，限 1 至 4 的整数",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_codes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "codes",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "本体卡号列表，已有卡包收录的卡按最高稀有度标价",
+          "documentation": "【.erc single_price】本体卡号列表，已有卡包收录的卡按最高稀有度标价",
+          "snippet": "set_codes(${1:0})"
+        },
+        {
+          "name": "add_codes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "codes",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 codes 列表项",
+          "documentation": "【.erc single_price】追加 codes 列表项",
+          "snippet": "add_codes(${1:0})"
+        },
+        {
+          "name": "set_buy",
+          "signature": {
+            "parameters": [
+              {
+                "name": "buy",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "玩家买入一张所付的 DP，须为高于卖出价的正整数",
+          "documentation": "【.erc single_price】玩家买入一张所付的 DP，须为高于卖出价的正整数",
+          "snippet": "set_buy(${1:0})"
+        },
+        {
+          "name": "set_sell",
+          "signature": {
+            "parameters": [
+              {
+                "name": "sell",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "玩家卖出一张所得的 DP，限 1 至 4 的整数",
+          "documentation": "【.erc single_price】玩家卖出一张所得的 DP，限 1 至 4 的整数",
+          "snippet": "set_sell(${1:0})"
+        },
+        {
+          "name": "single_price_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 single_price 作用域",
+          "documentation": "【.erc】显式闭合当前 `single_price(...)` 作用域块。",
+          "snippet": "single_price_end()"
         }
       ]
     },

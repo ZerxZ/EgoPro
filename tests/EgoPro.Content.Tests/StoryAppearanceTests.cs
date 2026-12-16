@@ -6,6 +6,74 @@ namespace EgoPro.Content.Tests;
 public sealed partial class PackReaderTests
 {
     [Fact]
+    public void TheFullPortraitSetCanBeSelectedByDialogue()
+    {
+        string[] poses = ["normal", "smile", "happy", "excited", "serious", "confident", "proud", "smirk",
+            "blush", "shy", "flustered", "surprised", "shocked", "sad", "annoyed", "angry"];
+        var files = Sample();
+        files["scripts/scenes/intro.erk"] = "@EVENT(\"intro\")\n@KOJO expressions\n"
+            + string.Join('\n', poses.Select(p => $"    hayate.{p}: 现在轮到我了。"));
+        var lines = PackReader.Load(files).Scenes["intro"];
+        Assert.Equal(poses, lines.Select(line => line.Expression));
+    }
+
+    [Fact]
+    public void FaceLayersOnlyMatchTheirOriginalPoseAndYieldToCompletePortraits()
+    {
+        const string face = "art/actors/mei/default/shy.face.png";
+        const string sprite = "art/scenes/mei.png";
+        const string normal = "art/actors/mei/default/normal.png";
+        const string translated = "art/locales/ja/actors/mei/default/normal.png";
+        const string full = "art/actors/mei/default/shy.png";
+        var images = new HashSet<string> { face, sprite };
+        (string Texture, string? Body) Find() => StoryPortraits.ResolveLayers("mei", "default", "shy", images.Contains, "ja");
+        Assert.Equal((face, sprite), Find());
+        images.Add(normal);
+        Assert.Equal((face, normal), Find());
+        images.Add(translated);
+        Assert.Equal((translated, (string?)null), Find());
+        images.Add(full);
+        Assert.Equal((full, (string?)null), Find());
+        Assert.Throws<InvalidDataException>(() => StoryPortraits.ResolveLayers("mei", "default", "../shy", images.Contains));
+    }
+
+    [Fact]
+    public void SceneFragmentsAndResidentModsShareTheStoryExpressions()
+    {
+        var files = Sample();
+        const string fragment = "scripts/fragments/race.erk";
+        files[fragment] = """
+            @FRAGMENT race
+                hayate.annoyed: 又慢了一步。
+                hayate.sad: 差一点就破纪录了。
+                shiori.proud: 再看看计时器，我帮你校准了。
+            """;
+        files["scripts/scenes/intro.erk"] = """
+            @IMPORT { race } FROM "../fragments/race.erk"
+            @EVENT("intro")
+            @KOJO opening
+                @CALL race
+                hayate.surprised: 我刷新纪录了？
+            """;
+        var mod = Guest();
+        mod[TalkPath] = """
+            @TEXT greeting: 早班船到港了。
+            @EVENT("port_chat")
+            @KOJO greeting
+                lan.shy: 这艘船是我开的。
+                lan.serious: 现在风浪很大。
+                lan.proud: 我们还是准点到了。
+            """;
+        Assert.True(ContentAddons.Include(files, "harbour", AddonTests.Manifest, mod));
+        var scenes = PackReader.Load(files).Scenes;
+        Assert.Equal(["annoyed", "sad", "proud", "surprised"], scenes["intro"].Select(line => line.Expression));
+        Assert.Equal(["shy", "serious", "proud"], scenes["port_chat"].Select(line => line.Expression));
+
+        files[fragment] = files[fragment].Replace("hayate.annoyed", "hayate.annyoed");
+        Assert.Contains("ERA206", Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
+    }
+
+    [Fact]
     public void PortraitFallbackStaysInTheOutfitAndOnlyUsesLocalKeys()
     {
         var images = new HashSet<string>

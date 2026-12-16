@@ -41,7 +41,7 @@ def _scan_alpha(data, w, h):
     return left, top, w-1-right, h-1-bottom
 
 
-def inspect_png(path, kind):
+def inspect_png(path, kind, *, fixed_pose=False):
     spec = PRESETS[kind]
     blob = path.read_bytes()
     if not blob.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") or len(blob) < 33:
@@ -74,7 +74,7 @@ def inspect_png(path, kind):
         l, t, r, b = _scan_alpha(pixels, w, h)
         print(f"边距（左 上 右 下） {l} {t} {r} {b}", end="  ")
         margin = t if kind == "portrait" else min(l, t, r, b)
-        if margin < 6:
+        if margin < 6 and not fixed_pose:
             print("主体贴边，请检查原图")
             return False
     print("OK")

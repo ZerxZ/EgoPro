@@ -41,5 +41,6 @@ public sealed partial class Reading
     public bool UsesScenePortrait(string id) => pack.Rivals.Any(r => r.Id == id);
 
     public string RolePortrait(string id) =>
-        pack.Rivals.FirstOrDefault(r => r.Id == id)?.Portrait ?? pack.Residents.Single(r => r.Id == id).Portrait;
+        pack.Rivals.FirstOrDefault(r => r.Id == id)?.Portrait ??
+        pack.Residents.FirstOrDefault(r => r.Id == id)?.Portrait ?? "";
 }

@@ -15,6 +15,8 @@ const PAGES := {
 	"challenge": "world/challenge/challenge",
 	"replay": "duel/replay/replay",
 	"booster": "world/booster/booster",
+	"singles": "world/booster/singles",
+	"retail": "world/retail/retail",
 	"reveal": "world/reveal/reveal",
 	"rest": "world/rest/rest",
 	"dialogue": "story/dialogue/dialogue",

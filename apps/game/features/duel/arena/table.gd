@@ -13,7 +13,7 @@ const LINE_SECONDS := 1.45
 var _lines := preload("../speech/duel_lines.gd").new()
 var _speech := Speech.new()
 var _spoken := 0.0
-var _mat := preload("../match/astrolabe.gd").new()
+var _mat: TextureRect
 var _banner := preload("../match/turn_banner.gd").new()
 var _field := preload("../match/field.gd").new()
 var _phases := preload("../match/phases.gd").new()
@@ -43,8 +43,6 @@ var sequence := preload("watch_sequence.gd").new()
 func _ready() -> void:
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
-	add_child(_mat)
-	_mat.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_field)
 	_field.add_child(_banner)
 	_field.touched.connect(_inspect)
@@ -93,7 +91,12 @@ func _ready() -> void:
 		if is_inside_tree() and _angle: dock_status(sequence.show.visible))
 	resized.connect(_fit)
 
-func prepare(words: Dictionary, path: String) -> void:
+func prepare(words: Dictionary, path: String, backdrop: Control) -> void:
+	_mat = preload("../match/astrolabe.gd").new()
+	backdrop.add_child(_mat)
+	_mat.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_mat.visible = visible
+	visibility_changed.connect(func(): _mat.visible = visible)
 	_words = words
 	sleeve = preload("res://generated/egogui/cards/sleeve.gd").get_texture(path)
 	_field.words = words
@@ -112,6 +115,7 @@ func prepare(words: Dictionary, path: String) -> void:
 	_fit()
 
 func reset(words: Dictionary, seats: Array[Dictionary], lines: Dictionary, open: bool) -> void:
+	_mat.modulate = Color.WHITE
 	sequence.reset()
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED
@@ -170,7 +174,7 @@ func review(entries: Array) -> void:
 func _fit_phases() -> void:
 	_phases.fit(_field.grid.phases,mode!=Views.Mode.FLAT and size.y<=size.x*1.05)
 
-func present(frame: Dictionary, animated := true, entrance: Control = null) -> void:
+func present(frame: Dictionary, animated := true, entrance: Control = null) -> bool:
 	var handoff: bool = animated and frame.turn != _frame.get("turn",0)
 	if not _open and frame.has("hands"):
 		frame = frame.duplicate()
@@ -178,7 +182,7 @@ func present(frame: Dictionary, animated := true, entrance: Control = null) -> v
 	_frame = frame
 	_visible_cards.clear()
 	_field.show()
-	_field.set_board({"a":_side("A",frame.a),"b":_side("B",frame.b),
+	var arrival: bool = _field.set_board({"a":_side("A",frame.a),"b":_side("B",frame.b),
 		"cues":frame.get("cues",[])},entrance,navigation.visible)
 	_phases.show()
 	_phases.present(frame,[])
@@ -195,6 +199,7 @@ func present(frame: Dictionary, animated := true, entrance: Control = null) -> v
 		_faces[i].present(holder.hand if known else [],_words["scout.unknown"])
 	_describe_turn()
 	if handoff: _banner.announce(_words,frame,_actor())
+	return arrival
 
 func _holder(team: int) -> Dictionary:
 	if not _open: return {}
@@ -206,6 +211,7 @@ func _holder(team: int) -> Dictionary:
 
 ## 结束后留下只读盘面。先撤走所有手牌与阅读层，再投影最后的公开帧。
 func finish(last: Dictionary) -> void:
+	_mat.modulate = Color("ffffff55")
 	sequence.reset()
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED

@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 uniform vec2 extent;
 uniform vec2 origin;

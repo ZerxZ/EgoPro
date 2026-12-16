@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 uniform vec4 tint : source_color;
 uniform float progress : hint_range(0.0, 1.0);

@@ -1,0 +1,4 @@
+retail_product("vanguard_leon")
+    set_cost(240)
+    set_standard(310)
+    set_premium(380)

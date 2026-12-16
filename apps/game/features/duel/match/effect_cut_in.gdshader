@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool has_picture;

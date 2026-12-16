@@ -55,7 +55,7 @@ public partial class BackendBridge : Node
             var directory = System.Environment.GetEnvironmentVariable("EGOPRO_GAME_SLOTS");
             if (string.IsNullOrWhiteSpace(directory))
                 directory = ProjectSettings.GlobalizePath("user://profiles");
-            var desk = new FrontDesk(new Prologue(pack, cards, directory), directory);
+            var desk = new FrontDesk(new Prologue(pack, cards, directory, allowTestFunds: OS.IsDebugBuild()), directory);
             if (_desk?.Area == Area.Home) desk.Act(0, "enter");
             var model = LobbyPresenter.Build(desk, files);
             var settings = DisplayPreferences.Read(directory, files.ThemeIds);
@@ -70,6 +70,7 @@ public partial class BackendBridge : Node
             {
                 ["ui_themes"] = themes, ["ui_theme"] = settings.UiTheme, ["ui_custom"] = settings.UiCustom,
                 ["card_frame"] = settings.Frame, ["card_foil"] = settings.Foil,
+                ["sound_effects"] = settings.SoundEffects, ["duel_music_muted"] = !settings.DuelMusic,
                 ["local_art_windows"] = LoadArtWindows(directory),
                 ["sleeve_id"] = settings.Sleeve, ["fast_duel_motion"] = settings.FastDuelMotion,
                 ["sleeves"] = new Map { ["tide"] = PackFiles.Root + "art/scenes/tide_sleeve.png", ["astral"] = CardPreview.Trim },
@@ -140,6 +141,8 @@ public partial class BackendBridge : Node
                     Sleeve = Preference("sleeve_id", current.Sleeve),
                     Foil = Toggle("card_foil", current.Foil),
                     ReduceMotion = Toggle("reduce_motion", current.ReduceMotion),
+                    SoundEffects = Toggle("sound_effects", current.SoundEffects),
+                    DuelMusic = Toggle("duel_music", current.DuelMusic),
                     FastDuelMotion = Toggle("fast_duel_motion", current.FastDuelMotion),
                     UiTheme = Preference("ui_theme", current.UiTheme),
                     UiCustom = Preference("ui_custom", current.UiCustom)
@@ -171,14 +174,48 @@ public partial class BackendBridge : Node
                 return flag.AsBool();
             }
             string Field(string key) => data.TryGetValue(key, out var v) ? v.AsString() : "";
+            if (_desk.Area == Area.Story && _desk.Story.Screen == Page.Singles &&
+                (action.StartsWith("single_", StringComparison.Ordinal) || action == "back" && _desk.Story.Singles!.HasPending))
+            {
+                var input = Preference("count", "") + ":" + Preference("key", "");
+                _desk.Act(revision, action, input);
+                EmitSignal(SignalName.Changed, new Map
+                {
+                    ["screen"] = "singles", ["revision"] = _desk.Revision, ["refresh"] = "trade",
+                    ["store"] = SinglePresenter.Show(_desk.Story, _desk.Story.Current!, refresh: true)
+                });
+                return;
+            }
+            if (action.StartsWith("cart_", StringComparison.Ordinal))
+            {
+                if (_desk.Area != Area.Story || _desk.Story.Screen != Page.Booster)
+                    throw new CampaignException("error.intent");
+                var key = Preference("key", "");
+                if (action == "cart_set") key = Preference("count", "") + ":" + key;
+                _desk.Act(revision, action, key);
+                // 加减与勾选只更新清单。付款才需要同步个人库存、可购数量和余额。
+                if (action != "cart_pay")
+                {
+                    EmitSignal(SignalName.Changed, new Map
+                    {
+                        ["screen"] = "booster", ["revision"] = _desk.Revision, ["refresh"] = "cart",
+                        ["cart"] = CartPresenter.Show(_desk.Story, _desk.Story.Current!)
+                    });
+                    return;
+                }
+                EmitSignal(SignalName.Changed, LobbyPresenter.Build(_desk, _files));
+                return;
+            }
             string value = action switch
             {
                 "register" => Field("name"),
                 "resume" or "talk" or "reply" => Field("id"),
                 "cast" => Field("ids"),
-                "choose" or "edit" => Field("deck_id"),
+                "choose" or "edit" or "select_product" => Field("deck_id"),
+                "select_pack" or "shop_pack" or "shop_box" or "browse_box" or "shop_single" => Preference("product_id", ""),
                 "visit" => Field("activity"),
                 "rewind" => Field("index"),
+                "store_pack" or "open_pack" => Preference("count", ""),
                 _ => ""
             };
             var source = action == "local_trial" ? _trialSetup.Take(_desk) : null;

@@ -96,11 +96,12 @@ internal sealed class PackFiles
                 throw new InvalidDataException($"外观缺少基础图 {path}");
     }
 
-    internal string Portrait(string portrait, string expression, string appearance = "default")
+    internal (string Texture, string? Body) Portrait(string portrait, string expression, string appearance = "default")
     {
         string root = FindSceneRoot(portrait) ?? throw new InvalidDataException($"缺少立绘 {portrait}");
-        return root + StoryPortraits.Resolve(portrait, appearance, expression,
+        var (texture, body) = StoryPortraits.ResolveLayers(portrait, appearance, expression,
             file => ResourceLoader.Exists(root + file, "Texture2D"), TranslationServer.GetLocale());
+        return (root + texture, body == null ? null : root + body);
     }
 
     internal string? StageBackground(string id)

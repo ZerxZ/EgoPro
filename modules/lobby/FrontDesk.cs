@@ -59,7 +59,7 @@ public sealed class FrontDesk
             Area.Loadout when action == "choose" => Equip(value),
             Area.Loadout when action == "edit" => Workshop.Open(value),
             Area.Loadout when action == "new_deck" => Workshop.OpenBlank(),
-            Area.Workshop when Workshop.Personal => FromPersonal(action),
+            Area.Workshop when Workshop.Personal => FromPersonal(action, value),
             Area.Workshop when action == "local_trial" => StartTrial(local: true),
             Area.Workshop when action == "duel" => StartTrial(local: false),
             Area.Duel when Borrowed != null => ReturnToTable(action),
@@ -96,11 +96,12 @@ public sealed class FrontDesk
         return Area.Duel;
     }
 
-    private Area FromPersonal(string action)
+    private Area FromPersonal(string action, string value)
     {
-        if (action == "shop")
+        if (action is "shop" or "shop_pack" or "shop_box" or "shop_single")
         {
-            story.Act(story.Revision, action);
+            story.Act(story.Revision, action, value);
+            story.Singles?.ProtectDraft(story.ActiveDeck, Workshop.Current!);
             _shoppingForDraft = true;
             Workshop.ClearSelection();
             return Area.Story;
@@ -156,6 +157,8 @@ public sealed class FrontDesk
     private Area Play(string action, string value, string gender)
     {
         story.Act(story.Revision, action, value, gender);
+        if (_shoppingForDraft && action == "singles")
+            story.Singles!.ProtectDraft(story.ActiveDeck, Workshop.Current!);
         if (_shoppingForDraft && story.Screen == Page.Challenge)
         {
             _shoppingForDraft = false;

@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 uniform bool moving = true;
 
 void fragment() {

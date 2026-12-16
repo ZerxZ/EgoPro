@@ -66,7 +66,7 @@ func setup(model: Dictionary) -> void:
 	_lines = model.duel_lines
 	_back = action(%Header, "Back", "arena.back", "back")
 	Formation.back(_back)
-	%Table.prepare(words,model.sleeve)
+	%Table.prepare(words,model.sleeve,%Shade)
 	var plate_box := PanelContainer.new()
 	_caption_style.bg_color = Color.TRANSPARENT
 	_caption_style.content_margin_left = 10
@@ -288,6 +288,8 @@ func _begin(confirmed_directory: String) -> void:
 	adapt()
 	%Table.offset_bottom = 0.0
 	%Table.modulate = Color.WHITE
+	# 实况的全屏特效可越过安全区；结算和录像仍需裁掉底栏后的手牌。
+	%Table.clip_contents = false
 	%Table.reset(words,_seats,_lines,_mode.button_pressed)
 	%Table.show()
 	var people := PackedStringArray()
@@ -331,6 +333,7 @@ func _process(delta: float) -> void:
 	if frame.has("winner") or frame.has("error"):
 		_finish(frame)
 	else:
+		if not %Table.has_frame(): $DuelMusic.begin(_paused)
 		%Table.sequence.receive(frame,_rate,_paused)
 		_inspect.visible = _mode.button_pressed and %Table._frame.has("hands")
 		%Table.status.text = _progress(_status.call())
@@ -365,6 +368,7 @@ func _toggle_pause() -> void:
 	if not is_processing() or _reading(): return
 	%Table.clear_banner()
 	_paused = not _paused
+	$DuelMusic.stream_paused = _paused
 	%Table.sequence.pause(_paused)
 	_next.visible = _paused
 	%Table.fit_playback()
@@ -382,6 +386,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_V: %Table.switch_view()
 		KEY_F: _toggle_speed()
+		KEY_M:
+			if not is_visible_in_tree() or not $DuelMusic.toggle_mute(event): return
 		KEY_K: _toggle_pause()
 		KEY_N: _step_once()
 		_: return
@@ -395,6 +401,7 @@ func _toggle_speed() -> void:
 
 func _finish(result: Dictionary) -> void:
 	set_process(false)
+	$DuelMusic.finish()
 	_paused = false
 	_close_viewer()
 	_inspect.hide()
@@ -407,6 +414,7 @@ func _finish(result: Dictionary) -> void:
 	_next.hide()
 	_speed.hide()
 	%Lineup.hide()
+	%Table.clip_contents = true
 	%Table.finish(result.get("last",{}))
 	if result.has("error"):
 		%Table.visible = %Table.has_frame()
@@ -420,6 +428,8 @@ func _finish(result: Dictionary) -> void:
 	_end.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end.footer_changed.connect(_fit_footer)
 	_end.setup(result, words, _waiting(result), _start, _menu)
+	if result.has("winner") and not result.has("error"):
+		GameSfx.play(_end,&"finish")
 
 func _set_title(key: String) -> void:
 	var interrupted := key == "arena.failed"
@@ -434,6 +444,7 @@ func _fit_footer(height: float) -> void:
 
 func _clear_result() -> void:
 	if is_instance_valid(_end):
+		$DuelMusic.stop()
 		_end.footer_changed.disconnect(_fit_footer)
 		_end.hide()
 		_end.queue_free()

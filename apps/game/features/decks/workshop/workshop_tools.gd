@@ -26,7 +26,7 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 		_recipes = Recipes.new()
 		add_child(_recipes)
 		_recipes.dismissed.connect(_close)
-		_recipes.applied.connect(_imported)
+		_recipes.applied.connect(_imported.bind(tool=="save"))
 		_recipes.edited.connect(page.apply_draft)
 		_recipes.setup(page.words,edit,page.draft,tool=="save",page.cards,_cover)
 	else:
@@ -36,10 +36,11 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 		dialog.applied.connect(_imported)
 		dialog.setup(page.words,edit,page.draft.revision)
 
-func _imported(draft: Dictionary) -> void:
+func _imported(draft: Dictionary, saved := false) -> void:
 	# 故事导入替换的是同一角色的草稿，不会换配方 ID。
 	if draft.id != _page.draft.id or draft.has("owned"): _page._select_first(draft)
 	_page.apply_draft(draft)
+	if saved: GameSfx.play(_page,&"save")
 	_close()
 
 func _cover(code: int) -> Dictionary:
@@ -50,6 +51,7 @@ func _cover(code: int) -> Dictionary:
 func _draw_hand() -> void:
 	var result: Dictionary = _edit.call(_page.draft.revision,"draw",0,"","")
 	if result.has("error"):
+		GameSfx.play(_page,&"error")
 		_close()
 		return
 	if is_instance_valid(_practice):

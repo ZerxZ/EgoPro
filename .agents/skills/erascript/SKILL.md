@@ -82,7 +82,7 @@ EgoPro 的译文以工作台 `--export-text '@base'` 或 `--export-text ryugu_si
 
 复用[双人预设](../../../content/projects/starcity/scripts/fragments/letter.erk)时写 `@CALL pair("hayate", "shiori")`。`@SHOW` 登场后才能 `@MOVE`。用 `[@MOVE hayate left & @MOVE shiori right]` 同时换位，每个站位限一人。`@CAMERA left 1.12 0.3` 以左侧为焦点，站位和焦点只用 `left`、`center`、`right`，倍率限 1 到 2。`@CAMERA center` 复位，`@HIDE_ALL` 全员退场。
 
-发言人用 `hayate.smile:` 选表情。已登场的听者用 `[@FACE hayate normal & @CAMERA left 1.12]`。`@LOOK hayate coat` 保留表情和站位，要求同包有 `art/actors/hayate/coat/normal.png`。表情图缺失时回退到同外观的普通表情。`@LOOK hayate default` 恢复默认外观。详见[外观规则](../../../modules/content/README.md)。
+发言人用 `hayate.smile:` 选表情。星辉城两位宿敌及涂山、龙宫两组姐妹已配好 [16 种表情](../../../modules/content/README.md#剧情表情)。`serious`、`annoyed`、`sad`、`proud` 由宿主的 [ScriptSandbox](../../../modules/content/EraScript/ScriptSandbox.cs) 注册，正篇和片段共用同一组表情键。已登场的听者用 `[@FACE hayate normal & @CAMERA left 1.12]`。`@LOOK hayate coat` 保留表情和站位，要求同包有 `art/actors/hayate/coat/normal.png`。可用完整表情 PNG 或同尺寸的 `<表情>.face.png` 差分。两者都缺失时回退到同外观的普通表情。`@LOOK hayate default` 恢复默认外观。详见[外观规则](../../../modules/content/README.md)。
 
 自动翻页只替代隐式句尾确认。保留 `[-]`、`[PAUSE]` 的明确确认和 `[WAIT 0.3]` 的定时等待。EgoPro 记住当前句内的拍号，恢复时不重播已经发出的动作和声音。读完整句才推进已读范围，回看排除和是否已读分别判断。改稿后旧书签失效。
 

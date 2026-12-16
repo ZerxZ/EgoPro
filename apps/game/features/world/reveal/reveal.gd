@@ -8,6 +8,7 @@ const CardHeading := preload("res://generated/egogui/cards/zoom_header.gd")
 const Effects := preload("res://generated/egogui/cards/effect_text.gd")
 const Stage := preload("stage.gd")
 const Gallery := preload("gallery.gd")
+const PackRow := preload("pack_row.gd")
 const Packet := preload("res://features/world/booster/packet.gd")
 const ICONS := "res://generated/starcity/art/icons/"
 const MIST := Color("acd3ea")
@@ -19,17 +20,19 @@ const MIST := Color("acd3ea")
 
 var _receipt: Dictionary
 var _index := 0
+var _seen: Dictionary = {}
+var _opened: Dictionary = {}
 var _grouped := false
 var _from_gallery := false
 var _animate := true
 var _previous: Button
 var _next: Button
+var _next_pack: Button
 var _all: Button
 var _replay: Button
 var _toggle: Button
 var _heading: Label
-var _progress: HBoxContainer
-var _return_tile := ""
+var _row: PackRow
 var _fade: Tween
 
 
@@ -47,6 +50,7 @@ func setup(model: Dictionary) -> void:
 	if _receipt.replay:
 		_show_all()
 	else:
+		if _receipt.paid and _animate: GameSfx.play(self, &"purchase")
 		_begin()
 
 
@@ -62,16 +66,14 @@ func _controls() -> void:
 	if _receipt.replay: caption = words["reveal.replay"] + "  ·  " + caption
 	payment.add_child(Skylight.label(caption, 20, MIST))
 	payment.add_child(Skylight.label(words["reveal.balance"].format(_receipt), 22, Palette.gold()))
-	_progress = Skylight.row(canvas, 6)
-	_progress.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
-	for i in _receipt.pulls.size():
-		var marker := ColorRect.new()
-		Skylight.fill(marker)
-		_progress.add_child(marker)
 	_previous = _button(%Footer, "PreviousCard", "previous", "layers", _turn.bind(-1))
 	_all = _button(%Footer, "ShowAll", "all", "fast-forward", _show_all)
+	if _receipt.pack_count > 1:
+		_next_pack = _button(%Footer, "NextPack", "next_pack", "square-stack", _skip_pack)
 	_next = _button(%Footer, "NextCard", "next", "chevron-right", _turn.bind(1), true)
 	_replay = _button(%Footer, "ReplayPack", "again", "refresh-cw", _begin)
+	# 重播与翻牌互斥。首帧不能让第五个按钮撑宽竖屏的操作栏。
+	_replay.hide()
 	_heading = Skylight.label("", 34, Color.WHITE)
 	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	canvas.add_child(_heading)
@@ -80,7 +82,7 @@ func _controls() -> void:
 func _button(parent: Control, id: String, key: String, icon: String, callback: Callable, gold := false) -> Button:
 	var button := Nav.new()
 	button.configure(id, words["reveal." + key], load(ICONS + icon + ".svg"), "sun" if gold else "navy")
-	button.custom_minimum_size = Vector2(192, 66)
+	button.custom_minimum_size = Vector2(178 if _receipt.pack_count > 1 else 192, 66)
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -88,25 +90,30 @@ func _button(parent: Control, id: String, key: String, icon: String, callback: C
 
 func _begin() -> void:
 	_index = 0
+	_seen.clear()
+	_opened.clear()
 	_from_gallery = false
 	_grouped = false
 	_display(0, true)
 
 
 func _turn(step: int) -> void:
-	if _index + step < 0: return
+	if step == 0 or _index + step < 0: return
 	if _index + step >= _receipt.pulls.size():
 		_show_all()
 		return
 	_index += step
-	_display(step)
+	var new_pack: bool = not _from_gallery and not _opened.has(_receipt.pulls[_index].pack_index)
+	_display(1 if step > 0 else -1, new_pack)
+
+
+func _skip_pack() -> void:
+	_turn(_receipt.pack_size - _receipt.pulls[_index].slot + 1)
 
 
 func _select(index: int) -> void:
 	_index = index
 	_from_gallery = true
-	var owner := get_viewport().gui_get_focus_owner()
-	_return_tile = str(owner.name) if owner and _gallery.is_ancestor_of(owner) else ""
 	_display(1)
 
 
@@ -119,16 +126,16 @@ func _display(step: int, sealed := false) -> void:
 	_previous.disabled = _index == 0
 	_previous.modulate.a = 0.4 if _previous.disabled else 1.0
 	_next.visible = _index + 1 < _receipt.pulls.size()
-	_progress.show()
-	for i in _progress.get_child_count():
-		var marker := _progress.get_child(i) as ColorRect
-		marker.color = Packet.COLORS[_receipt.pulls[i].rarity] if i <= _index else Color("21405a")
-		marker.modulate.a = 0.63 if i < _index else 1.0
+	if _next_pack:
+		_next_pack.show()
+		_next_pack.disabled = pull.pack_index == _receipt.pack_count
+		_next_pack.modulate.a = 0.4 if _next_pack.disabled else 1.0
+	_opened[pull.pack_index] = true
 	_replay.hide()
 	if _toggle: _toggle.hide()
 	_reading.hide()
 	_read_card(pull)
-	_stage.display(pull.card, Packet.COLORS[pull.rarity], step, sealed)
+	_stage.display(pull, step, sealed)
 	if _next.visible: _next.grab_focus()
 	else: _all.grab_focus()
 
@@ -151,7 +158,15 @@ func _read_card(pull: Dictionary) -> void:
 	if pull.owned != pull.after:
 		status.add_child(Skylight.label(words["reveal.owned"].format(pull), 21, MIST))
 	status.add_child(Skylight.label(words["reveal.position"].format(
-		{"index": _index + 1, "total": _receipt.pulls.size()}), 23, Palette.gold()))
+		{"index": pull.slot, "total": _receipt.pack_size}), 23, Palette.gold()))
+	if _receipt.pack_count > 1:
+		var location := Skylight.row(body, 12)
+		var pack := Skylight.label(words["reveal.pack_number"].format(
+			{"index":pull.pack_index,"total":_receipt.pack_count}), 22, MIST)
+		Skylight.fill(pack)
+		location.add_child(pack)
+		if pull.slot == _receipt.pack_size:
+			location.add_child(Skylight.label(words["reveal.guaranteed"], 21, Palette.gold()))
 	var scroll := ScrollContainer.new()
 	scroll.name = "CardEffects"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -159,6 +174,9 @@ func _read_card(pull: Dictionary) -> void:
 	body.add_child(scroll)
 	var content := Skylight.column(scroll, 20)
 	Skylight.fill(content)
+	_row = PackRow.new()
+	body.add_child(_row)
+	_row.picked.connect(_turn)
 	if pull.card.is_empty():
 		content.add_child(line(pull.name, 32, Color.WHITE))
 		content.add_child(line(words["reveal.unavailable"], 22, MIST))
@@ -178,6 +196,13 @@ func _read_card(pull: Dictionary) -> void:
 
 
 func _show_reading() -> void:
+	# 查看收据或往回翻只响翻牌声。主动重播会重新开始这段揭示。
+	var first := not _from_gallery and not _seen.has(_index)
+	_row.setup(_receipt,_index,_seen,words,_from_gallery,_animate and first)
+	var rare: bool = first and _receipt.pulls[_index].rarity in ["SR", "UR"]
+	if first: _seen[_index] = true
+	if rare: _stage.celebrate()
+	GameSfx.play(_stage, &"rare" if rare else &"reveal")
 	_reading.show()
 	if not _animate: return
 	if _fade: _fade.kill()
@@ -189,19 +214,21 @@ func _show_reading() -> void:
 func _show_all() -> void:
 	_stage.stop()
 	_reading.hide()
-	_progress.hide()
 	_all.hide()
 	_next.hide()
+	if _next_pack: _next_pack.hide()
 	_previous.hide()
 	_replay.show()
 	_heading.show()
 	_glow.material.set_shader_parameter("tint", Color("3b97d4"))
 	_glow.position = (canvas.size - _glow.size) * 0.5
-	_list()
-	var tile: Button = _gallery.get_node_or_null(_return_tile) as Button if _return_tile else null
-	if _from_gallery and tile: tile.grab_focus()
-	else: _toggle.grab_focus()
-	_from_gallery = false
+	if _from_gallery:
+		_from_gallery = false
+		_toggle.show()
+		_gallery.resume()
+	else:
+		_list()
+		_toggle.grab_focus()
 
 
 func _toggle_summary() -> void:
@@ -212,6 +239,8 @@ func _toggle_summary() -> void:
 
 func _list() -> void:
 	_heading.text = words["reveal.groups" if _grouped else "reveal.list"]
+	if _receipt.pack_count > 1:
+		_heading.text = words["reveal.groups" if _grouped else "reveal.sequence"] + "    " + words["reveal.batch"].format(_receipt)
 	if _toggle:
 		%Footer.remove_child(_toggle)
 		_toggle.queue_free()
@@ -254,14 +283,12 @@ func adapt() -> void:
 	%Header.size = Vector2(width, 66)
 	%Footer.position = Vector2(left, canvas.size.y - 86)
 	%Footer.size = Vector2(width, 66)
-	_progress.size = Vector2(604, 4)
-	_progress.position = Vector2((canvas.size.x - _progress.size.x) * 0.5, %Footer.position.y - 14)
 	_heading.position = Vector2(left, top)
 	_heading.size = Vector2(width, 60)
 	_gallery.arrange(Rect2(left, top + 60, width, height - 60), tall)
 	var hero := Rect2(left, top, width * 0.49, height)
 	if tall:
-		hero.size = Vector2(width, height * 0.55)
+		hero.size = Vector2(width, height * 0.47)
 		_reading.position = Vector2(left, hero.end.y + 16)
 		_reading.size = Vector2(width, height - hero.size.y - 16)
 	else:

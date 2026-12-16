@@ -88,6 +88,19 @@ func setup(model: Dictionary) -> void:
 	apply_draft(model.draft)
 	%Selection.find_child("Inspect",true,false).grab_focus.call_deferred()
 	_local.start.call_deferred()
+	if _personal and model.has("shop_return"):
+		_resume_shopping.call_deferred(model.shop_return)
+
+func shop_bookmark() -> Dictionary:
+	if not _personal: return {}
+	return {"code":_code,"zone":_zone,"index":_index,"page":_modes.current_page(),"pool":%Pool.bookmark()}
+
+func _resume_shopping(state: Dictionary) -> void:
+	if is_queued_for_deletion(): return
+	_modes.restore_page(state.page)
+	_select(state.code,state.zone,false,state.index)
+	%Pool.restore(state.pool)
+	if _modes.split: _focus_editor()
 
 func _bind_slot(tile: Slot) -> void:
 	%Gesture.attach(tile)
@@ -349,12 +362,21 @@ func _drop(code: int, source: String, target: String, index: int, destination: i
 
 func _submit(verb: String, code := 0, zone := "", source := "") -> void:
 	if verb in ["add","duplicate","move"] and cards.get(code,{}).get("unavailable",false):
+		GameSfx.play(self,&"error")
 		_feedback(words["trial.unavailable"].format({"count":1}),true)
 		return
 	var next: Dictionary = _edit.call(draft.revision,verb,code,zone,source)
 	if next.has("error"):
+		GameSfx.play(self,&"error")
 		_feedback(words[next.error],true)
 		return
+	# 原位放回、已排序等操作也能成功返回，只有草稿实际变化才发声。
+	if next.revision != draft.revision:
+		match verb:
+			"add","duplicate": GameSfx.play(self,&"insert")
+			"remove": GameSfx.play(self,&"remove")
+			"shuffle": GameSfx.play(self,&"shuffle")
+			"move","reorder","sort","undo","redo": GameSfx.play(self,&"settle")
 	if verb=="reorder":
 		_index = int(source)
 		_zone = zone
@@ -447,7 +469,10 @@ func _list_stock() -> void:
 	list.shop.connect(func():
 		close_modal()
 		intent.emit("shop",{}))
-	list.setup(words,cards,draft,_pulls,_pack_name,stock.available)
+	list.locate.connect(func(kind: String, id: String):
+		close_modal()
+		intent.emit("shop_"+kind,{"product_id":id}))
+	list.setup(words,cards,draft,_pulls,stock.available)
 
 func _limits() -> void:
 	if _blocked(): return
@@ -554,9 +579,12 @@ func _open_tool(tool: String) -> void:
 		return
 	if _personal and tool=="save":
 		var saved: Dictionary = _edit.call(draft.revision,"save",0,"","")
-		if saved.has("error"): _feedback(words[saved.error],true)
+		if saved.has("error"):
+			GameSfx.play(self,&"error")
+			_feedback(words[saved.error],true)
 		else:
 			apply_draft(saved)
+			GameSfx.play(self,&"save")
 			_feedback(words["personal.done"])
 		return
 	if tool in ["save","duel","draw"] and draft.violations>0:

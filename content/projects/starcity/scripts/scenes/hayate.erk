@@ -1,5 +1,5 @@
 @EVENT("hayate")
 @KOJO late_bell
-    hayate.smile: 货送到啦！来，靠这边站。别盯着表，听汽笛。
-    hayate.normal: ……看吧？船开走整整三分钟，码头的钟才敲响。
-    hayate.smile: 你说，那天要是有人听见钟声才赶来，会不会以为自己刚好赶上？
+    hayate.happy: 货送到啦！来，靠这边站。别盯着表，听汽笛。
+    hayate.serious: ……看吧？船开走整整三分钟，码头的钟才敲响。
+    hayate.sad: 你说，那天要是有人听见钟声才赶来，会不会以为自己刚好赶上？

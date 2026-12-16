@@ -6,6 +6,7 @@ namespace EgoPro.Content.Tests;
 public sealed partial class PackReaderTests
 {
     private const string BoosterPath = "data/boosters/starter_pack.erc";
+    private const string AstralPath = "data/boosters/extra/astral_pack.erc";
 
     [Fact]
     public void OptionalBoosterIncludesAllThreeStarterAcesAndTheirSupport()
@@ -22,7 +23,53 @@ public sealed partial class PackReaderTests
         Assert.Equal(34, cards.Length);
         Assert.All(cards, id => Assert.Contains(id, starters));
         files.Remove(BoosterPath);
-        Assert.Null(PackReader.Load(files).Booster);
+        var noPrimary = PackReader.Load(files);
+        Assert.Null(noPrimary.Booster);
+        Assert.Empty(noPrimary.Boosters);
+    }
+
+    [Theory]
+    [InlineData("astral_pack", "astral_mecha", 90000305)]
+    [InlineData("chrono_pack", "chrono_dragon", 90000329)]
+    [InlineData("lyra_pack", "lyra_magica", 90000318)]
+    public void ThemedBoosterCoversItsWholeRecipeWithMatchingReprints(string id, string deckId, int cover)
+    {
+        var story = PackReader.Load(Sample());
+        var primary = Assert.IsType<Booster>(story.Booster);
+        var product = story.ExtraBoosters.Single(p => p.Id == id);
+        Assert.Equal((cover, 120, 4), (product.Cover, product.Price, product.Size));
+        var deck = story.Decks.Single(d => d.Id == deckId);
+        var rarities = new[] { "N", "R", "SR", "UR" };
+        Assert.Equal(deck.Main.Concat(deck.Extra).Distinct().Order(), rarities.SelectMany(product.Pool).Order());
+        var starterCards = rarities.SelectMany(primary.Pool).ToHashSet();
+        Assert.Equal(5, rarities.SelectMany(product.Pool).Except(starterCards).Count());
+        foreach (var rarity in rarities)
+            Assert.All(product.Pool(rarity).Where(starterCards.Contains), code => Assert.Contains(code, primary.Pool(rarity)));
+    }
+
+    [Fact]
+    public void PrimaryBoosterDoesNotDependOnNameOrFileOrder()
+    {
+        var files = Sample();
+        files["data/boosters/z.erc"] = files[BoosterPath].Replace("starter_pack", "custom_pack");
+        files.Remove(BoosterPath);
+        var story = PackReader.Load(files);
+        Assert.Equal(["custom_pack", "astral_pack", "chrono_pack", "lyra_pack"], story.Boosters.Select(p => p.Id));
+        foreach (var name in files.Keys.Where(k => k.StartsWith("data/boosters/extra/")).ToArray()) files.Remove(name);
+        Assert.Equal("custom_pack", Assert.Single(PackReader.Load(files).Boosters).Id);
+    }
+
+    [Theory]
+    [InlineData("data/boosters/extra/z.erc", "astral_pack")]
+    [InlineData("data/boosters/z.erc", "another_primary")]
+    [InlineData("data/boosters/mods/z.erc", "wrong_folder")]
+    [InlineData("data/boosters/extra/subdir/z.erc", "too_deep")]
+    [InlineData("data/boosters/extra/z.erc", "bad-id")]
+    public void DuplicateOrMisplacedBoosterReportsSource(string path, string id)
+    {
+        var files = Sample();
+        files[path] = files[AstralPath].Replace("astral_pack", id);
+        Assert.Contains(path, Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
     }
 
     [Theory]

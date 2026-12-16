@@ -1,4 +1,4 @@
-extends ColorRect
+extends Control
 ## 直接回应本人收到的询问。按钮带原票据，不能把旧选项交给新问题。
 signal picked(session: String, ticket: int, index: int)
 signal inspect(card: Dictionary)

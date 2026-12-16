@@ -3,6 +3,7 @@ render_mode unshaded, blend_add;
 
 uniform vec4 tint : source_color = vec4(0.35, 0.84, 1.0, 1.0);
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
+uniform float burst : hint_range(0.0, 1.0) = 0.0;
 uniform float motion = 0.0;
 
 // 与卡面分层的星尘。固定格点决定位置，呼吸和拆封只改变光强。
@@ -27,5 +28,12 @@ void fragment() {
 	float beam = exp(-abs(p.y) * 260.0) * flash;
 	float veil = 1.0 - smoothstep(0.4, 0.5, r);
 	float dust = glint(UV * 26.0, t);
+	if (burst > 0.0) {
+		float pulse = sin(PI * burst);
+		float wave = abs(r - (0.21 + 0.23 * burst));
+		halo += pulse * (1.5 * exp(-wave * 340.0) + 0.54 * exp(-wave * 34.0));
+		rays += pulse * (0.78 + 2.4 * flare);
+		dust += pulse * glint((UV - 0.5) * (37.0 - burst * 6.0), t) * 2.6;
+	}
 	COLOR = vec4(tint.rgb * (mist * rays + halo) + dust + beam, veil);
 }

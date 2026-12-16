@@ -1,5 +1,5 @@
 extends RefCounted
-## 位移、镜头、光轨与声音共用同一条时间轴。最后一击只延长起手，不拉慢命中。
+## 位移、镜头与光轨共用同一条时间轴。最后一击只延长起手，不拉慢命中。
 const LENGTH := .90
 const LAUNCH := .23
 const CONTACT := .48

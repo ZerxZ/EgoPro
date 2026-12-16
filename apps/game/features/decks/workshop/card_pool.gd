@@ -242,8 +242,8 @@ func navigate_card(tile: Button, key: Key) -> bool:
 	stop_glide()
 	return _grid.navigate(tile,key)
 
-func _switch(source: int) -> void:
-	_positions[_key()] = scroll.scroll_vertical
+func _switch(source: int, restoring := false) -> void:
+	if not restoring: _positions[_key()] = scroll.scroll_vertical
 	var external := source==LOCAL
 	if external!=is_local():
 		if external: _builtin_query = search.text
@@ -255,13 +255,47 @@ func _switch(source: int) -> void:
 		_advanced.visible = not external
 	_source = source
 	if _local: _local.activate(external)
-	if source==2: _history_order = _recent.duplicate()
+	if source==2 and not restoring: _history_order = _recent.duplicate()
 	_history.get_parent().visible = source==2
 	_clear_recent.visible = source==2
 	_order.visible = source!=2 and not external
 	for i in _sources.size(): Ui.select(_sources[i],source==i)
 	if _local: _fit()
 	_apply(_positions.get(_key(),0))
+
+# 补卡往返只保留查卡条件和位置。所有卡面、库存、图片请求都从新页面取得。
+func bookmark() -> Dictionary:
+	var positions := _positions.duplicate()
+	positions[_key()] = scroll.scroll_vertical
+	return {
+		"source":_source,"query":_builtin_query if is_local() else search.text,
+		"local":_local.bookmark() if _local else {},"positions":positions,
+		"filters":filters.duplicate(),"limit":_limit,"sort":_sort,"list":_list_mode,
+		"related":_related_ids,"anchor":_related.tooltip_text,"before":_before_related.duplicate(true),
+		"recent":_recent.duplicate(),"history":_history_order.duplicate()
+	}
+
+func restore(state: Dictionary) -> void:
+	_positions = state.positions
+	_recent = state.recent
+	_history_order = state.history
+	_clear_recent.disabled = _recent.is_empty()
+	_related_ids = state.related
+	_related.tooltip_text = state.anchor
+	_before_related = state.before
+	_refresh_related()
+	filters = state.filters
+	_limit = state.limit
+	_sort = state.sort
+	_arrange()
+	_list_mode = state.list
+	find_child("ToggleList",true,false).text = _words["workshop.grid" if _list_mode else "workshop.list"]
+	search.text = state.query
+	if _local and not state.local.is_empty(): _local.restore(state.local)
+	var source: int = state.source
+	if source == LOCAL and (not _local or not _sources[LOCAL].visible): source = 0
+	_fit()
+	_switch(source,true)
 
 func _clear_cards() -> void:
 	_recent.clear()
@@ -306,6 +340,9 @@ func _toggle_related() -> void:
 		_positions = _before_related.positions
 		_apply(_before_related.scroll)
 		_before_related = {}
+	_refresh_related()
+
+func _refresh_related() -> void:
 	Ui.select(_related,not _related_ids.is_empty())
 	_related.text = _words["workshop.related" if _related_ids.is_empty() else "workshop.unrelate"]
 	_related.disabled = _related_ids.is_empty() and _card.get("related",[]).is_empty()

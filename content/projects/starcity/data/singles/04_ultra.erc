@@ -1,0 +1,4 @@
+single_price("UR")
+    set_buy(180)
+    set_sell(4)
+    set_codes([90000305, 90000317, 90000329])

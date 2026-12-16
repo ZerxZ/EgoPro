@@ -4,6 +4,7 @@ const Palette := preload("res://generated/egogui/palette.gd")
 const Actions := preload("reading_actions.gd")
 const ReadingBar := preload("reading_bar.gd")
 const Playback := preload("playback.gd")
+const PortraitLayer := preload("res://generated/egogui/portrait_layer.gd")
 
 var _card: ReadingBar
 var _header: HBoxContainer
@@ -12,6 +13,18 @@ var _history: PanelContainer
 var _history_button: Button
 var _voice: AudioStreamPlayer
 var _stage := preload("res://features/story/dialogue/stage.gd").new()
+var _portrait_scene := ""
+var _portrait_id := ""
+var _portrait_index := -1
+
+# 只交接画面上真实可见的上一句。跳读、续读和回看的起点直接显示目标表情。
+func carry_portrait(next: Dictionary) -> void:
+	if not next.has("portrait") or next.resumed or next.scene != _portrait_scene: return
+	if next.index != _portrait_index + 1 or next.portrait_id != _portrait_id: return
+	var actor := _stage.get_node_or_null("Actor") as TextureRect
+	if actor and actor.is_visible_in_tree() and actor.texture and actor.texture.resource_path != next.portrait:
+		next["previous_portrait"] = actor.texture
+		next["previous_material"] = actor.material
 
 func setup(model: Dictionary) -> void:
 	mount(model)
@@ -36,13 +49,19 @@ func setup(model: Dictionary) -> void:
 		image.mouse_filter = MOUSE_FILTER_IGNORE
 		canvas.add_child(image)
 	if model.has("portrait") and not model.has("stage_cast"):
+		_portrait_scene = model.scene
+		_portrait_index = model.index
+		_portrait_id = model.portrait_id
 		var portrait := TextureRect.new()
 		portrait.name = "Actor"
-		portrait.texture = load(model.portrait)
+		var body := load(model.portrait_base) as Texture2D if model.has("portrait_base") else null
+		PortraitLayer.show_on(portrait,load(model.portrait),body)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.mouse_filter = MOUSE_FILTER_IGNORE
 		_stage.add_child(portrait)
+		if model.has("previous_portrait"):
+			_stage.blend_portrait(portrait,model.previous_portrait,model.previous_material)
 	var key := "dialogue.advance"
 	var final: bool = model.index+1 == model.count
 	if final:

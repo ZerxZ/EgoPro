@@ -23,7 +23,7 @@ func setup(model: Dictionary, report: Dictionary, sleeve: Texture2D, flat: bool)
 		$Field.words = words
 		$Field.switch_view(flat)
 		$Field.set_board(frame,null,false)
-		$Dial.turn(frame.team=="B")
+		%Dial.turn(frame.team=="B")
 		var seats: Array = model.get("tag_seats",[])
 		_plate($Mine,false,model.player_name,frame.a,frame.local_seat,seats,words)
 		_plate($Other,true,model.rival.name,frame.b,frame.opponent_seat,seats,words)

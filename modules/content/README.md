@@ -26,7 +26,12 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 - [发牌规则](../../content/projects/starcity/scripts/deal.ers) 的 `rival_index(selected, seat)` 接收决斗者所选牌组序号和宿敌座次，两者皆从 0 开始。读取时实际运行六次，任何重复分配、非整数或越界值都会阻止载入。
 - [活动声明](../../content/projects/starcity/data/activities/)用 `set_scene` 指向剧情事件，`set_dp_change` 为本次活动结算的增减值。保留至少一项正收益活动，避免新档没钱时只能结束当天。
 - [街区练习桌](../../content/projects/starcity/data/challenges/sl_duel_1.erc)可省略，目前每个故事包最多一项 `street_challenge`。用 `set_rival` 指向宿敌 ID，`set_deck` 指向借给玩家的自由预组 ID，`set_reward_dp` 和 `set_personal_reward_dp` 分别填写借组与自组的正整数首胜奖励。只有借组首胜会随配置的教学包发放密封赠包。宿敌沿用本档开局分配的牌组。挑战 ID 用于记录战果，应保持稳定。移除借用的预组时同步更换借组或移除挑战，悬空引用会阻止载入。挑战独立于日常活动和回信线索。
-- [教学卡包](../../content/projects/starcity/data/boosters/starter_pack.erc)可省略。每个故事包最多声明一个 `booster`，单价 `price` 为正整数 DP，每包 `size` 为 1 至 15 张。四个非空数组 `common`、`rare`、`super`、`ultra` 分别收录 N、R、SR、UR 卡号，每张卡只收录一次，封面 `cover` 须在池内。载入时按 `data/cards/` 下的本体 ERC 核对卡号，排除 Mod 与外部卡库。普通位的 `rare_rate`、`super_rate`、`ultra_rate` 均填正整数百分比，总和须小于 100，余量为 N。最后一张至少为 R。
+- [主包](../../content/projects/starcity/data/boosters/starter_pack.erc)放在 `data/boosters/` 下，最多一件，用于练习桌首胜赠包。[主题包](../../content/projects/starcity/data/boosters/extra/astral_pack.erc)放在 `data/boosters/extra/` 下。每件商品独立声明一个 `booster`，ID 在所有卡包中唯一。主包 ID 可自定，始终排在主题包前，主题包按文件名排列。省略主包会关闭整组商品，主题包不会顶替首胜赠包。
+- 每包单价 `price` 为正整数 DP，张数 `size` 为 1 至 15 张。四个非空数组 `common`、`rare`、`super`、`ultra` 分别收录 N、R、SR、UR 卡号，同一件商品内每张卡只收录一次，封面 `cover` 须在池内。载入时按 `data/cards/` 下的本体 ERC 核对卡号，排除 Mod 与外部卡库。普通位的 `rare_rate`、`super_rate`、`ultra_rate` 均填正整数百分比，总和须小于 100，余量为 N。最后一张至少为 R。
+- [店铺预组](../../content/projects/starcity/data/retail/)可省略。每件商品在 `data/retail/` 下单独写一份 ERC。商品可引用三副开局预组或本体自由预组，例如 [`retail_product("ego_resonance")`](../../content/projects/starcity/data/retail/04_ego_resonance.erc)。每副只可声明一次，沿用同 ID 的名称、封面和卡表。每盒进货成本 `set_cost`、常规标价 `set_standard`、溢价标价 `set_premium` 均为正整数 DP，须依次递增。
+- 上新时先在 `data/free_decks/` 增加本体配方，再声明商品，无需改开局和宿敌分配。停售只撤商品声明，保留原配方供读档和拆盒。配方和卡片均须来自本体。Mod 预组以 `data/free_decks/mods/<包 ID>/` 虚拟挂载，即使整副只用了本体卡，也不能加入店铺。译文仍按 Mod 内的原始路径查找。
+- [散卡价目](../../content/projects/starcity/data/singles/)可省略。每档独立声明一份 `single_price`，ID 为 `N`、`R`、`SR` 或 `UR`。以[稀有卡](../../content/projects/starcity/data/singles/02_rare.erc)为例，`set_buy(48)` 表示玩家买入每张支付 48 DP，`set_sell(2)` 表示卖出每张获得 2 DP。两者均为正整数，买价高于卖价，卖价不超过 4 DP。
+- `set_codes` 按本体卡号列出该档卡片，同一编号只可出现一次。卡包收录以在售包中的最高稀有度为准，星辉城仅预组收录的卡归 N 档。收录变化时同步调整价目，移出价目即停售。读档核对本体卡号仍用独立的 `StoryPack.BaseCardCodes`，不依赖在售清单。Mod 与外部卡不进入价目。
 - [回信](../../content/projects/starcity/data/replies/)为可选声明。每份 `reply` 用 `set_scene` 指向独立结局。玩家写下的末句放在该结局的 `@TEXT reply` 中，见[等候](../../content/projects/starcity/scripts/scenes/reply_wait.erk)。结局之间以及结局与开场、日常场景均不能复用事件 ID。序章的 `wait` 和 `sail` 在收齐三项活动的线索后出现，选择与进度由外层流程管理。
 - [接船结局](../../content/projects/starcity/scripts/scenes/reply_sail.erk)用 `@TEXT reply: 搭船去接你` 定义末句。台词里的 `「{#reply}」` 在编译时引用它。不同结局可以各用一个 `reply`。改稿后重新载入内容，按钮和对白随同更新。`{name}` 等玩家占位符仍在打开对话时替换。
 - [剧情](../../content/projects/starcity/scripts/scenes/)每个文件一个 `@EVENT`，`intro` 与 `arrival` 分别在选牌前后出现。台词前的说话人 ID 来自宿敌或住民声明。编译后独立保留显示名和稳定 ID，即使重名也可以正确匹配立绘。姓名用 `{name}`，选牌后可用 `{deck}`、`{hayate}` 和 `{shiori}` 指代各自的卡组名称。
@@ -78,7 +83,9 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 
 ### 外观、表情与图片回退
 
-发言用 `hayate.smile:` 选表情。已登场的听者也可以换表情。开场第二句中，白栞发言时镜头移到左边，同拍让右侧的林飒恢复普通表情。第三句在[读信片段](../../content/projects/starcity/scripts/fragments/letter.erk)里用 `@SCENE shop wipe_left 0.4` 切到卡店。
+发言用 `hayate.smile:` 选表情。已登场的听者也可以换表情。开场第二句中，白栞发言时镜头移到左边，同拍让右侧的林飒恢复普通表情。第三句在[读信片段](../../content/projects/starcity/scripts/fragments/letter.erk)里用 `@SCENE card_shop wipe_left 0.4` 切到卡店。楼上卧室的背景键为 `shop`。
+
+[选牌后的信封](../../content/projects/starcity/scripts/scenes/arrival.erk)让白栞从 `shiori.serious:` 切到 `shiori.smile:`。EgoPro 为剧情和独立片段补充了 `serious` 表情。单人连续两句换图时，客户端在原位淡入新表情，保留背景和语音节拍。减少动态效果、续读或回到前文时直接显示目标图。初遇使用整幅合照时不叠加单人立绘。
 
 | 剧本 | 播放规则 |
 |---|---|
@@ -88,11 +95,23 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 
 `@FACE` 和 `@LOOK` 都需要角色已经登场。同组内每位角色只能接收一条动作指令。切拍和读档直接恢复目标图，开启减少动态效果后省略过渡。立绘、表情和外观键均使用小写英文字母开头，后续只用小写英文字母、数字和下划线。
 
+#### 剧情表情
+
+两位宿敌和六名住民的默认造型各有 16 种表情。散卡店的集卡客也有同一套素材，按柜台状态选用。对白用 `hayate.proud:` 等发言人标记。让听者在别人讲话时反应，可在句中插入 `[@FACE hayate normal 0.18]`。角色须已登场。
+
+| 语气 | ERK 表情键 |
+|---|---|
+| 日常与喜悦 | `normal` 日常、`smile` 微笑、`happy` 开心、`excited` 兴奋 |
+| 竞赛与调侃 | `serious` 认真、`confident` 自信、`proud` 得意、`smirk` 坏笑 |
+| 窘迫与意外 | `blush` 脸红、`shy` 害羞、`flustered` 慌张、`surprised` 惊讶 |
+| 强烈反应 | `shocked` 震惊、`sad` 失落、`annoyed` 不满、`angry` 生气 |
+
 [立绘选择](Dialogue/StoryPortraits.cs)使用角色声明中的立绘 ID，在基础立绘所属包按下列顺序找图。
 
 1. 例如穿外套的笑脸用 `art/actors/hayate/coat/smile.png`。
-2. 缺图时回退到同一套外观的 `art/actors/hayate/coat/normal.png`。非默认外观必须具备这张图。
-3. 默认外观在 `art/actors/hayate/default/` 查找。缺少对应表情和普通表情时沿用 `art/scenes/hayate.png`。现有星辉城包使用这条回退路径。
+2. 没有完整笑脸时，可在同一目录提供 `smile.face.png`。差分与原立绘同尺寸，五官之外全透明。完整表情优先。如果普通立绘换成了本地化版本，就跳过原构图的差分，避免错位。
+3. 缺图时回退到同一套外观的 `art/actors/hayate/coat/normal.png`。非默认外观必须具备这张图。
+4. 默认外观在 `art/actors/hayate/default/` 查找。缺少普通表情时沿用 `art/scenes/<立绘 ID>.png`。涂山和龙宫三姐妹的差分复用各自包内的这张底图。两位宿敌另有透明的 `normal.png`，保留独立的对战横幅。
 
 基础图始终保留。请让同一角色各套图使用一致的画幅和人物位置。工作台检查 PNG 文件头、尺寸、包归属与实际使用的外观基础图。游戏启动时校验图像映射，渲染由客户端处理。
 

@@ -1,0 +1,4 @@
+retail_product("lyra_magica")
+    set_cost(320)
+    set_standard(400)
+    set_premium(480)

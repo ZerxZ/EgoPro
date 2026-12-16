@@ -6,6 +6,20 @@ public static class StoryPortraits
     internal static string Image(string portrait, string appearance, string expression) =>
         $"art/actors/{portrait}/{appearance}/{expression}.png";
 
+    // 差分只匹配制图时的同包、同外观基础图，不叠到换过构图的本地化图上。
+    public static (string Texture, string? Body) ResolveLayers(string portrait, string appearance,
+        string expression, Func<string, bool> exists, string? locale = null)
+    {
+        string image = Resolve(portrait, appearance, expression, exists, locale);
+        if (expression != "normal" && !image.StartsWith(StoryLocalizedArt.Prefix, StringComparison.Ordinal)
+            && image != Image(portrait, appearance, expression))
+        {
+            string face = Image(portrait, appearance, expression + ".face");
+            if (exists(face) && exists(image)) return (face, image);
+        }
+        return (image, null);
+    }
+
     public static string Resolve(string portrait, string appearance, string expression, Func<string, bool> exists,
         string? locale = null)
     {

@@ -225,5 +225,6 @@ func _apply(action: String, text: String) -> void:
 	else: applied.emit(result)
 
 func _problem(key: String) -> void:
+	GameSfx.play(self,&"error")
 	_message.text = _words.get(key,_words["error.draft_action"])
 	_message.add_theme_color_override("font_color",Ui.WARNING)

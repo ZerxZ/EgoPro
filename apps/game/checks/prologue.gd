@@ -21,6 +21,26 @@ func _exercise() -> void:
 	await _page("title","01-title")
 	await _press("Enter")
 	await _page("home","01a-home")
+	var cast_check := "03-cast" in shot_names or "03-ryugu" in shot_names or "03-hayate" in shot_names
+	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and (cast_check or "03-expression" in shot_names or "03-smile" in shot_names):
+		await preload("expression_check.gd").run(self,cast_check)
+		return
+	var shop_check := ["28-singles","28-display","28-buy","28-haggle","28-sale"].any(func(key): return key in shot_names)
+	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and shop_check:
+		await preload("singles_check.gd").run(self)
+		return
+	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and "28-boxes" in shot_names:
+		await preload("collection_check.gd").run(self)
+		return
+	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and ("28-batch" in shot_names or "28-retail" in shot_names):
+		await preload("retail_check.gd").run(self)
+		return
+	if "32-safe" in shot_names:
+		# 20:9 横屏，模拟左侧挖孔占用 81 / 2000。只改变测试场景，不覆盖设备接口。
+		var pages: Control = app.get_node("Pages")
+		pages.position.x = app.size.x * 81.0 / 2000.0
+		pages.size.x = app.size.x - pages.position.x
+		await _settle()
 	if OS.get_environment("EGOPRO_TEST_ARENA")=="player" and (
 			"37-aim" in shot_names or "37-strike" in shot_names or "37-direct" in shot_names or
 			"37-damage" in shot_names or "37-declare" in shot_names or "37-motion" in shot_names or
@@ -34,7 +54,7 @@ func _exercise() -> void:
 	if "34-theme" in shot_names and OS.get_environment("EGOPRO_TEST_ARENA").is_empty():
 		await preload("theme_check.gd").run(self)
 		return
-	if OS.get_environment("EGOPRO_TEST_ARENA")=="1" and "32-watch" in shot_names:
+	if OS.get_environment("EGOPRO_TEST_ARENA")=="1" and ("32-watch" in shot_names or "32-safe" in shot_names):
 		await preload("watch_cue_check.gd").run(self)
 		return
 	if OS.get_environment("EGOPRO_TEST_ARENA")=="1" and ("31-ygopro2" in shot_names or "31-ygopro2-tag" in shot_names or "31-ygopro2-pick" in shot_names):

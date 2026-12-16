@@ -1,5 +1,6 @@
 using EgoPro.Domain;
 using EgoPro.Decks;
+using EgoPro.Economy;
 using EgoPro.Profiles;
 
 namespace EgoPro.World;
@@ -9,18 +10,27 @@ public sealed class Campaign
 {
     private readonly CampaignRules _rules;
     private readonly ProfileStore _store;
+    private readonly Checkout _checkout;
+    private CheckoutQuote? _pendingOrder;
+    private SingleQuote? _pendingSingle;
     private SavedProfile? _current;
 
     public Campaign(StoryPack pack, string directory, DraftPool? cards = null)
     {
         _rules = new CampaignRules(pack, cards);
+        _checkout = new Checkout(_rules.Shop, _rules.Boxes);
         _store = new ProfileStore(directory, _rules.Capture, _rules.Validate);
     }
 
     public Duelist? Current => _current?.Snapshot();
     public DraftPool StoryCards => _rules.StoryCards ?? throw new CampaignException("error.pack");
     public Duelist[] List() => _store.List();
-    public void Close() => _current = null;
+    public void Close()
+    {
+        _current = null;
+        _pendingOrder = null;
+        _pendingSingle = null;
+    }
 
     public Duelist Create(string name, EraGender gender, string deckId)
     {
@@ -42,16 +52,116 @@ public sealed class Campaign
         return Select(_store.Write(_rules.SubmitReply(before.Profile, replyId), before));
     }
 
-    public Duelist BuySealedBooster()
+    public Duelist TradeDeck(string deckId, RetailAction action)
     {
         var before = RequireCurrent();
-        return Select(_store.Write(_rules.Shop.BuySealed(before.Profile), before));
+        var next = _rules.Retail.Trade(before.Profile, deckId, action);
+        return Select(_store.Write(next, before));
     }
 
-    public Duelist OpenBooster(bool fromStock, Func<int, string> cardName)
+    public BoxQuote QuoteBox(string deckId, bool opening) => _rules.Boxes.Quote(RequireCurrent().Profile, deckId, opening);
+
+    public Duelist ConfirmBox(BoxQuote quote)
     {
         var before = RequireCurrent();
-        var next = _rules.Shop.Open(before.Profile, fromStock, cardName);
+        return Select(_store.Write(_rules.Boxes.Confirm(before.Profile, quote), before));
+    }
+
+    public CheckoutQuote QuoteOrder(IEnumerable<CartLine> lines)
+    {
+        var before = RequireCurrent();
+        CancelSingle();
+        _pendingOrder = null;
+        var quote = _checkout.Quote(before.Profile, lines);
+        if (!ReferenceEquals(_current, before)) throw new CampaignException("error.stale");
+        return _pendingOrder = quote;
+    }
+
+    public void CancelOrder() => _pendingOrder = null;
+
+    public Duelist ConfirmOrder(CheckoutQuote quote)
+    {
+        var before = RequireCurrent();
+        if (quote == null || !ReferenceEquals(quote, _pendingOrder)) throw new CampaignException("error.stale");
+        var next = _checkout.Confirm(before.Profile, quote);
+        return Select(_store.Write(next, before));
+    }
+
+    public IReadOnlyDictionary<int, SingleAvailability> SingleAvailability() =>
+        _rules.Singles.Availability(RequireCurrent().Profile);
+
+    public SingleAvailability SingleAvailability(int code) => _rules.Singles.Availability(RequireCurrent().Profile, code);
+
+    public SingleQuote QuoteSingle(SingleAction action, int code, int count, string ticket = "")
+    {
+        var before = RequireCurrent();
+        CancelOrder();
+        CancelSingle();
+        return _pendingSingle = _rules.Singles.Quote(before.Profile, action, code, count, ticket);
+    }
+
+    public void CancelSingle() => _pendingSingle = null;
+
+    public Duelist ConfirmSingle(SingleQuote quote)
+    {
+        var before = RequireCurrent();
+        if (quote == null || !ReferenceEquals(_pendingSingle, quote)) throw new CampaignException("error.stale");
+        var next = _rules.Singles.Confirm(before.Profile, quote);
+        return Select(_store.Write(next, before));
+    }
+
+    public DisplayOffer DisplayOffer(int code) => _rules.Display.Offer(RequireCurrent().Profile, code);
+
+    public Duelist ListSingle(int slot, int code, DisplayTier tier) =>
+        ChangeDisplay(player => _rules.Display.List(player, slot, code, tier));
+
+    public Duelist PriceDisplayed(int slot, DisplayTier tier) =>
+        ChangeDisplay(player => _rules.Display.ChangePrice(player, slot, tier));
+
+    public Duelist UnlistSingle(int slot) => ChangeDisplay(player => _rules.Display.Unlist(player, slot));
+
+    public Duelist SellDisplayed(int slot) => ChangeDisplay(player => _rules.Display.Sell(player, slot));
+
+    private Duelist ChangeDisplay(Func<Duelist, Duelist> apply)
+    {
+        var before = RequireCurrent();
+        var next = apply(before.Profile);
+        if (ReferenceEquals(next, before.Profile)) return before.Snapshot();
+        return Select(_store.Write(next, before));
+    }
+
+    public const int TestFunds = 999_999;
+
+    public Duelist AddTestFunds()
+    {
+        var before = RequireCurrent();
+        var current = before.Profile;
+        var next = current with { Dp = new Balance(current.Dp, TestFunds).Settle() };
+        return Select(_store.Write(next, before));
+    }
+
+    public BoosterCatalog Boosters => _rules.Shop;
+
+    private string DefaultBooster => _rules.DefaultBooster ?? throw new CampaignException("error.intent");
+
+    public Duelist BuySealedBooster(int count = 1) => BuySealedBooster(DefaultBooster, count);
+
+    public Duelist BuySealedBooster(string productId, int count = 1)
+    {
+        var before = RequireCurrent();
+        return Select(_store.Write(_rules.Shop.BuySealed(before.Profile, productId, count), before));
+    }
+
+    public Duelist OpenBooster(bool fromStock, Func<int, string> cardName, int count = 1) =>
+        OpenBooster(DefaultBooster, fromStock, cardName, count);
+
+    public Duelist OpenBooster(string productId, bool fromStock, Func<int, string> cardName, int count = 1)
+    {
+        var before = RequireCurrent();
+        var next = _rules.Shop.Open(before.Profile, productId, fromStock, cardName, count) with
+        {
+            RecentBox = "", RecentPack = productId
+        };
         if (!ReferenceEquals(_current, before)) throw new CampaignException("error.stale");
         return Select(_store.Write(next, before));
     }
@@ -89,6 +199,8 @@ public sealed class Campaign
 
     private Duelist Select(SavedProfile saved)
     {
+        _pendingOrder = null;
+        _pendingSingle = null;
         _current = saved;
         return saved.Snapshot();
     }

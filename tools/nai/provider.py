@@ -33,10 +33,10 @@ def allow(data):
         raise ValueError(f"小图权限不可用或能量 ≤ {MIN_ENERGY}%，停止生成。")
 
 
-async def request(job=None):
+async def request(job=None, local=None):
     from novelai_image_mcp.nai.client import NovelAIClient
     from novelai_image_mcp.nai.auth import NovelAICredentials
-    from novelai_image_mcp.nai.constants import Model
+    from novelai_image_mcp.nai.constants import Action, Model
     from novelai_image_mcp.nai.models import CharacterPrompt, GenerationRequest
 
     token = os.environ.get("NOVELAI_TOKEN")
@@ -53,11 +53,14 @@ async def request(job=None):
         chars = ()
         if words["character"]:
             chars = (CharacterPrompt(words["character"], words["character_negative"]),)
-        spec = GenerationRequest(model=Model.V5, width=cfg.width, height=cfg.height, steps=STEPS, scale=SCALE,
+        options = dict(model=Model.V5_INPAINT, action=Action.INPAINT, **local) if local else dict(model=Model.V5)
+        spec = GenerationRequest(**options, width=cfg.width, height=cfg.height, steps=STEPS, scale=SCALE,
                                  sampler="k_euler_ancestral", noise_schedule="karras", cfg_rescale=0.0,
                                  prompt=words["prompt"], negative_prompt=words["negative_prompt"],
-                                 character_prompts=chars, use_coords=bool(chars), straight_alpha=cfg.alpha,
+                                 character_prompts=chars, use_coords=bool(chars), straight_alpha=cfg.alpha and not local,
                                  n_samples=1, seed=seed, quality=True)
+        if spec.estimate_anlas_cost(opus=True) != 0:
+            raise ValueError("此请求超出 Opus 小图范围。")
         return (await client.generate(spec))[0].data
     finally:
         await client.aclose()

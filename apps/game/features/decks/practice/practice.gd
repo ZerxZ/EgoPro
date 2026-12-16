@@ -18,6 +18,7 @@ func setup(model: Dictionary) -> void:
 	%Inspector.setup(_words)
 	%Tray.inspected.connect(%Inspector.show_card)
 	%Tray.setup(model)
+	if not model.hand.is_empty(): GameSfx.play(self,&"deal")
 	resized.connect(_adapt)
 	_adapt()
 

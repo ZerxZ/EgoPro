@@ -49,6 +49,10 @@ static func run(flow: Node) -> void:
 			flow._fail("private cards during public cue")
 			return
 		if not frozen and cue.kind=="activate" and cue.card and stage.progress>=0.49:
+			var music: AudioStreamPlayer = arena.get_node("DuelMusic")
+			if not music.playing or not music.stream.loop:
+				flow._fail("watch music did not start or loop")
+				return
 			await flow._press("Pause")
 			var frame: Dictionary = table._frame
 			var stamp: float = stage.progress
@@ -59,6 +63,13 @@ static func run(flow: Node) -> void:
 				flow._fail("watch rail missing current public activation")
 				return
 			await flow._page("arena","32-watch")
+			if "32-safe" in flow.shot_names:
+				var pages: Control = flow.app.get_node("Pages")
+				if not _check_edges(flow,table,stage,pages): return
+				await flow.capture_frame("32-safe")
+				pages.position.x = 0.0
+				await flow._settle()
+				if not _check_edges(flow,table,stage,pages): return
 			var latest := table._history._rows.get_child(-1).get_node_or_null("HistoryCard") as Button
 			if not latest:
 				flow._fail("public card not inspectable from live history")
@@ -78,13 +89,16 @@ static func run(flow: Node) -> void:
 				return
 			await flow._press("WatchNext")
 			await flow._settle()
-			if not arena._paused or is_same(stage.cue,cue) or (stage.visible and not stage.paused):
+			if not arena._paused or not music.stream_paused or is_same(stage.cue,cue) or (stage.visible and not stage.paused):
 				flow._fail("watch next failed to stop")
 				return
 			if not need_entrance:
 				await flow._press("Speed")
 				await flow._press("Speed")
 			await flow._press("Pause")
+			if music.stream_paused or not is_equal_approx(music.pitch_scale,1.0):
+				flow._fail("watch music did not resume at normal pitch")
+				return
 			frozen = true
 		elif frozen and not landed and cue.kind in ["destroy","damage","depart"] and stage.progress<.35:
 			var pending: Dictionary = table.sequence._pending
@@ -112,3 +126,19 @@ static func run(flow: Node) -> void:
 		return
 	print("AI WATCH OK / public step / ",counted," / ",result.turn," turns / LP ",result.a_lp,"-",result.b_lp)
 	flow.get_tree().quit(0)
+
+static func _check_edges(flow: Node, table: Control, stage: Control, pages: Control) -> bool:
+	var screen: Rect2 = flow.app.get_viewport_rect()
+	if table.clip_contents or pages.size.x >= screen.size.x:
+		flow._fail("watch must draw beyond the simulated safe area")
+		return false
+	for paint: Control in [table._mat,stage._cut.backdrop]:
+		if not paint.is_visible_in_tree() or not paint.get_global_rect().is_equal_approx(screen):
+			flow._fail("watch background or effect stops at safe inset: "+str(paint.get_global_rect()))
+			return false
+	for hud: Control in [table.navigation,table._info,table.playback,table._history]:
+		if not pages.get_global_rect().encloses(hud.get_global_rect()):
+			flow._fail("watch control outside safe area: "+str(hud.get_path()))
+			return false
+	print("WATCH SAFE OK / ",screen," / ",pages.get_global_rect())
+	return true

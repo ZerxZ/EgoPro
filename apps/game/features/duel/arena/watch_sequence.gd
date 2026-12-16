@@ -1,6 +1,7 @@
 extends RefCounted
 ## 观战只推进播放时钟。先播公开事件，再交付改变后的场面和同一帧的明牌。
 const Resolution := preload("../match/resolution.gd")
+const CueSound := preload("../match/cue_sound.gd")
 var show := Resolution.new()
 var arrival := preload("../match/entrance.gd").new()
 var _log := preload("../match/journal.gd").new()
@@ -30,6 +31,7 @@ func labels() -> Dictionary:
 	return _log.words
 
 func reset() -> void:
+	GameSfx.clear(_table)
 	arrival.finish()
 	arrival.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 	show.reset()
@@ -44,6 +46,9 @@ func reset() -> void:
 
 func pause(enabled: bool) -> void:
 	_step = false
+	if enabled:
+		GameSfx.clear(_table)
+		GameSfx.clear(arrival)
 	arrival.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if enabled else Control.MOUSE_BEHAVIOR_INHERITED
 	show.mouse_filter = Control.MOUSE_FILTER_IGNORE if enabled else Control.MOUSE_FILTER_STOP
 	if not enabled: show.resume()
@@ -95,6 +100,7 @@ func receive(frame: Dictionary, rate: int, paused: bool) -> void:
 	if not cues or reduced or not _table.has_frame():
 		_commit(frame,rate)
 		if reduced and cues:
+			if not paused: CueSound.summary(_table,cues)
 			_still = _log.describe(cues.back())
 			_delay = 1.45
 	else:
@@ -123,9 +129,18 @@ func _record(frame: Dictionary) -> void:
 func _commit(frame: Dictionary, rate: int) -> void:
 	if not _revealed: _record(frame)
 	_delay = _hold(frame,_table._frame)
+	var new_turn: bool = frame.turn>0 and frame.turn!=_table._frame.get("turn",0)
 	# 标准和快速播放留出登场时间。4×、逐步及有独立演出的控制权转移只保留落场反馈。
 	var enter: bool = rate<4 and not _step and not frame.cues and frame.turn==_table._frame.get("turn")
-	_table.present(frame,rate==1 and not _step,arrival if enter else null)
+	var revealed: bool = _table.present(frame,rate==1 and not _step,arrival if enter else null)
+	# 抽卡阶段以公开广播为准。明牌重载、换席手牌变化均不能泄露额外信息。
+	if not _step and rate<4 and not frame.cues:
+		if revealed:
+			if not arrival.visible: GameSfx.play(_table,&"summon")
+		elif frame.voices and frame.voices.front().kind=="draw":
+			GameSfx.play(_table,&"draw")
+		elif new_turn:
+			GameSfx.play(_table,&"turn")
 	if arrival.visible: _delay = 0.12
 	show.strip.sync(frame.open_chain_id)
 	if not frame.cues and not _step: _table.speak(frame.voices)

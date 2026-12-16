@@ -1,0 +1,4 @@
+retail_product("starlight_aria")
+    set_cost(230)
+    set_standard(300)
+    set_premium(360)

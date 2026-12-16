@@ -14,8 +14,12 @@ internal sealed class CampaignRules
     private readonly string _packId;
     private readonly int _startingDp;
     private readonly StreetChallenge? _challenge;
-    private readonly BoosterShop? _shop;
-    public BoosterShop Shop => _shop ?? throw new CampaignException("error.intent");
+    public BoosterCatalog Shop { get; }
+    public string? DefaultBooster { get; }
+    public PersonalBoxes Boxes { get; }
+    public SingleMarket Singles { get; }
+    public CardShowcase Display { get; }
+    public DeckRetail Retail { get; }
     public DraftPool? StoryCards { get; }
 
     public CampaignRules(StoryPack pack, DraftPool? cards)
@@ -25,12 +29,17 @@ internal sealed class CampaignRules
         _packId = pack.Id;
         _startingDp = pack.StartingDp;
         _challenge = pack.Challenge;
-        _shop = pack.Booster is { } booster ? new BoosterShop(booster) : null;
+        Shop = new BoosterCatalog(pack);
+        DefaultBooster = pack.Booster?.Id;
+        Retail = new DeckRetail(pack.Retail);
         if (_challenge != null && (string.IsNullOrWhiteSpace(_challenge.Id) || _challenge.RewardDp <= 0 ||
                                    _challenge.PersonalRewardDp <= 0))
             throw new CampaignException("error.pack");
         StoryCards = cards;
         _deals = StarterDeal.Build(pack);
+        Boxes = new PersonalBoxes(pack);
+        Singles = new SingleMarket(pack);
+        Display = new CardShowcase(Singles);
         foreach (var activity in pack.Activities)
             if (string.IsNullOrWhiteSpace(activity?.Id) || !_changes.TryAdd(activity.Id, activity.DpChange))
                 throw new CampaignException("error.pack");
@@ -97,7 +106,7 @@ internal sealed class CampaignRules
         {
             Challenge = record,
             Dp = new Balance(profile.Dp, reward).Settle(),
-            Inventory = firstWin && !personal && _shop != null ? BoosterShop.AddSealed(profile.Inventory) : profile.Inventory
+            Inventory = firstWin && !personal && DefaultBooster != null ? Shop.Grant(profile) : profile.Inventory
         };
     }
 
@@ -122,13 +131,11 @@ internal sealed class CampaignRules
 
     private bool ValidProgress(Duelist profile)
     {
-        if (profile.Inventory is not { } stock) return false;
-        if (_shop == null)
-        {
-            if (stock.Sealed != 0 || stock.Opened != 0 || stock.Last != null || stock.Cards.IsDefault || !stock.Cards.IsEmpty)
-                return false;
-        }
-        else if (!_shop.Valid(stock)) return false;
+        if (profile.Inventory == null || !DeckRetail.Valid(profile.Retail, profile.Day) ||
+            profile.Retail.Lines.Any(line => !Boxes.HasRecipe(line.DeckId))) return false;
+        if (!Shop.Valid(profile) || !Boxes.Valid(profile) || !Singles.Valid(profile) || !Display.Valid(profile)) return false;
+        try { _ = profile.LooseCards(); }
+        catch (CampaignException) { return false; }
         if (profile.StoryDeck is { } deck && (StoryCards == null ||
             StoryStock.Check(_deals[profile.DeckId].Cards[0], profile, deck, StoryCards) != null)) return false;
         if (profile.Challenge is { } record && !ValidChallenge(record)) return false;

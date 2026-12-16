@@ -3,7 +3,8 @@
 
 @EVENT("talk_tushan_feiying")
 @KOJO first_five
+    @SCENE card_shop
     tushan_feiying.smile: {name}，试抽的时候，先挑一张你最想打出去的牌。好了，假设它被对面拦住了。
     tushan_ruotao.smile: 二姐上回也是这么问我的。我说，那就换一只手抽。
     tushan_qingzhi.normal: 她让你多想一步，你倒好，把整副牌都洗了。
-    tushan_feiying.smile: 我后来试了，换手真没用。还是留个能接着出的后招靠谱。刚才那五张里，你会留哪张？
+    tushan_feiying.shy: ……我也偷偷换过手。咳，没用。还是留个后招靠谱。刚才那五张里，你会留哪张？

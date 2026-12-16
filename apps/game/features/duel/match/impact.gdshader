@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 uniform vec2 extent;
 uniform vec2 origin;
@@ -274,7 +275,7 @@ void fragment() {
 				fade = smoothstep(0.,.04,t)*(1.-smoothstep(.78,1.,t));
 				ink = mix(vec3(1.,.70,.08),vec3(1.,.16,.025),alarm);
 				// 同步蓄力警报，只点亮两侧斜纹。中间保留卡面与攻击路径。
-				float edge_x = min(UV.x,1.-UV.x)*extent.x/unit;
+				float edge_x = min(SCREEN_UV.x,1.-SCREEN_UV.x)*extent.x*stage_uv.z/unit;
 				float scan = fract((pixel.y/unit+edge_x*.7-t*4.)*2.7);
 				float stripe = smoothstep(.01,.08,scan)*(1.-smoothstep(.48,.55,scan));
 				energy += (.38+alarm*.62)*exp(-edge_x*1.38)*(.48+.48*stripe);

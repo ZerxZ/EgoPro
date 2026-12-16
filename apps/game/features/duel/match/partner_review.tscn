@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://features/duel/match/partner_review.gd" id="1"]
+[ext_resource type="Script" path="res://features/duel/screen_fill.gd" id="2"]
 
 [node name="PartnerReview" type="Control"]
 anchors_preset = 15
@@ -11,10 +12,7 @@ grow_vertical = 2
 script = ExtResource("1")
 
 [node name="Shade" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
+script = ExtResource("2")
 mouse_filter = 2
 color = Color(0.008, 0.045, 0.11, 0.68)
 

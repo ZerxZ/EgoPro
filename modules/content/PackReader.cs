@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Globalization;
 using EgoPro.Domain;
 
 namespace EgoPro.Content;
@@ -66,7 +68,15 @@ public static class PackReader
         }
         config.Validate();
         var challenge = config.ResolveChallenge();
-        var booster = config.ResolveBooster(files.Keys);
+        // 单次建立本体卡号索引。声明与文件名是否相符由 CardBook 在建库时校验。
+        var originals = files.Keys.Where(p => p.StartsWith("data/cards/", StringComparison.Ordinal)
+                && !p.StartsWith("data/cards/mods/", StringComparison.Ordinal) && p.EndsWith(".erc", StringComparison.Ordinal))
+            .Select(p => Path.GetFileNameWithoutExtension(p))
+            .Select(name => int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int id)
+                && !name.StartsWith('0') ? id : 0).Where(id => id > 0).ToFrozenSet();
+        var (booster, extraBoosters) = config.ResolveBoosters(originals);
+        var (retail, baseFreeDecks) = config.ResolveRetail(originals);
+        var singles = config.ResolveSingles(originals, booster == null ? [] : [booster, .. extraBoosters]);
         if (!files.TryGetValue(DealRule.Path, out string? rule))
             throw new InvalidDataException($"缺少 {DealRule.Path}");
         Deck[] decks = await DealRule.AssignAsync(config.Decks, rule);
@@ -90,9 +100,14 @@ public static class PackReader
             [.. config.Activities], config.Texts, lines)
         {
             FreeDecks = [.. config.FreeDecks],
+            BaseFreeDecks = baseFreeDecks.ToFrozenSet(),
             Backdrops = backdrops,
             Challenge = challenge,
             Booster = booster,
+            ExtraBoosters = extraBoosters,
+            Retail = retail,
+            BaseCardCodes = originals,
+            SinglePrices = singles,
             DuelLines = await DuelDialogueCompiler.ReadAsync(files, config.Cast, texts),
             Replies = replies,
             Residents = residents,

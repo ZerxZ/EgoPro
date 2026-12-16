@@ -15,6 +15,9 @@ internal sealed class PackCatalog
     private readonly List<(string Path, ReplyConfig Choice)> _replies = [];
     private (string Path, StreetChallengeConfig Config)? _challenge;
     private (string Path, ConfigDecl Declaration)? _booster;
+    private readonly List<(string Path, ConfigDecl Declaration)> _extraBoosters = [];
+    private readonly List<(string Path, ConfigDecl Declaration)> _retail = [];
+    private readonly List<(string Path, SinglePriceConfig Group)> _singles = [];
     public PackConfig? Pack { get; private set; }
     public List<DeckConfig> Decks { get; } = [];
     public List<Deck> FreeDecks { get; } = [];
@@ -71,6 +74,12 @@ internal sealed class PackCatalog
         if (path.StartsWith("data/boosters/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "booster" }])
             throw new InvalidDataException($"{path} 需声明一项 booster");
+        if (path.StartsWith("data/retail/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "retail_product" }])
+            throw new InvalidDataException($"{path} 需声明一项 retail_product");
+        if (path.StartsWith("data/singles/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "single_price" }])
+            throw new InvalidDataException($"{path} 需声明一项 single_price");
         if (path.StartsWith("data/themes/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "ui_theme" }])
             throw new InvalidDataException($"{path} 需声明一项 ui_theme");
@@ -140,11 +149,25 @@ internal sealed class PackCatalog
                 _challenge = (path, StreetChallengeConfig.FromConfigDecl(cfg, null));
                 break;
             case "booster":
-                if (!path.StartsWith("data/boosters/", StringComparison.Ordinal) || cfg.Key == null || !ContentIds.Valid(cfg.Key))
-                    throw new InvalidDataException($"{path} 教学卡包须在 data/boosters/ 下声明有效 ID");
+                if (cfg.Key == null || !ContentIds.Valid(cfg.Key))
+                    throw new InvalidDataException($"{path} 卡包 ID {cfg.Key} 无效");
+                var location = path.Split('/');
+                if (location is ["data", "boosters", "extra", _])
+                {
+                    _extraBoosters.Add((path, cfg));
+                    break;
+                }
+                if (location is not ["data", "boosters", _])
+                    throw new InvalidDataException($"{path} 主包须放在 data/boosters/ 下，主题包须放在 data/boosters/extra/ 下");
                 if (_booster is { } existing)
-                    throw new InvalidDataException($"{path} 和 {existing.Path} 重复声明教学卡包");
+                    throw new InvalidDataException($"{path} 和 {existing.Path} 重复声明主包，主题包请放入 data/boosters/extra/");
                 _booster = (path, cfg);
+                break;
+            case "retail_product":
+                _retail.Add((path, cfg));
+                break;
+            case "single_price":
+                _singles.Add((path, SinglePriceConfig.Read(path, cfg)));
                 break;
             case "resident":
                 var (resident, displayResident) = ReadPair(ResidentConfig.FromConfigDecl);
@@ -194,8 +217,47 @@ internal sealed class PackCatalog
             { PersonalRewardDp = challenge.PersonalRewardDp };
     }
 
-    public Booster? ResolveBooster(IEnumerable<string> paths) => _booster is { } item
-        ? BoosterConfig.Read(item.Path, item.Declaration, paths) : null;
+    public (Booster? Primary, Booster[] Extra) ResolveBoosters(IReadOnlySet<int> originals)
+    {
+        var primary = _booster is { } item ? BoosterConfig.Read(item.Path, item.Declaration, originals) : null;
+        return (primary, [.. _extraBoosters.Select(b => BoosterConfig.Read(b.Path, b.Declaration, originals))]);
+    }
+
+    public (RetailProduct[] Products, Deck[] BaseFreeDecks) ResolveRetail(IReadOnlySet<int> originals)
+    {
+        // 即使 Mod 的预组恰好全部用了本体卡，也不能变成可拆入个人收藏的商品。
+        var eligible = FreeDecks.Where(deck =>
+            !FreeDeckSources[deck.Id].StartsWith("data/free_decks/mods/", StringComparison.Ordinal) &&
+            deck.Main.All(originals.Contains) && deck.Extra.All(originals.Contains)).ToArray();
+        var recipes = Decks.Where(d => d.Main.All(originals.Contains) && d.Extra.All(originals.Contains)).Select(d => d.Key)
+            .Concat(eligible.Select(d => d.Id)).ToHashSet(StringComparer.Ordinal);
+        return ([.. _retail.Select(item => RetailProductConfig.Read(item.Path, item.Declaration, recipes))], eligible);
+    }
+
+    public SinglePrice[] ResolveSingles(IReadOnlySet<int> originals, Booster[] boosters)
+    {
+        if (_singles.Count == 0) return [];
+        // 由低到高覆盖，顺序不依赖卡包文件名。仅预组收录的卡按配置档位报价。
+        var highest = new Dictionary<int, string>();
+        foreach (string rarity in new[] { "N", "R", "SR", "UR" })
+            foreach (var pack in boosters)
+                foreach (int code in pack.Pool(rarity)) highest[code] = rarity;
+
+        var sources = new Dictionary<int, string>();
+        var prices = new List<SinglePrice>();
+        foreach (var (path, group) in _singles)
+            foreach (int code in group.Codes)
+            {
+                if (!originals.Contains(code))
+                    throw new InvalidDataException($"{path} 找不到本体卡片 {code}");
+                if (!sources.TryAdd(code, path))
+                    throw new InvalidDataException($"{path} 和 {sources[code]} 重复声明散卡 {code}");
+                if (highest.TryGetValue(code, out var rarity) && rarity != group.Key)
+                    throw new InvalidDataException($"{path} 散卡 {code} 应按在售卡包最高稀有度 {rarity} 标价");
+                prices.Add(new SinglePrice(code, group.Key, group.Buy, group.Sell));
+            }
+        return [.. prices];
+    }
 
     public (Resident[] Residents, Reply[] Replies) ResolveScenes(IReadOnlyDictionary<string, CompiledScene> scenes)
     {

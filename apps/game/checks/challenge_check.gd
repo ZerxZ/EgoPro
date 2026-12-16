@@ -89,7 +89,7 @@ func _personal(flow: Node) -> void:
 	var editor: Control = player.current
 	var planned := 0
 	for card: Dictionary in editor.cards.values():
-		if card.rarity and not card.owned and card.limit>0:
+		if not card.owned and card.limit>0 and card.sources.any(func(s): return s.kind=="pack"):
 			planned = card.id
 			break
 	editor._submit("add",planned,"side")

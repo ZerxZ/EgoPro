@@ -46,10 +46,12 @@ script = ExtResource("2")
 unique_name_in_owner = true
 layout_mode = 0
 
-[node name="Gallery" type="Control" parent="Workspace"]
+[node name="Gallery" type="ScrollContainer" parent="Workspace"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 0
+follow_focus = true
+horizontal_scroll_mode = 0
 script = ExtResource("3")
 
 [node name="Header" type="HBoxContainer" parent="Workspace"]

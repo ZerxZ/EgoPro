@@ -25,6 +25,26 @@ python -X utf8 tools/nai5.py make full ryugu_aori --actor ryugu_aori --generate
 - 结果与参数记录存入 `build/nai5/<名称>_<规格>_<种子>.png` 与同名 `.txt`。已有图片或同名参数记录会在联网前停止，不覆盖，不自动重试。检查通过后再把选中的 PNG 复制到内容包。不要把草图或参数记录随游戏分发。
 - 每次请求前检查订阅返回的 `usage.percent`。仅在有效 Opus、读数明确、非负且剩余 **大于 55%** 时提交，为保留一半能量多留五个百分点。不按 Anlas 余额推算，不切换其他模型。服务端读数为整百分比，多次出图可能显示同一个数。工具无法阻止其他客户端同时使用能量。
 
+## 同姿势表情
+
+先选定一张有权用于生成的 832 × 1216 透明近景立绘。以左上角为原点，按像素给出椭圆中心 X、Y 和半宽、半高（各 8 至 180），可重复传入 `--region`。以下示例只离线检查参数。
+
+```powershell
+python -X utf8 tools/nai5.py make portrait shiori_smile --seed 35819014 --prompt "1girl, adult woman, midnight blue hair, silver oval glasses, closed eyes, happy smile" --portrait content/projects/starcity/art/actors/shiori/default/normal.png --region 363 260 113 99
+```
+
+加 `--generate` 时会把整张原图和蒙版提交给 NAI 5 局部重绘。已有立绘沿用原边距，避免移动身体。候选图通过检查后，观察眼镜、睫毛、眉毛和唇角。用[表情合成脚本](portrait_layer.ps1)只取五官内侧，避开重绘边缘。下例保留白栞原来的嘴形，微笑只动眼睛。
+
+```powershell
+./tools/nai/portrait_layer.ps1 -Source content/projects/starcity/art/actors/shiori/default/normal.png -Candidate build/nai5/shiori_smile_portrait_35819014.png -Target build/nai5/shiori_smile_preview.png -Regions '315,254,31,20;400,234,36,26'
+```
+
+不同姿势需要重新量取坐标。合成时可用 `-Light` 在 −30 到 30 之间微调明度。输出不会覆盖旧图。检查后将选中的表情放入对应内容包的 `art/actors/<角色 ID>/default/<表情>.png`。保留原始立绘、候选和生成记录在本地。用[剧情实机检查](../../docs/TESTING.md)的 `03-cast` 和 `03-pair` 核对单人和双人表现。
+
+将 `-FaceOnly` 追加到合成命令，可单独导出与原图同尺寸的透明面部差分。使用新文件名，存入同一造型的 `<表情>.face.png`，无需再复制整张人物。每个椭圆允许第五个整数指定混合比例（1 至 100），适合淡化脸红。组合多张候选时，`-Accents` 接受含 `Candidate`、`Regions` 和 `Light` 的哈希表数组，按序叠入同一角色的眉眼或嘴形。
+
+用[剧情表情表](../../modules/content/README.md#剧情表情)核对文件名。先对照普通表情检查镜框、刘海和泪痣，再进剧情看第一帧和过渡结束时的姿势。完整表情图会优先于同名差分。
+
 ## 素材规格
 
 | 参数 | 画布 | 透明 | 取景与用途 |

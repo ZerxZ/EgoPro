@@ -21,17 +21,22 @@ public static class ContentAddons
                  !extra.ContainsKey($"data/residents/{Path.GetFileNameWithoutExtension(path)}.erc")))
                 throw new InvalidDataException($"Mod {id} 的决斗口上 {path} 只能属于同包同名住民");
             var target = MountedPath(id, path);
-            if (!paths.Add(target)) throw new InvalidDataException($"Mod {id} 不允许覆盖 {path}");
+            if (DeckReader.IsFree(path) && paths.Contains(path) || !paths.Add(target))
+                throw new InvalidDataException($"Mod {id} 不允许覆盖 {path}");
             pending.Add(target, text);
         }
         foreach (var (path, text) in pending) files.Add(path, text);
         return true;
     }
 
-    // 包内译文使用作者看到的相对路径，挂载后按扩展 ID 隔离同名卡片文件。
-    internal static string MountedPath(string package, string path) =>
-        package != "@base" && path.StartsWith("data/cards/", StringComparison.Ordinal)
-            ? $"data/cards/mods/{package}/{path["data/cards/".Length..]}" : path;
+    // 无语言表时也需保留卡片和预组的归属。译文仍引用作者看到的原始相对路径。
+    internal static string MountedPath(string package, string path)
+    {
+        if (package == "@base") return path;
+        if (path.StartsWith("data/cards/", StringComparison.Ordinal))
+            return $"data/cards/mods/{package}/{path["data/cards/".Length..]}";
+        return DeckReader.IsFree(path) ? $"data/free_decks/mods/{package}/{path["data/free_decks/".Length..]}" : path;
+    }
 
     public static bool IsBundled(string id, string manifest) => BundledName(id, manifest) != null;
 

@@ -2,7 +2,7 @@ using EgoPro.Domain;
 
 namespace EgoPro.Decks;
 
-/// <summary>本体卡按开局和拆包副本计数，挂载的外部卡按卡库限额使用。两者都在三个分区合计。</summary>
+/// <summary>本体卡按开局、拆包与拆组副本计数，挂载的外部卡按卡库限额使用。两者都在三个分区合计。</summary>
 public sealed class StoryStock
 {
     public IReadOnlyDictionary<int, int> Owned { get; }
@@ -10,13 +10,13 @@ public sealed class StoryStock
     public int Shortage => Missing.Values.Sum();
     public bool CanPlay { get; }
 
-    private StoryStock(IEnumerable<int> starting, PackInventory inventory, IEnumerable<int> assigned, bool legal)
+    private StoryStock(IEnumerable<int> starting, Duelist player, IEnumerable<int> assigned, bool legal)
     {
-        var owned = starting.CountBy(id => id).ToDictionary();
-        foreach (var card in inventory.Cards)
+        var owned = player.LooseCards();
+        foreach (var (code, copies) in starting.CountBy(id => id))
         {
-            long total = (long)owned.GetValueOrDefault(card.Code) + card.Quantity;
-            owned[card.Code] = (int)Math.Min(int.MaxValue, total);
+            long total = (long)owned.GetValueOrDefault(code) + copies;
+            owned[code] = (int)Math.Min(int.MaxValue, total);
         }
         var missing = new Dictionary<int, int>();
         foreach (var (code, copies) in assigned.CountBy(id => id))
@@ -59,7 +59,7 @@ public sealed class StoryStock
         if (starter.Id != player.DeckId || draft.Source.Id != DeckId(player.Id))
             throw new CampaignException("error.stale");
         var assigned = draft.Main.Concat(draft.Extra).Concat(draft.Side);
-        return new(starter.Main.Concat(starter.Extra), player.Inventory,
+        return new(starter.Main.Concat(starter.Extra), player,
             assigned.Where(id => draft.Cards[id] is not { External: true, Missing: false }), draft.CanDraw);
     }
 
@@ -115,7 +115,7 @@ public sealed class StoryStock
         var recipe = new DraftRecipe(deck.Main, deck.Extra, deck.Side) { Pickups = deck.Pickups };
         if (recipe.Validate(pool.Cards) is { } problem) return problem;
         if (deck.Pickups.Any(id => !deck.Main.Contains(id) && !deck.Extra.Contains(id))) return "error.draft_card";
-        var stock = new StoryStock(starter.Main.Concat(starter.Extra), player.Inventory,
+        var stock = new StoryStock(starter.Main.Concat(starter.Extra), player,
             all.Where(core.Cards.ContainsKey), true);
         return stock.CanPlay ? null : "error.story_missing";
     }

@@ -6,7 +6,7 @@ const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Passage := preload("control_shift.gdshader")
 const CARD := Vector2(150,210)
 var _light := ShaderMaterial.new()
-var _path := ColorRect.new()
+var _path := preload("../screen_fill.gd").new()
 var _field: Control
 var _moving: Control
 var _to := ""
@@ -29,7 +29,6 @@ func setup(field: Control) -> void:
 	_path.material = _light
 	_path.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_path)
-	_path.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	hide()
 
 func begin(cue: Dictionary, source: String) -> void:

@@ -2,8 +2,12 @@ extends RefCounted
 
 static func run(flow) -> void:
 	var app = flow.app
+	var heard: Array[StringName] = []
+	var record := func(cue: StringName, _db: float, _pitch: float): heard.append(cue)
+	GameSfx.sounded.connect(record)
 	var wide: bool = flow.get_window().size.x == 1440
 	await flow._press("CardShop")
+	await flow._press("Pack_starter_pack")
 	await flow._page("booster","28-shop" if flow.get_window().size.x <= 1440 else "")
 	if flow.failed: return
 	var original: Dictionary = app.current._store
@@ -55,7 +59,11 @@ static func run(flow) -> void:
 	await flow._page("booster")
 	await flow._press("Receipt")
 	await flow._page("reveal")
+	GameSfx.sounded.disconnect(record)
 	if flow.failed: return
+	if heard.count(&"purchase")!=1 or not heard.has(&"pack") or not (heard.has(&"rare") or heard.has(&"reveal")):
+		flow._fail("expected one payment, an unseal and a visible reveal")
+		return
 	if not app.current._gallery.visible: flow._fail("receipt did not reopen at summary")
 	await flow._press("Back")
 	await flow._page("booster")
@@ -68,6 +76,7 @@ static func run(flow) -> void:
 	await flow._page("booster","28-inventory" if wide else "")
 	await flow._press("Stock_0")
 	await flow._press("CloseCardZoom")
+	await flow._press("Back")
 	await flow._press("Back")
 	await flow._press("Back")
 	await flow._page("challenge")

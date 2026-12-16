@@ -10,7 +10,7 @@ static func run(test: Node) -> void:
 		test._fail("the first sentence must not expose future lines")
 		return
 	var stage = page.find_child("Stage", true, false)
-	if not stage or not stage._background or not stage._actor:
+	if not stage or not stage._background or (not stage._actor and not stage.has_node("Actor")):
 		test._fail("the introduction needs both its scene and speaker artwork")
 		return
 	var initial := speech.text
@@ -33,6 +33,10 @@ static func run(test: Node) -> void:
 	var pair = current.find_child("Stage", true, false)
 	if pair._cast.members.size() != 2 or pair._cast.members.shiori.x > 0.01 or pair._cast.members.hayate.x < 0.99:
 		test._fail("expected the guest at left and the first speaker at right")
+		return
+	var listener: Dictionary = pair._cast.members.hayate
+	if listener.expression != "confident" or not listener.body or not listener.texture.resource_path.ends_with("/confident.face.png"):
+		test._fail("expected the listener's confident face over her original pose")
 		return
 	await test.capture_frame("03-pair")
 	await test._press("History")
@@ -93,7 +97,7 @@ static func run(test: Node) -> void:
 		return
 	await test.capture_frame("03-wipe")
 	await test.get_tree().create_timer(0.7).timeout
-	if next_stage._previous or not next_stage._background.resource_path.ends_with("/shop.png"):
+	if next_stage._previous or not next_stage._background.resource_path.ends_with("/card_shop.png"):
 		test._fail("the shop must replace the harbor when the wipe ends")
 		return
 	await test.capture_frame("03-letter")

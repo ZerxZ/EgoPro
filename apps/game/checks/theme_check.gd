@@ -4,6 +4,12 @@ extends RefCounted
 static func run(flow: Node) -> void:
 	var root := flow.get_tree().root
 	await flow._press("Settings")
+	await flow.capture_frame("34-sound")
+	await flow._press("SoundEffects")
+	await flow._press("DuelMusicSetting")
+	if root.get_meta("sound_effects") or not root.get_meta("duel_music_muted"):
+		flow._fail("audio settings did not turn off independently")
+		return
 	await flow._press("ThemePicker")
 	await flow._press("Theme_tide")
 	await flow._page("home","34-theme")
@@ -22,6 +28,11 @@ static func run(flow: Node) -> void:
 		flow._fail("theme preset lost on reload")
 		return
 	await flow._press("Settings")
+	if root.get_meta("sound_effects") or not root.get_meta("duel_music_muted"):
+		flow._fail("audio settings lost on reload")
+		return
+	await flow._press("DuelMusicSetting")
+	await flow._press("SoundEffects")
 	await flow._press("ThemePicker")
 	var accent := flow.app.current.find_child("ThemeAccent",true,false) as ColorPickerButton
 	if not accent:

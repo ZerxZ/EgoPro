@@ -21,12 +21,11 @@ func _ready() -> void:
 	hide()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var glow := ColorRect.new()
+	var glow := preload("../screen_fill.gd").new()
 	glow.mouse_filter = MOUSE_FILTER_IGNORE
 	_light.shader = Ribbon
 	glow.material = _light
 	add_child(glow)
-	glow.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_stage)
 	_stage.mouse_filter = MOUSE_FILTER_IGNORE
 	_stage.size = CANVAS

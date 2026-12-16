@@ -8,6 +8,7 @@ const Grid := preload("geometry.gd")
 const CutIn := preload("effect_cut_in.gd")
 const Speech := preload("../speech/rival_strip.gd")
 const Impact := preload("cue_impact.gd")
+const CueSound := preload("cue_sound.gd")
 # 每行分别是正常和快速播放的时长。快速只给需辨认的时刻多留一点，观战 4× 用于赶进度。
 const DURATIONS := {
 	"draw":Vector2(1.65,.825), "activate":Vector2(2.38,1.42), "target":Vector2(1.02,.65),
@@ -25,7 +26,7 @@ var strip := preload("cue_strip.gd").new()
 var paused := false
 var _turn := 0
 var _impact := Impact.new()
-var _audio := preload("../audio/battle_audio.gd").new()
+var _sound := CueSound.new()
 var _caption := UI.Style.label("",23,Color.WHITE)
 var _ink := UI.strip(UI.LIGHT)
 var _field: Control
@@ -52,7 +53,6 @@ func setup(field: Control, score: Control, journal: RefCounted) -> void:
 	z_index = 2
 	mouse_filter = MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(_audio)
 	add_child(_transfer)
 	_transfer.setup(field)
 	_transfer.inspect.connect(strip.inspect.emit)
@@ -107,7 +107,10 @@ func draw_phase(frame: Dictionary) -> bool:
 	return play([{"kind":"draw","speech":frame.draw_line,"turn":frame.turn,"side":frame.team,"handoff":frame.has("handoff")}])
 
 func play(steps: Array, turn := 0) -> bool:
-	if not steps or get_tree().root.get_meta("reduce_motion",false): return false
+	if not steps: return false
+	if get_tree().root.get_meta("reduce_motion",false):
+		CueSound.summary(self,steps)
+		return false
 	_steps = steps
 	_cursor = 0
 	_turn = turn
@@ -117,7 +120,7 @@ func play(steps: Array, turn := 0) -> bool:
 
 func reset() -> void:
 	# 场次作废直接清理，不能补发上一局未播的离场或 LP 变化。
-	_audio.reset()
+	GameSfx.clear(self)
 	_end()
 	strip.reset()
 	paused = false
@@ -141,20 +144,17 @@ func history() -> Array[Dictionary]:
 
 func _begin() -> void:
 	cue = _steps[_cursor]
+	_sound.begin()
 	cue_started.emit()
 	progress = 0.0
 	_stop_at = 0.54
 	_removed = false
 	_life_changed = false
 	_duration = DURATIONS[cue.kind]
-	var depleted: bool = cue.kind=="damage" and cue.get("depleted",false)
-	if depleted: _duration = Vector2(1.54,.88)
-	var land: bool = cue.kind in ["destroy","depart"] and cue.destination!="" and cue.destination_side in ["A","B"]
-	var closing: bool = cue.get("final_blow",false)
-	if closing:
+	if cue.kind=="damage" and cue.get("depleted",false): _duration = Vector2(1.54,.88)
+	if cue.get("final_blow",false):
 		_duration = Vector2(Clock.FINISH_LENGTH,Clock.FINISH_LENGTH/1.8)
 		_stop_at = Clock.FINISH_CONTACT+.03
-	_audio.begin(cue.kind,depleted,land,closing,cue.get("target_slot",0)<0)
 	strip.present(cue,_log.event(cue,_turn).card if cue.kind=="activate" else {})
 	strip.sample(0.0)
 	if cue.kind=="draw":
@@ -212,7 +212,7 @@ func _begin() -> void:
 func advance(seconds: float, rate := 1.0) -> void:
 	if not visible or _held!=-1: return
 	if get_tree().root.get_meta("reduce_motion",false):
-		_audio.reset()
+		GameSfx.clear(self)
 		resume()
 		_end()
 		return
@@ -221,7 +221,7 @@ func advance(seconds: float, rate := 1.0) -> void:
 	var duration := _duration.y if rate==2.0 else _duration.x/rate
 	progress = minf(_stop_at if paused else 1.0,progress+seconds/duration)
 	_sample()
-	_audio.sample(progress,rate)
+	_sound.advance(self,cue,progress,rate,_chain.forming)
 	if progress>=1.0: skip()
 
 func toggle_pause() -> void:
@@ -234,6 +234,8 @@ func toggle_pause() -> void:
 	# 手动暂停立即定住，避开入场和淡出时不可读的几帧。下一步自动停在中景。
 	_stop_at = clampf(progress,.34 if cue.kind=="activate" or _chain.forming else .28,.8)
 	progress = _stop_at
+	_sound.seek(progress)
+	GameSfx.clear(self)
 	_sample()
 
 func resume() -> void:
@@ -260,6 +262,7 @@ func _departure() -> void:
 
 func skip() -> void:
 	if not visible: return
+	if progress<1.0: GameSfx.clear(self)
 	_held = -1
 	_life()
 	_departure()
@@ -309,7 +312,7 @@ func _sample() -> void:
 		if _speech.visible: _speech.animate(maxf(0.,(progress-.14)/.86))
 		if _cut.visible: return
 	if progress>=Impact.RELEASE: _departure()
-	if progress>=(preload("damage_burst.gd").CONTACT if cue.kind=="damage" else .20): _life()
+	if progress>=(preload("damage_burst.gd").CONTACT if cue.kind=="damage" else Impact.LIFE_CONTACT): _life()
 	if not _caption.visible: return
 	var source := area.get_center()
 	var top := 0.18 if source.y>size.y*0.5 else 0.77

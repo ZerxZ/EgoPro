@@ -4,11 +4,18 @@
 [ext_resource type="Script" path="res://features/duel/match/astrolabe.gd" id="2"]
 [ext_resource type="Script" path="res://features/duel/match/field.gd" id="3"]
 [ext_resource type="PackedScene" path="res://features/duel/match/life_plate.tscn" id="4"]
+[ext_resource type="Script" path="res://features/duel/screen_fill.gd" id="5"]
 
 [node name="SeatFailure" type="Control"]
 script = ExtResource("1")
 
-[node name="Dial" type="TextureRect" parent="."]
+[node name="Shade" type="ColorRect" parent="."]
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
+script = ExtResource("5")
+
+[node name="Dial" type="TextureRect" parent="Shade"]
+unique_name_in_owner = true
 anchor_right = 1.0
 anchor_bottom = 1.0
 modulate = Color(0.65, 0.73, 0.82, 1)

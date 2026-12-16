@@ -42,6 +42,8 @@ func _draw() -> void:
 	var a := Color(night, 0.87)
 	if _screen == "home":
 		draw_polygon([Vector2(0,size.y*0.68),Vector2(size.x,size.y*0.68),size,Vector2(0,size.y)],[clear,clear,Color(night,0.56),Color(night,0.56)])
+	elif _screen == "singles":
+		draw_rect(Rect2(Vector2.ZERO,size),Color(night,0.07))
 	elif _screen == "title":
 		draw_rect(Rect2(Vector2.ZERO,size),Color(night,0.13))
 	elif _screen == "dialogue":

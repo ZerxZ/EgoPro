@@ -33,7 +33,7 @@ EgoPro/
 │   ├── projects/starcity/
 │   │   ├── data/       .erc 原始配置、界面标签与操作说明
 │   │   ├── scripts/    .ers 规则、text/*.erk 界面台词、scenes/*.erk 剧情与角色台词、duel/*.erk 口上、cards/ 原生 Lua
-│   │   └── art/        cards/ 卡图和 scenes/ 场景、立绘
+│   │   └── art/        cards/ 卡图、scenes/ 场景与基础图、actors/ 造型与表情
 │   ├── mods/           随附住民包与装载约定
 │   └── localization/   各包语言资源与文本导出约定
 ├── labs/arch/          Arch ECS 与普通 C# 模拟对照
@@ -60,7 +60,7 @@ EgoPro/
 | 剧情与大厅对白 | [编译片段](../modules/content/Dialogue/StoryPresentation.cs) → [替换称呼](../modules/story/Reading.cs)与[校验重读目标](../modules/story/Reading.History.cs) → [按句播放](../apps/game/features/story/dialogue/playback.gd)与[已读台词](../apps/game/features/story/dialogue/history.gd) | [开局剧本](../content/projects/starcity/scripts/scenes/intro.erk)每行占一个剧情序号，句内停顿不翻页 | [内容约定](../modules/content/README.md) |
 | 剧情演出 | [预设与角色校验](../modules/content/Dialogue/StoryDirections.cs) → [视图数据](../apps/game/bridge/DialoguePresenter.cs) → [舞台](../apps/game/features/story/dialogue/stage.gd) | 同组动作并行，换拍终止旧轨。续读从场景和拍号重建背景、角色与镜头，已读仍按整句提交 | [开场演出](../modules/content/README.md) |
 | 镜头与多人站位 | [资源检查](../modules/content/Dialogue/SceneResources.cs) → [续读构图](../modules/story/Reading.Stage.cs) → [视图映射](../apps/game/bridge/StagePresenter.cs) → [角色绘制](../apps/game/features/story/dialogue/stage_cast.gd) | 内容层按整组检查占位。空角色数组表示全员退场，省略表示沿用。客户端负责插值和窗口适配 | [双人片段](../content/projects/starcity/scripts/fragments/letter.erk) |
-| 角色外观与转场 | [角色状态](../modules/content/Dialogue/StoryCast.cs) → [图片依赖](../modules/content/Dialogue/StoryArtwork.cs)与[表情回退](../modules/content/Dialogue/StoryPortraits.cs) → [绘制](../apps/game/features/story/dialogue/stage_cast.gd)与[背景转场](../apps/game/features/story/dialogue/stage_backdrop.gd) | 外观、表情、站位分别保留。立绘只从所属包选择。换拍完成未结束的过渡 | [图片测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
+| 角色外观与转场 | [角色状态](../modules/content/Dialogue/StoryCast.cs) → [图片依赖](../modules/content/Dialogue/StoryArtwork.cs)与[表情回退](../modules/content/Dialogue/StoryPortraits.cs) → [绘制](../apps/game/features/story/dialogue/stage_cast.gd)与[背景转场](../apps/game/features/story/dialogue/stage_backdrop.gd) | 外观、表情、站位分别保留。立绘只从所属包选择。同一造型的透明面部差分与底图分开传递。[单人立绘](../modules/egogui/godot/portrait_layer.gd)和展柜顾客共用着色器，多人按站位分层。相邻同角色对白只叠化表情。换拍完成未结束的过渡 | [图片测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
 | 剧情配音 | [语言和键](../modules/content/Dialogue/StoryVoices.cs) → [剧本所属包](../apps/game/bridge/PackFiles.cs) → [对话页](../apps/game/features/story/dialogue/dialogue.gd) | 契约只保存剧本来源和逻辑键，句中语音跟随 StoryBeat，语言和音频对象属于客户端 | [配音回退与台词测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs) |
 | 剧情图片变体 | [同包语言查询](../modules/content/Dialogue/StoryLocalizedArt.cs) → [包内资源](../apps/game/bridge/PackFiles.cs) | 由基础图确定归属，剧情背景和立绘按语言选择。工作台验证包内变体 | [立绘与语言回退](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
 | 界面和台词译文 | [包归属](../modules/content/Localization/PackLanguages.cs) → [原文与译文校验](../modules/content/Localization/StoryLocalization.cs) → [剧情分段](../modules/content/Localization/SceneTexts.cs) | 工作台导出原文，游戏按语言读取同包译文。阅读版本以原计划为准 | [跨语言续读](../tests/EgoPro.Journey.Tests/ReadingLanguageTests.cs) |
@@ -88,13 +88,21 @@ EgoPro/
 
 [街区练习桌](../apps/game/features/world/challenge/)按本档宿敌分配和包内借组开局。试抽复用练习页，返回时清空试抽手牌。每次挑战独立持有一个回执，页面版本、角色和双方配方必须匹配。两条路线各记一次首胜，只有借组首胜赠包。桥接只消费当前 `PlayerFeed` 收到的原生 `DuelReport`，前端不能指定胜方或奖励。首胜标志、最近胜负、回合数、DP 与首胜赠包随同一份故事档案提交。保存失败可重试同一结果，离场即作废。自由单打、试战和观战不写入任务。
 
-[故事草稿](../modules/lobby/FreeDecks.cs)按角色隔离。[持有量](../modules/decks/StoryStock.cs)从本档开局牌组和已拆散卡计算，保存和读档由世界层按本体卡池复核。工坊进卡店时暂留草稿，返回后重新取持有量。挑战只取已保存配方，借组不入库。相关检查见[故事组卡](../tests/EgoPro.Journey.Tests/StoryDeckTests.cs)。
+[故事草稿](../modules/lobby/FreeDecks.cs)按角色隔离。[持有量](../modules/decks/StoryStock.cs)从本档开局牌组和当前个人散卡计算，保存和读档由世界层按本体卡池复核。工坊进卡店时暂留草稿，返回后重新取持有量。挑战只取已保存配方，借组不入库。相关检查见[故事组卡](../tests/EgoPro.Journey.Tests/StoryDeckTests.cs)。
 
 [实时观战](../modules/duel/Protocol/ObserverTransport.cs)在房间公开消息处切分阶段和事件。`SpectatorFrame.Cues` 仅携带当时可见的卡面、场格与结果。真人席和观众共用[事件投影](../apps/game/bridge/CuePresenter.cs)，各自提供读卡范围。观战的[播放时钟](../apps/game/features/duel/arena/watch_sequence.gd)在离场、伤害等演出结束后才提交下一张盘面，明牌也以屏幕上已提交的帧为准。暂停与查卡不阻塞房间进度和故障轮询。
 
 [练习桌回放](../modules/duel/PublicRecording.cs)独立订阅观察者的公开帧。只有战果写入成功后才尝试另存最近一场，播放端只按页面版本读取帧。损坏、跨场次或超过上限的记录不开放回放，不影响存档、结算和下一局。详见[公开回放](../modules/duel/README.md#练习桌公开回放)。
 
-[卡店](../apps/game/features/world/booster/)从街区、练习桌或故事工坊进入，返回原处。报价只存在于当次页面，按来源、余额与密封数量复核。购买存放只增密封库存，直接购买拆包或消耗库存拆包才取卡。收录和抽取共用[概率表](../modules/economy/BoosterOdds.cs)。单次原子写入同时提交余额、密封数量、按卡号和稀有度统计的散卡和最近一包收据。收据保留本次支付额、结算后余额、每次抽取时的卡名和入库前张数。读档按倒序验证重复卡计数。[揭示页](../apps/game/features/world/reveal/)只读已落盘的顺序，快进、合并展示和重播均无交易意图。
+[卡店](../apps/game/features/world/booster/)从街区、练习桌或故事工坊进入，返回原处。报价只存在于当次页面，从 1 至 10 包中按来源、余额与密封数量生成可用报价，确定数量后整单复核。购买存放只增密封库存，直接购买拆包或消耗库存拆包才取卡。收录和抽取共用[概率表](../modules/economy/BoosterOdds.cs)。单次原子写入同时提交余额、密封数量、分商品统计的卡号与稀有度和各款最近一笔拆封收据。[卡包目录](../modules/economy/BoosterCatalog.cs)将首胜赠包固定到主包，主题包按 ID 匹配。密封批次锁定规格，按历史规格和开包数核对累计散卡。收据保留包规格、本次支付额、结算后余额、每次抽取时的卡名和入库前张数。读档按倒序验证跨包重复卡计数，并核对每包末张保底。[揭示页](../apps/game/features/world/reveal/)只读已落盘的顺序，快进、合并展示和重播均无交易意图。
+
+[购物车](../modules/story/ShoppingCart.cs)按当前故事角色会话保存，离开角色清除。类别和商品 ID 一起标识一行，购物车调整只刷新清单，付款才重新投影库存和余额。[混合订单](../modules/economy/Checkout.cs)只取勾选商品，逐项按在售价格和密封库存试算。确认期间锁住清单，世界会话复验报价和当前存档版本，整单一次落盘。单款最多 999 件，拆包仍是每次最多 10 包。测试赠款仅由调试宿主启用，需单独确认，不能穿插在报价中。
+
+[预组货架](../apps/game/features/world/retail/)与个人卡池分开。[商品](../content/projects/starcity/data/retail/)引用开局或本体自由预组 ID，卡表沿用所属预组。[柜台](../modules/story/RetailCounter.cs)确认进货或出售前锁定本页商品和报价，撤销不写档。[零售规则](../modules/economy/DeckRetail.cs)按故事日期和货号决定预算，每款每天最多成交一盒。余额、在库盒数、当前标价、成交日、销量、实收和已售成本随角色一次提交，营业额不含代班和决斗奖励。库存保留首盒进货时的三档价格，售罄后下次进货才采用新价。停售不抹去旧账，恢复同款商品可继续卖余货。
+
+[个人购买](../modules/economy/PersonalBoxes.cs)使用同一份商品的常规价，单独记录角色、配方、密封与已拆盒数。拆组不再扣款。[个人收藏](../modules/contracts/PersonalBox.cs)按卡号合并拆包、拆组与散卡交易净变化，扣除陈列和展柜已售张数，构筑时再加初始牌。货架和密封品均不计入构筑。[缺卡来源](../modules/story/CardSources.cs)按商品列出固定副本或随机卡池。工坊去卡店仅临时记录查询和卡位，回来时重新读取当前库存，不保留页面节点、卡图或旧版回调。
+
+[散卡店](../modules/story/SingleCounter.cs)保护已存构筑和进店草稿，供应商交易与展柜收款共用一个确认入口。[个人账](../modules/economy/SingleLedger.cs)按卡号汇总，按原价部分回购后换发余量票据。[展柜](../modules/economy/CardShowcase.cs)按卡号冻结陈列参考价，按日和卡号确定预算与成交资格。确认时复核报价，销售额与销量随余额一起写档，原拆封记录不变。
 
 [大厅卡组库](../modules/lobby/FreeDecks.cs)按预组或本地 ID 管理编辑器。自由选组与故事三选一使用独立场景。大厅、配方窗口、客户端目录和 YGOPro2 观战共享[牌盒网格](../modules/egogui/godot/decks/recipe_grid.gd)，只为屏幕附近的卡组创建封面节点。筛选后仍以配方 ID 或客户端原目录序号打开。进入大厅卡组页自动恢复已确认的卡库。[牌组目录](../apps/game/bridge/LoadoutCatalog.cs)后台按客户端与文件区分普通和 WindBot 牌组。前端只持有不透明 ID 和摘要，打开时复核页面和卡库。离页取消任务并释放快照。Mod 来源由预组声明文件映射到已挂载清单。页面与草稿各有版本号。每次编辑先校验快照，再提交历史。[文件存储](../modules/profiles/Storage/RecipeFiles.cs)在档案根的 `decks/` 下写入 YDK 和检索偏好。覆盖时先检查读取时的文件内容，冲突时保留磁盘和内存两份。热载前检查全部未保存草稿。
 
@@ -112,7 +120,7 @@ EgoPro/
 
 [YGOPro2 观战](../apps/game/bridge/YgoPro2Watch.cs)按页面冻结单个安装的卡组目录，选择时只读卡库、卡组与封面。每次载入分配独立的配方 ID，切换来源使旧选择失效。开局时校验本次确认路径和全部席位，再由 [ArenaFeed](../apps/game/bridge/ArenaFeed.cs) 后台复核同源卡库并载入脚本。公开场格、明牌手牌和开局配方都使用本局卡库，不从故事包或工坊混合目录补卡。
 
-[故事构筑](../modules/lobby/StoryWorkshop.cs)按角色保留草稿和撤销记录，导入客户端或个人配方只替换当前草稿内容。[故事配方](../modules/contracts/StoryDeck.cs)保存主卡、额外、副卡、封面编号及外部卡限张、别名和分区规则。读档先恢复编号，按已确认的来源后台加载卡库。缺库不妨碍进入城市，缺卡或规则冲突时不可保存和出战。[库存校验](../modules/decks/StoryStock.cs)只从初始牌和拆包统计本体库存，外部卡按当前卡库限额混编。城市试抽和[街区练习桌](../modules/story/StreetTable.cs)共用保存的配方。战果计入自组首胜，脚本授权与配方分开，逐局失效。
+[故事构筑](../modules/lobby/StoryWorkshop.cs)按角色保留草稿和撤销记录，导入客户端或个人配方只替换当前草稿内容。[故事配方](../modules/contracts/StoryDeck.cs)保存主卡、额外、副卡、封面编号及外部卡限张、别名和分区规则。读档先恢复编号，按已确认的来源后台加载卡库。缺库不妨碍进入城市，缺卡或规则冲突时不可保存和出战。[库存校验](../modules/decks/StoryStock.cs)按初始牌和个人散卡统计本体库存，外部卡按当前卡库限额混编。城市试抽和[街区练习桌](../modules/story/StreetTable.cs)共用保存的配方。战果计入自组首胜，脚本授权与配方分开，逐局失效。
 
 [本地卡图队列](../apps/game/bridge/WorkshopArtQueue.cs)按页面版本校验，只接受当前库中的卡号。两个后台任务独立读盘、解码和缩图，主线程每帧最多上传两张纹理。[卡图缓存](../modules/egogui/godot/cards/local_art_stream.gd)只对存活的卡位保留待取图请求，按最近使用顺序缓存至多 36 张缩图，牌盘正在使用的纹理独立持有。原图只随详情保留。离页发出取消，销毁宿主前收回剩余任务。
 
@@ -134,4 +142,4 @@ EgoPro/
 
 提前断开由 `DuelDisconnectedException` 标识。[真人故障投影](../apps/game/bridge/PlayerFault.cs)只取最后已发布帧的公开场格、张数和席位，抹去己方里侧卡身份、数值与口上。首回合前没有可展示的场面。`ReadSeatFault` 独立于演出队列，撤销询问、搭档查看权限与积压帧。[中断页](../apps/game/features/duel/match/seat_failure.gd)替换操作页。观战暂停或看牌期间同样检查故障，关闭大图并收回明牌。再战创建新会话，旧票据失效。
 
-两种模式共用[场区与命中测试](../apps/game/features/duel/match/field.gd)、[生命值栏](../apps/game/features/duel/match/life_plate.gd)、阶段和图片卡套。真人页按当前询问的席位、区域和位置显示[操作高亮](../apps/game/features/duel/match/action_light.gd)，提交时清除高亮与已选顺序。[真人投影](../apps/game/bridge/PlayerPresenter.cs)单独传递表示形式标识，卡面朝向不依赖翻译文案。[开局手势](../modules/duel/Protocol/PlayerBoard.cs)只从房间双方亮拳结果生成一次。[选牌目的](../modules/duel/Protocol/PromptLocations.cs)按白名单投影为文案键，重试保留，下一询问不继承。中央询问与横向选卡窗复用会话、票据和候选编号。客户端先交回复，再播放选择反馈。明牌入场、手牌移动和回合交接只暂停前端读帧，同帧的后续询问保留到演出结束。[真人演出时钟](../apps/game/features/duel/match/duel_tempo.gd)只缩放本局补间和显示等待，协议轮询和观战播放均独立。局内切速只写显示偏好，不重新建桌。[局内音效](../apps/game/features/duel/audio/battle_audio.gd)仅在演出时钟推进时触发，重排与切镜不重播。效果段落的勾选只读取对局确认记录。默认 [3D 牌桌](../apps/game/features/duel/spatial/board_3d.tscn)在独立 SubViewport 里渲染，Phantom Camera 在远景与对局机位间过渡。镜头移动或窗口改变时，[场区投影](../apps/game/features/duel/spatial/table_plan.gd)按当前 Camera3D 更新场格多边形和阶段坐标。2D 俯视、2D 斜视与 3D 共用选择、拖放和[战斗演出](../apps/game/features/duel/match/battle_motion.gd)。攻击宣言与交锋分帧，按每条消息当时的公开场格表现。3D 冲刺将屏幕位移通过当前镜头投回卡片抬升后的平面。[交锋镜头](../apps/game/features/duel/match/battle_camera.gd)只改牌桌投影，3D 保留 Phantom Camera 的机位。跳过和中断都恢复两张卡片及场格投影。正面纹理仅在卡面或异步插图变化时更新，里侧只贴卡套。[即时战报](../apps/game/features/duel/match/live_history.gd)复用已播放的日志条目，观战日志只取公开场区、LP、阶段与事件。观战页没有回复入口，局内回复只由真人页提交。真人询问不把原始提示透传给前端。
+两种模式共用[场区与命中测试](../apps/game/features/duel/match/field.gd)、[生命值栏](../apps/game/features/duel/match/life_plate.gd)、阶段和图片卡套。真人页按当前询问的席位、区域和位置显示[操作高亮](../apps/game/features/duel/match/action_light.gd)，提交时清除高亮与已选顺序。[真人投影](../apps/game/bridge/PlayerPresenter.cs)单独传递表示形式标识，卡面朝向不依赖翻译文案。[开局手势](../modules/duel/Protocol/PlayerBoard.cs)只从房间双方亮拳结果生成一次。[选牌目的](../modules/duel/Protocol/PromptLocations.cs)按白名单投影为文案键，重试保留，下一询问不继承。中央询问与横向选卡窗复用会话、票据和候选编号。客户端先交回复，再播放选择反馈。明牌入场、手牌移动和回合交接只暂停前端读帧，同帧的后续询问保留到演出结束。[真人演出时钟](../apps/game/features/duel/match/duel_tempo.gd)只缩放本局补间和显示等待，协议轮询和观战播放均独立。局内切速只写显示偏好，不重新建桌。真人和观战牌桌各自持有[配乐播放器](../apps/game/features/duel/music/duel_music.gd)，首个有效帧开播，观战主动暂停时冻结，结算淡出。播放速率独立于演出倍速，M 键的静音选择只在本次游戏保留。设置页的配乐和音效开关由显示偏好分别保存。[GameSfx](../apps/game/audio/game_sfx.gd) 用八个声道混合短音，节点退出时回收相关声音。同帧的明确操作反馈优先于普通按键声。[决斗声点](../apps/game/features/duel/match/cue_sound.gd)只随演出进度触发，减少动效时同批选一个主要结果。效果段落的勾选只读取对局确认记录。默认 [3D 牌桌](../apps/game/features/duel/spatial/board_3d.tscn)在独立 SubViewport 里渲染，Phantom Camera 在远景与对局机位间过渡。镜头移动或窗口改变时，[场区投影](../apps/game/features/duel/spatial/table_plan.gd)按当前 Camera3D 更新场格多边形和阶段坐标。2D 俯视、2D 斜视与 3D 共用选择、拖放和[战斗演出](../apps/game/features/duel/match/battle_motion.gd)。攻击宣言与交锋分帧，按每条消息当时的公开场格表现。3D 冲刺将屏幕位移通过当前镜头投回卡片抬升后的平面。[交锋镜头](../apps/game/features/duel/match/battle_camera.gd)只改牌桌投影，3D 保留 Phantom Camera 的机位。跳过和中断都恢复两张卡片及场格投影。正面纹理仅在卡面或异步插图变化时更新，里侧只贴卡套。[即时战报](../apps/game/features/duel/match/live_history.gd)复用已播放的日志条目，观战日志只取公开场区、LP、阶段与事件。观战页没有回复入口，局内回复只由真人页提交。真人询问不把原始提示透传给前端。

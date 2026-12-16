@@ -1,5 +1,6 @@
 @EVENT("arrival")
 @KOJO three_seats
-    hayate.smile: 那我收下「{hayate}」！以后这家店的第一张冠军照，记得给我留个位置。
-    shiori.normal: 我拿「{shiori}」。等等……信封背面还有一行小字。
+    @SCENE card_shop
+    hayate.proud: 那我收下「{hayate}」！柜台后面正中间那个位子，给我的冠军照留着啊。
+    shiori.serious: 我拿「{shiori}」。等等……信封背面还有一行小字。
     shiori.smile: 「要找我，就去旧港。记得把表拨慢三分钟。」

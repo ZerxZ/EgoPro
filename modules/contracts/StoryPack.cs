@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace EgoPro.Domain;
 
 public sealed record StoryPack(
@@ -10,6 +12,10 @@ public sealed record StoryPack(
     IReadOnlyDictionary<string, StoryLine[]> Scenes)
 {
     public Deck[] FreeDecks { get; init; } = [];
+    // 只允许内容加载时核过来源与卡表的配方，停售后仍可识别已购整盒。
+    public FrozenSet<Deck> BaseFreeDecks { get; init; } = FrozenSet<Deck>.Empty;
+    public Deck[] ShopDecks => BaseFreeDecks.Count == 0 ? Decks
+        : Decks.Concat(FreeDecks.Where(BaseFreeDecks.Contains)).DistinctBy(deck => deck.Id, StringComparer.Ordinal).ToArray();
 
     // 从当前快照得出可用卡组，with 替换故事牌组时不能保留旧列表。
     public Deck[] PlayDecks => FreeDecks.Length == 0 ? Decks
@@ -18,11 +24,19 @@ public sealed record StoryPack(
     public Reply[] Replies { get; init; } = [];
     public StreetChallenge? Challenge { get; init; }
     public Booster? Booster { get; init; }
+    public Booster[] ExtraBoosters { get; init; } = [];
+    // 首胜奖励只认主包。缺少主包时不把任何主题包自动提升为赠包。
+    public Booster[] Boosters => Booster is { } primary ? [primary, .. ExtraBoosters] : [];
+    public RetailProduct[] Retail { get; init; } = [];
+    public FrozenSet<int> BaseCardCodes { get; init; } = FrozenSet<int>.Empty;
+    public SinglePrice[] SinglePrices { get; init; } = [];
     public Resident[] Residents { get; init; } = [];
     public string Welcome { get; init; } = "";
     public StoryBackdrop[] Backdrops { get; init; } = [];
     public IReadOnlyDictionary<string, DuelDialogue> DuelLines { get; init; } = new Dictionary<string, DuelDialogue>();
 }
+
+public sealed record RetailProduct(string DeckId, int Cost, int Standard, int Premium);
 
 public sealed record DuelDialogue(string[] Draw, string[] Activate, string[] Chain);
 

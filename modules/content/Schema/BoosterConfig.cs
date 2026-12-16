@@ -31,7 +31,7 @@ public sealed partial class BoosterConfig
     [EraConfigField(Description = "UR 卡池的本体卡号列表，四档之间不能重复")]
     public List<int> Ultra { get; set; } = [];
 
-    internal static Booster Read(string path, ConfigDecl cfg, IEnumerable<string> paths)
+    internal static Booster Read(string path, ConfigDecl cfg, IReadOnlySet<int> originals)
     {
         var pack = FromConfigDecl(cfg, null);
         if (string.IsNullOrWhiteSpace(pack.Name) || pack.Name.Any(char.IsControl))
@@ -42,10 +42,6 @@ public sealed partial class BoosterConfig
             (long)pack.RareRate + pack.SuperRate + pack.UltraRate >= 100)
             throw new InvalidDataException($"{path} R、SR、UR 概率须为正整数且总和小于 100");
 
-        // 仅核对本体卡片源的文件名。卡号与声明是否一致由 CardBook 在建库时校验。
-        var originals = paths.Where(p => p.StartsWith("data/cards/", StringComparison.Ordinal)
-                && !p.StartsWith("data/cards/mods/", StringComparison.Ordinal) && p.EndsWith(".erc", StringComparison.Ordinal))
-            .Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<int>();
         var common = ReadPool("common");
         var rare = ReadPool("rare");
@@ -62,7 +58,7 @@ public sealed partial class BoosterConfig
             if (cards.Count == 0) throw new InvalidDataException($"{path} {key} 卡池不能为空");
             foreach (var id in cards)
             {
-                if (!originals.Contains(id.ToString()))
+                if (!originals.Contains(id))
                     throw new InvalidDataException($"{path} {key} 找不到本体卡片 {id}");
                 if (!seen.Add(id))
                     throw new InvalidDataException($"{path} {key} 卡号 {id} 重复，每张卡只能收录一次");

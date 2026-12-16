@@ -1,3 +1,4 @@
+using EgoPro.Domain;
 using EgoPro.Journey;
 using EgoPro.Lobby;
 using Map = Godot.Collections.Dictionary;
@@ -52,7 +53,7 @@ internal static class LobbyPresenter
                 if (desk.Workshop.Personal)
                 {
                     view["pack_name"] = story.Pack.Booster?.Name ?? "";
-                    view["pulls"] = story.Current!.Inventory.Last?.Pulls.Select(p => p.Code).Distinct().ToArray() ?? [];
+                    view["pulls"] = story.Current!.RecentCards();
                 }
                 WorkshopPresenter.AddPreferences(view, desk.Workshop.Catalog);
                 break;
@@ -217,8 +218,9 @@ internal static class LobbyPresenter
         view["end_key"] = meeting.RegisterAfter ? "home.sign" : "city.return";
         bool staged = view.ContainsKey("speaker_id");
         var image = staged ? null : files.StageBackground(line.Scene);
-        if (image != null) { view["background"] = image; view["group_art"] = image; }
-        else if (line.Portrait.Length == 0)
-            view["portrait"] = files.Portrait(meeting.Find(line.Current.SpeakerId).Portrait, line.Current.Expression);
+        if (image == null) return;
+        view["background"] = image;
+        view["group_art"] = image;
+        view.Remove("portrait");
     }
 }

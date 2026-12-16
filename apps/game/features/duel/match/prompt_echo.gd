@@ -1,4 +1,4 @@
-extends ColorRect
+extends Control
 ## 短暂保留选择结果。只带图文，不复制 Button、焦点、动作编号和信号连接。
 
 const UI := preload("chrome.gd")
@@ -8,13 +8,15 @@ const DURATION := 0.34
 const Tempo := preload("duel_tempo.gd")
 var _fade: Tween
 
-func play(source: ColorRect, selected: Button, subject: Dictionary, tempo: Tempo) -> void:
+func play(source: Control, selected: Button, subject: Dictionary, tempo: Tempo) -> void:
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	z_index = source.z_index
-	color = source.color
 	position = source.position
 	size = source.size
+	var shade := preload("../screen_fill.gd").new()
+	shade.color = source.get_node("Shade").color
+	add_child(shade)
 	var sheet := source.get_node("%Sheet") as PanelContainer
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel",sheet.get_theme_stylebox("panel"))

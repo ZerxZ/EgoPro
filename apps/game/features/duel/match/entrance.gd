@@ -21,12 +21,11 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	hide()
 	set_process(false)
-	var sky := ColorRect.new()
+	var sky := preload("../screen_fill.gd").new()
 	sky.mouse_filter = MOUSE_FILTER_IGNORE
 	_halo.shader = Halo
 	sky.material = _halo
 	add_child(sky)
-	sky.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
 func can_present(card: Dictionary) -> bool:
 	if card.get("hidden",false) or card.get("id",0) <= 0: return false
@@ -83,10 +82,14 @@ func advance(seconds: float) -> void:
 	if not is_visible_in_tree() or get_tree().root.get_meta("reduce_motion",false):
 		finish()
 		return
+	var previous := _elapsed
 	_elapsed += seconds
 	if _elapsed >= _duration:
 		finish(true)
 		return
+	# 配合中央亮相，同批多张只响一次。跳过和切镜不会再进入这个时间点。
+	if previous<_duration*.09 and _elapsed>=_duration*.09:
+		GameSfx.play(self,&"summon")
 	_animate()
 
 func _animate() -> void:
@@ -130,6 +133,7 @@ func _animate() -> void:
 		card.modulate = Color(1.+rise*.045,1.+rise*.08,1.+rise*.10,smoothstep(.0,.105,phase))
 
 func finish(pulse := false) -> void:
+	if not pulse: GameSfx.clear(self)
 	set_process(false)
 	hide()
 	for ring in _rings:

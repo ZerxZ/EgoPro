@@ -1,0 +1,4 @@
+retail_product("chrono_dragon")
+    set_cost(350)
+    set_standard(440)
+    set_premium(520)

@@ -54,11 +54,10 @@ func _open(caption: String, pin: bool, dim: Vector2, drawer := "") -> void:
 	_pinned = pin
 	show()
 	if not pin:
-		_shade = ColorRect.new()
+		_shade = preload("../screen_fill.gd").new()
 		_shade.color = Color("020e20bf")
 		_shade.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(_shade)
-		_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_box = PanelContainer.new()
 	add_child(_box)
 	if drawer == "actions":

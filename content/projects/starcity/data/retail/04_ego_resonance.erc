@@ -1,0 +1,4 @@
+retail_product("ego_resonance")
+    set_cost(330)
+    set_standard(420)
+    set_premium(490)

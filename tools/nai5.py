@@ -32,6 +32,8 @@ def arguments():
     group.add_argument("--file", type=Path, help="从 UTF-8 纯文本读取主体描述")
     make.add_argument("--avoid", default="", help="追加负面词")
     make.add_argument("--seed", type=int)
+    make.add_argument("--portrait", type=Path, help="用指定的透明近景立绘生成同姿势的表情差分")
+    make.add_argument("--region", type=int, nargs=4, action="append", help="表情椭圆的中心 X Y 和半宽半高，可多次使用")
     make.add_argument("--generate", action="store_true", help="检查小图能量后生成一张，不覆盖已有文件")
     return parser.parse_args()
 
@@ -70,11 +72,20 @@ def main():
     if args.generate:
         provider.use_client_python()
     cfg, seed, words = plan(args)
+    local = {}
+    if args.portrait or args.region:
+        from nai.expression import prepare
+        if not args.portrait or args.kind != "portrait":
+            raise ValueError("只有 portrait 规格可传 --portrait 和 --region。")
+        local = prepare(args.portrait, args.region)
     name = f"{args.name}_{args.kind}_{seed}"
     path = OUTPUT / (name + ".png")
-    record = (f"{MODEL}  {cfg.width} × {cfg.height}  alpha={cfg.alpha}  seed={seed}\n"
+    model = MODEL + "-inpainting" if local else MODEL
+    record = (f"{model}  {cfg.width} × {cfg.height}  alpha={cfg.alpha}  seed={seed}\n"
               f"steps={STEPS}  cfg={SCALE}  k_euler_ancestral  karras  rescale=0  samples=1\n" +
               "\n".join(f"{key} = {value}" for key, value in words.items() if value) + "\n")
+    if local:
+        record += f"infill = {args.portrait.name}  regions = {args.region}  strength = {local['strength']}\n"
     print(record, path, flush=True)
     if not args.generate:
         print("离线预览。加 --generate 才提交。")
@@ -85,14 +96,14 @@ def main():
     # 独占同一输出文件，避免双击或并发重试重复扣量。
     with path.open("xb") as dest:
         try:
-            image = asyncio.run(provider.request((cfg, seed, words)))
+            image = asyncio.run(provider.request((cfg, seed, words), local))
         except BaseException:
             dest.close()
             path.unlink()
             raise
         dest.write(image)
     path.with_suffix(".txt").write_text(record, encoding="utf-8")
-    return 0 if inspect_png(path, args.kind) else 2
+    return 0 if inspect_png(path, args.kind, fixed_pose=bool(local)) else 2
 
 
 if __name__ == "__main__":

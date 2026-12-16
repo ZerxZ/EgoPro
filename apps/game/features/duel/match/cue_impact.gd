@@ -4,10 +4,12 @@ const Grid := preload("geometry.gd")
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const MODES := {"target":0,"destroy":1,"depart":2,"attack":3,"damage":4,"cost":4,"recover":4,"activate":5,"strike":7}
 const RELEASE := .40
+const LAND := .91
+const LIFE_CONTACT := .20
 
 var _field: Control
 var _score: Control
-var _shade := ColorRect.new()
+var _shade := preload("../screen_fill.gd").new()
 var _light := ShaderMaterial.new()
 var _wave: ColorRect
 var _damage := preload("damage_burst.gd").new()
@@ -44,7 +46,6 @@ func setup(field: Control, score: Control, words: Dictionary) -> void:
 	_bands.hide()
 	_direct.reset_size()
 	_direct.hide()
-	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	hide()
 
 func begin(cue: Dictionary, tint: Color, link := {}) -> void:
@@ -85,14 +86,13 @@ func begin(cue: Dictionary, tint: Color, link := {}) -> void:
 
 func _begin_wave() -> void:
 	if not _wave:
-		_wave = ColorRect.new()
+		_wave = preload("../screen_fill.gd").new()
 		_wave.mouse_filter = MOUSE_FILTER_IGNORE
 		var ink := ShaderMaterial.new()
 		ink.shader = preload("depletion.gdshader")
 		_wave.material = ink
 		add_child(_wave)
 		move_child(_wave,0)
-		_wave.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_wave.show()
 
 func _afterglow(departed: Dictionary, current: String) -> void:
@@ -222,7 +222,7 @@ func _travel(start: Vector2, end: Vector2, unit: float, t: float, broken: bool) 
 	var path := end-start
 	var bend := path.orthogonal().normalized()*minf(.50*unit,path.length()*.16)
 	if bend.dot(size*.5-start)<0.: bend = -bend
-	var travel := smoothstep(RELEASE,.91,t)
+	var travel := smoothstep(RELEASE,LAND,t)
 	_light.set_shader_parameter("route",Vector3(bend.x,bend.y,travel))
 	if not _flight.visible: return
 	var height := lerpf(.65 if broken else .9,.2,travel)*unit

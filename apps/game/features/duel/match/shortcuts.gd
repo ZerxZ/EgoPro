@@ -80,6 +80,7 @@ func _handle(event: InputEvent) -> bool:
 		KEY_C: play.cycle_chain()
 		KEY_V: play.switch_angle()
 		KEY_F: play.get_node("DuelSpeed").toggle_speed()
+		KEY_M: return play.is_processing() and play.get_node("DuelMusic").toggle_mute(event)
 		KEY_O: play.open_overview()
 		KEY_BRACKETLEFT: play.get_node("Info").browse(-1)
 		KEY_BRACKETRIGHT: play.get_node("Info").browse(1)

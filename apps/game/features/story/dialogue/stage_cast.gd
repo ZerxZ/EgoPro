@@ -15,11 +15,18 @@ func arrange(actors: Array) -> void:
 		var previous: Dictionary = members.get(actor.id, {})
 		var origin := float(previous.get("x", target))
 		var texture := load(actor.texture) as Texture2D
+		var body := load(actor.portrait_base) as Texture2D if actor.has("portrait_base") else null
+		if body and body.get_size() != texture.get_size():
+			texture = body
+			body = null
 		var blend: float = actor.get("blend", 0.0)
 		var old := previous.get("texture") as Texture2D
+		var fading: bool = blend > 0.0 and old != texture and previous.get("illustration") == actor.illustration
 		next[actor.id] = {
-			"texture":texture, "illustration":actor.illustration,
-			"previous":old if blend > 0.0 and old != texture else null, "blend":blend, "mix":0.0,
+			"texture":texture, "body":body, "illustration":actor.illustration,
+			"same_pose":previous.get("appearance") == actor.appearance,
+			"previous":old if fading else null, "previous_body":previous.get("body") if fading else null,
+			"blend":blend, "mix":0.0,
 			"expression":actor.expression, "appearance":actor.appearance,
 			"start":origin, "target":target, "x":origin, "seconds":actor.seconds
 		}
@@ -31,7 +38,9 @@ func advance(elapsed: float) -> void:
 		member.x = lerpf(member.start, member.target, progress)
 		if member.previous:
 			member.mix = smoothstep(0.0, member.blend, elapsed)
-			if member.mix >= 1.0: member.previous = null
+			if member.mix >= 1.0:
+				member.previous = null
+				member.previous_body = null
 
 func paint(surface: Control, camera: Vector2, offset: Vector2) -> void:
 	# 主讲人最后绘制，交换站位时仍然能分辨发言者。
@@ -51,9 +60,14 @@ func _paint_actor(surface: Control, member: Dictionary, camera: Vector2, offset:
 	var scale := lerpf(1.0, camera.y, focus)
 	var tint := Color.WHITE if speaking else Color("b1c9df")
 	if member.previous:
-		var old_alpha: float = 1.0 if member.illustration else 1.0 - member.mix
+		# 同姿势只叠入新表情，避免两层同时半透明导致身体短暂透出背景。
+		var old_alpha: float = 1.0 if member.illustration or member.same_pose else 1.0 - member.mix
+		if member.previous_body:
+			_paint_image(surface, member.previous_body, member, offset, speaking, center, width, scale, Color(tint, old_alpha))
 		_paint_image(surface, member.previous, member, offset, speaking, center, width, scale, Color(tint, old_alpha))
 		tint.a = member.mix
+	if member.body:
+		_paint_image(surface, member.body, member, offset, speaking, center, width, scale, tint)
 	_paint_image(surface, member.texture, member, offset, speaking, center, width, scale, tint)
 
 func _paint_image(surface: Control, image: Texture2D, member: Dictionary, offset: Vector2, speaking: bool,

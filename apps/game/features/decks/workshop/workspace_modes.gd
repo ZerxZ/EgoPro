@@ -50,6 +50,14 @@ func fit(portrait: bool) -> void:
 func show_pool() -> void:
 	if _page=="deck": _switch("pool")
 
+func current_page() -> String:
+	return _page
+
+func restore_page(page: String) -> void:
+	if page in (["deck","pool"] if _tall else ["split"]):
+		_page = page
+		fit(_tall)
+
 func show_search() -> void:
 	show_pool()
 	_pool.focus_search()

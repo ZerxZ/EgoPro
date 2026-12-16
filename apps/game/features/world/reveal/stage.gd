@@ -6,19 +6,22 @@ signal unsealed
 
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Packet := preload("res://features/world/booster/packet.gd")
-const CUT := 0.13
+const Seal := preload("seal.gd")
 const NO_CONTACT := -2
 const MOUSE := -1
 
 var _face := Face.new()
-var _pieces: Array[Control] = []
+var _seal: Seal
 var _glow: ColorRect
 var _animation: Tween
+var _burst: Tween
+var _batch := false
 var _animate := true
 var _origin := Vector2.ZERO
 var _contact := NO_CONTACT
 var _opening := false
 var _center := Vector2.ZERO
+var _approach := 0.0
 var _tear := 0.0
 var _slide := 0.0
 
@@ -28,20 +31,16 @@ func setup(receipt: Dictionary, glow: ColorRect, animate: bool) -> void:
 	resized.connect(_cancel_contact)
 	_glow = glow
 	_animate = animate
+	_batch = receipt.pack_count > 1
 	_glow.material.set_shader_parameter("motion", 1.0 if animate else 0.0)
 	add_child(_face)
 	_face.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
 	_face.style_override = Face.showcase_style(get_tree().root)
 	_face.feature(animate)
-	for i in 2:
-		var clip := Control.new()
-		clip.clip_contents = true
-		clip.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
-		add_child(clip)
-		_pieces.append(clip)
-		var wrap := Packet.new()
-		clip.add_child(wrap)
-		wrap.setup(receipt.cover, receipt.name)
+	if _animate:
+		_seal = Seal.new()
+		add_child(_seal)
+		_seal.setup(receipt)
 
 
 func arrange(area: Rect2, center: Vector2) -> void:
@@ -52,28 +51,25 @@ func arrange(area: Rect2, center: Vector2) -> void:
 	_face.size = Vector2(h * 5.0 / 7.0, h)
 	_face.pivot_offset = _face.size * 0.5
 	_glow.size = Vector2.ONE * h * 1.91
-	var pouch := Vector2(0.62, 1.0) * h
-	for i in _pieces.size():
-		var clip := _pieces[i]
-		clip.size = Vector2(pouch.x, pouch.y * (CUT if i == 0 else 1.0 - CUT))
-		var wrap := clip.get_child(0) as Control
-		wrap.size = pouch
-		wrap.position = Vector2(0, 0 if i == 0 else -pouch.y * CUT)
+	if _animate: _seal.arrange(h, area.size.x + _center.x * 2)
 	_update()
 
 
-func display(card: Dictionary, tint: Color, step: int, sealed: bool) -> void:
+func display(pull: Dictionary, step: int, sealed: bool) -> void:
 	stop()
 	show()
-	_glow.material.set_shader_parameter("tint", tint)
-	_face.setup(card)
+	_glow.material.set_shader_parameter("tint", Packet.COLORS[pull.rarity])
+	_face.setup(pull.card)
 	_opening = sealed and _animate
-	for piece in _pieces: piece.visible = _opening
 	if _opening:
-		_animate_tear(0.0)
+		_seal.present(pull.pack_index)
+		_tear = 0.0
+		_animate_approach(0.0)
 		_animation = create_tween()
-		_animation.tween_interval(0.33)
-		_animation.tween_method(_animate_tear, 0.0, 1.0, 0.83)
+		var intro := (0.78 if pull.pack_index == 1 else 0.54) if _batch else 0.33
+		_animation.tween_method(_animate_approach, 0.0, 1.0, intro)
+		_animation.tween_callback(GameSfx.play.bind(self, &"pack"))
+		_animation.tween_method(_animate_tear, 0.0, 1.0, 0.64 if _batch else 0.83)
 		_animation.tween_callback(_finish)
 	elif _animate:
 		_animate_slide(float(step))
@@ -86,23 +82,34 @@ func display(card: Dictionary, tint: Color, step: int, sealed: bool) -> void:
 
 func stop() -> void:
 	if _animation: _animation.kill()
+	if _burst: _burst.kill()
+	GameSfx.clear(self)
 	_contact = NO_CONTACT
 	_opening = false
 	_glow.material.set_shader_parameter("flash", 0.0)
-	for piece in _pieces: piece.hide()
+	_glow.material.set_shader_parameter("burst", 0.0)
+	if _seal: _seal.hide()
 	hide()
 
 
 func _finish() -> void:
 	_opening = false
-	for piece in _pieces: piece.hide()
+	_seal.hide()
 	_animate_slide(0.0)
 	unsealed.emit()
 
 
+func celebrate() -> void:
+	if not _animate: return
+	_burst = create_tween()
+	if not is_zero_approx(_slide): _burst.tween_interval(0.09)
+	_burst.tween_property(_glow.material, "shader_parameter/burst", 1.0, 0.42)
+	_burst.tween_callback(func(): _glow.material.set_shader_parameter("burst", 0.0))
+
+
 func _has_point(point: Vector2) -> bool:
-	var offset := _center if _opening else Vector2.ZERO
-	return Rect2(offset, size).has_point(point)
+	if not _opening: return Rect2(Vector2.ZERO, size).has_point(point)
+	return Rect2(0, _center.y, size.x + _center.x * 2, size.y).has_point(point)
 
 
 func _cancel_contact() -> void:
@@ -111,6 +118,11 @@ func _cancel_contact() -> void:
 
 func _animate_slide(value: float) -> void:
 	_slide = value
+	_update()
+
+
+func _animate_approach(value: float) -> void:
+	_approach = value
 	_update()
 
 
@@ -127,11 +139,7 @@ func _update() -> void:
 		var landing := smoothstep(0.23, 0.85, _tear)
 		_face.scale = Vector2.ONE * lerpf(0.88, 1.0, landing)
 		_face.modulate.a = landing
-		var origin := center - Vector2(0.31, 0.5) * _face.size.y
-		_pieces[0].position = origin + Vector2(0.29, -0.24) * _face.size.y * smoothstep(0, 0.52, _tear)
-		_pieces[1].position = origin + Vector2(0, CUT + 0.98 * smoothstep(0.16, 0.9, _tear)) * _face.size.y
-		_pieces[0].modulate.a = 1.0 - smoothstep(0.16, 0.42, _tear)
-		_pieces[1].modulate.a = 1.0 - smoothstep(0.39, 0.72, _tear)
+		_seal.pose(center, _approach, _tear)
 		flash = sin(PI * smoothstep(0.09, 0.78, _tear))
 	else:
 		center.x += _slide * _face.size.x * 0.17

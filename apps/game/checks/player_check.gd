@@ -399,19 +399,19 @@ static func record_clip(flow: Node, table: Control) -> void:
 	if not stream:
 		flow._fail("cannot open isolated clip")
 		return
-	var track := preload("battle_soundtrack.gd").new() if "37-motion" in flow.shot_names else null
-	if track: track.listen(table._resolution._audio.sounded)
-	for i in (510 if track else 372):
+	var battle: bool = "37-motion" in flow.shot_names
+	var track := preload("clip_audio.gd").new() if battle else null
+	if track: track.begin(table.get_node("DuelMusic"))
+	for i in (510 if battle else 372):
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(table) or table.get_meta("stop_recording",false): break
 		var frame := flow.get_tree().root.get_texture().get_image()
 		frame.resize(960,540,Image.INTERPOLATE_BILINEAR)
 		stream.store_buffer(frame.save_jpg_to_buffer(0.91))
-		if track: track.frames += 1
+		if track: track.frame += 1
 	stream.close()
-	if track:
-		if not is_instance_valid(table) or not table.get_meta("stop_recording",false):
-			flow._fail("battle clip ended before the final LP change")
-		elif not track.write(path.get_base_dir().path_join("battle.f32le")):
-			flow._fail("cannot mix the recorded battle sounds")
+	if battle and (not is_instance_valid(table) or not table.get_meta("stop_recording",false)):
+		flow._fail("battle clip ended before the final LP change")
+	elif track and not track.finish(path.get_base_dir()):
+		flow._fail("battle clip missed a contact or repeated LP loss")
 

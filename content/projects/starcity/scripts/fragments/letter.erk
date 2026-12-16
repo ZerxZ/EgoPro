@@ -1,13 +1,13 @@
 @ALIAS 林飒 = hayate
 
 @FRAGMENT read_letter(hour: string = "六")
-    @SCENE shop wipe_left 0.4
+    @SCENE card_shop wipe_left 0.4
     @CAMERA right 1.1 0.3
     林飒.normal: 「开门那天，柜台下有三副牌。最先到的三个人，各拿一副。」
     @CAMERA center
     shiori.smile: 林飒从{hour}点就守在门口。让你先挑，是她自己说的。
 
 @PRESET pair(first: string, guest: string)
-    @SHOW {first} smile right
+    @SHOW {first} confident right
     @SHOW {guest} normal center
     @MOVE {guest} left 0.18

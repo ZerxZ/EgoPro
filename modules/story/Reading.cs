@@ -10,7 +10,7 @@ public sealed partial class Reading(StoryPack pack, string? directory = null, bo
     public Activity? Activity { get; private set; }
     public int Count => pack.Scenes[Scene].Length;
     public StoryLine Current => pack.Scenes[Scene][Index];
-    public string Portrait => pack.Rivals.FirstOrDefault(r => r.Id == Current.SpeakerId)?.Portrait ?? "";
+    public string Portrait => RolePortrait(Current.SpeakerId);
 
     // 单遍替换，名字本身包含的花括号不能触发第二轮插值。
     public string Render(string name, Duelist? duelist) => RenderText(Current.Text, name, duelist);

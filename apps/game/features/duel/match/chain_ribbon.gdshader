@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 // Resolution track, in design coordinates. All motion follows the local playback clock.
 uniform vec2 extent;

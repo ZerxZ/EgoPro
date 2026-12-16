@@ -71,8 +71,11 @@ func clear_board() -> void:
 	_sync_models()
 	mark({},{})
 
-func set_board(state: Dictionary, entrance: Control = null, animated := true) -> void:
+## 返回是否有新的怪兽亮相。只用已公开的场格做表现，不推断召唤规则。
+func set_board(state: Dictionary, entrance: Control = null, animated := true) -> bool:
 	if is_instance_valid(_entrance): _entrance.finish()
+	var reduced: bool = get_tree().root.get_meta("reduce_motion",false)
+	var arrival := false
 	var previous := _cards
 	var controllers := _owners
 	_cards = {}
@@ -93,13 +96,15 @@ func set_board(state: Dictionary, entrance: Control = null, animated := true) ->
 				if previous.has(key) and previous[key].hidden==entry.hidden and previous[key].defending==entry.defending and \
 						previous[key].card.get("id")==entry.card.get("id"):
 					continue
-				if animated and not get_tree().root.get_meta("reduce_motion",false) and _areas.has(key):
+				if animated and _areas.has(key):
 					if Transfer.arrived(state,side,row,entry): continue
 					var reveal: bool = not previous.has(key) or previous[key].hidden
+					if reveal and not entry.hidden and entrance and row=="MonsterZone" and entrance.can_present(entry.card):
+						arrival = true
+						if not reduced: _pending[key] = {"target":portrait, "card":entry.card, "opposite":side=="B"}
+						continue
+					if reduced: continue
 					if reveal and not entry.hidden:
-						if entrance and row == "MonsterZone" and entrance.can_present(entry.card):
-							_pending[key] = {"target":portrait, "card":entry.card, "opposite":side=="B"}
-							continue
 						Arrival.flash(portrait,side == "B",row == "MonsterZone",tempo)
 					portrait.modulate = Color(1.45,1.63,1.78,0.4)
 					tempo.tween(portrait).tween_property(portrait,"modulate",Color.WHITE,0.20)
@@ -112,6 +117,7 @@ func set_board(state: Dictionary, entrance: Control = null, animated := true) ->
 	if not _pending.is_empty():
 		_entrance = entrance
 		_entrance.begin(_pending.values(),_land)
+	return arrival
 
 func _land(pulse: bool) -> void:
 	_entrance = null

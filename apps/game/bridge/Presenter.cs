@@ -27,7 +27,7 @@ internal static class Presenter
         if (run.Screen is Page.City or Page.Challenge && run.Pack.Booster is { } product)
         {
             result["pack_name"] = product.Name;
-            result["sealed_count"] = player!.Inventory.Sealed;
+            result["sealed_count"] = run.PackList(player!).Sum(p => (long)p.Inventory.Sealed);
         }
         switch (run.Screen)
         {
@@ -67,8 +67,14 @@ internal static class Presenter
             case Page.Booster:
                 result["store"] = BoosterPresenter.Store(run, player!);
                 break;
+            case Page.Singles:
+                result["store"] = SinglePresenter.Show(run, player!);
+                break;
+            case Page.Retail:
+                result["store"] = RetailPresenter.Show(run, player!);
+                break;
             case Page.Reveal:
-                result["receipt"] = BoosterPresenter.Receipt(run, player!.Inventory);
+                result["receipt"] = BoosterPresenter.Receipt(run, player!);
                 break;
             case Page.Practice:
                 Cards(result, run, run.PracticeDeck, run.Hand, local);
@@ -212,9 +218,9 @@ internal static class Presenter
     {
         var image = run.Screen switch
         {
-            Page.Dialogue when run.Dialogue.Portrait.Length > 0 => run.Dialogue.Portrait,
             Page.Draft => "arena",
-            Page.City or Page.Rest or Page.Practice or Page.Challenge or Page.Booster => "shop",
+            Page.City or Page.Rest or Page.Practice or Page.Challenge or Page.Booster or Page.Retail => "shop",
+            Page.Singles => "card_shop",
             Page.Reveal => "arena",
             _ => "harbor"
         };

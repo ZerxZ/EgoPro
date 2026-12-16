@@ -1,0 +1,8 @@
+ui_text("single_catalog.only")
+    set_text("仅可交易")
+ui_text("single_catalog.reset")
+    set_text("清除筛选")
+ui_text("single_catalog.no_list")
+    set_text("暂无可上架的个人散卡")
+ui_text("single_catalog.go_buy")
+    set_text("前往买入")

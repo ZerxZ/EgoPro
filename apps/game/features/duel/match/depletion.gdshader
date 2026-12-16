@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "stage_uv.gdshaderinc"
 
 // 只在确实降至 0 LP 的那次伤害播出。屏幕空间波面始终避开两边的操作区。
 uniform vec2 extent;

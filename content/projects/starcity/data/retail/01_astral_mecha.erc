@@ -1,0 +1,4 @@
+retail_product("astral_mecha")
+    set_cost(300)
+    set_standard(380)
+    set_premium(450)

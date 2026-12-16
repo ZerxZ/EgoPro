@@ -3,7 +3,8 @@
 
 @EVENT("talk_tushan_qingzhi")
 @KOJO pencilled_entry
-    tushan_qingzhi.normal: {name}，你看上个月的账。每天打烊都有一笔「渡船票」，只有店主失踪那天，金额写了零。
-    tushan_ruotao.normal: 咦，旁边还有个小圈。我还以为是姐姐的茶杯印呢。
+    @SCENE card_shop
+    tushan_qingzhi.serious: {name}，你看上个月的账。每天打烊都有一笔「渡船票」，只有店主失踪那天，金额写了零。
+    tushan_ruotao.surprised: 咦，旁边还有个小圈。我还以为是姐姐的茶杯印呢。
     tushan_feiying.normal: 我认得！那人每回替别人垫钱，都会画一个圈。等人家还了，再添一笔。
-    tushan_qingzhi.smile: 那就先留着吧。等他回来，我也有一笔账要算。替他浇了这么久的花，连声谢谢都没听到呢。
+    tushan_qingzhi.sad: 那就先留着吧。等他回来，我也有一笔账要算。说好一起看花的……今天，最后一朵也谢了。

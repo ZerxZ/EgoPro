@@ -11,15 +11,31 @@ internal static class WorkshopPresenter
     public static Items Pool(Prologue run, bool personal)
     {
         var result = new Items();
-        var product = run.Pack.Booster;
-        var sources = personal && product != null ? new[] { "N", "R", "SR", "UR" }
-            .SelectMany(r => product.Pool(r).Select(id => (Id: id, Rarity: r))).ToDictionary() : null;
+        var sources = personal ? run.Sources(run.Current!).ToLookup(entry => entry.Code, entry => entry.Source) : null;
+        var prices = personal ? run.Pack.SinglePrices.ToDictionary(item => item.Code) : null;
         foreach (var card in CardCatalog.InDeckOrder(run.Cards.All))
         {
             if (personal && card.AddonId != null) continue;
             var item = CardPreview.Show(run, card.Id);
             Describe(item, run, card);
-            if (personal) item["rarity"] = sources?.GetValueOrDefault(card.Id) ?? "";
+            if (sources != null)
+            {
+                var offers = new Items();
+                if (prices!.TryGetValue(card.Id, out var single))
+                    offers.Add(new Map
+                    {
+                        ["kind"] = "single", ["id"] = card.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["name"] = card.Name, ["price"] = single.Buy, ["quantity"] = 0, ["rarity"] = single.Rarity
+                    });
+                foreach (var source in sources[card.Id])
+                    offers.Add(new Map
+                    {
+                        ["kind"] = source.Copies > 0 ? "box" : "pack",
+                        ["id"] = source.Id, ["name"] = source.Name, ["price"] = source.Price,
+                        ["quantity"] = source.Sealed, ["copies"] = source.Copies, ["rarity"] = source.Rarity
+                    });
+                item["sources"] = offers;
+            }
             item["sort_rank"] = result.Count;
             result.Add(item);
         }
@@ -54,7 +70,7 @@ internal static class WorkshopPresenter
         if (desk.Workshop.Personal)
         {
             view["owned"] = card.Limit;
-            view["rarity"] = "";
+            view["sources"] = new Items();
         }
         if (!actions) return view;
         view["copies"] = draft.Main.Concat(draft.Extra).Concat(draft.Side).Count(id => id == card.Id);

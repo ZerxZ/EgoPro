@@ -1,0 +1,102 @@
+using EgoPro.Domain;
+
+namespace EgoPro.Economy;
+
+/// <summary>主包沿用个人库存，其余商品按 ID 独立记账。停售只关闭交易，不移除已持有的卡。</summary>
+public sealed class BoosterCatalog
+{
+    private readonly string? _primary;
+    private readonly Dictionary<string, BoosterShop> _shops = new(StringComparer.Ordinal);
+
+    public BoosterCatalog(StoryPack pack)
+    {
+        _primary = pack.Booster?.Id;
+        if (pack.ExtraBoosters == null) throw new CampaignException("error.pack");
+        foreach (var product in pack.Boosters)
+        {
+            var shop = new BoosterShop(product);
+            if (!_shops.TryAdd(product.Id, shop)) throw new CampaignException("error.pack");
+        }
+    }
+
+    public PackInventory Stock(Duelist player, string productId)
+    {
+        if (string.IsNullOrWhiteSpace(productId)) throw new CampaignException("error.intent");
+        if (productId == _primary || _primary == null && productId == MainId(player.Inventory))
+            return player.Inventory;
+        var saved = player.Supplements.FirstOrDefault(entry => entry.Id == productId);
+        if (saved != null) return saved.Inventory;
+        return _shops.ContainsKey(productId) ? PackInventory.Empty : throw new CampaignException("error.intent");
+    }
+
+    public Booster Product(Duelist player, string productId)
+    {
+        var current = OnSale(productId);
+        return (Stock(player, productId).Specification ?? current.Specification).Product();
+    }
+
+    public PackInventory Grant(Duelist player) => _primary == null
+        ? player.Inventory : Offer(player.Inventory, _primary).Grant(player.Inventory);
+
+    public Duelist BuySealed(Duelist player, string productId, int count = 1) =>
+        Settle(player, productId, (shop, account) => shop.BuySealed(account, count));
+
+    internal Duelist BuyOrder(Duelist player, string productId, int count) =>
+        Settle(player, productId, (shop, account) => shop.BuyOrder(account, count));
+
+    public Duelist Open(Duelist player, string productId, bool fromStock, Func<int, string> cardName, int count = 1)
+    {
+        var result = Settle(player, productId, (shop, account) => shop.Open(account, fromStock, cardName, count));
+        _ = result.LooseCards();
+        return result;
+    }
+
+    private BoosterShop OnSale(string id) => id != null && _shops.TryGetValue(id, out var shop)
+        ? shop : throw new CampaignException("error.intent");
+
+    private BoosterShop Offer(PackInventory stock, string id)
+    {
+        var shop = OnSale(id);
+        return stock.Specification is { } frozen && !ReferenceEquals(shop.Specification, frozen)
+            ? new BoosterShop(frozen.Product()) : shop;
+    }
+
+    private Duelist Settle(Duelist player, string id, Func<BoosterShop, Duelist, Duelist> apply)
+    {
+        var stock = Stock(player, id);
+        var shop = Offer(stock, id);
+        if (id == _primary) return apply(shop, player);
+        // 单包交易只读本包计数。结果写回对应商品，不覆盖默认包的首胜赠包或收据。
+        var result = apply(shop, player with { Inventory = stock });
+        var row = new Supplement(id, result.Inventory);
+        var lines = player.Supplements;
+        var previous = lines.FirstOrDefault(entry => entry.Id == id);
+        return player with { Dp = result.Dp, Supplements = previous == null ? lines.Add(row) : lines.Replace(previous, row) };
+    }
+
+    public bool Valid(Duelist player)
+    {
+        if (player.Inventory is not { } main || player.Supplements.IsDefault) return false;
+        string? primary = _primary ?? MainId(main);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var receipts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (primary == null)
+        {
+            if (!BoosterArchive.Empty(main)) return false;
+        }
+        else if (!Accept(primary, main, _shops.GetValueOrDefault(primary)?.Specification)) return false;
+
+        foreach (var entry in player.Supplements)
+            if (entry?.Inventory == null || BoosterArchive.Empty(entry.Inventory) ||
+                !Accept(entry.Id, entry.Inventory, null)) return false;
+        return true;
+
+        bool Accept(string id, PackInventory stock, PackSpecification? previous)
+        {
+            return !string.IsNullOrWhiteSpace(id) && seen.Add(id) && BoosterArchive.Valid(stock, id, previous) &&
+                   (stock.Last == null || receipts.Add(stock.Last.Id));
+        }
+    }
+
+    private static string? MainId(PackInventory stock) => stock.Specification?.Id ?? stock.Last?.PackId;
+}

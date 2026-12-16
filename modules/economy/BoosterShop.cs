@@ -6,51 +6,76 @@ namespace EgoPro.Economy;
 /// <summary>购买或拆封只构造新快照。世界会话同时提交余额、库存和收据。</summary>
 public sealed class BoosterShop
 {
+    public const int MaxBatch = 10;
+
     private readonly Booster _pack;
-    private readonly Dictionary<string, int[]> _pools;
-    private readonly Dictionary<int, string> _rarities = [];
+    internal PackSpecification Specification { get; }
 
     public BoosterShop(Booster pack)
     {
-        if (string.IsNullOrWhiteSpace(pack.Id) || string.IsNullOrWhiteSpace(pack.Name) ||
-            pack.Price <= 0 || pack.Size is < 1 or > 15)
-            throw new CampaignException("error.pack");
-        _pack = pack;
-        _pools = new(StringComparer.Ordinal);
-        foreach (var (rarity, _) in BoosterOdds.For(pack, false)) Freeze(rarity, pack.Pool(rarity));
-        if (!_rarities.ContainsKey(pack.Cover)) throw new CampaignException("error.pack");
-
-        void Freeze(string rarity, int[] codes)
-        {
-            if (codes is not { Length: > 0 }) throw new CampaignException("error.pack");
-            foreach (int code in codes)
-                if (code <= 0 || !_rarities.TryAdd(code, rarity)) throw new CampaignException("error.pack");
-            _pools.Add(rarity, [.. codes]);
-        }
+        ValidateProduct(pack);
+        Specification = PackSpecification.Capture(pack);
+        _pack = Specification.Product();
     }
 
-    public static PackInventory AddSealed(PackInventory inventory) =>
-        inventory with { Sealed = Increment(inventory.Sealed) };
-
-    public Duelist BuySealed(Duelist player) => player with
+    internal static void ValidateProduct(Booster pack)
     {
-        Dp = new Balance(player.Dp, -_pack.Price).Settle(),
-        Inventory = AddSealed(player.Inventory)
-    };
-
-    public Duelist Open(Duelist player, bool fromStock, Func<int, string> cardName)
-    {
-        var old = player.Inventory;
-        if (fromStock && old.Sealed <= 0) throw new CampaignException("error.intent");
-        int cost = fromStock ? 0 : _pack.Price;
-        int balance = new Balance(player.Dp, -cost).Settle();
-        int opened = Increment(old.Opened);
-        var counts = old.Cards.ToDictionary(c => (c.Code, c.Rarity), c => c.Quantity);
-        var pulls = ImmutableArray.CreateBuilder<PackPull>(_pack.Size);
-        for (int i = 0; i < _pack.Size; i++)
+        if (string.IsNullOrWhiteSpace(pack?.Id) || string.IsNullOrWhiteSpace(pack.Name) ||
+            pack.Price <= 0 || pack.Size is < 1 or > 15)
+            throw new CampaignException("error.pack");
+        var codesSeen = new HashSet<int>();
+        foreach (var (rarity, _) in BoosterOdds.For(pack, false))
         {
-            string rarity = BoosterOdds.Draw(_pack, i == _pack.Size - 1);
-            int[] pool = _pools[rarity];
+            var codes = pack.Pool(rarity);
+            if (codes is not { Length: > 0 }) throw new CampaignException("error.pack");
+            foreach (int code in codes)
+                if (code <= 0 || !codesSeen.Add(code)) throw new CampaignException("error.pack");
+        }
+        if (!codesSeen.Contains(pack.Cover)) throw new CampaignException("error.pack");
+    }
+
+    public static PackInventory AddSealed(PackInventory inventory, int count = 1)
+    {
+        CheckCount(count);
+        return inventory with { Sealed = Increment(inventory.Sealed, count) };
+    }
+
+    internal PackInventory Grant(PackInventory stock, int count = 1) =>
+        AddSealed(BoosterArchive.WithHistory(stock, Specification), count) with { Specification = Specification };
+
+    public Duelist BuySealed(Duelist player, int count = 1)
+    {
+        CheckCount(count);
+        return BuyOrder(player, count);
+    }
+
+    // 批量购买只增加密封数量，不构造逐包收据，也不受一次揭示张数限制。
+    internal Duelist BuyOrder(Duelist player, int count)
+    {
+        if (count is < 1 or > CartLine.MaxCount) throw new CampaignException("error.intent");
+        var old = BoosterArchive.WithHistory(player.Inventory, Specification);
+        return player with
+        {
+            Dp = new Balance(player.Dp, -Price(count)).Settle(),
+            Inventory = old with { Sealed = Increment(old.Sealed, count), Specification = Specification }
+        };
+    }
+
+    public Duelist Open(Duelist player, bool fromStock, Func<int, string> cardName, int count = 1)
+    {
+        var old = BoosterArchive.WithHistory(player.Inventory, Specification);
+        CheckCount(count);
+        int cost = fromStock ? 0 : Price(count);
+        if (fromStock && old.Sealed < count) throw new CampaignException("error.intent");
+        int balance = new Balance(player.Dp, -cost).Settle();
+        int opened = Increment(old.Opened, count);
+        var counts = old.Cards.ToDictionary(c => (c.Code, c.Rarity), c => c.Quantity);
+        int total = _pack.Size * count;
+        var pulls = ImmutableArray.CreateBuilder<PackPull>(total);
+        for (int i = 0; i < total; i++)
+        {
+            string rarity = BoosterOdds.Draw(_pack, IsLastSlot(i));
+            int[] pool = _pack.Pool(rarity);
             int code = pool[Random.Shared.Next(pool.Length)];
             string name = cardName(code);
             if (string.IsNullOrWhiteSpace(name)) throw new CampaignException("error.pack");
@@ -60,48 +85,32 @@ public sealed class BoosterShop
         }
 
         var receipt = new PackReceipt(Guid.NewGuid().ToString("N"), _pack.Id, _pack.Name,
-            cost, balance, pulls.MoveToImmutable());
+            cost, balance, pulls.MoveToImmutable()) { Size = _pack.Size, Cover = _pack.Cover, UnitPrice = cost / count };
         var cards = counts.Select(p => new StockCard(p.Key.Code, p.Key.Rarity, p.Value)).ToImmutableArray();
-        var updated = new PackInventory(fromStock ? old.Sealed - 1 : old.Sealed, opened, cards, receipt);
+        int remaining = fromStock ? old.Sealed - count : old.Sealed;
+        var updated = new PackInventory(remaining, opened, cards, receipt)
+        {
+            Specification = remaining > 0 ? Specification : null,
+            Editions = BoosterArchive.Track(old.Editions, Specification, count)
+        };
         return player with { Dp = balance, Inventory = updated };
     }
 
-    private static int Increment(int value) => value == int.MaxValue
-        ? throw new CampaignException("error.limit") : value + 1;
-
-    public bool Valid(PackInventory stock)
+    private static void CheckCount(int count)
     {
-        if (stock.Sealed < 0 || stock.Opened < 0 || stock.Cards.IsDefault) return false;
-        if (stock.Opened == 0) return stock.Cards.IsEmpty && stock.Last == null;
-        if (stock.Last is not { } last || last.PackId != _pack.Id || string.IsNullOrWhiteSpace(last.PackName) ||
-            last.Id is not { Length: 32 } || !Guid.TryParseExact(last.Id, "N", out var id) || id == Guid.Empty ||
-            last.Paid < 0 || last.Balance < 0 || (long)last.Balance + last.Paid > int.MaxValue ||
-            last.Pulls.IsDefault || last.Pulls.Length != _pack.Size || last.Pulls[^1]?.Rarity == "N")
-            return false;
-
-        long total = 0, rareOrBetter = 0;
-        var counts = new Dictionary<(int, string), int>();
-        foreach (var card in stock.Cards)
-        {
-            if (card is not { Quantity: > 0, Rarity: not null } ||
-                _rarities.GetValueOrDefault(card.Code) != card.Rarity ||
-                !counts.TryAdd((card.Code, card.Rarity), card.Quantity))
-                return false;
-            total += card.Quantity;
-            if (card.Rarity != "N") rareOrBetter += card.Quantity;
-        }
-        if (total != (long)stock.Opened * _pack.Size) return false;
-
-        // 倒序核对入库前数量，同包内同一罕贵度的重复卡也须逐张吻合。
-        foreach (var pull in last.Pulls.Reverse())
-        {
-            if (pull == null || string.IsNullOrWhiteSpace(pull.Name) || pull.Before < 0 ||
-                !counts.TryGetValue((pull.Code, pull.Rarity), out int after) || pull.Before != after - 1)
-                return false;
-            counts[(pull.Code, pull.Rarity)] = pull.Before;
-            if (pull.Rarity != "N") rareOrBetter--;
-        }
-        // 最新一包的多张稀有卡不能抵消前几包缺失的保底。
-        return rareOrBetter >= stock.Opened - 1;
+        if (count is < 1 or > MaxBatch) throw new CampaignException("error.intent");
     }
+
+    private int Price(int count)
+    {
+        if (_pack.Price > int.MaxValue / count) throw new CampaignException("error.limit");
+        return _pack.Price * count;
+    }
+
+    private bool IsLastSlot(int index) => (index + 1) % _pack.Size == 0;
+
+    private static int Increment(int value, int amount = 1) => value > int.MaxValue - amount
+        ? throw new CampaignException("error.limit") : value + amount;
+
+    public bool Valid(PackInventory stock) => BoosterArchive.Valid(stock, Specification.Id, Specification);
 }

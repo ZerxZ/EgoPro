@@ -17,13 +17,11 @@ func setup(words: Dictionary, store: Dictionary, owned_only: bool) -> void:
 		var label := Skylight.label(words["booster.collection"].format(store),28,Color.WHITE)
 		Skylight.fill(label)
 		title.add_child(label)
-		var distinct := 0
-		for entry in store.cards:
-			if entry.owned > 0: distinct += 1
-		var progress := {"distinct":distinct,"available":store.cards.size()}
+		var distinct: int = store.collection.size()
+		var progress := {"distinct":distinct,"available":store.available}
 		title.add_child(Skylight.label(words["booster.progress"].format(progress),23,Skylight.SUN))
 		var track := ProgressBar.new()
-		track.max_value = store.cards.size()
+		track.max_value = store.available
 		track.value = distinct
 		track.show_percentage = false
 		track.custom_minimum_size.y = 5
@@ -55,8 +53,7 @@ func setup(words: Dictionary, store: Dictionary, owned_only: bool) -> void:
 	_scroll.add_child(_grid)
 	_grid.resized.connect(_refresh)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_value): _refresh())
-	for entry in store.cards:
-		if owned_only and entry.owned == 0: continue
+	for entry in (store.collection if owned_only else store.cards):
 		var cell := tile(entry,true,_inventory)
 		cell.name = "Stock_"+str(_cells.size())
 		cell.pressed.connect(inspect.emit.bind(entry.card))
@@ -83,7 +80,7 @@ func _refresh() -> void:
 			art.texture = load(_cells[i].card.art)
 
 static func tile(entry: Dictionary, catalog := false, large := false) -> Button:
-	var accent: Color = Packet.COLORS[entry.rarity]
+	var accent: Color = Packet.COLORS.get(entry.rarity,Skylight.SUN)
 	var btn := Button.new()
 	btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	btn.tooltip_text = entry.card.name

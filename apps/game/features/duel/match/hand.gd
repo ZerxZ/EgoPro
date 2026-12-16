@@ -76,8 +76,9 @@ func _process(delta: float) -> void:
 	set_process(dealing_time() > 0.0)
 	queue_redraw()
 
-func present(cards: Array, handoff := false) -> void:
-	if _cards == cards: return
+## 返回这一批的手牌提示，由牌桌和回合、登场提示择一播放。
+func present(cards: Array, handoff := false) -> StringName:
+	if _cards == cards: return &""
 	released.emit()
 	var follow := _cards.size() >= WINDOW and is_equal_approx(_scroll,_cards.size()-WINDOW)
 	_reset()
@@ -90,6 +91,7 @@ func present(cards: Array, handoff := false) -> void:
 		_tiles[i].remember()
 	var old_cards := _cards
 	var old_tiles := _tiles
+	var incoming := 0
 	_cards = cards
 	_tiles = []
 	if follow: _scroll = maxi(0,cards.size()-WINDOW)
@@ -97,6 +99,7 @@ func present(cards: Array, handoff := false) -> void:
 		var pool: Array = previous.get(card.get("id",0),[])
 		var tile: Motion
 		if pool.is_empty():
+			incoming += 1
 			tile = Motion.new()
 			add_child(tile)
 			tile.setup(card)
@@ -115,14 +118,21 @@ func present(cards: Array, handoff := false) -> void:
 			old_tiles[i].queue_free()
 	_layout()
 	queue_redraw()
-	if _folded or not _deck_origin.is_finite() or get_tree().root.get_meta("reduce_motion",false):
+	var sound := &""
+	if not handoff and incoming>0: sound = &"deal" if incoming>1 else &"draw"
+	if _folded or not _deck_origin.is_finite():
 		_settle()
-		return
+		return &""
+	if get_tree().root.get_meta("reduce_motion",false):
+		_settle()
+		return sound
 	var delay := 0.0
 	for tile in _tiles:
 		if handoff: tile.pass_hand(size.x*.5)
 		delay = tile.arrange(_deck_origin,sleeve,_flat,delay)
 	set_process(dealing_time() > 0.0)
+	# 只配合从牌堆飞入的画面。整扇换手、顺序调整、同张牌刷新均静默。
+	return sound if delay>0.0 else &""
 
 func mark(actions: Dictionary, selected: Dictionary, fold := false) -> void:
 	_marks = actions

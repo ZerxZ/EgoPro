@@ -3,6 +3,7 @@
 ## 从输入追踪到画面
 
 1. [入口场景](../../../../apps/game/bootstrap/entry.tscn) 挂载桥接节点。[入口脚本](../../../../apps/game/bootstrap/entry.gd) 管理安全区、页面实例、焦点、返回和通知。页面 ID 在 [routes.gd](../../../../apps/game/bootstrap/routes.gd) 指向 `features/<领域>/<页面>/<页面>.tscn`。新增页面同步登记领域状态、路由和[结构检查](../../../../tools/check_structure.py)。
+   决斗背景和全屏遮罩使用 [screen_fill.gd](../../../../apps/game/features/duel/screen_fill.gd)。场格和按钮保留安全区坐标，带定位的 Shader 引用 [stage_uv.gdshaderinc](../../../../apps/game/features/duel/match/stage_uv.gdshaderinc)。用 `-WatchAi -Shots 32-safe` 复查左右挖孔。
 2. 每个功能独立持有场景和输入脚本，参考[剧情页](../../../../apps/game/features/story/dialogue/)与[建档页](../../../../apps/game/features/profiles/registration/)。页面之间通过意图和视图数据通信。可复用功能从页面抽到 [EgoGui](../../../../modules/egogui/godot/)，避免反向引用页面。
 3. 页面发出 `intent(action, payload)`。入口附上当前 `revision`，由 [BackendBridge](../../../../apps/game/bridge/BackendBridge.cs) 校验。业务状态归所属 C# 模块。过期点击、返回、窗口变化或重复信号都不能造成二次提交。
 4. C# 在主线程发出 `Changed` 或 `Rejected`。重绘只读快照。对局页面通过专属读帧函数消费已遮蔽信息，见[观战约定](duels.md)。

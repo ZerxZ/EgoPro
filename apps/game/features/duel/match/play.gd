@@ -146,6 +146,7 @@ func setup(model: Dictionary, read: Callable, answer: Callable, scout: Callable,
 	$Info.dismiss.connect(close_modal)
 	$Cover.gui_input.connect(_dismiss)
 	get_viewport().gui_focus_changed.connect(_guard_focus)
+	$Shade.item_rect_changed.connect(_fit_dial)
 	resized.connect(_fit)
 	_fit()
 
@@ -158,6 +159,9 @@ func _guard_focus(owner: Control) -> void:
 	if $Overlays.visible and not $Overlays.is_ancestor_of(owner):
 		$Overlays.reclaim_focus()
 	elif $Cover.visible and not $Info.is_ancestor_of(owner): $Info.focus_drawer()
+
+func _fit_dial() -> void:
+	Layout.place($Dial,$Shade.get_rect() if _full else $Field.get_rect())
 
 func _fit() -> void:
 	if size.x < 1 or size.y < 1: return
@@ -172,7 +176,7 @@ func _fit() -> void:
 	$Info.visible = _show_info if _full else $Cover.visible
 	$Info.set_drawer(_tall)
 	Layout.place($Field,rects.field)
-	Layout.place($Dial,Rect2(Vector2.ZERO,size) if _full else rects.field)
+	_fit_dial()
 	Layout.place($Phases,rects.field)
 	Layout.place($Toolbar,rects.toolbar)
 	$Toolbar.arrange(_full,$DuelSpeed)
@@ -294,6 +298,7 @@ func _process(delta: float) -> void:
 	if frame.has("waiting") and not frame.has("prompt"):
 		_wait(frame.waiting)
 		return
+	if _frame.is_empty(): $DuelMusic.begin()
 	$Quick.clear()
 	_lines.identify(frame)
 	if frame.get("opening",{}):
@@ -336,6 +341,7 @@ func _present(frame: Dictionary) -> void:
 	_log.track(frame,_frame)
 	_history.present(_log.entries)
 	$Info.set_activations(frame.activated)
+	var new_turn: bool = frame.turn>0 and frame.turn!=_frame.get("turn",0)
 	var speaking: bool = frame.has("draw_line") and _resolution.draw_phase(frame)
 	if frame.has("handoff") or (not speaking and frame.turn != _frame.get("turn",0)):
 		var actor: String = _opponent if frame.team=="B" else _words["duel.you"]
@@ -346,10 +352,15 @@ func _present(frame: Dictionary) -> void:
 	$Score.update_board(frame)
 	$Toolbar.update_board(frame,_log.phase(frame),_log.new_effect if get_tree().root.get_meta("reduce_motion",false) else "")
 	$Dial.turn(frame.team == "B")
-	$Field.set_board(frame,$Entrance)
+	var arrival: bool = $Field.set_board(frame,$Entrance)
 	var deck: Rect2 = $Field.grid.rects.get("A:Deck",Rect2())
 	$Hand.set_deck_origin($Field.position+deck.get_center()-$Hand.position)
-	$Hand.present(frame.hand,changed_hand)
+	var dealt: StringName = $Hand.present(frame.hand,changed_hand)
+	if not frame.cues:
+		if arrival:
+			if not $Entrance.visible: GameSfx.play(self,&"summon")
+		elif dealt!=&"": GameSfx.play(self,dealt)
+		elif new_turn: GameSfx.play(self,&"turn")
 	# 一份快照可以同时包含新明牌和下一次询问。只延后显示，房间已收到上一个应答。
 	if speaking or $Entrance.visible or $Hand.dealing_time()>0 or _banner.visible:
 		_decision.load_prompt({})
@@ -569,6 +580,7 @@ func _send(ids: Array) -> void:
 		_attack.clear()
 
 func _finish(result: Dictionary) -> void:
+	$DuelMusic.finish()
 	_attack.clear()
 	_banner.clear()
 	$OpeningPrompt.clear()
@@ -579,6 +591,12 @@ func _finish(result: Dictionary) -> void:
 	cancel_drag()
 	set_process(false)
 	if result.has("winner"):
+		match result.winner:
+			"TeamA":
+				var reward: bool = result.get("earned",0)>0 and not result.has("save_error")
+				GameSfx.play(self,&"claim" if reward else &"win")
+			"TeamB": GameSfx.play(self,&"lose")
+			_: GameSfx.play(self,&"finish")
 		if _tag: result["partners"] = _tag.seats
 		$Overlays.settlement(result,restart.emit,leave.emit,retry_save.emit)
 	else:

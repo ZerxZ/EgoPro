@@ -29,6 +29,8 @@ func setup(text: Dictionary, about: bool) -> void:
 	var series: Button
 	var frame: Button
 	var sleeve: Button
+	var effects: Button
+	var music: Button
 	if about:
 		var body := Style.label(text["home.notice"],23,Palette.muted())
 		body.text += "\n\n" + text["design.about"]
@@ -123,6 +125,22 @@ func setup(text: Dictionary, about: bool) -> void:
 			show_speed.call()
 			_save())
 		buttons.append(motion)
+		var audio := Style.row(box)
+		effects = _toggle(audio,text["home.sfx"],root.get_meta("sound_effects",true))
+		effects.name = "SoundEffects"
+		Style.fill(effects)
+		effects.toggled.connect(func(on: bool):
+			root.set_meta("sound_effects",on)
+			GameSfx.set_enabled(on)
+			display_changed.emit({"sound_effects":on}))
+		buttons.append(effects)
+		music = _toggle(audio,text["home.music"],not root.get_meta("duel_music_muted",false))
+		music.name = "DuelMusicSetting"
+		Style.fill(music)
+		music.toggled.connect(func(on: bool):
+			root.set_meta("duel_music_muted",not on)
+			display_changed.emit({"duel_music":on}))
+		buttons.append(music)
 		if not OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
 			var full := _toggle(box,text["home.fullscreen"],get_window().mode == Window.MODE_FULLSCREEN)
 			full.toggled.connect(func(on: bool): get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED)
@@ -145,6 +163,10 @@ func setup(text: Dictionary, about: bool) -> void:
 		frame.focus_neighbor_left = frame.get_path_to(series)
 		series.focus_neighbor_bottom = series.get_path_to(sleeve)
 		frame.focus_neighbor_top = frame.get_path_to(_open_theme)
+		effects.focus_neighbor_right = effects.get_path_to(music)
+		music.focus_neighbor_left = music.get_path_to(effects)
+		effects.focus_neighbor_bottom = effects.get_path_to(buttons[buttons.find(music)+1])
+		music.focus_neighbor_top = music.get_path_to(buttons[buttons.find(effects)-1])
 	buttons[0].grab_focus.call_deferred()
 
 func _pick_theme(words: Dictionary) -> void:

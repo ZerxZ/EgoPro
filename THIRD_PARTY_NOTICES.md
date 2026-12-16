@@ -10,9 +10,13 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 3D 牌桌使用 [Phantom Camera](https://github.com/ramokz/phantom-camera) 0.12 的 GDScript 运行时及节点图标，版权归 Marcus Skov 等贡献者，按 [MIT 许可](notices/PhantomCamera.txt)分发。宿主已移除编辑器取景器的加载逻辑。未引入编辑器面板、更新器、示例工程、字体和 C# 封装。
 
-## 新版卡面与字体
+## 音效与决斗配乐
 
-[战斗短音效](apps/game/features/duel/audio/)由项目[合成脚本](tools/duel_sounds.py)用振荡器与固定种子的噪声生成，随自有代码采用 AGPL-3.0-or-later。未采样其他游戏的录音。
+[《子午线》](apps/game/features/duel/music/meridian.ogg)由 EgoPro 原创作曲、编曲与混音，成曲采用 AGPL-3.0-or-later。管弦乐器、钢琴、竖琴和打击乐使用 Versilian Studios 的 [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/)（[采样库版本](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e)，CC0 1.0）。仅随游戏提供合成后的乐曲，不包含采样库或其他游戏录音。
+
+[短音效](apps/game/audio/clips/)由项目使用 [Live Coding Music MCP](https://github.com/williamzujkowski/live-coding-music-mcp) 4.1.1 在 [Strudel](https://strudel.cc/) 编写合成声部，再与同一 VSCO 2 CE 乐器库混音。随包成品采用 AGPL-3.0-or-later。游戏无需联网，不分发制作工具或第三方游戏音效。
+
+## 新版卡面与字体
 
 大厅底栏使用本项目原创的[六枚单色导航图标](content/projects/starcity/art/icons/horizon.svg)。旧版[彩色插画](content/projects/starcity/art/icons/harbor_dock.png)由本项目用 OpenAI 图像生成工具创作，保留源图，构建时排除。备战的[对阵标记](content/projects/starcity/art/icons/faceoff.svg)、席签、光纹、开关、返回和前进箭头为项目原创 SVG，背景沿用项目已有的[学院场景](content/projects/starcity/art/scenes/academy.jpg)。其他导航与剧情的线性功能图标沿用随包 Lucide 素材。
 

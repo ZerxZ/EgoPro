@@ -7,10 +7,10 @@ using EgoPro.World;
 
 namespace EgoPro.Journey;
 
-public enum Page { Title, Profiles, Registration, Dialogue, Draft, City, Practice, Rest, Letter, Challenge, Booster, Reveal, Replay }
+public enum Page { Title, Profiles, Registration, Dialogue, Draft, City, Practice, Rest, Letter, Challenge, Booster, Reveal, Replay, Retail, Singles }
 
 /// <summary>一次运行中的页面与意图。只有 World 有权写入档案。</summary>
-public sealed class Prologue(StoryPack pack, CardBook cards, string directory)
+public sealed class Prologue(StoryPack pack, CardBook cards, string directory, bool allowTestFunds = false)
 {
     private readonly Campaign _campaign = new(pack, directory, StreetTable.BuildPool(cards));
     private string _name = pack.Texts["profile.default"];
@@ -29,10 +29,14 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory)
     public Reading Dialogue => _reading;
     public StreetTable? Table { get; private set; }
     public BoosterCounter? Counter { get; private set; }
+    public RetailCounter? Retail { get; private set; }
+    public SingleCounter? Singles { get; private set; }
+    public ShoppingCart? Cart { get; private set; }
     public bool CanWrite => ChapterSummary.AllClues(pack, Current);
     public bool CanAfford(Activity activity) => new Balance(Current!.Dp, activity.DpChange).CanSettle;
     public Deck ActiveDeck => pack.Decks.First(d => d.Id == Current!.DeckId);
     public bool PersonalRoute { get; private set; }
+    public int TestFunds => allowTestFunds ? Campaign.TestFunds : 0;
     public Deck PracticeDeck => Table != null
         ? PersonalRoute ? Table.Personal : Table.Loan
         : Current is { StoryDeck: not null } player ? StoryStock.Recipe(ActiveDeck, player) : ActiveDeck;
@@ -55,8 +59,19 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory)
             (Page.Challenge, "loan_route" or "personal_route") => SelectRoute(action == "personal_route"),
             (Page.Challenge, "replay") when Current!.Challenge != null => Page.Replay,
             (Page.Replay, "back") => Page.Challenge,
-            (Page.City or Page.Challenge, "shop") when pack.Booster != null => OpenShop(pack.Booster),
-            (Page.Booster, _) => Counter!.Act(action, Table == null ? Page.City : Page.Challenge),
+            (Page.City or Page.Challenge, "shop") when pack.Booster != null => OpenShop(pack.Booster.Id),
+            (Page.Challenge, "shop_pack") when PersonalRoute => OpenShop(value),
+            (Page.Challenge, "shop_single") when PersonalRoute && value != "" => OpenSingles(value),
+            (Page.Challenge, "shop_box") when PersonalRoute && pack.Booster != null => OpenShop(pack.Booster.Id, value),
+            (Page.Booster, _) when Counter!.Quote == null && (Cart!.Locked || action.StartsWith("cart_", StringComparison.Ordinal))
+                => Cart.Act(action, value),
+            (Page.Booster, "retail") when Counter!.Quote == null => OpenRetail(),
+            (Page.Booster, "singles") when Counter!.Quote == null => OpenSingles(""),
+            (Page.Singles, _) => Singles!.Act(action, value),
+            (Page.Booster, "browse_box") when Counter!.Quote == null && value != "" => OpenRetail(value),
+            (Page.Booster, "test_funds") when allowTestFunds && Counter!.Quote == null => AddTestFunds(),
+            (Page.Retail, _) => Retail!.Act(action, value),
+            (Page.Booster, _) => Counter!.Act(action, Table == null ? Page.City : Page.Challenge, value),
             (Page.Reveal, "back") => Page.Booster,
             (Page.Challenge, "back") => Page.City,
             (Page.City, "letter") => Letter(),
@@ -70,18 +85,55 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory)
             (Page.Rest or Page.Practice, "back") => Page.City,
             _ => throw new CampaignException("error.intent")
         };
+        if (next == Page.Reveal && action == "open_pack") Cart!.RefreshPack(Counter!.Product);
+        if (action == "cart_pay") Counter!.ClearNotice();
         Screen = next;
-        if (next is not (Page.Booster or Page.Reveal)) Counter = null;
-        if (next is not (Page.Challenge or Page.Practice or Page.Replay) && Counter == null) Table = null;
+        if (next != Page.Retail) Retail = null;
+        if (next != Page.Singles) Singles = null;
+        if (next is not (Page.Booster or Page.Reveal or Page.Retail or Page.Singles)) Counter = null;
+        if (next is not (Page.Challenge or Page.Practice or Page.Replay or Page.Singles) && Counter == null) Table = null;
         if (next != Page.Practice) _hand = [];
         Revision++;
     }
 
-    private Page OpenShop(Booster booster)
+    private Page OpenSingles(string target)
     {
-        Counter = new BoosterCounter(_campaign, booster, cards);
+        if (pack.SinglePrices.Length == 0 && Current is { Buybacks.IsEmpty: true, Showcase.Slots.IsEmpty: true })
+            throw new CampaignException("error.intent");
+        Singles = new SingleCounter(_campaign, pack, target);
+        Counter?.ClearNotice();
+        return Page.Singles;
+    }
+
+    private Page AddTestFunds()
+    {
+        _campaign.AddTestFunds();
+        Counter!.ClearNotice();
         return Page.Booster;
     }
+
+    private Page OpenRetail(string personalId = "")
+    {
+        Retail = new RetailCounter(_campaign, pack.Retail, personalId);
+        Counter!.ClearNotice();
+        return Page.Retail;
+    }
+
+    private Page OpenShop(string id, string? personalBox = null)
+    {
+        var counter = new BoosterCounter(_campaign, id, cards);
+        if (personalBox != null)
+        {
+            if (string.IsNullOrEmpty(personalBox)) throw new CampaignException("error.intent");
+            Retail = new RetailCounter(_campaign, pack.Retail, personalBox, fromDraft: true);
+        }
+        Counter = counter;
+        Cart ??= new ShoppingCart(_campaign, pack);
+        return personalBox == null ? Page.Booster : Page.Retail;
+    }
+
+    public IEnumerable<(Booster Product, PackInventory Inventory)> PackList(Duelist player) =>
+        pack.Boosters.Select(p => (_campaign.Boosters.Product(player, p.Id), _campaign.Boosters.Stock(player, p.Id)));
 
     private Page OpenTable(StreetChallenge task)
     {
@@ -185,6 +237,7 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory)
 
     private Page Leave()
     {
+        Cart = null;
         _campaign.Close();
         return Page.Title;
     }

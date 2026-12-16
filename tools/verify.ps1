@@ -101,9 +101,33 @@ function Invoke-GameEditor {
         if (!($lines -match '^SOURCES OK')) { throw "Missing source priority check. See $log" }
         $lines -match '^SOURCES OK'
     }
+    if ($Label.StartsWith('flow') -and ('03-expression' -cin $Shots -or '03-smile' -cin $Shots)) {
+        if (!($lines -match '^EXPRESSION OK')) { throw "Missing dialogue expression check. See $log" }
+        $lines -match '^EXPRESSION OK'
+    }
+    if ($Label.StartsWith('flow') -and ('03-cast' -cin $Shots -or '03-ryugu' -cin $Shots -or '03-hayate' -cin $Shots)) {
+        if (!($lines -match '^CAST OK')) { throw "Missing dialogue cast check. See $log" }
+        $lines -match '^CAST OK'
+    }
     if ($Label.StartsWith('flow') -and '28-shop' -cin $Shots) {
         if (!($lines -match '^PACK OK')) { throw "Missing pack check. See $log" }
         $lines -match '^PACK OK'
+    }
+    if ($Label.StartsWith('flow') -and '28-boxes' -cin $Shots) {
+        if (!($lines -match '^COLLECTION OK')) { throw "Missing personal collection check. See $log" }
+        $lines -match '^COLLECTION OK'
+    }
+    if ($Label.StartsWith('flow') -and ($Shots -cmatch '^28-(singles|display|buy|haggle|sale)$')) {
+        if (!($lines -match '^SINGLES OK')) { throw "Missing single-card shop check. See $log" }
+        $lines -match '^SINGLES OK'
+    }
+    if ($Label.StartsWith('flow') -and '28-batch' -cin $Shots) {
+        if (!($lines -match '^PACK BATCH OK')) { throw "Missing batch check. See $log" }
+        $lines -match '^PACK BATCH OK'
+    }
+    if ($Label.StartsWith('flow') -and '28-retail' -cin $Shots) {
+        if (!($lines -match '^RETAIL OK')) { throw "Missing retail check. See $log" }
+        $lines -match '^RETAIL OK'
     }
     if ($Label -eq 'arena') { $lines -match '^ARENA |^AI WATCH OK' }
     if ($Label -eq 'player') { $lines -match '^(PLAYER OK|CANDIDATES OK|POSITION |TIMING OK|MARK OK|REVIEW OK|GUARD OK|OPPOSITION OK|VOICE OK|CUE /)' }
@@ -158,6 +182,7 @@ try {
         Invoke-GameEditor 'locale' @('--headless','--quit-after','600','--script','res://checks/locale_check.gd')
         Invoke-GameEditor 'flow' @('--headless','--fixed-fps','30','--quit-after',$flowFrames,'res://checks/prologue.tscn')
     }
+    $duelSize = if ('32-safe' -cin $Shots) { '2000x900' } else { '1440x810' }
     if ($PlayDuel) {
         $env:EGOPRO_TEST_ARENA = 'player'
         $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'player'
@@ -177,7 +202,7 @@ try {
         if ('29-personal' -cin $Shots) { $frameLimit = if ('27-challenge' -cin $Shots) { '8500' } else { '4700' } }
         if ('30-local' -cin $Shots) { $frameLimit = '7100' }
         if ('30-story' -cin $Shots) { $frameLimit = '2600' }
-        Invoke-GameEditor 'player' (@('--resolution','1440x810','--disable-vsync') + $timing + @('--quit-after',$frameLimit,'res://checks/prologue.tscn'))
+        Invoke-GameEditor 'player' (@('--resolution',$duelSize,'--disable-vsync') + $timing + @('--quit-after',$frameLimit,'res://checks/prologue.tscn'))
         $env:EGOPRO_TEST_ARENA = $null
         if (!(Select-String -LiteralPath (Join-Path $run 'player.log') -Pattern '^PLAYER OK')) { throw 'Player check incomplete' }
         foreach ($shot in '37-charge','37-alert','37-break','37-finish') {
@@ -198,13 +223,10 @@ try {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $clip) | Out-Null
                 $soundtrack = @()
                 if ($clips[0] -ceq '37-motion') {
-                    $audio = Join-Path $scratch 'player/battle.f32le'
-                    $mixed = Select-String -LiteralPath (Join-Path $run 'player.log') -Pattern '^BATTLE AUDIO OK / frames=(\d+) sounds=(\d+)' | Select-Object -First 1
-                    if (!$mixed -or (Get-Item -LiteralPath $audio).Length -ne (24000 / 30 * 4 * [int]$mixed.Matches[0].Groups[1].Value)) {
-                        throw 'Battle audio length does not match the recorded frames'
-                    }
-                    Write-Output $mixed.Line
-                    $soundtrack = @('-f','f32le','-ar','24000','-ac','1','-i',$audio,'-map','0:v:0','-map','1:a:0','-c:a','aac','-b:a','96k')
+                    python -X utf8 (Join-Path $PSScriptRoot 'mix_battle.py') $encoder $env:EGOPRO_GAME_SLOTS
+                    if ($LASTEXITCODE) { throw 'Battle audio mix failed' }
+                    $soundtrack = @('-i',(Join-Path $env:EGOPRO_GAME_SLOTS 'mix.wav'),'-c:a','aac','-b:a','160k')
+                    Get-Content -Encoding utf8 -LiteralPath (Join-Path $run 'player.log') | Where-Object { $_ -match '^BATTLE AUDIO /' }
                 }
                 & $encoder -nostdin -loglevel error -f mjpeg -framerate 30 -i $inputClip @soundtrack -pix_fmt yuv420p -c:v libx264 -movflags +faststart -crf 17 $clip
                 if ($LASTEXITCODE) { throw 'Duel clip encoding failed' }
@@ -215,7 +237,7 @@ try {
         $env:EGOPRO_TEST_ARENA = '1'
         $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'spectator'
         if ($Shots) { $env:EGOPRO_GAME_SHOTS = Join-Path $run 'matches' }
-        Invoke-GameEditor 'arena' @('--resolution','1440x810','--disable-vsync','--max-fps','60','--quit-after','14000','res://checks/prologue.tscn')
+        Invoke-GameEditor 'arena' @('--resolution',$duelSize,'--disable-vsync','--max-fps','60','--quit-after','14000','res://checks/prologue.tscn')
         if (!(Select-String -LiteralPath (Join-Path $run 'arena.log') -Pattern '^AI WATCH OK')) { throw 'AI check incomplete' }
         if ('36-mixed' -cin $Shots) { Get-Content -Encoding utf8 -LiteralPath (Join-Path $run 'arena.log') | Where-Object { $_ -match '^MIXED WATCH' } }
     }

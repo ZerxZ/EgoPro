@@ -35,7 +35,7 @@ func setup(model: Dictionary) -> void:
 		_unavailable()
 		return
 	_result = model.result
-	_table.prepare(words,model.sleeve)
+	_table.prepare(words,model.sleeve,%Shade)
 	_table.reset(words,seats,{},false)
 	_bar.setup(words,_length,model.personal)
 	_bar.seek_requested.connect(_request_seek)

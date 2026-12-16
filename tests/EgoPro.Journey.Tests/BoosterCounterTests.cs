@@ -5,6 +5,66 @@ namespace EgoPro.Journey.Tests;
 public sealed class BoosterCounterTests : StarCityCase
 {
     [Fact]
+    public void TestFundsAreOptInFixedAndNeverCountAsRevenue()
+    {
+        var normal = StartDay();
+        var player = normal.Current!;
+        Do(normal, "shop");
+        Assert.Equal(0, normal.TestFunds);
+        Reject(normal, "intent", "test_funds");
+        var game = new Prologue(Pack, Cards, ProfileRoot, allowTestFunds: true);
+        Do(game, "resume", player.Id.ToString("N"));
+        Do(game, "shop");
+        Do(game, "buy_pack");
+        Reject(game, "intent", "test_funds");
+        Do(game, "back");
+        long revision = game.Revision;
+        Do(game, "test_funds", "123");
+        Reject(game, "stale", "test_funds", revision: revision);
+        var restored = NewGame();
+        Do(restored, "resume", player.Id.ToString("N"));
+        Assert.Equal(player.Dp + 999_999, restored.Current!.Dp);
+        Assert.Equal(0, restored.Current.Retail.Revenue);
+    }
+
+    [Fact]
+    public void BatchSelectionUsesTheDisplayedOffersAndConsumesOnePageRevision()
+    {
+        var story = StartDay();
+        Do(story, "shop");
+        Do(story, "buy_pack");
+        var before = story.Current!;
+        var offers = story.Counter!.Offers;
+        Assert.Equal(7, offers.Length);
+        Assert.Equal(400, offers[4].Price);
+        Assert.Equal(200, offers[4].After);
+        foreach (var invalid in new[] { "0", "-1", "8", "10", "2.5", "4294967296" })
+            Reject(story, "intent", "open_pack", invalid);
+        Assert.Equal(before.Dp, story.Current!.Dp);
+        Assert.Equal(before.Inventory, story.Current.Inventory);
+        long revision = story.Revision;
+        Do(story, "store_pack", "5");
+        Reject(story, "stale", "store_pack", "5", revision: revision);
+        Assert.Equal(5, story.Counter.StoredCount);
+        Assert.Equal(200, story.Current!.Dp);
+        Do(story, "unseal");
+        Assert.Equal(5, story.Counter.Offers.Length);
+        Assert.All(story.Counter.Offers, offer => Assert.Equal(0, offer.Price));
+        Reject(story, "intent", "open_pack", "6");
+        Do(story, "open_pack", "3");
+        Assert.Equal(200, story.Current!.Dp);
+        Assert.Equal(2, story.Current.Inventory.Sealed);
+        Assert.Equal(15, story.Current.Inventory.Last!.Pulls.Length);
+        Do(story, "back");
+        Do(story, "buy_pack");
+        Do(story, "open_pack", "2");
+        Assert.Equal(40, story.Current!.Dp);
+        Assert.Equal(160, story.Current.Inventory.Last!.Paid);
+        Assert.Equal(2, story.Current.Inventory.Sealed);
+        Assert.Equal(5, story.Current.Inventory.Opened);
+    }
+
+    [Fact]
     public void ConfirmIsBoundToOneQuoteAndReturnsToTheSameTable()
     {
         var story = StartDay();

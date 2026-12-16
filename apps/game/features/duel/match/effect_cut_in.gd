@@ -7,6 +7,7 @@ const Art := preload("res://generated/egogui/cards/card_texture.gd")
 const Band := preload("effect_cut_in.gdshader")
 const LIFT := 0.15
 
+var backdrop := preload("../screen_fill.gd").new()
 var _band := ShaderMaterial.new()
 var _mount := Panel.new()
 var _rim := UI.Style.panel(UI.INK,9)
@@ -30,11 +31,9 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
-	var strip := ColorRect.new()
 	_band.shader = Band
-	strip.material = _band
-	add_child(strip)
-	strip.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	backdrop.material = _band
+	add_child(backdrop)
 	_mount.size = Sheet.SIZE
 	_mount.pivot_offset = Sheet.SIZE/2
 	_rim.set_border_width_all(3)

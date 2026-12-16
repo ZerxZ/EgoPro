@@ -22,6 +22,9 @@ public sealed partial class PackReaderTests
         Assert.Equal(pack.FreeDecks.Single(d => d.Id == "ego_resonance").Main, pack.FreeDecks.Single(d => d.Id == "sunset").Main);
         Assert.Equal("@base", languages.Owner(sources["ego_resonance"]));
         Assert.Equal("harbour", languages.Owner(sources["sunset"]));
+        Assert.EndsWith("/harbour/00_surprise.erc", sources["sunset"]);
+        Assert.DoesNotContain(pack.ShopDecks, deck => deck.Id == "sunset");
+        Assert.DoesNotContain(PackReader.Load(files).ShopDecks, deck => deck.Id == "sunset");
         Assert.Equal("港口的朋友", ContentAddons.BundledName("harbour", "\uFEFF" + AddonTests.Manifest));
     }
 
@@ -59,18 +62,21 @@ public sealed partial class PackReaderTests
         var files = Sample();
         var sample = PackReader.Load(files);
         var openingOnly = files.Where(p => !p.Key.StartsWith("data/free_decks/", StringComparison.Ordinal)
+                                          && !p.Key.StartsWith("data/retail/", StringComparison.Ordinal)
                                           && p.Key != ChallengePath)
             .ToDictionary(StringComparer.Ordinal);
         var pack = PackReader.Load(openingOnly);
         Assert.Null(pack.Challenge);
         Assert.Empty(pack.FreeDecks);
         Assert.Same(pack.Decks, pack.PlayDecks);
+        Assert.Same(pack.Decks, pack.ShopDecks);
         Assert.Equal(3, DeckReader.Read(openingOnly).Length);
 
         var swapped = sample with { Decks = [sample.FreeDecks[0], .. sample.Decks.Skip(1)] };
         Assert.Equal(5, swapped.PlayDecks.Length);
         Assert.Equal("ego_resonance", swapped.PlayDecks[0].Id);
         Assert.DoesNotContain(swapped.PlayDecks, d => d.Id == "astral_mecha");
+        Assert.Equal(swapped.PlayDecks, swapped.ShopDecks);
         Assert.Equal(6, sample.PlayDecks.Length);
     }
 

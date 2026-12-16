@@ -214,7 +214,10 @@ func reveal(result: Dictionary) -> float:
 		token.disabled = true
 		token.mouse_filter = MOUSE_FILTER_IGNORE
 	_present()
-	if _still: return 0.85
+	if _still:
+		GameSfx.play(self,&"rps")
+		return 0.85
+	_motion.tween_callback(GameSfx.play.bind(self,&"rps")).set_delay(.18)
 	_motion.tween_property(%Question,"modulate:a",1.0,0.12).from(0.0).set_delay(0.14)
 	for option in %Choices.get_children():
 		var face: Control = option.get_node("Face")

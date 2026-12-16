@@ -47,6 +47,15 @@ func activate(enabled: bool) -> void:
 	_kinds.visible = enabled
 	if not enabled: _delay.stop()
 
+func bookmark() -> Dictionary:
+	return {"query":query,"kind":_kind}
+
+func restore(state: Dictionary) -> void:
+	_delay.stop()
+	query = state.query
+	_kind = state.kind
+	invalidate()
+
 func edit(value: String) -> void:
 	query = value
 	_dirty = true

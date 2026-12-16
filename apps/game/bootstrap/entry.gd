@@ -9,6 +9,8 @@ var current: Control
 var screen := ""
 var revision := -1
 var _return_focus := {}
+var _shop_return := {}
+var _shop_view := {}
 var _notice_id := 0
 var _on_intent: Callable
 
@@ -21,6 +23,13 @@ func _ready() -> void:
 	style.set_content_margin_all(16)
 	$Notice.add_theme_stylebox_override("normal", style)
 	resized.connect(_safe_area)
+	if OS.has_feature("mobile"):
+		# 横屏翻转和系统手势栏变化不一定会改变窗口尺寸。
+		var insets := Timer.new()
+		insets.wait_time = 0.5
+		insets.timeout.connect(_safe_area)
+		add_child(insets)
+		insets.start()
 	_safe_area()
 	$BackendBridge.Changed.connect(_navigate)
 	$BackendBridge.Rejected.connect(_notice)
@@ -32,7 +41,9 @@ func _safe_area() -> void:
 	if OS.has_feature("mobile"):
 		var physical := Rect2(DisplayServer.get_display_safe_area())
 		if physical.has_area():
-			safe = safe.intersection(get_viewport().get_screen_transform().affine_inverse() * physical)
+			var bounds := safe.intersection(get_viewport().get_screen_transform().affine_inverse() * physical)
+			if bounds.has_area(): safe = bounds
+	if $Pages.get_rect().is_equal_approx(safe): return
 	$Pages.position = safe.position
 	$Pages.size = safe.size
 
@@ -40,6 +51,7 @@ func _navigate(model: Dictionary) -> void:
 	if model.has("display"):
 		for key in model.display:
 			get_tree().root.set_meta(key,model.display[key])
+		if model.display.has("sound_effects"): GameSfx.set_enabled(model.display.sound_effects)
 		Palette.configure(get_tree().root)
 	if model.has("refresh"):
 		if model.screen == screen and model.revision == revision + 1 and current.has_method("refresh"):
@@ -50,6 +62,22 @@ func _navigate(model: Dictionary) -> void:
 			current.refresh(model)
 		return
 	var focus := get_viewport().gui_get_focus_owner()
+	if screen == "dialogue" and model.screen == "dialogue":
+		current.carry_portrait(model)
+	if screen=="booster": _shop_view = current.catalog_state()
+	if model.screen=="booster":
+		model["catalog_state"] = _shop_view
+		model["from_draft"] = not _shop_return.is_empty() or screen=="workshop"
+	elif model.screen not in ["retail","reveal","singles"]:
+		_shop_view = {}
+	if screen == model.screen and screen=="retail":
+		model["catalog_state"] = current.catalog_state()
+	if screen == "workshop" and model.screen in ["booster","retail","singles"]:
+		_shop_return = current.shop_bookmark()
+	elif model.screen not in ["booster","retail","reveal","singles"]:
+		if model.screen == "workshop" and not _shop_return.is_empty():
+			model["shop_return"] = _shop_return
+		_shop_return = {}
 	if current:
 		if focus and current.is_ancestor_of(focus):
 			_return_focus[screen] = focus.name
@@ -141,11 +169,14 @@ func _navigate(model: Dictionary) -> void:
 		var root := get_tree().root
 		model["sleeve"] = root.get_meta("sleeves")[root.get_meta("sleeve_id")]
 	current.setup(model)
+	if previous != "" and previous != screen and screen not in ["dialogue","reveal","practice"]:
+		GameSfx.play(self, &"page")
 	if _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft"]:
 		var old := current.find_child(_return_focus[screen], true, false) as BaseButton
 		if old and not model.get("auto_challenge",false):
 			_restore_button.call_deferred(old)
-	if get_tree().root.get_meta("reduce_motion",false): return
+	# 同一段对白由舞台局部叠化。整页再次淡入会让背景与文字闪暗。
+	if (previous == "dialogue" and screen == previous) or get_tree().root.get_meta("reduce_motion",false): return
 	var tween := current.create_tween()
 	current.modulate.a = 0.48
 	tween.tween_property(current, "modulate:a", 1.0, 0.14)
@@ -182,6 +213,7 @@ func _dispatch(action: String, data: Dictionary, expected: int, source: Control)
 		$BackendBridge.Dispatch(expected, action, data)
 
 func _notice(reason: String) -> void:
+	GameSfx.play(self, &"error")
 	_notice_id += 1
 	var id := _notice_id
 	$Notice.text = reason

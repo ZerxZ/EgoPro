@@ -8,6 +8,7 @@ var _opacity := 1.0
 var _transition := "cut"
 const Backdrop := preload("res://features/story/dialogue/stage_backdrop.gd")
 var _animation: Tween
+var _portrait_fade: Tween
 var _cast := preload("res://features/story/dialogue/stage_cast.gd").new()
 var _pending: Array = []
 var _camera := Vector2(0.5, 1.0)
@@ -26,9 +27,24 @@ func setup(model: Dictionary) -> void:
 	if model.has("stage_background"): _set_scene(model.stage_background, 0.0)
 
 func suspend(paused: bool) -> void:
-	if not _animation or not _animation.is_valid(): return
-	if paused: _animation.pause()
-	else: _animation.play()
+	for tween: Tween in [_animation,_portrait_fade]:
+		if not tween or not tween.is_valid(): continue
+		if paused: tween.pause()
+		else: tween.play()
+
+func blend_portrait(actor: TextureRect, previous: Texture2D, previous_material: Material) -> void:
+	if get_tree().root.get_meta("reduce_motion", false): return
+	var overlay := TextureRect.new()
+	overlay.texture = previous
+	overlay.material = previous_material
+	overlay.expand_mode = actor.expand_mode
+	overlay.stretch_mode = actor.stretch_mode
+	overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	actor.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_portrait_fade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_portrait_fade.tween_property(overlay,"modulate:a",0.0,0.16)
+	_portrait_fade.tween_callback(overlay.queue_free)
 
 func present(groups: Array) -> void:
 	if _animation and _animation.is_valid(): _animation.kill()
