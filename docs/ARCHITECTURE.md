@@ -70,7 +70,7 @@ EgoPro/
 | AI 单打、四席双打 | [游戏观战](../apps/game/features/duel/arena/) 或 [无头入口](../apps/headless/) → [决斗](../modules/duel/) | [牌组](../content/projects/starcity/data/decks/)、[Lua](../content/projects/starcity/scripts/cards/) | [决斗测试](../tests/EgoPro.Duel.Tests/) |
 | 自由构筑 | [编辑页](../apps/game/features/decks/workshop/) → [大厅草稿](../modules/lobby/FreeDecks.cs) → [配方与撤销](../modules/decks/README.md) | [卡池](../modules/cards/CardBook.cs)、[卡种顺序](../modules/cards/CardCatalog.cs)、[文案](../content/projects/starcity/data/text/workshop.erc) | [草稿测试](../tests/EgoPro.Journey.Tests/DeckDraftTests.cs)、[触摸与返回](../apps/game/checks/workshop_check.gd) |
 | 角色与剧情检阅 | [工作台](../apps/workbench/) → [作者服务](../modules/authoring/) | 复用游戏的内容读取与卡表 | [工作台测试](../tests/EgoPro.Workbench.Tests/) |
-| 街区在场、班次和预约 | [日历](../modules/simulation/) → [街区](../modules/world/Progression/DistrictVisits.cs) | 公开日程决定在场地点，空档按租约、排班和[约练](../modules/world/Progression/DistrictPractice.cs)重建。角色档保留今昨两天的见面记录，与战果分开。通用多人预约仍独立 | [Arch 对照](../labs/arch/) |
+| 街区在场、班次和预约 | [日历](../modules/simulation/) → [街区](../modules/world/Progression/DistrictVisits.cs) | 公开日程决定在场地点，空档按租约、排班和[约练](../modules/world/Progression/DistrictPractice.cs)重建。角色档保留今昨两天的见面记录，与战果分开。[公开活动](../modules/world/Progression/OutingCalendar.cs)按实际可用时段安排，预览只读。每场景保留最近一次回忆。[闲逛](../modules/world/Progression/DistrictLeisure.cs)只在时间推进时计算 | [Arch 对照](../labs/arch/) |
 
 ## 边界
 

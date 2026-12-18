@@ -1,5 +1,8 @@
 district_route("hayate")
     set_activity("hayate")
+    set_idle_level(4)
+    set_idle_place("harbor")
+    set_idle_scene("idle_pier")
     set_pair_partner("shiori")
     set_pair_weekday(5)
     set_pair_scene("friday_duo")

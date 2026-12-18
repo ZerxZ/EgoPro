@@ -1,0 +1,6 @@
+@EVENT("idle_pier")
+@KOJO dockside_lap
+    @SCENE old_pier
+    hayate.normal: 哟！我刚绕着码头跑了一圈。
+    hayate.flustered: ……好吧，半圈。卖橘子汽水的阿姨今天出摊太早了。
+    hayate.smile: 这事就咱俩知道啊。

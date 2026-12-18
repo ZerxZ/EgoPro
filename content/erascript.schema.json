@@ -2550,6 +2550,527 @@
       ]
     },
     {
+      "kind": "district_event",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "街区公开活动，ID 与独立场景同名。时间为当天分钟",
+      "topLevelSnippet": "district_event(\"${1:district_event_key}\")\n    $0",
+      "fields": {
+        "members": {
+          "name": "members",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 members。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
+        "place": {
+          "name": "place",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 place。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "seat": {
+          "name": "seat",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 seat。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "cadence": {
+          "name": "cadence",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 cadence。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "first_day": {
+          "name": "first_day",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 first_day。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "interval": {
+          "name": "interval",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 interval。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "weekday": {
+          "name": "weekday",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 weekday。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "weeks": {
+          "name": "weeks",
+          "valueType": "int",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "月内第几个指定星期，-1 为最后一个",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "month": {
+          "name": "month",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 month。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "minute": {
+          "name": "minute",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 minute。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "fallback": {
+          "name": "fallback",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 fallback。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "priority": {
+          "name": "priority",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 priority。",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 0,
+            "item2": 100
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_members",
+          "signature": {
+            "parameters": [
+              {
+                "name": "members",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "设置 members。",
+          "documentation": "【.erc district_event】设置 members。",
+          "snippet": "set_members(\"${1:item}\")"
+        },
+        {
+          "name": "add_members",
+          "signature": {
+            "parameters": [
+              {
+                "name": "members",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 members 列表项",
+          "documentation": "【.erc district_event】追加 members 列表项",
+          "snippet": "add_members(\"${1:item}\")"
+        },
+        {
+          "name": "set_place",
+          "signature": {
+            "parameters": [
+              {
+                "name": "place",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 place。",
+          "documentation": "【.erc district_event】设置 place。",
+          "snippet": "set_place(\"${1:place}\")"
+        },
+        {
+          "name": "set_seat",
+          "signature": {
+            "parameters": [
+              {
+                "name": "seat",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 seat。",
+          "documentation": "【.erc district_event】设置 seat。",
+          "snippet": "set_seat(\"${1:seat}\")"
+        },
+        {
+          "name": "set_cadence",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cadence",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 cadence。",
+          "documentation": "【.erc district_event】设置 cadence。",
+          "snippet": "set_cadence(\"${1:cadence}\")"
+        },
+        {
+          "name": "set_first_day",
+          "signature": {
+            "parameters": [
+              {
+                "name": "first_day",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 first_day。",
+          "documentation": "【.erc district_event】设置 first_day。",
+          "snippet": "set_first_day(${1:0})"
+        },
+        {
+          "name": "set_interval",
+          "signature": {
+            "parameters": [
+              {
+                "name": "interval",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 interval。",
+          "documentation": "【.erc district_event】设置 interval。",
+          "snippet": "set_interval(${1:0})"
+        },
+        {
+          "name": "set_weekday",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekday",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 weekday。",
+          "documentation": "【.erc district_event】设置 weekday。",
+          "snippet": "set_weekday(${1:0})"
+        },
+        {
+          "name": "set_weeks",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weeks",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "月内第几个指定星期，-1 为最后一个",
+          "documentation": "【.erc district_event】月内第几个指定星期，-1 为最后一个",
+          "snippet": "set_weeks(${1:0})"
+        },
+        {
+          "name": "add_weeks",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weeks",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": "int"
+          },
+          "detail": "追加 weeks 列表项",
+          "documentation": "【.erc district_event】追加 weeks 列表项",
+          "snippet": "add_weeks(${1:0})"
+        },
+        {
+          "name": "set_month",
+          "signature": {
+            "parameters": [
+              {
+                "name": "month",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 month。",
+          "documentation": "【.erc district_event】设置 month。",
+          "snippet": "set_month(${1:0})"
+        },
+        {
+          "name": "set_minute",
+          "signature": {
+            "parameters": [
+              {
+                "name": "minute",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 minute。",
+          "documentation": "【.erc district_event】设置 minute。",
+          "snippet": "set_minute(${1:0})"
+        },
+        {
+          "name": "set_fallback",
+          "signature": {
+            "parameters": [
+              {
+                "name": "fallback",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 fallback。",
+          "documentation": "【.erc district_event】设置 fallback。",
+          "snippet": "set_fallback(${1:0})"
+        },
+        {
+          "name": "set_priority",
+          "signature": {
+            "parameters": [
+              {
+                "name": "priority",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 priority。",
+          "documentation": "【.erc district_event】设置 priority。 范围 [0, 100]",
+          "snippet": "set_priority(${1:0})"
+        },
+        {
+          "name": "district_event_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 district_event 作用域",
+          "documentation": "【.erc】显式闭合当前 `district_event(...)` 作用域块。",
+          "snippet": "district_event_end()"
+        }
+      ]
+    },
+    {
       "kind": "district_route",
       "aliases": [],
       "registryName": null,
@@ -2666,6 +3187,72 @@
           "keyReference": null,
           "mapValueType": null,
           "literalReader": "TryReadInt"
+        },
+        "idle_level": {
+          "name": "idle_level",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "闲逛重新考虑的频率，1 最勤，9 仅事件唤醒。与 idle_place、idle_scene 一起设置",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 9
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "idle_place": {
+          "name": "idle_place",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "空档可去的公共地点 harbor 或 cafe",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "idle_scene": {
+          "name": "idle_scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "偶遇本人时的短对白，不产生交易或线索",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
         },
         "wallet_dp": {
           "name": "wallet_dp",
@@ -3024,6 +3611,54 @@
           "detail": "每周约练日，1 至 7 对应周一至周日",
           "documentation": "【.erc district_route】每周约练日，1 至 7 对应周一至周日 范围 [1, 7]",
           "snippet": "set_pair_weekday(${1:0})"
+        },
+        {
+          "name": "set_idle_level",
+          "signature": {
+            "parameters": [
+              {
+                "name": "idle_level",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "闲逛重新考虑的频率，1 最勤，9 仅事件唤醒。与 idle_place、idle_scene 一起设置",
+          "documentation": "【.erc district_route】闲逛重新考虑的频率，1 最勤，9 仅事件唤醒。与 idle_place、idle_scene 一起设置 范围 [1, 9]",
+          "snippet": "set_idle_level(${1:0})"
+        },
+        {
+          "name": "set_idle_place",
+          "signature": {
+            "parameters": [
+              {
+                "name": "idle_place",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "空档可去的公共地点 harbor 或 cafe",
+          "documentation": "【.erc district_route】空档可去的公共地点 harbor 或 cafe",
+          "snippet": "set_idle_place(\"${1:idle_place}\")"
+        },
+        {
+          "name": "set_idle_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "idle_scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "偶遇本人时的短对白，不产生交易或线索",
+          "documentation": "【.erc district_route】偶遇本人时的短对白，不产生交易或线索",
+          "snippet": "set_idle_scene(\"${1:idle_scene}\")"
         },
         {
           "name": "set_wallet_dp",

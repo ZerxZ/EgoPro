@@ -56,7 +56,7 @@ internal sealed class CampaignRules
         Roster = new ShopRoster(pack);
         Rent = new ApartmentRent(pack, Wallet);
         District = pack.DistrictRoutes.Length == 0 ? null : new DistrictVisits(pack.DistrictRoutes,
-            pack.Apartments.Length > 0, _challenge?.RivalId);
+            pack.Apartments.Length > 0, _challenge?.RivalId, pack.Outings);
         foreach (var activity in pack.Activities)
             if (string.IsNullOrWhiteSpace(activity?.Id) || !_activities.TryAdd(activity.Id, activity))
                 throw new CampaignException("error.pack");
@@ -177,6 +177,7 @@ internal sealed class CampaignRules
     private bool ValidProgress(Duelist profile)
     {
         if (!DistrictVisits.Valid(profile.Clock) || !Rent.Valid(profile) || profile.Home is not { Valid: true }) return false;
+        if (profile.Clock.Place is "harbor" or "cafe" && District?.OpenToVisitors(profile.Clock.Place) != true) return false;
         if (!Household.Valid(profile, _pack.DistrictRoutes)) return false;
         if (profile.RoomDesigns is null || profile.RoomDesigns.Count > HomeDay.Positions.Length) return false;
         foreach (var (room, design) in profile.RoomDesigns)
@@ -194,7 +195,9 @@ internal sealed class CampaignRules
         if ((profile.Appointments.Any() || profile.Previous.Any() || profile.Upcoming.Any()) &&
             District?.ValidPractice(profile) != true)
             return false;
-        if (profile.LastPracticeScene is { } memory && District?.ValidMemory(profile, memory) != true) return false;
+        if (District != null ? !District.ValidMemories(profile) || !District.ValidLeisure(profile) :
+            profile.LastPracticeScene != null || profile.OutingMemories is not { IsEmpty: true } ||
+            profile.IdleVisits is not { IsEmpty: true }) return false;
         try { _ = profile.LooseCards(); }
         catch (CampaignException) { return false; }
         if (profile.StoryDeck is { } deck && (StoryCards == null ||

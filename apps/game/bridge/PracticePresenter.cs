@@ -14,6 +14,11 @@ internal static class PracticePresenter
         var booking = invite.Tomorrow ?? invite.Booking;
         bool here = invite.Tomorrow == null && booking?.Place == player.Clock.Place;
         var yesterday = player.Previous.FirstOrDefault(b => b.RivalId == rival.Id);
+        var recent = player.OutingMemories.Values.Append(player.LastPracticeScene).OfType<PracticeMemory>()
+            .Where(m => m.Day == player.Day - 1 && (pack.Outings.Any(e => e.Scene == m.Scene &&
+                e.Members.Contains(rival.Id)) || pack.DistrictRoutes.Any(r => r.PracticeWith?.Scene == m.Scene &&
+                (r.Id == rival.Id || r.PracticeWith.Partner == rival.Id))))
+            .OrderByDescending(m => m.Minute).FirstOrDefault();
         bool makeup = (invite.Tomorrow == null ? yesterday : invite.Booking)?.State == PracticeState.Missed;
         string status = invite.Tomorrow != null ? "tomorrow" : booking?.State switch
         {
@@ -27,7 +32,7 @@ internal static class PracticePresenter
         {
             "offer" when makeup => "yesterday",
             "offer" when yesterday?.State == PracticeState.Attended => "reunion",
-            "offer" when player.LastPracticeScene is { } recent && recent.Day == player.Day - 1 &&
+            "offer" when recent != null &&
                 pack.Texts.ContainsKey($"invite.{rival.Id}.{recent.Scene}.{(recent.Witnessed ? "seen" : "heard")}") =>
                 recent.Scene + (recent.Witnessed ? ".seen" : ".heard"),
             "tomorrow" when makeup => "makeup",

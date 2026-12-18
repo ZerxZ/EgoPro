@@ -10,7 +10,13 @@
 
 ## 街区日程
 
-星辉城按人物 ID 在 [data/schedules](../../content/projects/starcity/data/schedules/) 各写一份 `district_route`。工作日 `set_weekdays` 和周末 `set_weekends` 各含三项，对应 09:00、14:00 和 18:00。`shop` 表示店内，`street` 表示滨海街区，`away` 表示无公开行程，租户空闲时回家，有排班且当班工资足够时到店值班，其他角色不在地图显示。
+星辉城按人物 ID 在 [data/schedules](../../content/projects/starcity/data/schedules/) 各写一份 `district_route`。工作日 `set_weekdays` 和周末 `set_weekends` 各含三项，对应 09:00、14:00 和 18:00。`shop` 表示店内，`street` 表示滨海街区，`away` 表示无公开行程，租户空闲时回家，有排班且当班工资足够时到店值班，无其他安排时可以按配置外出。
+
+[公开活动](../../content/projects/starcity/data/outings/)每场一份 `district_event`，文件名、活动 ID 和独立场景 ID 一致。参考[方糖复盘](../../content/projects/starcity/data/outings/out_cafe.erc)。参与者为一到两名有行程的宿敌，场景中每人都要发言。地点可选 `shop`、`street`、`harbor` 或 `cafe`。同一地点同一桌位不能同时使用。主时段和可选的备用时段均以当天分钟数填写，备用时段须更晚。
+
+- `once` 指定首次日期。按周、月、年重复分别用 `weekly`、`monthly`、`yearly`，星期一为 1。`interval` 按对应周期计。月度和年度的 `weeks` 可填多个序号，最后一次用 -1，不能与 4 或 5 同列。年度还要填写月份。
+- 标题用 `out_event.<场景>`，预告和人物动作分别用 `.hint` 与 `.<人物>`。次日邀约在[跨场景对白](../../content/projects/starcity/scripts/text/out_recall.erk)取 `invite.<人物>.<场景>.seen` 或 `.heard`。
+- 人物行程可一起声明 `set_idle_level`（1 至 9）、`set_idle_place` 和 `set_idle_scene`。地点须已开放，闲聊使用独立的本人场景。详情见[街区日历](../../docs/P3.md#街区日历)。
 
 练习桌对手同时有街区日程时，加载器会检查[邀约对白](../../content/projects/starcity/scripts/text/practice_invite.erk)。预约沿用公开行程的店内或街区地点，空档可以另约在卡店，排班会占用对应时段。见[约练规则](../../docs/P3.md#白栞的试牌邀约)。
 

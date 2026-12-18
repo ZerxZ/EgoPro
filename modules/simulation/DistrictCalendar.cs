@@ -21,10 +21,13 @@ public sealed class DistrictCalendar
     }
 
     /// <summary>包含前一天延续到当天的夜班。不可移动的班次冲突会明确报错。</summary>
-    public DayPlan OnDay(int day)
+    public DayPlan OnDay(int day) => OnDay(day, null);
+
+    /// <summary>外部已确认的预约只占指定日期的时段。首选和改期均复查，不改变基础日历。</summary>
+    public DayPlan OnDay(int day, Func<Schedule, int, bool>? available)
     {
         long midnight = new WorldMoment(day, 0).TotalMinutes;
-        var agenda = new DayPlanner(_residents);
+        var agenda = new DayPlanner(_residents, available);
         if (day > 1)
             foreach (var rule in _rules)
                 if (rule.Shift && rule.Start + rule.Duration > MinutesPerDay && rule.Repeat.Matches(day - 1))

@@ -1,7 +1,8 @@
 namespace EgoPro.Simulation;
 
 /// <summary>先兑现固定班次，再分配首选预约。改约只能占用剩余空位。</summary>
-internal sealed class DayPlanner(IReadOnlyDictionary<string, Resident> residents)
+internal sealed class DayPlanner(IReadOnlyDictionary<string, Resident> residents,
+    Func<Schedule, int, bool>? available)
 {
     private readonly List<Booking> _bookings = [];
     private readonly List<Schedule> _waiting = [];
@@ -27,6 +28,7 @@ internal sealed class DayPlanner(IReadOnlyDictionary<string, Resident> residents
 
     private bool Reserve(Schedule rule, long start)
     {
+        if (!rule.Shift && available != null && !available(rule, (int)(start % WorldMoment.MinutesPerDay))) return false;
         long end = start + rule.Duration;
         foreach (string id in rule.Members)
         {

@@ -29,6 +29,7 @@ public sealed record StoryPack(
 
     public Reply[] Replies { get; init; } = [];
     public DistrictRoute[] DistrictRoutes { get; init; } = [];
+    public DistrictEvent[] Outings { get; init; } = [];
     public ApartmentUnit[] Apartments { get; init; } = [];
     public StreetChallenge? Challenge { get; init; }
     public Booster? Booster { get; init; }

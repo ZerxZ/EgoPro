@@ -1,48 +1,44 @@
 using EgoPro.Domain;
+using EgoPro.Simulation;
 
 namespace EgoPro.World;
 
 internal sealed partial class DistrictVisits
 {
-    // 一次练牌只占用一个公开时段。已约给玩家的座位优先，晚场仍撞期就停一周。
-    private sealed record Table(string Host, WeeklyPractice Plan, int Minute)
+    private readonly OutingCalendar _outings;
+
+    public bool OpenToVisitors(string place) => place is "home" or "apartment" or "street" or "shop" ||
+        _outings.Visits(place);
+
+    public IEnumerable<PublicOuting> Forecast(Duelist player)
     {
-        public bool Includes(string id) => Host == id || Plan.Partner == id;
+        for (int offset = 0; offset < WorldMoment.DaysPerMonth && offset <= int.MaxValue - player.Day; offset++)
+            foreach (var item in _outings.OnDay(player, player.Day + offset))
+                if (offset > 0 || item.Minute >= player.Clock.Minute) yield return item;
     }
 
-    private Table? WeeklyTable(Duelist player, int day)
+    public bool ValidMemories(Duelist player)
     {
-        int weekday = (day - 1) % 7 + 1;
-        var host = _routes.Values.FirstOrDefault(r => r.PracticeWith?.Weekday == weekday);
-        if (host?.PracticeWith is not { } pair || !_routes.TryGetValue(pair.Partner, out var partner) ||
-            !player.RivalDecks.ContainsKey(host.Id) || !player.RivalDecks.ContainsKey(pair.Partner)) return null;
-        var appointments = day == player.Day ? player.Appointments :
-            day == (long)player.Day + 1 ? player.Upcoming : [];
-        for (int slot = 1; slot < Times.Length; slot++)
-        {
-            var table = new Table(host.Id, pair, Times[slot]);
-            if (appointments.Any(b => b.Minute == table.Minute && table.Includes(b.RivalId))) continue;
-            if (day == player.Day && player.Journal.Staff.Today.Any(s => s.Minute == table.Minute && table.Includes(s.Worker))) continue;
-            // 居家、外出等非公开时段不挪作牌桌时间。
-            if ((weekday >= 6 ? host.Weekends : host.Weekdays)[slot] != "away" &&
-                (weekday >= 6 ? partner.Weekends : partner.Weekdays)[slot] != "away") return table;
-        }
-        return null;
+        if (player.LastPracticeScene is { } pair && (!IsPractice(pair.Scene) || !_outings.Valid(player, pair))) return false;
+        return player.OutingMemories != null && player.OutingMemories.All(kv => kv.Value != null &&
+            kv.Value.Scene == kv.Key && !IsPractice(kv.Key) && _outings.Valid(player, kv.Value));
     }
 
-    public bool ValidMemory(Duelist player, PracticeMemory memory) =>
-        memory.Day > 0 && memory.Day <= player.Day && Times.IndexOf(memory.Minute) > 0 &&
-        (memory.Day < player.Day || memory.Minute <= player.Clock.Minute &&
-            WeeklyTable(player, player.Day)?.Minute == memory.Minute) &&
-        _routes.Values.Any(r => r.PracticeWith is { } pair &&
-            pair.Scene == memory.Scene && pair.Weekday == (memory.Day - 1) % 7 + 1);
+    private bool IsPractice(string scene) => _routes.Values.Any(route => route.PracticeWith?.Scene == scene);
 
     public Duelist RememberTable(Duelist player, string? witnessedScene = null)
     {
-        if (WeeklyTable(player, player.Day) is not { } table || table.Minute != player.Clock.Minute ||
-            player.LastPracticeScene?.Day == player.Day ||
-            witnessedScene != null && (table.Plan.Scene != witnessedScene || player.Clock.Place != "shop"))
-            return player;
-        return player with { LastPracticeScene = new(player.Day, table.Minute, table.Plan.Scene, witnessedScene != null) };
+        foreach (var active in _outings.OnDay(player, player.Day))
+        {
+            if (active.Minute != player.Clock.Minute ||
+                witnessedScene != null && (active.Scene != witnessedScene || active.Place != player.Clock.Place)) continue;
+            bool practice = IsPractice(active.Scene);
+            var last = practice ? player.LastPracticeScene : player.OutingMemories.GetValueOrDefault(active.Scene);
+            if (last?.Day == player.Day && last.Scene == active.Scene) continue;
+            var memory = new PracticeMemory(player.Day, active.Minute, active.Scene, witnessedScene != null);
+            player = practice ? player with { LastPracticeScene = memory } :
+                player with { OutingMemories = player.OutingMemories.SetItem(active.Scene, memory) };
+        }
+        return player;
     }
 }

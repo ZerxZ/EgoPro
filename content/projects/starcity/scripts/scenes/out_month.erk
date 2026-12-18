@@ -1,0 +1,11 @@
+@EVENT("out_month")
+@KOJO monthly_spectators
+    @SCENE star_cafe
+    @SHOW shiori normal left
+    @SHOW hayate excited right
+    hayate.excited: 他只剩八百点了！还把最后一只怪兽转成攻击表示？！
+    shiori.serious: 嘘。看杯垫背面。第三环先清后场，第二环把这张拿回来……
+    hayate.surprised: 第一环加攻，刚好够打完！这张牌他三回合前就盖下去了啊！
+    shiori.smile: 对。现在可以松手了。你的吸管都扁了。
+    hayate.proud: 下个月换我上镜。你还给我画吗？
+    shiori.happy: 画。我多要两张杯垫。

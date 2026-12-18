@@ -9,6 +9,9 @@ public sealed record PracticeMemory(int Day, int Minute, string Scene, bool Witn
 public sealed partial record Duelist
 {
     public PracticeMemory? LastPracticeScene { get; init; }
+    // 每项公开活动只保留最近一次实际发生的记录，读完旁听对白才算亲历。
+    public ImmutableDictionary<string, PracticeMemory> OutingMemories { get; init; } =
+        ImmutableDictionary<string, PracticeMemory>.Empty;
     public ImmutableArray<PracticeBooking> MorePractice { get; init; } = [];
     public ImmutableArray<PracticeBooking> MoreYesterday { get; init; } = [];
     public ImmutableArray<PracticeBooking> MoreTomorrow { get; init; } = [];

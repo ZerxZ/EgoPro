@@ -20,6 +20,13 @@ public sealed partial class DistrictRouteConfig
     [EraConfigField(Description = "每周约练日，1 至 7 对应周一至周日")]
     [EraRange(1, 7)]
     public int PairWeekday { get; set; }
+    [EraConfigField(Description = "闲逛重新考虑的频率，1 最勤，9 仅事件唤醒。与 idle_place、idle_scene 一起设置")]
+    [EraRange(1, 9)]
+    public int IdleLevel { get; set; }
+    [EraConfigField(Description = "空档可去的公共地点 harbor 或 cafe")]
+    public string IdlePlace { get; set; } = "";
+    [EraConfigField(Description = "偶遇本人时的短对白，不产生交易或线索")]
+    public string IdleScene { get; set; } = "";
     [EraConfigField(Description = "首次建立住户钱包时的现金（DP），省略时取每日消费上限")]
     [EraRange(0, 999999)]
     public int WalletDp { get; set; }
@@ -60,6 +67,11 @@ public sealed partial class DistrictRouteConfig
         foreach (var field in source.Entries)
         {
             if (!seen.Add(field.Key)) throw new InvalidDataException($"{path} 重复行程字段 {field.Key}");
+            if (field.Key == "idle_level" && EraConfigAstReader.TryReadInt(field.Value, out int level)
+                && level is >= 1 and <= 9) continue;
+            if (field.Key == "idle_place" && field.Value is StringLiteralExpr { Value: "cafe" or "harbor" }) continue;
+            if (field.Key == "idle_scene" && EraConfigAstReader.TryReadString(field.Value, out var idle)
+                && ContentIds.Valid(idle)) continue;
             if (field.Key is "activity" or "scene" or "pair_scene" or "pair_partner" && EraConfigAstReader.TryReadString(field.Value, out string id) &&
                 ContentIds.Valid(id)) continue;
             if (field.Key == "pair_weekday" && EraConfigAstReader.TryReadInt(field.Value, out int weekday)
@@ -110,6 +122,9 @@ public sealed partial class DistrictRouteConfig
         if (seen.Contains("budget") != seen.Contains("preference"))
             throw new InvalidDataException($"{path} budget 和 preference 须同时设置或同时省略");
         var route = FromConfigDecl(source, null);
+        if (seen.Overlaps(["idle_level", "idle_place", "idle_scene"]) &&
+            (route.IdleLevel == 0 || route.IdlePlace == "" || route.IdleScene == ""))
+            throw new InvalidDataException($"{path} 闲逛须同时指定等级、地点和独立场景");
         if (route.Weekdays.Count != 3 || route.Weekends.Count != 3)
             throw new InvalidDataException($"{path} 请提供 weekdays 和 weekends 两组行程");
         if (route.Activity != "" && route.Scene != "")
@@ -126,6 +141,7 @@ public sealed partial class DistrictRouteConfig
             seen.Contains("wallet_dp") ? route.WalletDp : route.Budget, route.DailyIncome)
         {
             PracticeWith = route.PairWeekday == 0 ? null : new(route.PairPartner, route.PairWeekday, route.PairScene),
+            Leisure = route.IdleLevel == 0 ? null : new(route.IdleLevel, route.IdlePlace, route.IdleScene),
             LivingCost = route.LivingCost,
             WeekendIncome = seen.Contains("weekend_income") ? route.WeekendIncome : null,
             Indoor = seen.Contains("indoor") ? [.. route.Indoor] : ["kitchen", "cards", "lounge"]

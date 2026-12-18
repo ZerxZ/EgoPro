@@ -7,6 +7,9 @@ public sealed partial class Campaign
 {
     public NeighborhoodView? Neighborhood => _current == null ? null : _rules.District?.At(_current.Profile);
 
+    public IEnumerable<PublicOuting> Outings =>
+        _current != null && _rules.District != null ? _rules.District.Forecast(_current.Profile) : [];
+
     public DistrictClock? Locate(Activity activity) => _rules.District?.Locate(RequireCurrent().Profile, activity);
 
     public bool OnSite(Activity activity) => _rules.District?.OnSite(RequireCurrent().Profile, activity) ?? true;
@@ -26,13 +29,15 @@ public sealed partial class Campaign
     {
         var before = RequireCurrent();
         if (_rules.District == null || !DistrictVisits.Valid(clock) || clock == before.Profile.Clock ||
+            !_rules.District.OpenToVisitors(clock.Place) ||
             clock.Place == "apartment" && !_rules.District.CanVisitApartments(before.Profile))
             throw new CampaignException("error.intent");
         var prior = before.Profile;
         if (clock.Place == "home" && prior.Clock.Place != "home")
             prior = prior with { Home = prior.Home with { Room = "entry" } };
-        if (clock.Minute != prior.Clock.Minute) prior = FinishPeriod(prior, protectDraft);
-        Select(_store.Write(prior with { Clock = clock }, before));
+        var after = clock.Minute == prior.Clock.Minute ? prior with { Clock = clock } :
+            _rules.District.AdvanceLeisure(FinishPeriod(prior, protectDraft) with { Clock = clock });
+        Select(_store.Write(after, before));
     }
 
     public StreetVisitor Meeting(string person)
@@ -49,6 +54,7 @@ public sealed partial class Campaign
     {
         var before = RequireCurrent();
         var scheduled = _rules.Roster.Schedule(before.Profile, hired, slots);
+        if (_rules.District?.ValidMemories(scheduled) == false) throw new CampaignException("error.invite_busy");
         if (scheduled != before.Profile) Select(_store.Write(scheduled, before));
     }
 

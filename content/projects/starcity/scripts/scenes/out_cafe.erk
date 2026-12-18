@@ -1,0 +1,8 @@
+@EVENT("out_cafe")
+@KOJO cocoa_review
+    @SCENE star_cafe
+    shiori.normal: 借两块方糖。好，左边一张盖卡，右边一张。
+    shiori.serious: 昨天我拆了右边那张，还是输了。换成左边呢？
+    shiori.normal: ……也不行。只要这张牌进了墓地，他就能把怪兽拿回来。
+    shiori.smile: 明白了。两张都不碰，先攻击。
+    shiori.happy: 这一手得画个星号。啊，方糖还我一块吧，可可有点苦。

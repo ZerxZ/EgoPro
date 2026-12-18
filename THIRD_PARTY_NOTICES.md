@@ -22,6 +22,8 @@ EgoPro 自有源码及随附说明采用 [AGPL-3.0-or-later](LICENSE)。[COPYING
 
 201 住宅使用本项目通过 OpenAI 图像生成工具创作的[走廊与卧室 1–2](content/projects/starcity/art/scenes/flat_east.webp)、[卧室 3–6](content/projects/starcity/art/scenes/flat_west.webp)和[公共房间](content/projects/starcity/art/scenes/flat_common.webp)三张 WebP 图集。[住宅摆件](content/projects/starcity/art/scenes/room_shelf.webp)是本项目用 OpenAI 图像生成工具创作的透明图集。住宅 [room_ 系列图标](content/projects/starcity/art/icons/)为本项目原创 SVG。
 
+街区的[旧港](content/projects/starcity/art/scenes/old_pier.webp)和[星光卡牌咖啡馆](content/projects/starcity/art/scenes/star_cafe.webp)是本项目用 OpenAI 图像生成工具创作的场景。[码头图标](content/projects/starcity/art/icons/pier.svg)是本项目原创 SVG。
+
 星辉城原创卡按各卡的 `set_credit` 显示署名，`SC` 收录编号由本项目编排。卡背 `astral_frame.png` 为本项目生成的美术。[潮汐星盘卡套](content/projects/starcity/art/scenes/tide_sleeve.png)、[工坊桌布](content/projects/starcity/art/scenes/tide_table.png)、[潮汐牌桌](content/projects/starcity/art/scenes/tide_shrine.png)、[场区石板](content/projects/starcity/art/scenes/tide_slate.png)和[旋涡](content/projects/starcity/art/scenes/tide_well.png)为本项目用 OpenAI 图像生成工具创作的图片。[属性章](modules/egogui/godot/cards/icons/orb.png)和[星章](modules/egogui/godot/cards/icons/star.png)为本项目用 OpenAI 图像生成工具创作的透明灰度底图。字形和数字由随包字体实时绘制。卡面排版与闪箔由项目自行绘制，未引入外部卡框、游戏标志或外站着色器源码。底印不替代随包许可文件。
 
 | 用途 | 随包字体与来源 | 随附声明 |

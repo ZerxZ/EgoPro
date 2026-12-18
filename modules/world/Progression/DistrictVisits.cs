@@ -34,7 +34,8 @@ internal sealed partial class DistrictVisits
     private ImmutableArray<ApartmentLease> _projected;
     private District? _district;
 
-    public DistrictVisits(DistrictRoute[] routes, bool apartments, string? practiceRival = null)
+    public DistrictVisits(DistrictRoute[] routes, bool apartments, string? practiceRival = null,
+        DistrictEvent[]? outings = null)
     {
         _routes = routes.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _partner = practiceRival == null ? null : _routes.GetValueOrDefault(practiceRival);
@@ -42,6 +43,7 @@ internal sealed partial class DistrictVisits
             r.Id != "harbor_collector" && (r.Activity != null || r.Scene != null)).ToArray() : [];
         _plan = new DistrictPlan(0, [.. routes.Select(r =>
             new Simulation.Resident(r.Id, "away"))], [], [.. routes.SelectMany(Expand)]);
+        _outings = new OutingCalendar(_plan, routes, outings ?? []);
     }
 
     private static bool CanApply(Duelist player, DistrictRoute route) =>
@@ -106,7 +108,7 @@ internal sealed partial class DistrictVisits
         !_routes.Values.Any(r => r.Activity == activity.Id) ||
         At(player).Visitors.Any(v => v.Activity == activity.Id && v.Place == player.Clock.Place);
 
-    public static bool Valid(DistrictClock clock) => clock is { Place: "home" or "shop" or "street" or "apartment" } &&
+    public static bool Valid(DistrictClock clock) => clock is { Place: "home" or "shop" or "street" or "apartment" or "cafe" or "harbor" } &&
         ValidMinute(clock.Minute);
 
     public static int? Next(int minute)
@@ -122,14 +124,14 @@ internal sealed partial class DistrictVisits
         for (int offset = 0; offset <= 7 && offset <= int.MaxValue - player.Day; offset++)
         {
             int day = player.Day + offset;
-            var table = WeeklyTable(player, day);
+            var events = _outings.OnDay(player, day);
             var places = (day - 1) % 7 >= 5 ? route.Weekends : route.Weekdays;
             var booking = offset switch { 0 => player.Appointments.FirstOrDefault(b => b.RivalId == id), 1 => player.Upcoming.FirstOrDefault(b => b.RivalId == id), _ => null };
             for (int slot = 0; slot < Times.Length; slot++)
             {
                 int minute = Times[slot];
                 if (places[slot] != "shop" || booking?.Reserves(id, minute) == true ||
-                    table?.Minute == minute && table.Includes(id)) continue;
+                    events.Any(e => e.Minute == minute && e.Members.Contains(id))) continue;
                 if (offset == 0 && (minute < player.Clock.Minute || player.Journal.Today.Any(
                     row => row.Buyer == id && row.Minute == minute))) continue;
                 return (day, minute);
@@ -144,7 +146,7 @@ internal sealed partial class DistrictVisits
         var moment = new WorldMoment(player.Day, clock.Minute);
         var view = Project(player.Tenancy.Leases).At(moment);
         string worker = ShopRoster.Attending(player);
-        var table = WeeklyTable(player, player.Day);
+        var events = _outings.OnDay(player, player.Day);
         var visitors = ImmutableArray.CreateBuilder<StreetVisitor>();
         foreach (var position in view.Positions)
         {
@@ -154,10 +156,13 @@ internal sealed partial class DistrictVisits
                 visitors.Add(new(id, "shop", null, null, OnDuty: true));
             else if (position.ScheduleId == null && player.Appointments.FirstOrDefault(b => b.Reserves(id, clock.Minute)) is { } appointment)
                 visitors.Add(new(id, appointment.Place, _routes[id].Activity, _routes[id].Scene));
-            else if (table?.Minute == clock.Minute && table.Includes(id))
-                visitors.Add(new(id, "shop", null, table.Plan.Scene, Practicing: true));
+            else if (events.FirstOrDefault(e => e.Minute == clock.Minute && e.Members.Contains(id)) is { } outing)
+                visitors.Add(new(id, outing.Place, null, outing.Scene, Practicing: true));
             else if (position.Room == "away" && player.Housemates.ContainsKey(id))
                 visitors.Add(new(id, "home", null, null));
+            else if (position.Room == "away" && player.IdleVisits.GetValueOrDefault(id)?.Out == true &&
+                _routes[id].Leisure is { } walk && FreeForWalk(player, _routes[id]))
+                visitors.Add(new(id, walk.Place, null, walk.Scene));
             else if (position.Room != "away")
                 visitors.Add(new(id, position.Room, _routes[id].Activity, _routes[id].Scene));
         }
@@ -170,8 +175,8 @@ internal sealed partial class DistrictVisits
         };
     }
 
-    // 当前时段按实际出勤，今天余下时段按已排的班。最晚能在下周同一时刻回家。
-    private static HousingApplicant HomeVisit(DistrictRoute route, WorldMoment now, Duelist player, string worker)
+    // 当前时段按实际出勤，今天余下时段按已排的班。视野内没有空档就不承诺返家时间。
+    private HousingApplicant HomeVisit(DistrictRoute route, WorldMoment now, Duelist player, string worker)
     {
         int start = Times.IndexOf(now.Minute);
         for (int step = start; step <= start + Times.Length * 7; step++)
@@ -180,6 +185,9 @@ internal sealed partial class DistrictVisits
             int slot = step % Times.Length;
             if ((weekday >= 6 ? route.Weekends : route.Weekdays)[slot] != "away") continue;
             if (step == start && worker == route.Id) continue;
+            if (now.Day <= int.MaxValue - step / Times.Length &&
+                _outings.OnDay(player, now.Day + step / Times.Length).Any(e =>
+                    e.Minute == Times[slot] && e.Members.Contains(route.Id))) continue;
             if (step < Times.Length && player.Reserved(route.Id, Times[slot])) continue;
             if (step / Times.Length == 1 && player.Upcoming.Any(b => b.Reserves(route.Id, Times[slot]))) continue;
             if (step > start && step < Times.Length && player.Journal.Staff.Today.Any(shift =>
@@ -189,6 +197,6 @@ internal sealed partial class DistrictVisits
             return new(route.Id, route.ApplicantAge, weekday, Times[slot],
                 lease == null || lease.IsFree || step / Times.Length < lease.EndDay - player.Day);
         }
-        throw new CampaignException("error.pack");
+        return new(route.Id, route.ApplicantAge, 0, 0, false);
     }
 }

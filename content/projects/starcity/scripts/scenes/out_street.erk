@@ -1,0 +1,7 @@
+@EVENT("out_street")
+@KOJO tag_recruiter
+    hayate.excited: 海边双打！还缺一个搭档——
+    hayate.flustered: 哎！我的招牌！……呼，幸好卡盒够沉。
+    hayate.confident: 这两把椅子我画了三次才画齐。总得有人来坐吧？
+    hayate.happy: 长椅底下还藏了两罐冰汽水。打完一人一罐。
+    hayate.smile: ……好吧，先开一罐。

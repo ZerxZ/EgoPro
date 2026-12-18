@@ -15,9 +15,10 @@ internal sealed class StagePresenter(Reading reading, PackFiles files, bool visi
     {
         var stage = reading.Stage;
         if (stage.Background != null) view["stage_background"] = Background(stage.Background);
+        else if (reading.OutingPlace is { } place) view["stage_background"] = DistrictPresenter.Background(files, place);
         if (stage.Camera != null) view["camera"] = Camera(stage.Camera);
         if (stage.Cast != null) view["stage_cast"] = Cast(stage.Cast);
-        bool staged = stage.Background != null || stage.Camera != null || stage.Cast != null ||
+        bool staged = view.ContainsKey("stage_background") || stage.Camera != null || stage.Cast != null ||
             reading.Current.Beats.Any(b => b.Directions.Length != 0);
         if (stage.Cast == null && reading.Portrait is { Length: > 0 } portrait)
         {

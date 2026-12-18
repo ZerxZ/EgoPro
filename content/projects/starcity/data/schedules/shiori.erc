@@ -1,5 +1,8 @@
 district_route("shiori")
     set_activity("shiori")
+    set_idle_level(4)
+    set_idle_place("cafe")
+    set_idle_scene("idle_cafe")
     set_applicant_age(24)
     set_shift_wage(12)
     set_wallet_dp(1200)

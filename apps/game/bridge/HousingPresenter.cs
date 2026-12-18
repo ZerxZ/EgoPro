@@ -143,8 +143,9 @@ internal static class HousingPresenter
                 ["id"] = applicant.Id, ["name"] = name, ["portrait"] = portrait,
                 ["suite"] = agreement?.Suite ?? 0,
                 ["place"] = visitor?.Place ?? "", ["age"] = applicant.Age, ["on_duty"] = visitor?.OnDuty ?? false,
-                ["weekday"] = run.Pack.Texts[$"district.weekday_{applicant.HomeWeekday}"],
-                ["time"] = DistrictPresenter.Clock(applicant.HomeMinute), ["returning"] = applicant.Returning
+                ["weekday"] = applicant.HomeWeekday == 0 ? "" : run.Pack.Texts[$"district.weekday_{applicant.HomeWeekday}"],
+                ["time"] = applicant.HomeMinute == 0 ? "" : DistrictPresenter.Clock(applicant.HomeMinute),
+                ["returning"] = applicant.Returning
             });
         }
         var rooms = new Items

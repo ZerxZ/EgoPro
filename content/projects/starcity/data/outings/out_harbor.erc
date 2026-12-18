@@ -1,0 +1,8 @@
+district_event("out_harbor")
+    set_place("harbor")
+    set_seat("table_a")
+    set_members(["hayate","shiori"])
+    set_cadence("once")
+    set_first_day(2)
+    set_minute(1080)
+    set_priority(40)

@@ -6,6 +6,7 @@ namespace EgoPro.Journey;
 public sealed partial class Reading(StoryPack pack, string? directory = null, bool lobby = false)
 {
     public string Scene { get; private set; } = "";
+    public string? OutingPlace => pack.Outings.FirstOrDefault(e => e.Scene == Scene)?.Place;
     public int Index { get; private set; }
     public Activity? Activity { get; private set; }
     public int Count => pack.Scenes[Scene].Length;

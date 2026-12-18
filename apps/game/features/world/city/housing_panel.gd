@@ -279,6 +279,7 @@ func _tenant(room: Dictionary, person: Dictionary, is_free: bool, next_rent: int
 		var status := "housing.duty" if person.on_duty else "housing.away"
 		_line(info,_words[status].format({"place":place}),Palette.glow())
 		var return_key := "housing.return" if person.returning else "housing.no_return"
+		if not person.time: return_key = "housing.no_forecast"
 		_line(info,_words[return_key].format(person),Color.WHITE)
 	_line(info,_words["housing.since"].format(room),Color.WHITE)
 	if is_free:

@@ -1,0 +1,11 @@
+@EVENT("out_year")
+@KOJO harbor_lantern_rehearsal
+    @SCENE old_pier
+    @SHOW shiori normal left
+    @SHOW hayate excited right
+    hayate.excited: 亮了！快看水里，一排金色的卡槽！
+    shiori.smile: 还在试灯呢。等跨年那天，这里就站不下这么多人了。
+    hayate.happy: 都年底了，你还在记牌？第二本也写满啦？
+    shiori.normal: 剩最后一页了。想留给今年最后一局。
+    hayate.confident: 那我先抢明年的第一页！
+    shiori.happy: ……好。那页已经写上你的名字了。

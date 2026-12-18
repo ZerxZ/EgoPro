@@ -25,6 +25,7 @@ internal sealed class PackCatalog
     public CastCatalog Cast { get; } = new();
     public List<Activity> Activities { get; } = [];
     public List<DistrictRoute> Routes { get; } = [];
+    public List<DistrictEvent> Outings { get; } = [];
     public List<ApartmentUnit> Apartments { get; } = [];
     public List<UiTheme> Themes { get; } = [];
     public Dictionary<string, string> Texts { get; } = new(StringComparer.Ordinal);
@@ -85,6 +86,9 @@ internal sealed class PackCatalog
         if (path.StartsWith("data/schedules/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "district_route" }])
             throw new InvalidDataException($"{path} 需声明一项 district_route");
+        if (path.StartsWith("data/outings/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "district_event" }])
+            throw new InvalidDataException($"{path} 需声明一项 district_event");
         if (path.StartsWith("data/apartments/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "apartment_unit" }])
             throw new InvalidDataException($"{path} 需声明一项 apartment_unit");
@@ -181,6 +185,9 @@ internal sealed class PackCatalog
                 break;
             case "single_price":
                 _singles.Add((path, SinglePriceConfig.Read(path, cfg)));
+                break;
+            case "district_event":
+                Outings.Add(DistrictEventConfig.Read(path, cfg));
                 break;
             case "district_route":
                 Routes.Add(DistrictRouteConfig.Read(path, cfg));
@@ -332,9 +339,22 @@ internal sealed class PackCatalog
                 throw new InvalidDataException($"{path} 回信场景 {reply.Scene} 已被占用");
             replies.Add(new Reply(reply.Key, scene.RequireText("reply"), reply.Scene));
         }
+        foreach (var outing in Outings)
+        {
+            if (!reserved.Add(outing.Scene) || !scenes.TryGetValue(outing.Scene, out var scene) ||
+                !Texts.ContainsKey("out_event." + outing.Scene) || !Texts.ContainsKey("district." + outing.Place) ||
+                outing.Members.Any(id => !Routes.Any(r => r.Id == id) || !Cast.Rivals.Any(r => r.Id == id) ||
+                    !scene.Lines.Any(line => line.SpeakerIds.Contains(id))) ||
+                scene.Lines.Any(line => line.SpeakerIds.Any(id => !outing.Members.Contains(id))))
+                throw new InvalidDataException($"data/outings/{outing.Scene}.erc 需要活动标题、地点名和仅由本次宿敌发言的独立场景");
+        }
         var practiceDays = new HashSet<int>();
         foreach (var route in Routes)
         {
+            if (route.Leisure is { } idle && (!reserved.Add(idle.Scene) ||
+                !Outings.Any(e => e.Place == idle.Place) || !scenes.TryGetValue(idle.Scene, out var walk) ||
+                walk.Lines.Any(line => line.SpeakerIds.Any(speaker => speaker != route.Id))))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 闲逛需已开放地点和仅本人发言的独立场景");
             if (route.PracticeWith is { } pair)
             {
                 string[] partners = [route.Id, pair.Partner];

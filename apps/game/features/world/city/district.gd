@@ -17,10 +17,14 @@ const Visitor := preload("street_visitor.gd")
 const Housing := preload("housing_panel.gd")
 const AccountsPanel := preload("rent_accounts.gd")
 const LeaseDialog := preload("lease_dialog.gd")
+const Outings := preload("outings.gd")
+const ReadingBar := preload("../../story/dialogue/reading_bar.gd")
 const ICONS := {
 	"home":preload("res://generated/starcity/art/icons/home.svg"),
 	"apartment":preload("res://generated/starcity/art/icons/users.svg"),
 	"shop":preload("res://generated/starcity/art/icons/store.svg"),
+	"harbor":preload("res://generated/starcity/art/icons/pier.svg"),
+	"cafe":preload("res://generated/starcity/art/icons/room_cocoa.svg"),
 	"street":preload("res://generated/starcity/art/icons/compass.svg")
 }
 const GO := preload("res://generated/starcity/art/icons/chevron-right.svg")
@@ -33,6 +37,8 @@ var _title: Label
 var _note: Label
 var _route := Skylight.button("",true)
 var _selected: Dictionary
+var _calendar_choice: Dictionary = {}
+var _listen_to := ""
 var _shop: bool
 var _table: bool
 var _address: Label
@@ -40,6 +46,7 @@ var _funds: Label
 var _fader: Tween
 var _lease: LeaseDialog
 var _accounts: AccountsPanel
+var _visit_sheet: Control
 var _origin: Button
 var _model: Dictionary
 var _work := HBoxContainer.new()
@@ -56,12 +63,21 @@ func setup(model: Dictionary, preview := "") -> void:
 	_table = model.has("challenge")
 	_setup_header(model)
 	_setup_footer()
+	var compact: bool = district.places.size() > 4
+	if compact: $Places.add_theme_constant_override("separation",9)
+	if _words.has("outings.open") and (compact or not district.outings.is_empty()):
+		var calendar := Skylight.button(_words["outings.open"],true)
+		calendar.name = "OpenOutings"
+		calendar.custom_minimum_size.y = 56
+		Skylight.line_icon(calendar,preload("res://generated/starcity/art/icons/book-open.svg"),26)
+		$Places.add_child(calendar)
+		calendar.pressed.connect(_open_outings.bind(calendar))
 	var group := ButtonGroup.new()
 	for place: Dictionary in district.places:
 		var here: bool = place.id == district.place
 		var button := Choice.new()
 		$Places.add_child(button)
-		button.setup(place,ICONS[place.id],_words["district.here"] if here else "",_backdrop(place),_design(place))
+		button.setup(place,ICONS[place.id],_words["district.here"] if here else "",_backdrop(place),_design(place),compact)
 		button.button_group = group
 		button.pressed.connect(_preview.bind(place))
 		if place.id == (preview if preview else district.place):
@@ -130,6 +146,7 @@ func _setup_footer() -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	_title = Skylight.label("",29,Color.WHITE)
 	_note = Skylight.label("",21,Palette.glow())
+	_note.name = "PlaceActivity"
 	for line in [_title,_note]:
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		column.add_child(line)
@@ -144,6 +161,7 @@ func _setup_footer() -> void:
 	journal.scheduled.connect(func(options: Dictionary): intent.emit("shop_schedule",options))
 	_route.custom_minimum_size = Vector2(288,80)
 	_route.name = "DistrictGo"
+	_route.add_theme_constant_override("icon_max_width",28)
 	_route.add_theme_font_size_override("font_size",26)
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		var face := _route.get_theme_stylebox(state) as StyleBoxFlat
@@ -188,23 +206,42 @@ func _preview(place: Dictionary) -> void:
 			visitor.rent_offer.connect(_open_accounts)
 			visitor.inquiry.connect(func(id: String): intent.emit("district_inquiry",{"id":id}))
 	_title.text = _words["district.here" if here else "district.preview"]+"    /    "+place.name
-	_note.text = _words["district."+place.id+"_note"]
+	_note.text = _words.get("district."+place.id+"_note","")
 	if here and place.id=="shop" and _model.day==1: _note.text = _words["district.first"]
 	_offer_actions(here,place)
 	if here and _model.has("rent_reply"):
 		_note.text = _words["rent_accounts."+_model.rent_reply.key].format(_model.rent_reply)
-	elif here and district.till.revenue:
+	elif here and place.id == "shop" and district.till.revenue:
 		_note.text = _words["shop_journal.daily"].format(district.till)
-	elif here and district.time=="09:00" and district.till.last:
+	elif here and place.id == "shop" and district.time=="09:00" and district.till.last:
 		_note.text = _words["shop_journal.last"].format(district.till)
+	_listen_to = ""
+	for event: Dictionary in district.outings:
+		if event.place != place.id: continue
+		if event.now:
+			_note.text = event.title
+			if here and _has_notice(place.id) and not event.witnessed:
+				_listen_to = event.speaker
+		elif place.id in ["cafe","harbor"]: _note.text = _words["out_event.next"].format(event)
+		break
 	var title: String = _words["district.move"].format({"place":place.name})
 	if here:
 		match place.id:
 			"shop": title = _words["district.business"]
 			"street": title = _words["challenge.title"]
-	_route.visible = not here or (place.id=="shop" and _shop) or (place.id=="street" and _table)
+	_route.visible = not here or (place.id=="shop" and _shop) or (place.id=="street" and _table) or _has_notice(place.id)
+	if here and _has_notice(place.id): title = _words["out_event.out_"+_notice_key(place.id)]
 	_route.text = title
 	_route.icon = ICONS[place.id] if here else GO
+	if _listen_to:
+		var notice := Skylight.button(title)
+		notice.name = "ReadNotice"
+		notice.add_theme_font_size_override("font_size",21)
+		Skylight.line_icon(notice,ICONS[place.id],24)
+		notice.pressed.connect(_read_notice.bind(notice))
+		_work.add_child(notice)
+		_route.text = _words["out_event.listen"]
+		_route.icon = ICONS.apartment
 	if here and place.id == "street": _route.icon = preload("res://generated/starcity/art/icons/swords.svg")
 	if here and district.get("invite",{}).get("status") == "due" and district.invite.here:
 		_note.text = _words["invite.waiting"].format(district.invite)
@@ -220,12 +257,48 @@ func preview_place() -> String:
 
 func close_preview() -> bool:
 	if _selected.id == district.place: return false
-	var button := $Places.get_node("Location_"+district.place) as Button
+	_select_place(district.place)
+	return true
+
+func _select_place(id: String) -> void:
+	var button := $Places.get_node("Location_"+id) as Button
 	button.button_pressed = true
 	button.grab_focus()
 	for place: Dictionary in district.places:
-		if place.id == district.place: _preview(place)
-	return true
+		if place.id == id: _preview(place)
+
+func _open_outings(source: Button) -> void:
+	if not _begin_dialog(source): return
+	var agenda := Outings.new()
+	_visit_sheet = agenda
+	get_parent().add_child(agenda)
+	agenda.closed.connect(_close_dialog)
+	agenda.preview.connect(func(place: String):
+		_calendar_choice = agenda.selected_outing()
+		_close_dialog()
+		_select_place(place)
+		# 只预览地点时保留点选的日期，不能拿同一地点最早的一场替代它。
+		if place != district.place and not _calendar_choice.now:
+			_note.text = _words["out_event.next"].format(_calendar_choice))
+	agenda.setup(_model,_calendar_choice)
+
+func _notice_key(id: String) -> String:
+	return "ferry" if id == "harbor" else "counter"
+
+func _has_notice(id: String) -> bool:
+	return id in ["harbor","cafe"] and _words.has("out_event."+_notice_key(id))
+
+func _read_notice(source: Button) -> void:
+	if not _begin_dialog(source): return
+	var bar := ReadingBar.new()
+	_visit_sheet = bar
+	get_parent().add_child(bar)
+	bar.name = "PlaceNotice"
+	bar.setup(source.text,_words["dialogue.advance"],false)
+	bar.body.text = _words["out_event."+_notice_key(_selected.id)]
+	bar.advance.pressed.connect(_close_dialog)
+	bar.advance.grab_focus()
+	for item in [$Places,$Footer,$Header,$People]: item.hide()
 
 func _offer_actions(here: bool, place: Dictionary) -> void:
 	for button in _work.get_children():
@@ -271,6 +344,10 @@ func _offer_actions(here: bool, place: Dictionary) -> void:
 func _travel() -> void:
 	if _selected.id != district.place:
 		intent.emit("district_move",{"id":_selected.id})
+	elif _listen_to:
+		_meet(_listen_to)
+	elif _has_notice(_selected.id):
+		_read_notice(_route)
 	elif _selected.id == "street" and district.get("invite",{}).get("status") == "due" and district.invite.here:
 		invite_requested.emit()
 	else:
@@ -283,7 +360,7 @@ func _meet(id: String) -> void:
 	intent.emit("district_meet",{"id":id})
 
 func _begin_dialog(source: Button) -> bool:
-	if _lease or _accounts: return false
+	if _lease or _accounts or _visit_sheet: return false
 	_origin = source
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
@@ -311,15 +388,18 @@ func _review_lease(operation: String, terms: Dictionary, source: Button) -> void
 	_lease.confirm.connect(intent.emit)
 
 func close_lease() -> bool:
-	if not _lease and not _accounts: return false
+	if not _lease and not _accounts and not _visit_sheet: return false
 	if _accounts and _accounts.cancel(): return true
 	_close_dialog()
 	return true
 
 func _close_dialog() -> void:
-	var modal: Control = _accounts if _accounts else _lease
+	var modal: Control = _visit_sheet if _visit_sheet else (_accounts if _accounts else _lease)
+	if modal is ReadingBar:
+		for item in [$Places,$Footer,$Header,$People]: item.show()
 	modal.hide()
 	modal.queue_free()
+	_visit_sheet = null
 	_accounts = null
 	_lease = null
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
@@ -352,7 +432,7 @@ func _arrange() -> void:
 		$Places.position = Vector2(24,128)
 		$Places.size = Vector2(size.x-48,178)
 	else:
-		var height := minf(588,size.y-270)
+		var height := minf(760 if district.places.size() > 4 else 588,size.y-262)
 		$Places.position = Vector2(size.x-rail-42,(size.y-height)/2.0-10)
 		$Places.size = Vector2(rail,height)
 	var left := 32.0 if tall else 42.0

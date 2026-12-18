@@ -1,0 +1,8 @@
+district_event("out_warmup")
+    set_place("street")
+    set_seat("table_a")
+    set_members(["hayate","shiori"])
+    set_cadence("weekly")
+    set_weekday(6)
+    set_minute(840)
+    set_priority(20)

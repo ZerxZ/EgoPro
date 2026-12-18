@@ -46,7 +46,12 @@ public sealed partial class Campaign
         var after = _rules.Visit(before.Profile, activityId, out bool usesPeriod);
         // 活动与营业、雇员结算只写一次。最晚一档留给玩家自己决定何时休息。
         if (usesPeriod && _rules.District != null && DistrictVisits.Next(after.Clock.Minute) is int next)
-            after = FinishPeriod(after, protectDraft) with { Clock = after.Clock with { Minute = next } };
+        {
+            string? focused = _rules.District.At(before.Profile).Visitors.FirstOrDefault(v =>
+                v.Place == before.Profile.Clock.Place && v.Activity == activityId)?.Id;
+            after = _rules.District.AdvanceLeisure(
+                FinishPeriod(after, protectDraft) with { Clock = after.Clock with { Minute = next } }, focused);
+        }
         return Select(_store.Write(after, before));
     }
 
@@ -257,6 +262,7 @@ public sealed partial class Campaign
             Day = profile.Day + 1, CompletedToday = [], Clock = new(), Home = profile.Home.NextMorning(),
             Journal = settled.Journal with { YesterdayFunds = profile.Journal.Funds, Funds = new(settled.Dp) },
         };
+        if (_rules.District != null) next = _rules.District.AdvanceLeisure(next);
         return Select(_store.Write(next, before));
     }
 

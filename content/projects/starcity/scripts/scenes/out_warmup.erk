@@ -1,0 +1,9 @@
+@EVENT("out_warmup")
+@KOJO sea_breeze_warmup
+    @SHOW shiori normal left
+    @SHOW hayate confident right
+    hayate.confident: 石头压住牌垫。三分钟，三个回合，开始！
+    shiori.surprised: 小心！最上面那张……接住了。嗯，你这手不错。
+    hayate.blush: 喂！你看到牌了？
+    shiori.smirk: 没有。每次摸到好牌，你都会敲三下桌沿。
+    hayate.happy: 那你听好了。咚、咚、咚。这回猜猜，我到底卡没卡手？

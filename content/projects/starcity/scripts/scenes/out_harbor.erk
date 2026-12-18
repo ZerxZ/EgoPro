@@ -1,0 +1,10 @@
+@EVENT("out_harbor")
+@KOJO ferry_timetable
+    @SCENE old_pier
+    @SHOW shiori normal left
+    @SHOW hayate surprised right
+    hayate.surprised: 咦，六点的船都开了。那口钟怎么还差三分钟？
+    shiori.normal: 先别对表。帮我按住这页……谢谢。你看，上一班呢？
+    hayate.serious: 也差三分钟。你从下午就在这儿等了？
+    shiori.serious: 嗯。还有件怪事。船一开，就有人来擦木牌上那行粉笔字。
+    hayate.smile: 那这班换我盯着。你去买两瓶汽水，跑着去啊！

@@ -21,6 +21,7 @@ public sealed partial class Prologue(StoryPack pack, CardBook cards, string dire
     public Page Screen { get; private set; } = Page.Title;
     public Duelist? Current => _campaign.Current;
     public NeighborhoodView? Neighborhood => _campaign.Neighborhood;
+    public IEnumerable<PublicOuting> Outings => _campaign.Outings;
     public bool CanOpenDisplay => _campaign.CanOpenDisplay;
     public ShopCustomer[] Shoppers => _campaign.Shoppers();
     public (int Day, int Minute)? NextShopVisit(string buyer) => _campaign.NextShopVisit(buyer);

@@ -38,8 +38,10 @@ public sealed class HousingTests : StarCityCase
         int dp = game.Current!.Dp;
         RejectLease(game, "housing_invite", "shiori", 204);
         Do(game, "district_move", "apartment");
+        // 周六下午有双人热身，下一次能回家的是周日下午。
+        Assert.Contains(game.Outings, e => e.Day == 6 && e.Minute == 840 && e.Members.Contains("hayate"));
         Assert.Contains(game.Neighborhood!.Applicants,
-            a => a is { Id: "hayate", HomeWeekday: 6, HomeMinute: 840 });
+            a => a is { Id: "hayate", HomeWeekday: 7, HomeMinute: 840 });
         RejectLease(game, "housing_invite", "tushan_ruotao", 204);
         game.ChangeLease(game.Revision, "housing_invite", "shiori", 204);
         RejectLease(game, "housing_invite", "hayate", 204);

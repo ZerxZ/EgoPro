@@ -56,6 +56,9 @@ func _exercise() -> void:
 	if Array(shot_names).any(func(key): return key.begins_with("30-housemate")):
 		await preload("housemate_check.gd").run(self)
 		return
+	if "30-outings" in shot_names:
+		await preload("outing_check.gd").run(self)
+		return
 	if "30-friday" in shot_names:
 		await preload("district_check.gd").friday(self)
 		return

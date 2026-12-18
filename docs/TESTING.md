@@ -137,12 +137,14 @@ Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`
 - 单独用 `-Rendered -Shots 28-boxes,28-theme,28-source,28-unbox` 走[个人补卡](../apps/game/checks/collection_check.gd)，可加 `-AllLayouts`。买存星钢黎明后切回主包，确认不能跨款拆库存。拆主题包后从故事缺卡进入随机与固定来源，预组先买存并取消拆组，确认仍缺卡。拆组后恢复副卡位、列表滚动、排序、筛选和搜索并保存。散卡合计 48 张，重看主题包仍为 4 张。加选 `28-catalog,28-decks` 查看横幅，300 条临时目录只验证滚动到末尾与节点回收。加选 `28-funds,28-cart,28-order` 检查调试资金、跨分类勾选、改量、取消和整单密封入库。购物车与付款重试另测 [CheckoutTests](../tests/EgoPro.Journey.Tests/CheckoutTests.cs)。成功输出 `COLLECTION OK`。测试商品换序、停售与读档见 [MultiBoosterTests](../tests/EgoPro.Journey.Tests/MultiBoosterTests.cs) 和 [PersonalBoxTests](../tests/EgoPro.Journey.Tests/PersonalBoxTests.cs)。
 - 单独用 `-Rendered -Shots '28-singles','28-display','28-sale'` 走[散卡店检查](../apps/game/checks/singles_check.gd)。首日从 10,000 DP 起步，买两张 90000305，卖给供应商一张再按 4 DP 回购，余额应为 9,640 DP。上架一张，溢价 207 超出预算，调回 180 后取消收款，陈列和余额应不变。确认成交后应余一张、9,820 DP，展柜清空，营业额 180 DP。可追加 `28-buy` 和 `28-haggle` 查看买入目录和顾客的超预算反应。另测 `SingleTradeTests`、`ShowcaseTests`、`DisplayCounterTests` 核对部分回购、同号日限、草稿保护与读档。
 - 批量上架单独运行 `-Rendered -Shots '28-list','28-rack'`。买入并拆开星钢预组，补选每款一张，按编号筛选后多加一张，清除筛选仍保留全部勾选。提交后滚到最后一格撤下，余额应不变。调试版另用 `-Rendered -Shots '28-full'` 从隔离档领取测试资金，买入并陈列 999 张同号卡。点第 999 格收款，其余 998 张当日均应从「可成交」中消失。存档失败与重载用 `DisplayCounterTests` 和 `ShowcaseTests` 核对。
-- P3 的五条短路线分别用 `-Rendered -Shots`。同一行中的截图可同跑，各行从独立角色开始。
+- P3 的六条短路线分别用 `-Rendered -Shots`。同一行中的截图可同跑，各行从独立角色开始。
   - `30-housemate-talk,30-housemate-memory` 检查入住、私人卧室拦截、厨房相遇、中途关闭、重读和告别。
   - `30-friends,30-hayate` 检查同一天两次预约、读档和两次入座。另用 `-PlayDuel -Shots '27-challenge','27-result','27-return','27-hayate'` 实际赴约林飒，取消后重开、核对首胜及重载后的计分纸。
   - `30-friday,30-after-table` 旁听周五试牌，次晨再约。用 `DistrictJourneyTests` 验证没看见、跳过、改时和取消。
+  - [街区日历](../apps/game/checks/outing_check.gd)用 `30-outings,30-harbor,30-pier-talk,30-promenade,30-idle,30-cafe`。确认预览不写档，查看时刻表、旁听双人对话、读档过夜、次日邀约提到昨天的事。再看招募与偶遇，区分上午闲聊和下午复盘。用 `OutingTests` 核对改期与跨年替换，`LeisureTests` 核对闲逛、值班和返家。
   - `30-expansion` 扩建、装修、跨楼换房、收租与读档。结合 `ApartmentExpansionTests` 核对费用和失败回滚。
   - `30-arrival` 两位买家分别询价、放弃、过夜、备货、上架并指定收款人。用 `ShopInquiryTests` 核对同号日限和收款复查。
+- 多日行为可按需单跑 Journey 的 `NeighborhoodMonthTests` 和 World 的 `CityScaleTests`、`IdleClockTests`。分别核对实际星辉城跨月收支、多档切换、合成街区千户跨年和空闲决策时钟。[Arch 对照](../labs/arch/README.md)只用于独立模拟测量。
 - [街区检查](../apps/game/checks/district_check.gd)单独运行 `-Rendered -Shots '30-district','30-talk'`。核对预览无写入、同日改约、同地相遇、送货推进时段、下午到店接客、读档、傍晚远程询价、白栞入座和次晨回家。可追加 `30-preview`、`30-street`。用 `DistrictJourneyTests` 复验周末、行程错误和对话中途续读。
 - 跨日单独运行 `-Rendered -Shots '30-makeup','30-tomorrow','30-reunion'`。约好 14:00 后等到 18:00，确认错过才补约明日。退出、读档、睡觉，到店后明确入座。用 `PracticeInviteTests` 核对提前改期与事后补约的差别、取消补约、排班冲突和跨周末的地点变化。
 - [营业检查](../apps/game/checks/shop_hours_check.gd)单独用 `-Rendered -Shots '30-business','30-yesterday'`。拆星钢预组并上架，手动成交一笔后开启自动营业。对照两位顾客「在看」的卡名和报价，推进到下午并复核入账、关停、重载和库存。再开店到次晨，复核昨日明细及今日开关。可加 `30-till`、`30-open`、`30-closing`。用 `ShopHoursTests` 核对中途改价、写档失败重试、同号日限、构筑偏好、收藏上限、租金入账和下次公开到店。

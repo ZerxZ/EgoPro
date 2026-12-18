@@ -1,0 +1,6 @@
+@EVENT("idle_cafe")
+@KOJO quiet_reading
+    @SCENE star_cafe
+    shiori.normal: 嘘……那只猫在窗台上睡着了。
+    shiori.smile: 我的笔在它爪子底下。今天只好靠脑子记了。
+    shiori.happy: 你也坐吧。靠窗的那半边，给它留着。
