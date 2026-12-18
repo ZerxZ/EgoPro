@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace EgoPro.Domain;
 
-public enum RetailAction { Restock, Standard, Premium, Unlist, Sell }
+public enum RetailAction { Restock, Standard, Premium, Unlist, Sell, Consign }
 
 /// <summary>店内盒装预组独立于个人收藏。毛利只抵扣已售出的进货成本。</summary>
 public sealed record RetailStock(ImmutableArray<RetailLine> Lines, long Revenue, long Profit)
@@ -18,4 +18,8 @@ public sealed record RetailStock(ImmutableArray<RetailLine> Lines, long Revenue,
 
 /// <summary>Price 为 0 表示未挂牌。售罄后仍保留当日成交记录与累计销量。</summary>
 public sealed record RetailLine(string DeckId, int Quantity, int Price, int Sold, int LastSaleDay,
-    RetailProduct? Batch, long Revenue, long SoldCost);
+    RetailProduct? Batch, long Revenue, long SoldCost)
+{
+    public int Consigned { get; init; }
+    public int ConsignedSold { get; init; }
+}

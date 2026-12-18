@@ -2,8 +2,13 @@ namespace EgoPro.Lobby;
 
 public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMotion,
     string Sleeve = "tide", bool FastDuelMotion = false, string UiTheme = "sky", string UiCustom = "",
-    bool SoundEffects = true, bool DuelMusic = true)
+    bool SoundEffects = true, bool DuelMusic = true, string WindowPreset = "1280x720", bool Fullscreen = false)
 {
+    public static IReadOnlyList<string> DesktopWindows { get; } =
+        ["800x600", "1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"];
+    public static IReadOnlyList<string> PhoneWindows { get; } = ["1600x720", "2340x1080", "2400x1080"];
+    public static bool KnownWindow(string preset) => DesktopWindows.Contains(preset) || PhoneWindows.Contains(preset);
+
     public static bool Recognized(string frame) => frame is
         "framed" or "full" or "full_rules" or "rd_framed" or "rd_full" or "rd_full_rules";
     public static bool KnownSleeve(string sleeve) => sleeve is "tide" or "astral";
@@ -38,7 +43,9 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
             var theme = rest is [_, _, var key, ..] && ValidTheme(key, custom, available) ? key : "sky";
             var effects = rest is not [_, _, _, _, var sfx, ..] || !bool.TryParse(sfx, out var playSfx) || playSfx;
             var music = rest is not [_, _, _, _, _, var bgm, ..] || !bool.TryParse(bgm, out var playMusic) || playMusic;
-            return new(frame, sparkle, reduced, sleeve, fast, theme, custom, effects, music);
+            var window = rest is [_, _, _, _, _, _, var size, ..] && KnownWindow(size) ? size : "1280x720";
+            var fullscreen = rest is [_, _, _, _, _, _, _, var full, ..] && bool.TryParse(full, out var fill) && fill;
+            return new(frame, sparkle, reduced, sleeve, fast, theme, custom, effects, music, window, fullscreen);
         }
         return new("full", true, false);
     }
@@ -47,6 +54,7 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
     {
         if (!Recognized(Frame)) throw new ArgumentOutOfRangeException(nameof(Frame));
         if (!KnownSleeve(Sleeve)) throw new ArgumentOutOfRangeException(nameof(Sleeve));
+        if (!KnownWindow(WindowPreset)) throw new ArgumentOutOfRangeException(nameof(WindowPreset));
         if (UiCustom != "" && !ValidPalette(UiCustom)) throw new ArgumentOutOfRangeException(nameof(UiCustom));
         if (!ValidTheme(UiTheme, UiCustom, null)) throw new ArgumentOutOfRangeException(nameof(UiTheme));
         Directory.CreateDirectory(directory);
@@ -56,7 +64,7 @@ public sealed record DisplayPreferences(string Frame, bool Foil, bool ReduceMoti
         {
             File.WriteAllLines(temp,
                 [Frame, Foil.ToString(), ReduceMotion.ToString(), Sleeve, FastDuelMotion.ToString(), UiTheme, UiCustom,
-                 SoundEffects.ToString(), DuelMusic.ToString()]);
+                 SoundEffects.ToString(), DuelMusic.ToString(), WindowPreset, Fullscreen.ToString()]);
             File.Move(temp, path, true);
         }
         finally { File.Delete(temp); }

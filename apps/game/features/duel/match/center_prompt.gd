@@ -27,6 +27,7 @@ func _ready() -> void:
 
 func setup(words: Dictionary, back: Texture2D) -> void:
 	_words = words
+	%ResponseBar.inspect.connect(inspect.emit)
 	sleeve = back
 	UI.panel(%Sheet,UI.LIGHT,22)
 	%CardName.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
@@ -39,6 +40,7 @@ func setup(words: Dictionary, back: Texture2D) -> void:
 	_connect_hover(%EffectPreview)
 
 func clear() -> void:
+	%ResponseBar.clear()
 	_stop_tweens()
 	_by_id.clear()
 	_duration = 0.0
@@ -93,12 +95,13 @@ func offer(frame: Dictionary) -> void:
 		elif ask.type=="select_effect_yn" and printed.size()==1 and not subject.get("pendulum",false):
 			note = printed[0]
 		if chain and subject.is_empty(): return
+		if chain: %ResponseBar.present(ask,_words)
 		for item: Dictionary in [no,yes]:
 			var label: String = item.label
 			if battle: label = _words["play."+ask.purpose+"."+item.kind]
 			elif ask.type=="select_effect_yn": label = _words["play.activate" if item==yes else "play.decline_effect"]
 			var button := UI.button(%Options,"Answer_"+item.kind,label,
-				picked.emit.bind(frame.session,ask.id,item.id),item==yes,60)
+				picked.emit.bind(frame.session,ask.id,item.id),false,60)
 			button.custom_minimum_size.x = 280
 			button.add_theme_font_size_override("font_size",23)
 			_by_id[item.id] = button

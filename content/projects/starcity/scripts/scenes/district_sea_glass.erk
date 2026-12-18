@@ -1,0 +1,6 @@
+@EVENT("district_sea_glass")
+@KOJO sea_glass
+    @SCENE harbor
+    tushan_ruotao.excited: {name}，把手伸出来。小心，别让风吹跑啦。
+    tushan_ruotao.smile: 这片蓝玻璃是海浪磨圆的。隔着它看，旧港的钟就像潜在水底。
+    tushan_ruotao.proud: 摆到店里的蓝色卡旁边怎么样？我连名字都想好了，叫「今天捡到的海」。

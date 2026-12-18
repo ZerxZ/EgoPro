@@ -169,6 +169,16 @@ public sealed class FreeDecks
 
     internal void StartPersonal(StreetTable table) => _personal.Start(table);
 
+    internal bool HasStoryDraft(Guid player) => _personal.DraftFor(player)?.Dirty == true;
+
+    internal void ProtectShopDraft(Prologue story)
+    {
+        if (story.Screen is not (Page.Retail or Page.Singles) ||
+            _personal.DraftFor(story.Current!.Id) is not { Dirty: true } draft) return;
+        story.Singles?.ProtectDraft(story.ActiveDeck, draft);
+        story.Retail?.ProtectDraft();
+    }
+
     // 故事编辑中允许从个人配方复制三区，不切换草稿所有者，也不写回原 YDK。
     public bool CanImport(RecipeEntry entry) => entry.Local && entry.Deck.Main
         .Concat(entry.Deck.Extra).Concat(entry.Side)

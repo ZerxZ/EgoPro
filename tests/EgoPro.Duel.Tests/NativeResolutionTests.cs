@@ -151,6 +151,7 @@ public sealed class NativeResolutionTests
         Send(GameMessage.PayLpCost, [0, .. Number(800)]);
         var cost = Assert.Single(trace.Drain());
         Send(GameMessage.BecomeTarget, 2, 0, Monster, 2, Up, 0, Monster, 4, Down);
+        Assert.Null(trace.ResponseTo);
         Send(GameMessage.Chained, 1);
         var opening = trace.Drain();
         var activation = Assert.Single(opening, c => c.Kind == "activate");
@@ -158,8 +159,11 @@ public sealed class NativeResolutionTests
         Assert.True(activation.ChainId > 0);
         Assert.Equal(("cost", activation.ChainId, 1, 0), (cost.Kind, cost.ChainId, cost.Link, cost.Code));
         Assert.Equal([FirstMonster, 0], opening.Where(c => c.Kind == "target").Select(c => c.Code));
+        Assert.Equal(activation, trace.ResponseTo!.Source);
+        Assert.Equal([FirstMonster, 0], trace.ResponseTo.Targets.Select(c => c.Code));
 
         Send(GameMessage.ChainSolving, 1);
+        Assert.Null(trace.ResponseTo);
         Send(GameMessage.Move, [.. Number(FirstMonster), 0, Monster, 2, Up, 1, Grave, 0, Up, .. Number(destroyByEffect)]);
         Send(GameMessage.Move, [.. Number(FirstMonster + 1), 0, Monster, 4, Down, 0, Grave, 0, Up, .. Number(destroyByEffect)]);
         var exits = trace.Drain();

@@ -34,14 +34,14 @@ internal static class Report
         {
             var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerIds.Contains(actor.Id))).ToList();
             if (scenes.Count == 0 && selected.Length < pack.Scenes.Count) continue;
-            output.WriteLine($"角色 [{actor.Id}] {actor.Name}  ·  art/scenes/{actor.Portrait}.png  →  {string.Join("、", scenes)}");
+            output.WriteLine($"角色 [{actor.Id}] {actor.Name}  ·  {project.Portraits[actor.Portrait]}  →  {string.Join("、", scenes)}");
             DuelLines(actor.Id);
         }
         foreach (var actor in pack.Residents.Where(r => query.Resident == null || r.Id == query.Resident))
         {
             var scenes = selected.Where(id => pack.Scenes[id].Any(line => line.SpeakerIds.Contains(actor.Id))).ToList();
             if (scenes.Count == 0) continue;
-            output.WriteLine($"住民 [{actor.Id}] {actor.Name}  ·  {actor.Family}  ·  {actor.Role}  ·  art/scenes/{actor.Portrait}.png");
+            output.WriteLine($"住民 [{actor.Id}] {actor.Name}  ·  {actor.Family}  ·  {actor.Role}  ·  {project.Portraits[actor.Portrait]}");
             output.WriteLine($"     日常 {actor.Scene}  ·  出场 {string.Join("、", scenes)}");
             if (actor.Keepsake is { } card)
                 output.WriteLine($"     纪念卡 [{card.Edition}] {card.Lineage}  ·  {card.Motif}  ·  {card.Stars} 星  ·  {card.Aura}  ·  {card.Period} 秒");

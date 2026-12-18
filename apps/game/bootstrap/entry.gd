@@ -10,11 +10,16 @@ var screen := ""
 var revision := -1
 var _return_focus := {}
 var _shop_return := {}
+var _meeting_origin := {}
 var _shop_view := {}
 var _notice_id := 0
 var _on_intent: Callable
+var _system_back_guard := false
+var _default_quit_on_back: bool
 
 func _ready() -> void:
+	_default_quit_on_back = get_tree().quit_on_go_back
+	get_tree().root.go_back_requested.connect(_system_back)
 	preload("res://generated/egogui/cards/badge_atlas.gd").install(get_tree().root)
 	theme = Theme.new()
 	theme.default_font = preload("res://bootstrap/typefaces.gd").install(get_tree().root,font)
@@ -52,6 +57,8 @@ func _navigate(model: Dictionary) -> void:
 		for key in model.display:
 			get_tree().root.set_meta(key,model.display[key])
 		if model.display.has("sound_effects"): GameSfx.set_enabled(model.display.sound_effects)
+		if model.display.has("window_preset"):
+			preload("res://features/lobby/home/display_options.gd").apply_window(get_tree().root,model.display)
 		Palette.configure(get_tree().root)
 	if model.has("refresh"):
 		if model.screen == screen and model.revision == revision + 1 and current.has_method("refresh"):
@@ -64,6 +71,33 @@ func _navigate(model: Dictionary) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if screen == "dialogue" and model.screen == "dialogue":
 		current.carry_portrait(model)
+	if screen == "city" and model.screen == "rest":
+		model.rest_picture = current.rest_picture()
+		var room: Dictionary = current.previous_home()
+		if room: model.rest_design = room.designs.get(room.room,{})
+	# 街区相遇是临时的阅读入口，交谈结束后仍在原地点，重新读取当天的活动状态。
+	if screen == "city" and model.screen == "dialogue":
+		_meeting_origin = current.meeting_origin()
+	if model.screen == "dialogue" and not _meeting_origin.is_empty():
+		if not model.activity: model.end_key = "letter.return"
+	if model.screen != "dialogue":
+		if screen == "letter" and model.screen == "city" and current.destination:
+			model.open_district = true
+			model.preview_place = current.destination
+		if model.screen == "city" and model.has("district"):
+			if screen == "city" and (model.get("invite_reply",false) or model.get("period_changed",false)):
+				var preview: String = current.district_preview()
+				if preview:
+					model.open_district = true
+					model.preview_place = preview
+			model.previous_home = current.previous_home() if screen == "city" else {}
+			model.panorama = screen == "city" and current.panorama()
+			model.morning = screen in ["dialogue","rest","home","profiles"]
+		if model.screen == "city" and not _meeting_origin.is_empty() and model.has("district"):
+			model.open_district = true
+			if _meeting_origin.suite: model.district.housing.selected = _meeting_origin.suite
+			model.return_guest = _meeting_origin.get("guest","")
+		_meeting_origin = {}
 	if screen=="booster": _shop_view = current.catalog_state()
 	if model.screen=="booster":
 		model["catalog_state"] = _shop_view
@@ -85,6 +119,8 @@ func _navigate(model: Dictionary) -> void:
 		current.queue_free()
 	var previous := screen
 	screen = model.screen
+	_system_back_guard = screen == "city" or (screen == "dialogue" and model.get("end_key","") == "home.sign")
+	get_tree().quit_on_go_back = false if _system_back_guard else _default_quit_on_back
 	revision = model.revision
 	$Notice.hide()
 	$Backdrop.show_scene(model.background, screen)
@@ -171,12 +207,13 @@ func _navigate(model: Dictionary) -> void:
 	current.setup(model)
 	if previous != "" and previous != screen and screen not in ["dialogue","reveal","practice"]:
 		GameSfx.play(self, &"page")
-	if _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft"]:
+	var place_changed := screen == "city" and model.has("district") and previous in ["city","rest","letter","home"]
+	if not place_changed and _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft","letter"]:
 		var old := current.find_child(_return_focus[screen], true, false) as BaseButton
 		if old and not model.get("auto_challenge",false):
 			_restore_button.call_deferred(old)
 	# 同一段对白由舞台局部叠化。整页再次淡入会让背景与文字闪暗。
-	if (previous == "dialogue" and screen == previous) or get_tree().root.get_meta("reduce_motion",false): return
+	if (previous in ["dialogue","city"] and screen == previous) or get_tree().root.get_meta("reduce_motion",false): return
 	var tween := current.create_tween()
 	current.modulate.a = 0.48
 	tween.tween_property(current, "modulate:a", 1.0, 0.14)
@@ -221,6 +258,10 @@ func _notice(reason: String) -> void:
 	await get_tree().create_timer(3.0).timeout
 	if is_instance_valid(current) and _notice_id == id:
 		$Notice.hide()
+
+func _system_back() -> void:
+	# Android 系统返回与 Esc 一样，先交给当前最上层的窗口。
+	if _system_back_guard and current: current.close_modal()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel") or screen in ["", "title"]:

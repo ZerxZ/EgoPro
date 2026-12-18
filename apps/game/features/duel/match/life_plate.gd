@@ -19,6 +19,7 @@ func _ready() -> void:
 	%Change.add_theme_font_override("font", figures)
 	%Caption.add_theme_font_override("font", get_tree().root.get_meta("card_heading"))
 	$Dismiss.timeout.connect(%Change.hide)
+	%Change.visibility_changed.connect(func(): %Hand.visible = not %Change.visible)
 	resized.connect(_fit)
 
 func setup(enemy: bool, caption: String, compact := false) -> void:
@@ -97,7 +98,9 @@ func present(lp: int, hand: String, first := false) -> void:
 	var change := lp - old
 	var tint := UI.PINK if change < 0 else Color("85ffc6")
 	if not _compact:
-		%Change.text = "%+d" % change
+		%Change.text = "LP  %+d" % change
+		%Change.size_flags_horizontal = SIZE_EXPAND_FILL
+		%Change.horizontal_alignment = %Hand.horizontal_alignment
 		%Change.add_theme_color_override("font_color", tint)
 		%Change.show()
 		$Dismiss.start()

@@ -33,7 +33,7 @@ EDGES = {
     "modules/profiles": {"contracts"},
     "modules/simulation": set(),
     "modules/story": {"world", "cards", "decks", "economy", "profiles"},
-    "modules/world": {"contracts", "decks", "economy", "profiles"},
+    "modules/world": {"contracts", "decks", "economy", "profiles", "simulation"},
     "labs/arch": {"simulation"},
 }
 ERA = {"EraScript", "EraScript.Generators"}

@@ -33,7 +33,7 @@ public sealed partial class ReviewTests
         Assert.Contains("纪念卡 [RYG-001] 青眼白龙  ·  fusion  ·  8 星", result.Output);
         Assert.Contains("我们三个都在手里？ / 那就只差一张「融合」了。", result.Output);
         Assert.Contains("战略性留白", result.Output);
-        Assert.Contains("art/scenes/ryugu_aori.png", result.Output);
+        Assert.Contains("art/scenes/ryugu_aori.webp", result.Output);
         Assert.Contains("场景 [welcome_ryugu]", result.Output);
         Assert.Contains("场景 [talk_ryugu_aori]", result.Output);
         Assert.Contains("龙宫青夜 [ryugu_aoya]", result.Output);
@@ -66,7 +66,7 @@ public sealed partial class ReviewTests
     {
         using var pack = new EditableCopy();
         var mods = pack.CopyMod("ryugu_sisters");
-        const string image = "art/scenes/ryugu_aori.png";
+        const string image = "art/scenes/ryugu_aori.webp";
         File.Delete(Path.Combine(mods, "ryugu_sisters", image));
         var damaged = Run("--project", pack.DirectoryPath, "--mods", mods);
         Assert.Equal(1, damaged.Code);

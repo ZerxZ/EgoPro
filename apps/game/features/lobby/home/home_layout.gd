@@ -8,9 +8,9 @@ static func position_controls(size: Vector2, tall: bool, put: Callable, stage: C
 	put.call("Profile",28,22,336,76)
 	var top := 111 if tall else 27
 	var tools := w-371
-	var count_x := w-324 if tall else tools-324
-	put.call("Count",count_x,27,135,58)
-	put.call("Decks",count_x+148,27,150,58)
+	var end := w-27 if tall else tools-18
+	var width := minf(370,end-385)
+	put.call("Decks",end-width,22,width,76)
 	put.call("Reload",tools,top,104,58)
 	put.call("About",tools+115,top,104,58)
 	put.call("Settings",tools+230,top,114,58)

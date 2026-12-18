@@ -16,6 +16,7 @@ const MIST := Color("bce6fc")
 var _cover: TextureRect
 var _title: Label
 var _hint: Label
+var _at_shop := false
 
 func refresh_story_cards(model: Dictionary) -> void:
 	var task: Dictionary = model.challenge
@@ -31,6 +32,7 @@ func setup(model: Dictionary) -> void:
 	mount(model)
 	canvas.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
 	var task: Dictionary = model.challenge
+	_at_shop = task.get("at_shop",false)
 	_portrait.texture = load(task.portrait)
 	_identity(model)
 	_heading(task)
@@ -81,9 +83,14 @@ func _routes(task: Dictionary) -> void:
 
 func _heading(task: Dictionary) -> void:
 	var head := Skylight.row(_brief,16)
-	var title := Skylight.label(words["challenge.title"],44,Color.WHITE)
+	var heading := "flat.challenge" if task.get("at_home",false) else "challenge.title"
+	var title := Skylight.label(words["challenge.shop" if _at_shop else heading],38,Color.WHITE)
 	Skylight.fill(title)
 	head.add_child(title)
+	if task.get("has_note",false):
+		var note := action(head,"TableNote","flat.new_note","notes",true)
+		Skylight.line_icon(note,preload("res://generated/starcity/art/icons/book-open.svg"),22)
+		note.custom_minimum_size.y = 48
 	if task.outcome.is_empty(): return
 	var key := "challenge.this" if task.finished else "challenge.last"
 	head.add_child(Skylight.label(words[key].format(task),21,MIST))
@@ -193,6 +200,11 @@ func adapt() -> void:
 	shade.fill_to = Vector2(0,fade_at/space.y) if tall else Vector2((inset+width+260)/space.x,0)
 	%Shade.size = space
 	var source := _portrait.texture.get_size()
+	if _at_shop:
+		var free_space := space.x - inset - width
+		_portrait.size = source * minf(free_space * 1.15 / source.x, space.y * 1.42 / source.y)
+		_portrait.position = Vector2(space.x - (free_space + _portrait.size.x) / 2.0, space.y * 0.045)
+		return
 	var height := lerpf(space.y,fade_at,shade.gradient.offsets[1])+1 if tall else space.y
 	_portrait.size = source*maxf(space.x/source.x,height/source.y)
 	_portrait.position = Vector2((space.x-_portrait.size.x)*0.72,0)

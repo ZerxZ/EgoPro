@@ -107,6 +107,54 @@ public sealed partial class ReviewTests
     }
 
     [Fact]
+    public void WebpPortraitsUseTheSelectedFileAndRejectBrokenHeaders()
+    {
+        using var pack = new EditableCopy();
+        const string image = "art/actors/shiori/coat/normal.webp";
+        string intro = pack.FileAt("scripts/scenes/intro.erk");
+        File.WriteAllText(intro, File.ReadAllText(intro).Replace("    shiori.normal:",
+            "    @LOOK shiori coat\n    shiori.normal:"));
+        Directory.CreateDirectory(Path.GetDirectoryName(pack.FileAt(image))!);
+        // 1 × 1 的 VP8、VP8L 及带透明通道的 VP8X，始终保留 PNG 备选。
+        byte[] vp8 = Convert.FromBase64String("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAgA0JaQAA3AA/vv9UAA=");
+        byte[] lossless = Convert.FromBase64String("UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==");
+        const string normal = "art/actors/shiori/default/normal.webp";
+        byte[] extended = File.ReadAllBytes(pack.FileAt(normal));
+        File.Copy(pack.FileAt("art/scenes/shiori.png"), pack.FileAt(Path.ChangeExtension(normal, ".png")));
+        File.WriteAllBytes(pack.FileAt(image), vp8);
+        string smile = pack.FileAt("art/actors/shiori/coat/smile.webp");
+        File.WriteAllBytes(smile, lossless);
+        var result = Run("--project", pack.DirectoryPath, "--rival", "shiori");
+        Assert.True(result.Code == 0, result.Error);
+        Assert.Contains(normal, result.Output);
+
+        vp8[26] = 0;       // 有损帧宽度为零
+        lossless[20] = 0;  // 破坏 VP8L 签名
+        extended[24] = 2;  // 画布宽度与帧不一致
+        File.WriteAllBytes(pack.FileAt(image), vp8);
+        File.WriteAllBytes(smile, lossless);
+        File.WriteAllBytes(pack.FileAt(normal), extended);
+        var broken = Run("--project", pack.DirectoryPath);
+        Assert.Equal(1, broken.Code);
+        Assert.Contains(image, broken.Error);
+        Assert.Contains("coat/smile.webp", broken.Error);
+        Assert.Contains(normal, broken.Error);
+    }
+
+    [Fact]
+    public void WebpCannotShadowAnotherPacksPngScene()
+    {
+        using var pack = new EditableCopy();
+        var mods = pack.CopyMod("ryugu_sisters");
+        File.Copy(pack.FileAt("art/actors/shiori/default/normal.webp"),
+            Path.Combine(mods, "ryugu_sisters/art/scenes/shiori.webp"));
+        var result = Run("--project", pack.DirectoryPath, "--mods", mods);
+        Assert.Equal(1, result.Code);
+        Assert.Contains("不允许覆盖", result.Error);
+        Assert.Contains("art/scenes/shiori.png", result.Error);
+    }
+
+    [Fact]
     public void LocalizedArtworkChecksPngAndPackOwnership()
     {
         using var pack = new EditableCopy();

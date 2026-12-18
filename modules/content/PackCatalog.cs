@@ -24,6 +24,8 @@ internal sealed class PackCatalog
     public Dictionary<string, string> FreeDeckSources { get; } = new(StringComparer.Ordinal);
     public CastCatalog Cast { get; } = new();
     public List<Activity> Activities { get; } = [];
+    public List<DistrictRoute> Routes { get; } = [];
+    public List<ApartmentUnit> Apartments { get; } = [];
     public List<UiTheme> Themes { get; } = [];
     public Dictionary<string, string> Texts { get; } = new(StringComparer.Ordinal);
 
@@ -80,6 +82,12 @@ internal sealed class PackCatalog
         if (path.StartsWith("data/singles/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "single_price" }])
             throw new InvalidDataException($"{path} 需声明一项 single_price");
+        if (path.StartsWith("data/schedules/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "district_route" }])
+            throw new InvalidDataException($"{path} 需声明一项 district_route");
+        if (path.StartsWith("data/apartments/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "apartment_unit" }])
+            throw new InvalidDataException($"{path} 需声明一项 apartment_unit");
         if (path.StartsWith("data/themes/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "ui_theme" }])
             throw new InvalidDataException($"{path} 需声明一项 ui_theme");
@@ -169,6 +177,12 @@ internal sealed class PackCatalog
             case "single_price":
                 _singles.Add((path, SinglePriceConfig.Read(path, cfg)));
                 break;
+            case "district_route":
+                Routes.Add(DistrictRouteConfig.Read(path, cfg));
+                break;
+            case "apartment_unit":
+                Apartments.Add(ApartmentUnitConfig.Read(path, cfg));
+                break;
             case "resident":
                 var (resident, displayResident) = ReadPair(ResidentConfig.FromConfigDecl);
                 Cast.AddResident(path, resident, _keepsakes.Read(path, cfg, resident), displayResident);
@@ -178,7 +192,21 @@ internal sealed class PackCatalog
                 if (string.IsNullOrWhiteSpace(action.Title) || string.IsNullOrWhiteSpace(action.Description)
                     || string.IsNullOrWhiteSpace(action.Scene))
                     throw new InvalidDataException($"{path} 活动须提供标题、描述和场景");
-                Activities.Add(new Activity(action.Key, label.Title, label.Description, action.Scene, action.DpChange));
+                bool hasRepeat = action.RepeatScene.Length > 0;
+                bool hasDescription = !string.IsNullOrWhiteSpace(action.RepeatDescription);
+                if (hasRepeat != hasDescription
+                    || hasRepeat && (!ContentIds.Valid(action.RepeatScene) || string.IsNullOrWhiteSpace(label.RepeatDescription)))
+                    throw new InvalidDataException($"{path} 日常活动须同时指定 repeat_scene 和 repeat_description");
+                if (action.Place is not ("" or "shop" or "street" or "home") || action.Duration is not ("" or "period"))
+                    throw new InvalidDataException($"{path} 请核对活动地点 place 或时长 duration");
+                if (action.Accepts != "" && (action.Accepts != "cocoa" || action.DpChange >= 0))
+                    throw new InvalidDataException($"{path} 只有消费活动可接受自制热可可");
+                Activities.Add(new Activity(action.Key, label.Title, label.Description, action.Scene, action.DpChange)
+                {
+                    Place = action.Place, UsesPeriod = action.Duration == "period", Accepts = action.Accepts,
+                    RepeatScene = action.RepeatScene, RepeatDescription = label.RepeatDescription,
+                    Clue = label.Clue
+                });
                 break;
             case "reply":
                 var reply = ReplyConfig.FromConfigDecl(cfg, null);
@@ -213,8 +241,26 @@ internal sealed class PackCatalog
             throw new InvalidDataException($"{path} 需提供正整数首胜奖励 reward_dp");
         if (challenge.PersonalRewardDp <= 0)
             throw new InvalidDataException($"{path} 需提供正整数自组首胜奖励 personal_reward_dp");
+        if (Routes.Any(r => r.Id == challenge.Rival))
+        {
+            foreach (var key in new[] { "offer", "reunion", "yesterday", "accepted", "here", "due",
+                         "attended", "declined", "missed", "blocked" })
+                if (string.IsNullOrWhiteSpace(Texts.GetValueOrDefault("invite." + key)))
+                    throw new InvalidDataException($"{path} 缺少试牌邀约文本 invite.{key}");
+        }
+        if (challenge.ClueActivity.Length > 0)
+        {
+            if (_replies.Count == 0 || !Activities.Any(a => a.Id == challenge.ClueActivity && a.Clue.Length > 0))
+                throw new InvalidDataException($"{path} 便签须关联可回信的活动线索 {challenge.ClueActivity}");
+            foreach (var suffix in new[] { "title", "win", "loss", "draw", "evidence", "chat_first", "chat_win", "chat_loss", "chat_draw" })
+            {
+                string key = $"note.{challenge.Key}.{suffix}";
+                if (string.IsNullOrWhiteSpace(Texts.GetValueOrDefault(key)))
+                    throw new InvalidDataException($"{path} 缺少赛后便签文本 {key}");
+            }
+        }
         return new StreetChallenge(challenge.Key, challenge.Rival, challenge.Deck, challenge.RewardDp)
-            { PersonalRewardDp = challenge.PersonalRewardDp };
+            { PersonalRewardDp = challenge.PersonalRewardDp, ClueActivity = challenge.ClueActivity };
     }
 
     public (Booster? Primary, Booster[] Extra) ResolveBoosters(IReadOnlySet<int> originals)
@@ -263,6 +309,9 @@ internal sealed class PackCatalog
     {
         var reserved = Activities.Select(a => a.Scene).Append("intro").Append("arrival")
             .ToHashSet(StringComparer.Ordinal);
+        foreach (var activity in Activities.Where(a => a.RepeatScene.Length > 0))
+            if (!scenes.ContainsKey(activity.RepeatScene) || !reserved.Add(activity.RepeatScene))
+                throw new InvalidDataException($"活动 {activity.Id} 的日常场景 {activity.RepeatScene} 缺失或已被占用");
         if (Pack!.Welcome != "")
         {
             if (!scenes.ContainsKey(Pack.Welcome) || !reserved.Add(Pack.Welcome))
@@ -278,6 +327,13 @@ internal sealed class PackCatalog
                 throw new InvalidDataException($"{path} 回信场景 {reply.Scene} 已被占用");
             replies.Add(new Reply(reply.Key, scene.RequireText("reply"), reply.Scene));
         }
+        foreach (var route in Routes)
+        {
+            if (route.Scene is not { } id) continue;
+            if (!scenes.TryGetValue(id, out var meeting) || !reserved.Add(id)
+                || !meeting.Lines.Any(line => line.SpeakerIds.Contains(route.Id)))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 需要含本人发言且未被占用的独立场景 {id}");
+        }
         foreach (var scene in scenes.Values) scene.CheckBindings();
         return (residents, [.. replies]);
     }
@@ -286,9 +342,24 @@ internal sealed class PackCatalog
     {
         if (Pack == null)
             throw new InvalidDataException("data/ 需要声明 story_pack 和非负初始 DP");
+        if (Routes.Count == 0 && Activities.Any(a => a.UsesPeriod || a.Place != "" || a.Accepts != ""))
+            throw new InvalidDataException("data/ 指定活动地点、赠饮或营业时段须提供居民日程");
         if (Decks.Count != 3 || Cast.Rivals.Count != 2)
             throw new InvalidDataException("data/ 开局需要三副预组和两名宿敌");
         if (!Activities.Any(a => a.DpChange > 0))
             throw new InvalidDataException("data/ 请至少配置一项能获得 DP 的活动");
+        foreach (var route in Routes)
+        {
+            if (route.Id != "harbor_collector" && !Cast.Speakers.Any(r => r.Id == route.Id))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 未找到对应的角色");
+            if (route.Preference == "deck" && !Cast.Rivals.Any(r => r.Id == route.Id))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 只有获得开局配组的宿敌可用 deck 偏好");
+            if (route.ApplicantAge > 0 && !Cast.Rivals.Any(r => r.Id == route.Id))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 只有已登记的成年宿敌可提出入住申请");
+            if (route.Activity != null && !Activities.Any(a => a.Id == route.Activity))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 未找到活动 {route.Activity}");
+            if (route.Activity != null && Activities.Any(a => a.Id == route.Activity && a.Place != ""))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 随身活动不能同时绑定固定地点");
+        }
     }
 }

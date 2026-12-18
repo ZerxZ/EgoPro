@@ -135,6 +135,20 @@ internal sealed class PlayerPresenter(Prologue story, Func<int, CardData?>? loca
         };
     }
 
+    private Map Response(ChainResponse response)
+    {
+        var source = response.Source;
+        var card = Card(source.Code, source.Side, source.Activation?.Instance ?? 0);
+        if (card.Count == 0) return new Map();
+        var targets = new Items();
+        foreach (var target in response.Targets)
+        {
+            var face = target.Code > 0 ? Card(target.Code, target.Side) : new Map();
+            targets.Add(new Map { ["side"] = target.Side, ["name"] = face.Count == 0 ? "" : face["name"].AsString() });
+        }
+        return new Map { ["side"] = source.Side, ["link"] = source.Link, ["card"] = card, ["targets"] = targets };
+    }
+
     private Map Prompt(PlayerFrame frame)
     {
         if (frame.Prompt is not { } question) return new();
@@ -185,6 +199,8 @@ internal sealed class PlayerPresenter(Prologue story, Func<int, CardData?>? loca
         return new Map
         {
             ["id"] = question.Id, ["type"] = question.Type,
+            ["response_to"] = question.ResponseTo is { } response && response.Source.ChainId == frame.OpenChainId
+                ? Response(response) : new Map(),
             ["resolving_card"] = question.ResolvingEffect is { } source ? Card(source.Code, source.Side, source.Instance) : new Map(),
             ["resolving_index"] = question.ResolvingEffect?.Index ?? -1,
             ["free_chain"] = question.FreeChainWindow == true,

@@ -1,0 +1,6 @@
+district_route("tushan_ruotao")
+    set_scene("district_sea_glass")
+    set_budget(40)
+    set_preference("N")
+    set_weekdays(["away", "street", "away"])
+    set_weekends(["away", "away", "street"])

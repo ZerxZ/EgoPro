@@ -27,6 +27,14 @@ internal static class LobbyPresenter
         };
         if (desk.Area is Area.Duel or Area.Arena)
         {
+            if (desk.Borrowed != null)
+            {
+                if (story.Current is { Clock.Place: "home", Home.Room: "cards" })
+                    ui["challenge.title"] = story.Pack.Texts["flat.challenge"];
+                else if (story.Current is { Clock.Place: "shop" })
+                    ui["challenge.title"] = story.Pack.Texts["challenge.shop"];
+                ui["duel.title"] = ui["challenge.title"];
+            }
             if (desk.Borrowed == null) view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
             var dialogue = new Map();
             foreach (var (id, lines) in story.Pack.DuelLines)

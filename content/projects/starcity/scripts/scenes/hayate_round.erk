@@ -1,0 +1,5 @@
+@EVENT("hayate_round")
+@KOJO racing_the_bell
+    @SCENE harbor fade 0.3
+    hayate.confident: {name}，还是老规矩，你拿签收单，我扛箱子。谁先到栈桥，谁决定今晚的决斗谁先攻！
+    hayate.happy: 先说好啊，得看我的表。要是看码头那口钟，你可就白赚三分钟了。走不走？

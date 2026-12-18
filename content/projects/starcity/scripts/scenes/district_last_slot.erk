@@ -1,0 +1,6 @@
+@EVENT("district_last_slot")
+@KOJO last_slot
+    @SCENE card_shop
+    tushan_feiying.confident: 你猜，今天被人拿起来看了最多次的是哪张？
+    tushan_feiying.smirk: 是角落里那张普通怪兽。画上的猫跟门口那只一模一样，连缺的那截尾巴都对得上。
+    tushan_feiying.happy: 下回它再来，我得请它在卡套上按个爪印。

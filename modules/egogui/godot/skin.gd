@@ -63,6 +63,14 @@ static func button(caption: String, primary: bool = false) -> Button:
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return btn
 
+# 白色线框图标跟随同一状态的文字色，不改变彩色卡图或头像。
+static func line_icon(btn: Button, texture: Texture2D, width: int) -> void:
+	btn.icon = texture
+	btn.add_theme_constant_override("icon_max_width", width)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		var key := "font_color" if state == "normal" else "font_" + state + "_color"
+		btn.add_theme_color_override("icon_" + state + "_color", btn.get_theme_color(key))
+
 static func pad(parent: Control, horizontal: int, vertical: int) -> MarginContainer:
 	var node := MarginContainer.new()
 	for side in ["left","right","top","bottom"]:

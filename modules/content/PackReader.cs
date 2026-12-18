@@ -108,6 +108,8 @@ public static class PackReader
             Retail = retail,
             BaseCardCodes = originals,
             SinglePrices = singles,
+            DistrictRoutes = [.. config.Routes],
+            Apartments = [.. config.Apartments.OrderBy(unit => unit.Suite)],
             DuelLines = await DuelDialogueCompiler.ReadAsync(files, config.Cast, texts),
             Replies = replies,
             Residents = residents,

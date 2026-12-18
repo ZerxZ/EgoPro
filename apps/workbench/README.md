@@ -54,6 +54,6 @@ dotnet test tests/EgoPro.Workbench.Tests/EgoPro.Workbench.Tests.csproj
 
 未筛选时列出全部预组 ID，分别显示故事初始与自由追加。星辉城的三套初始参与宿敌发牌，三套自由追加仅供自由使用。进入[原生对局](../headless/README.md)时可用 `--start` 指定其中一副。
 
-检阅先验证全包，再筛选。复用 [PackReader](../../modules/content/PackReader.cs) 的配置、发牌脚本和对话沙箱，以及 [CardBook](../../modules/cards/) 的卡号与配方校验。编译诊断按源文件显示。重复卡号会列出两个文件。针对每个卡号、宿敌和住民的立绘 ID，按精确大小写检查 `art/cards/<卡号>.png` 与 `art/scenes/<立绘ID>.png` 的文件名、PNG 文件头和尺寸。实际纹理解码及 Lua 效果结算仍需运行游戏验证。
+检阅先验证全包，再筛选。复用 [PackReader](../../modules/content/PackReader.cs) 的配置、发牌脚本和对话沙箱，以及 [CardBook](../../modules/cards/) 的卡号与配方校验。编译诊断按源文件显示。重复卡号会列出两个文件。针对每个卡号、宿敌和住民的立绘 ID，按精确大小写检查 `art/cards/<卡号>.png` 和 `art/scenes/<立绘ID>.webp` 等资源。立绘和场景兼容同名 PNG。工作台检查 PNG 或静态 WebP 的文件头和尺寸，并核对外观、表情与语言变体的包归属。实际纹理解码及 Lua 效果结算仍需运行游戏验证。
 
 工具不启动 Godot，不读取档案，不写入内容包。退出码 0 表示成功，1 表示工程问题或筛选无匹配，2 表示命令参数错误。

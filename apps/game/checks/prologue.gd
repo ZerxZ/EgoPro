@@ -21,11 +21,36 @@ func _exercise() -> void:
 	await _page("title","01-title")
 	await _press("Enter")
 	await _page("home","01a-home")
+	if shot_names.size()==1 and "17-ending" in shot_names:
+		await preload("district_check.gd").reach_mailbox(self)
+		if not failed: await _check_letter()
+		return
+	if "30-staff" in shot_names:
+		await preload("staff_check.gd").run(self)
+		return
+	if "30-housing" in shot_names:
+		await preload("housing_check.gd").run(self)
+		return
+	if "30-auto" in shot_names:
+		await preload("automation_check.gd").run(self)
+		return
+	if "30-goods" in shot_names:
+		await preload("goods_check.gd").run(self)
+		return
+	if "30-business" in shot_names:
+		await preload("shop_hours_check.gd").run(self)
+		return
+	if "30-district" in shot_names:
+		await preload("district_check.gd").run(self)
+		return
+	if "30-makeup" in shot_names:
+		await preload("district_check.gd").makeup(self)
+		return
 	var cast_check := "03-cast" in shot_names or "03-ryugu" in shot_names or "03-hayate" in shot_names
 	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and (cast_check or "03-expression" in shot_names or "03-smile" in shot_names):
 		await preload("expression_check.gd").run(self,cast_check)
 		return
-	var shop_check := ["28-singles","28-display","28-buy","28-haggle","28-sale"].any(func(key): return key in shot_names)
+	var shop_check := ["28-singles","28-display","28-buy","28-haggle","28-sale","28-rack","28-list","28-full"].any(func(key): return key in shot_names)
 	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and shop_check:
 		await preload("singles_check.gd").run(self)
 		return
@@ -279,26 +304,37 @@ func _exercise() -> void:
 		await _press(visit)
 		for index in 3: await _press("Advance")
 	await _page("city","15-clues")
+	await _check_letter()
+
+func _check_letter() -> void:
 	await _press("Letter")
 	await _page("letter")
 	await _press("Reply_sail")
 	await _page("letter","16-decision")
 	await _press("Send")
-	await _page("dialogue","17-ending")
-	await _press("Skip")
-	await _page("city")
+	await _page("letter")
 	await _press("Back")
+	await _page("city")
+	await _press("Rest" if app.current.find_child("Rest",true,false) else "DistrictWait")
+	await _page("rest")
+	await _press("Confirm")
+	await _page("city")
+	await _press("Mail")
+	await _page("dialogue","17-ending")
+	await preload("district_check.gd")._read(self)
+	await _page("city")
+	for key in ["SandboxMenu","ReturnMain","ConfirmReturn"]: await _press(key)
 	await _page("home")
 	await _press("Chapter")
 	await _page("home","17a-journal")
 	await _press("OpenStory")
 	await _page("city","18-complete")
-	await _press("Back")
+	for key in ["SandboxMenu","ReturnMain","ConfirmReturn"]: await _press(key)
 	await _press("Resume")
 	await _page("city")
-	await _press("Letter")
+	await _press("Mail")
 	await _page("dialogue")
-	await _press("Skip")
+	await preload("district_check.gd")._read(self)
 	await _page("city")
 	if not failed:
 		print("GAME FLOW OK / ", get_tree().root.size, " / revision ", app.revision)

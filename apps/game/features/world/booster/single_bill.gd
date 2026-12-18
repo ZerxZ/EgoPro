@@ -37,7 +37,8 @@ func setup(words: Dictionary, q: Dictionary, card: Dictionary) -> void:
 	var title := Skylight.label(words["counter.till"],31,Palette.ink())
 	Skylight.fill(title)
 	heading.add_child(title)
-	heading.add_child(Skylight.label(words["counter.title"],21,Palette.muted()))
+	var caption: String = words["inquiry.buyer"].format(q) if q.get("buyer","") else words["counter.title"]
+	heading.add_child(Skylight.label(caption,21,Palette.muted()))
 	var order := Skylight.row(body,26)
 	_artwork(order,words,card)
 	var action: String = words["counter.checkout" if q.mode=="checkout" else "singles."+q.mode]
@@ -63,23 +64,8 @@ func _artwork(parent: Control, words: Dictionary, card: Dictionary) -> void:
 	face.style_override = Face.showcase_style(get_tree().root)
 	parent.add_child(face)
 	face.setup(card)
-	_enable_inspect.call_deferred(face,words["singles.enlarge"],card)
-
-
-func _enable_inspect(face: Control, caption: String, card: Dictionary) -> void:
-	if inspect.get_connections().is_empty(): return
-	var view := Button.new()
-	view.name = "SingleBillInspect"
-	view.accessibility_name = caption
-	view.tooltip_text = caption
-	view.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	for state in ["normal","pressed","hover"]:
-		var tint := Color.TRANSPARENT if state=="normal" else Color(Palette.glow(),0.09)
-		view.add_theme_stylebox_override(state,Skylight.panel(tint,10))
-	view.add_theme_stylebox_override("focus",Palette.ring())
-	view.pressed.connect(inspect.emit.bind(card))
-	face.add_child(view)
-	view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	if not inspect.get_connections().is_empty():
+		Counter.enable_inspect.call_deferred(face,"SingleBillInspect",words["singles.enlarge"],inspect.emit.bind(card))
 
 
 func _amounts(column: VBoxContainer, words: Dictionary, q: Dictionary, action: String) -> void:

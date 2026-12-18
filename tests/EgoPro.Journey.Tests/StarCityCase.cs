@@ -47,6 +47,16 @@ public abstract class StarCityCase : IDisposable
         return game;
     }
 
+    protected static void FollowLead(Prologue game, string id)
+    {
+        if (id == "shiori") Do(game, "district_wait");
+        Do(game, "district_move", id == "hayate" ? "street" : "shop");
+        Do(game, "visit", id);
+        while (game.Screen == Page.Dialogue) Do(game, "advance");
+        Do(game, "rest");
+        Do(game, "confirm");
+    }
+
     protected static void Do(Prologue game, string action, string value = "", string gender = "")
     {
         long revision = game.Revision;

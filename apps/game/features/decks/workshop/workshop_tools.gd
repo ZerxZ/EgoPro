@@ -21,6 +21,7 @@ func setup(page: Control, edit: Callable, tool: String) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	color = Color("030e1bd9")
 	if tool == "draw":
+		color = Color("07172b")
 		_draw_hand()
 	elif tool in ["recipes","save"]:
 		_recipes = Recipes.new()

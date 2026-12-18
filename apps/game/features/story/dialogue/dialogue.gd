@@ -4,13 +4,15 @@ const Palette := preload("res://generated/egogui/palette.gd")
 const Actions := preload("reading_actions.gd")
 const ReadingBar := preload("reading_bar.gd")
 const Playback := preload("playback.gd")
-const PortraitLayer := preload("res://generated/egogui/portrait_layer.gd")
+const SandboxMenu := preload("res://generated/egogui/sandbox_menu.gd")
 
 var _card: ReadingBar
-var _header: HBoxContainer
 var _body: Label
 var _history: PanelContainer
-var _history_button: Button
+var _menu := preload("reading_menu.gd").new()
+var _signing := false
+var _return_prompt: SandboxMenu
+var _playback: Playback
 var _voice: AudioStreamPlayer
 var _stage := preload("res://features/story/dialogue/stage.gd").new()
 var _portrait_scene := ""
@@ -24,7 +26,6 @@ func carry_portrait(next: Dictionary) -> void:
 	var actor := _stage.get_node_or_null("Actor") as TextureRect
 	if actor and actor.is_visible_in_tree() and actor.texture and actor.texture.resource_path != next.portrait:
 		next["previous_portrait"] = actor.texture
-		next["previous_material"] = actor.material
 
 func setup(model: Dictionary) -> void:
 	mount(model)
@@ -54,30 +55,37 @@ func setup(model: Dictionary) -> void:
 		_portrait_id = model.portrait_id
 		var portrait := TextureRect.new()
 		portrait.name = "Actor"
-		var body := load(model.portrait_base) as Texture2D if model.has("portrait_base") else null
-		PortraitLayer.show_on(portrait,load(model.portrait),body)
+		portrait.texture = load(model.portrait)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.mouse_filter = MOUSE_FILTER_IGNORE
 		_stage.add_child(portrait)
 		if model.has("previous_portrait"):
-			_stage.blend_portrait(portrait,model.previous_portrait,model.previous_material)
+			_stage.blend_portrait(portrait,model.previous_portrait)
 	var key := "dialogue.advance"
 	var final: bool = model.index+1 == model.count
 	if final:
 		if model.has("end_key"): key = model.end_key
-		elif model.activity: key = "dialogue.confirm"
 		elif model.scene == "intro": key = "dialogue.choice"
 		else: key = "dialogue.city"
-	var caption: String = words[key]
-	if final and model.activity: caption += "    %+d DP" % model.change
+	# 纯叙事的末句和前句一样点读。签约、选择与实际交易仍须明确按键。
+	var confirm := final and (not str(model.activity).is_empty() or key in ["home.sign","dialogue.choice"])
+	var caption: String = words[key] if confirm else words["dialogue.advance"]
+	if final and model.activity:
+		caption = words["flat.share"] if model.get("gift",false) else model.activity
+		if not model.get("gift",false) and model.change:
+			caption += "   %+d DP" % model.change
+	if final and model.has("until"): caption += "    →  " + model.until
 	_card = ReadingBar.new()
 	canvas.add_child(_card)
-	_card.setup(model,words,caption,final)
+	var status: String = words["dialogue.resumed"] if model.resumed else ""
+	if final and model.has("miss_partner"): status = words["invite.conflict"].format(model)
+	if not model.saved: status = words["dialogue.unsaved"]
+	_card.setup(model.speaker,caption,confirm,status,not model.saved or model.has("miss_partner"))
 	_body = _card.body
 	var playback := Playback.new()
 	add_child(playback)
-	_setup_header(model,playback,final)
+	_setup_tools(model,playback,final)
 	playback.voice_changed.connect(_play_voice)
 	playback.directions_started.connect(_stage.present)
 	playback.beat_started.connect(func(index: int) -> void:
@@ -86,43 +94,55 @@ func setup(model: Dictionary) -> void:
 	playback.finished.connect(func() -> void:
 		intent.emit("advance_auto" if playback.automatic else "advance",{})
 	)
-	playback.start(_body,_card.advance,model.beats,model.speed,words["dialogue.advance"] if final else "",
-		model.get("auto_seconds",0.0),model.auto_play,model.get("beat",0),model.resumed)
+	playback.start(_body,_card.advance,model.beats,model.speed,words["dialogue.advance"] if confirm else "",
+		0.0 if final else model.get("auto_seconds",0.0),model.auto_play and not final,model.get("beat",0),model.resumed)
 	_card.advance.grab_focus.call_deferred()
 	adapt()
 
-func _setup_header(model: Dictionary, playback: Playback, final: bool) -> void:
-	_header = Skylight.row(canvas,12)
-	_header.mouse_filter = MOUSE_FILTER_IGNORE
-	Actions.decorate(action(_header,"Back","common.back","back"))
-	var space := Control.new()
-	space.mouse_filter = MOUSE_FILTER_IGNORE
-	Skylight.fill(space)
-	_header.add_child(space)
-	if not final or not model.activity:
-		var auto_button := Skylight.button(words["dialogue.auto"])
-		auto_button.name = "AutoPlay"
-		auto_button.toggle_mode = true
-		auto_button.button_pressed = model.auto_play
-		_header.add_child(auto_button)
-		Actions.decorate(auto_button,Actions.Play,true)
-		Actions.auto_state(auto_button,words,model.auto_play)
-		auto_button.toggled.connect(func(enabled: bool) -> void:
-			playback.set_automatic(enabled)
-			Actions.auto_state(auto_button,words,enabled)
-		)
+func _setup_tools(model: Dictionary, playback: Playback, final: bool) -> void:
+	_signing = model.get("end_key","") == "home.sign"
+	_playback = playback
+	canvas.add_child(_menu)
+	_menu.setup(words,final,model.auto_play)
+	_menu.automatic.connect(playback.set_automatic)
+	_menu.opened.connect(_suspend)
+	_menu.chosen.connect(func(verb: String) -> void:
+		if verb == "history": _open_history(model.history)
+		elif verb == "return_main": _ask_return()
+		else: intent.emit(verb,{})
+	)
 	if not model.history.is_empty():
-		_history_button = Skylight.button(words["dialogue.history"])
-		_history_button.name = "History"
-		_header.add_child(_history_button)
-		Actions.decorate(_history_button,Actions.Book,false,true)
-		_history_button.pressed.connect(_open_history.bind(model.history))
-	if model.can_skip_read:
-		var read := action(_header,"SkipRead","dialogue.skip_read","skip_read")
-		Actions.decorate(read,Actions.Fast)
-	if model.activity.is_empty():
-		var skip := action(_header,"Skip","dialogue.skip","skip")
-		Actions.decorate(skip,Actions.Skip,false,true)
+		_menu.option("History",words["dialogue.history"],Actions.Book,"history")
+	if not final:
+		if model.can_skip_read:
+			_menu.option("SkipRead",words["dialogue.skip_read"],Actions.Fast,"skip_read")
+		if model.activity.is_empty():
+			_menu.option("Skip",words["dialogue.skip"],Actions.Skip,"skip")
+	# 同一去向只给一个入口。涉及收支的末句始终明示撤回。
+	if model.activity:
+		if final: Actions.decorate(action(_card.alternative,"Back","dialogue.cancel","back"),Actions.Back)
+		else: _menu.option("Back",words["dialogue.cancel"],Actions.Back,"back")
+	elif _signing:
+		_menu.option("ReturnMain",words["city.return"],Actions.Back,"return_main")
+	elif model.scene == "intro":
+		_menu.option("Back",words["dialogue.registration"],Actions.Back,"back")
+
+func _suspend(open: bool) -> void:
+	_playback.suspended = open
+	_card.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if open else Control.FOCUS_BEHAVIOR_INHERITED
+	_stage.suspend(open)
+	if _voice: _voice.stream_paused = open
+
+func _ask_return() -> void:
+	_suspend(true)
+	_return_prompt = SandboxMenu.new()
+	canvas.add_child(_return_prompt)
+	_return_prompt.dismissed.connect(func():
+		_return_prompt = null
+		_suspend(false)
+		_menu.restore_focus())
+	_return_prompt.confirmed.connect(func(): intent.emit("back",{}))
+	_return_prompt.setup({"text":words},true)
 
 func _play_voice(path: String) -> void:
 	if _voice: _voice.stop()
@@ -141,7 +161,7 @@ func _open_history(entries: Array) -> void:
 	if _voice: _voice.stream_paused = true
 	_stage.suspend(true)
 	_card.hide()
-	_header.hide()
+	_menu.hide()
 	var panel := preload("res://features/story/dialogue/history.gd").new()
 	_history = panel
 	canvas.add_child(panel)
@@ -152,27 +172,29 @@ func _open_history(entries: Array) -> void:
 	panel.setup(entries,words)
 
 func close_modal() -> bool:
+	if _return_prompt:
+		_return_prompt.dismiss()
+		return true
+	if _menu.close(): return true
+	if not _history and _signing:
+		_ask_return()
+		return true
 	if not _history: return false
 	if _voice: _voice.stream_paused = false
 	_stage.suspend(false)
 	_history.hide()
 	_history.queue_free()
 	_history = null
-	_header.show()
 	_card.show()
-	_history_button.grab_focus()
+	_menu.show()
+	_menu.restore_focus()
 	return true
 
 func adapt() -> void:
 	if not _body: return
 	_card.arrange()
 	var actor := _stage.get_node_or_null("Actor") as TextureRect
-	if actor:
-		var height := minf(canvas.size.y*1.14,canvas.size.x*1.34)
-		actor.size = Vector2(canvas.size.x,height)
-		actor.position = Vector2(0,canvas.size.y*0.06) + _stage.offset
-	_header.position = Vector2(36,24)
-	_header.size = Vector2(canvas.size.x-72,52)
+	if actor: _stage.place_portrait(actor)
 	var group := canvas.get_node_or_null("Group") as TextureRect
 	if group:
 		group.visible = tall

@@ -89,7 +89,7 @@ func _present(index: int, advance := false, refresh := false) -> bool:
 	_table.status.text = ""
 	if last:
 		var outcome: String = words["arena.outcome."+_result.winner]
-		var reason: String = words.get("arena.reason."+_result.win_type,"")
+		var reason := preload("../arena/scoreboard.gd").outcome_reason(_result,words)
 		_table.status.text = outcome if reason.is_empty() else outcome+"\n"+reason
 		_table.status.add_theme_color_override("font_color",HUD.GOLD)
 	_bar.display(_index,_playing,_rate)

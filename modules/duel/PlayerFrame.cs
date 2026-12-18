@@ -48,11 +48,15 @@ public sealed record PlayerPrompt(long Id, string Type, bool CanCancel, int Min,
     ImmutableArray<PlayerChoice> Choices, int CounterType = 0, SumRequirement? Sum = null, string Purpose = "")
 {
     public bool? FreeChainWindow { get; init; }
+    /// <summary>仅在可响应时附上最近一环已确认的发动与当时公开的对象。</summary>
+    public ChainResponse? ResponseTo { get; init; }
     /// <summary>询问到达时已确认且正在处理的环。发动费用阶段可能尚未公开。</summary>
     public EffectActivation? ResolvingEffect { get; init; }
 
     public MaterialSelection AnalyzeSum(IReadOnlyList<int> picks) => Protocol.MaterialSums.Analyze(this, picks);
 }
+
+public sealed record ChainResponse(DuelCue Source, ImmutableArray<DuelCue> Targets);
 
 /// <summary>已锁定素材只保留数值，不能将两个可能的等级解释为其间的任意整数。</summary>
 public sealed record SumRequirement(bool Exact, int Target, ImmutableArray<MaterialValue> Fixed)

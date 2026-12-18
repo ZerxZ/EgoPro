@@ -1,6 +1,8 @@
 extends Control
 
 ## 一页持有一条演出轨。换拍时提交旧轨的目标背景，重置瞬时偏移。
+var _scenery := Control.new()
+var _focus := ShaderMaterial.new()
 var _background: Texture2D
 var _previous: Texture2D
 var _actor: Texture2D
@@ -17,12 +19,22 @@ var offset := Vector2.ZERO
 
 func setup(model: Dictionary) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	resized.connect(queue_redraw)
+	_scenery.name = "Scenery"
+	_scenery.show_behind_parent = true
+	_scenery.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_scenery)
+	_scenery.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_scenery.draw.connect(_paint_scene)
+	_scenery.resized.connect(_scenery.queue_redraw)
+	_focus.shader = preload("portrait_focus.gdshader")
+	_scenery.material = _focus if model.has("portrait") else null
+	resized.connect(func() -> void: _move(offset))
 	_cast.speaker = model.get("speaker_id", "")
 	if model.has("camera"): _camera = _shot(model.camera)
 	if model.has("stage_cast"):
 		_cast.arrange(model.stage_cast)
 		_cast.advance(INF)
+		_scenery.material = null if _cast.members.is_empty() else _focus
 	if model.has("stage_actor"): _actor = load(model.stage_actor)
 	if model.has("stage_background"): _set_scene(model.stage_background, 0.0)
 
@@ -32,11 +44,10 @@ func suspend(paused: bool) -> void:
 		if paused: tween.pause()
 		else: tween.play()
 
-func blend_portrait(actor: TextureRect, previous: Texture2D, previous_material: Material) -> void:
+func blend_portrait(actor: TextureRect, previous: Texture2D) -> void:
 	if get_tree().root.get_meta("reduce_motion", false): return
 	var overlay := TextureRect.new()
 	overlay.texture = previous
-	overlay.material = previous_material
 	overlay.expand_mode = actor.expand_mode
 	overlay.stretch_mode = actor.stretch_mode
 	overlay.mouse_filter = MOUSE_FILTER_IGNORE
@@ -79,6 +90,7 @@ func _begin(group: Dictionary) -> void:
 	if group.has("background"): _set_scene(group.background, group.fade, group.get("transition", "fade"))
 	if group.has("cast"):
 		_cast.arrange(group.cast)
+		_scenery.material = null if _cast.members.is_empty() else _focus
 		var portrait := get_node_or_null("Actor") as TextureRect
 		if portrait: portrait.hide()
 
@@ -98,6 +110,7 @@ func _sample(elapsed: float, group: Dictionary) -> void:
 		_camera = _from_camera.lerp(_shot(group.camera), _amount(elapsed, group.camera.seconds))
 	if group.has("cast"): _cast.advance(elapsed)
 	if group.has("motion"): _motion(_amount(elapsed, group.seconds), group.motion)
+	_scenery.queue_redraw()
 	queue_redraw()
 
 func _set_scene(path: String, fade: float, transition := "cut") -> void:
@@ -109,6 +122,7 @@ func _set_scene(path: String, fade: float, transition := "cut") -> void:
 func _blend(value: float) -> void:
 	_opacity = value
 	if value >= 1.0: _previous = null
+	_scenery.queue_redraw()
 	queue_redraw()
 
 func _motion(progress: float, preset: String) -> void:
@@ -118,12 +132,20 @@ func _motion(progress: float, preset: String) -> void:
 func _move(value: Vector2) -> void:
 	offset = value
 	var actor := get_node_or_null("Actor") as TextureRect
-	if actor: actor.position = Vector2(0, size.y * 0.06) + offset
+	if actor: place_portrait(actor)
 	queue_redraw()
+
+func place_portrait(actor: TextureRect) -> void:
+	var height := minf(size.y*1.14,size.x*1.34)
+	actor.size = Vector2(size.x,height)
+	actor.position = Vector2(0,maxf(size.y*.06,size.y*1.015-height)) + offset
+
+func _paint_scene() -> void:
+	if _background and _scenery.size.x > 0 and _scenery.size.y > 0:
+		Backdrop.paint(_scenery, _previous, _background, _camera, _transition, _opacity)
 
 func _draw() -> void:
 	if size.x <= 0 or size.y <= 0: return
-	if _background: Backdrop.paint(self, _previous, _background, _camera, _transition, _opacity)
 	if _cast.explicit:
 		_cast.paint(self, _camera, offset)
 		return

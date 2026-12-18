@@ -1,0 +1,16 @@
+@TEXT
+    invite.offer: 我把起手的五张牌抄下来了。换成你，会先动哪一张？今天有空的话，来试试吧。
+    invite.reunion: 昨天你拉开椅子的时候，我突然想到另一种开局。今天要不要再碰个面？
+    invite.yesterday: 昨天我等了一会儿，后来就自己试了几手。那五张牌还夹在本子里。今天呢？
+    invite.accepted: 好，说定了。我带计分纸，你带牌。
+    invite.due: 我到了。蓝色牌垫对面，给你留了个座。
+    invite.here: 这边！用自己的牌，还是试试我带的？
+    invite.attended: 见到你真好。桌子先留着，想再试一手就过来。
+    invite.declined: 那就改天吧。我把这五张牌收好，先不告诉你我的打法。
+    invite.missed: 刚才没等到你。我把那五张牌夹进本子里了。明天，你想接着试吗？
+    invite.tomorrow: 好，那就明天。还好你提前告诉我，今天我正好去挑个新卡套。
+    invite.makeup: 那明天见。这回等你坐下，我们再一起翻第一张。
+    invite.saved_seat: 昨天那一手我没动。今天见面的时候，换你先翻吧。
+    invite.welcome_back: 来啦。你看，本子里那五张，顺序都没变。
+    invite.together: 终于坐在一张桌子前了。等会儿也别急着走，我还想听听你的想法。
+    invite.blocked: 今天怕是凑不到一块儿了。改天再挑个时间吧。

@@ -1,0 +1,8 @@
+district_route("shiori")
+    set_activity("shiori")
+    set_applicant_age(24)
+    set_shift_wage(12)
+    set_budget(820)
+    set_preference("deck")
+    set_weekdays(["away", "shop", "street"])
+    set_weekends(["street", "shop", "away"])

@@ -22,6 +22,8 @@ public sealed record StoryPack(
         : Decks.Concat(FreeDecks).DistinctBy(deck => deck.Id, StringComparer.Ordinal).ToArray();
 
     public Reply[] Replies { get; init; } = [];
+    public DistrictRoute[] DistrictRoutes { get; init; } = [];
+    public ApartmentUnit[] Apartments { get; init; } = [];
     public StreetChallenge? Challenge { get; init; }
     public Booster? Booster { get; init; }
     public Booster[] ExtraBoosters { get; init; } = [];
@@ -88,6 +90,12 @@ public sealed record Rival(string Id, string Name, string Portrait);
 public sealed record StreetChallenge(string Id, string RivalId, string DeckId, int RewardDp)
 {
     public int PersonalRewardDp { get; init; } = RewardDp;
+    public string ClueActivity { get; init; } = "";
+
+    // 便签只提供同一条线索的另一种出处，不占用该活动的当日名额。
+    public bool HasNote(Duelist player) =>
+        ClueActivity.Length > 0 && player.Challenge?.ChallengeId == Id &&
+        player.ReplyId.Length == 0 && !player.Discovered.Contains(ClueActivity);
 }
 public sealed record Booster(string Id, string Name, int Cover, int Price, int Size,
     int[] Common, int[] Rare, int[] Super, int[] Ultra, int RareRate, int SuperRate, int UltraRate)
@@ -104,4 +112,12 @@ public sealed record Resident(string Id, string Name, string Portrait, string Fa
     public string FamilyId { get; init; } = Family;
     public ResidentKeepsake? Keepsake { get; init; }
 }
-public sealed record Activity(string Id, string Title, string Description, string Scene, int DpChange);
+public sealed record Activity(string Id, string Title, string Description, string Scene, int DpChange)
+{
+    public string Place { get; init; } = "";
+    public bool UsesPeriod { get; init; }
+    public string Accepts { get; init; } = "";
+    public string Clue { get; init; } = "";
+    public string RepeatScene { get; init; } = "";
+    public string RepeatDescription { get; init; } = "";
+}

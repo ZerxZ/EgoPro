@@ -63,7 +63,21 @@ static func _play(flow: Node, table: Control) -> int:
 				if option.kind=="summon" and id in TUNERS: legal.tuner = option
 				if option.kind=="activate" and id==90000309: legal.search = option
 				if option.kind=="spsummon" and id in SYNCHROS: legal.synchro = option
-			if legal.has("synchro"): item = legal.synchro
+			if legal.has("synchro"):
+				var button := "Extra_"+str(legal.synchro.id)
+				table._touch("A:Extra",Vector2.ZERO)
+				await flow._settle()
+				await flow._press(button)
+				await flow._press("Resume")
+				if table._decision.submitted or table._decision.question.id != ask.id:
+					flow._fail("previewing extra deck changed the native decision")
+					return 0
+				table._touch("A:Extra",Vector2.ZERO)
+				await flow._settle()
+				await flow._press(button)
+				await flow._page("duel","25-extra")
+				await flow._press("ConfirmExtra")
+				continue
 			elif legal.has("tuner"):
 				item = legal.tuner
 				summoned = true

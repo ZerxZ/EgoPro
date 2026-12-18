@@ -3,11 +3,13 @@ extends VBoxContainer
 
 signal inspect(card: Dictionary)
 signal order(count: int)
+signal adjusted(count: int)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
 const Face := preload("res://generated/egogui/cards/card_face.gd")
 const Packet := preload("packet.gd")
+const Style := preload("counter_style.gd")
 const Stage := preload("single_stage.gdshader")
 const Eye := preload("res://generated/starcity/art/icons/eye.svg")
 const MINT := Color("78f3cf")
@@ -33,6 +35,8 @@ var _less: Button
 var _more: Button
 var _max: Button
 var _order: Button
+var _listing := false
+var _available := 0
 
 
 func setup(words: Dictionary) -> void:
@@ -143,18 +147,13 @@ func _controls() -> void:
 	_amount.text_submitted.connect(func(_value): _order.grab_focus.call_deferred())
 	_stepper.add_child(_amount)
 	_more = _button("SingleMore","more",_step.bind(1))
-	_max = _button("SingleMax","max",func(): _select(_limit))
+	_max = _button("SingleMax","max",func(): _edit(_limit))
 	_max.custom_minimum_size.x = 116
 	_max.clip_text = true
 	_order = Skylight.button("",true)
 	_order.name = "SingleOrder"
 	_order.add_theme_font_size_override("font_size",24)
-	for state in ["normal","hover","pressed"]:
-		var surface := _order.get_theme_stylebox(state) as StyleBoxFlat
-		surface.bg_color = Palette.gold().lightened(0.1) if state=="hover" else Palette.gold()
-		surface.border_color = Palette.gold().darkened(0.28)
-	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		_order.add_theme_color_override(state,Palette.on_gold())
+	Style.paint(_order,false,true)
 	Skylight.fill(_order)
 	_order.pressed.connect(func(): order.emit(count))
 	row.add_child(_order)
@@ -175,6 +174,9 @@ func _button(id: String, key: String, callback: Callable) -> Button:
 
 func present(item: Dictionary, card: Dictionary, amount := 1) -> void:
 	var listing: bool = item.mode == "list"
+	if _listing != listing: Style.paint(_order,listing,not listing)
+	_listing = listing
+	_available = item.available
 	_card = card
 	_title.text = item.name
 	_unit.text = _words["single_detail.ask" if listing else "single_detail.unit"].format(item)
@@ -197,8 +199,7 @@ func present(item: Dictionary, card: Dictionary, amount := 1) -> void:
 		_totals[i].text = total
 		_totals[i].add_theme_font_size_override("font_size",18 if total.length()>5 else 25)
 	_hint.text = _words["single_detail.help_list" if listing else "singles.help_"+item.mode].format(item)
-	_limit = mini(1,item.limit) if listing else item.limit
-	_stepper.visible = not listing
+	_limit = item.limit
 	_amount.editable = _limit > 1
 	_amount.tooltip_text = _words["singles.quantity"].format(item)
 	_amount.accessibility_name = _amount.tooltip_text
@@ -211,14 +212,28 @@ func present(item: Dictionary, card: Dictionary, amount := 1) -> void:
 		else: _order.text = _words["single_detail.unavailable"]
 	_select(amount)
 
+func mark_listed(picked: int, limit: int) -> void:
+	if not _listing: return
+	_limit = limit
+	_amount.editable = _limit > 1
+	_max.text = _words["single_detail.max"].format({"limit":limit})
+	_order.disabled = limit == 0
+	if limit > 0: _order.text = _words["counter.discard" if picked else "single_detail.list"]
+	elif _available > 0: _order.text = _words["counter.full"]
+	_select(maxi(picked,1))
+
 
 func _input_count(value: String) -> void:
 	if value.is_empty(): return
-	_select(value.to_int() if value.is_valid_int() else count)
+	_edit(value.to_int() if value.is_valid_int() else count)
 
 
 func _step(delta: int) -> void:
-	_select(count+delta)
+	_edit(count+delta)
+
+func _edit(value: int) -> void:
+	_select(value)
+	if _listing: adjusted.emit(count)
 
 
 func _select(value: int) -> void:

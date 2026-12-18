@@ -18,23 +18,30 @@ public sealed partial class PackReaderTests
     }
 
     [Fact]
-    public void FaceLayersOnlyMatchTheirOriginalPoseAndYieldToCompletePortraits()
+    public void PortraitsPreferWebpWithinEachLanguageAndRequireAnOwnedOutfit()
     {
-        const string face = "art/actors/mei/default/shy.face.png";
-        const string sprite = "art/scenes/mei.png";
-        const string normal = "art/actors/mei/default/normal.png";
-        const string translated = "art/locales/ja/actors/mei/default/normal.png";
-        const string full = "art/actors/mei/default/shy.png";
-        var images = new HashSet<string> { face, sprite };
-        (string Texture, string? Body) Find() => StoryPortraits.ResolveLayers("mei", "default", "shy", images.Contains, "ja");
-        Assert.Equal((face, sprite), Find());
-        images.Add(normal);
-        Assert.Equal((face, normal), Find());
-        images.Add(translated);
-        Assert.Equal((translated, (string?)null), Find());
-        images.Add(full);
-        Assert.Equal((full, (string?)null), Find());
-        Assert.Throws<InvalidDataException>(() => StoryPortraits.ResolveLayers("mei", "default", "../shy", images.Contains));
+        const string sprite = "art/scenes/mei.webp";
+        const string normal = "art/actors/mei/coat/normal.webp";
+        const string shy = "art/actors/mei/coat/shy.webp";
+        const string localized = "art/locales/ja/actors/mei/coat/shy.png";
+        const string localizedWebp = "art/locales/ja/actors/mei/coat/shy.webp";
+        var images = new HashSet<string> { sprite, normal, shy, localized, localizedWebp };
+        string Find() => StoryPortraits.Resolve("mei", "coat", "shy", images.Contains, "ja_JP");
+
+        StoryLocalizedArt.ValidateOwner(localized, images);
+        Assert.Equal(localizedWebp, Find());
+        images.Remove(localizedWebp);
+        Assert.Equal(localized, Find());
+        images.Remove(localized);
+        Assert.Equal(shy, Find());
+        images.Remove(shy);
+        Assert.Equal(normal, Find());
+        Assert.Equal(sprite, StoryPortraits.Resolve("mei", "default", "shy", images.Contains));
+
+        images.Remove(normal);
+        Assert.Throws<InvalidDataException>(() => Find());
+        Assert.Throws<InvalidDataException>(() => StoryLocalizedArt.ValidateOwner(localizedWebp, images));
+        Assert.Throws<InvalidDataException>(() => StoryLocalizedArt.FindImage("art/../other/mei.png", _ => true));
     }
 
     [Fact]

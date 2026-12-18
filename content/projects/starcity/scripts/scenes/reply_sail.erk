@@ -2,6 +2,9 @@
 
 @EVENT("reply_sail")
 @KOJO homebound_ferry
-    hayate.normal: 四分钟的航程，旧港的钟慢三分钟，难怪票根上看着只过了一分钟。咱们也到啦！
-    shiori.smile: 看栈桥尽头。店主把你写的「{#reply}」折成了纸船，正举过头顶朝我们挥呢。
-    hayate.smile: 回程票四张，我买好啦！{name}，帮我拿一下包。我想空出两只手，好好抱抱店主。
+    @SCENE harbor fade 0.4
+    @SHOW hayate normal right
+    @SHOW shiori normal left
+    hayate.normal: 四分钟就靠岸了。旧港的钟慢三分钟，难怪票根上只差一分钟！
+    shiori.serious: 栈桥尽头有只纸船。这里写着「{#reply}」……{name}，是你寄出去的信。
+    hayate.sad: 背面是店主的字。「照顾好那三副牌。等我把第四副凑齐，就回来找你们。」

@@ -5,25 +5,28 @@ using Items = Godot.Collections.Array;
 
 namespace EgoPro.Game;
 
-internal sealed class StagePresenter(Reading reading, PackFiles files)
+internal sealed class StagePresenter(Reading reading, PackFiles files, bool visiting)
 {
+    // 在客厅交谈时只替换默认会面背景。去旧港等明确的剧情转场仍由 ERK 控制。
+    private string Background(string scene) => visiting && scene == "card_shop"
+        ? "res://features/world/city/lounge.tres" : files.StageBackground(scene)!;
+
     internal void Write(Map view)
     {
         var stage = reading.Stage;
-        if (stage.Background != null) view["stage_background"] = files.StageBackground(stage.Background)!;
+        if (stage.Background != null) view["stage_background"] = Background(stage.Background);
         if (stage.Camera != null) view["camera"] = Camera(stage.Camera);
         if (stage.Cast != null) view["stage_cast"] = Cast(stage.Cast);
         bool staged = stage.Background != null || stage.Camera != null || stage.Cast != null ||
             reading.Current.Beats.Any(b => b.Directions.Length != 0);
         if (stage.Cast == null && reading.Portrait is { Length: > 0 } portrait)
         {
-            var (image, body) = files.Portrait(portrait, reading.Current.Expression);
+            var image = files.Portrait(portrait, reading.Current.Expression);
             if (IsIllustration(reading.Current.SpeakerId, image))
                 view[staged ? "stage_actor" : "background"] = image;
             else
             {
                 view["portrait"] = image;
-                if (body != null) view["portrait_base"] = body;
                 view["portrait_id"] = reading.Current.SpeakerId;
             }
         }
@@ -43,7 +46,7 @@ internal sealed class StagePresenter(Reading reading, PackFiles files)
             var group = new Map();
             if (direction.Scene is { } scene)
             {
-                group["background"] = files.StageBackground(scene.Background)!;
+                group["background"] = Background(scene.Background);
                 group["transition"] = scene.Transition;
                 group["fade"] = scene.Seconds;
             }
@@ -70,15 +73,13 @@ internal sealed class StagePresenter(Reading reading, PackFiles files)
         foreach (var actor in cast)
         {
             var portrait = reading.RolePortrait(actor.Id);
-            var (image, body) = files.Portrait(portrait, actor.Expression, actor.Appearance);
-            var member = new Map
+            var image = files.Portrait(portrait, actor.Expression, actor.Appearance);
+            actors.Add(new Map
             {
                 ["id"] = actor.Id, ["position"] = actor.Position, ["seconds"] = actor.Seconds,
                 ["illustration"] = IsIllustration(actor.Id, image), ["texture"] = image,
                 ["appearance"] = actor.Appearance, ["expression"] = actor.Expression, ["blend"] = actor.BlendSeconds
-            };
-            if (body != null) member["portrait_base"] = body;
-            actors.Add(member);
+            });
         }
         return actors;
     }

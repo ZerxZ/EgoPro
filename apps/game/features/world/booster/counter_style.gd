@@ -41,3 +41,18 @@ static func paint(btn: Button, selected := false, gold := false) -> void:
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		btn.add_theme_color_override(state,ink)
 	btn.add_theme_color_override("font_disabled_color",Color("a7bbca"))
+
+static func enable_inspect(face: Control, id: String, caption: String, handler: Callable) -> void:
+	if not is_instance_valid(face): return
+	var view := Button.new()
+	view.name = id
+	view.accessibility_name = caption
+	view.tooltip_text = caption
+	view.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal","pressed","hover"]:
+		var tint := Color.TRANSPARENT if state=="normal" else Color(Palette.glow(),0.09)
+		view.add_theme_stylebox_override(state,Skylight.panel(tint,10))
+	view.add_theme_stylebox_override("focus",Palette.ring())
+	view.pressed.connect(handler)
+	face.add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

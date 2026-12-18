@@ -88,9 +88,15 @@ func _interruption(waiting: String) -> void:
 	context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(context)
 
+static func outcome_reason(report: Dictionary, labels: Dictionary) -> String:
+	var reason: String = labels.get("arena.reason." + report.win_type,"")
+	if not "{team}" in reason: return reason
+	if report.winner not in ["TeamA","TeamB"]: return ""
+	return reason.format({"team":labels["arena.team_b" if report.winner=="TeamA" else "arena.team_a"]})
+
 func _summary(body: VBoxContainer) -> void:
 	var title: String = _words["arena.outcome." + result.winner]
-	var reason: String = _words.get("arena.reason." + result.win_type,"")
+	var reason := outcome_reason(result,_words)
 	body.add_child(_heading(title if reason.is_empty() else title+"   ·   "+reason,38,Palette.ink()))
 	_teams = BoxContainer.new()
 	_teams.add_theme_constant_override("separation",18)

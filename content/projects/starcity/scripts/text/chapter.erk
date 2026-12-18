@@ -1,4 +1,9 @@
 @TEXT
     chapter.intro: 涂山三姐妹交给你的钥匙，能打开公寓楼下那间卡店。开门的第一天，失踪的店主寄来了一封信。
     letter.address: 给店主  /  星辉城旧港
-    letter.note: 您寄来的三副牌，都有了主人。我们弄清楚那三分钟是怎么回事了。等您收到这封信……
+    letter.note: 你留的三副牌，已经有了主人。我们对过了票根，也听见了旧港迟到的钟声。沿着你刻在柜台下的那条路走，尽头有一盏灯亮着。
+    letter.ending: 这一次，我们{title}。
+    letter.envelope: 信封背面那行小字，还沾着一点海盐。
+    letter.inscription: 「要找我，就去旧港。记得把表拨慢三分钟。」
+    letter.unsolved: 顺着线索查下去。记在信封上的发现，明天还在。
+    letter.sign: —— {name}，星辉卡店

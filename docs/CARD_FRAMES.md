@@ -36,7 +36,7 @@ MDPro3、YGOPro 系列和自定义 CDB 的卡片共用[画窗取景](../modules/
 
 ## 住民怪兽的透明全身图
 
-[龙宫三姐妹](../content/mods/ryugu_sisters/README.md)在住民 ERC 中用 `set_full_portrait` 关联透明 PNG。大厅相册与大卡面共用[印刷层](../modules/egogui/godot/cards/keepsake/keepsake_print.gd)。全身图等比放入标题与图注之间，效果版缩短画窗。人物保留原色，独立[冰晶背景](../modules/egogui/godot/cards/keepsake/crystal.gdshader)负责动效。全身图小卡等比放入同一张透明立绘，使用静态底色。未声明独立全身图的普通卡仍按上表绘制。
+[龙宫三姐妹](../content/mods/ryugu_sisters/README.md)在住民 ERC 中用 `set_full_portrait` 关联独立透明 WebP 全身图。大厅相册与大卡面共用[印刷层](../modules/egogui/godot/cards/keepsake/keepsake_print.gd)。全身图等比放入标题与图注之间，效果版缩短画窗。人物保留原色，独立[冰晶背景](../modules/egogui/godot/cards/keepsake/crystal.gdshader)负责动效。全身图小卡等比放入同一张透明立绘，使用静态底色。未声明独立全身图的普通卡仍按上表绘制。
 
 ## 阅读顺序和图标
 

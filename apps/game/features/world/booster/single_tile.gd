@@ -10,6 +10,7 @@ const Gem := preload("res://generated/starcity/art/icons/gem.svg")
 var key: String
 var _title: Label
 var _rarity: Color
+var _quantity: Label
 
 
 func setup(item: Dictionary, words: Dictionary, chosen: bool) -> void:
@@ -63,11 +64,26 @@ func setup(item: Dictionary, words: Dictionary, chosen: bool) -> void:
 	Skylight.fill(amount)
 	cost.add_child(amount)
 	if item.disabled: cost.modulate.a = 0.6
+	if item.mode == "list":
+		_quantity = Skylight.label("",18,Palette.on_gold())
+		_quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_quantity.custom_minimum_size.x = 62
+		cost.add_child(_quantity)
+		quantity(item.get("picked",0))
 	var ring := Palette.ring()
 	ring.skew = Vector2.ZERO
 	ring.border_color = Palette.glow()
 	add_theme_stylebox_override("focus",ring)
 	highlight(chosen)
+
+func quantity(value: int) -> void:
+	if not _quantity: return
+	_quantity.text = "✓ ×"+str(value) if value else "＋"
+	var chip := Skylight.panel(Palette.gold() if value else Palette.deep(),5)
+	chip.set_border_width_all(1)
+	chip.border_color = Palette.gold() if value else Palette.glow()
+	_quantity.add_theme_stylebox_override("normal",chip)
+	_quantity.add_theme_color_override("font_color",Palette.on_gold() if value else Color.WHITE)
 
 
 func highlight(chosen: bool) -> void:

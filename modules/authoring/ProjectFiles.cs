@@ -73,17 +73,25 @@ internal sealed class ProjectFiles
 
     private void AddArt(string root, bool mod = false)
     {
-        var files = Files(root, "art").ToArray();
+        var files = Files(root, "art").Where(path => Path.GetExtension(path) is ".webp" or ".png").ToArray();
         var local = files.ToHashSet(StringComparer.Ordinal);
+        // 先检查已经装入的包。同包允许两种格式并存，换扩展名不能覆盖别的包的立绘。
+        if (mod)
+            foreach (string scene in files.Where(p => p.StartsWith("art/scenes/", StringComparison.Ordinal)))
+                if (StoryLocalizedArt.FindImage(scene, Art.ContainsKey) is { } existing)
+                    throw new InvalidDataException($"{root} 的 {scene} 不允许覆盖 {existing}");
+
         foreach (var path in files)
         {
-            if (!path.EndsWith(".png", StringComparison.Ordinal)) continue;
             StoryLocalizedArt.ValidateOwner(path, local);
             if (path.StartsWith("art/actors/", StringComparison.Ordinal))
             {
                 var parts = path.Split('/');
-                if (parts.Length != 5 || !local.Contains($"art/scenes/{parts[2]}.png"))
-                    throw new InvalidDataException($"{path} 需要同包基础立绘和外观目录");
+                if (parts.Length != 5 || Path.GetFileNameWithoutExtension(parts[^1]).Contains('.'))
+                    throw new InvalidDataException($"{path} 需要按外观目录提供完整表情立绘");
+                string scene = $"art/scenes/{parts[2]}.png";
+                if (StoryLocalizedArt.FindImage(scene, local.Contains) == null)
+                    throw new InvalidDataException($"{path} 需要同包基础立绘 {Path.ChangeExtension(scene, ".webp")} 或 {scene}");
             }
             if (mod && !path.StartsWith("art/scenes/", StringComparison.Ordinal)
                 && !path.StartsWith(StoryLocalizedArt.Prefix, StringComparison.Ordinal)

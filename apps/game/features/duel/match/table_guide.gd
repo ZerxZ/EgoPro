@@ -25,7 +25,7 @@ func setup(words: Dictionary) -> void:
 	_hint.add_theme_constant_override("outline_size",6)
 	add_child(_hint)
 	for kind in ["to_battle_phase","to_m2","to_end_phase"]:
-		var button := UI.button(self,"Go_"+kind,words["play."+kind],_act.bind(kind),true,52)
+		var button := UI.button(self,"Go_"+kind,words["play."+kind],_act.bind(kind),kind!="to_end_phase",52)
 		button.icon = Swords if kind=="to_battle_phase" else End
 		button.add_theme_constant_override("icon_max_width",20)
 		button.hide()

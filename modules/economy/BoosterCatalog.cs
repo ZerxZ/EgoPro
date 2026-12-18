@@ -19,14 +19,20 @@ public sealed class BoosterCatalog
         }
     }
 
-    public PackInventory Stock(Duelist player, string productId)
+    internal IEnumerable<string> ProductIds => _shops.Keys;
+    internal PackSpecification? Current(string id) => _shops.GetValueOrDefault(id)?.Specification;
+
+    public PackInventory Stock(Duelist player, string productId) =>
+        FindStock(player, productId) ?? throw new CampaignException("error.intent");
+
+    internal PackInventory? FindStock(Duelist player, string productId)
     {
         if (string.IsNullOrWhiteSpace(productId)) throw new CampaignException("error.intent");
         if (productId == _primary || _primary == null && productId == MainId(player.Inventory))
             return player.Inventory;
         var saved = player.Supplements.FirstOrDefault(entry => entry.Id == productId);
         if (saved != null) return saved.Inventory;
-        return _shops.ContainsKey(productId) ? PackInventory.Empty : throw new CampaignException("error.intent");
+        return _shops.ContainsKey(productId) ? PackInventory.Empty : null;
     }
 
     public Booster Product(Duelist player, string productId)
@@ -35,8 +41,12 @@ public sealed class BoosterCatalog
         return (Stock(player, productId).Specification ?? current.Specification).Product();
     }
 
-    public PackInventory Grant(Duelist player) => _primary == null
-        ? player.Inventory : Offer(player.Inventory, _primary).Grant(player.Inventory);
+    public PackInventory Grant(Duelist player)
+    {
+        if (_primary == null) return player.Inventory;
+        var shop = Offer(player.Inventory, _primary);
+        return KeepBatch(player, shop.Grant(player.Inventory), shop.Specification);
+    }
 
     public Duelist BuySealed(Duelist player, string productId, int count = 1) =>
         Settle(player, productId, (shop, account) => shop.BuySealed(account, count));
@@ -65,18 +75,36 @@ public sealed class BoosterCatalog
     {
         var stock = Stock(player, id);
         var shop = Offer(stock, id);
-        if (id == _primary) return apply(shop, player);
         // 单包交易只读本包计数。结果写回对应商品，不覆盖默认包的首胜赠包或收据。
-        var result = apply(shop, player with { Inventory = stock });
-        var row = new Supplement(id, result.Inventory);
+        var result = apply(shop, id == _primary ? player : player with { Inventory = stock });
+        var updated = KeepBatch(player, result.Inventory, shop.Specification);
+        return ReplaceStock(player with { Dp = result.Dp }, id, updated);
+    }
+
+    // 个人最后一包拆完时，陈列品仍须按原批次撤回。进货和首胜赠包都要给撤回预留数量空间。
+    private static PackInventory KeepBatch(Duelist player, PackInventory stock, PackSpecification batch)
+    {
+        int listed = player.PackShelf.FirstOrDefault(p => p.Id == batch.Id)?.Quantity ?? 0;
+        if (listed == 0) return stock;
+        if (stock.Sealed > int.MaxValue - listed) throw new CampaignException("error.limit");
+        return stock.Specification == null ? stock with { Specification = batch } : stock;
+    }
+
+    internal Duelist ReplaceStock(Duelist player, string id, PackInventory stock)
+    {
+        if (id == _primary || _primary == null && id == MainId(player.Inventory))
+            return player with { Inventory = stock };
         var lines = player.Supplements;
         var previous = lines.FirstOrDefault(entry => entry.Id == id);
-        return player with { Dp = result.Dp, Supplements = previous == null ? lines.Add(row) : lines.Replace(previous, row) };
+        if (BoosterArchive.Empty(stock))
+            return previous == null ? player : player with { Supplements = lines.Remove(previous) };
+        var row = new Supplement(id, stock);
+        return player with { Supplements = previous == null ? lines.Add(row) : lines.Replace(previous, row) };
     }
 
     public bool Valid(Duelist player)
     {
-        if (player.Inventory is not { } main || player.Supplements.IsDefault) return false;
+        if (player.Inventory is not { } main || player.Supplements.IsDefault || player.PackShelf.IsDefault) return false;
         string? primary = _primary ?? MainId(main);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var receipts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -93,7 +121,8 @@ public sealed class BoosterCatalog
 
         bool Accept(string id, PackInventory stock, PackSpecification? previous)
         {
-            return !string.IsNullOrWhiteSpace(id) && seen.Add(id) && BoosterArchive.Valid(stock, id, previous) &&
+            int listed = player.PackShelf.FirstOrDefault(p => p?.Id == id)?.Quantity ?? 0;
+            return !string.IsNullOrWhiteSpace(id) && seen.Add(id) && BoosterArchive.Valid(stock, id, previous, listed) &&
                    (stock.Last == null || receipts.Add(stock.Last.Id));
         }
     }

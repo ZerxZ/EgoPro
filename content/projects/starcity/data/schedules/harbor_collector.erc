@@ -1,0 +1,5 @@
+district_route("harbor_collector")
+    set_budget(240)
+    set_preference("UR")
+    set_weekdays(["shop", "shop", "away"])
+    set_weekends(["shop", "street", "shop"])

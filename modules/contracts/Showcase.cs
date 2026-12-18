@@ -12,6 +12,6 @@ public sealed record DisplaySale(int Code, int Count, long Revenue, int LastSale
 
 public sealed record Showcase(ImmutableArray<DisplaySlot> Slots, ImmutableArray<DisplaySale> Sales, long Sold, long Revenue)
 {
-    public const int Capacity = 3;
+    public const int Capacity = 999;
     public static Showcase Empty { get; } = new([], [], 0, 0);
 }

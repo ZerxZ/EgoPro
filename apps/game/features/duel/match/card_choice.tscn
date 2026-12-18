@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://generated/starcity/art/icons/eye.svg" id="3"]
 [ext_resource type="Shader" path="res://features/duel/match/choice_glass.gdshader" id="4"]
 [ext_resource type="Script" path="res://features/duel/match/choice_sequence.gd" id="5"]
+[ext_resource type="Script" path="res://features/duel/match/response_bar.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="Glass"]
 resource_local_to_scene = true
@@ -59,6 +60,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(52,42)
 layout_mode = 2
 mouse_default_cursor_shape = 2
+
+[node name="ResponseBar" type="Button" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("6")
 
 [node name="Gallery" type="PanelContainer" parent="Body"]
 unique_name_in_owner = true

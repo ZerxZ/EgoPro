@@ -95,6 +95,8 @@ internal sealed class PlayerBoard
             decision = decision with { Purpose = _locations.Purpose };
         if (decision is { Type: "announce_number" or "select_option" } && _trace.ResolvingEffect is { } resolving)
             decision = decision with { ResolvingEffect = resolving };
+        if (decision is { Type: "select_chain" } && _trace.ResponseTo is { } response)
+            decision = decision with { ResponseTo = response };
         var (activations, tracked) = _effects.Capture();
         var visible = ImmutableArray.CreateBuilder<CardIdentity>();
         foreach (var id in tracked)

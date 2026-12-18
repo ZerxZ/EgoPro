@@ -10,6 +10,7 @@ namespace EgoPro.Authoring;
 public sealed record ProjectReview(StoryPack Pack, int CardCount, IReadOnlyList<string> ArtErrors)
 {
     private CardBook? Book { get; init; }
+    public IReadOnlyDictionary<string, string> Portraits { get; private init; } = new Dictionary<string, string>();
 
     public CardData? FindCard(int id) => Book?.Contains(id) == true ? Book[id] : null;
 
@@ -30,7 +31,11 @@ public sealed record ProjectReview(StoryPack Pack, int CardCount, IReadOnlyList<
         var sources = CardSources(source.Scripts);
         var (pack, book) = ReadContent(source, source.Languages.Open(locale));
         var errors = Artwork.Check(source.Art, sources, pack).ToArray();
-        return new ProjectReview(pack, book.Count, errors) { Book = book };
+        var portraits = pack.Rivals.Select(r => r.Portrait).Concat(pack.Residents.Select(r => r.Portrait))
+            .Distinct(StringComparer.Ordinal)
+            .ToDictionary(id => id, id => StoryPortraits.Resolve(id, "default", "normal", source.Art.ContainsKey, locale),
+                StringComparer.Ordinal);
+        return new ProjectReview(pack, book.Count, errors) { Book = book, Portraits = portraits };
     }
 
     private static (StoryPack Pack, CardBook Cards) ReadContent(ProjectFiles source, StoryLocalization texts)

@@ -126,7 +126,7 @@ func confirm(title: String, note: String, yes: String, action: Callable, no: Str
 	_body.add_child(msg)
 	var row := Style.row(_body)
 	var back := UI.button(row,"Resume",no,_apply.bind(reject) if reject.is_valid() else close)
-	var ok := UI.button(row,"Accept",yes,_apply.bind(action),true)
+	var ok := UI.button(row,"Accept",yes,_apply.bind(action))
 	Style.fill(back)
 	Style.fill(ok)
 	locked = reject.is_valid()
@@ -271,6 +271,15 @@ func overview(frame: Dictionary) -> void:
 
 func context(items: Array, anchor: Vector2, decision: RefCounted, on_pick := Callable()) -> void:
 	if items.is_empty(): return
+	if items.all(func(c): return c.zone == "Extra" and not c.card.is_empty() and c.kind in ["spsummon","activate"]):
+		_open(words["zone.Extra"],false,Vector2(790,545))
+		var gallery := preload("extra_gallery.gd").new()
+		_body.add_child(gallery)
+		gallery.cancelled.connect(close)
+		gallery.chosen.connect(func(item: Dictionary):
+			_apply(on_pick.bind(item) if on_pick.is_valid() else pick.emit.bind(item)))
+		gallery.present(items,words)
+		return
 	_anchor = anchor
 	if CardAction.supports(items, decision):
 		_open("", true, CardAction.extent(items.size()), "actions")

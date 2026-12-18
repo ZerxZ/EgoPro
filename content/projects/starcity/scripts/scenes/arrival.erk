@@ -1,6 +1,11 @@
 @EVENT("arrival")
 @KOJO three_seats
     @SCENE card_shop
+    @SHOW hayate proud right
+    @SHOW shiori normal left
     hayate.proud: 那我收下「{hayate}」！柜台后面正中间那个位子，给我的冠军照留着啊。
+    @CAMERA left 1.08 0.3
     shiori.serious: 我拿「{shiori}」。等等……信封背面还有一行小字。
-    shiori.smile: 「要找我，就去旧港。记得把表拨慢三分钟。」
+    shiori.normal: 「要找我，就去旧港。记得把表拨慢三分钟。」……{name}，先收着吧。等你安顿好了，我们再慢慢查。
+    hayate.smile: 明早我去滨海街区。想试试那副牌，就带去练习桌。白栞可早就等着跟你比了！
+    shiori.smile: 今晚先回二楼休息。明天开不开店，几点出门，全听你的。

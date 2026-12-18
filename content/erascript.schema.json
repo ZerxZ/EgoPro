@@ -2206,6 +2206,311 @@
       ]
     },
     {
+      "kind": "district_route",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "街区公开行程，按人物 ID 分文件。地点为 shop、street 或 away",
+      "topLevelSnippet": "district_route(\"${1:district_route_key}\")\n    $0",
+      "fields": {
+        "activity": {
+          "name": "activity",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "同地时可以发起的活动 ID，与 scene 互斥",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "scene": {
+          "name": "scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "本人在场时的独立 ERK 对话，不结算活动奖励，与 activity 互斥",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "budget": {
+          "name": "budget",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每日散卡消费上限（DP），与 preference 同时设置或省略",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "preference": {
+          "name": "preference",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "可负担的散卡中优先选此稀有度。宿敌可填 deck，优先自己本档卡组中的卡",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [
+            "N",
+            "R",
+            "SR",
+            "UR",
+            "deck"
+          ],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
+        "weekdays": {
+          "name": "weekdays",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "周一至周五 09:00、14:00、18:00 的地点",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
+        "weekends": {
+          "name": "weekends",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "周六与周日三个时段的地点",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_activity",
+          "signature": {
+            "parameters": [
+              {
+                "name": "activity",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "同地时可以发起的活动 ID，与 scene 互斥",
+          "documentation": "【.erc district_route】同地时可以发起的活动 ID，与 scene 互斥",
+          "snippet": "set_activity(\"${1:activity}\")"
+        },
+        {
+          "name": "set_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "本人在场时的独立 ERK 对话，不结算活动奖励，与 activity 互斥",
+          "documentation": "【.erc district_route】本人在场时的独立 ERK 对话，不结算活动奖励，与 activity 互斥",
+          "snippet": "set_scene(\"${1:scene}\")"
+        },
+        {
+          "name": "set_budget",
+          "signature": {
+            "parameters": [
+              {
+                "name": "budget",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每日散卡消费上限（DP），与 preference 同时设置或省略",
+          "documentation": "【.erc district_route】每日散卡消费上限（DP），与 preference 同时设置或省略 范围 [1, 999999]",
+          "snippet": "set_budget(${1:0})"
+        },
+        {
+          "name": "set_preference",
+          "signature": {
+            "parameters": [
+              {
+                "name": "preference",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "可负担的散卡中优先选此稀有度。宿敌可填 deck，优先自己本档卡组中的卡",
+          "documentation": "【.erc district_route】可负担的散卡中优先选此稀有度。宿敌可填 deck，优先自己本档卡组中的卡 允许 N / R / SR / UR / deck",
+          "snippet": "set_preference(\"${1|N,R,SR,UR,deck|}\")"
+        },
+        {
+          "name": "set_weekdays",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekdays",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "周一至周五 09:00、14:00、18:00 的地点",
+          "documentation": "【.erc district_route】周一至周五 09:00、14:00、18:00 的地点",
+          "snippet": "set_weekdays(\"${1:item}\")"
+        },
+        {
+          "name": "add_weekdays",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekdays",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 weekdays 列表项",
+          "documentation": "【.erc district_route】追加 weekdays 列表项",
+          "snippet": "add_weekdays(\"${1:item}\")"
+        },
+        {
+          "name": "set_weekends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekends",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "周六与周日三个时段的地点",
+          "documentation": "【.erc district_route】周六与周日三个时段的地点",
+          "snippet": "set_weekends(\"${1:item}\")"
+        },
+        {
+          "name": "add_weekends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekends",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 weekends 列表项",
+          "documentation": "【.erc district_route】追加 weekends 列表项",
+          "snippet": "add_weekends(\"${1:item}\")"
+        },
+        {
+          "name": "district_route_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 district_route 作用域",
+          "documentation": "【.erc】显式闭合当前 `district_route(...)` 作用域块。",
+          "snippet": "district_route_end()"
+        }
+      ]
+    },
+    {
       "kind": "reply",
       "aliases": [],
       "registryName": null,

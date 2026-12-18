@@ -315,11 +315,13 @@ static func run(flow: Node) -> void:
 	await flow._page("duel","33-3d")
 	var window := flow.get_window()
 	var original := window.size
-	for size in [Vector2i(620,1070),Vector2i(1760,780)]:
+	var layouts := [Vector2i(800,600),Vector2i(1760,780)]
+	if "25-player-620" in flow.shot_names: layouts.append(Vector2i(620,1070))
+	for size: Vector2i in layouts:
 		window.size = size
 		await flow._page("duel","25-player-"+str(size.x))
-		if info.visible != (size.x > size.y) or table.get_node("Cover").visible:
-			flow._fail("rotation lost the sidebar preference or opened a modal")
+		if window.size != size or info.visible != (size.x > size.y) or table.get_node("Cover").visible:
+			flow._fail("sidebar or window mismatch at %s, got %s, table %s" % [size,window.size,table.size])
 			return
 	window.size = original
 	await flow._settle()

@@ -10,6 +10,8 @@ const Zoom := preload("res://generated/egogui/cards/card_zoom.gd")
 var store: Dictionary
 var _mode := ""
 var _window := WindowDisplay.new()
+var _inquiry := preload("inquiry_button.gd").new()
+var _at_door := false
 var _body := Control.new()
 var _header := PanelContainer.new()
 var _shop: Label
@@ -30,7 +32,10 @@ func setup(model: Dictionary) -> void:
 	canvas.add_child(_body)
 	_body.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_body.add_child(_window)
-	_window.setup(words)
+	_window.setup(words, model.visitor)
+	_window.journal.request.connect(func(verb): intent.emit(verb,{}))
+	_window.journal.configured.connect(func(options: Dictionary): intent.emit("shop_configure",options))
+	_window.journal.scheduled.connect(func(options: Dictionary): intent.emit("shop_schedule",options))
 	_window.browse.connect(_switch)
 	_window.request.connect(_rack_action)
 	_window.inspect.connect(_inspect)
@@ -40,10 +45,15 @@ func setup(model: Dictionary) -> void:
 	bg.set_content_margin_all(15)
 	_toast.add_theme_stylebox_override("normal",bg)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.mouse_filter = MOUSE_FILTER_IGNORE
 	_toast.hide()
 	canvas.add_child(_toast)
+	_inquiry.pressed.connect(_toast.hide)
 	adapt()
 	_switch("buy" if store.target else "display")
+	if model.get("open_inquiry",false):
+		_at_door = true
+		_inquiry.open()
 
 func _build_header() -> void:
 	_body.add_child(_header)
@@ -57,21 +67,41 @@ func _build_header() -> void:
 	var nav := Skylight.row(strip,8)
 	Skylight.fill(nav)
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
-	for key: String in ["display","buy","sell","buyback"]:
-		var title: String = words["counter.display" if key=="display" else "singles."+key]
+	for key: String in ["display","list","buy","sell","buyback"]:
+		var title: String = words[("counter." if key in ["display","list"] else "singles.")+key]
 		_tabs[key] = Style.button(nav,"Single"+key.capitalize(),title,_switch.bind(key))
+	strip.add_child(_inquiry)
+	_inquiry.setup(words,_body)
+	_inquiry.remember.connect(func(buyer: String, code: int):
+		intent.emit("single_inquiry",{"key":buyer,"count":str(code)}))
+	_inquiry.locate.connect(_locate)
+	_inquiry.inspect.connect(_inspect)
+	_inquiry.dismissed.connect(func():
+		if _at_door: intent.emit("back",{}))
+	_inquiry.present(store)
 	_funds = Skylight.label("",27,Palette.gold())
 	strip.add_child(_funds)
 
+func _locate(action_name: String, code: int, slot: int) -> void:
+	_at_door = false
+	if action_name == "show":
+		_switch("display")
+		_window.show_slot(slot)
+	elif action_name == _mode:
+		_directory.show_code(code)
+	else:
+		_window.suggested = code
+		_switch(action_name)
+
 func _switch(mode: String) -> void:
-	if _bill or _zoom: return
+	if _bill or _zoom or mode == _mode: return
 	var initial := _mode.is_empty()
 	_mode = mode
 	_toast.hide()
 	_funds.text = words["challenge.balance"].format(store)
 	for key: String in _tabs:
 		Style.paint(_tabs[key],key==mode,false)
-	_shop.text = words["counter.select"].format({"slot":_window.slot}) if mode=="list" else words["counter.title"]
+	_shop.text = words["counter.title"]
 	_day.visible = not tall and mode!="list"
 	_window.visible = mode=="display"
 	if _window.visible:
@@ -84,28 +114,48 @@ func _switch(mode: String) -> void:
 			_body.add_child(_directory)
 			_directory.setup(words)
 			_directory.order.connect(_order)
+			_directory.list_requested.connect(_list_batch)
 			_directory.inspect.connect(_inspect)
 			_directory.buy_requested.connect(_switch.bind("buy"))
 			adapt()
 		_directory.show()
 		_directory.present(mode,store,true)
 		if _tabs.has(mode): _tabs[mode].grab_focus()
-		if initial or mode=="list": _directory.focus_selection.call_deferred()
+		if _window.suggested:
+			_directory.show_code.call_deferred(_window.suggested)
+			_window.suggested = 0
+		elif initial or mode=="list": _directory.focus_selection.call_deferred()
+
+func _list_batch(lines: String) -> void:
+	if _mode=="list" and not _bill and not _zoom:
+		intent.emit("single_list_batch",{"lines":lines})
 
 func _order(key: String, count: int) -> void:
 	if _bill or _zoom: return
-	var quantity := _window.slot if _mode=="list" else count
-	intent.emit("single_"+_mode,{"key":key,"count":str(quantity)})
+	intent.emit("single_"+_mode,{"key":key,"count":str(count)})
 
 func _rack_action(verb: String) -> void:
 	if not _bill and not _zoom:
 		intent.emit("single_"+verb,{"count":str(_window.slot)})
 
 func refresh(model: Dictionary) -> void:
+	if model.has("journal"):
+		if model.has("store"):
+			store.merge(model.store,true)
+			_inquiry.present(store)
+			_window.present(store)
+		_window.journal.present(model.journal)
+		return
 	var delta: Dictionary = model.store
+	var recorded: bool = store.inquiry.get("action","") == "ask" and delta.inquiry.get("active",false)
 	store.erase("done")
 	store.erase("pending")
 	store.merge(delta,true)
+	_inquiry.present(store)
+	if recorded:
+		_window.present(store)
+		_inquiry.open(false)
+		return
 	_funds.text = words["challenge.balance"].format(store)
 	if store.has("pending"):
 		_show_bill(store.pending)
@@ -150,8 +200,16 @@ func _show_change(result: Dictionary) -> void:
 	caption.action = words["counter.checkout" if result.mode=="checkout" else "singles."+result.mode]
 	caption.delta = "%+d" % (result.after-result.before)
 	_toast.text = words["singles.done"].format(caption)
+	if result.get("buyer",""): _toast.text = words["inquiry.sale"].format(caption)
+	_toast.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_toast.reset_size()
-	_toast.position = Vector2((canvas.size.x-_toast.size.x)*0.5,118)
+	if result.mode=="checkout":
+		_toast.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_window.place_receipt(_toast)
+	else:
+		if _toast.get_parent() != canvas: _toast.reparent(canvas,false)
+		_toast.set_anchors_preset(PRESET_TOP_LEFT)
+		_toast.position = Vector2((canvas.size.x-_toast.size.x)*0.5,118)
 	_toast.show()
 	_toast.modulate.a = 1.0
 	if _fade: _fade.kill()
@@ -171,9 +229,11 @@ func _back() -> void:
 	if not close_modal(): intent.emit("back",{})
 
 func close_modal() -> bool:
+	if _window.journal.close(): return true
 	if _zoom:
 		_zoom.close()
 		_zoom = null
+	elif _inquiry.dismiss(): return true
 	elif _bill: _decide(false)
 	elif _mode=="list": _switch("display")
 	else: return false
@@ -186,9 +246,10 @@ func adapt() -> void:
 	_header.size = Vector2(canvas.size.x-pad*2,80)
 	_shop.visible = not tall
 	_day.visible = not tall and _mode!="list"
-	for btn: Button in _tabs.values(): btn.custom_minimum_size.x = 94 if tall else 140
+	for btn: Button in _tabs.values(): btn.custom_minimum_size.x = 82 if tall else 116
 	_window.position = Vector2(pad,112)
-	_window.size = canvas.size-Vector2(2*pad,134)
+	var room := canvas.size-Vector2(2*pad,134)
+	_window.size = room
 	if _directory:
 		_directory.position = _window.position
-		_directory.size = _window.size
+		_directory.size = room

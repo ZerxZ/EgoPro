@@ -40,14 +40,15 @@ internal static class BoosterArchive
         return editions.Add(new PackEdition(product, count));
     }
 
-    internal static bool Valid(PackInventory stock, string id, PackSpecification? legacy)
+    internal static bool Valid(PackInventory stock, string id, PackSpecification? legacy, int listed = 0)
     {
         if (stock.Sealed < 0 || stock.Opened < 0 || stock.Cards.IsDefault || stock.Editions.IsDefault) return false;
+        if (listed < 0 || stock.Sealed > int.MaxValue - listed) return false;
         if (stock.Specification is { } sealedPack)
         {
-            if (stock.Sealed == 0 || !ValidProduct(sealedPack, id)) return false;
+            if (stock.Sealed + listed == 0 || !ValidProduct(sealedPack, id)) return false;
         }
-        else if (stock.Sealed > 0 && (legacy == null || !stock.Editions.IsEmpty)) return false;
+        else if (listed > 0 || stock.Sealed > 0 && (legacy == null || !stock.Editions.IsEmpty)) return false;
         if (stock.Opened == 0) return stock.Cards.IsEmpty && stock.Last == null && stock.Editions.IsEmpty;
         if (stock.Last is not { } last || last.PackId != id || string.IsNullOrWhiteSpace(last.PackName) ||
             last.Id is not { Length: 32 } || !Guid.TryParseExact(last.Id, "N", out var guid) || guid == Guid.Empty ||

@@ -24,6 +24,7 @@ public sealed class FrontDesk
     public Deck[] DuelDecks => Borrowed is { } round ? [round.Player, story.Table!.Opponent] :
         TrialDeck is { } trial ? [trial, .. Workshop.Playable] : Workshop.Playable;
     private bool _shoppingForDraft;
+    private bool _fromCardRoom;
 
     public FrontDesk(Prologue story, string directory)
     {
@@ -43,6 +44,34 @@ public sealed class FrontDesk
         }
     }
 
+    public void ConfigureShop(long revision, bool open, ShopAutomation settings)
+    {
+        if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
+        story.ConfigureShop(story.Revision, open, settings);
+        Revision++;
+    }
+
+    public void DecorateRoom(long revision, string room, RoomDesign design)
+    {
+        if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
+        story.DecorateRoom(story.Revision, room, design);
+        Revision++;
+    }
+
+    public void ChangeLease(long revision, string action, string tenant, int suite, int target = 0)
+    {
+        if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
+        story.ChangeLease(story.Revision, action, tenant, suite, target);
+        Revision++;
+    }
+
+    public void ScheduleStaff(long revision, IReadOnlyList<string> hired, IReadOnlyList<string> slots)
+    {
+        if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
+        story.ScheduleStaff(story.Revision, hired, slots);
+        Revision++;
+    }
+
     public void Act(long revision, string action, string value = "", string gender = "")
     {
         if (revision != Revision) throw new CampaignException("error.stale");
@@ -51,6 +80,7 @@ public sealed class FrontDesk
         {
             Area.Title when action == "enter" => Area.Home,
             Area.Home => Home(action, value),
+            Area.Story when action == "deck_room" => EditAtHome(),
             Area.Story when action == "edit_story" && story.Screen == Page.Challenge && story.PersonalRoute => Workshop.OpenPersonal(),
             Area.Story when action is "borrow" or "personal" && story.Screen == Page.Challenge &&
                 story.PersonalRoute == (action == "personal") && story.Table is { } table => StartChallenge(table),
@@ -96,12 +126,28 @@ public sealed class FrontDesk
         return Area.Duel;
     }
 
+    private Area EditAtHome()
+    {
+        story.Act(story.Revision, "deck_room");
+        try
+        {
+            var area = Workshop.OpenPersonal();
+            _fromCardRoom = true;
+            return area;
+        }
+        catch
+        {
+            story.Act(story.Revision, "back");
+            throw;
+        }
+    }
+
     private Area FromPersonal(string action, string value)
     {
         if (action is "shop" or "shop_pack" or "shop_box" or "shop_single")
         {
             story.Act(story.Revision, action, value);
-            story.Singles?.ProtectDraft(story.ActiveDeck, Workshop.Current!);
+            Workshop.ProtectShopDraft(story);
             _shoppingForDraft = true;
             Workshop.ClearSelection();
             return Area.Story;
@@ -109,12 +155,15 @@ public sealed class FrontDesk
         if (action == "back")
         {
             Workshop.ClearSelection();
+            if (_fromCardRoom) story.Act(story.Revision, "back");
+            _fromCardRoom = false;
             return Area.Story;
         }
         if (action is not ("duel" or "local_trial") || Workshop.Current is not { Dirty: false } draft ||
             Workshop.Stock is not { CanPlay: true } || draft.HasExternal != (action == "local_trial"))
             throw new CampaignException("error.intent");
         Workshop.StartPersonal(story.Table!);
+        _fromCardRoom = false;
         LocalTrial = draft.HasExternal;
         Workshop.ClearSelection();
         return Area.Duel;
@@ -156,9 +205,12 @@ public sealed class FrontDesk
 
     private Area Play(string action, string value, string gender)
     {
-        story.Act(story.Revision, action, value, gender);
-        if (_shoppingForDraft && action == "singles")
-            story.Singles!.ProtectDraft(story.ActiveDeck, Workshop.Current!);
+        bool protectDraft = (action is "confirm" or "district_wait" ||
+            action == "advance" && story.Screen == Page.Dialogue && story.Dialogue.RequiresSettlement) &&
+            story.Current is { } player && Workshop.HasStoryDraft(player.Id);
+        story.Act(story.Revision, action, value, gender, protectDraft);
+        if (action is "retail" or "browse_box" or "singles" or "district_meet" or "district_inquiry")
+            Workshop.ProtectShopDraft(story);
         if (_shoppingForDraft && story.Screen == Page.Challenge)
         {
             _shoppingForDraft = false;

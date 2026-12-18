@@ -4,6 +4,7 @@ extends ScrollContainer
 signal picked(key: String)
 
 const Tile := preload("single_tile.gd")
+const Stand := preload("display_stand.gd")
 const EDGE := 6
 const GAP := 12
 
@@ -11,7 +12,8 @@ var _words: Dictionary
 var _items: Array = []
 var _selected := ""
 var _surface := Control.new()
-var _cells: Dictionary[int,Tile] = {}
+var _cells: Dictionary = {}
+var _display := false
 var _first: Dictionary[int,int] = {}
 var _columns := 2
 var _cell := Vector2.ZERO
@@ -19,8 +21,9 @@ var _dragging := false
 var _focus_pending := false
 
 
-func setup(words: Dictionary) -> void:
+func setup(words: Dictionary, display := false) -> void:
 	_words = words
+	_display = display
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
 	horizontal_scroll_mode = SCROLL_MODE_DISABLED
@@ -76,13 +79,29 @@ func focus_first() -> void:
 	_layout()
 
 
+func reveal(key: String) -> void:
+	var index := _items.find_custom(func(row): return row.key == key)
+	if index < 0: return
+	_layout()
+	var top := floori(float(index)/_columns)*(_cell.y+GAP)
+	if top < scroll_vertical: scroll_vertical = int(top)
+	elif top+_cell.y+GAP > scroll_vertical+size.y: scroll_vertical = ceili(top+_cell.y+GAP-size.y)
+	_refresh()
+	if _cells.has(index): _cells[index].grab_focus()
+
+
+func update_quantities() -> void:
+	for index in _cells:
+		_cells[index].quantity(_items[index].picked)
+
+
 func _layout() -> void:
 	if not is_visible_in_tree() or size.x < 80 or size.y < 80: return
 	var width := size.x - get_v_scroll_bar().get_combined_minimum_size().x - EDGE*2
-	_columns = 2 if width >= 564 else 1
+	_columns = maxi(1,floori((width+GAP)/145)) if _display else (2 if width >= 564 else 1)
 	var rows := maxi(1,roundi(size.y/134.0))
 	_cell.x = floorf((width+GAP)/_columns)-GAP
-	_cell.y = clampf(floorf(size.y/rows)-GAP,114,142)
+	_cell.y = clampf(_cell.x*1.40+32,215,265) if _display else clampf(floorf(size.y/rows)-GAP,114,142)
 	_surface.custom_minimum_size.y = ceili(float(_items.size())/_columns)*(_cell.y+GAP)
 	for index in _cells: _place(_cells[index],index)
 	_refresh()
@@ -104,14 +123,14 @@ func _refresh() -> void:
 	var end := mini(_items.size(),(ceili((scroll_vertical+size.y)/stride)+1)*_columns)
 	for index in _cells.keys():
 		if index >= first and index < end: continue
-		var old := _cells[index]
+		var old: Button = _cells[index]
 		_surface.remove_child(old)
 		old.queue_free()
 		_cells.erase(index)
 	for index in range(first,end):
 		if _cells.has(index): continue
 		var item: Dictionary = _items[index]
-		var tile := Tile.new()
+		var tile: Button = Stand.new() if _display else Tile.new()
 		tile.name = "SingleItem_"+str(item.code)+("" if _first[item.code] == index else "_"+str(index))
 		_surface.add_child(tile)
 		_cells[index] = tile

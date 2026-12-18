@@ -256,8 +256,10 @@ func _show_details(item: Dictionary) -> void:
 	var blocked: bool = item.get("issue","")!=""
 	%EditDeck.visible = not _client
 	%EditDeck.disabled = item.is_empty() or blocked
-	%ConfirmDeck.disabled = item.is_empty() or (not _client and not item.ready)
+	var equipped: bool = not item.is_empty() and not _client and item.id == _equipped and not item.dirty
+	%ConfirmDeck.disabled = item.is_empty() or equipped or (not _client and not item.ready)
 	%ConfirmDeck.text = words["library.sources" if blocked else ("library.open" if _client else "loadout.confirm")]
+	if equipped: %ConfirmDeck.text = words["library.equipped"]
 	%ConfirmDeck.tooltip_text = words["library.copy"] if _client and not blocked else ""
 	%Stats.text = ""
 	%Stats.tooltip_text = ""

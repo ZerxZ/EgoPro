@@ -3,9 +3,9 @@
   <Target Name="StageGameResources" BeforeTargets="PrepareForBuild">
     <ItemGroup>
       <_Gui Include="../../modules/egogui/godot/**/*.gd;../../modules/egogui/godot/**/*.gd.uid;../../modules/egogui/godot/**/*.tscn;../../modules/egogui/godot/**/*.gdshader;../../modules/egogui/godot/**/*.gdshader.uid;../../modules/egogui/godot/**/*.png;../../modules/egogui/godot/**/*.svg" />
-      <_StarCity Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk;../../content/projects/starcity/**/*.png;../../content/projects/starcity/**/*.jpg;../../content/projects/starcity/**/*.svg;../../content/projects/starcity/**/*.lua"
+      <_StarCity Include="../../content/projects/starcity/**/*.erc;../../content/projects/starcity/**/*.ers;../../content/projects/starcity/**/*.erk;../../content/projects/starcity/**/*.png;../../content/projects/starcity/**/*.webp;../../content/projects/starcity/**/*.jpg;../../content/projects/starcity/**/*.svg;../../content/projects/starcity/**/*.lua"
                  Exclude="../../content/projects/starcity/art/icons/harbor_dock.png" />
-      <_Bundled Include="../../content/mods/ryugu_sisters/mod.ers;../../content/mods/ryugu_sisters/**/*.erc;../../content/mods/ryugu_sisters/**/*.erk;../../content/mods/ryugu_sisters/**/*.png" />
+      <_Bundled Include="../../content/mods/ryugu_sisters/mod.ers;../../content/mods/ryugu_sisters/**/*.erc;../../content/mods/ryugu_sisters/**/*.erk;../../content/mods/ryugu_sisters/**/*.png;../../content/mods/ryugu_sisters/**/*.webp" />
       <_CityTexts Include="../../content/projects/starcity/localization/*.json" />
       <_ModTexts Include="../../content/mods/ryugu_sisters/localization/*.json" />
       <_Legal Include="../../LICENSE;../../COPYING;../../THIRD_PARTY_NOTICES.md;../../notices/*.txt" />
@@ -36,12 +36,18 @@
       <_Copy Include="@(_StarCity)">
         <Destination>generated/starcity/%(RecursiveDir)%(Filename)%(Extension)</Destination>
       </_Copy>
-      <_Obsolete Include="generated/starcity/localization/*.json;generated/mods/ryugu_sisters/localization/*.json;generated/starcity/audio/voices/**/*.ogg;generated/mods/ryugu_sisters/audio/voices/**/*.ogg;generated/egogui/**/*.gd;generated/egogui/**/*.gd.uid;generated/egogui/**/*.tscn;generated/egogui/**/*.gdshader;generated/egogui/**/*.gdshader.uid;generated/egogui/**/*.gdshaderinc;generated/egogui/**/*.gdshaderinc.uid;generated/egogui/**/*.png;generated/egogui/**/*.svg;generated/starcity/**/*.erc;generated/starcity/**/*.ers;generated/starcity/**/*.erk;generated/starcity/**/*.png;generated/starcity/**/*.jpg;generated/starcity/**/*.svg;generated/starcity/**/*.lua;generated/mods/**/*.png;generated/mods/**/*.erc;generated/mods/**/*.ers;generated/mods/**/*.erk"
+      <_Obsolete Include="generated/starcity/localization/*.json;generated/mods/ryugu_sisters/localization/*.json;generated/starcity/audio/voices/**/*.ogg;generated/mods/ryugu_sisters/audio/voices/**/*.ogg;generated/egogui/**/*.gd;generated/egogui/**/*.gd.uid;generated/egogui/**/*.tscn;generated/egogui/**/*.gdshader;generated/egogui/**/*.gdshader.uid;generated/egogui/**/*.gdshaderinc;generated/egogui/**/*.gdshaderinc.uid;generated/egogui/**/*.png;generated/egogui/**/*.svg;generated/starcity/**/*.erc;generated/starcity/**/*.ers;generated/starcity/**/*.erk;generated/starcity/**/*.png;generated/starcity/**/*.webp;generated/starcity/**/*.jpg;generated/starcity/**/*.svg;generated/starcity/**/*.lua;generated/mods/**/*.png;generated/mods/**/*.webp;generated/mods/**/*.erc;generated/mods/**/*.ers;generated/mods/**/*.erk"
                  Exclude="@(_Copy->'%(Destination)')" />
     </ItemGroup>
     <Error Condition="'@(_Gui)' == '' or '@(_StarCity)' == ''" Text="Missing content/projects/starcity or modules/egogui/godot" />
     <Copy SourceFiles="@(_Copy)" DestinationFiles="@(_Copy->'%(Destination)')" SkipUnchangedFiles="true" />
     <Delete Files="@(_Obsolete)" />
+    <!-- 仅为首次导入的立绘设置压缩方式，避免导出时把每张 WebP 重新编码成无损大纹理。 -->
+    <ItemGroup>
+      <_Portrait Include="generated/starcity/art/actors/**/*.webp;generated/mods/*/art/actors/**/*.webp;generated/starcity/art/scenes/*.webp;generated/mods/*/art/scenes/*.webp" />
+    </ItemGroup>
+    <Copy SourceFiles="../../tools/nai/portrait.import.in" DestinationFiles="%(_Portrait.FullPath).import"
+          Condition="'@(_Portrait)' != '' And !Exists('%(_Portrait.FullPath).import')" />
   </Target>
 
   <!-- WindBot 的样例牌组、口上和多平台库均为上游构建输出，不是游戏内容。

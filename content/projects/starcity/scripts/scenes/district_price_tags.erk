@@ -1,0 +1,6 @@
+@EVENT("district_price_tags")
+@KOJO price_tags
+    @SCENE card_shop
+    tushan_qingzhi.normal: {name}，你看这张价签。背面还有一行铅笔字。
+    tushan_qingzhi.surprised: 「留到下周三。小个子，蓝书包，还差两枚硬币。」
+    tushan_qingzhi.smile: 那孩子现在都比我高了。上回回来，特意在柜台上放了两枚硬币。

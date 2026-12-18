@@ -1,6 +1,8 @@
 extends "res://generated/egogui/page.gd"
 
 const Catalog := preload("catalog.gd")
+const GoodsShelf := preload("goods_shelf.gd")
+const Journal := preload("../booster/journal_button.gd")
 const Recipe := preload("recipe.gd")
 const BoxPreview := preload("box_preview.gd")
 const Zoom := preload("res://generated/egogui/cards/card_zoom.gd")
@@ -11,6 +13,10 @@ const GEM := preload("res://generated/starcity/art/icons/gem.svg")
 const MIST := Color("a6dcff")
 
 var _store: Dictionary
+var _surface := Control.new()
+var _journal := Journal.new()
+var _goods: GoodsShelf
+var _date: Label
 var _header: HBoxContainer
 var _title: Label
 var _wallet: Label
@@ -28,7 +34,9 @@ func setup(model: Dictionary) -> void:
 	preload("res://generated/egogui/shop_sky.gd").new().setup(canvas)
 	_store = model.store
 	canvas.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
-	_header = Skylight.row(canvas,16)
+	canvas.add_child(_surface)
+	_surface.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_header = Skylight.row(_surface,16)
 	var back := Skylight.button(words["common.back"])
 	back.name = "Back"
 	back.pressed.connect(func():
@@ -37,22 +45,43 @@ func setup(model: Dictionary) -> void:
 	_title = Skylight.label(words["retail.title"],34,Color.WHITE)
 	_title.add_theme_color_override("font_shadow_color",Palette.night())
 	_header.add_child(_title)
-	var date := Skylight.label(_text("day"),23,Color.WHITE)
-	date.add_theme_color_override("font_shadow_color",Palette.night())
-	date.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	Skylight.fill(date)
-	_header.add_child(date)
+	_date = Skylight.label(_text("day"),23,Color.WHITE)
+	_date.add_theme_color_override("font_shadow_color",Palette.night())
+	_date.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	Skylight.fill(_date)
+	_header.add_child(_date)
 	_tabs = Skylight.row(_header,12)
-	_tab("ShopBoxes","shop_boxes",not _store.personal)
-	_tab("PersonalBoxes","personal_boxes",_store.personal)
+	var kind: String = _store.get("kind","")
+	_tab("ShopBoxes","shop_boxes",kind == "" and not _store.personal)
+	_tab("ShelfPacks","goods_pack",kind == "pack")
+	_tab("ShelfBuilt","goods_built",kind == "built")
+	_tab("PersonalBoxes","personal_boxes",kind == "" and _store.personal)
+	_header.add_child(_journal)
+	_journal.setup(words,_surface)
+	_journal.update_till(_store.till)
+	_journal.disabled = _store.has("quote")
+	_journal.request.connect(func(verb: String): intent.emit(verb,{}))
+	_journal.configured.connect(func(options: Dictionary): intent.emit("shop_configure",options))
+	_journal.scheduled.connect(func(options: Dictionary): intent.emit("shop_schedule",options))
 	_wallet = Skylight.label(words["challenge.balance"].format(_store),29,Palette.gold())
 	var bg := Skylight.panel(Palette.deep(),8)
 	bg.content_margin_left = 16
 	bg.content_margin_right = 16
 	_wallet.add_theme_stylebox_override("normal",bg)
 	_header.add_child(_wallet)
+	if kind:
+		_goods = GoodsShelf.new()
+		_surface.add_child(_goods)
+		_goods.request.connect(func(verb: String,id: String,count: int):
+			intent.emit("goods_trade",{"operation":verb,"id":id,"count":str(count)}))
+		_goods.modal.connect(func(active: bool):
+			_header.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if active else Control.MOUSE_BEHAVIOR_INHERITED
+			_header.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if active else Control.FOCUS_BEHAVIOR_INHERITED)
+		_goods.setup(words,_store)
+		adapt()
+		return
 	_shelf = Catalog.new()
-	canvas.add_child(_shelf)
+	_surface.add_child(_shelf)
 	_shelf.setup(_store,words,model.get("catalog_state",{}))
 	_shelf.picked.connect(_pick)
 	_chosen = _shelf.chosen
@@ -67,11 +96,21 @@ func setup(model: Dictionary) -> void:
 	adapt()
 
 func catalog_state() -> Dictionary:
-	return _shelf.catalog_state()
+	return _shelf.catalog_state() if _shelf else {}
+
+func refresh(model: Dictionary) -> void:
+	if model.refresh == "journal":
+		_journal.present(model.journal)
+		return
+	_store = model.store
+	_wallet.text = words["challenge.balance"].format(_store)
+	_journal.update_till(_store.till)
+	_goods.present(_store)
 
 func _tab(id: String, verb: String, selected: bool) -> void:
 	var button := action(_tabs,id,"retail."+verb,verb)
 	button.disabled = selected or _store.has("quote") or (verb == "shop_boxes" and not _store.shop_available)
+	if verb == "personal_boxes" and not _store.personal_available: button.disabled = true
 	if selected:
 		var active := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
 		active.bg_color = Palette.gold()
@@ -86,6 +125,7 @@ func _text(key: String) -> String:
 
 func _board() -> PanelContainer:
 	var sheet := plate(Color(Palette.deep(),0.975),12)
+	sheet.reparent(_surface,false)
 	var bg := sheet.get_theme_stylebox("panel") as StyleBoxFlat
 	bg.border_width_top = 3
 	bg.border_color = Palette.glow()
@@ -108,6 +148,12 @@ func _personal(box: VBoxContainer) -> void:
 	var count := Skylight.label(_text("personal_stock"),25,Color.WHITE)
 	Skylight.fill(count)
 	stock.add_child(count)
+	if _store.can_return:
+		action(stock,"ReturnBoxes","retail.return_boxes","return_boxes")
+	elif _store.available:
+		var list := action(stock,"ConsignBox","retail.consign","consign_box")
+		list.disabled = not _store.can_consign
+		list.tooltip_text = _text("independent")
 	_sun(stock,"OpenBox","open_box","open_box",_store.can_open)
 	var notice := PanelContainer.new()
 	notice.add_theme_stylebox_override("panel",Skylight.panel(Palette.night(),9))
@@ -119,6 +165,7 @@ func _personal(box: VBoxContainer) -> void:
 		var done: Dictionary = _store.done
 		summary = words["retail.unboxed" if done.opening else "retail.bought"].format(done)
 		if done.opening: hint = _text("workshop")
+		elif _store.can_consign: hint = _text("independent")
 		GameSfx.play(self,&"pack" if done.opening else &"purchase")
 	feedback.add_child(line(summary,23,Palette.gold() if _store.has("done") else Color.WHITE))
 	feedback.add_child(line(hint,21,MIST))
@@ -173,7 +220,7 @@ func _trading(box: VBoxContainer) -> void:
 		amount.tooltip_text = amount.text
 		total.add_child(amount)
 	_sun(bottom,"SellBox","sell","sell_box",_store.status=="ready")
-	box.add_child(Skylight.label(_text("rule"),19,MIST))
+	box.add_child(line(_text("consigned" if _store.consigned > 0 else "rule"),19,MIST))
 
 func _price(row: Control, key: String, id: String) -> void:
 	var column := Skylight.column(row,6)
@@ -246,6 +293,8 @@ func _inspect(card: Dictionary) -> void:
 	_zoom.show_card(words,card)
 
 func close_modal() -> bool:
+	if _journal.close(): return true
+	if _goods: return _goods.close_modal()
 	if is_instance_valid(_zoom):
 		_zoom.close()
 		_zoom = null
@@ -262,14 +311,22 @@ func close_modal() -> bool:
 	return false
 
 func adapt() -> void:
-	if not _panel: return
+	if not _wallet: return
 	var sheet := canvas.size
 	var center := sheet/2 + Vector2(0,48)
-	_header.position = Vector2(48,15)
+	var margin := 16 if tall else 48
+	_header.position = Vector2(margin,15)
 	_title.visible = not tall
-	_header.add_theme_constant_override("separation",12 if tall else 16)
-	_wallet.add_theme_font_size_override("font_size",24 if tall else 29)
-	_header.size = Vector2(sheet.x-96,62)
+	_date.visible = not tall
+	_header.add_theme_constant_override("separation",7 if tall else 16)
+	_tabs.add_theme_constant_override("separation",6 if tall else 12)
+	for tab in _tabs.get_children(): tab.add_theme_font_size_override("font_size",21 if tall else 25)
+	_wallet.add_theme_font_size_override("font_size",21 if tall else 29)
+	_header.size = Vector2(sheet.x-margin*2,62)
+	if _goods:
+		_goods.position = Vector2(margin,96)
+		_goods.size = sheet-Vector2(margin*2,120)
+		return
 	_panel.size = Vector2(760 if tall else 720,_panel.get_combined_minimum_size().y)
 	var height := 568 if tall else 634
 	_shelf.layout(height)

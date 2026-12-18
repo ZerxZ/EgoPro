@@ -19,13 +19,7 @@ public sealed class ChapterSummaryTests : StarCityCase
     public void SummaryKeepsEarlierCluesAcrossDaysAndShowsTheSavedEnding()
     {
         var game = StartDay();
-        foreach (var activity in Pack.Activities)
-        {
-            Do(game, "visit", activity.Id);
-            while (game.Screen == Page.Dialogue) Do(game, "advance");
-            Do(game, "rest");
-            Do(game, "confirm");
-        }
+        foreach (var activity in Pack.Activities) FollowLead(game, activity.Id);
         Do(game, "back");
         var desk = NewLobby();
         var active = desk.Active!;

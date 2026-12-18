@@ -1,0 +1,7 @@
+district_route("tushan_qingzhi")
+    set_scene("district_price_tags")
+    set_shift_wage(10)
+    set_budget(100)
+    set_preference("R")
+    set_weekdays(["shop", "away", "away"])
+    set_weekends(["away", "shop", "away"])

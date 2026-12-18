@@ -12,7 +12,7 @@ internal static class DialoguePresenter
         view["scene"] = reading.Scene;
         view["index"] = reading.Index;
         view["beat"] = reading.Beat;
-        var stage = new StagePresenter(reading, files);
+        var stage = new StagePresenter(reading, files, reading.Activity != null && visitor?.Clock.Place == "apartment");
         stage.Write(view);
         view["count"] = reading.Count;
         view["speaker"] = reading.Current.Speaker;

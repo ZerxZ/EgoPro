@@ -1,0 +1,306 @@
+extends Control
+
+signal intent(action: String, payload: Dictionary)
+signal dismiss
+signal menu_requested
+signal invite_requested
+signal inspect(unit: Dictionary, host: Dictionary, source: BaseButton)
+
+const Skylight := preload("res://generated/egogui/skin.gd")
+const Palette := preload("res://generated/egogui/palette.gd")
+const Nav := preload("res://generated/egogui/navigation_button.gd")
+const SandboxMenu := preload("res://generated/egogui/sandbox_menu.gd")
+const Tools := preload("city_tools.gd")
+const Choice := preload("place_choice.gd")
+const RoomView := preload("room_view.gd")
+const Visitor := preload("street_visitor.gd")
+const Housing := preload("housing_panel.gd")
+const LeaseDialog := preload("lease_dialog.gd")
+const ICONS := {
+	"home":preload("res://generated/starcity/art/icons/home.svg"),
+	"apartment":preload("res://generated/starcity/art/icons/users.svg"),
+	"shop":preload("res://generated/starcity/art/icons/store.svg"),
+	"street":preload("res://generated/starcity/art/icons/compass.svg")
+}
+const GO := preload("res://generated/starcity/art/icons/chevron-right.svg")
+const WAIT := preload("res://generated/starcity/art/icons/fast-forward.svg")
+
+var district: Dictionary
+var journal := preload("../booster/journal_button.gd").new()
+var _words: Dictionary
+var _title: Label
+var _note: Label
+var _route := Skylight.button("",true)
+var _selected: Dictionary
+var _shop: bool
+var _table: bool
+var _address: Label
+var _funds: Label
+var _fader: Tween
+var _lease: LeaseDialog
+var _model: Dictionary
+var _work := HBoxContainer.new()
+var _rest: Button
+var _day: Label
+var _header_row: HBoxContainer
+var _footer_row: HBoxContainer
+
+func setup(model: Dictionary, preview := "") -> void:
+	_model = model
+	district = model.district
+	_words = model.text
+	_shop = model.has("pack_name")
+	_table = model.has("challenge")
+	_setup_header(model)
+	_setup_footer()
+	var group := ButtonGroup.new()
+	for place: Dictionary in district.places:
+		var here: bool = place.id == district.place
+		var button := Choice.new()
+		$Places.add_child(button)
+		button.setup(place,ICONS[place.id],_words["district.here"] if here else "",_backdrop(place),_design(place))
+		button.button_group = group
+		button.pressed.connect(_preview.bind(place))
+		if place.id == (preview if preview else district.place):
+			button.button_pressed = true
+			_focus_location.call_deferred(button)
+			_preview(place)
+	$Scenery.modulate = Color("c9c4e7") if district.next.is_empty() else Color.WHITE
+	resized.connect(_arrange)
+	_arrange()
+
+func _focus_location(button: Button) -> void:
+	# 排班保存后营业簿仍在最上层，不让地图抢走弹窗焦点。
+	if button.get_focus_mode_with_override() != Control.FOCUS_NONE:
+		button.grab_focus()
+
+func _setup_header(model: Dictionary) -> void:
+	$Header.add_theme_stylebox_override("panel",Skylight.panel(Color(Palette.night(),0.93),0))
+	var bar := Skylight.row(Skylight.pad($Header,26,19),20)
+	_header_row = bar
+	if district.place == "home":
+		var back := Skylight.button(_words["flat.up"])
+		back.name = "Back"
+		back.pressed.connect(dismiss.emit)
+		bar.add_child(back)
+	var clock := Skylight.label(district.time,36,Color.WHITE)
+	clock.add_theme_font_override("font", get_tree().root.get_meta("card_emphasis"))
+	bar.add_child(clock)
+	_day = Skylight.label(_words["city.day"].format(model)+"   "+district.weekday,22,Palette.glow())
+	bar.add_child(_day)
+	_address = Skylight.label(_words["district."+district.place],23,Color.WHITE)
+	bar.add_child(_address)
+	_funds = Skylight.label("%d DP" % model.dp,25,Palette.gold())
+	bar.add_child(_funds)
+	var last: bool = district.next.is_empty()
+	if not last:
+		var wait := Nav.new()
+		wait.configure("DistrictWait",_words["district.until"].format(district),WAIT,"white")
+		wait.custom_minimum_size = Vector2(214,62)
+		wait.pressed.connect(func(): intent.emit("district_wait",{}))
+		var next_period := MarginContainer.new()
+		next_period.add_theme_constant_override("margin_right",16)
+		bar.add_child(next_period)
+		next_period.add_child(wait)
+	_rest = Tools.secondary("DistrictWait" if last else "Rest",_words["city.rest"],
+		preload("res://generated/starcity/art/icons/room_bed.svg"),func(): intent.emit("rest",{}))
+	bar.add_child(_rest)
+	var spacer := Control.new()
+	Skylight.fill(spacer)
+	bar.add_child(spacer)
+	if district.get("invite",{}):
+		bar.add_child(Tools.invitation(model,invite_requested.emit))
+	if model.can_reply:
+		bar.add_child(Tools.mailbox(model,"Letter",func():
+			intent.emit("letter" if model.letter or model.sent else "notes",{})))
+	bar.add_child(SandboxMenu.trigger(_words["city.menu"],menu_requested.emit))
+
+func _setup_footer() -> void:
+	var glass := Skylight.panel(Color(Palette.night(),0.95),0)
+	glass.border_width_top = 2
+	glass.border_color = Palette.glow()
+	$Footer.add_theme_stylebox_override("panel",glass)
+	var bar := Skylight.row(Skylight.pad($Footer,40,20),26)
+	_footer_row = bar
+	var column := Skylight.column(bar,3)
+	Skylight.fill(column)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	_title = Skylight.label("",29,Color.WHITE)
+	_note = Skylight.label("",21,Palette.glow())
+	for line in [_title,_note]:
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		column.add_child(line)
+	_work.add_theme_constant_override("separation",10)
+	bar.add_child(_work)
+	bar.add_child(journal)
+	journal.setup(_words,self)
+	journal.visible = _shop
+	journal.update_till(district.till)
+	journal.request.connect(func(verb): intent.emit(verb,{}))
+	journal.configured.connect(func(options: Dictionary): intent.emit("shop_configure",options))
+	journal.scheduled.connect(func(options: Dictionary): intent.emit("shop_schedule",options))
+	_route.custom_minimum_size = Vector2(288,80)
+	_route.name = "DistrictGo"
+	_route.add_theme_font_size_override("font_size",26)
+	for state in ["normal","hover","pressed","hover_pressed"]:
+		var face := _route.get_theme_stylebox(state) as StyleBoxFlat
+		face.bg_color = Palette.gold().lerp(Palette.on_gold(),0.07 if state != "normal" else 0.0)
+		_route.add_theme_color_override("font_"+state+"_color" if state != "normal" else "font_color",Palette.on_gold())
+		_route.add_theme_color_override("icon_"+state+"_color",Palette.on_gold())
+	_route.add_theme_color_override("font_focus_color",Palette.on_gold())
+	_route.add_theme_color_override("icon_focus_color",Palette.on_gold())
+	_route.pressed.connect(_travel)
+	bar.add_child(_route)
+
+func _design(place: Dictionary) -> Dictionary:
+	if place.id != "home": return {}
+	var room: String = district.home.room if district.place == "home" else "entry"
+	return district.home.designs.get(room,{})
+
+func _backdrop(place: Dictionary) -> Texture2D:
+	if place.id == "home": return RoomView.picture(district.home.room if district.place=="home" else "entry",_design(place))
+	return load(place.background)
+
+func _preview(place: Dictionary) -> void:
+	if _selected == place: return
+	var changed := not _selected.is_empty()
+	_selected = place
+	var here: bool = place.id == district.place
+	$Scenery.texture = _backdrop(place)
+	RoomView.decorate($Scenery,_design(place))
+	for child in $People.get_children():
+		$People.remove_child(child)
+		child.queue_free()
+	if place.id == "apartment":
+		var panel := Housing.new()
+		$People.add_child(panel)
+		panel.setup(_words,district.housing,here,place.people,_meet)
+		panel.review.connect(_review_lease)
+		panel.inspect.connect(inspect.emit)
+	else:
+		for person: Dictionary in place.people:
+			var visitor := Visitor.new()
+			$People.add_child(visitor)
+			visitor.setup(person,_words,here,_meet)
+			visitor.inquiry.connect(func(id: String): intent.emit("district_inquiry",{"id":id}))
+	_title.text = _words["district.here" if here else "district.preview"]+"    /    "+place.name
+	_note.text = _words["district."+place.id+"_note"]
+	if here and place.id=="shop" and _model.day==1: _note.text = _words["district.first"]
+	_offer_actions(here,place)
+	if here and district.till.revenue:
+		_note.text = _words["shop_journal.daily"].format(district.till)
+	elif here and district.time=="09:00" and district.till.last:
+		_note.text = _words["shop_journal.last"].format(district.till)
+	var title: String = _words["district.move"].format({"place":place.name})
+	if here:
+		match place.id:
+			"shop": title = _words["district.business"]
+			"street": title = _words["challenge.title"]
+	_route.visible = not here or (place.id=="shop" and _shop) or (place.id=="street" and _table)
+	_route.text = title
+	_route.icon = ICONS[place.id] if here else GO
+	if here and place.id == "street": _route.icon = preload("res://generated/starcity/art/icons/swords.svg")
+	if here and district.get("invite",{}).get("status") == "due" and district.invite.here:
+		_note.text = _words["invite.waiting"].format(district.invite)
+		if place.id == "street": _route.text = _words["invite_panel.join"]
+	if changed: _arrange()
+	if changed and not get_tree().root.get_meta("reduce_motion",false):
+		if _fader: _fader.kill()
+		_fader = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_fader.tween_property($People,"modulate:a",1.0,0.17).from(0.0)
+
+func preview_place() -> String:
+	return _selected.id
+
+func close_preview() -> bool:
+	if _selected.id == district.place: return false
+	var button := $Places.get_node("Location_"+district.place) as Button
+	button.button_pressed = true
+	button.grab_focus()
+	for place: Dictionary in district.places:
+		if place.id == district.place: _preview(place)
+	return true
+
+func _offer_actions(here: bool, place: Dictionary) -> void:
+	for button in _work.get_children():
+		_work.remove_child(button)
+		button.queue_free()
+	if not here: return
+	for lead: Dictionary in _model.activities:
+		if lead.resident or lead.done or (lead.place and lead.place != place.id): continue
+		var text: String = _words["district.activity"].format({"title":lead.title,"amount":"%+d" % lead.change})
+		if lead.timed and district.next: text += "   →  "+district.next
+		var visit := Skylight.button(text)
+		visit.name = "Visit_"+lead.id
+		visit.add_theme_font_size_override("font_size",19)
+		visit.disabled = not lead.available
+		visit.tooltip_text = lead.description
+		visit.pressed.connect(func(): intent.emit("visit",{"activity":lead.id}))
+		_work.add_child(visit)
+
+func _travel() -> void:
+	if _selected.id != district.place:
+		intent.emit("district_move",{"id":_selected.id})
+	elif _selected.id == "street" and district.get("invite",{}).get("status") == "due" and district.invite.here:
+		invite_requested.emit()
+	else:
+		intent.emit("shop" if _selected.id=="shop" else "challenge",{})
+
+func _meet(id: String) -> void:
+	if district.get("invite",{}).get("status") == "due" and district.invite.id == id:
+		invite_requested.emit()
+		return
+	intent.emit("district_meet",{"id":id})
+
+func _review_lease(operation: String, terms: Dictionary, source: Button) -> void:
+	if _lease: return
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_lease = LeaseDialog.new()
+	get_parent().add_child(_lease)
+	_lease.setup(_words,operation,terms,source)
+	_lease.dismiss.connect(close_lease)
+	_lease.confirm.connect(intent.emit)
+
+func close_lease() -> bool:
+	if not _lease: return false
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	_lease.hide()
+	_lease.source.grab_focus()
+	_lease.queue_free()
+	_lease = null
+	return true
+
+func _arrange() -> void:
+	var tall := size.y > size.x*1.05
+	_address.visible = not tall
+	_rest.visible = not tall or district.next.is_empty()
+	_day.visible = not tall
+	_header_row.add_theme_constant_override("separation",12 if tall else 20)
+	# 较长的天数或余额优先占用空隙，始终保留右侧的菜单热区。
+	if _header_row.get_combined_minimum_size().x > size.x-52:
+		_header_row.add_theme_constant_override("separation",12)
+		if _header_row.get_combined_minimum_size().x > size.x-52: _address.hide()
+		if _header_row.get_combined_minimum_size().x > size.x-52: _day.hide()
+	_footer_row.get_child(0).visible = not tall or not _work.get_child_count()
+	_footer_row.add_theme_constant_override("separation",10 if tall else 26)
+	_funds.visible = not tall or size.x > 930
+	# 容器要等子控件隐藏后才会缩回最小宽度，避免右上菜单留在屏外。
+	$Header.set_deferred("size",Vector2(size.x,100))
+	$Footer.size = Vector2(size.x,122)
+	$Footer.position = Vector2(0,size.y-122)
+	$Places.vertical = not tall
+	if tall:
+		$Places.position = Vector2(24,128)
+		$Places.size = Vector2(size.x-48,178)
+	else:
+		var height := minf(588,size.y-270)
+		$Places.position = Vector2(size.x-394,(size.y-height)/2.0-10)
+		$Places.size = Vector2(352,height)
+	var left := 32.0 if tall else 42.0
+	var top := 334.0 if tall else 120.0
+	var available := size.x-left-(32.0 if tall else 425.0)
+	var width := minf(available,1280 if _selected.id=="apartment" else maxf(490,$People.get_child_count()*466))
+	$People.position = Vector2(left+(available-width)*0.5,top)
+	$People.size = Vector2(width,size.y-top-122)

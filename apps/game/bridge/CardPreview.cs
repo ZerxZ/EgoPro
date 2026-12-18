@@ -9,7 +9,8 @@ internal static class CardPreview
     internal const string Trim = PackFiles.Root + "art/scenes/astral_frame.png";
 
     internal static string FullPath(CardData card, string portrait) =>
-        $"{PackFiles.Mods}{card.AddonId}/art/scenes/{portrait}.png";
+        PackFiles.FindImage($"{PackFiles.Mods}{card.AddonId}/", $"art/scenes/{portrait}.png")
+        ?? throw new InvalidDataException($"扩展怪兽 {card.Id} 同包内缺少全身立绘 {portrait}");
 
     // 公开回放可能早于卡库挂载。只保留当时公开的编号和场上数值，不推测种族、效果或魔陷类型。
     internal static Map PublicPlaceholder(Prologue run, EgoPro.Duel.SpectatorCard card, bool monsterZone)

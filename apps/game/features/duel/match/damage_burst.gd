@@ -20,7 +20,7 @@ func begin(amount: int, depleted: bool) -> void:
 	_depleted = depleted
 	add_theme_color_override("font_color",Color("fff3bf") if depleted else Color("ff5548"))
 	add_theme_font_size_override("font_size",90 if depleted else 74)
-	text = "-"+str(amount)
+	text = "LP -"+str(amount)
 	reset_size()
 	pivot_offset = size*.5
 	show()

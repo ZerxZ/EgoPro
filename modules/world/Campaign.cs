@@ -6,7 +6,7 @@ using EgoPro.Profiles;
 namespace EgoPro.World;
 
 /// <summary>一个本地世界会话。只有档案落盘成功时才替换当前决斗者。</summary>
-public sealed class Campaign
+public sealed partial class Campaign
 {
     private readonly CampaignRules _rules;
     private readonly ProfileStore _store;
@@ -40,10 +40,21 @@ public sealed class Campaign
 
     public Duelist Resume(Guid id) => Select(_store.Read(id));
 
-    public Duelist Visit(string activityId)
+    public Duelist Visit(string activityId, bool protectDraft = false)
     {
         var before = RequireCurrent();
-        return Select(_store.Write(_rules.Visit(before.Profile, activityId), before));
+        var after = _rules.Visit(before.Profile, activityId, out bool usesPeriod);
+        // 活动与营业、雇员结算只写一次。最晚一档留给玩家自己决定何时休息。
+        if (usesPeriod && _rules.District != null && DistrictVisits.Next(after.Clock.Minute) is int next)
+            after = FinishPeriod(after, protectDraft) with { Clock = after.Clock with { Minute = next } };
+        return Select(_store.Write(after, before));
+    }
+
+    public void FileMatchNote()
+    {
+        var before = RequireCurrent();
+        var next = _rules.FileMatchNote(before.Profile);
+        Select(_store.Write(next, before));
     }
 
     public Duelist SubmitReply(string replyId)
@@ -52,10 +63,34 @@ public sealed class Campaign
         return Select(_store.Write(_rules.SubmitReply(before.Profile, replyId), before));
     }
 
+    public void OpenReply()
+    {
+        var before = RequireCurrent();
+        var player = before.Profile;
+        if (player.PendingReplyDay <= 0 || player.PendingReplyDay >= player.Day || player.ReplyId.Length == 0)
+            throw new CampaignException("error.reply");
+        Select(_store.Write(player with { PendingReplyDay = 0 }, before));
+    }
+
     public Duelist TradeDeck(string deckId, RetailAction action)
     {
         var before = RequireCurrent();
-        var next = _rules.Retail.Trade(before.Profile, deckId, action);
+        var next = action == RetailAction.Sell
+            ? _rules.Goods.Trade(before.Profile, Merchandise.Box, deckId, "sell", 1)
+            : _rules.Retail.Trade(before.Profile, deckId, action);
+        if (action == RetailAction.Unlist) next = ShopSupplies.Withdraw(next, Merchandise.Box, deckId);
+        if (action == RetailAction.Restock) next = ShopStatement.RecordTrade(before.Profile, next, wholesale: true);
+        return Select(_store.Write(next, before));
+    }
+
+    public IEnumerable<PackOffer> PackOffers() => _rules.Goods.Packs.Offers(RequireCurrent().Profile);
+    public IEnumerable<BuiltDeckOffer> BuiltOffers() => _rules.Goods.Builds.Offers(RequireCurrent().Profile);
+
+    public Duelist TradeGoods(Merchandise kind, string id, string action, int count = 1)
+    {
+        var before = RequireCurrent();
+        var next = _rules.Goods.Trade(before.Profile, kind, id, action, count);
+        if (action == "unlist") next = ShopSupplies.Withdraw(next, kind, id);
         return Select(_store.Write(next, before));
     }
 
@@ -64,7 +99,7 @@ public sealed class Campaign
     public Duelist ConfirmBox(BoxQuote quote)
     {
         var before = RequireCurrent();
-        return Select(_store.Write(_rules.Boxes.Confirm(before.Profile, quote), before));
+        return CommitCardTrade(before, _rules.Boxes.Confirm(before.Profile, quote));
     }
 
     public CheckoutQuote QuoteOrder(IEnumerable<CartLine> lines)
@@ -83,8 +118,7 @@ public sealed class Campaign
     {
         var before = RequireCurrent();
         if (quote == null || !ReferenceEquals(quote, _pendingOrder)) throw new CampaignException("error.stale");
-        var next = _checkout.Confirm(before.Profile, quote);
-        return Select(_store.Write(next, before));
+        return CommitCardTrade(before, _checkout.Confirm(before.Profile, quote));
     }
 
     public IReadOnlyDictionary<int, SingleAvailability> SingleAvailability() =>
@@ -106,8 +140,7 @@ public sealed class Campaign
     {
         var before = RequireCurrent();
         if (quote == null || !ReferenceEquals(_pendingSingle, quote)) throw new CampaignException("error.stale");
-        var next = _rules.Singles.Confirm(before.Profile, quote);
-        return Select(_store.Write(next, before));
+        return CommitCardTrade(before, _rules.Singles.Confirm(before.Profile, quote));
     }
 
     public DisplayOffer DisplayOffer(int code) => _rules.Display.Offer(RequireCurrent().Profile, code);
@@ -115,12 +148,32 @@ public sealed class Campaign
     public Duelist ListSingle(int slot, int code, DisplayTier tier) =>
         ChangeDisplay(player => _rules.Display.List(player, slot, code, tier));
 
+    public int ListSingles(IReadOnlyList<DisplayLine> lines)
+    {
+        var before = RequireCurrent();
+        var (next, firstSlot) = _rules.Display.ListBatch(before.Profile, lines);
+        Select(_store.Write(next, before));
+        return firstSlot;
+    }
+
     public Duelist PriceDisplayed(int slot, DisplayTier tier) =>
         ChangeDisplay(player => _rules.Display.ChangePrice(player, slot, tier));
 
-    public Duelist UnlistSingle(int slot) => ChangeDisplay(player => _rules.Display.Unlist(player, slot));
+    public Duelist UnlistSingle(int slot) => ChangeDisplay(player =>
+    {
+        var next = _rules.Display.Unlist(player, slot);
+        int code = player.Showcase.Slots.First(s => s.Slot == slot).Code;
+        return ShopSupplies.Withdraw(next, Merchandise.Single, code: code);
+    });
 
-    public Duelist SellDisplayed(int slot) => ChangeDisplay(player => _rules.Display.Sell(player, slot));
+    public Duelist SellDisplayed(int slot) => ChangeDisplay(player =>
+    {
+        if (player.Journal.Inquiry is { } note &&
+            player.Showcase.Slots.FirstOrDefault(c => c.Slot == slot) is { } card && note.Code == card.Code &&
+            Inquiry() is { Active: true } view)
+            return _rules.Customers.Deliver(player, card, view);
+        return _rules.Display.Sell(player, slot);
+    });
 
     private Duelist ChangeDisplay(Func<Duelist, Duelist> apply)
     {
@@ -149,7 +202,7 @@ public sealed class Campaign
     public Duelist BuySealedBooster(string productId, int count = 1)
     {
         var before = RequireCurrent();
-        return Select(_store.Write(_rules.Shop.BuySealed(before.Profile, productId, count), before));
+        return CommitCardTrade(before, _rules.Shop.BuySealed(before.Profile, productId, count));
     }
 
     public Duelist OpenBooster(bool fromStock, Func<int, string> cardName, int count = 1) =>
@@ -163,8 +216,11 @@ public sealed class Campaign
             RecentBox = "", RecentPack = productId
         };
         if (!ReferenceEquals(_current, before)) throw new CampaignException("error.stale");
-        return Select(_store.Write(next, before));
+        return CommitCardTrade(before, next);
     }
+
+    private Duelist CommitCardTrade(SavedProfile before, Duelist next) =>
+        Select(_store.Write(ShopStatement.RecordTrade(before.Profile, next), before));
 
     public Duelist SaveStoryDeck(Guid profileId, DeckDraft draft, DraftPool? mounted = null)
     {
@@ -186,12 +242,19 @@ public sealed class Campaign
         return Select(_store.Write(next, before));
     }
 
-    public Duelist NextDay()
+    public Duelist NextDay(bool protectDraft = false)
     {
         var before = RequireCurrent();
         var profile = before.Profile;
         if (profile.Day == int.MaxValue) throw new CampaignException("error.limit");
-        var next = profile with { Day = checked(profile.Day + 1), CompletedToday = [] };
+        var closed = CloseForNight(profile, protectDraft);
+        var settled = _rules.Rent.CloseNight(closed);
+        var next = settled with
+        {
+            Day = profile.Day + 1, CompletedToday = [], Clock = new(), Home = profile.Home.NextMorning(),
+            Journal = settled.Journal with { YesterdayFunds = profile.Journal.Funds, Funds = new(settled.Dp) },
+            YesterdayPractice = closed.Practice?.Close(), Practice = closed.TomorrowPractice, TomorrowPractice = null
+        };
         return Select(_store.Write(next, before));
     }
 

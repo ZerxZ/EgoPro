@@ -69,6 +69,12 @@ public partial class BackendBridge : Node
             model["display"] = new Map
             {
                 ["ui_themes"] = themes, ["ui_theme"] = settings.UiTheme, ["ui_custom"] = settings.UiCustom,
+                ["desktop_windows"] = DisplayPreferences.DesktopWindows.ToArray(),
+                ["phone_windows"] = DisplayPreferences.PhoneWindows.ToArray(),
+                ["window_preset"] = settings.WindowPreset, ["fullscreen"] = settings.Fullscreen,
+                // Godot 会从 OS.GetCmdlineArgs 过滤已处理的窗口参数。
+                ["restore_window"] = !System.Environment.GetCommandLineArgs().Any(arg =>
+                    arg is "--resolution" or "--fullscreen" or "--windowed" or "--maximized" or "--position" or "-f" or "-w" or "-m"),
                 ["card_frame"] = settings.Frame, ["card_foil"] = settings.Foil,
                 ["sound_effects"] = settings.SoundEffects, ["duel_music_muted"] = !settings.DuelMusic,
                 ["local_art_windows"] = LoadArtWindows(directory),
@@ -134,6 +140,8 @@ public partial class BackendBridge : Node
             }
             if (action == "display" && _preferencesPath is not null && _desk.Area is Area.Title or Area.Home or Area.Practice or Area.Workshop or Area.Story)
             {
+                var changeWindow = data.ContainsKey("window_preset") || data.ContainsKey("fullscreen");
+                if (changeWindow && _desk.Area is not (Area.Title or Area.Home)) throw new CampaignException("error.intent");
                 var current = DisplayPreferences.Read(_preferencesPath, _files.ThemeIds);
                 var updated = current with
                 {
@@ -144,17 +152,25 @@ public partial class BackendBridge : Node
                     SoundEffects = Toggle("sound_effects", current.SoundEffects),
                     DuelMusic = Toggle("duel_music", current.DuelMusic),
                     FastDuelMotion = Toggle("fast_duel_motion", current.FastDuelMotion),
+                    WindowPreset = Preference("window_preset", current.WindowPreset),
+                    Fullscreen = Toggle("fullscreen", current.Fullscreen),
                     UiTheme = Preference("ui_theme", current.UiTheme),
                     UiCustom = Preference("ui_custom", current.UiCustom)
                 };
                 if (!DisplayPreferences.Recognized(updated.Frame) || !DisplayPreferences.KnownSleeve(updated.Sleeve)
-                    || !updated.CanApplyTheme(_files.ThemeIds))
+                    || !DisplayPreferences.KnownWindow(updated.WindowPreset) || !updated.CanApplyTheme(_files.ThemeIds))
                     throw new CampaignException("error.intent");
                 updated.Write(_preferencesPath);
-                if (data.ContainsKey("ui_theme") && _desk.Area is Area.Title or Area.Home)
+                if ((changeWindow || data.ContainsKey("ui_theme")) && _desk.Area is Area.Title or Area.Home)
                 {
                     var model = LobbyPresenter.Build(_desk, _files);
-                    model["display"] = new Map { ["ui_theme"] = updated.UiTheme, ["ui_custom"] = updated.UiCustom };
+                    var display = new Map { ["ui_theme"] = updated.UiTheme, ["ui_custom"] = updated.UiCustom };
+                    if (changeWindow)
+                    {
+                        display["window_preset"] = updated.WindowPreset;
+                        display["fullscreen"] = updated.Fullscreen;
+                    }
+                    model["display"] = display;
                     EmitSignal(SignalName.Changed, model);
                 }
                 return;
@@ -174,15 +190,49 @@ public partial class BackendBridge : Node
                 return flag.AsBool();
             }
             string Field(string key) => data.TryGetValue(key, out var v) ? v.AsString() : "";
+            if (_desk.Area == Area.Story && _desk.Story.Screen == Page.Retail && action == "goods_trade")
+            {
+                var input = Field("operation") + ":" + Field("count") + ":" + Field("id");
+                _desk.Act(revision, action, input);
+                EmitSignal(SignalName.Changed, new Map
+                {
+                    ["screen"] = "retail", ["revision"] = _desk.Revision, ["refresh"] = "goods",
+                    ["store"] = GoodsPresenter.Show(_desk.Story, _desk.Story.Current!)
+                });
+                return;
+            }
+            if (_desk.Area == Area.Story && _desk.Story.Screen is Page.Singles or Page.City or Page.Retail &&
+                action is "shop_journal" or "shop_open" or "shop_close" or "shop_configure" or "shop_schedule")
+            {
+                if (action == "shop_configure") ShopJournalPresenter.Configure(_desk, revision, data);
+                else if (action == "shop_schedule") StaffPresenter.Schedule(_desk, revision, data);
+                else _desk.Act(revision, action);
+                // 排班会改变活动资格、公寓和卡店在场者。街区重新投影后仍停在营业簿。
+                var response = action == "shop_schedule" && _desk.Story.Screen == Page.City
+                    ? LobbyPresenter.Build(_desk, _files)
+                    : new Map
+                    {
+                        ["screen"] = _desk.Story.Screen.ToString().ToLowerInvariant(),
+                        ["revision"] = _desk.Revision, ["refresh"] = "journal"
+                    };
+                if (!response.ContainsKey("refresh") && _desk.Story.Current?.Clock.Place != "home")
+                    response["open_district"] = true;
+                response["journal"] = ShopJournalPresenter.Show(_desk.Story, _files);
+                if (action == "shop_schedule" && _desk.Story.Screen == Page.Singles)
+                    response["store"] = SinglePresenter.Show(_desk.Story, _desk.Story.Current!, _files, refresh: true);
+                EmitSignal(SignalName.Changed, response);
+                return;
+            }
             if (_desk.Area == Area.Story && _desk.Story.Screen == Page.Singles &&
                 (action.StartsWith("single_", StringComparison.Ordinal) || action == "back" && _desk.Story.Singles!.HasPending))
             {
-                var input = Preference("count", "") + ":" + Preference("key", "");
+                var input = action == "single_list_batch" ? Preference("lines", "")
+                    : Preference("count", "") + ":" + Preference("key", "");
                 _desk.Act(revision, action, input);
                 EmitSignal(SignalName.Changed, new Map
                 {
                     ["screen"] = "singles", ["revision"] = _desk.Revision, ["refresh"] = "trade",
-                    ["store"] = SinglePresenter.Show(_desk.Story, _desk.Story.Current!, refresh: true)
+                    ["store"] = SinglePresenter.Show(_desk.Story, _desk.Story.Current!, _files, refresh: true)
                 });
                 return;
             }
@@ -209,7 +259,8 @@ public partial class BackendBridge : Node
             string value = action switch
             {
                 "register" => Field("name"),
-                "resume" or "talk" or "reply" => Field("id"),
+                "resume" or "talk" or "reply" or "district_move" or "district_meet" or "home_room" or "home_do" or "home_walk" or
+                "invite_book" or "district_inquiry" => Field("id"),
                 "cast" => Field("ids"),
                 "choose" or "edit" or "select_product" => Field("deck_id"),
                 "select_pack" or "shop_pack" or "shop_box" or "browse_box" or "shop_single" => Preference("product_id", ""),
@@ -219,7 +270,11 @@ public partial class BackendBridge : Node
                 _ => ""
             };
             var source = action == "local_trial" ? _trialSetup.Take(_desk) : null;
-            if (action == "edit_client") _loadout.Open(_desk, revision, Field("deck_id"));
+            int? selectedRoom = null;
+            if (action is "housing_invite" or "housing_end" or "housing_renew" or "housing_move")
+                selectedRoom = HousingPresenter.Change(_desk, revision, action, data);
+            else if (action == "home_decorate") RoomDesignPresenter.Save(_desk, revision, data);
+            else if (action == "edit_client") _loadout.Open(_desk, revision, Field("deck_id"));
             else _desk.Act(revision, action, value, Field("gender"));
             _loadout.Cancel();
             _freePlay.Clear();
@@ -251,6 +306,13 @@ public partial class BackendBridge : Node
             var next = action == "cast" && _desk.Area == Area.Home
                 ? LobbyPresenter.CastUpdate(_desk)
                 : LobbyPresenter.Build(_desk, _files);
+            if (selectedRoom is int suite)
+                next["district"].AsGodotDictionary()["housing"].AsGodotDictionary()["selected"] = suite;
+            if (action is "invite_book" or "invite_decline") next["invite_reply"] = true;
+            if (action == "district_wait") next["period_changed"] = true;
+            if ((selectedRoom.HasValue || action is "district_move" or "district_wait") &&
+                _desk.Area == Area.Story && _desk.Story.Screen == Page.City && _desk.Story.Current?.Clock.Place != "home")
+                next["open_district"] = true;
             if (_desk.Area is Area.Story or Area.Loadout && _localCards is { Loading: true }) next["loading_cards"] = true;
             if (_desk.Area == Area.Loadout && _localCards != null)
                 next["client_sources"] = true;

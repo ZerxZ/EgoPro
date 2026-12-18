@@ -6,18 +6,18 @@
   },
   {
     "key": "data/text/ui.erc:text.title.continue",
-    "original": "继续旅程",
-    "translation": "旅を続ける"
+    "original": "继续沙盒",
+    "translation": "サンドボックスを続ける"
   },
   {
     "key": "data/text/ui.erc:text.title.issue",
-    "original": "第一章    ·    慢了三分钟的钟",
-    "translation": "第一章    ·    三分遅れの時計"
+    "original": "支线    ·    慢了三分钟的钟",
+    "translation": "サブストーリー    ·    三分遅れの時計"
   },
   {
     "key": "data/text/ui.erc:text.title.new",
-    "original": "开启新故事",
-    "translation": "新しい物語を始める"
+    "original": "开启新沙盒",
+    "translation": "サンドボックスを始める"
   },
   {
     "key": "data/text/ui.erc:text.title.profiles",
@@ -96,8 +96,8 @@
   },
   {
     "key": "data/activities/01_hayate.erc:activity.hayate.description",
-    "original": "替卡店送货，顺道看一眼旧码头的钟。",
-    "translation": "カードショップの配達ついでに、古い桟橋の時計を見に行こう。"
+    "original": "去送货，顺路看看码头的钟。",
+    "translation": "配達のついでに、桟橋の時計を見に行こう。"
   },
   {
     "key": "data/activities/02_shiori.erc:activity.shiori.title",
@@ -106,18 +106,18 @@
   },
   {
     "key": "data/activities/02_shiori.erc:activity.shiori.description",
-    "original": "她带来了旧港最后一场比赛的两份记录。",
-    "translation": "彼女が持ってきたのは、旧港での最後の試合を記した二つの記録だ。"
+    "original": "她带了终场记录和渡轮票根。",
+    "translation": "彼女が持ってきたのは、試合終了の記録とフェリーの半券だ。"
   },
   {
     "key": "data/activities/03_shop.erc:activity.shop.title",
-    "original": "在卡店代班",
-    "translation": "カードショップで店番"
+    "original": "接配牌委托",
+    "translation": "デッキ構築の依頼を受ける"
   },
   {
     "key": "data/activities/03_shop.erc:activity.shop.description",
-    "original": "给橱窗里的散卡标价，整理店主的旧柜台。",
-    "translation": "ショーケースのカードに値札を付け、店主の古いカウンターを整理する。"
+    "original": "替新手配一副入门牌。",
+    "translation": "初心者のために入門用のデッキを組む。"
   },
   {
     "key": "data/cards/astral_mecha/90000301.erc:card.c90000301.name",

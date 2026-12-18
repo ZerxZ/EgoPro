@@ -1,0 +1,5 @@
+@TEXT
+    inquiry.album: 卡册这一页还差一张「{card}」。你这儿有吗？
+    inquiry.ask: 想找一张「{card}」，方便帮我看看展柜吗？
+    inquiry.practice: 上次那手牌，我想换个开局。你这儿还有「{card}」吗？
+    inquiry.thanks: 就是这张。谢谢你还记得我问过它！

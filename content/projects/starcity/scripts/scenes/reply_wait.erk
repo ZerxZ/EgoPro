@@ -2,7 +2,9 @@
 
 @EVENT("reply_wait")
 @KOJO the_fourth_chair
-    @SCENE card_shop
-    shiori.normal: 旧港的钟慢三分钟。给票根上的到岸时间加回三分钟，店主正好坐了四分钟的船。
-    hayate.smile: {name}，你那封「{#reply}」的回信有用啦！快开门，店主在外头腾不出手！
-    shiori.smile: 原来是抱着一把椅子啊。嗯，三个人再往里挤一挤，刚好够摆第四把。
+    @SCENE card_shop fade 0.4
+    @SHOW hayate normal right
+    @SHOW shiori smile left
+    shiori.normal: 捎信的船回来了。给靠岸时间加回那三分钟，正好是四分钟的航程。
+    hayate.smile: {name}，快来拆包裹！这里写着「{#reply}」。是你的字，店主收到了！
+    shiori.serious: 里面是第四把折椅。椅背上写着……「替我留个位子。店交给你，账本最末一页，先别撕。」

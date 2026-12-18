@@ -1,0 +1,7 @@
+district_route("tushan_feiying")
+    set_scene("district_last_slot")
+    set_shift_wage(10)
+    set_budget(120)
+    set_preference("SR")
+    set_weekdays(["away", "away", "shop"])
+    set_weekends(["shop", "away", "away"])

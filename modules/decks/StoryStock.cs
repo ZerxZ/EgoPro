@@ -65,6 +65,10 @@ public sealed class StoryStock
 
     private static StoryCardRule Rule(DraftCard card) => new(card.Id, card.Limit, card.Extra, card.AlsoCode);
 
+    public static bool ValidBox(StoryDeck deck, DraftPool core) =>
+        deck.External.IsEmpty && new DraftRecipe(deck.Main, deck.Extra, deck.Side)
+            { Pickups = deck.Pickups }.Validate(core.Cards) == null;
+
     public static StoryDeck Capture(DeckDraft draft)
     {
         var cards = draft.Main.Concat(draft.Extra).Concat(draft.Side).Distinct().Select(id => draft.Cards[id])

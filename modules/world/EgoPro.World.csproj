@@ -4,5 +4,6 @@
     <ProjectReference Include="../decks/EgoPro.Decks.csproj" />
     <ProjectReference Include="../economy/EgoPro.Economy.csproj" />
     <ProjectReference Include="../profiles/EgoPro.Profiles.csproj" />
+    <ProjectReference Include="../simulation/EgoPro.Simulation.csproj" />
   </ItemGroup>
 </Project>

@@ -20,6 +20,7 @@ var _rate := 30.0
 var _visible := 0.0
 var _auto_seconds := 0.0
 var automatic := false
+var suspended := false
 
 func start(body: Label, button: Button, beats: Array, speed: float, next_label: String,
 		auto_seconds := 0.0, auto_enabled := false, start_beat := 0, resumed := false) -> void:
@@ -81,7 +82,7 @@ func _show_beat(resumed := false) -> void:
 	set_process(_mode != Mode.CONFIRM)
 
 func _process(delta: float) -> void:
-	if not _body.is_visible_in_tree() or is_queued_for_deletion():
+	if suspended or not _body.is_visible_in_tree() or is_queued_for_deletion():
 		return
 	match _mode:
 		Mode.DELAY, Mode.READING:

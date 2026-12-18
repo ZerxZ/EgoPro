@@ -29,7 +29,7 @@ public sealed record Recurrence(Period Period, int FirstDay = 1, int Interval = 
         if (day < FirstDay) return false;
         if (Period == Period.Once) return day == FirstDay;
         if (Period == Period.Daily) return (day - FirstDay) % Interval == 0;
-        if (Weekday != 0 && Weekday != (day - 1) % 7 + 1) return false;
+        if (Weekday != 0 && Weekday != new WorldMoment(day, 0).Weekday) return false;
         if (Period == Period.Weekly) return ((day - 1) / 7 - (FirstDay - 1) / 7) % Interval == 0;
 
         int monthIndex = (day - 1) / DaysPerMonth;

@@ -8,9 +8,9 @@
 |---|---|---|
 | 声音 | `audio/voices/ja/intro/intro.wind.ogg` | `audio/voices/intro/intro.wind.ogg` |
 | 背景 | `art/locales/ja/scenes/harbor.png` | `art/scenes/harbor.png` |
-| 立绘 | `art/locales/ja/actors/hayate/coat/smile.png` | `art/actors/hayate/coat/smile.png` |
+| 立绘 | `art/locales/ja/actors/hayate/coat/smile.webp` | `art/actors/hayate/coat/smile.webp` |
 
-非默认外观需要同包通用 `normal.png`。阅读进度只记录逻辑状态。详见[内容模块](../../modules/content/README.md)。
+每个语言目录内先选静态 WebP，再选同名 PNG。非默认外观需要同包通用 `normal.webp` 或 `normal.png`。阅读进度只记录逻辑状态。详见[内容模块](../../modules/content/README.md)。
 
 ## 制作文本译文包
 

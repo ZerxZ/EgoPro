@@ -60,7 +60,7 @@ EgoPro/
 | 剧情与大厅对白 | [编译片段](../modules/content/Dialogue/StoryPresentation.cs) → [替换称呼](../modules/story/Reading.cs)与[校验重读目标](../modules/story/Reading.History.cs) → [按句播放](../apps/game/features/story/dialogue/playback.gd)与[已读台词](../apps/game/features/story/dialogue/history.gd) | [开局剧本](../content/projects/starcity/scripts/scenes/intro.erk)每行占一个剧情序号，句内停顿不翻页 | [内容约定](../modules/content/README.md) |
 | 剧情演出 | [预设与角色校验](../modules/content/Dialogue/StoryDirections.cs) → [视图数据](../apps/game/bridge/DialoguePresenter.cs) → [舞台](../apps/game/features/story/dialogue/stage.gd) | 同组动作并行，换拍终止旧轨。续读从场景和拍号重建背景、角色与镜头，已读仍按整句提交 | [开场演出](../modules/content/README.md) |
 | 镜头与多人站位 | [资源检查](../modules/content/Dialogue/SceneResources.cs) → [续读构图](../modules/story/Reading.Stage.cs) → [视图映射](../apps/game/bridge/StagePresenter.cs) → [角色绘制](../apps/game/features/story/dialogue/stage_cast.gd) | 内容层按整组检查占位。空角色数组表示全员退场，省略表示沿用。客户端负责插值和窗口适配 | [双人片段](../content/projects/starcity/scripts/fragments/letter.erk) |
-| 角色外观与转场 | [角色状态](../modules/content/Dialogue/StoryCast.cs) → [图片依赖](../modules/content/Dialogue/StoryArtwork.cs)与[表情回退](../modules/content/Dialogue/StoryPortraits.cs) → [绘制](../apps/game/features/story/dialogue/stage_cast.gd)与[背景转场](../apps/game/features/story/dialogue/stage_backdrop.gd) | 外观、表情、站位分别保留。立绘只从所属包选择。同一造型的透明面部差分与底图分开传递。[单人立绘](../modules/egogui/godot/portrait_layer.gd)和展柜顾客共用着色器，多人按站位分层。相邻同角色对白只叠化表情。换拍完成未结束的过渡 | [图片测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
+| 角色外观与转场 | [角色状态](../modules/content/Dialogue/StoryCast.cs) → [图片依赖](../modules/content/Dialogue/StoryArtwork.cs)与[表情回退](../modules/content/Dialogue/StoryPortraits.cs) → [绘制](../apps/game/features/story/dialogue/stage_cast.gd)与[背景转场](../apps/game/features/story/dialogue/stage_backdrop.gd) | 外观、表情、站位分别保留。立绘只从所属包选择。每个表情只传一张完整透明立绘的路径，同一语言目录优先选 WebP，兼容 PNG。[单人对白](../apps/game/features/story/dialogue/stage.gd)和[展柜顾客](../apps/game/features/world/booster/shop_window.gd)直接显示纹理，多人按站位分层。相邻同角色对白在原位叠化。换拍完成未结束的过渡 | [图片测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
 | 剧情配音 | [语言和键](../modules/content/Dialogue/StoryVoices.cs) → [剧本所属包](../apps/game/bridge/PackFiles.cs) → [对话页](../apps/game/features/story/dialogue/dialogue.gd) | 契约只保存剧本来源和逻辑键，句中语音跟随 StoryBeat，语言和音频对象属于客户端 | [配音回退与台词测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs) |
 | 剧情图片变体 | [同包语言查询](../modules/content/Dialogue/StoryLocalizedArt.cs) → [包内资源](../apps/game/bridge/PackFiles.cs) | 由基础图确定归属，剧情背景和立绘按语言选择。工作台验证包内变体 | [立绘与语言回退](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs) |
 | 界面和台词译文 | [包归属](../modules/content/Localization/PackLanguages.cs) → [原文与译文校验](../modules/content/Localization/StoryLocalization.cs) → [剧情分段](../modules/content/Localization/SceneTexts.cs) | 工作台导出原文，游戏按语言读取同包译文。阅读版本以原计划为准 | [跨语言续读](../tests/EgoPro.Journey.Tests/ReadingLanguageTests.cs) |
@@ -70,7 +70,7 @@ EgoPro/
 | AI 单打、四席双打 | [游戏观战](../apps/game/features/duel/arena/) 或 [无头入口](../apps/headless/) → [决斗](../modules/duel/) | [牌组](../content/projects/starcity/data/decks/)、[Lua](../content/projects/starcity/scripts/cards/) | [决斗测试](../tests/EgoPro.Duel.Tests/) |
 | 自由构筑 | [编辑页](../apps/game/features/decks/workshop/) → [大厅草稿](../modules/lobby/FreeDecks.cs) → [配方与撤销](../modules/decks/README.md) | [卡池](../modules/cards/CardBook.cs)、[卡种顺序](../modules/cards/CardCatalog.cs)、[文案](../content/projects/starcity/data/text/workshop.erc) | [草稿测试](../tests/EgoPro.Journey.Tests/DeckDraftTests.cs)、[触摸与返回](../apps/game/checks/workshop_check.gd) |
 | 角色与剧情检阅 | [工作台](../apps/workbench/) → [作者服务](../modules/authoring/) | 复用游戏的内容读取与卡表 | [工作台测试](../tests/EgoPro.Workbench.Tests/) |
-| 住户、班次和预约 | [日历](../modules/simulation/) | 只用稳定 ID，正式游戏尚未引用 | [Arch 对照](../labs/arch/) |
+| 街区在场、班次和预约 | [日历](../modules/simulation/) → [街区](../modules/world/Progression/DistrictVisits.cs) | 公开日程决定在场地点，空档按租约、排班和[约练](../modules/world/Progression/DistrictPractice.cs)重建。角色档保留今昨两天的见面记录，与战果分开。通用多人预约仍独立 | [Arch 对照](../labs/arch/) |
 
 ## 边界
 
@@ -98,11 +98,35 @@ EgoPro/
 
 [购物车](../modules/story/ShoppingCart.cs)按当前故事角色会话保存，离开角色清除。类别和商品 ID 一起标识一行，购物车调整只刷新清单，付款才重新投影库存和余额。[混合订单](../modules/economy/Checkout.cs)只取勾选商品，逐项按在售价格和密封库存试算。确认期间锁住清单，世界会话复验报价和当前存档版本，整单一次落盘。单款最多 999 件，拆包仍是每次最多 10 包。测试赠款仅由调试宿主启用，需单独确认，不能穿插在报价中。
 
-[预组货架](../apps/game/features/world/retail/)与个人卡池分开。[商品](../content/projects/starcity/data/retail/)引用开局或本体自由预组 ID，卡表沿用所属预组。[柜台](../modules/story/RetailCounter.cs)确认进货或出售前锁定本页商品和报价，撤销不写档。[零售规则](../modules/economy/DeckRetail.cs)按故事日期和货号决定预算，每款每天最多成交一盒。余额、在库盒数、当前标价、成交日、销量、实收和已售成本随角色一次提交，营业额不含代班和决斗奖励。库存保留首盒进货时的三档价格，售罄后下次进货才采用新价。停售不抹去旧账，恢复同款商品可继续卖余货。
+[店主货架](../apps/game/features/world/retail/)与个人卡池分开。[商品](../content/projects/starcity/data/retail/)引用开局或本体自由预组 ID，卡表沿用所属预组。[柜台](../modules/story/RetailCounter.cs)确认进货或出售前锁定本页商品和报价，撤销不写档。[零售规则](../modules/economy/DeckRetail.cs)按故事日期和货号决定预算，每款每天最多成交一盒。余额、在库盒数、当前标价、成交日、销量、实收和已售成本随角色一次提交，营业额不含代班和决斗奖励。库存保留首盒进货时的三档价格，售罄后下次进货才采用新价。停售不抹去旧账，恢复同款商品可继续卖余货。
 
-[个人购买](../modules/economy/PersonalBoxes.cs)使用同一份商品的常规价，单独记录角色、配方、密封与已拆盒数。拆组不再扣款。[个人收藏](../modules/contracts/PersonalBox.cs)按卡号合并拆包、拆组与散卡交易净变化，扣除陈列和展柜已售张数，构筑时再加初始牌。货架和密封品均不计入构筑。[缺卡来源](../modules/story/CardSources.cs)按商品列出固定副本或随机卡池。工坊去卡店仅临时记录查询和卡位，回来时重新读取当前库存，不保留页面节点、卡图或旧版回调。
+[个人购买](../modules/economy/PersonalBoxes.cs)使用同一份商品的常规价，单独记录角色、配方、密封与已拆盒数。拆组不再扣款。[个人收藏](../modules/contracts/PersonalBox.cs)按卡号合并拆包、拆组与散卡交易净变化，扣除展柜和装盒自组占用或已售的副本，构筑时再加初始牌。货架和密封品均不计入构筑。[缺卡来源](../modules/story/CardSources.cs)按商品列出固定副本或随机卡池。工坊去卡店仅临时记录查询和卡位，回来时重新读取当前库存，不保留页面节点、卡图或旧版回调。
 
-[散卡店](../modules/story/SingleCounter.cs)保护已存构筑和进店草稿，供应商交易与展柜收款共用一个确认入口。[个人账](../modules/economy/SingleLedger.cs)按卡号汇总，按原价部分回购后换发余量票据。[展柜](../modules/economy/CardShowcase.cs)按卡号冻结陈列参考价，按日和卡号确定预算与成交资格。确认时复核报价，销售额与销量随余额一起写档，原拆封记录不变。
+[店主货架](../modules/economy/ShopGoods.cs)按商品类型与稳定 ID 将手动及到店成交写入同一营业簿。[卡包](../modules/economy/PackRetail.cs)先从个人密封库存移到货架，保留当批规格。预组优先交付个人转售的盒装，按当批常规价估算毛利，撤架时仅将这部分未售余货退回个人。批发进货继续留在店内。[自组](../modules/economy/BuiltDeckRetail.cs)先保留已存自用牌，再按主卡、额外、副卡的闲置张数装盒，按分区和卡号计数识别同款。改封面或洗牌不刷新日限。含外部卡、缺报价或编辑尚未保存时不允许装盒。改组后旧货仍用封存配方出售。
+
+[散卡店](../modules/story/SingleCounter.cs)保护已存构筑和进店草稿，供应商交易与展柜收款共用一个确认入口。[个人账](../modules/economy/SingleLedger.cs)按卡号汇总，按原价部分回购后换发余量票据。[展柜](../modules/economy/CardShowcase.cs)按卡号冻结陈列参考价，按日和卡号确定预算与成交资格。确认时复核报价，销售额与销量随余额一起写档，原拆封记录不变。 批量上架按卡号和张数整单复核，依次填入空格，一次写档。前端按格号区分同名实物，只创建可见行及相邻行的卡面。
+
+[询价](../modules/economy/ShopInquiries.cs)由世界传入剔除值班和赴约者的现场名单。便签只保存当天顾客 ID、卡号和时段。查看不写档，确认收款复核报价、在场者和实物格。营业簿用买家与卡号判断交货，具名手动成交扣除本人预算、更新收藏且不计店员业绩。
+
+[试牌约定](../modules/world/Progression/DistrictPractice.cs)由世界按日期、排班和日程产生可选时段。前端只回传时段 ID，不能指定地点或结果。角色档用 `TomorrowPractice` 单列明日预约，允许与当天缺席并存。换日时与昨日记录一起更新。顾客下次公开到店和租客预计回家都避开已约时段。
+
+[街区营业](P3.md)按当前在场名单和角色档计算。营业簿预览仅试算，时间推进才由世界重新调用[顾客挑选](../modules/economy/ShopCustomers.cs)。手动与自动成交共用各自商品的库存与每日限额。库存、余额、居民收藏、流水及时间同次写档。营业簿保留今日和昨日的收款及未成交原因，长期仅汇总销量、营业额和每人的收藏数量。
+
+[每日收支](../modules/economy/ShopStatement.cs)只额外记录晨起余额、手动进货和个人购销净额。柜台流水、实付工资和实收租金沿用原记录。换日结清营业和租金后，以次晨余额封存上一天的结余。其余收支由差额汇总，缺少晨起记录时不推算。
+
+[经营设置](../modules/contracts/ShopJournal.cs)按角色档保存。出售模式和补货开关独立。[时段结算](../modules/world/Campaign.District.cs)先处理顾客，再交给[补货](../modules/economy/ShopSupplies.cs)按成交顺序分配剩余额度。流水保留成交前在售数量、价档和补货结果。当天已采购金额从流水汇总。手动撤柜取消该笔补货。大厅只传递本档是否有未保存的故事构筑，前端不分配库存。
+
+[店员排班](../modules/economy/ShopRoster.cs)共用 `DistrictClock.Periods` 和居民 ERC 的空闲时段。聘用名单长期保存，今日排班冻结单班工资。时间推进时，[交班](../modules/economy/ShopShift.cs)按实际余额确认出勤，依次处理工资、到店顾客和一位街区顾客，再由世界执行补货。手动成交不计入店员业绩。交班、收支、库存和时间一起提交。昨日记录只读，「沿用昨日」只在页面填充草稿，提交时重新校验。
+
+[自宅](../apps/game/features/world/city/residence.gd)保持第一人称场景。201 的 [HomeDay](../modules/contracts/HomeDay.cs) 区分六间卧室、四间公共房间与走廊的两个朝向。`home_room` 按相邻门校验，`home_walk` 在自宅内按目的地直接移动，`home_do` 在对应房间写入饮食、洗浴和主卧选择。空房看房与客人视图没有 201 的移动权限。电视和日记只读当前已知信息。
+
+[房间视图](../apps/game/features/world/city/room_view.gd)从三张 WebP 图集取画面和右侧缩图，交互区跟随画面坐标。收起侧栏后显示整幅，当前室内移动沿用该阅读状态，不写入角色档。[房间活动](../apps/game/features/world/city/room_activity.gd)在前台打开时暂停家具输入，关闭后还原焦点。屏幕预设由[显示设置](../apps/game/features/lobby/home/display_options.gd)处理，选定的预设和实际窗口大小分开处理，启动参数可覆盖本次窗口大小。
+
+[房间编辑器](../apps/game/features/world/city/room_designer.tscn)维护隔离草稿，[摆件层](../apps/game/features/world/city/room_decor.gd)按整幅原画的相对坐标和图高复原位置及大小。保存时只传房间标识、名字、布景、采光和有序物件。宿主[投影卡画](../apps/game/bridge/RoomDesignPresenter.cs)时根据本档初始牌组取图，输入路径不进入领域。世界校验当前地点和房号、[布置数据](../modules/contracts/RoomDesign.cs)及卡号归属。每个角色的 `RoomDesigns` 与 `HomeDay` 分开，默认房间不占条目。
+
+[公寓](../modules/world/Campaign.Housing.cs)只在现场受理当前版本的租约操作，按人物和实体房号核对。[房源](../content/projects/starcity/data/apartments/)决定租金和一期晚数。角色档的 `Tenancy` 保存[租金账簿](../modules/contracts/ApartmentLease.cs)，包括有效租约、腾房日、昨夜收据与累计实收。201 自住，不进入出租集合。[街区日历](../modules/world/Progression/DistrictVisits.cs)只缓存当前租约对应的居民与房号，公开行程和实际到岗优先。返家预告限租期内。
+
+[换日](../modules/world/Campaign.cs)先关闭当日营业，再由[租金规则](../modules/economy/ApartmentRent.cs)逐户计入最后一晚并腾出到期房间。账簿、DP、营业流水、次日时间和地点一次提交。预览、重载、取消和等待至下一时段都不触发收租。
 
 [大厅卡组库](../modules/lobby/FreeDecks.cs)按预组或本地 ID 管理编辑器。自由选组与故事三选一使用独立场景。大厅、配方窗口、客户端目录和 YGOPro2 观战共享[牌盒网格](../modules/egogui/godot/decks/recipe_grid.gd)，只为屏幕附近的卡组创建封面节点。筛选后仍以配方 ID 或客户端原目录序号打开。进入大厅卡组页自动恢复已确认的卡库。[牌组目录](../apps/game/bridge/LoadoutCatalog.cs)后台按客户端与文件区分普通和 WindBot 牌组。前端只持有不透明 ID 和摘要，打开时复核页面和卡库。离页取消任务并释放快照。Mod 来源由预组声明文件映射到已挂载清单。页面与草稿各有版本号。每次编辑先校验快照，再提交历史。[文件存储](../modules/profiles/Storage/RecipeFiles.cs)在档案根的 `decks/` 下写入 YDK 和检索偏好。覆盖时先检查读取时的文件内容，冲突时保留磁盘和内存两份。热载前检查全部未保存草稿。
 
@@ -127,6 +151,8 @@ EgoPro/
 [关联索引](../modules/cards/CardCatalog.cs)按加载的声明建立，工坊只查询当前选卡的关联编号。[虚拟卡池](../apps/game/features/decks/workshop/virtual_card_grid.gd)按可见行和上下缓冲行复用卡位，搜索和排序在数据上执行。手势按下时记录卡号、位置与卡位绑定版本。纵滑后释放卡位引用，点击与拖动遇到换牌则取消。
 
 ## 对局状态的归属
+
+[ResolutionTrace](../modules/duel/Protocol/ResolutionTrace.cs)在连锁环确认后记录当时可见的来源与对象。[PlayerFrame](../modules/duel/PlayerFrame.cs) 只为当前连锁询问携带 `ResponseTo`。客户端用它说明玩家正在回应哪一环，不能依据随后翻开的卡倒推隐藏信息。查看来源不提交票据。观战仍从独立的公开帧读取。
 
 [素材预览](../apps/game/bridge/BackendBridge.Duel.cs)按页面版本、局号和询问票据读取当前真人席的不可变询问。只在载入、选取和撤回时计算[可达合计与下一张候选](../modules/duel/Protocol/MaterialSums.cs)。客户端用结果同步卡窗和牌桌的高亮，不保存协议包。预览不消耗票据，实际应答再经 [PlayerConnection](../modules/duel/Protocol/PlayerConnection.cs) 复核。观众没有此入口。
 

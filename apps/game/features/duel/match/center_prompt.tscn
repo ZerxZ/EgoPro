@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://features/duel/match/center_prompt.gd" id="1"]
 [ext_resource type="Script" path="res://generated/egogui/cards/card_face.gd" id="2"]
 [ext_resource type="Script" path="res://features/duel/screen_fill.gd" id="3"]
+[ext_resource type="Script" path="res://features/duel/match/response_bar.gd" id="4"]
 
 [node name="CenterPrompt" type="Control"]
 visible = false
@@ -32,6 +33,12 @@ layout_mode = 2
 [node name="Body" type="VBoxContainer" parent="Center/Sheet"]
 layout_mode = 2
 theme_override_constants/separation = 16
+
+[node name="ResponseBar" type="Button" parent="Center/Sheet/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("4")
 
 [node name="Summary" type="HBoxContainer" parent="Center/Sheet/Body"]
 layout_mode = 2

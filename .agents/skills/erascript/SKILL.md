@@ -10,6 +10,8 @@ description: >
 
 ## EgoPro 工程约定
 
+- [街区日程](../../../modules/content/README.md#街区日程)按 `data/schedules/<人物 ID>.erc` 声明 `district_route`。工作日与周末各填三个时段，`set_activity` 与 `set_scene` 任选其一或省略。 散卡顾客须成对设置 `set_budget` 与 `set_preference`，`deck` 偏好只用于宿敌。
+
 修改配置绑定后按[工作台导出说明](../../../apps/workbench/README.md#编辑器配置目录)刷新 `content/erascript.schema.json`。`[EraRegistry]` 在 [PackSchema](../../../modules/content/Schema/PackSchema.cs) 自动收集内容声明，工作台合并卡片描述符。用[同步测试](../../../tests/EgoPro.Workbench.Tests/SchemaTests.cs)检查。VS Code 扩展 0.4.7 起需打开包含该文件的目录才能看到字段类型。
 
 从 [EgoPro.slnx](../../../EgoPro.slnx) 所在仓库根执行命令。先核对 [目录与依赖](../../../docs/ARCHITECTURE.md)、[新版内容加载](../../../modules/content/README.md) 和 [EraScript MIT](../../../notices/EraScript.txt)。同级 `../EraScript` 保持只读，语言支持的语法还需在游戏宿主登记才能生效。
@@ -78,11 +80,11 @@ EgoPro 的译文以工作台 `--export-text '@base'` 或 `--export-text ryugu_si
 
 场景只从 `scripts/fragments/` 的只读内存副本导入独立片段，如 `@IMPORT { read_letter, pair } FROM "../fragments/letter.erk"` 和 `@CALL read_letter(hour: "六")`。片段库不能注册事件或再导入其他文件。住民扩展继续使用既有目录白名单。`[@STOP_VOICE & @CLEAR]` 在同一拍停音清屏。
 
-`@SCENE harbor fade 0.35` 切换到已安装的场景 PNG，过渡可用 `cut`、`fade`、`fade_black`、`wipe_left` 或 `wipe_right`。`@ANIMATE hayate nod 0.3` 只对主讲人使用 `nod` 或 `shake`。两者允许句中执行，独立命令须放在对应台词前，单次最多 30 秒。见[内容约定](../../../modules/content/README.md)。
+`@SCENE harbor fade 0.35` 切换到已安装的场景图，过渡可用 `cut`、`fade`、`fade_black`、`wipe_left` 或 `wipe_right`。`@ANIMATE hayate nod 0.3` 只对主讲人使用 `nod` 或 `shake`。两者允许句中执行，独立命令须放在对应台词前，单次最多 30 秒。见[内容约定](../../../modules/content/README.md)。
 
 复用[双人预设](../../../content/projects/starcity/scripts/fragments/letter.erk)时写 `@CALL pair("hayate", "shiori")`。`@SHOW` 登场后才能 `@MOVE`。用 `[@MOVE hayate left & @MOVE shiori right]` 同时换位，每个站位限一人。`@CAMERA left 1.12 0.3` 以左侧为焦点，站位和焦点只用 `left`、`center`、`right`，倍率限 1 到 2。`@CAMERA center` 复位，`@HIDE_ALL` 全员退场。
 
-发言人用 `hayate.smile:` 选表情。星辉城两位宿敌及涂山、龙宫两组姐妹已配好 [16 种表情](../../../modules/content/README.md#剧情表情)。`serious`、`annoyed`、`sad`、`proud` 由宿主的 [ScriptSandbox](../../../modules/content/EraScript/ScriptSandbox.cs) 注册，正篇和片段共用同一组表情键。已登场的听者用 `[@FACE hayate normal & @CAMERA left 1.12]`。`@LOOK hayate coat` 保留表情和站位，要求同包有 `art/actors/hayate/coat/normal.png`。可用完整表情 PNG 或同尺寸的 `<表情>.face.png` 差分。两者都缺失时回退到同外观的普通表情。`@LOOK hayate default` 恢复默认外观。详见[外观规则](../../../modules/content/README.md)。
+发言人用 `hayate.smile:` 选表情。星辉城两位宿敌及涂山、龙宫两组姐妹已配好 [16 种表情](../../../modules/content/README.md#剧情表情)。`serious`、`annoyed`、`sad`、`proud` 由宿主的 [ScriptSandbox](../../../modules/content/EraScript/ScriptSandbox.cs) 注册，正篇和片段共用同一组表情键。已登场的听者用 `[@FACE hayate normal & @CAMERA left 1.12]`。`@LOOK hayate coat` 保留表情和站位，要求同包有 `art/actors/hayate/coat/normal.webp` 或同名 PNG。每种表情对应一张完整立绘，在每个语言目录优先读取静态 WebP，兼容 PNG。缺图时回退到同外观的普通表情。`@LOOK hayate default` 恢复默认外观。详见[外观规则](../../../modules/content/README.md)。
 
 自动翻页只替代隐式句尾确认。保留 `[-]`、`[PAUSE]` 的明确确认和 `[WAIT 0.3]` 的定时等待。EgoPro 记住当前句内的拍号，恢复时不重播已经发出的动作和声音。读完整句才推进已读范围，回看排除和是否已读分别判断。改稿后旧书签失效。
 

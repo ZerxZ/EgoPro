@@ -35,8 +35,8 @@ static func run(test: Node) -> void:
 		test._fail("expected the guest at left and the first speaker at right")
 		return
 	var listener: Dictionary = pair._cast.members.hayate
-	if listener.expression != "confident" or not listener.body or not listener.texture.resource_path.ends_with("/confident.face.png"):
-		test._fail("expected the listener's confident face over her original pose")
+	if listener.expression != "confident" or not listener.texture.resource_path.ends_with("/confident.webp"):
+		test._fail("expected the listener's complete confident portrait")
 		return
 	await test.capture_frame("03-pair")
 	await test._press("History")

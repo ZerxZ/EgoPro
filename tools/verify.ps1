@@ -117,7 +117,25 @@ function Invoke-GameEditor {
         if (!($lines -match '^COLLECTION OK')) { throw "Missing personal collection check. See $log" }
         $lines -match '^COLLECTION OK'
     }
-    if ($Label.StartsWith('flow') -and ($Shots -cmatch '^28-(singles|display|buy|haggle|sale)$')) {
+    if ($Label.StartsWith('flow') -and '30-staff' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / shop staff ')) { throw "Missing shop staff check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and '30-auto' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / shop automation ')) { throw "Missing shop automation check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and '30-housing' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / housing ')) { throw "Missing housing check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and '30-goods' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / shop goods ')) { throw "Missing shop goods check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and '30-business' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / shop hours ')) { throw "Missing shop hours check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and '30-district' -cin $Shots) {
+        if (!($lines -match '^GAME FLOW OK / district ')) { throw "Missing street visit check. See $log" }
+    }
+    if ($Label.StartsWith('flow') -and ($Shots -cmatch '^28-(singles|display|buy|haggle|sale|list|rack|full)$')) {
         if (!($lines -match '^SINGLES OK')) { throw "Missing single-card shop check. See $log" }
         $lines -match '^SINGLES OK'
     }

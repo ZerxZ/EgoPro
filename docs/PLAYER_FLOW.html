@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EgoPro · 玩家路径与设计复盘</title>
+<style>
+:root{
+ --fg:var(--foreground,light-dark(#142d4b,#e0ebf9));--sub:var(--muted-foreground,light-dark(#49617b,#adbed2));--rule:var(--border,light-dark(#cbd8e6,#45526b));
+ --blue:light-dark(#04688b,#75d6f4);--pine:light-dark(#147062,#82e5c4);--iris:light-dark(#644eaa,#c9adff);--clay:light-dark(#95500e,#ffb673);--soft:color-mix(in srgb,var(--fg) 4%,transparent);
+ color-scheme:light dark;--r:var(--radius,12px)
+}
+body{margin:0;color:var(--fg);font:14px/1.6 var(--font-sans,system-ui,"Microsoft YaHei",sans-serif)}
+main{max-width:950px;margin:auto}*{box-sizing:border-box}
+button{color:inherit;cursor:pointer;font:inherit;border:0;background:transparent}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+small,.small{font-size:12px;color:var(--sub)}
+b,strong,h3,p{margin:0}b{font-weight:650}h3{font-size:16px}a{color:var(--blue)}.caps{letter-spacing:.08em;font-weight:650;font-size:12px}
+.toc,.key,.tabs,.bar,.trip,.current{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toc{justify-content:space-between;margin:5px 0 11px}.tabs{gap:4px;flex-wrap:nowrap}
+.tabs button{font-weight:600;font-size:13px;border:1px solid var(--rule);padding:6px 12px;border-radius:20px}
+.tabs button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:color-mix(in srgb,var(--blue) 9%,transparent)}
+.key{gap:12px;color:var(--sub);font-size:12px}
+.key i{font-style:normal;color:var(--pine)}
+.tree{--tone:var(--blue);text-align:center;position:relative}
+.hub{display:inline-block;font-size:15px;line-height:1.55;border-bottom:2px solid var(--blue);padding:4px 16px}
+.branch{height:22px;width:66.67%;margin:12px auto 0;border:1.5px solid var(--rule);border-bottom:0;border-radius:10px 10px 0 0;position:relative}
+.branch:before{content:"";position:absolute;height:34px;width:1.5px;background:var(--rule);left:50%;bottom:0}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.path{display:flex;flex-direction:column;align-items:stretch;--tone:var(--blue);background:color-mix(in srgb,var(--tone) 5%,transparent);border-radius:var(--r);padding:14px 10px 11px}
+.path.life{--tone:var(--pine)}.path.w{--tone:var(--iris)}
+.path h3,.path strong{color:var(--tone)}
+.path small{display:block;line-height:1.55}
+.path button{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:7px 3px;border:1px solid color-mix(in srgb,var(--tone) 30%,transparent);border-radius:7px;line-height:1.6;min-height:62px}
+.path button[aria-pressed=true],.path button:hover{border-color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent);box-shadow:inset 0 0 0 1px var(--tone)}
+.path button[aria-pressed=true] b{color:var(--tone)}
+.arr{height:24px;color:var(--tone);line-height:24px;font-size:16px}
+.ret{margin-top:9px;display:block;font-size:13px;line-height:1.55}
+.split{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left}
+.split div{font-size:13px;border-left:3px solid var(--rule);padding:2px 0 2px 10px}
+.split b{display:block}.detail{margin-top:17px;border-top:1px solid var(--rule);padding:13px 0 6px}
+.current{justify-content:space-between}.trip{gap:5px;line-height:1.5;margin:10px 0}
+.trip span{padding:5px 9px;border-radius:6px;background:var(--soft);font-size:13px;font-weight:550}
+.trip em{color:var(--sub);font-style:normal}
+.note{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:baseline;margin-top:8px;font-size:13px}
+.note strong{color:var(--clay)}.note b{color:var(--pine)}
+.anchor,.evidence{margin-top:12px;padding:12px 0;border-top:1px solid var(--rule)}
+.anchor{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-size:13px}
+.anchor b{color:var(--sub)}
+.cycle{margin:12px auto;text-align:center;line-height:1.55}.cycle .node{padding:9px 5px;border:1px solid var(--rule);border-radius:8px;display:grid;align-content:center;min-height:60px;background:var(--soft)}
+.cycle .hub{color:var(--pine)}.cycle .node b{color:var(--blue)}.cycle .node small{font-size:12px;display:block}
+.cycle .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.cycle .rail{width:66.67%;margin:0 auto 10px;height:20px;border:1.5px solid var(--rule);border-top:0;border-radius:0 0 9px 9px;position:relative}
+.rail:before{content:"";position:absolute;left:50%;height:30px;width:1.5px;background:var(--rule)}
+.cycle .fin{color:var(--pine);display:block;text-align:center;font-weight:600}.cycle .returns{margin-top:7px;color:var(--clay)}
+.time{display:grid;grid-template-columns:65px 1fr 1fr;grid-auto-rows:auto;gap:0 12px}
+.time>*{padding:10px 0;border-bottom:1px solid var(--rule)}
+.time>b{font-variant-numeric:tabular-nums;color:var(--sub)}
+.time strong{color:var(--pine);display:block}.time div:nth-child(3n) strong{color:var(--blue)}
+.time small{display:block}.time div em{font-style:normal;color:var(--clay);font-weight:bold;font-variant-numeric:tabular-nums}
+.compare{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:4px 14px}
+.compare>h3{grid-column:span 2;color:var(--blue);margin-top:10px;border-top:1px solid var(--rule);padding-top:10px}
+.compare>p{font-size:13px;padding:3px 0}
+.compare b{display:block;color:var(--sub);margin-bottom:3px}.compare a{font-size:12px}
+[hidden]{display:none!important}.evidence{font-size:12px;color:var(--sub)}
+@media(max-width:540px){.path{padding:10px 3px}.lanes{gap:4px}.path button{font-size:13px;padding:5px 1px;min-height:74px}.path small{font-size:11px}.path h3{font-size:14px}.ret{font-size:11px}.tabs button{padding:6px 9px}.time{grid-template-columns:48px 1fr 1fr;gap:0 7px;font-size:13px}.split{gap:6px}.split div{font-size:12px}.note{gap:6px}.key{gap:8px}.hub{font-size:14px}}
+@media print{section[hidden]{display:block!important}.tabs{display:none}.path,.detail,.time{break-inside:avoid}section+section{break-before:page}}
+</style>
+</head>
+<body><main>
+<div class="toc"><nav class="tabs" aria-label="图层"><button aria-pressed="true" data-page="atlas">全局路径</button><button aria-pressed="false" data-page="day">首日双路线</button><button aria-pressed="false" data-page="money">卡店循环</button><button aria-pressed="false" data-page="compare">同类对照</button></nav>
+<div class="key"><span><i>●</i> Windows 实玩</span><span>◇ 源码核对</span><span>┄ 待开发</span></div></div>
+<section id="atlas">
+<div class="tree">
+<div class="hub"><b>标题 → 大厅</b>　<small>点选下方节点，展开操作与后果</small></div>
+<div class="branch"></div>
+<div class="lanes">
+<div class="path life"><h3>01　沙盒生活</h3><small>角色档 · 时间与资产</small><div class="arr">↓</div>
+<button data-id="home"><b>签约与选牌</b><small>201 主卧醒来</small></button><div class="arr">↓</div>
+<button data-id="city"><b>外出与相遇</b><small>卡店 · 公寓 · 街区</small></button><div class="arr">↓</div>
+<button data-id="table" aria-pressed="true"><b>赴约与试牌</b><small>借组 / 自组 → 便签</small></button><div class="arr">↓</div>
+<button data-id="night"><b>信箱与过夜</b><small>日结 · 房租 · 回音</small></button>
+<strong class="ret">↺ 次日 09:00 回家</strong></div>
+<div class="path"><h3>02　自由决斗</h3><small>独立配方 · 无日结</small><div class="arr">↓</div>
+<button data-id="build"><b>我的卡组</b><small>来源 · 工坊 · 试手</small></button><div class="arr">↓</div>
+<button data-id="prep"><b>选择对手</b><small>单打 / 搭档双打</small></button><div class="arr">↓</div>
+<button data-id="chain"><b>回应与召唤</b><small>连锁 · 同调 · 战斗</small></button><div class="arr">↓</div>
+<button data-id="result"><b>实战结算</b><small>再战 / 调整阵容</small></button>
+<strong class="ret">↺ 回到本次入口</strong></div>
+<div class="path w"><h3>03　AI 观战</h3><small>可选明牌 · 无奖励</small><div class="arr">↓</div>
+<button data-id="seats"><b>两席或四席</b><small>角色与卡组分选</small></button><div class="arr">↓</div>
+<button data-id="scope"><b>选择视野</b><small>公开 / 本机明牌</small></button><div class="arr">↓</div>
+<button data-id="watch"><b>读懂牌桌</b><small>暂停 · 单步 · 战报</small></button><div class="arr">↓</div>
+<button data-id="end"><b>按队结算</b><small>席位 · 共享 LP</small></button>
+<strong class="ret">↺ 原阵容再战或调整</strong></div>
+</div></div>
+<div class="split"><div><b>可随时岔开</b>沙盒可只经营或访友。自由决斗与观战都能从大厅直达。</div><div><b>共用一张牌桌</b>同一套原生规则与演出。只有沙盒练习桌会把战果写进角色档。</div></div>
+<div class="detail" aria-live="polite">
+<div class="current"><h3 id="focusTitle"></h3><small id="evidence"></small></div>
+<div id="steps" class="trip"></div>
+<div class="note"><b>留下什么</b><span id="keep"></span><strong>容易卡住</strong><span id="risk"></span><b>调整方向</b><span id="change"></span></div>
+</div>
+<div class="anchor"><b>另有入口</b>人物剧场与群聊　／　存档与设置　／　独立内容工作台</div>
+<div class="small">┄ 后续路线　P3 多人日程 → P4 关系与家庭　·　P5 学院与赛事　·　P6 势力经营　·　P7 可视化 Mod 编辑</div>
+</section>
+<section id="day" hidden>
+<h3>同一天，两个拿到票根的办法</h3>
+<p class="small">两个独立新档，均以星钢起步。表中是实玩样本，金额不含首胜或其他收入。</p>
+<div class="time">
+<b>首日</b><div><strong>● 约一局</strong>600 DP</div><div><strong>● 喝杯可可</strong>600 DP</div>
+<b>09:00</b><div>先约白栞，接配牌委托<br><em>＋200 DP</em></div><div>到卡店接配牌委托<br><em>＋200 DP</em></div>
+<b>14:00</b><div>入座借组，四回合落败<br>从计分纸取票根<br><em>±0 DP</em></div><div>和白栞对票根<br>点单确认后交钱<br><em>−80 DP</em></div>
+<b>下午</b><div>陪林飒跑旧港<br><em>＋120 DP</em></div><div>陪林飒跑旧港<br><em>＋120 DP</em></div>
+<b>18:00</b><div><strong>920 DP</strong>在店里等你</div><div><strong>840 DP</strong>搭船去接你</div>
+</div>
+<div class="trip"><span>三条线索</span><em>→</em><span>自选寄信</span><em>→</em><span>当日回执</span><em>→</em><span>睡醒可拆</span><em>→</em><span>继续生活</span></div>
+<p class="small">第一档发现了寄出后立即跳场的问题。第二档验证调整后次晨收到回音。两个结尾都已核对跨日读档。厨房自带可可也能省下 80 DP。</p>
+<div class="detail"><h3>同一个结点，给玩家不同的理由</h3>
+<div class="note"><b>决斗者</b><span>败局能拿到票根。下一次应能从战果直接定位对方公开发动的那张卡。</span>
+<b>店主</b><span>柜台配牌赚到的 DP 可以进货。询价另看顾客当时的行程和预算。</span>
+<b>访客</b><span>可带饮料去拜访，也能只聊天。即使不花 80 DP，仍然可以继续调查。</span>
+<strong>现有缺口</strong><span>两条路都能首日寄信。寄出到收信有了间隔，但下一周为何再来、上次输在哪里，仍需具体的人物与复盘反馈。</span></div></div>
+</section>
+<section id="money" hidden>
+<h3>一张卡，留给自己还是摆上展柜</h3>
+<p class="small">◇ 依据现有库存、经营与结算规则整理。每条箭头代表可选行动或一次实际结算。</p>
+<div class="cycle">
+<div class="hub">角色余额 · DP</div>
+<div class="branch"></div>
+<div class="grid">
+<div class="node"><b>个人收藏</b><small>开包 · 拆预组 · 买散卡</small></div>
+<div class="node"><b>单卡展柜</b><small>听需求 · 备货 · 定价</small></div>
+<div class="node"><b>店主货架</b><small>密封包 · 预组 · 自组</small></div>
+<div class="arr">↓</div><div class="arr">↓</div><div class="arr">↓</div>
+<div class="node"><b>沙盒构筑</b><small>缺卡去卡店，返回留草稿</small></div>
+<div class="node"><b>找到合适买家</b><small>在场 · 预算 · 当日限额</small></div>
+<div class="node"><b>店主或店员售货</b><small>扣真实库存，沿用日限</small></div>
+<div class="arr">↓</div><div class="arr">↓</div><div class="arr">↓</div>
+<div class="node"><b>练习桌首胜</b><small>借组另赠卡包</small></div>
+<div class="node"><b>确认收款</b><small>核对实收和顾客余款</small></div>
+<div class="node"><b>自动经营</b><small>先收款，按预算补货</small></div>
+</div>
+<div class="rail"></div><div class="fin">↺ 实收回到角色余额，可补卡、备货或留到明天</div>
+<div class="returns">＋ 其他收入　配牌委托 · 旧港送货 · 过夜房租</div>
+</div>
+<div class="detail"><h3>三处不能画成必然的箭头</h3>
+<div class="note"><strong>赴约 ↛ 订单</strong><span>白栞下一次来店可能提起试牌。顾客需求仍取决于行程和偏好。</span>
+<strong>上架 ↛ 进账</strong><span>听询价不锁库存，成交才扣货收款。自用牌和草稿需要的副本不能被出售。</span>
+<strong>胜利 ↛ 刷钱</strong><span>练习桌按借组和自组分别记录首胜。自由战、观战和公开回放不发沙盒奖励。</span></div></div>
+<p class="small">┄ 待开发　将进货成本、补货和工资汇总为当日净额。月账仍在规划。</p>
+</section>
+<section id="compare" hidden>
+<h3>从一次行动，追到下一个选择</h3>
+<div class="compare">
+<h3>构筑游戏　·　下一局改哪里</h3>
+<p><b>参考路径</b>教程与练习 → 对战 → 获卡 → 构筑 → 回到对战。报告 §4.1.1、§7.4 提到用预组和试玩降低门槛。<br><a href="https://www.konami.com/yugioh/duel_links/en/guide/">决斗链接 · 新手指南</a></p>
+<p><b>EgoPro</b>免费借组 → 真实终场 → 公开回放或计分纸。自由对局和沙盒构筑分开。下一步让玩家从战果找到公开卡面和调整入口。</p>
+<h3>生活模拟　·　明天再见谁</h3>
+<p><b>参考路径</b>安排一天 → 探索或结交同伴 → 再选活动。报告 §7.1 的刷新对手侧重挑战机会。<br><a href="https://store.steampowered.com/app/2161700/Persona_3_Reload/">Persona 3 Reload</a></p>
+<p><b>EgoPro</b>201 起床 → 查看人在何处 → 预约、改时段或自由出门。见面和比赛单独记。提前改期可释放原时段，错过后可主动补约明天。</p>
+<h3>开店模拟　·　下一批进什么</h3>
+<p><b>参考路径</b>进货 → 上架定价或拆包 → 盈利再投入。报告 §2.2 的资源图把商店和牌组相连。<br><a href="https://store.steampowered.com/app/3070070/TCG_Card_Shop_Simulator/">TCG Card Shop Simulator</a></p>
+<p><b>EgoPro</b>顾客询价 → 备货 → 展柜 → 成交 → 营业簿。记下需求不保证成交。流水显示未成交原因和预计到店时间。</p>
+<h3>回流设计　·　哪些机制留在参考里</h3>
+<p><b>报告 §2.1、§3、§6</b>任务、刷新、门票与付费资源服务于在线运营。<br><a href="https://www.konami.com/yugioh/duel_links/en/game/">决斗链接 · 世界与任务</a></p>
+<p><b>单机取舍</b>保留尝试、反馈、再尝试。用居民的约定和真实需求带出下一步，不引入现实倒计时、付费体力或连败惩罚。</p>
+</div></section>
+<div class="evidence">EgoPro　／　Windows · 2026-12-18　　参考用户提供的《P5 游戏王决斗链接拆解报告》与各游戏公开介绍。</div>
+</main>
+<script>
+const data={
+home:['第一次醒来','● 新档','涂山签约|登记|三选一|201 主卧','起始牌组和两位宿敌的分配跟随角色。卧室、厨卫、客厅、卡牌房和走廊都可直接切换。','早上第一项曾是睡觉。玩家可能把它看成今天该做的第一件事。','已把电脑和日记移到前面。家务保持自选，出门不设门槛。'],
+city:['店铺和公寓如何养活角色','● 柜台与租约　◇ 自动经营','预览地点|确认前往|找在场的人|经营或拜访|夜间结算','可接委托、买包、进货、上架，或邀租后去拜访。预览不移动，记下询价不锁库存。','原先点顾客看展柜，返回跳到进货目录。见面、售货和租金也容易被混为一笔。','已按来路返回店里。营业簿可看未成交原因和预计到店，收支明细能核对角色余额。'],
+table:['白栞的 14:00 试牌邀请','● 败局实玩　◇ 首胜规则','约在卡店|到场|确认入座|借组落败|贴票根|继续调查','可提前改期，也能错过后补约明天。入座才算赴约，终场才写战果。败局也有机会从计分纸取得线索。','输牌后知道故事往哪走，却很难找到决定败局的那张卡。赴约也不代表对方一定会买卡。','店内牌桌已显示正确地点。下一步从战果回看最后一次公开攻防，再选择改牌或离桌。'],
+night:['寄出以后，时间怎样流动','● 次日拆信与重读','任选线索顺序|选信尾|确认寄出|过夜|新回音|重读','寄出锁定信尾。营业和租金按原有规则结算。次日可继续出门，想读时再拆。','原先点击寄信就跨场景演完了回应，玩家仍站在同一时刻的街区。','已改为当日留回执、次日起主动拆信。后续将长期悬念交给来访与约定。'],
+build:['认得自己用的是哪副牌','● 切牌与试手','当前卡组|筛选来源|编辑|撤销或保存|试手','内置、Mod、个人与已确认本机卡库可用。试手不消耗收藏，工坊保留草稿。','大厅卡数曾打开试抽，当前牌组不明显。工坊试手时能看到底层按钮。','已在大厅显示当前卡组，工坊给试手独立底色。接下来让缺卡提示靠近主卡数量。'],
+prep:['自由开局与工坊试战','● 自由单打　◇ 搭档与外库','选模式|各席选牌|核对来源|猜拳|决定先后攻','普通自由开局回备战，工坊试战回原草稿。可信外部效果逐局确认。','换对手和换牌组分散，搭档和观战的选择习惯不同。','下一步以席位为单位并排放换人和换组，保留来源与缺卡说明。'],
+chain:['我要回应的是哪一张卡','● 同调与连锁　◇ 对象遮蔽','核实发动|显示来源与对象|预览应答|确认或放弃|处理结果','点来源可查卡，预览不会回答。实际发动后才标记效果。对象只取当时的公开信息。','两份同名额外卡曾显示两个相同按钮。连锁弹窗只讲自己能出什么牌。','已把发动源固定在回应窗上方，额外牌组可逐张预览并确认。暂不代替玩家跳过自连锁。'],
+result:['牌局结束，去哪里改牌','◇ 按开局来源分流','终场|看战果|再战或回备战|调整阵容','普通自由战不改变沙盒。工坊试战可退回原构筑。','直接从大厅开的自由战仍缺少从战果定位自己配方的入口。','建议在有可编辑配方时提供带回本局卡组的入口。原始外部文件继续只读。'],
+seats:['四个席位可以用同一副牌','● 双打观战','选择单打或双打|各席选人选牌|开局|轮换','席位身份独立，两队各自共享 LP。阵容允许同名与重复卡组。','卡组相同时，仅靠卡盒封面无法看出是谁的回合。','始终以席位和队色标注行动者。下一步把等待回复与播放暂停放在同一视线内。'],
+scope:['观众能看见什么','● 公开与明牌','默认公开|可选本地明牌|暂停|看牌|返回','本机 AI 明牌只供本场查看。默认公开帧、故障信息和战报继续遮蔽私有信息。','观众开启明牌后容易误以为回放也会保存私有牌。','建议在明牌开关旁注明只在本场可见，保持回放只读公开信息。'],
+watch:['看清一环，再决定是否加速','● 暂停与单步','看发动|看对象|单步|核对结果|恢复播放','暂停与单步只改变演出。观众不向任何席位代答。','自由战和观战的速度控制位置不同。快速播放容易错过因果。','建议统一控制区，普通素材离场可缩短，第一次召唤和最后一击保留完整节拍。'],
+end:['两边都是 AI，谁赢了','● 两场实玩　◇ 结算文案','真实终场|队别|胜因|成员和牌组|再战或调整','本轮单打 A 队第 6 回合获胜，双打 B 队第 7 回合获胜。两局没有写入沙盒。','结算写成对方 LP 归零，观众没有固定的我方。','结算与公开回放共用队名说明。下一步把中途退出也接回原阵容。']
+};
+const by=id=>document.getElementById(id);
+function choose(key){
+ const [title,proof,route,keep,risk,change]=data[key];
+ document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===key)));
+ for(const [id,value] of Object.entries({focusTitle:title,evidence:proof,keep,risk,change}))by(id).textContent=value;
+ by('steps').replaceChildren();
+ for(const part of route.split('|')){
+   if(by('steps').childElementCount){let arrow=document.createElement('em');arrow.textContent='→';by('steps').append(arrow)}
+   let step=document.createElement('span');step.textContent=part;by('steps').append(step)
+ }
+}
+document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>choose(b.dataset.id));
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-page]').forEach(q=>q.setAttribute('aria-pressed',String(q===b)));
+ document.querySelectorAll('section').forEach(section=>section.hidden=section.id!==b.dataset.page)
+});
+choose('table');
+</script>
+</body></html>

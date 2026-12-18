@@ -104,6 +104,8 @@ dotnet test tests/EgoPro.Duel.Tests/EgoPro.Duel.Tests.csproj -m:1 --logger 'cons
 
 ### 素材选择
 
+从额外卡组发令时，[预览窗](../../apps/game/features/duel/match/extra_gallery.gd)按当前询问逐项列出卡片。同名副本保留各自的选择编号。收起预览保留原询问，确认后再由核心发出素材要求。[连锁回应栏](../../apps/game/features/duel/match/response_bar.gd)只读取本次询问附带的已公开来源与对象。
+
 [星钢同调](../../content/projects/starcity/scripts/cards/lib/synchro.lua)选择机械族调整后锁定其同调等级，额外选择一张非调整，按具体同调怪兽的等级验证。合法性预检与选定共用 Card.GetSynchroLevel 和核心求和。融合、超量与连接保留各自的配对限制。
 
 [素材求和](Protocol/MaterialSums.cs)从当前真人询问的必选与候选数值计算可达合计。精确模式做离散求和，至少模式同时检查上界和去掉最小值后的下界。已选项可撤回。候选搜索超出预算时保留未排除项，确认键与实际回复均按完整组合判定。计数和必选占位一并计入 64 字节限制。EgoPro 当前合计预览仍按双值格式计算，遇到最高位标记的 31 位单值时中止询问，避免错误显示成两个等级。

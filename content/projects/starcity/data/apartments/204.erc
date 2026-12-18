@@ -1,0 +1,3 @@
+apartment_unit("204")
+    set_rent(15)
+    set_nights(7)

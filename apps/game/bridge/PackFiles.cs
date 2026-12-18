@@ -92,37 +92,41 @@ internal sealed class PackFiles
         foreach (var portrait in pack.Residents.Select(r => r.Portrait).Concat(pack.Rivals.Select(r => r.Portrait)))
             if (SceneArt(portrait) == null) throw new InvalidDataException($"缺少立绘 {portrait}");
         foreach (var (portrait, path) in StoryArtwork.RequiredLooks(pack))
-            if (!ResourceLoader.Exists(FindSceneRoot(portrait) + path, "Texture2D"))
+            if (FindScene(portrait) is not { } owner || FindImage(owner.Root, path) == null)
                 throw new InvalidDataException($"外观缺少基础图 {path}");
     }
 
-    internal (string Texture, string? Body) Portrait(string portrait, string expression, string appearance = "default")
+    internal string Portrait(string portrait, string expression, string appearance = "default")
     {
-        string root = FindSceneRoot(portrait) ?? throw new InvalidDataException($"缺少立绘 {portrait}");
-        var (texture, body) = StoryPortraits.ResolveLayers(portrait, appearance, expression,
+        string root = FindScene(portrait)?.Root ?? throw new InvalidDataException($"缺少立绘 {portrait}");
+        return root + StoryPortraits.Resolve(portrait, appearance, expression,
             file => ResourceLoader.Exists(root + file, "Texture2D"), TranslationServer.GetLocale());
-        return (root + texture, body == null ? null : root + body);
     }
 
     internal string? StageBackground(string id)
     {
-        if (FindSceneRoot(id) is not { } root) return null;
+        if (FindScene(id)?.Root is not { } root) return null;
         return root + StoryLocalizedArt.Scene(id, TranslationServer.GetLocale(),
             file => ResourceLoader.Exists(root + file, "Texture2D"));
     }
 
-    internal string? SceneArt(string id) =>
-        FindSceneRoot(id) is { } root ? root + "art/scenes/" + id + ".png" : null;
+    internal string? SceneArt(string id) => FindScene(id)?.Image;
 
-    private string? FindSceneRoot(string id)
+    internal static string? FindImage(string root, string path)
+    {
+        var image = StoryLocalizedArt.FindImage(path, file => ResourceLoader.Exists(root + file, "Texture2D"));
+        return image == null ? null : root + image;
+    }
+
+    private (string Root, string Image)? FindScene(string id)
     {
         string file = "art/scenes/" + id + ".png";
-        string? found = null;
+        (string Root, string Image)? found = null;
         foreach (var root in _enabled.Prepend(Root))
         {
-            if (!ResourceLoader.Exists(root + file)) continue;
-            if (found != null) throw new InvalidDataException($"立绘冲突 {file}");
-            found = root;
+            if (FindImage(root, file) is not { } image) continue;
+            if (found != null) throw new InvalidDataException($"立绘冲突 {id}");
+            found = (root, image);
         }
         return found;
     }

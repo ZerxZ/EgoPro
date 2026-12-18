@@ -1,0 +1,5 @@
+@EVENT("shop_round")
+@KOJO window_seat
+    @SCENE card_shop fade 0.3
+    hayate.normal: 【电话】又有人来请你配牌？他想用手里的牌赢过我？
+    hayate.happy: 那就按你的「{deck}」教他起手吧。下回他真赢了，我可要来找你再打一场！

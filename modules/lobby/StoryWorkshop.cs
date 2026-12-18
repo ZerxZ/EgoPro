@@ -14,6 +14,7 @@ internal sealed class StoryWorkshop
     public StoryWorkshop(DraftPool pool) => _verified = pool;
 
     public bool Dirty => _sessions.Values.Any(s => s.Draft.Dirty);
+    public DeckDraft? DraftFor(Guid player) => _sessions.GetValueOrDefault(player)?.Draft;
 
     public bool Owns(Guid player, DeckDraft draft) => _sessions.GetValueOrDefault(player)?.Draft == draft;
 

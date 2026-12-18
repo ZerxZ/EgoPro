@@ -2,9 +2,10 @@ extends ColorRect
 
 const Palette := preload("res://generated/egogui/palette.gd")
 const ThemePicker := preload("res://features/lobby/home/theme_picker.gd")
+const DisplayOptions := preload("res://features/lobby/home/display_options.gd")
 var _picker: Control
 var _center: CenterContainer
-var _open_theme: Button
+var _picker_origin: Button
 
 signal dismiss
 signal display_changed(payload: Dictionary)
@@ -31,6 +32,7 @@ func setup(text: Dictionary, about: bool) -> void:
 	var sleeve: Button
 	var effects: Button
 	var music: Button
+	var open_theme: Button
 	if about:
 		var body := Style.label(text["home.notice"],23,Palette.muted())
 		body.text += "\n\n" + text["design.about"]
@@ -42,14 +44,14 @@ func setup(text: Dictionary, about: bool) -> void:
 		var title: String = text["theme.custom"]
 		for preset in root.get_meta("ui_themes",[]):
 			if preset.id == current: title = preset.name
-		_open_theme = Style.button(text["theme.title"] + "     ·     " + title)
-		_open_theme.name = "ThemePicker"
-		_open_theme.clip_text = true
-		_open_theme.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_open_theme.tooltip_text = _open_theme.text
-		_open_theme.pressed.connect(_pick_theme.bind(text))
-		box.add_child(_open_theme)
-		buttons.append(_open_theme)
+		open_theme = Style.button(text["theme.title"] + "     ·     " + title)
+		open_theme.name = "ThemePicker"
+		open_theme.clip_text = true
+		open_theme.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		open_theme.tooltip_text = open_theme.text
+		open_theme.pressed.connect(_pick.bind(ThemePicker,open_theme,text,_save))
+		box.add_child(open_theme)
+		buttons.append(open_theme)
 		var row := Style.row(box)
 		series = Style.button("")
 		series.name = "CardSeries"
@@ -141,10 +143,20 @@ func setup(text: Dictionary, about: bool) -> void:
 			root.set_meta("duel_music_muted",not on)
 			display_changed.emit({"duel_music":on}))
 		buttons.append(music)
-		if not OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
-			var full := _toggle(box,text["home.fullscreen"],get_window().mode == Window.MODE_FULLSCREEN)
-			full.toggled.connect(func(on: bool): get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED)
-			buttons.append(full)
+		if OS.has_feature("mobile"):
+			var mobile_size := Style.label("",21,Palette.muted())
+			mobile_size.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(mobile_size)
+			var show_size := func():
+				mobile_size.text = text["display.mobile"].format({"size":DisplayOptions.dimensions(root.size)})
+			show_size.call()
+			resized.connect(show_size)
+		elif DisplayServer.get_name() != "headless":
+			var display := Style.button(DisplayOptions.caption(root,text))
+			display.name = "DisplayOptions"
+			display.pressed.connect(_pick.bind(DisplayOptions,display,text,display_changed.emit))
+			box.add_child(display)
+			buttons.append(display)
 	var back := Style.button(text["common.back"],true)
 	back.name = "Dismiss"
 	back.pressed.connect(dismiss.emit)
@@ -162,20 +174,21 @@ func setup(text: Dictionary, about: bool) -> void:
 		series.focus_neighbor_right = series.get_path_to(frame)
 		frame.focus_neighbor_left = frame.get_path_to(series)
 		series.focus_neighbor_bottom = series.get_path_to(sleeve)
-		frame.focus_neighbor_top = frame.get_path_to(_open_theme)
+		frame.focus_neighbor_top = frame.get_path_to(open_theme)
 		effects.focus_neighbor_right = effects.get_path_to(music)
 		music.focus_neighbor_left = music.get_path_to(effects)
 		effects.focus_neighbor_bottom = effects.get_path_to(buttons[buttons.find(music)+1])
 		music.focus_neighbor_top = music.get_path_to(buttons[buttons.find(effects)-1])
 	buttons[0].grab_focus.call_deferred()
 
-func _pick_theme(words: Dictionary) -> void:
+func _pick(picker: GDScript, origin: Button, words: Dictionary, save: Callable) -> void:
 	if is_instance_valid(_picker): return
+	_picker_origin = origin
 	_center.hide()
-	_picker = ThemePicker.new()
+	_picker = picker.new()
 	add_child(_picker)
 	_picker.cancelled.connect(close_picker)
-	_picker.chosen.connect(_save)
+	_picker.chosen.connect(save)
 	_picker.setup(words)
 
 func close_picker() -> bool:
@@ -184,7 +197,7 @@ func close_picker() -> bool:
 	_picker.queue_free()
 	_picker = null
 	_center.show()
-	_open_theme.grab_focus()
+	_picker_origin.grab_focus()
 	return true
 
 func _save(id := "", custom := "") -> void:

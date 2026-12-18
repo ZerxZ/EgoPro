@@ -7,6 +7,7 @@ const Light := preload("action_light.gd")
 const Decision := preload("decision.gd")
 var item: Dictionary
 var _face: Control
+var _focus_ring := Panel.new()
 var _badge := UI.Style.label("",19,UI.INK)
 var _check := TextureRect.new()
 var _location := UI.Style.label("",16,UI.LIGHT)
@@ -43,6 +44,14 @@ func setup(choice: Dictionary, decision: Decision, words: Dictionary, sleeve: Te
 	_face.size = Vector2(130,182)
 	_face.position = Vector2(10,24)
 	_face.pivot_offset = _face.size/2
+	var frame := UI.Style.panel(Color.TRANSPARENT,6)
+	frame.set_border_width_all(2)
+	frame.border_color = UI.FOREGROUND
+	_focus_ring.add_theme_stylebox_override("panel",frame)
+	_focus_ring.mouse_filter = MOUSE_FILTER_IGNORE
+	_face.add_child(_focus_ring)
+	_focus_ring.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,-4)
+	_focus_ring.hide()
 	var chip := UI.Style.panel(UI.GOLD,4)
 	chip.skew.x = 0.16
 	chip.shadow_size = 6
@@ -162,7 +171,8 @@ func _lift() -> void:
 	var stepped := _more and (_more.has_focus() or _less.has_focus())
 	var hot := _active or stepped or ((_hover or has_focus()) and not disabled)
 	var y := 12.0 if _active else 16.0 if hot else 24.0
-	Light.show_for(_face,[{"kind":"activate" if _active else "card"}] if hot else [],false)
+	Light.show_for(_face,[{"kind":"activate"}] if _active else [],false)
+	_focus_ring.visible = hot and not _active
 	if _tween: _tween.kill()
 	_face.self_modulate = Color(0.58,0.65,0.76) if disabled and not _active else Color.WHITE
 	if get_tree().root.get_meta("reduce_motion",false): _face.position.y = y

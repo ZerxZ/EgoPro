@@ -1,5 +1,7 @@
 ui_text("challenge.title")
     set_text("街区练习桌")
+ui_text("challenge.shop")
+    set_text("店内练习桌")
 ui_text("challenge.return")
     set_text("返回练习桌")
 ui_text("challenge.borrowed")

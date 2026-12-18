@@ -50,7 +50,7 @@ func setup(model: Dictionary) -> void:
 	if model.has("challenge"):
 		var challenge := Skylight.button(words["challenge.title"],true)
 		challenge.name = "StreetChallenge"
-		challenge.icon = preload("res://generated/starcity/art/icons/swords.svg")
+		Skylight.line_icon(challenge,preload("res://generated/starcity/art/icons/swords.svg"),27)
 		challenge.pressed.connect(func(): intent.emit("challenge",{}))
 		Skylight.fill(challenge)
 		actions.add_child(challenge)

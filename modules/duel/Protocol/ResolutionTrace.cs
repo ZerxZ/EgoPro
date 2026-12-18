@@ -26,6 +26,7 @@ internal sealed class ResolutionTrace(bool spectator = false)
     private long _sequence;
 
     public long OpenChainId { get; private set; }
+    public ChainResponse? ResponseTo { get; private set; }
     public EffectActivation? ResolvingEffect =>
         _building == 0 && _resolving > 0 ? _chain.GetValueOrDefault(_resolving) : null;
     private int CurrentLink => _building != 0 ? _building : _resolving;
@@ -45,6 +46,8 @@ internal sealed class ResolutionTrace(bool spectator = false)
         if (link != _building || OpenChainId == 0) return;
         _chain[link] = effect;
         ChainStep("activate", link);
+        // 对象可能在上一次快照后离场或翻面。冻结公开事件，不回查当前场格。
+        if (!spectator) ResponseTo = new(_events[^1], [.. _targets]);
         _events.AddRange(_targets);
         _targets.Clear();
         _building = 0;
@@ -75,6 +78,7 @@ internal sealed class ResolutionTrace(bool spectator = false)
         switch (message)
         {
             case GameMessage.Chaining:
+                ResponseTo = null;
                 // 费用在 Chaining 和 Chained 之间就可能触发一次快照。确认前不展示发动卡号。
                 _building = body.Length == 16 && body[8] <= 1 ? body[15] : 0;
                 if (_building > 0 && OpenChainId == 0) OpenChainId = ++_sequence;
@@ -99,6 +103,7 @@ internal sealed class ResolutionTrace(bool spectator = false)
                 _targets.Clear();
                 break;
             case GameMessage.ChainSolving:
+                ResponseTo = null;
                 // 旧核心仍会进入失效环的处理步骤。发动无效时还可能跳过 ChainSolved。
                 _resolving = body.Length == 1 && _chain.ContainsKey(body[0]) && !_voided.Contains(body[0])
                     ? body[0] : 0;
@@ -224,6 +229,7 @@ internal sealed class ResolutionTrace(bool spectator = false)
 
     private void ClearChain()
     {
+        ResponseTo = null;
         OpenChainId = 0;
         _building = _resolving = 0;
         _announcement = null;

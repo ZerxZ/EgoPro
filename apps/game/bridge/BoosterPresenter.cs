@@ -17,7 +17,7 @@ internal static class BoosterPresenter
         var loose = player.LooseCards();
         var view = new Map
         {
-            ["retail"] = story.Pack.Retail.Length > 0 || !player.Boxes.IsEmpty,
+            ["retail"] = story.Pack.Boosters.Length > 0 || story.Pack.Retail.Length > 0 || !player.Boxes.IsEmpty,
             ["singles"] = story.Pack.SinglePrices.Length > 0 || !player.Buybacks.IsEmpty || !player.Showcase.Slots.IsEmpty,
             ["id"] = product.Id,
             ["name"] = product.Name, ["cover"] = Presenter.CardArt(story.Cards, product.Cover),

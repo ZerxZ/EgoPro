@@ -63,8 +63,8 @@ static func _sequence(test: Node, lines: Array, room := "") -> void:
 				or actor.texture.resource_path != _path(line):
 			test._fail("unexpected portrait for " + line)
 			return
-		if not _correct_body(actor,line):
-			test._fail("wrong base for " + line)
+		if actor.material or actor.texture.get_size() != Vector2(832,1216):
+			test._fail("expected a standalone portrait for " + line)
 			return
 		if stage._actor or (room and (not stage._background or not stage._background.resource_path.ends_with("/scenes/%s.png" % room))):
 			test._fail("unexpected background for " + line)
@@ -77,20 +77,13 @@ static func _check_fade(test: Node, last: String) -> void:
 		return
 	var reduced: bool = test.get_tree().root.get_meta("reduce_motion",false)
 	if actor.get_child_count() != (0 if reduced else 1) or (not reduced and (
-			actor.get_child(0).texture.resource_path != _path(last) or not _correct_body(actor.get_child(0),last))):
-		test._fail("missing previous face during transition from " + last)
-
-static func _correct_body(actor: TextureRect, line: String) -> bool:
-	if not _path(line).ends_with(".face.png"): return actor.material == null
-	var mat := actor.material as ShaderMaterial
-	var body := mat.get_shader_parameter("body") as Texture2D if mat else null
-	return body != null and body.resource_path == _path(line.get_slice(".",0)+".normal")
+			actor.get_child(0).texture.resource_path != _path(last) or actor.get_child(0).material)):
+		test._fail("missing previous portrait during transition from " + last)
 
 static func _path(line: String) -> String:
 	var id := line.get_slice(".",0)
 	var face := line.get_slice(".",1)
 	var pack := "mods/ryugu_sisters" if id.begins_with("ryugu_") else "starcity"
 	var root := "res://generated/%s/art/" % pack
-	if face == "normal" and id not in ["hayate","shiori"]: return root + "scenes/%s.png" % id
-	if face not in ["normal","smile","serious"]: face += ".face"
-	return root + "actors/%s/default/%s.png" % [id,face]
+	if face == "normal" and id not in ["hayate","shiori"]: return root + "scenes/%s.webp" % id
+	return root + "actors/%s/default/%s.webp" % [id,face]

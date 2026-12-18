@@ -36,6 +36,14 @@ public sealed partial class Reading(StoryPack pack, string? directory = null, bo
     {
         string key = match.Groups[1].Value;
         if (key == "name") return name;
+        if (key == "cocoa" && duelist != null && Activity is { Accepts: "cocoa" } drink)
+            return pack.Texts[duelist.Home.CanShare(drink) ? "flat.gift_line" : "flat.cafe_line"];
+        if (key == "postmatch" && pack.Challenge is { ClueActivity.Length: > 0 } table && Activity?.Id == table.ClueActivity)
+        {
+            string tag = duelist?.Challenge is { } last && last.ChallengeId == table.Id
+                ? last.Outcome.ToString().ToLowerInvariant() : "first";
+            return pack.Texts[$"note.{table.Id}.chat_{tag}"];
+        }
         if (key is "honorific" or "sibling")
         {
             var gender = (duelist?.Gender ?? EraGender.Genderless).ToString().ToLowerInvariant();

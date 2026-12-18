@@ -29,7 +29,7 @@ public sealed class ShowcaseTests : StarCityCase
     {
         var world = Start(2);
         Assert.Throws<CampaignException>(() => world.ListSingle(1, 90000301, DisplayTier.Market));
-        Assert.Throws<CampaignException>(() => world.ListSingle(4, Target, DisplayTier.Market));
+        Assert.Throws<CampaignException>(() => world.ListSingle(Showcase.Capacity + 1, Target, DisplayTier.Market));
         var stale = world.QuoteSingle(SingleAction.Sell, Target, 2);
         var listed = world.ListSingle(3, Target, DisplayTier.Low);
         Assert.Equal(1, world.SingleAvailability(Target).Available);
@@ -43,8 +43,35 @@ public sealed class ShowcaseTests : StarCityCase
         world.UnlistSingle(3);
         world.SaveStoryDeck(listed.Id, draft);
         Assert.Throws<CampaignException>(() => world.ListSingle(2, Target, DisplayTier.Low));
+        Assert.Throws<CampaignException>(() => world.ListSingles([new(Target, 1)]));
         Assert.NotNull(world.Resume(listed.Id).StoryDeck);
         Assert.Equal(new SingleAvailability(2, 2), world.SingleAvailability(Target));
+    }
+
+    [Fact]
+    public void FullShelfSurvivesReloadAndRefillsTheFirstHoleWithoutPartialWrites()
+    {
+        var world = Start(1);
+        world.AddTestFunds();
+        var player = world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, Target, 999));
+        using (File.Open(Path.Combine(ProfileRoot, $"{player.Id:N}.json.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => world.ListSingles([new(Target, 999)]));
+        Assert.Empty(world.Current!.Showcase.Slots);
+        Assert.Equal(1000, world.SingleAvailability(Target).Available);
+
+        Assert.Equal(1, world.ListSingles([new(Target, 999)]));
+        var shelf = world.Resume(player.Id).Showcase;
+        Assert.Equal(Enumerable.Range(1, 999), shelf.Slots.Select(card => card.Slot));
+        Assert.Equal("error.limit", Assert.Throws<CampaignException>(() => world.ListSingles([new(Target, 1)])).Key);
+        Assert.Equal(1, world.SingleAvailability(Target).Available);
+        world.UnlistSingle(412);
+        Assert.Equal("error.limit", Assert.Throws<CampaignException>(() => world.ListSingles([new(Target, 2)])).Key);
+        Assert.Equal(2, world.SingleAvailability(Target).Available);
+        Assert.Equal(412, world.ListSingles([new(Target, 1)]));
+        var sold = world.SellDisplayed(999);
+        Assert.Equal(player.Dp + 20, sold.Dp);
+        Assert.Throws<CampaignException>(() => world.SellDisplayed(412));
+        Assert.Equal(998, world.Resume(player.Id).Showcase.Slots.Length);
     }
 
     [Fact]
@@ -116,7 +143,7 @@ public sealed class ShowcaseTests : StarCityCase
         string original = File.ReadAllText(path);
         foreach (Action<JsonNode> edit in new Action<JsonNode>[]
         {
-            shelf => shelf["Slots"]![0]!["Slot"] = 4,
+            shelf => shelf["Slots"]![0]!["Slot"] = Showcase.Capacity + 1,
             shelf => shelf["Slots"]![0]!["Price"] = 999,
             shelf => shelf["Slots"]![0]!["Code"] = 90000301,
             shelf => shelf["Sales"]![0]!["LastSaleDay"] = 0,

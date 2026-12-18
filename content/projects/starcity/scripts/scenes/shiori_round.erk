@@ -1,0 +1,5 @@
+@EVENT("shiori_round")
+@KOJO bear_in_the_cup
+    @SCENE card_shop fade 0.3
+    shiori.smile: {cocoa}
+    shiori.normal: {postmatch}

@@ -38,9 +38,9 @@ func _header(model: Dictionary) -> void:
 		var identity := profile.duplicate()
 		identity.gender = words["register." + profile.gender]
 		navigation("Profile",profile.name,"users","navy",send("profiles"),words["home.slot"].format(identity))
-	navigation("Count",words["home.cards"].format({"count":model.cards}),"square-stack","navy",send("practice"))
-	navigation("Decks",words["home.decks"].format({"count":model.decks}),"layers","navy",send("loadout"))
-	navigation("Reload",words["home.refresh"],"refresh-cw","sky",send("reload"))
+	var deck := navigation("Decks",model.deck,"layers","navy",send("loadout"),words["home.equipped"])
+	deck.accessibility_name = words["home.equipped"]+"  "+model.deck
+	navigation("Reload",words["home.refresh"],"refresh-cw","navy",send("reload"))
 	navigation("Settings",words["home.settings"],"settings","sky",options)
 	navigation("About",words["home.short_about"],"info","white",options.bind(true))
 	canvas.get_node("Settings").tooltip_text = words["home.settings_title"]

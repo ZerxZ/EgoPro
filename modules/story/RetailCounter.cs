@@ -14,6 +14,11 @@ public sealed class RetailCounter
     private readonly RetailProduct[] _products;
     private readonly DeckRetail _market;
     private readonly bool _fromDraft;
+    public bool CanBuild { get; private set; } = true;
+    public void ProtectDraft() => CanBuild = false;
+    public Merchandise? Goods { get; private set; }
+    public IEnumerable<PackOffer> Packs => _campaign.PackOffers();
+    public IEnumerable<BuiltDeckOffer> Builds => _campaign.BuiltOffers();
     public string SelectedId { get; private set; }
     public RetailProduct Product => _products.First(p => p.DeckId == SelectedId);
     public bool Personal { get; private set; }
@@ -30,8 +35,9 @@ public sealed class RetailCounter
         _fromDraft = fromDraft;
         Personal = personalId != "" || products.Length == 0;
         var choices = Choices(campaign.Current!);
-        SelectedId = personalId == "" ? choices.FirstOrDefault() ?? throw new CampaignException("error.intent")
+        SelectedId = personalId == "" ? choices.FirstOrDefault() ?? ""
             : choices.Contains(personalId) ? personalId : throw new CampaignException("error.intent");
+        if (SelectedId == "") Goods = Merchandise.Pack;
     }
 
     public IEnumerable<string> Choices(Duelist player)
@@ -61,7 +67,7 @@ public sealed class RetailCounter
         var after = _market.Trade(before, id, action);
         bool selling = action == RetailAction.Sell;
         return new RetailQuote(action, id, before.Dp, after.Dp, line.Quantity, after.Retail.For(id).Quantity,
-            selling ? line.Price : product.Cost, selling ? line.Price - product.Cost : 0);
+            selling ? line.Price : product.Cost, selling ? line.Price - (line.Consigned > 0 ? product.Standard : product.Cost) : 0);
     }
 
     internal Page Act(string action, string id)
@@ -92,14 +98,32 @@ public sealed class RetailCounter
         switch (action)
         {
             case "back": return _fromDraft ? Page.Challenge : Page.Booster;
+            case "goods_pack": Goods = Merchandise.Pack; break;
+            case "goods_built": Goods = Merchandise.Built; break;
+            case "goods_trade" when Goods is { } kind:
+                var input = id.Split(':', 3);
+                if (input.Length != 3 || !int.TryParse(input[1], out int count))
+                    throw new CampaignException("error.intent");
+                if (!CanBuild && kind == Merchandise.Built && input[0] == "list")
+                    throw new CampaignException("error.intent");
+                _campaign.TradeGoods(kind, input[2], input[0], count);
+                break;
+            case "personal_boxes" when (!Personal || Goods != null) && SelectedId != "":
+                Goods = null; Personal = true; break;
+            case "shop_boxes" when (Personal || Goods != null) && _products.Length > 0:
+                if (!_products.Any(p => p.DeckId == SelectedId)) SelectedId = _products[0].DeckId;
+                Goods = null; Personal = false; break;
+            case var _ when Goods != null: throw new CampaignException("error.intent");
             case "select_product":
                 if (!Choices(_campaign.Current!).Contains(id)) throw new CampaignException("error.intent");
                 SelectedId = id;
                 break;
-            case "personal_boxes" when !Personal: Personal = true; break;
-            case "shop_boxes" when Personal && _products.Length > 0:
-                if (!_products.Any(p => p.DeckId == SelectedId)) SelectedId = _products[0].DeckId;
+            case "consign_box" when Personal:
+                _campaign.TradeDeck(SelectedId, RetailAction.Consign);
                 Personal = false;
+                break;
+            case "return_boxes" when Personal && !_products.Any(p => p.DeckId == SelectedId):
+                _campaign.TradeDeck(SelectedId, RetailAction.Unlist);
                 break;
             case "buy_box" or "open_box" when Personal:
                 BoxPending = _campaign.QuoteBox(SelectedId, action == "open_box");

@@ -82,15 +82,19 @@ Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`
 - 用 `-Rendered -AllLayouts -Shots 03-intro` 在三种尺寸检查背景和主讲人分层。确认后点头，开启减少动态效果后应静止。切拍和离开页面时检查无残留动作。用[页面检查](../apps/game/checks/dialogue_check.gd)验证续读重建清屏后文字且不重播语音，使用[进度测试](../tests/EgoPro.Journey.Tests/ReadingProgressTests.cs)验证第一句第二拍可恢复且仍未读。
 - 用 `-Rendered -AllLayouts -Shots 03-intro,03-pair,03-focus,03-wipe,03-letter` 对照开场、双人站位和停顿后的镜头。林飒在右，白栞在左，打开回看时拍号保持不变，关闭后左侧放大到 1.12 倍。三种窗口均应看得见两人的脸。检查中断、减少动态效果和全员退场。用[内容测试](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs)验证同时换位成功、重复占位和未登场移动被拒绝。
 - `03-wipe` 检查从右向左擦入，`03-letter` 检查背景已切到卡店、镜头转向右侧且港口图已释放。[页面检查](../apps/game/checks/dialogue_check.gd)用两张现有纹理核对混合中点和结束状态。用[立绘测试](../tests/EgoPro.Content.Tests/StoryAppearanceTests.cs)检查同外观回退与非法键，用[工作台测试](../tests/EgoPro.Workbench.Tests/ReviewTests.cs)检查缺少普通表情、损坏 PNG 和跨包图片。
-- 单独运行 `.\tools\verify.ps1 -Rendered -Shots '03-expression','03-smile'`，选定初始牌组后核对[信封场景](../content/projects/starcity/scripts/scenes/arrival.erk)。白栞连续两句分别显示 `serious.png` 和 `smile.png`，卡店背景保持不变，过渡结束后旧表情不再显示。
-- 八人立绘检查使用 `-Rendered -Shots '03-cast'`，需要龙宫三姐妹 Mod。[检查脚本](../apps/game/checks/expression_check.gd)逐句比对大厅六段单人交谈、选牌后剧情、林飒拜访和请白栞喝热可可的实际纹理，合计 31 句。对于差分，检查当前脸、底图和过渡首帧上张脸使用的底图。可在同一命令中追加 `'03-ryugu'`、`'03-hayate'` 和上述白栞截图名。加选 `03-proud,03-surprised,03-shy,03-sad,03-annoyed` 可查看林飒、白栞、绯樱、清芷与青夜的新表情。加选 `03-pair` 还会实测双人调度、听者表情、暂停回看及恢复。卡店内景为 `card_shop`，若桃所在的楼上卧室为 `shop`。
+- 单独运行 `.\tools\verify.ps1 -Rendered -Shots '03-expression','03-smile'`，选定初始牌组后核对[信封场景](../content/projects/starcity/scripts/scenes/arrival.erk)。白栞连续两句分别显示 `serious.webp` 和 `smile.webp`，卡店背景保持不变，过渡结束后旧表情不再显示。
+- 八人立绘检查使用 `-Rendered -Shots '03-cast'`，需要龙宫三姐妹 Mod。[检查脚本](../apps/game/checks/expression_check.gd)逐句比对大厅六段单人交谈、选牌后剧情、林飒拜访和请白栞喝热可可的实际纹理，合计 31 句。核对当前整张立绘的路径、尺寸和换图过渡，确认无需额外的面部材质。可在同一命令中追加 `'03-ryugu'`、`'03-hayate'` 和上述白栞截图名。加选 `03-proud,03-surprised,03-shy,03-sad,03-annoyed` 可查看林飒、白栞、绯樱、清芷与青夜的新表情。加选 `03-pair` 还会实测双人调度、听者表情、暂停回看及恢复。卡店内景为 `card_shop`，若桃所在的楼上卧室为 `shop`。
 
 - 运行 `dotnet run --project apps/workbench -- --resident ryugu_aone --preview`，检查 `welcome_ryugu` 的四句台词和三人署名。运行 [DialoguePacingTests](../tests/EgoPro.Content.Tests/DialoguePacingTests.cs) 检查语言回退、无资源和越界键。
 - 使用临时测试包时可在 `audio/voices/zh/welcome_ryugu/welcome.chorus.ogg` 放一段获授权的音频，重新构建、导入后在隔离档案打开龙宫初遇。确认前三句静音、合说只播放一遍，打开回看暂停，关闭后继续，离开页面停止。删除测试录音并重新构建，检查无音频也能正常翻页。
 
 ### 界面主题与阅读
 
-`-Rendered -Shots 34-theme` 使用[主题检查](../apps/game/checks/theme_check.gd)进入设置，取消深海预览并核对焦点，应用暮星，打开原生选色器，写入自选色，重载大厅并恢复默认。可追加 `34-dusk,34-custom,34-reload,34-story,34-table` 检查配色、开局与观战选人页。加 `-AllLayouts` 同时检查竖屏和超宽。此分支在重置后退出。剧情切换、回看与读档另用 `-Rendered -Shots 01f-tushan,03-pair,12-resume`。
+游戏按横屏交付。用隔离档从标题或大厅打开「设置 → 显示设置」，切到 800×600、1366×768、1920×1080 或手机横屏预览。窗口受桌面可用区域约束，记录实际尺寸，全屏单独查看。下文旧检查中的竖屏参数仅用于历史布局诊断。桌面手机比例无法验证真机触控、系统旋转或刘海安全区。
+
+从 201 进入卧室区，确认六个门号和右侧缩图可辨。收起侧栏后按门换房，点电脑和日记，再展开侧栏外出。取消睡觉须仍在原房，确认睡觉次晨应回选择的卧室。普通对白末句轻点退出，送饮料和签约须显式确认。回信选两份不同进度各走一条结局，每次确认前都可改选。
+
+`-Rendered -Shots 34-theme` 使用[主题检查](../apps/game/checks/theme_check.gd)进入设置，取消深海预览并核对焦点，应用暮星，打开原生选色器，写入自选色，重载大厅并恢复默认。可追加 `34-dusk,34-custom,34-reload,34-story,34-table` 检查配色、开局与观战选人页。加 `-AllLayouts` 补看历史窄屏和超宽布局。此分支在重置后退出。剧情切换、回看与读档另用 `-Rendered -Shots 01f-tushan,03-pair,12-resume`。
 
 ## 断线与再战
 
@@ -114,7 +118,7 @@ Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`
 
 - 搭档保护的[原生四席用例](../tests/EgoPro.Duel.Tests/NativeSelectionTests.cs)用内存卡组固定空场发动，先改选结束回合，再同意 600 LP 费用，验证仅从 16000 扣到 15400，后续两张同名场卡另行应答。另测分支叠加数字的 900 LP 实扣、[多次换手](../tests/EgoPro.Duel.Tests/NativeGuardTests.cs)中的过期答复及扣费前后是否确实有已确认的连锁来源。[提议回归](../tests/EgoPro.Duel.Tests/PartnerProposalTests.cs)覆盖控制方、重复位置、固定素材和双份解放值。实机随机开局只记录确实遇到的提示，不能以单卡截图证明多选流程。
 
-- 同调实机检查用 `-PlayDuel -Shots 25-synchro,25-synchro-arrival,25-synchro-field`。显式指定 `25-synchro` 时，[检查脚本](../apps/game/checks/synchro_check.gd)在工坊对局之后改选星钢预组，按随机起手召唤或检索调整，最多开四次。核对锁定的调整、非调整候选和目标星级，选择后撤回，同一询问重新选择并确认，回到主要阶段检查实际落场的卡号与等级。用输出 `SYNCHRO OK / level` 判断本次命中的等级，三张图分别记录提交前、同调怪兽亮相和落场后悬停查卡。亮相的星光数量须与怪兽等级相符，悬停时核对详情卡名。多值组合与同卡五环另见[原生素材回归](../tests/EgoPro.Duel.Tests/NativeSelectionTests.cs)和[连锁回归](../tests/EgoPro.Duel.Tests/NativeChainTests.cs)。
+- 同调实机检查用 `-PlayDuel -Shots 25-synchro,25-extra,25-synchro-arrival,25-synchro-field`。显式指定 `25-synchro` 时，[检查脚本](../apps/game/checks/synchro_check.gd)在工坊对局之后改选星钢预组，按随机起手召唤或检索调整，最多开四次。核对锁定的调整、非调整候选和目标星级，选择后撤回，同一询问重新选择并确认，回到主要阶段检查实际落场的卡号与等级。用输出 `SYNCHRO OK / level` 判断本次命中的等级，四张图分别记录额外卡组预览、提交前、同调怪兽亮相和落场后悬停查卡。亮相的星光数量须与怪兽等级相符，悬停时核对详情卡名。多值组合与同卡五环另见[原生素材回归](../tests/EgoPro.Duel.Tests/NativeSelectionTests.cs)和[连锁回归](../tests/EgoPro.Duel.Tests/NativeChainTests.cs)。
 
 - [场景操作](../apps/game/checks/prologue.gd)从标题进入大厅，核对新档默认全身图、三版轮换、热载、换人。龙宫包开启时检查纪念卡与怪兽卡切换、全身图与带效果版、窄屏翻页、焦点恢复、整组问候、个人会话和切回涂山。[原生卡名检查](../tests/EgoPro.Duel.Tests/RyuguTests.cs)检阅手牌、卡组与墓地的卡名、系列、融合卡名匹配和三人各限一张。确认自由牌组后试手返回，再开始故事。
 - [工坊检查](../apps/game/checks/workshop_check.gd)验证预组首次打开的卡种顺序与无修改状态、移除后不能试手、离页保留草稿、撤销重做、跨区触摸拖动、纵滑不改牌、禁限表、筛选、收藏及详情和原画返回位置、非法 YDK 保留原稿、有效导入整步撤销与试手换框后返回。可选 `01e-workshop`、`01e-detail`、`01e-framed`、`01e-limited`、`01e-banlist`、`01e-rules`、`01e-filters` 或 `01e-ydk`。用内部样例调用粘贴按钮对应的导入函数，检查多表切换、缺卡查号、超限徽标、恢复包内限制和滚动位置。不会读写实际剪贴板。
@@ -132,9 +136,18 @@ Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`
 - `-Rendered -Shots 28-batch,28-retail,28-hand` 走[卡店短流程](../apps/game/checks/retail_check.gd)，可加 `-AllLayouts`。开局取消 5 包，星钢进价 300、预算 380，试挂 450 后降价成交，毛利 80。代班后存入 10 包、从库存拆 50 张、任点第 5 张、换包、查末张后返回滚动位置、汇总并重播。检查 `RETAIL OK` 和 `PACK BATCH OK`。单跑 `28-batch` 时，600 DP 加代班 200 DP 恰好用完。可选 `28-line,28-seal,28-bulk,28-deal,28-sold` 留图。与 `28-shop` 合用时，成交后先花 80 DP 验证单包，再走十包流程，余额应为 0。
 - 单独用 `-Rendered -Shots 28-boxes,28-theme,28-source,28-unbox` 走[个人补卡](../apps/game/checks/collection_check.gd)，可加 `-AllLayouts`。买存星钢黎明后切回主包，确认不能跨款拆库存。拆主题包后从故事缺卡进入随机与固定来源，预组先买存并取消拆组，确认仍缺卡。拆组后恢复副卡位、列表滚动、排序、筛选和搜索并保存。散卡合计 48 张，重看主题包仍为 4 张。加选 `28-catalog,28-decks` 查看横幅，300 条临时目录只验证滚动到末尾与节点回收。加选 `28-funds,28-cart,28-order` 检查调试资金、跨分类勾选、改量、取消和整单密封入库。购物车与付款重试另测 [CheckoutTests](../tests/EgoPro.Journey.Tests/CheckoutTests.cs)。成功输出 `COLLECTION OK`。测试商品换序、停售与读档见 [MultiBoosterTests](../tests/EgoPro.Journey.Tests/MultiBoosterTests.cs) 和 [PersonalBoxTests](../tests/EgoPro.Journey.Tests/PersonalBoxTests.cs)。
 - 单独用 `-Rendered -Shots '28-singles','28-display','28-sale'` 走[散卡店检查](../apps/game/checks/singles_check.gd)。首日用 600 DP 买两张 90000305，卖给供应商一张再按 4 DP 回购，余额应为 240 DP。上架一张，溢价 207 超出预算，调回 180 后取消收款，陈列和余额应不变。确认成交后应余一张、420 DP，展柜清空，营业额 180 DP。可追加 `28-buy` 和 `28-haggle` 查看买入目录和顾客的超预算反应。另测 `SingleTradeTests`、`ShowcaseTests`、`DisplayCounterTests` 核对部分回购、同号日限、草稿保护与读档。
+- 批量上架单独运行 `-Rendered -Shots '28-list','28-rack'`。买入并拆开星钢预组，补选每款一张，按编号筛选后多加一张，清除筛选仍保留全部勾选。提交后滚到最后一格撤下，余额应不变。调试版另用 `-Rendered -Shots '28-full'` 从隔离档领取测试资金，买入并陈列 999 张同号卡。点第 999 格收款，其余 998 张当日均应从「可成交」中消失。存档失败与重载用 `DisplayCounterTests` 和 `ShowcaseTests` 核对。
+- [街区检查](../apps/game/checks/district_check.gd)单独运行 `-Rendered -Shots '30-district','30-talk'`。核对预览无写入、同日改约、同地相遇、送货推进时段、下午到店接客、读档、傍晚远程询价、白栞入座和次晨回家。可追加 `30-preview`、`30-street`。用 `DistrictJourneyTests` 复验周末、行程错误和对话中途续读。
+- 跨日单独运行 `-Rendered -Shots '30-makeup','30-tomorrow','30-reunion'`。约好 14:00 后等到 18:00，确认错过才补约明日。退出、读档、睡觉，到店后明确入座。用 `PracticeInviteTests` 核对提前改期与事后补约的差别、取消补约、排班冲突和跨周末的地点变化。
+- [营业检查](../apps/game/checks/shop_hours_check.gd)单独用 `-Rendered -Shots '30-business','30-yesterday'`。拆星钢预组并上架，手动成交一笔后开启自动营业。对照两位顾客「在看」的卡名和报价，推进到下午并复核入账、关停、重载和库存。再开店到次晨，复核昨日明细及今日开关。可加 `30-till`、`30-open`、`30-closing`。用 `ShopHoursTests` 核对中途改价、写档失败重试、同号日限、构筑偏好、收藏上限、租金入账和下次公开到店。
+- [自动经营](../apps/game/checks/automation_check.gd)单独用 `-Rendered -Shots '30-auto','30-refill','30-funds'`。取消后重开，设每日自动出售、卡包和预组补货，日上限 400 DP。上午卖包 100、补包 80，下午卖盒 380、补盒 300。次日检查昨日两笔、柜台净收 100 DP、今日采购归零和持续营业。切换「收支明细」核对手动进货和个人买包，余额从 600 变到 320 DP。用 `ShopAutomationTests` 与 `ShopRestockTests` 检查库存、草稿、手动补齐与撤柜、可用余额和写档失败重试。
+- [店员排班](../apps/game/checks/staff_check.gd)单独用 `-Rendered -Shots '30-staff','30-duty','30-handover','30-repeat'`。核对取消聘用、手动模式代售、店内和街区顾客、当班活动禁用、两笔销售与一笔工资、次日复用。领域用 `StaffScheduleTests`、`ShopRosterTests` 和 `ShiftSalesTests`。
+- [涂山公寓](../apps/game/checks/housing_check.gd)用 `-Rendered -Shots '30-housing','30-rent','30-checkout'`。从 201 预览，抵达后取消林飒的邀请，确认白栞入住，取消退租、读档、现场见面和外出。取消换房后把白栞调到 208，再邀请林飒住进 202。第 6 天累计 150 DP，从今日行程的收据预览，确认人物仍在家。到场只给白栞续租，第 8 天林飒退房，昨夜 30、累计 210、今夜 15 DP。可加 `30-tenant,30-away,30-statement,30-last` 检查在家、外出、行程和睡前提醒。只改基本相遇时省去 `30-rent,30-checkout`。用 `ApartmentContentTests`、`ApartmentRentTests` 和 `HousingTests` 覆盖房源、入住、201 保护、租金、换日写入失败重试与角色隔离。
+- [店主货架检查](../apps/game/checks/goods_check.gd)单独用 `-Rendered -Shots '30-goods','30-made','30-all-goods'`。隔离角色购买五包，取消后重试上架，改价、卖一包、退四包。个人盒装转售后撤回拆组，在故事工坊保存含副卡的 45 张配方，查看卡表、装盒、取消并重试收款，再进货售出一盒预组。核对营业簿三笔实收和余额，自动选购、写入失败及读档见 [ShopGoodsTests](../tests/EgoPro.Journey.Tests/ShopGoodsTests.cs)。
 - [零售存档](../tests/EgoPro.Journey.Tests/DeckRetailTests.cs)核对每日限额、多货号、停售、调价、跨档、伪造和写盘失败。用 [RetailCounterTests](../tests/EgoPro.Journey.Tests/RetailCounterTests.cs) 验证确认页锁定及重复提交。改变 [ERC 零售配置](../content/projects/starcity/data/retail/)后，定向执行 `EgoPro.Content.Tests` 的 `FullyQualifiedName~RetailProduct`。
 - 经涂山契约，用按键事件输入「千帆」，选女性和星咏契约。浏览主卡与额外卡、取消邀约后再次完成、确认跨日、回大厅读档，完成另一次邀约与卡店代班，收齐线索后回信。确认能继续游戏和重看回信。正常结束日志包含 `GAME FLOW OK`。
-- Windows 检查要求只有一份新角色档案，第二天、840 DP、`lyra_magica` 和 `sail` 同时成立。观战另用空目录，要求三次正常终场并输出 `AI WATCH OK`，不应新建故事档案。
+- 单独运行 `-Rendered -Shots 17-ending` 从新档进入街区。首日送货，次日配牌、请白栞喝可可并寄信，第三天在 201 拆信。返回大厅后经手记和继续游戏复验重读。两种结尾的写入与读档另见 [LetterTests](../tests/EgoPro.Journey.Tests/LetterTests.cs)。
+- Windows 检查要求只有一份新角色档案，第二天寄信，第三天拆信后核对 840 DP、`lyra_magica`、`sail` 和 `PendingReplyDay == 0`。观战另用空目录，要求三次正常终场并输出 `AI WATCH OK`，不应新建故事档案。
 - 需要看节奏时，在 `-PlayDuel` 下显式指定 `-Shots 25-motion,25-candidates,25-position`。录制片段需要本机 FFmpeg 和 libx264。`25-motion` 从首次猜拳开始保存最长 12.4 秒、960 × 540、30 帧每秒的无声实录到 `matches/25-motion.mp4`。中间流随隔离目录回收，普通验证与通配截图均不录制。加上 `25-fast` 可在 2× 下运行，检查「减少动效」优先级、桌面倍率按钮、F 键切换与重载，成功输出 `SPEED OK`。同场指定 `01-speed` 可记录大厅设置。
 - 要看对手回合，显式指定 `-PlayDuel -Shots 25-enemy,25-target,25-destroy,25-damage,25-report,25-recall`。真人从工坊带牌上桌，正常结束回合，等待 WindBot 操作后返回主要阶段。看 `CUE /` 的实际顺序、`TIMING OK`、`REVIEW OK` 与 `OPPOSITION OK`。加 `25-mark` 检查场上已确认的实例。加 `25-step` 要求遇到一次真实发动，验证暂停、旋转、来源效果查阅、战报无后续剧透、单步与恢复，成功时输出 `STEP OK`。`25-step-620` 可选留竖屏截图。随机起手、先后攻和 AI 选择会影响能触发的事件，截图只记录实局出现的环节。
 - 选 `25-dialog` 从下一次对方抽卡阶段开始录制口上。`24-rival`、`25-player`、`25-draw`、`25-enemy` 分别截取换人、默认查卡、对手回合、对手发动。观战用 `21-away` 截取单打 B1 抽卡发言，用 `21-line` 截取四席发动发言，检查头像取景和两行台词的空间。选 `25-reaction` 可在对手发动预组中指定的取对象破坏魔法时录制一次，复用同一 FFmpeg 编码与清理流程。该局没有触发则没有视频。`25-motion`、`25-dialog` 和 `25-reaction` 每次只选一个录像。[原生破坏场景](../tests/EgoPro.Duel.Tests/NativeResolutionTests.cs)和[原生多选场景](../tests/EgoPro.Duel.Tests/NativeSelectionTests.cs)在内存构建独立测试牌组，保证规则验证不靠随机抽到某张预组卡。
@@ -146,7 +159,7 @@ Android 导出时 `verify.ps1` 临时设置 `ORG_GRADLE_PROJECT_doNotStrip=true`
 
 ## 公开演出与单步
 
-- `-PlayDuel -Shots 33-3d,25-flat` 在[真人试战](../apps/game/checks/player_check.gd)检查 Phantom Camera 对局机位和 32 个实际投影中心，再按视角键循环一次，确认原询问没有提交。`25-step` 另比对侧栏和已播放日志，`25-player-620`、`25-player-1760` 可查看竖屏和超宽。
+- `-PlayDuel -Shots 33-3d,25-flat` 在[真人试战](../apps/game/checks/player_check.gd)检查 Phantom Camera 对局机位和 32 个实际投影中心，再按视角键循环一次，确认原询问没有提交。`25-step` 另比对侧栏和已播放日志，`25-player-800`、`25-player-1760` 分别检查 4:3 与超宽横屏。旧竖屏探针 `25-player-620` 仅按显式请求运行。
 - `-PlayDuel -Shots 37-motion` 连续录制至结算开头，最长 17 秒。检查交锋时[背景音乐](../apps/game/features/duel/music/)在播、结算后淡出停止。要求前两次命中各扣血一次，接着蓄力、终击、LP 归零。`matches/37-motion.mp4` 使用[实际声点、音量和音高](../apps/game/checks/clip_audio.gd)与配乐起点[离线混音](../tools/mix_battle.py)，不采集系统声音。`-Rendered -Shots 34-theme,34-sound` 检查音效与音乐开关并验证重载。`28-shop` 同时确认付费一次、拆封和翻牌，回看不能再触发购买。
 - `-WatchAi -Shots 32-watch,32-attack` 走[真实单打](../apps/game/checks/watch_cue_check.gd)，从公开发动卡进入详情，检查关闭后停留在同一进度。确认音乐循环开启，观战暂停和单步时冻结，变速恢复后音高不变。另在破坏、离场或伤害时单步，必须先停到该事件结束后的盘面。变速至终场核对共享 LP。`32-attack` 只在宣言时留图，可加 `32-strike` 查看实际交锋。可加 `32-enter` 在第一张公开登场卡放大时暂停，检查切换三次视角后仍停在同一进度，再单步落场。`33-watch` 在 `32-watch` 流程中遇到第三回合起至少两张公开场牌时留图。
 - `-WatchAi -Shots 32-safe` 用 2000×900 窗口模拟左侧 81 像素挖孔，暂停在真实发动帧留图，再将挖孔切到右侧。检查桌垫和效果横幅铺满屏幕，查卡、战报、返回与播放控件留在安全区。可加 `32-enter,33-watch` 检查登场和常规牌桌。`-PlayDuel -Shots 32-safe,37-aim,37-strike,37-direct` 用同样的左侧避让核对点选与拖拽。测试只模拟页面范围，不代表 Android 真机已验。

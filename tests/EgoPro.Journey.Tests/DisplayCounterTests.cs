@@ -16,7 +16,7 @@ public sealed class DisplayCounterTests : StarCityCase
         Reject(story, "intent", "single_list", "1:90000305");
         Do(story, "single_confirm");
         Assert.Equal(180, counter.Offers().Single(o => o.Action == SingleAction.Sell).Market);
-        Reject(story, "intent", "single_list", "4:90000305");
+        Reject(story, "intent", "single_list", "1000:90000305");
         Do(story, "single_list", "1:90000305");
         Assert.Null(counter.Completed);
         Do(story, "single_list", "2:90000305");
@@ -61,6 +61,37 @@ public sealed class DisplayCounterTests : StarCityCase
     }
 
     [Fact]
+    public void BatchListingFillsHolesInOrderOnceAndRejectsAnInvalidLineAsAWhole()
+    {
+        var story = StartDay();
+        Do(story, "shop");
+        Do(story, "singles");
+        var counter = story.Singles!;
+        Do(story, "single_buy", "3:90000313");
+        Reject(story, "intent", "single_list_batch", "90000313:1");
+        Do(story, "single_confirm");
+        Do(story, "single_buy", "3:90000314");
+        Do(story, "single_confirm");
+        Do(story, "single_list", "2:90000313");
+        Do(story, "single_premium", "2:");
+        foreach (var bad in new[] { "", "90000313:1,", "90000313:-1", "90000313:0", "90000313:1,90000313:1", "12:1" })
+            Reject(story, "intent", "single_list_batch", bad);
+        Reject(story, "story_missing", "single_list_batch", "90000314:2,90000313:3");
+        Assert.Single(story.Current!.Showcase.Slots);
+        Assert.Equal(0, counter.Display.FirstListedSlot);
+
+        long revision = story.Revision;
+        Do(story, "single_list_batch", "90000314:2,90000313:2");
+        Reject(story, "stale", "single_list_batch", "90000314:1", revision: revision);
+        Assert.Equal(1, counter.Display.FirstListedSlot);
+        var shelf = counter.Display.Shelf(story.Current!).ToArray();
+        Assert.Equal(new[] { 90000314, 90000313, 90000314, 90000313, 90000313 }, shelf.Select(s => s.Card.Code));
+        Assert.Equal(new[] { 20, 23, 20, 20, 20 }, shelf.Select(s => s.Card.Price));
+        Assert.Equal(1, counter.Offers().Single(o => o.Action == SingleAction.Sell).Available);
+        Assert.Equal(480, story.Current!.Dp);
+    }
+
+    [Fact]
     public void ListingRespectsUnsavedAndSavedSideCardsWhenReturningFromTheDeckEditor()
     {
         var story = StartDay();
@@ -74,11 +105,13 @@ public sealed class DisplayCounterTests : StarCityCase
         Do(story, "single_buy", "1:90000313");
         Do(story, "single_confirm");
         Reject(story, "story_missing", "single_list", "1:90000313");
+        Reject(story, "story_missing", "single_list_batch", "90000313:1");
         Do(story, "back");
         Assert.Equal(Page.Challenge, story.Screen);
         table.SavePersonal(draft);
         Do(story, "shop_single", "90000313");
         Reject(story, "story_missing", "single_list", "1:90000313");
+        Reject(story, "story_missing", "single_list_batch", "90000313:1");
         Assert.Empty(story.Current!.Showcase.Slots);
     }
 

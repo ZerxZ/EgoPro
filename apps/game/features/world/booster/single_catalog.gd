@@ -4,6 +4,7 @@ extends Control
 signal inspect(card: Dictionary)
 signal order(key: String, count: int)
 signal buy_requested
+signal list_requested(lines: String)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
@@ -27,6 +28,7 @@ var _bar := Filters.new()
 var _grades: Dictionary[String, Button] = {}
 var _shelf := Shelf.new()
 var _detail := Detail.new()
+var _tray := preload("listing_tray.gd").new()
 var _empty := CenterContainer.new()
 var _back := CenterContainer.new()
 var _message: Label
@@ -53,11 +55,16 @@ func setup(words: Dictionary) -> void:
 	left.add_child(_shelf)
 	_shelf.setup(words)
 	_shelf.picked.connect(_pick)
+	left.add_child(_tray)
+	_tray.setup(words)
+	_tray.changed.connect(_selection_changed)
+	_tray.submitted.connect(list_requested.emit)
 	var right := Skylight.pad(_sheet(Palette.deep(),Palette.glow()),18,16)
 	right.add_child(_detail)
 	_detail.setup(words)
 	_detail.inspect.connect(inspect.emit)
-	_detail.order.connect(func(count: int): order.emit(_selected,count))
+	_detail.order.connect(_order)
+	_detail.adjusted.connect(func(count: int): _tray.set_amount(_results[_index],count))
 	_empty_state(left,right)
 	resized.connect(_layout)
 	_layout()
@@ -129,7 +136,9 @@ func _empty_state(left: VBoxContainer, right: MarginContainer) -> void:
 func present(mode: String, store: Dictionary, reset: bool) -> void:
 	if store.has("cards"): _cards = store.cards
 	_mode = mode
+	_tray.visible = mode=="list"
 	if reset:
+		_tray.start(store.shelf.capacity-store.shelf.slots.size())
 		_selected = ""
 		_grade = ""
 		_grades[_grade].button_pressed = true
@@ -149,7 +158,7 @@ func present(mode: String, store: Dictionary, reset: bool) -> void:
 		if mode=="list":
 			item.mode = mode
 			item.price = row.market
-			item.limit = 1 if row.available > 0 else 0
+			item.limit = row.available
 			item.disabled = item.limit == 0
 		if mode=="buy" and row.code==store.get("target",0):
 			_items.push_front(item)
@@ -179,6 +188,9 @@ func _set_grade(grade: String) -> void:
 func _filter(reset: bool) -> void:
 	var rows := _items if _grade.is_empty() else _items.filter(func(row): return row.rarity == _grade)
 	_results = _bar.matching(rows,"limit",["name","code","class_text","rarity"])
+	if _mode=="list":
+		_sync_counts()
+		_tray.show_results(_results)
 	var empty := _results.is_empty()
 	_shelf.visible = not empty
 	_detail.visible = not empty
@@ -207,9 +219,45 @@ func _index_for(key: String) -> int:
 
 func _pick(key: String) -> void:
 	var index := _index_for(key)
-	if index >= 0 and key!=_selected:
+	if index < 0: return
+	if key!=_selected:
 		_shelf.highlight(key)
 		_select(index,1)
+	if _mode=="list": _order(1)
+
+
+func _order(amount: int) -> void:
+	if _mode=="list":
+		_tray.set_amount(_results[_index],0 if _tray.counts.has(_selected) else amount)
+	else: order.emit(_selected,amount)
+
+
+func _selection_changed() -> void:
+	_sync_counts()
+	_shelf.update_quantities()
+	if not _results.is_empty(): _mark()
+
+
+func _sync_counts() -> void:
+	# 清空会影响当前搜索范围外的卡，重新筛选时也从清单读取数量。
+	for row: Dictionary in _results:
+		row.picked = _tray.counts.get(row.key,0)
+
+
+func _mark() -> void:
+	var picked: int = _tray.counts.get(_selected,0)
+	_detail.mark_listed(picked,mini(_results[_index].available,_tray.remaining+picked))
+
+
+func show_code(code: int) -> void:
+	var key := str(code)
+	if _index_for(key) < 0: _clear()
+	var index := _index_for(key)
+	if index < 0: return
+	_shelf.highlight(key)
+	_select(index,1)
+	if _mode == "list" and not _tray.counts.has(key): _tray.set_amount(_results[index],1)
+	_shelf.reveal(key)
 
 
 func _select(index: int, amount: int) -> void:
@@ -217,3 +265,4 @@ func _select(index: int, amount: int) -> void:
 	var item: Dictionary = _results[index]
 	_selected = item.key
 	_detail.present(item,_cards[item.code],amount)
+	if _mode=="list": _mark()

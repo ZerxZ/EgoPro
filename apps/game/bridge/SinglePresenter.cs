@@ -8,10 +8,22 @@ namespace EgoPro.Game;
 
 internal static class SinglePresenter
 {
-    internal static Map Show(Prologue story, Duelist player, bool refresh = false)
+    // 进店时只解析路径。调价、上架和收款时复用，不预载所有表情纹理。
+    internal static Map Visitor(PackFiles files, Prologue story)
+    {
+        var pictures = new Map();
+        pictures["remote"] = story.Neighborhood is { } district &&
+            !district.Visitors.Any(v => v.Id == "harbor_collector" && v.Place == "shop");
+        foreach (var face in new[] { "normal", "surprised", "happy", "proud", "shy", "smile", "serious" })
+            pictures[face] = files.Portrait("harbor_collector", face);
+        return pictures;
+    }
+
+    internal static Map Show(Prologue story, Duelist player, PackFiles files, bool refresh = false)
     {
         var counter = story.Singles!;
         var result = new Map { ["dp"] = player.Dp, ["target"] = counter.Target };
+        result["till"] = ShopJournalPresenter.Summary(player);
         if (counter.Pending is { } pending) result["pending"] = Receipt(pending);
         if (counter.Completed is { } done) result["done"] = Receipt(done);
         if (counter.Display.Pending is { } checkout) result["pending"] = Sale(checkout);
@@ -19,9 +31,15 @@ internal static class SinglePresenter
         // 每次同步可用量与展柜，以免上架后的卡仍显示为可卖。卡文与卡图只在进入时发送。
         var cards = new Map();
         var rows = new Items();
+        var grades = new Dictionary<int, string>();
+        var inquiry = counter.Inquiry;
+        result["inquiry"] = new Map();
         foreach (var offer in counter.Offers())
         {
             int id = offer.Code;
+            if (inquiry?.Item.Code == id && offer.Action == SingleAction.Buy)
+                result["inquiry"] = InquiryPresenter.Show(story, files, inquiry, offer, player);
+            if (offer.Rarity.Length > 0) grades[id] = offer.Rarity;
             if (!refresh && !cards.ContainsKey(id)) cards[id] = CardPreview.Show(story, id);
             rows.Add(new Map
             {
@@ -39,6 +57,7 @@ internal static class SinglePresenter
             slots.Add(new Map
             {
                 ["slot"] = card.Slot, ["code"] = card.Code, ["price"] = card.Price,
+                ["rarity"] = grades.GetValueOrDefault(card.Code, ""),
                 ["low"] = offer.Low, ["market"] = offer.Market, ["premium"] = offer.Premium,
                 ["budget"] = offer.Budget, ["served"] = offer.Served, ["can_sell"] = canSell,
                 ["tier"] = card.Tier.ToString().ToLowerInvariant()
@@ -47,7 +66,7 @@ internal static class SinglePresenter
         result["shelf"] = new Map
         {
             ["day"] = player.Day, ["sold"] = player.Showcase.Sold, ["revenue"] = player.Showcase.Revenue,
-            ["slots"] = slots
+            ["slots"] = slots, ["capacity"] = Showcase.Capacity, ["listed"] = counter.Display.FirstListedSlot
         };
         result["rows"] = rows;
         if (!refresh) result["cards"] = cards;
@@ -64,7 +83,8 @@ internal static class SinglePresenter
         {
             ["mode"] = "checkout", ["code"] = q.Code, ["name"] = story.Cards[q.Code].Name,
             ["count"] = 1, ["price"] = q.UnitPrice, ["total"] = q.UnitPrice,
-            ["before"] = q.Before, ["after"] = q.After, ["slot"] = q.Slot
+            ["before"] = q.Before, ["after"] = q.After, ["slot"] = q.Slot,
+            ["buyer"] = q.Buyer.Length == 0 ? "" : ShopJournalPresenter.Customer(story, files, q.Buyer)["name"].AsString()
         };
     }
 

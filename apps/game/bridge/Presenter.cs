@@ -42,25 +42,71 @@ internal static class Presenter
                 Reading line = run.Dialogue;
                 DialoguePresenter.Write(result, line, run.Name, player, files);
                 result["activity"] = line.Activity?.Title ?? "";
-                result["change"] = line.Activity?.DpChange ?? 0;
+                result["change"] = line.Activity is { } current ? player!.Home.Price(current) : 0;
+                result["gift"] = line.Activity is { } meeting && player!.Home.CanShare(meeting);
+                if (line.Activity is { } visit && player != null && !player.Discovered.Contains(visit.Id)
+                    && run.Pack.Replies.Length > 0)
+                    result["new_clue"] = true;
+                if (line.Activity is { UsesPeriod: true } && line.RequiresSettlement &&
+                    run.Neighborhood is { NextMinute: int end } area)
+                {
+                    result["until"] = DistrictPresenter.Clock(end);
+                    if (area.Invite?.Due(player!.Clock) == true)
+                        result["miss_partner"] = run.Pack.Rivals.First(r => r.Id == area.Invite.RivalId).Name;
+                }
+                if (line.Scene == "arrival" && run.Pack.DistrictRoutes.Length > 0)
+                    result["end_key"] = "flat.wake";
                 break;
             case Page.Draft:
                 result["decks"] = Decks(run);
                 break;
             case Page.Letter:
+                if (player!.ReplyId.Length > 0)
+                    result["posted"] = run.Pack.Replies.Single(r => r.Id == player.ReplyId).Title;
+                if (run.HasMatchNote && player!.Challenge is { } match)
+                {
+                    var prefix = $"note.{match.ChallengeId}.";
+                    result["match_note"] = new Map
+                    {
+                        ["title"] = run.Pack.Texts[prefix + "title"],
+                        ["activity"] = run.Pack.Challenge!.ClueActivity,
+                        ["message"] = run.Pack.Texts[prefix + match.Outcome.ToString().ToLowerInvariant()],
+                        ["evidence"] = run.Pack.Texts[prefix + "evidence"],
+                        ["turns"] = match.Turns
+                    };
+                }
+                result["letter"] = run.CanWrite;
+                result["clues"] = player!.Discovered.Length;
+                result["activities"] = Activities(run, player);
                 result["choices"] = ArrayOf(run.Pack.Replies, reply => new Map
                 {
                     ["id"] = reply.Id, ["title"] = reply.Title
                 });
                 break;
             case Page.City:
+                result["has_note"] = run.HasMatchNote;
                 City(result, run, player!, local);
-                if (run.Pack.Challenge != null) result["challenge"] = true;
+                DistrictPresenter.Write(result, run, files);
+                if (run.Pack.Challenge is { } opponentTask)
+                {
+                    result["challenge"] = true;
+                    result["opponent"] = run.Pack.Rivals.Single(r => r.Id == opponentTask.RivalId).Name;
+                }
+                break;
+            case Page.Rest:
+                if (player!.Practice is { State: PracticeState.Booked } pending)
+                    result["pending_invite"] = PracticePresenter.Appointment(run.Pack,
+                        run.Pack.Rivals.First(r => r.Id == pending.RivalId), pending);
+                result["rent"] = HousingPresenter.Summary(player!);
+                result["clues"] = player!.Discovered.Length;
+                result["total"] = run.Pack.Activities.Length;
+                result["unsent"] = run.Pack.Replies.Length > 0 && player.ReplyId.Length == 0;
+                result["till"] = ShopJournalPresenter.Summary(player!);
                 break;
             case Page.Challenge:
                 result["day"] = player!.Day;
                 result["dp"] = player.Dp;
-                var challenge = Challenge(run, player, local);
+                var challenge = Challenge(run, player, files, local);
                 result["challenge"] = challenge;
                 result["local_art"] = challenge.ContainsKey("cover_card");
                 break;
@@ -68,7 +114,9 @@ internal static class Presenter
                 result["store"] = BoosterPresenter.Store(run, player!);
                 break;
             case Page.Singles:
-                result["store"] = SinglePresenter.Show(run, player!);
+                result["store"] = SinglePresenter.Show(run, player!, files);
+                result["open_inquiry"] = run.Singles!.OpenInquiry;
+                result["visitor"] = SinglePresenter.Visitor(files, run);
                 break;
             case Page.Retail:
                 result["store"] = RetailPresenter.Show(run, player!);
@@ -84,18 +132,22 @@ internal static class Presenter
         return result;
     }
 
-    private static Map Challenge(Prologue run, Duelist player, Func<int, CardData?>? local)
+    private static Map Challenge(Prologue run, Duelist player, PackFiles files, Func<int, CardData?>? local)
     {
         var table = run.Table!;
         var last = player.Challenge;
         var personal = run.PersonalRoute;
         var route = run.PracticeDeck;
         var sameRoute = last != null && last.Personal == personal;
+        bool atShop = player.Clock.Place == "shop";
         var cards = new DeckViews(run, route, local);
         var result = new Map
         {
             ["id"] = table.Task.Id, ["rival"] = table.Rival.Name,
-            ["portrait"] = PackFiles.Root + "art/scenes/" + table.Rival.Portrait + ".png",
+            ["at_home"] = run.Neighborhood?.Place == "home" && player.Home.Room == "cards",
+            ["at_shop"] = atShop,
+            ["has_note"] = run.HasMatchNote,
+            ["portrait"] = atShop ? files.Portrait(table.Rival.Portrait, "smile") : files.SceneArt(table.Rival.Portrait) ?? "",
             ["personal"] = personal,
             ["hint"] = personal ? cards.Hint : route.Description, ["opponent"] = table.Opponent.Name,
             ["opponent_cover"] = CardArt(run.Cards, table.Opponent.Cover),
@@ -188,10 +240,14 @@ internal static class Presenter
 
     private static void City(Map result, Prologue run, Duelist player, Func<int, CardData?>? local)
     {
+        result["pending_cart"] = run.Cart?.Items.Any() == true;
         result["letter"] = run.CanWrite;
         result["clues"] = player.Discovered.Length;
         result["can_reply"] = run.Pack.Replies.Length > 0;
         result["sent"] = player.ReplyId.Length > 0;
+        result["new_mail"] = player.PendingReplyDay > 0 && player.PendingReplyDay < player.Day;
+        result["mail_key"] = player.PendingReplyDay == 0 ? "letter.reread"
+            : player.PendingReplyDay == player.Day ? "letter.pending" : "letter.arrived";
         result["day"] = player.Day;
         result["dp"] = player.Dp;
         var deck = run.PracticeDeck;
@@ -202,13 +258,39 @@ internal static class Presenter
         {
             ["name"] = r.Name, ["deck"] = DeckName(run, player.RivalDecks[r.Id])
         });
-        result["activities"] = ArrayOf(run.Pack.Activities, a => new Map
-        {
-            ["id"] = a.Id, ["title"] = a.Title, ["description"] = a.Description,
-            ["done"] = player.CompletedToday.Contains(a.Id),
-            ["available"] = run.CanAfford(a), ["change"] = a.DpChange
-        });
+        result["activities"] = Activities(run, player);
     }
+
+    private static Items Activities(Prologue run, Duelist player) => ArrayOf(run.Pack.Activities, a =>
+    {
+        bool found = player.Discovered.Contains(a.Id);
+        bool busy = run.StaffBusy(a.Id);
+        var lead = new Map
+        {
+            ["id"] = a.Id, ["title"] = a.Title, ["found"] = found,
+            ["evidence"] = run.Pack.Texts.GetValueOrDefault("lead." + a.Id, a.Title),
+            ["description"] = found && a.RepeatDescription.Length > 0 ? a.RepeatDescription : a.Description,
+            ["clue"] = found && a.Clue.Length > 0 ? a.Clue : a.Description,
+            ["done"] = player.CompletedToday.Contains(a.Id),
+            ["busy"] = busy, ["available"] = !busy && run.CanAfford(a), ["change"] = player.Home.Price(a),
+            ["gift"] = player.Home.CanShare(a)
+        };
+        if (run.Pack.DistrictRoutes.Length > 0)
+        {
+            lead["place"] = a.Place;
+            lead["timed"] = a.UsesPeriod;
+            lead["resident"] = run.Pack.DistrictRoutes.Any(r => r.Activity == a.Id);
+            if (run.Screen == Page.Letter && !found)
+            {
+                var appointment = run.Locate(a);
+                lead["destination"] = appointment?.Place ?? "";
+                lead["here"] = appointment == player.Clock;
+                lead["when"] = appointment != null && appointment.Minute != player.Clock.Minute
+                    ? DistrictPresenter.Clock(appointment.Minute) : "";
+            }
+        }
+        return lead;
+    });
 
     private static string DeckName(Prologue run, string id) => run.Pack.Decks.Single(d => d.Id == id).Name;
     internal static string CardArt(EgoPro.Cards.CardBook cards, int id) => cards[id].AddonId is { } addon
@@ -219,6 +301,7 @@ internal static class Presenter
         var image = run.Screen switch
         {
             Page.Draft => "arena",
+            Page.Challenge or Page.Practice when run.Current?.Clock.Place == "shop" => "card_shop",
             Page.City or Page.Rest or Page.Practice or Page.Challenge or Page.Booster or Page.Retail => "shop",
             Page.Singles => "card_shop",
             Page.Reveal => "arena",

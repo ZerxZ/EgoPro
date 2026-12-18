@@ -16,9 +16,12 @@ public sealed class SingleCounter
     private readonly Dictionary<int, SinglePrice> _prices;
     private readonly Dictionary<int, int> _planned = [];
     public int Target { get; }
+    public bool FromVisitor { get; internal init; }
+    public bool OpenInquiry { get; internal init; }
     public SingleQuote? Pending { get; private set; }
     public SingleQuote? Completed { get; private set; }
     public DisplayCounter Display { get; }
+    public InquiryView? Inquiry => _campaign.Inquiry();
     public bool HasPending => Pending != null || Display.Pending != null;
 
     internal SingleCounter(Campaign campaign, StoryPack pack, string target)
@@ -47,6 +50,7 @@ public sealed class SingleCounter
     {
         var stock = _campaign.SingleAvailability();
         var player = _campaign.Current!;
+        var offers = CardShowcase.ListedOffers(player);
         foreach (var item in _prices.Values)
         {
             var slots = stock[item.Code];
@@ -58,8 +62,9 @@ public sealed class SingleCounter
                 reserved, spare, buy);
             if (slots.Owned == 0) continue;
             int sell = Math.Min(spare, (int.MaxValue - player.Dp) / item.Sell);
+            int market = offers.TryGetValue(item.Code, out var listed) ? listed.Market : item.Buy;
             yield return new(SingleAction.Sell, item.Code, item.Rarity, key, item.Sell, slots.Owned,
-                reserved, spare, Math.Min(sell, SingleQuote.MaxCount), Market: _campaign.DisplayOffer(item.Code).Market);
+                reserved, spare, Math.Min(sell, SingleQuote.MaxCount), Market: market);
         }
         foreach (var sale in player.Buybacks.Reverse())
         {
@@ -100,18 +105,52 @@ public sealed class SingleCounter
             Pending = null;
             return Page.Singles;
         }
-        if (verb == "back") return Target == 0 ? Page.Booster : Page.Challenge;
+        if (verb == "back") return FromVisitor ? Page.City : Target == 0 ? Page.Booster : Page.Challenge;
+        int first = verb == "single_list_batch" ? ListBatch(value) : Apply(verb, value);
+        Completed = null;
+        Display.SetResult(first);
+        return Page.Singles;
+    }
+
+    private int ListBatch(string value)
+    {
+        // 每行至多十位卡号、冒号、三位数量和逗号，先限制输入长度再拆分。
+        if (value.Length > Showcase.Capacity * 15) throw new CampaignException("error.limit");
+        var lines = new List<DisplayLine>();
+        var stock = _planned.Count == 0 ? null : _campaign.SingleAvailability();
+        foreach (var row in value.Split(','))
+        {
+            int separator = row.IndexOf(':');
+            if (separator <= 0 ||
+                !int.TryParse(row.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out int code) ||
+                !int.TryParse(row.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int count) ||
+                !_prices.ContainsKey(code) || count < 1)
+                throw new CampaignException("error.intent");
+            if (stock != null && count > stock[code].Owned - Reserved(code, stock[code]))
+                throw new CampaignException("error.story_missing");
+            lines.Add(new DisplayLine(code, count));
+        }
+        return _campaign.ListSingles(lines);
+    }
+
+    private int Apply(string verb, string value)
+    {
         int separator = value.IndexOf(':');
         if (separator <= 0 || !int.TryParse(value.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out int count))
             throw new CampaignException("error.intent");
         string key = value[(separator + 1)..];
-        if (verb == "single_list")
+        if (verb == "single_inquiry")
+        {
+            _campaign.RememberInquiry(key, count);
+        }
+        else if (verb == "single_list")
         {
             if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int listed) ||
                 !_prices.ContainsKey(listed) || count is < 1 or > Showcase.Capacity)
                 throw new CampaignException("error.intent");
             RequireSpare(listed, 1);
             _campaign.ListSingle(count, listed, DisplayTier.Market);
+            return count;
         }
         else if (verb is "single_low" or "single_market" or "single_premium" or "single_unlist" or "single_checkout")
         {
@@ -119,9 +158,7 @@ public sealed class SingleCounter
             Display.Act(verb, count);
         }
         else Pending = Quote(verb, count, key);
-        Completed = null;
-        Display.ClearResult();
-        return Page.Singles;
+        return 0;
     }
 
     private SingleQuote Quote(string verb, int count, string key)

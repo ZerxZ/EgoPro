@@ -27,9 +27,9 @@ resident("harbour_lan")
     harbour_lan.normal: 船长说他第一次见有人拿秒表来接船。你是来找店主的吧？
 ```
 
-另备 `art/scenes/harbour_lan.png`。立绘字段省略路径和扩展名。用游戏内可分发的原创或获授权 PNG。工作台只检查映射、文件头与尺寸，最终裁切和透明边缘应在目标画面核实。
+另备 `art/scenes/harbour_lan.webp`。立绘字段省略路径和扩展名。用游戏内可分发的原创或获授权静态 WebP 或 PNG。工作台只检查映射、文件头与尺寸，最终裁切和透明边缘应在目标画面核实。
 
-可选表情放在同包的 `art/actors/harbour_lan/default/smile.png`。`@LOOK harbour_lan coat` 需要先登场并提供 `art/actors/harbour_lan/coat/normal.png`。用 `@FACE harbour_lan smile` 时优先查找当前外观的 `smile.png`，缺少则使用同外观的普通表情。默认外观可继续回退到基础立绘。详见[内容约定](../../../../modules/content/README.md)。
+每种表情使用整张独立透明立绘，放在同包的 `art/actors/harbour_lan/default/smile.webp`。`@LOOK harbour_lan coat` 需要先登场并提供 `art/actors/harbour_lan/coat/normal.webp`。用 `@FACE harbour_lan smile` 时优先查找当前外观的 `smile.webp`，同一语言目录可用同名 PNG，缺少则使用同外观的普通表情。默认外观可继续回退到基础立绘。详见[内容约定](../../../../modules/content/README.md)。
 
 把旧 `set_greeting` 的正文写进会话顶层的 `@TEXT greeting`。有纪念卡时可用 `@TEXT inscription` 写一至两行题词，含换行共不超过 100 个字符，省略时使用问候。见[青璃的会话](../../../../content/mods/ryugu_sisters/scripts/scenes/talk_ryugu_aori.erk)。同名键只在本文件内生效，Mod 不得添加全局 `scripts/text/` 文件。
 

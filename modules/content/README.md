@@ -2,6 +2,20 @@
 
 [PackReader.Load](PackReader.cs) 接收区分大小写的包内相对路径和 UTF-8 源码。Godot 的资源读取、独立的卡片目录和档案写入各由对应项目处理。加载器按路径序号组装一份 [StoryPack](../contracts/StoryPack.cs)。同一类声明的 ID 必须唯一，重读时从完整的新输入构建，失败不会修改旧快照。
 
+## 街区日程
+
+星辉城按人物 ID 在 [data/schedules](../../content/projects/starcity/data/schedules/) 各写一份 `district_route`。工作日 `set_weekdays` 和周末 `set_weekends` 各含三项，对应 09:00、14:00 和 18:00。`shop` 表示店内，`street` 表示滨海街区，`away` 表示无公开行程，租户空闲时回家，有排班且当班工资足够时到店值班，其他角色不在地图显示。
+
+练习桌对手同时有街区日程时，加载器会检查[邀约对白](../../content/projects/starcity/scripts/text/practice_invite.erk)。预约沿用公开行程的店内或街区地点，空档可以另约在卡店，排班会占用对应时段。见[约练规则](../../docs/P3.md#白栞的试牌邀约)。
+
+让已登记的宿敌申请公寓，可在自己的行程文件里加入 `set_applicant_age(24)`，见[白栞](../../content/projects/starcity/data/schedules/shiori.erc)。省略时不申请。填写时限 18 至 120 的整数岁，须声明活动或相遇场景，工作日和周末合计至少一个 `away` 时段。年龄不会自动签约。排班另用 `set_shift_wage(12)`，每班工资为 1 至 9999 的整数 DP，要求有可相遇的活动或场景和至少一个空闲时段。
+
+房源在 [data/apartments](../../content/projects/starcity/data/apartments/) 逐间声明。以 [204.erc](../../content/projects/starcity/data/apartments/204.erc) 为例，`apartment_unit("204")` 下的 `set_rent(15)` 指每晚 15 DP，`set_nights(7)` 指一期七晚。房号与文件名一致，仅接受 202 至 208，201 留给店长。两个字段都必填，租金为 1 至 999999 的整数，晚数为 1 至 365 的整数。可省略整个目录。换房和续租均保留签约租金，续租按当前房源的一期晚数追加。
+
+用 [林飒](../../content/projects/starcity/data/schedules/hayate.erc) 的 `set_activity` 复用已有活动和当日限制，或像[涂山清芷](../../content/projects/starcity/data/schedules/tushan_qingzhi.erc) 一样用 `set_scene` 指向含本人发言、未被占用的 ERK。两项互斥，也可都省略。集卡客到店时由柜台处理交易。该声明当前用于主工程，不会自动为住民 Mod 注册行程。
+
+让在场人物参与[到店选购](../../docs/P3.md#自动营业与展柜流水)时，在同一行程中同时设置 `set_budget` 和 `set_preference`。预算为 1 至 999999 的整数 DP，按天重置。顾客按预算依次选购自组、预组、密封包，再按偏好挑选散卡。偏好填 `"N"`、`"R"`、`"SR"` 或 `"UR"`，宿敌还可填 `"deck"` 取当前角色档为其分配的卡组。两项都省略则只在场，不自动买卡。
+
 ## 界面主题
 
 主包和随包扩展都可以在 `data/themes/` 增加 ERC，每个文件只声明一个 `ui_theme`。参见[星辉晴空](../../content/projects/starcity/data/themes/01_sky.erc)。例如用 `data/themes/harbour.erc` 增加一套深色方案。
@@ -25,7 +39,7 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 - [额外自由预组](../../content/projects/starcity/data/free_decks/)也使用 `deck` 声明。该目录可省略，卡组 ID 不能与故事初始重复。`StoryPack.Decks` 始终只含三套初始，`FreeDecks` 只含自由追加，`PlayDecks` 合并当前两者并保留故事初始在前。星辉城的三套追加预组均为 40 张主卡。自我共鸣构筑另有 1 张连接怪兽，另外两套无额外卡。详情见[独立对局](../../apps/headless/README.md)。
 - [发牌规则](../../content/projects/starcity/scripts/deal.ers) 的 `rival_index(selected, seat)` 接收决斗者所选牌组序号和宿敌座次，两者皆从 0 开始。读取时实际运行六次，任何重复分配、非整数或越界值都会阻止载入。
 - [活动声明](../../content/projects/starcity/data/activities/)用 `set_scene` 指向剧情事件，`set_dp_change` 为本次活动结算的增减值。保留至少一项正收益活动，避免新档没钱时只能结束当天。
-- [街区练习桌](../../content/projects/starcity/data/challenges/sl_duel_1.erc)可省略，目前每个故事包最多一项 `street_challenge`。用 `set_rival` 指向宿敌 ID，`set_deck` 指向借给玩家的自由预组 ID，`set_reward_dp` 和 `set_personal_reward_dp` 分别填写借组与自组的正整数首胜奖励。只有借组首胜会随配置的教学包发放密封赠包。宿敌沿用本档开局分配的牌组。挑战 ID 用于记录战果，应保持稳定。移除借用的预组时同步更换借组或移除挑战，悬空引用会阻止载入。挑战独立于日常活动和回信线索。
+- [街区练习桌](../../content/projects/starcity/data/challenges/sl_duel_1.erc)可省略，目前每个故事包最多一项 `street_challenge`。用 `set_rival` 指向宿敌 ID，`set_deck` 指向借给玩家的自由预组 ID，`set_reward_dp` 和 `set_personal_reward_dp` 分别填写借组与自组的正整数首胜奖励。只有借组首胜会随配置的教学包发放密封赠包。宿敌沿用本档开局分配的牌组。挑战 ID 用于记录战果，应保持稳定。移除借用的预组时同步更换借组或移除挑战，悬空引用会阻止载入。若配置 `set_clue_activity("shiori")`，可将真实终场的便签贴入手记。见[对白和便签](../../content/projects/starcity/scripts/text/table_note.erk)的 `note.{挑战 ID}.*` 键，分别覆盖胜、负、平与后续复盘。赠包、首胜、发现线索和今日邀约独立记录。
 - [主包](../../content/projects/starcity/data/boosters/starter_pack.erc)放在 `data/boosters/` 下，最多一件，用于练习桌首胜赠包。[主题包](../../content/projects/starcity/data/boosters/extra/astral_pack.erc)放在 `data/boosters/extra/` 下。每件商品独立声明一个 `booster`，ID 在所有卡包中唯一。主包 ID 可自定，始终排在主题包前，主题包按文件名排列。省略主包会关闭整组商品，主题包不会顶替首胜赠包。
 - 每包单价 `price` 为正整数 DP，张数 `size` 为 1 至 15 张。四个非空数组 `common`、`rare`、`super`、`ultra` 分别收录 N、R、SR、UR 卡号，同一件商品内每张卡只收录一次，封面 `cover` 须在池内。载入时按 `data/cards/` 下的本体 ERC 核对卡号，排除 Mod 与外部卡库。普通位的 `rare_rate`、`super_rate`、`ultra_rate` 均填正整数百分比，总和须小于 100，余量为 N。最后一张至少为 R。
 - [店铺预组](../../content/projects/starcity/data/retail/)可省略。每件商品在 `data/retail/` 下单独写一份 ERC。商品可引用三副开局预组或本体自由预组，例如 [`retail_product("ego_resonance")`](../../content/projects/starcity/data/retail/04_ego_resonance.erc)。每副只可声明一次，沿用同 ID 的名称、封面和卡表。每盒进货成本 `set_cost`、常规标价 `set_standard`、溢价标价 `set_premium` 均为正整数 DP，须依次递增。
@@ -90,7 +104,7 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 | 剧本 | 播放规则 |
 |---|---|
 | `@FACE hayate normal` | 仅改变表情，默认 0.18 秒。主讲人句前的显式 `@FACE` 或带表情的 `@SHOW` 优先于该句发言表情 |
-| `@LOOK hayate coat` | 仅改变外观，默认 0.3 秒。先为这套外观准备 `normal.png` |
+| `@LOOK hayate coat` | 仅改变外观，默认 0.3 秒。先为这套外观准备 `normal.webp` 或 `normal.png` |
 | `@LOOK hayate default` | 回到默认外观。退场后重新登场也恢复默认外观 |
 
 `@FACE` 和 `@LOOK` 都需要角色已经登场。同组内每位角色只能接收一条动作指令。切拍和读档直接恢复目标图，开启减少动态效果后省略过渡。立绘、表情和外观键均使用小写英文字母开头，后续只用小写英文字母、数字和下划线。
@@ -108,12 +122,12 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 
 [立绘选择](Dialogue/StoryPortraits.cs)使用角色声明中的立绘 ID，在基础立绘所属包按下列顺序找图。
 
-1. 例如穿外套的笑脸用 `art/actors/hayate/coat/smile.png`。
-2. 没有完整笑脸时，可在同一目录提供 `smile.face.png`。差分与原立绘同尺寸，五官之外全透明。完整表情优先。如果普通立绘换成了本地化版本，就跳过原构图的差分，避免错位。
-3. 缺图时回退到同一套外观的 `art/actors/hayate/coat/normal.png`。非默认外观必须具备这张图。
-4. 默认外观在 `art/actors/hayate/default/` 查找。缺少普通表情时沿用 `art/scenes/<立绘 ID>.png`。涂山和龙宫三姐妹的差分复用各自包内的这张底图。两位宿敌另有透明的 `normal.png`，保留独立的对战横幅。
+1. 每个表情一张完整透明立绘。例如穿外套的笑脸用 `art/actors/hayate/coat/smile.webp`。
+2. 每个语言目录内先查静态 WebP，再查同名 PNG。保留相同画幅、站姿和人物锚点，切换表情时直接在原位叠化两张图。
+3. 缺图时回退到同一套外观的 `art/actors/hayate/coat/normal.webp` 或同名 PNG。非默认外观必须提供通用的普通表情。
+4. 默认外观在 `art/actors/hayate/default/` 查找。缺少普通表情时沿用 `art/scenes/<立绘 ID>.webp` 或同名 PNG。涂山、龙宫两组姐妹和集卡客的普通表情放在各自包的 `art/scenes/`。两位宿敌另有透明的 `normal.webp`，保留独立的对战横幅。
 
-基础图始终保留。请让同一角色各套图使用一致的画幅和人物位置。工作台检查 PNG 文件头、尺寸、包归属与实际使用的外观基础图。游戏启动时校验图像映射，渲染由客户端处理。
+[离线转换工具](../../tools/nai/README.md)可把已选定的 PNG 转为透明 WebP。工作台检查 WebP 或 PNG 文件头、尺寸、包归属与实际使用的外观基础图。游戏启动时校验图像映射，渲染由客户端处理。
 
 ### 翻译配置、剧情和决斗口上
 
@@ -127,7 +141,7 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 
 ### 按语言切换剧情背景和立绘
 
-[图片查找](Dialogue/StoryLocalizedArt.cs)按客户端语言及其父级、中文 `zh`、通用图依次查找。例如日语港口背景放在 `art/locales/ja/scenes/harbor.png`。带文字的立绘可放在 `art/locales/ja/actors/hayate/coat/smile.png`。先在各语言查找对应表情，再查同外观的 `normal`，最后按上面的默认外观规则回退。基础图决定所属包，变体不能跨包替换图片。语言目录使用小写连字符，如 `zh-hans`。工作台检查归属和 PNG 文件头。卡图和收藏全身图沿用原路径。详见[语言包约定](../../content/localization/README.md)。
+[图片查找](Dialogue/StoryLocalizedArt.cs)按客户端语言及其父级、中文 `zh`、通用图依次查找。例如日语港口背景放在 `art/locales/ja/scenes/harbor.png`。带文字的立绘可放在 `art/locales/ja/actors/hayate/coat/smile.webp`。先在各语言查找对应表情，再查同外观的 `normal`，最后按上面的默认外观规则回退。基础图决定所属包，变体不能跨包替换图片。语言目录使用小写连字符，如 `zh-hans`。工作台检查归属和图片文件头。普通卡图保留 PNG，收藏全身图由所属包按 ID 解析。详见[语言包约定](../../content/localization/README.md)。
 
 ### 可选的剧情配音
 
@@ -171,7 +185,7 @@ resident("lan")
 旧包请把 `set_greeting`、`set_inscription` 和回信的 `set_title` 分别迁移为上述 `greeting`、`inscription` 和 `reply` 段。直接换行写正文，不加引号。
 
 - 住民与宿敌共用发言人 ID。住民数量不改变发牌座次。角色、立绘与住民会话 ID 以小写英文字母开头，后续可用小写英文字母、数字和下划线。保留 `player`、`self`、`name` 和 `deck`。
-- 立绘放在 `art/scenes/guest_lan.png`。绑定扩展怪兽的住民可用 `set_full_portrait("guest_lan_full")` 指定同包全身图，需提供 `set_monster`。参见[制图规则](../../tools/nai/README.md)。会话放在 `scripts/scenes/port_chat.erk`，声明 `@EVENT("port_chat")`，至少让 `lan` 说一句话。允许其他人参与，每位住民须有独立会话。多人初遇可另写 `welcome_` 开头的事件，同名 PNG 可作背景。
+- 立绘放在 `art/scenes/guest_lan.webp`。绑定扩展怪兽的住民可用 `set_full_portrait("guest_lan_full")` 指定同包全身图，需提供 `set_monster`。参见[制图规则](../../tools/nai/README.md)。会话放在 `scripts/scenes/port_chat.erk`，声明 `@EVENT("port_chat")`，至少让 `lan` 说一句话。允许其他人参与，每位住民须有独立会话。多人初遇可另写 `welcome_` 开头的事件，同名 WebP 或 PNG 可作背景。
 - [ContentAddons](ContentAddons.cs) 读取 [mod.ers](../../content/mods/ryugu_sisters/mod.ers) 的四行字面量。目录名须匹配 `mod`，`set_enabled` 和 `set_bundle` 同为 `true` 时才合并。接纳 `data/residents/*.erc`、`scripts/scenes/*.erk` 和 `data/free_decks/*.erc`。`data/cards/<八位原创卡号>.erc` 按 Mod ID 分区，由 [CardBook](../cards/CardBook.cs) 检查重复卡号、搭档、模板和投入上限。纪念卡配置见 [KeepsakeCatalog](Dialogue/KeepsakeCatalog.cs)。合并前检查所有路径冲突，随后由 `PackReader` 统一校验声明、说话人及事件引用。
 - [作者工作台](../../apps/workbench/README.md) 可用 `--resident ryugu_aori --preview` 检阅所有青璃发言的场景。
 

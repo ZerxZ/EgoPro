@@ -37,6 +37,7 @@ var _target := Level.new()
 
 func setup(words: Dictionary, back: Texture2D) -> void:
 	_words = words
+	%ResponseBar.inspect.connect(inspect.emit)
 	_sleeve = back
 	UI.panel(self,UI.LIGHT,14)
 	%Question.add_theme_font_override("font",get_tree().root.get_meta("card_heading"))
@@ -83,6 +84,7 @@ func _arrow(direction: int) -> Button:
 	return button
 
 func clear() -> void:
+	%ResponseBar.clear()
 	if _motion: _motion.kill()
 	hide()
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED
@@ -105,6 +107,7 @@ func offer(frame: Dictionary, decision: Decision) -> void:
 	var ask := decision.question
 	if ask.get("type","") not in TYPES: return
 	if not ask.choices.any(func(c): return c.kind not in STEPS): return
+	%ResponseBar.present(ask,_words)
 	decision.confirm_single = not decision.multiple()
 	if ask.type=="select_sum" and ask.purpose=="synchro" and ask.sum.exact and ask.sum.locked==1 and (
 		ask.max==1 and ask.min==1 and ask.choices.size()==1 and decision.locked_totals.is_valid_int() and
@@ -219,6 +222,7 @@ func _page(direction: int) -> void:
 	%Track.scroll_horizontal += direction*maxi(1,floori(%Track.size.x/159))*159
 
 func _expanded(value: bool) -> void:
+	%ResponseBar.expand(value)
 	%Gallery.visible = value
 	%Sequence.visible = value and _sequence
 	%ChainDetail.visible = value and _chain_detail

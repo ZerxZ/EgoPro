@@ -1,0 +1,8 @@
+district_route("hayate")
+    set_activity("hayate")
+    set_applicant_age(23)
+    set_shift_wage(12)
+    set_budget(780)
+    set_preference("deck")
+    set_weekdays(["street", "street", "shop"])
+    set_weekends(["shop", "away", "street"])

@@ -35,10 +35,14 @@ public sealed class ReplyTests : WorldCase
         Reject("reply", () => restored.SubmitReply("unknown"));
         Reject("reply", () => restored.SubmitReply(""));
         Assert.Equal("clock", restored.SubmitReply("clock").ReplyId);
+        Reject("reply", restored.OpenReply);
         Reject("reply", () => restored.SubmitReply("clock"));
         restored.NextDay();
         var reopened = NewCampaign(Letters());
         Assert.Equal("clock", reopened.Resume(first.Id).ReplyId);
+        reopened.OpenReply();
+        Assert.Equal(0, NewCampaign(Letters()).Resume(first.Id).PendingReplyDay);
+        Reject("reply", reopened.OpenReply);
         Reject("reply", () => reopened.SubmitReply("sea"));
         var other = reopened.Create("月", EraGender.Male, "blue");
         Assert.Empty(other.Discovered);
@@ -72,6 +76,8 @@ public sealed class ReplyTests : WorldCase
         string initial = File.ReadAllText(file);
         foreach (Action<JsonObject> edit in new Action<JsonObject>[]
         {
+            p => p["PendingReplyDay"] = 1,
+            p => p["PendingReplyDay"] = -1,
             p => p.Remove("ReplyId"),
             p => p.Remove("Discovered"),
             p => p["Discovered"] = new JsonArray(),

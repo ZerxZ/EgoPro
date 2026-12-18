@@ -9,7 +9,7 @@ namespace EgoPro.World;
 internal sealed class CampaignRules
 {
     private readonly Dictionary<string, StarterDeal> _deals;
-    private readonly Dictionary<string, int> _changes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Activity> _activities = new(StringComparer.Ordinal);
     private readonly HashSet<string> _replies = new(StringComparer.Ordinal);
     private readonly string _packId;
     private readonly int _startingDp;
@@ -19,6 +19,12 @@ internal sealed class CampaignRules
     public PersonalBoxes Boxes { get; }
     public SingleMarket Singles { get; }
     public CardShowcase Display { get; }
+    public ShopCustomers Customers { get; }
+    public ShopRoster Roster { get; }
+    public ShopGoods Goods { get; }
+    public ShopSupplies Supplies { get; }
+    public ApartmentRent Rent { get; }
+    public DistrictVisits? District { get; }
     public DeckRetail Retail { get; }
     public DraftPool? StoryCards { get; }
 
@@ -40,8 +46,15 @@ internal sealed class CampaignRules
         Boxes = new PersonalBoxes(pack);
         Singles = new SingleMarket(pack);
         Display = new CardShowcase(Singles);
+        Goods = new ShopGoods(pack, Shop, Retail);
+        Supplies = new ShopSupplies(new ShopRestock(pack, Shop, Retail, Goods, Singles, Display));
+        Customers = new ShopCustomers(pack, Goods);
+        Roster = new ShopRoster(pack);
+        Rent = new ApartmentRent(pack);
+        District = pack.DistrictRoutes.Length == 0 ? null : new DistrictVisits(pack.DistrictRoutes,
+            pack.Apartments.Length > 0, _challenge?.RivalId);
         foreach (var activity in pack.Activities)
-            if (string.IsNullOrWhiteSpace(activity?.Id) || !_changes.TryAdd(activity.Id, activity.DpChange))
+            if (string.IsNullOrWhiteSpace(activity?.Id) || !_activities.TryAdd(activity.Id, activity))
                 throw new CampaignException("error.pack");
         foreach (var reply in pack.Replies)
             if (string.IsNullOrWhiteSpace(reply?.Id) || !_replies.Add(reply.Id))
@@ -54,27 +67,43 @@ internal sealed class CampaignRules
         if (!Enum.IsDefined(gender)) throw new CampaignException("error.gender");
         if (deckId is null || !_deals.TryGetValue(deckId, out var deal))
             throw new CampaignException("error.deck");
-        return new Duelist(Guid.NewGuid(), normalized, gender, deckId, deal.RivalDecks, 1, _startingDp, []);
+        return new Duelist(Guid.NewGuid(), normalized, gender, deckId, deal.RivalDecks, 1, _startingDp, [])
+        {
+            Journal = ShopJournal.Empty with { Funds = new(_startingDp) }
+        };
     }
 
-    public Duelist Visit(Duelist profile, string activityId)
+    public Duelist Visit(Duelist profile, string activityId, out bool usesPeriod)
     {
-        if (activityId is null || !_changes.TryGetValue(activityId, out int delta))
+        if (activityId is null || !_activities.TryGetValue(activityId, out var activity))
             throw new CampaignException("error.activity");
         if (profile.CompletedToday.Contains(activityId)) throw new CampaignException("error.completed");
+        if (District?.Busy(profile, activityId) == true) throw new CampaignException("error.staff_busy");
+        if (District != null && !District.OnSite(profile, activity))
+            throw new CampaignException("error.not_here");
+        usesPeriod = activity.UsesPeriod;
         return profile with
         {
-            Dp = new Balance(profile.Dp, delta).Settle(),
+            Dp = new Balance(profile.Dp, profile.Home.Price(activity)).Settle(),
+            Home = profile.Home.UseGift(activity),
             CompletedToday = [.. profile.CompletedToday, activityId],
             Discovered = profile.Discovered.Contains(activityId) ? profile.Discovered : [.. profile.Discovered, activityId]
         };
+    }
+
+    public Duelist FileMatchNote(Duelist profile)
+    {
+        if (_challenge == null || !_challenge.HasNote(profile) || profile.Challenge is not { } last ||
+            !ValidChallenge(last) || !_activities.ContainsKey(_challenge.ClueActivity))
+            throw new CampaignException("error.intent");
+        return profile with { Discovered = [.. profile.Discovered, _challenge.ClueActivity] };
     }
 
     public Duelist SubmitReply(Duelist profile, string replyId)
     {
         if (profile.ReplyId.Length != 0 || !Unlocked(profile, replyId))
             throw new CampaignException("error.reply");
-        return profile with { ReplyId = replyId };
+        return profile with { ReplyId = replyId, PendingReplyDay = profile.Day };
     }
 
     public Duelist SetStoryDeck(Duelist profile, StoryDeck deck, DraftPool mounted)
@@ -129,11 +158,27 @@ internal sealed class CampaignRules
         return p with { RivalDecks = deal.RivalDecks };
     }
 
+    public RoomDesign? NormalizeRoom(Duelist player, string room, RoomDesign? design) =>
+        design?.NormalizeFor(room, _deals[player.DeckId].Cards[0]);
+
     private bool ValidProgress(Duelist profile)
     {
+        if (!DistrictVisits.Valid(profile.Clock) || !Rent.Valid(profile) || profile.Home is not { Valid: true }) return false;
+        if (profile.RoomDesigns is null || profile.RoomDesigns.Count > HomeDay.Positions.Length) return false;
+        foreach (var (room, design) in profile.RoomDesigns)
+            if (design == null || NormalizeRoom(profile, room, design) != design || design.IsDefault()) return false;
+        if (profile.Clock.Place == "apartment" && District?.CanVisitApartments(profile) != true) return false;
         if (profile.Inventory == null || !DeckRetail.Valid(profile.Retail, profile.Day) ||
             profile.Retail.Lines.Any(line => !Boxes.HasRecipe(line.DeckId))) return false;
-        if (!Shop.Valid(profile) || !Boxes.Valid(profile) || !Singles.Valid(profile) || !Display.Valid(profile)) return false;
+        if (!Shop.Valid(profile) || !Goods.Packs.Valid(profile) || !Boxes.Valid(profile)
+            || !Singles.Valid(profile) || !Display.Valid(profile) || !Goods.Builds.Valid(profile)) return false;
+        if (StoryCards != null && profile.BuiltDecks.Any(item => !StoryStock.ValidBox(item.Recipe, StoryCards))) return false;
+        if (!ShopLedger.Valid(profile, DistrictVisits.ValidMinute) || !Roster.Valid(profile)) return false;
+        if (!Customers.ValidInquiry(profile) || profile.Journal.Inquiry is { } note &&
+            !DistrictVisits.ValidMinute(note.Minute)) return false;
+        if ((profile.Practice != null || profile.YesterdayPractice != null || profile.TomorrowPractice != null) &&
+            District?.ValidPractice(profile) != true)
+            return false;
         try { _ = profile.LooseCards(); }
         catch (CampaignException) { return false; }
         if (profile.StoryDeck is { } deck && (StoryCards == null ||
@@ -143,14 +188,16 @@ internal sealed class CampaignRules
             return false;
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (string id in profile.Discovered)
-            if (id is null || !_changes.ContainsKey(id) || !known.Add(id))
+            if (id is null || !_activities.ContainsKey(id) || !known.Add(id))
                 return false;
         // 每个当天活动必须是已发现的线索，且当天最多领取一次。
         foreach (string id in profile.CompletedToday)
             if (!known.Remove(id)) return false;
-        return profile.ReplyId.Length == 0 || Unlocked(profile, profile.ReplyId);
+        return profile.ReplyId.Length == 0
+            ? profile.PendingReplyDay == 0
+            : profile.PendingReplyDay >= 0 && profile.PendingReplyDay <= profile.Day && Unlocked(profile, profile.ReplyId);
     }
 
     private bool Unlocked(Duelist profile, string replyId) =>
-        _replies.Contains(replyId) && profile.Discovered.Length == _changes.Count;
+        _replies.Contains(replyId) && profile.Discovered.Length == _activities.Count;
 }

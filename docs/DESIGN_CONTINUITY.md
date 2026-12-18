@@ -34,9 +34,9 @@
 | 居民独立于宿敌 | **可用** · [涂山清芷、绯樱、若桃](../content/projects/starcity/data/residents/)随主包提供。[龙宫青璃、青音、青夜](../content/mods/ryugu_sisters/README.md)来自可选住民包。两组均支持个人对白和三人初遇。[个人会话](../content/mods/ryugu_sisters/scripts/scenes/talk_ryugu_aori.erk)里的 `@TEXT` 提供问候与可选题词，不占剧情句数。场景写到最后一句即结束，提前退出用 `@RETURN`。龙宫包在「人物 → 纪念卡」支持纪念卡和怪兽卡，怪兽卡可切换卡框、全身图和全身图带效果版。透明立绘独立于冰晶背景，竖屏可翻页，浏览不改变选择。 | 核对四类性别的[称呼替换](../modules/story/Reading.cs)。不载入龙宫包时仍能签约。参照[上版龙宫设计](../legacy/egopro/mods/ryugu_sisters/README.md)，龙威和神抽只参与对白，不能改变抽牌。地图位置、每位住民的个人卡组与约战尚未迁入。 |
 | 选择出场成员 | **可用** · [舞台与换人](../apps/game/features/lobby/cast/)支持一至三人、整组选择、混搭、拖动轮换和点选。只有出场成员集合与[群聊剧本](../modules/lobby/Reception.cs)发言人匹配才进入群聊。 | 单独点青璃、整组点「一起聊」、混搭后取消并重开，核对姓名、发言人和站位。禁用已选角色所属的包后应回到可用阵容。 |
 | [街区练习桌](../legacy/egopro/docs/SOLO_DESIGN.md) | **部分** · [练习桌](../apps/game/features/world/challenge/)沿用[星光首战](../legacy/egopro/data/solo/01_starlight.erc)的免费借组与首胜奖励（180 DP 和一包密封的星辉新星）。点借组封面看牌、试抽，挑战白栞，终场返回同一任务。落败也留记录，退出或中断不发奖。 | 实机核对过离场、重开、败局、回原任务和读档。首次胜利、重复胜利与写失败重试经领域测试验证。已接入自组路线与独立的 180 DP 首胜奖励，同一档可持新卡再战、读档后回看最近一场公开盘面。完整协议录像尚未迁入。 |
-| 调查、代班与回信 | **可用** · [今日行程](../apps/game/features/world/city/)可送货、请喝热可可或代班。逐句确认后由[世界模块](../modules/world/Campaign.cs)结算，线索跨日保留。收齐后可[选择回信](../apps/game/features/story/letter/)。[信件正文](../content/projects/starcity/scripts/text/chapter.erk)与[结局末句](../content/projects/starcity/scripts/scenes/reply_wait.erk)均从 `@TEXT` 读取。 | 新档 600 DP，三项分别加 120、减 80、加 200，全部完成后为 840 DP。中途返回不结算。两档分别选等候和搭船，读档重看不能改写选择或重复获利。 |
+| 调查、代班与回信 | **可用** · [现场互动](../apps/game/features/world/city/)与[练习桌便签](SANDBOX_FLOW.md)可为同一张票根提供不同来历。白栞可收下厨房的热饮，或由玩家在现场付 80 DP。手记跨日保留，[回信](../apps/game/features/story/letter/)寄出锁定信尾，当日留回执，次日起可主动拆信与重读。 | [两份隔离档实玩](FLOW_LOOPS.md)都完成配牌和送货，败局贴票根余 920 DP，现场请客余 840 DP。两种信尾均核对跨日读档。后续验收同住者赴约。 |
 | 卡店契约的长期后果 | **尚未迁入** · [旧序章与月账](../legacy/egopro/scripts/kojo/tushan_onboarding.erk)含还账、带路和试炼。新版先呈现钥匙与月账的来历。 | 单独确认两亿 DP 契约的账本、还款和月末处理。先验证读档后只扣一次。初始手头 DP、契约余额和经营净收入分开显示。 |
-| 立绘剧场、图鉴与互动名单 | **部分** · [对话页](../apps/game/features/story/dialogue/)底部渐变区显示说话人和正文，右上放自动与回看等操作。非末句可点空白推进，末句保留明确去向和活动确认。大厅同台、故事同行、同室互动和双打搭档仍需分别处理。 | 沿用[原剧场](../legacy/egopro/frontend/rpg/era_rpg_stage.gd)和[初遇设计](../legacy/egopro/docs/TUSHAN_SISTERS_ART_AND_DESIGN.md)。从多人聊天查卡再返回原句，切换立绘不丢选项。验证日志、CG、任务、紧急通知与站位互不干扰。 |
+| 立绘剧场、图鉴与互动名单 | **部分** · [对话页](../apps/game/features/story/dialogue/)底部渐变区显示说话人和正文，右上用自动与菜单，回看独立显示。普通末句轻点结束，签约、选择与活动确认保留明示操作。大厅同台、故事同行、同室互动和双打搭档仍需分别处理。 | 沿用[原剧场](../legacy/egopro/frontend/rpg/era_rpg_stage.gd)和[初遇设计](../legacy/egopro/docs/TUSHAN_SISTERS_ART_AND_DESIGN.md)。从多人聊天查卡再返回原句，切换立绘不丢选项。验证日志、CG、任务、紧急通知与站位互不干扰。 |
 
 ## 把日常接回世界
 
@@ -44,11 +44,15 @@
 
 | 保留的设计 | 新版状态与入口 | 下一次验收 |
 |---|---|---|
-| [同一张地图](../legacy/egopro/frontend/rpg/world_map.gd)连接住家、建筑和街区 | **尚未迁入** · 当前行程按活动进入，地点来自故事描述。 | 从楼上到一楼卡店，再去旧港。预览不移动人。201 店长住处与若桃安排的 204 保留不同地点。建筑头像按实际在场者显示，访客意向另列。 |
-| [公寓、装修和公共商铺](../legacy/egopro/frontend/rpg/residence_panel.gd) | **部分** · [居民模拟](../modules/simulation/README.md)有独立租约和占用校验。正式世界还缺住户分配、装修和扩建操作。 | 安排入住后升级公寓、增加一层店面、跨月读档。相同楼栋与户号不能重复出租。大规模重建用 [Arch 实验](../labs/arch/README.md)对照。 |
-| [居民日程与次日口上](../legacy/egopro/docs/NPC_SCHEDULES.md) | **部分** · [日历](../modules/simulation/DistrictCalendar.cs)可单独计算周期与冲突。故事里的结束今天尚未驱动全城居民。 | 周五试牌遇上值班，两人共同改约。决斗者缺席时也能赴约，次日只在双方完整出席后回忆。验证周月年边界及三档九级的低频居民。 |
+| [同一张地图](../legacy/egopro/frontend/rpg/world_map.gd)连接住家、建筑和街区 | **部分** · [探索街区](P3.md)连接 201、涂山公寓、卡店与滨海街区。仅预览不移动，已验证到场、相遇及读档。旧港待接入。 | 从楼上到一楼卡店，再去旧港。预览不移动人。201 店长住处与出租房分开。建筑头像按实际在场者显示，访客意向另列。 |
+| [沙盒菜单](SANDBOX_FLOW.md#让玩家判断下一次点击的含义) | 住宅与街区通过右上角菜单进入返回确认，默认取消。左侧返回只退出局部浏览。签约前与购物车未结账时另有提示。 | 桌面实机确认取消保留购物车，返回后继续沙盒，核对位置、时间、余额和布置。Android 系统返回待真机复核。 |
+| [201 房间布置](P3.md#自定义住宅) | **部分** · 自宅可改名、换采光、摆放物件与初始卡画。六间卧室的布景可独立选择。 | 取消不写档，过夜和重启后保留布置。卡画不占库存，门与家具仍可点击。固定家具暂不可移动。 |
+| [公寓、装修和公共商铺](../legacy/egopro/frontend/rpg/residence_panel.gd) | **部分** · [居民模拟](../modules/simulation/README.md)有独立租约和占用校验。已[实测](../apps/game/checks/housing_check.gd)七间房选房，双户入住、外出、换房、续租、逐夜入账与到期腾房。保留每层八间与初级租金，装修和扩建待接入。 | 安排入住后升级公寓、增加一层店面、跨月读档。相同楼栋与户号不能重复出租。大规模重建用 [Arch 实验](../labs/arch/README.md)对照。 |
+| [居民日程与次日口上](../legacy/egopro/docs/NPC_SCHEDULES.md) | **部分** · [日历](../modules/simulation/DistrictCalendar.cs)驱动工作日和周末六人行程，次晨从 201 出发。[试牌邀约](P3.md#白栞的试牌邀约)实机走通同日改约、错过后补约、读档过夜和次日入座。排班与赴约互斥。到店[询价](P3.md#顾客询价)按本人卡组或稀有度偏好选卡，交货才更新收藏与营业簿。 | 更多居民共同改约和无人旁观时的居民活动。验证周月年边界及三档九级的低频居民。 |
 | [卡店交易](../legacy/egopro/frontend/rpg/shop_market.gd)、[开包收据](../legacy/egopro/docs/PACK_RECEIPTS.md)和[发行年表](../legacy/egopro/docs/SHOP_RELEASE_BROWSER.md) | **部分** · [卡店](../apps/game/features/world/booster/)沿用星辉新星单包 80 DP、五张与末张保底。恢复单包与十连，支持中间数量、先看收录与概率、存放或拆库存。整排预览、撕封、按卡位翻看、同卡汇总与按款重播。综合包、三款主题包分库存。横幅货架按分类浏览，卡名和卡号可查商品，卡包和整盒预组可同车勾选下单。新增[店主货架](../apps/game/features/world/retail/)，六款预组可进货、改价、下架、按预算销售。 | 已核对取消、跨包保底、滚动查卡、回看不重扣、预算不足与真实收款。个人可独立购买、取消拆组和确认入库。故事缺卡直达固定预组或随机包，已复验返回草稿的卡位、筛选与滚动位置。待做多单历史、赠礼与店员代售。OCG 与 TCG 的地区、日期和商品版本分别保留。 |
-| 散卡交易与开店 | **部分** · 「卡店 → [散卡店](../modules/story/SingleCounter.cs)」提供展柜、买入、卖出和回购。个人补卡与接客分开，店主选择三档标价并确认收款。 | 已[实测](../apps/game/checks/singles_check.gd)供应商原价回购、顾客预算与取消收款。实际居民到店与店员代售仍待接入。 |
+| 散卡交易与开店 | **部分** · 「卡店 → [散卡店](../modules/story/SingleCounter.cs)」提供滚动展柜、批量上架、买入、卖出和回购。个人补卡与接客分开，店主选择三档标价并确认收款。 | 已[实测](../apps/game/checks/singles_check.gd)供应商原价回购、顾客预算与取消收款。已验证跨筛选批量上架、末格撤回及集卡客按时到店。[自动营业](P3.md#自动营业与展柜流水)支持顾客看卡、按时段成交、闲置副本补货和两日流水。已接入[店员代售](P3.md#店员与交班)、结班工资和街区订单。 |
+| 卡店流水与角色日常 | **部分** · [营业簿](P3.md#营业簿与角色收支)区分柜台净收和角色收支，显示未成交原因与公开行程。 | [实机](../apps/game/checks/automation_check.gd)核对手动进货、个人买包、两次自动补货和换日。待做库存成本与月账。 |
+| 整件零售与店主构筑 | **部分** · 「卡店 → [店主货架](../apps/game/features/world/retail/)」保留预组柜台与个人拆组。密封卡包、个人整盒、按保存配方装盒的自组均能上架、调价、撤回和成交。 | [实机](../apps/game/checks/goods_check.gd)核对三区卡表、下架余货和营业簿。[定向测试](../tests/EgoPro.Journey.Tests/ShopGoodsTests.cs)覆盖时段成交、缺卡与读档。[自动经营](../apps/game/checks/automation_check.gd)支持每日营业、按品类补货、预算及保留余额。综合成本日结待接入。 |
 | 个人、创业与势力自由切换 | **尚未迁入，原规划** · [旧路线](../legacy/egopro/docs/ROADMAP.md)提出共用世界和区域 4X。 | 从一个街区开始，个人开店后加入或建立势力。切换管理范围不复制库存、不重置时间和身份，独自生活仍能完成日常。 |
 
 ## 卡组、决斗与学院
@@ -66,7 +70,7 @@
 
 [开场信件](../content/projects/starcity/scripts/scenes/intro.erk)保留四句。`@SCENE harbor fade 0.35` 指定背景。确认后同页追加后半句，同时请求主讲人点头和配音。`[@STOP_VOICE]` 和 `[@CLEAR]` 分别控制句中停声与清屏。已读和回看按整句记录，续读可恢复到句内当前拍。复用演出片段不增加剧情序号。
 
-第二句把 `@LET guest` 传给[双人预设 `@PRESET pair`](../content/projects/starcity/scripts/fragments/letter.erk)让林飒站在右侧，白栞从中间移至左侧。停顿后镜头靠近白栞，同时林飒由 `confident` 切到 `normal`。读信时向左擦入卡店，转向林飒，末句复位。回看暂停镜头，换拍或减少动态效果时直接落到目标位置。续读恢复当前构图。[立绘回退](../modules/content/Dialogue/StoryPortraits.cs)优先使用当前外观下的表情图。两位宿敌和涂山、龙宫两组姐妹各有 [16 种表情](../modules/content/README.md#剧情表情)。剧情按实际语气取用，集卡客也有同样的表情素材，由展柜报价和收款状态选择。已通过[八人实机检查](../apps/game/checks/expression_check.gd)，包含单人对话和同一角色连续换表情。初遇合照与对战横幅继续使用原先独立的构图。
+第二句把 `@LET guest` 传给[双人预设 `@PRESET pair`](../content/projects/starcity/scripts/fragments/letter.erk)让林飒站在右侧，白栞从中间移至左侧。停顿后镜头靠近白栞，同时林飒由 `confident` 切到 `normal`。读信时向左擦入卡店，转向林飒，末句复位。回看暂停镜头，换拍或减少动态效果时直接落到目标位置。续读恢复当前构图。[立绘回退](../modules/content/Dialogue/StoryPortraits.cs)优先使用当前外观下的完整透明 WebP，支持同名 PNG。两位宿敌和涂山、龙宫两组姐妹各有 [16 种表情](../modules/content/README.md#剧情表情)。剧情按实际语气取用，集卡客也有同样的表情素材，由展柜报价和收款状态选择。已通过[八人实机检查](../apps/game/checks/expression_check.gd)，包含单人对话、双人听者和同一角色连续换表情。展柜议价和成交另由[卡店检查](../apps/game/checks/singles_check.gd)验证。初遇合照与对战横幅继续使用原先独立的构图。
 
 剧情图片支持在原包的 `art/locales/<语言>/` 下提供背景与立绘变体，缺失时依次查父语言、中文和通用图。工作台检查越包替换和损坏文件。当前开场仍使用通用图。[独立译文包](../content/localization/README.md)已用于界面文案、剧情、决斗短句、角色资料、活动和卡文。星辉城开场和龙宫初遇提供日语示例，切换语言后可从原节拍续读。
 
@@ -78,7 +82,7 @@
 |---|---|---|
 | EraScript 内容分层、Mod 与热载 | **部分** · [内容加载](../modules/content/PackReader.cs)分离配置、发牌规则和对白。[住民扩展](../modules/content/ContentAddons.cs)与[游戏资源读取](../apps/game/bridge/PackFiles.cs)有受限的合并范围。大厅热载重读当前资源。 | 参照[旧内容边界](../legacy/egopro/docs/ERASCRIPT_ARCHITECTURE.md)，重复 ID、失效立绘要定位到来源并保留上次有效画面。进一步验证外部项目、启用顺序、换语种和主题覆盖。 |
 | 作者工具 | **部分** · [独立工作台](../apps/workbench/README.md)可按住民、宿敌、活动、场景和卡号检阅与预览。`--export-schema` 供独立语言服务补全配置字段、显示类型和校验字面量，见[同步测试](../tests/EgoPro.Workbench.Tests/SchemaTests.cs)。 | 验证角色落到建筑、写开场、隔离试玩、撤销再打开。地图与可视化编辑属于原规划。[CardForge](../legacy/egopro/docs/CARD_AUTHORING.md)的声明、Lua 差异、卡面和试局也要另验。 |
-| 移动、焦点和输入法 | **部分** · [宿主](../apps/game/bootstrap/entry.gd)处理安全区和返回，[登记页](../apps/game/features/profiles/registration/registration.gd)用原生输入框。[决斗画面](../apps/game/features/duel/screen_fill.gd)将桌垫和全屏演出延伸至屏幕边缘，操作控件留在安全区。`32-safe` 模拟横屏挖孔左右切换。 | 以[上版界面回归](../legacy/egopro/docs/TESTING.md)检查真机输入法候选、旋屏、触摸惯性、手柄和 200% 字号。输入时不触发全局快捷键，关闭弹窗回原焦点。窗口模拟单独记录。 |
+| 移动、焦点和输入法 | **部分** · [宿主](../apps/game/bootstrap/entry.gd)处理安全区和返回，[登记页](../apps/game/features/profiles/registration/registration.gd)用原生输入框。[决斗画面](../apps/game/features/duel/screen_fill.gd)将桌垫和全屏演出延伸至屏幕边缘，操作控件留在安全区。[横屏设置](../apps/game/features/lobby/home/display_options.gd)提供六档窗口和三档手机比例预览。自宅支持按门换房和右侧直达。`32-safe` 模拟横屏挖孔左右切换。 | 以[上版界面回归](../legacy/egopro/docs/TESTING.md)检查真机输入法候选、旋屏、触摸惯性、手柄和 200% 字号。输入时不触发全局快捷键，关闭弹窗回原焦点。窗口模拟单独记录。 |
 
 ## 怎么复验
 

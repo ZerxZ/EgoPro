@@ -1,5 +1,5 @@
 ui_text("practice.title")
-    set_text("试抽")
+    set_text("试手")
 ui_text("practice.back")
     set_text("返回")
 ui_text("practice.redraw")
