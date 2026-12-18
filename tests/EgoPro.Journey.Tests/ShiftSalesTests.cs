@@ -27,9 +27,14 @@ public sealed class ShiftSalesTests : StarCityCase
             Assert.ThrowsAny<IOException>(world.WaitUntilNextPeriod);
         Assert.Equal(before.Dp, world.Current.Dp);
         Assert.Equal(ShiftStatus.Pending, Assert.Single(world.Current.Journal.Staff.Today).Status);
+        Assert.Equal(before.Wallets["shiori"], world.Current.Wallets["shiori"]);
+        Assert.Equal(before.Wallets["hayate"], world.Current.Wallets["hayate"]);
         world.WaitUntilNextPeriod();
         var after = world.Resume(before.Id);
         Assert.Equal(before.Dp + 480 - 380 - 12, after.Dp);
+        Assert.Equal(before.Wallets["shiori"] + 12, after.Wallets["shiori"]);
+        Assert.Equal(before.Wallets["hayate"] - 380, after.Wallets["hayate"]);
+        Assert.Equal(before.Wallets.Values.Sum() + 12 - 480, after.Wallets.Values.Sum());
         Assert.Equal(1, Assert.Single(after.PackShelf).Quantity);
         Assert.Equal(1, after.Retail.For(Box).Quantity);
         Assert.False(after.Journal.Open);
@@ -80,6 +85,7 @@ public sealed class ShiftSalesTests : StarCityCase
         var noon = world.Current!;
         Assert.Equal(auto ? 100 : 0, noon.Dp);
         Assert.Equal(ShiftStatus.Unfunded, Assert.Single(noon.Journal.Staff.Today).Status);
+        Assert.Equal(Pack.DistrictRoutes.Single(r => r.Id == "shiori").WalletDp, noon.Wallets["shiori"]);
         Assert.All(noon.Journal.Today, row => Assert.True(!row.Remote && row.Clerk == ""));
     }
 

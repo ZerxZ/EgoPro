@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using EgoPro.Domain;
 using EgoPro.Economy;
 using EgoPro.World;
@@ -52,6 +53,7 @@ public sealed class ShopInquiryTests : StarCityCase
         world.SetDisplayOpen(true);
         var paid = world.SellDisplayed(2);
         Assert.Equal(ShopOutcome.Manual, Assert.Single(paid.Journal.Today).Outcome);
+        Assert.Equal(player.Wallets[item.Buyer] - paid.Journal.Today.Single().Price, paid.Wallets[item.Buyer]);
         Assert.Equal(item.Buyer, Assert.Single(paid.Journal.Collection).Buyer);
         Assert.True(world.Inquiry()!.Fulfilled);
         Assert.Throws<CampaignException>(() => world.SellDisplayed(1));
@@ -119,5 +121,218 @@ public sealed class ShopInquiryTests : StarCityCase
         world.WaitUntilNextPeriod();
         Assert.False(world.Inquiry()!.Fulfilled);
         Assert.DoesNotContain(world.Resume(player.Id).Journal.Today, r => r.Price > 0);
+    }
+
+    [Fact]
+    public void MultipleCustomersCanInquireSimultaneouslyAndSwitchOrAbandonWithoutCharging()
+    {
+        var game = StartDay();
+        Do(game, "district_move", "shop");
+        Assert.True(game.CanInquire("harbor_collector"));
+        Assert.True(game.CanInquire("tushan_qingzhi"));
+        Assert.False(game.CanInquire("shiori"));
+
+        var before = game.Current!;
+        Do(game, "district_inquiry", "tushan_qingzhi");
+        Assert.Equal("tushan_qingzhi", game.Singles!.SelectedInquiry);
+        Assert.Equal("tushan_qingzhi", game.Singles.Inquiry!.Item.Buyer);
+        Assert.Equal(2, game.Singles.Inquiries.Length);
+
+        var qingzhi = game.Singles.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Item;
+        var collector = game.Singles.Inquiries.Single(v => v.Item.Buyer == "harbor_collector").Item;
+        Do(game, "single_inquiry", $"{qingzhi.Code}:{qingzhi.Buyer}");
+        Do(game, "single_inquiry", $"{collector.Code}:{collector.Buyer}");
+
+        var recorded = game.Current!;
+        Assert.Equal(2, recorded.Journal.Inquiries.Length);
+        Assert.Equal(before.Dp, recorded.Dp);
+        Assert.Equal(before.Wallets["harbor_collector"], recorded.Wallets["harbor_collector"]);
+        Assert.Equal(before.Wallets["tushan_qingzhi"], recorded.Wallets["tushan_qingzhi"]);
+        Assert.Empty(recorded.Showcase.Slots);
+
+        Do(game, "single_inquiry_abandon", $"0:{qingzhi.Buyer}");
+        Assert.Equal(collector, Assert.Single(game.Current!.Journal.Inquiries));
+        Assert.Equal(before.Dp, game.Current.Dp);
+
+        // 放弃后顾客仍在店，可以再次记下需求；关闭返回卡店现场且不扣费。
+        Do(game, "single_inquiry", $"{qingzhi.Code}:{qingzhi.Buyer}");
+        Assert.Equal(2, game.Current.Journal.Inquiries.Length);
+        Do(game, "back");
+        Assert.Equal(Page.City, game.Screen);
+
+        // 从商店通用入口打开已记录的需求列表。
+        Do(game, "district_inquiry", "");
+        Assert.Equal(Page.Singles, game.Screen);
+        Assert.True(game.Singles!.OpenInquiry);
+        Assert.Equal(2, game.Singles.Inquiries.Count(v => v.Recorded));
+    }
+
+    [Fact]
+    public void UnfulfilledInquiriesCarryOverAcrossDaysAndReportRealArrivalOnlyWhenStockExists()
+    {
+        var world = new Campaign(Pack, ProfileRoot);
+        var player = world.Create("店主", EraGender.Genderless, Pack.Decks[0].Id);
+        world.MoveTo("shop");
+        var collector = world.Inquiry("harbor_collector")!;
+        var qingzhi = world.Inquiry("tushan_qingzhi")!;
+        world.RememberInquiry(collector.Item.Buyer, collector.Item.Code);
+        world.RememberInquiry(qingzhi.Item.Buyer, qingzhi.Item.Code);
+        Assert.Empty(world.ArrivedInquiries());
+
+        // 仅补进并交付集卡客的卡，清芷的需求保持未到货、未成交。
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, collector.Item.Code, 1));
+        Assert.Single(world.ArrivedInquiries(), v => v.Item.Buyer == "harbor_collector" && v.Available == 1);
+        world.ListSingle(1, collector.Item.Code, DisplayTier.Market);
+        Assert.True(world.Inquiry("harbor_collector")!.ReadyToDeliver);
+        Assert.False(world.Inquiry("tushan_qingzhi")!.Arrived);
+        world.SellDisplayed(1, "harbor_collector");
+        Assert.True(world.Inquiry("harbor_collector")!.Fulfilled);
+        Assert.Throws<CampaignException>(() => world.ForgetInquiry("harbor_collector"));
+
+        // 换日后已成交清除，清芷未成交需求跨日保留。
+        var day2 = world.NextDay();
+        Assert.Equal(2, day2.Day);
+        var kept = Assert.Single(day2.Journal.Inquiries);
+        Assert.Equal((qingzhi.Item.Buyer, qingzhi.Item.Code, 1), (kept.Buyer, kept.Code, kept.Day));
+        var resumed = world.Resume(player.Id);
+        Assert.Equal(kept, Assert.Single(resumed.Journal.Inquiries));
+
+        var carriedView = world.Inquiry("tushan_qingzhi")!;
+        Assert.True(carriedView.CarriedOver);
+        Assert.False(carriedView.Present);
+        Assert.False(carriedView.Arrived);
+
+        // B1 仓库进货也算真实到货；提货卖出后若无真实库存，到货提醒立刻消失。
+        world.Store("warehouse_buy", $"single:{kept.Code}", 1, false);
+        var inWarehouse = world.Inquiry("tushan_qingzhi")!;
+        Assert.True(inWarehouse.Arrived);
+        Assert.Equal(1, inWarehouse.Warehouse);
+
+        world.Store("warehouse_take", $"single:{kept.Code}", 1, false);
+        Assert.True(world.Inquiry("tushan_qingzhi")!.Arrived);
+        Assert.Equal(1, world.Inquiry("tushan_qingzhi")!.Available);
+
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Sell, kept.Code, 1));
+        Assert.False(world.Inquiry("tushan_qingzhi")!.Arrived);
+        Assert.Empty(world.ArrivedInquiries());
+
+        // 重新买卡上架，到店后真实可交货，成交后次日清空。
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, kept.Code, 1));
+        world.ListSingle(3, kept.Code, DisplayTier.Market);
+        Assert.True(world.Inquiry("tushan_qingzhi")!.Arrived);
+        Assert.False(world.Inquiry("tushan_qingzhi")!.ReadyToDeliver);
+        world.MoveTo("shop");
+        Assert.True(world.Inquiry("tushan_qingzhi")!.ReadyToDeliver);
+        world.SellDisplayed(3, "tushan_qingzhi");
+        Assert.True(world.Inquiry("tushan_qingzhi")!.Fulfilled);
+        Assert.Empty(world.NextDay().Journal.Inquiries);
+    }
+
+    [Fact]
+    public void CrossDayUnfulfilledInquirySettlesAutomaticallyWhenRestockedAndCustomerReturns()
+    {
+        var world = new Campaign(Pack, ProfileRoot);
+        var player = world.Create("店主", EraGender.Genderless, Pack.Decks[0].Id);
+        world.MoveTo("shop");
+        world.WaitUntilNextPeriod();
+        var shiori = world.Inquiry("shiori")!;
+        world.RememberInquiry("shiori", shiori.Item.Code);
+        Assert.Empty(world.ArrivedInquiries());
+
+        // 第 2 天上午进货上架，下午白栞到店后自动营业认可并完成跨日求购。
+        world.NextDay();
+        Assert.True(world.Inquiry("shiori")!.CarriedOver);
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, shiori.Item.Code, 1));
+        world.ListSingle(5, shiori.Item.Code, DisplayTier.Market);
+        Assert.True(world.Inquiry("shiori")!.Arrived);
+        Assert.False(world.Inquiry("shiori")!.Present);
+
+        world.MoveTo("shop");
+        world.WaitUntilNextPeriod();
+        world.SetDisplayOpen(true);
+        Assert.Equal(shiori.Item.Code, world.Shoppers().Single(c => c.Id == "shiori").Choice!.Code);
+        int beforeDp = world.Current!.Dp;
+        long beforeWallet = world.Current.Wallets["shiori"];
+        world.WaitUntilNextPeriod();
+
+        var after = world.Resume(player.Id);
+        var sale = Assert.Single(after.Journal.Today, e => e.Buyer == "shiori" && e.Price > 0);
+        Assert.Equal((5, shiori.Item.Code, ShopOutcome.Auto), (sale.Slot, sale.Code, sale.Outcome));
+        Assert.Equal(beforeDp + sale.Price, after.Dp);
+        Assert.Equal(beforeWallet - sale.Price, after.Wallets["shiori"]);
+        Assert.True(world.Inquiry("shiori")!.Fulfilled);
+        Assert.Empty(world.NextDay().Journal.Inquiries);
+    }
+
+    [Fact]
+    public void ConfirmCheckoutRechecksPresenceBudgetStockAndHandlesCrossDayMinutes()
+    {
+        var world = new Campaign(Pack, ProfileRoot);
+        var player = world.Create("店主", EraGender.Genderless, Pack.Decks[0].Id);
+        world.MoveTo("shop");
+        var collector = world.Inquiry("harbor_collector")!;
+        var qingzhi = world.Inquiry("tushan_qingzhi")!;
+        world.RememberInquiry(collector.Item.Buyer, collector.Item.Code);
+        world.RememberInquiry(qingzhi.Item.Buyer, qingzhi.Item.Code);
+
+        // 第 1 天 UR 溢价高于集卡客预算时拒绝交付，调回市价才允许。
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, collector.Item.Code, 1));
+        world.ListSingle(1, collector.Item.Code, DisplayTier.Premium);
+        Assert.False(world.Inquiry("harbor_collector")!.ReadyToDeliver);
+        Assert.Throws<CampaignException>(() => world.SellDisplayed(1, "harbor_collector"));
+
+        // 明确指定不在场买家或无需求的买家必须拒绝。
+        Assert.Throws<CampaignException>(() => world.SellDisplayed(1, "shiori"));
+        Assert.Throws<CampaignException>(() => world.SellDisplayed(1, "tushan_qingzhi"));
+
+        // 顾客离场后确认交货必须复查在场并拒绝。
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, qingzhi.Item.Code, 1));
+        world.ListSingle(2, qingzhi.Item.Code, DisplayTier.Market);
+        world.WaitUntilNextPeriod();
+        Assert.False(world.Inquiry("tushan_qingzhi")!.Present);
+        Assert.Throws<CampaignException>(() => world.SellDisplayed(2, "tushan_qingzhi"));
+
+        // 第 1 天 18:00 记下绯樱需求，跨到第 6 天（周六）09:00 交付（成交时刻早于记录时刻），读档校验通过。
+        world.WaitUntilNextPeriod();
+        var feiying = world.Inquiry("tushan_feiying")!;
+        Assert.Equal(1080, feiying.Item.Minute);
+        world.RememberInquiry("tushan_feiying", feiying.Item.Code);
+        world.ConfirmSingle(world.QuoteSingle(SingleAction.Buy, feiying.Item.Code, 1));
+        world.ListSingle(3, feiying.Item.Code, DisplayTier.Market);
+
+        for (int day = 1; day < 6; day++) world.NextDay();
+        Assert.Equal(6, world.Current!.Day);
+        Assert.Equal(540, world.Current.Clock.Minute);
+        world.MoveTo("shop");
+        Assert.True(world.Inquiry("tushan_feiying")!.ReadyToDeliver);
+        world.SellDisplayed(3, "tushan_feiying");
+        var reloaded = world.Resume(player.Id);
+        Assert.Contains(reloaded.Journal.Today, row => row.Buyer == "tushan_feiying" && row.Code == feiying.Item.Code && row.Minute == 540);
+    }
+
+    [Fact]
+    public void TamperedMultiInquirySaveIsRejected()
+    {
+        var world = new Campaign(Pack, ProfileRoot);
+        var player = world.Create("店主", EraGender.Genderless, Pack.Decks[0].Id);
+        world.MoveTo("shop");
+        var collector = world.Inquiry("harbor_collector")!;
+        world.RememberInquiry(collector.Item.Buyer, collector.Item.Code);
+
+        string file = Path.Combine(ProfileRoot, $"{player.Id:N}.json");
+        string original = File.ReadAllText(file);
+
+        // 同一买家重复记录需求应被读档拒绝。
+        var duplicate = JsonNode.Parse(original)!;
+        var list = duplicate["Profile"]!["Journal"]!["Inquiries"]!.AsArray();
+        list.Add(list[0]!.DeepClone());
+        File.WriteAllText(file, duplicate.ToJsonString());
+        Assert.Equal("error.profile", Assert.Throws<CampaignException>(() => world.Resume(player.Id)).Key);
+
+        // 未来日期的求购记录应被读档拒绝。
+        var future = JsonNode.Parse(original)!;
+        future["Profile"]!["Journal"]!["Inquiries"]![0]!["Day"] = player.Day + 1;
+        File.WriteAllText(file, future.ToJsonString());
+        Assert.Equal("error.profile", Assert.Throws<CampaignException>(() => world.Resume(player.Id)).Key);
     }
 }

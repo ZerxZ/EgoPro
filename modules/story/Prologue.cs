@@ -10,7 +10,7 @@ namespace EgoPro.Journey;
 public enum Page { Title, Profiles, Registration, Dialogue, Draft, City, Practice, Rest, Letter, Challenge, Booster, Reveal, Replay, Retail, Singles }
 
 /// <summary>一次运行中的页面与意图。只有 World 有权写入档案。</summary>
-public sealed class Prologue(StoryPack pack, CardBook cards, string directory, bool allowTestFunds = false)
+public sealed partial class Prologue(StoryPack pack, CardBook cards, string directory, bool allowTestFunds = false)
 {
     private readonly Campaign _campaign = new(pack, directory, StreetTable.BuildPool(cards));
     private string _name = pack.Texts["profile.default"];
@@ -24,8 +24,12 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
     public bool CanOpenDisplay => _campaign.CanOpenDisplay;
     public ShopCustomer[] Shoppers => _campaign.Shoppers();
     public (int Day, int Minute)? NextShopVisit(string buyer) => _campaign.NextShopVisit(buyer);
+    public InquiryView[] ShopInquiries => Current == null ? [] : [.. _campaign.Inquiries()];
+    public InquiryView[] ArrivedInquiries => Current == null ? [] : [.. _campaign.ArrivedInquiries()];
     public string? InquiringVisitor => Current?.Clock.Place == "shop" &&
         _campaign.Inquiry() is { Present: true, Sale: null } view ? view.Item.Buyer : null;
+    public bool CanInquire(string buyer) => Current is { Clock.Place: "shop" } &&
+        _campaign.Inquiry(buyer) is { Present: true, Sale: null };
     public Duelist[] Profiles => _campaign.List();
     public StoryPack Pack => pack;
     public CardBook Cards => cards;
@@ -69,7 +73,8 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
         Revision++;
     }
 
-    public void Act(long revision, string action, string value = "", string gender = "", bool protectDraft = false)
+    public void Act(long revision, string action, string value = "", string gender = "", bool protectDraft = false,
+        Registration? registration = null)
     {
         if (revision != Revision || Table?.Active != null) throw new CampaignException("error.stale");
         var next = (Screen, action) switch
@@ -78,21 +83,23 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
             (Page.Title, "profiles") => Page.Profiles,
             (Page.Title or Page.Profiles, "resume") => Resume(value),
             (Page.Profiles or Page.Registration, "back") => Page.Title,
-            (Page.Registration, "register") => Register(value, gender),
+            (Page.Registration, "register") => Register(value, gender, registration),
             (Page.Dialogue, "advance" or "advance_auto" or "skip_read" or "rewind" or "skip" or "back") => Read(action, value, protectDraft),
             (Page.Draft, "back") => Page.Registration,
             (Page.Draft, "choose") => Choose(value),
             (Page.City, "visit") => Preview(value),
-            (Page.City, "home_room" or "home_walk" or "home_do") => AtHome(action, value),
+            (Page.City, "home_room" or "home_walk" or "home_do" or "home_chat" or "home_invite" or "home_farewell") => AtHome(action, value),
             (Page.City, "deck_room") when pack.Challenge != null && Current?.Clock.Place == "home" &&
                 Current.Home.Room == "cards" => OpenTable(pack.Challenge, personal: true),
             (Page.City, "district_move") when value is { Length: > 0 } => Travel(value, false),
             (Page.City, "district_wait") when value == "" => Travel(null, protectDraft),
             (Page.City, "district_meet") => Meet(value),
-            (Page.City, "district_inquiry") when value is { Length: > 0 } && value == InquiringVisitor =>
-                OpenSingles("", inquiry: true),
+            (Page.City, "district_inquiry") when value is { Length: > 0 } && CanInquire(value) ||
+                value == "" && Current?.Clock.Place == "shop" && ShopInquiries.Any(v => v.Recorded) =>
+                OpenSingles("", inquiry: true, inquiryBuyer: value.Length > 0 ? value : ArrivedInquiries.FirstOrDefault()?.Item.Buyer ?? ""),
             (Page.City, "invite_book" or "invite_decline" or "invite_go") => RespondToInvite(action, value),
-            (Page.City, "invite_join") when pack.Challenge != null && value == "" => OpenTable(pack.Challenge, meeting: true),
+            (Page.City, "invite_join" or "invite_table") when pack.Challenge != null =>
+                MeetAtTable(pack.Challenge, value, action == "invite_join"),
             (Page.City, "challenge") when pack.Challenge != null => OpenTable(pack.Challenge),
             (Page.Challenge, "loan_route" or "personal_route") => SelectRoute(action == "personal_route"),
             (Page.Challenge, "replay") when Current!.Challenge != null => Page.Replay,
@@ -156,7 +163,7 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
 
     public bool CanRenew(ApartmentLease lease) => _campaign.CanRenew(lease);
 
-    public void ChangeLease(long revision, string action, string tenant, int suite, int target = 0)
+    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0)
     {
         if (revision != Revision || Table?.Active != null) throw new CampaignException("error.stale");
         if (Screen != Page.City) throw new CampaignException("error.intent");
@@ -187,10 +194,15 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
         throw new CampaignException("error.intent");
     }
 
-    private Page OpenSingles(string target, bool inquiry = false)
+    private Page OpenSingles(string target, bool inquiry = false, string inquiryBuyer = "")
     {
         if (!CanOpenSingles) throw new CampaignException("error.intent");
-        Singles = new SingleCounter(_campaign, pack, target) { FromVisitor = Screen == Page.City, OpenInquiry = inquiry };
+        Singles = new SingleCounter(_campaign, pack, target)
+        {
+            FromVisitor = Screen == Page.City,
+            OpenInquiry = inquiry,
+            SelectedInquiry = inquiryBuyer
+        };
         Counter?.ClearNotice();
         return Page.Singles;
     }
@@ -233,17 +245,31 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
 
     private Page RespondToInvite(string action, string value)
     {
-        if (action == "invite_book") _campaign.BookPractice(value);
-        else if (action == "invite_decline" && value == "") _campaign.DeclinePractice();
-        else if (action == "invite_go" && value == "") _campaign.GoToPractice();
+        if (action == "invite_book")
+        {
+            var parts = value.Split('|', 2);
+            _campaign.BookPractice(parts[^1], parts.Length == 2 ? parts[0] : "");
+        }
+        else if (action == "invite_decline") _campaign.DeclinePractice(value);
+        else if (action == "invite_go") _campaign.GoToPractice(value);
         else throw new CampaignException("error.intent");
         return Page.City;
+    }
+
+    private Page MeetAtTable(StreetChallenge task, string rival, bool join)
+    {
+        if (rival == "") rival = task.RivalId;
+        if (!Current!.RivalDecks.ContainsKey(rival) ||
+            !join && !Current.Appointments.Any(b => b.RivalId == rival && b.State == PracticeState.Attended &&
+                b.Minute == Current.Clock.Minute && b.Place == Current.Clock.Place))
+            throw new CampaignException("error.intent");
+        return OpenTable(task with { RivalId = rival }, meeting: join);
     }
 
     private Page OpenTable(StreetChallenge task, bool personal = false, bool meeting = false)
     {
         var table = new StreetTable(pack, task, _campaign);
-        if (meeting) _campaign.JoinPractice();
+        if (meeting) _campaign.JoinPractice(task.RivalId);
         Table = table;
         return SelectRoute(personal || Current!.Challenge?.Personal == true);
     }
@@ -256,16 +282,18 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
 
     private Page Begin()
     {
+        Registration = EstateRules.Register(pack, null);
         _name = pack.Texts["profile.default"];
         _gender = EraGender.Genderless;
         return Page.Registration;
     }
 
-    private Page Register(string name, string gender)
+    private Page Register(string name, string gender, Registration? registration)
     {
         var normalized = DuelistName.Normalize(name) ?? throw new CampaignException("error.name");
         if (!Enum.TryParse<EraGender>(gender, true, out var selected) || !Enum.IsDefined(selected)
             || selected.ToString().ToLowerInvariant() != gender) throw new CampaignException("error.gender");
+        Registration = EstateRules.Register(pack, registration);
         _name = normalized;
         _gender = selected;
         return _reading.Open("intro");
@@ -292,7 +320,7 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
 
     private Page Choose(string id)
     {
-        _campaign.Create(_name, _gender, id);
+        _campaign.Create(_name, _gender, id, Registration);
         return _reading.Open("arrival", visitor: Current);
     }
 
@@ -323,6 +351,8 @@ public sealed class Prologue(StoryPack pack, CardBook cards, string directory, b
         }
         // 只有玩家明确确认最后一句才结算。提交失败时仍停在原句，保留书签。
         if (_reading.RequiresSettlement && action == "advance") _campaign.Visit(_reading.Activity!.Id, protectDraft);
+        if (Current != null && _reading.Activity == null && _reading.Index == _reading.Count - 1 &&
+            action is "advance" or "advance_auto") _campaign.FinishConversation(_reading.Scene);
         if (_reading.Handle(action, value)) return Page.Dialogue;
         _readingFromNotes = false;
         return intro ? Page.Draft : origin;

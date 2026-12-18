@@ -12,6 +12,7 @@ const BOX := preload("res://generated/starcity/art/icons/package.svg")
 const GEM := preload("res://generated/starcity/art/icons/gem.svg")
 const MIST := Color("a6dcff")
 
+var _estate := preload("../city/estate_overlay.gd").new()
 var _store: Dictionary
 var _surface := Control.new()
 var _journal := Journal.new()
@@ -56,6 +57,9 @@ func setup(model: Dictionary) -> void:
 	_tab("ShelfPacks","goods_pack",kind == "pack")
 	_tab("ShelfBuilt","goods_built",kind == "built")
 	_tab("PersonalBoxes","personal_boxes",kind == "" and _store.personal)
+	if model.get("warehouse_available",false):
+		var warehouse := action(_tabs,"OpenBasement","estate.stock","warehouse_open",true,{"tab":"buy"})
+		warehouse.disabled = _store.has("quote")
 	_header.add_child(_journal)
 	_journal.setup(words,_surface)
 	_journal.update_till(_store.till)
@@ -69,6 +73,8 @@ func setup(model: Dictionary) -> void:
 	bg.content_margin_right = 16
 	_wallet.add_theme_stylebox_override("normal",bg)
 	_header.add_child(_wallet)
+	_estate.chosen.connect(intent.emit)
+	if model.has("warehouse"): _estate.show(canvas,model)
 	if kind:
 		_goods = GoodsShelf.new()
 		_surface.add_child(_goods)
@@ -184,7 +190,7 @@ func _trading(box: VBoxContainer) -> void:
 	var cost := Skylight.label(_text("cost"),24,MIST)
 	Skylight.fill(cost)
 	order.add_child(cost)
-	var buy := action(order,"Restock","retail.restock","restock",true)
+	var buy := action(order,"Restock","retail.restock","restock")
 	buy.disabled = not _store.can_order
 	if buy.disabled: buy.text = _text("insufficient")
 	var pricing := Skylight.row(box)
@@ -293,7 +299,7 @@ func _inspect(card: Dictionary) -> void:
 	_zoom.show_card(words,card)
 
 func close_modal() -> bool:
-	if _journal.close(): return true
+	if _estate.cancel() or _journal.close(): return true
 	if _goods: return _goods.close_modal()
 	if is_instance_valid(_zoom):
 		_zoom.close()
@@ -320,7 +326,7 @@ func adapt() -> void:
 	_date.visible = not tall
 	_header.add_theme_constant_override("separation",7 if tall else 16)
 	_tabs.add_theme_constant_override("separation",6 if tall else 12)
-	for tab in _tabs.get_children(): tab.add_theme_font_size_override("font_size",21 if tall else 25)
+	for tab in _tabs.get_children(): tab.add_theme_font_size_override("font_size",21 if tall or _tabs.get_child_count() > 4 else 25)
 	_wallet.add_theme_font_size_override("font_size",21 if tall else 29)
 	_header.size = Vector2(sheet.x-margin*2,62)
 	if _goods:

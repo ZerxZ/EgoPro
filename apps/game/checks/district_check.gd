@@ -86,6 +86,44 @@ static func run(flow: Node) -> void:
 	print("GAME FLOW OK / district preview, meet, shop, resume and next morning")
 	flow.get_tree().quit(0)
 
+static func friday(flow: Node) -> void:
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip"]:
+		await flow._press(key)
+	for day in 4:
+		await flow._press("Action_Bed")
+		await flow._press("Confirm")
+	for key in ["ExploreDistrict","Location_shop","DistrictGo","DistrictWait","Meet_hayate"]:
+		await flow._press(key)
+	await flow._page("dialogue")
+	if flow.failed: return
+	for step in 10: await flow.get_tree().process_frame
+	await flow._page("dialogue","30-friday")
+	await _read(flow)
+	if not _at(flow,"shop","14:00"): return
+	for key in ["Rest","Confirm","PracticeInvite"]: await flow._press(key)
+	if flow.failed: return
+	await flow._page("city","30-after-table")
+	print("GAME FLOW OK / weekly shop practice and next morning")
+	flow.get_tree().quit(0)
+
+static func friends(flow: Node) -> void:
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
+			"PracticeInvite","InviteSlot_840","InviteActor_hayate"]:
+		await flow._press(key)
+	if flow.app.current.find_child("InviteSlot_840",true,false):
+		flow._fail("an occupied appointment is offered to a second rival")
+		return
+	await flow._press("InviteSlot_1080")
+	await flow._page("city","30-friends")
+	for key in ["CloseInvite","SandboxMenu","ReturnMain","ConfirmReturn","Profiles","Slot_0",
+			"PracticeInvite","InviteGo","DistrictWait","Meet_shiori","InviteJoin","Back",
+			"DistrictWait","Meet_hayate","InviteJoin"]:
+		await flow._press(key)
+	await flow._page("challenge","30-hayate")
+	if flow.failed: return
+	print("GAME FLOW OK / two independent appointments, reload, two tables")
+	flow.get_tree().quit(0)
+
 static func makeup(flow: Node) -> void:
 	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
 			"PracticeInvite","InviteSlot_840","CloseInvite","ExploreDistrict","DistrictWait","DistrictWait",

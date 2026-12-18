@@ -85,6 +85,9 @@ public sealed class BoosterCatalog
     private static PackInventory KeepBatch(Duelist player, PackInventory stock, PackSpecification batch)
     {
         int listed = player.PackShelf.FirstOrDefault(p => p.Id == batch.Id)?.Quantity ?? 0;
+        int stored = player.Warehouse.PackCount(batch.Id);
+        if (listed > int.MaxValue - stored) throw new CampaignException("error.limit");
+        listed += stored;
         if (listed == 0) return stock;
         if (stock.Sealed > int.MaxValue - listed) throw new CampaignException("error.limit");
         return stock.Specification == null ? stock with { Specification = batch } : stock;
@@ -122,6 +125,9 @@ public sealed class BoosterCatalog
         bool Accept(string id, PackInventory stock, PackSpecification? previous)
         {
             int listed = player.PackShelf.FirstOrDefault(p => p?.Id == id)?.Quantity ?? 0;
+            int stored = player.Warehouse.PackCount(id);
+            if (listed > int.MaxValue - stored) return false;
+            listed += stored;
             return !string.IsNullOrWhiteSpace(id) && seen.Add(id) && BoosterArchive.Valid(stock, id, previous, listed) &&
                    (stock.Last == null || receipts.Add(stock.Last.Id));
         }

@@ -3,6 +3,12 @@ using System.Text.Json.Serialization;
 
 namespace EgoPro.Domain;
 
+// 每人只存最近一次交谈和累计次数。搬离不会抹去共同经历。
+public sealed record HomeMemory(int Visits, int Day, int Minute, string Room)
+{
+    public bool IsCurrent(Duelist player) => Day == player.Day && Minute == player.Clock.Minute;
+}
+
 /// <summary>当日居家状态。进入新的日历日才恢复卧室和餐点，来回进门不会重置。</summary>
 public sealed record HomeDay
 {

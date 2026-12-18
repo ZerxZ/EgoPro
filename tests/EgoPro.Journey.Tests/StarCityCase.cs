@@ -11,7 +11,9 @@ public abstract class StarCityCase : IDisposable
 {
     private readonly string _root = Path.Combine(AppContext.BaseDirectory, $"journey-{Guid.NewGuid():N}");
     private static readonly Lazy<StarCity> Content = new(StarCity.Load);
-    protected static StoryPack Pack => Content.Value.Pack;
+    protected static StoryPack LivePack => Content.Value.Pack;
+    // 交易、排班和失败路径以 600 DP 为固定预算。正式签约档位由 EstateTests 直接读取星辉城配置。
+    protected static StoryPack Pack { get; } = LivePack with { StartingDp = 600, BusinessDp = 0, VentureDp = 0 };
     protected static CardBook Cards => Content.Value.Cards;
     protected static IReadOnlyDictionary<string, string> Files => Content.Value.Files;
 
@@ -35,9 +37,9 @@ public abstract class StarCityCase : IDisposable
 
     protected Prologue NewGame() => new(Pack, Cards, _root);
 
-    protected Prologue StartDay()
+    protected Prologue StartDay(StoryPack? content = null)
     {
-        var game = NewGame();
+        var game = new Prologue(content ?? Pack, Cards, _root);
         Do(game, "new");
         Do(game, "register", "决斗者", "genderless");
         Do(game, "skip");

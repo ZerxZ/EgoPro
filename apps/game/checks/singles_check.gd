@@ -2,6 +2,8 @@ extends RefCounted
 
 const CODE := 90000305
 const ITEM := "SingleItem_90000305"
+const START := 10_000
+const AFTER_PURCHASE := START - 2 * 180
 
 static func run(flow: Node) -> void:
 	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
@@ -34,7 +36,7 @@ static func run(flow: Node) -> void:
 	if flow.app.current != page:
 		flow._fail("a counter transaction replaced the singles page")
 		return
-	print("SINGLES OK / two purchased, one bought back / display +180 / 420 DP")
+	print("SINGLES OK / two purchased, one bought back / display +180 / ",page.store.dp," DP")
 	print("GAME FLOW OK / single-card shop")
 	flow.get_tree().quit(0)
 
@@ -50,19 +52,19 @@ static func _counter(flow: Node) -> void:
 	search.text = str(CODE)
 	search.text_changed.emit(search.text)
 	await flow._settle()
-	if not _holdings(flow,600,0): return
+	if not _holdings(flow,START,0): return
 	for key in [ITEM,"SingleMore","SingleOrder","SingleCancel"]:
 		await flow._press(key)
-	if not _holdings(flow,600,0): return
+	if not _holdings(flow,START,0): return
 	for key in ["SingleOrder","SingleConfirm"]:
 		await flow._press(key)
-	if not _holdings(flow,240,2): return
+	if not _holdings(flow,AFTER_PURCHASE,2): return
 	for key in ["SingleSell",ITEM,"SingleOrder","SingleConfirm"]:
 		await flow._press(key)
-	if not _holdings(flow,244,1): return
+	if not _holdings(flow,AFTER_PURCHASE+4,1): return
 	for key in ["SingleBuyback",ITEM,"SingleOrder","SingleConfirm"]:
 		await flow._press(key)
-	if not _holdings(flow,240,2): return
+	if not _holdings(flow,AFTER_PURCHASE,2): return
 	for row: Dictionary in page.store.rows:
 		if row.mode == "buyback" and row.code == CODE:
 			flow._fail("a spent buyback ticket remained available")
@@ -90,11 +92,11 @@ static func _display(flow: Node) -> void:
 	await flow._press("DisplayCheckout")
 	await flow._page("singles","28-sale")
 	if flow.failed: return
-	if page.store.dp != 240 or page.store.shelf.revenue or page.store.shelf.sold:
+	if page.store.dp != AFTER_PURCHASE or page.store.shelf.revenue or page.store.shelf.sold:
 		flow._fail("checkout collected before confirmation")
 		return
 	await flow._press("SingleConfirm")
-	if not _holdings(flow,420,1): return
+	if not _holdings(flow,AFTER_PURCHASE+180,1): return
 	if not page._window._desk.guest.texture.resource_path.ends_with("/smile.webp") or page._window._desk.guest.material:
 		flow._fail("customer did not react to confirmed payment")
 		return
@@ -199,7 +201,7 @@ static func _listing(flow: Node, price: int, affordable: bool) -> bool:
 	if flow.failed: return false
 	var page: Control = flow.app.current
 	var shelf: Dictionary = page.store.shelf
-	if page.store.dp != 240 or shelf.slots.size() != 1 or shelf.revenue or shelf.sold:
+	if page.store.dp != AFTER_PURCHASE or shelf.slots.size() != 1 or shelf.revenue or shelf.sold:
 		flow._fail("listing, repricing or cancelling changed money or stock")
 		return false
 	var item: Dictionary = shelf.slots[0]

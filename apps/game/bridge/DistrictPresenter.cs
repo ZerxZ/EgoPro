@@ -12,8 +12,9 @@ internal static class DistrictPresenter
     {
         if (run.Neighborhood is not { } district || run.Current is not { } player) return;
         var places = new Items();
-        string? buyer = run.InquiringVisitor;
-        string[] placesInOrder = district.Applicants.IsEmpty
+        var shopInquiries = run.ShopInquiries;
+        var inquiriesByBuyer = shopInquiries.ToDictionary(v => v.Item.Buyer, StringComparer.Ordinal);
+        string[] placesInOrder = district.Applicants.IsEmpty && player.Housemates.IsEmpty
             ? ["home", "shop", "street"] : ["home", "apartment", "shop", "street"];
         foreach (var id in placesInOrder)
         {
@@ -34,13 +35,17 @@ internal static class DistrictPresenter
                     "harbor_collector" => "happy",
                     _ => "normal"
                 };
+                var ask = id == "shop" && run.CanInquire(visitor.Id) ? inquiriesByBuyer.GetValueOrDefault(visitor.Id) : null;
                 people.Add(new Map
                 {
                     ["id"] = visitor.Id,
-                    ["inquiry"] = visitor.Id == buyer,
+                    ["inquiry"] = ask != null,
+                    ["inquiry_recorded"] = ask?.Recorded == true,
+                    ["inquiry_arrived"] = ask?.Arrived == true,
+                    ["rent_offer"] = id != "apartment" && district.CanMeetForRent(player, visitor.Id),
                     ["name"] = rival?.Name ?? resident?.Name ?? run.Pack.Texts["counter.guest"],
                     ["portrait"] = files.Portrait(portrait, expression),
-                    ["event"] = meeting ? run.Pack.Texts["invite.meet"] : visitor.OnDuty ? run.Pack.Texts["district.on_duty"]
+                    ["event"] = visitor.Practicing ? run.Pack.Texts["invite.listen"] : meeting ? run.Pack.Texts["invite.meet"] : visitor.OnDuty ? run.Pack.Texts["district.on_duty"]
                         : activity?.Title ?? (shopping ? run.Pack.Texts["district.counter"]
                         : visitor.Scene != null ? run.Pack.Texts["district.talk"] : ""),
                     ["change"] = activity != null ? player.Home.Price(activity) : 0,
@@ -54,7 +59,7 @@ internal static class DistrictPresenter
             }
             places.Add(new Map
             {
-                ["id"] = id, ["name"] = run.Pack.Texts["district." + id], ["people"] = people,
+                ["id"] = id, ["name"] = EstatePresenter.Place(run.Pack, player, id), ["people"] = people,
                 ["background"] = id switch
                 {
                     "home" => files.StageBackground("shop")!,
@@ -65,11 +70,16 @@ internal static class DistrictPresenter
             });
         }
         var prints = RoomDesignPresenter.Prints(run);
+        var invitations = new Items();
+        foreach (var invitation in district.Invitations)
+            invitations.Add(PracticePresenter.Show(invitation, player, run.Pack, files));
         result["district"] = new Map
         {
-            ["invite"] = PracticePresenter.Show(district.Invite, player, run.Pack, files),
+            ["invites"] = invitations,
+            ["invite"] = invitations.Count > 0 ? invitations[0].AsGodotDictionary() : new Map(),
             ["home"] = new Map
             {
+                ["housemates"] = HousematePresenter.Show(run.Pack, player, district, files),
                 ["room"] = player.Home.Room, ["washed"] = player.Home.Washed, ["bathed"] = player.Home.Bathed,
                 ["meal"] = player.Home.Breakfast ? player.Home.Recipe : "",
                 ["cocoa"] = player.Home.Cocoa, ["bedroom"] = player.Home.Bedroom,
@@ -79,6 +89,7 @@ internal static class DistrictPresenter
             ["place"] = district.Place, ["places"] = places, ["time"] = Clock(district.Minute),
             ["housing"] = HousingPresenter.Show(run, player, district, files),
             ["till"] = ShopJournalPresenter.Summary(player),
+            ["arrivals"] = InquiryPresenter.Summary(shopInquiries),
             ["weekday"] = run.Pack.Texts[$"district.weekday_{district.Weekday}"],
             ["next"] = district.NextMinute is int next ? Clock(next) : ""
         };

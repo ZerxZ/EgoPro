@@ -1,4 +1,8 @@
 district_route("harbor_collector")
+    set_wallet_dp(720)
+    set_daily_income(150)
+    set_weekend_income(100)
+    set_living_cost(30)
     set_budget(240)
     set_preference("UR")
     set_weekdays(["shop", "shop", "away"])

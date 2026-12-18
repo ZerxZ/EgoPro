@@ -1,5 +1,5 @@
 ui_text("booster.shop")
-    set_text("星辉卡店")
+    set_text("{shop_name}")
 ui_text("booster.cart")
     set_text("购物车  {count}")
 ui_text("booster.add")

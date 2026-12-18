@@ -1,0 +1,19 @@
+@TEXT
+    shared_home.hello: 回来了？坐一会儿吧。
+    shared_home.kitchen: 早啊。壶里的水刚好够两杯，你要喝什么？
+    shared_home.cards: 这副牌我刚洗好。帮我看看，起手这五张能做什么？
+    shared_home.lounge: 沙发上这半边晒不到太阳，给你留着呢。
+    shared_home.entry: 钥匙挂在门边了。回来时轻一点，窗台上有只猫在睡觉。
+    shared_home.corridor: 刚好遇见你。走，找个地方坐坐？
+    shared_home.practice: 刚才在牌桌上，我其实还想过另一种开局。一会儿摆给你看？
+    shared_home.again: 嗯，我还在这儿。你先忙你的吧。
+    shared_home.remember_kitchen: 上次咱们在厨房聊天，差点没听见水开。这回我先把火关了。
+    shared_home.remember_cards: 还记得上回在卡牌房聊的那手牌吗？我想通了，留一张给下回合更稳。
+    shared_home.remember_lounge: 上回咱们坐在客厅说话，海边的灯一盏接一盏地亮起来。今晚也一起看吧？
+    shared_home.remember_entry: 那只趴在窗台上的猫又来了。我拍了张照片，等会儿给你看。
+    shared_home.remember_corridor: 上次站在过道上聊了那么久，这次可要找个椅子了。
+    shared_home.shiori.kitchen: 吐司弹起来之前，够我们各抽五张。输的人洗杯子，怎么样？
+    shared_home.shiori.remember_kitchen: 上回在厨房说起抽五张，后来我把牌一摊，发现杯垫也洗进去了。
+    shared_home.shiori.cards: 我给常用的卡套换了个颜色。现在一看见这片蓝，就会想起窗外的海。
+    shared_home.hayate.cards: 牌桌借我半边！想了好几天的展开，终于能一口气摆出来了。
+    shared_home.hayate.remember_cards: 上次在牌桌边说的那招，我又试了几遍。这回肯定能成！

@@ -18,7 +18,8 @@ static func invitation(model: Dictionary, activate: Callable) -> Button:
 		"attended", "declined": caption = words["invite.record"]
 	var button := Style.button(caption, status == "accepted")
 	button.name = "PracticeInvite"
-	button.visible = status != "blocked"
+	button.visible = status != "blocked" or model.district.get("invites",[]).any(
+		func(row): return row.status != "blocked")
 	button.accessibility_name = invite.name + " · " + caption
 	var status_key := "invite_panel.status_" + status
 	if bool(invite.get("makeup", false)) and status in ["accepted", "due", "tomorrow"]:

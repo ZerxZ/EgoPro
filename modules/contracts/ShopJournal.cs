@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace EgoPro.Domain;
 
@@ -6,7 +7,7 @@ public enum ShopOutcome { Manual, Auto, Empty, Budget, Served, Limit, Browsing }
 
 public enum Merchandise { Single, Pack, Box, Built }
 
-public enum RefillStatus { None, Done, Budget, Unavailable, Missing, Draft, Filled, Canceled }
+public enum RefillStatus { None, Done, Budget, Unavailable, Missing, Draft, Filled, Canceled, FromWarehouse }
 
 /// <summary>当日是否营业另看 Open。Daily 表示换日后继续营业。采购上限每日重算。</summary>
 public sealed record ShopAutomation(bool Daily = false, bool Restock = false, bool Pack = true,
@@ -42,11 +43,11 @@ public sealed record ShopEntry(int Minute, string Buyer, ShopOutcome Outcome, in
 /// <summary>具名顾客的收藏。按人物与卡号累计，不保留长期逐笔流水。</summary>
 public sealed record CustomerCard(string Buyer, int Code, int Count);
 
-/// <summary>店主今天记下的询价。只记本人和卡号，不锁货、不承诺成交。</summary>
-public sealed record ShopInquiry(string Buyer, int Code, int Minute);
+/// <summary>店主记下的求购需求。不预扣钱、不冻结库存，未成交需求可跨日保留。</summary>
+public sealed record ShopInquiry(string Buyer, int Code, int Minute, int Day = 1);
 
-/// <summary>仅存角色晨起余额和营业流水以外的购销，不复制每笔交易。</summary>
-public sealed record DailyFunds(int Opening, long Wholesale = 0, long Cards = 0);
+/// <summary>仅存晨起余额和营业流水以外的收支，包括当天收到的补租。</summary>
+public sealed record DailyFunds(int Opening, long Wholesale = 0, long Cards = 0, long DebtPaid = 0, long RentRecovered = 0, long Improvements = 0);
 
 public sealed record ShopJournal(bool Open, ImmutableArray<ShopEntry> Today, ImmutableArray<ShopEntry> Yesterday,
     ImmutableArray<CustomerCard> Collection)
@@ -54,7 +55,9 @@ public sealed record ShopJournal(bool Open, ImmutableArray<ShopEntry> Today, Imm
     public static ShopJournal Empty { get; } = new(false, [], [], []);
     public DailyFunds? Funds { get; init; }
     public DailyFunds? YesterdayFunds { get; init; }
-    public ShopInquiry? Inquiry { get; init; }
+    public ImmutableArray<ShopInquiry> Inquiries { get; init; } = [];
+    [JsonIgnore]
+    public ShopInquiry? Inquiry => Inquiries.IsDefaultOrEmpty ? null : Inquiries[0];
     public ShopAutomation Automation { get; init; } = new();
     public ShopStaff Staff { get; init; } = ShopStaff.Empty;
 }

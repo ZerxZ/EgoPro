@@ -58,7 +58,7 @@ public sealed class FrontDesk
         Revision++;
     }
 
-    public void ChangeLease(long revision, string action, string tenant, int suite, int target = 0)
+    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0)
     {
         if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
         story.ChangeLease(story.Revision, action, tenant, suite, target);
@@ -72,7 +72,17 @@ public sealed class FrontDesk
         Revision++;
     }
 
-    public void Act(long revision, string action, string value = "", string gender = "")
+    public bool ProtectStoryCards => story.Current is { } player && Workshop.HasStoryDraft(player.Id);
+
+    public void ManageEstate(long revision, string action, string id, string shop, int count)
+    {
+        if (revision != Revision || Area != Area.Story || story.Current == null)
+            throw new CampaignException("error.stale");
+        story.ManageEstate(story.Revision, action, id, shop, count, ProtectStoryCards);
+        Revision++;
+    }
+
+    public void Act(long revision, string action, string value = "", string gender = "", Registration? registration = null)
     {
         if (revision != Revision) throw new CampaignException("error.stale");
         AutoChallenge = false;
@@ -84,7 +94,7 @@ public sealed class FrontDesk
             Area.Story when action == "edit_story" && story.Screen == Page.Challenge && story.PersonalRoute => Workshop.OpenPersonal(),
             Area.Story when action is "borrow" or "personal" && story.Screen == Page.Challenge &&
                 story.PersonalRoute == (action == "personal") && story.Table is { } table => StartChallenge(table),
-            Area.Story => Play(action, value, gender),
+            Area.Story => Play(action, value, gender, registration),
             Area.Conversation => Converse(action, value),
             Area.Loadout when action == "choose" => Equip(value),
             Area.Loadout when action == "edit" => Workshop.Open(value),
@@ -203,12 +213,12 @@ public sealed class FrontDesk
         }
     }
 
-    private Area Play(string action, string value, string gender)
+    private Area Play(string action, string value, string gender, Registration? registration = null)
     {
         bool protectDraft = (action is "confirm" or "district_wait" ||
             action == "advance" && story.Screen == Page.Dialogue && story.Dialogue.RequiresSettlement) &&
             story.Current is { } player && Workshop.HasStoryDraft(player.Id);
-        story.Act(story.Revision, action, value, gender, protectDraft);
+        story.Act(story.Revision, action, value, gender, protectDraft, registration);
         if (action is "retail" or "browse_box" or "singles" or "district_meet" or "district_inquiry")
             Workshop.ProtectShopDraft(story);
         if (_shoppingForDraft && story.Screen == Page.Challenge)

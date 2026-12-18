@@ -1,0 +1,26 @@
+@TEXT
+    lease_talk.shiori_partial: 「我核过账了。今天先补 {payable} DP，余下的我记在这页，好吗？」
+    lease_talk.shiori_full: 「这笔钱我留好了。收下吧，咱们可以把那一页翻过去了。」
+    lease_talk.shiori_later: 「还差一点。那页账，能先替我留着吗？」
+    lease_talk.hayate_partial: 「先给你 {payable} DP！剩下的我记着呢，下次见面再算。」
+    lease_talk.hayate_full: 「喏，数数看。欠的房租这下能一口气还清了！」
+    lease_talk.hayate_later: 「手头有点紧……再宽限我几天，行吗？」
+    lease_talk.default_partial: 「我今天可以先补 {payable} DP，剩下的下次再谈吧。」
+    lease_talk.default_full: 「之前欠的房租，我今天可以结清了。」
+    lease_talk.default_later: 「今天手头不宽裕，过几天再谈，好吗？」
+    lease_talk.shiori_ask: 之前一直承蒙关照。要重新定租金的话，告诉我每晚多少，我记在本子上。
+    lease_talk.shiori_confirm: 每晚 {rent} DP，每期 {nights} 晚，对吗？没问题，如果你也确认，今晚就按新租约记账。
+    lease_talk.hayate_ask: 免费住了这么久，重新算租金理所应当。开个价吧，每晚多少？
+    lease_talk.hayate_confirm: 每晚 {rent} DP、{nights} 晚一期——成交。你确认后，今晚就按这个价住。
+    lease_talk.default_ask: 这段时间多亏你免租照应。如果打算恢复收费，请先告诉我新的每晚租金。
+    lease_talk.default_confirm: 每晚 {rent} DP，每期 {nights} 晚，我都清楚了。确认后就从今晚开始计租。
+    lease_talk.tushan_qingzhi_partial: 「账目我都记着。今天先补 {payable} DP，余下的记在下一笔，行吗？」
+    lease_talk.tushan_qingzhi_full: 「这笔房租我一分不差留着了。清完这页账，心里也踏实。」
+    lease_talk.tushan_qingzhi_later: 「手头的周转还差一点，容我过两天再补齐吧。」
+    lease_talk.tushan_qingzhi_ask: 承蒙店长免租照应。既然要重新计租，请定个每晚的数目，我来入账。
+    lease_talk.tushan_qingzhi_confirm: 每晚 {rent} DP，每期 {nights} 晚，账目清楚。你确认后，今晚便按新约起算。
+    lease_talk.tushan_feiying_partial: 「先给你 {payable} DP！剩下的我记在拳套上，下次一定补清！」
+    lease_talk.tushan_feiying_full: 「喏，全在这里了！欠的房租一口气结清，痛快！」
+    lease_talk.tushan_feiying_later: 「唔，兜里暂时不够……等我多赢两场就补给你！」
+    lease_talk.tushan_feiying_ask: 白住这么久也怪不好意思的。重新算房租吧，每晚多少你直说！
+    lease_talk.tushan_feiying_confirm: 每晚 {rent} DP，{nights} 晚一期——爽快！你点确认，今晚就这么算！

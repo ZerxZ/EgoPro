@@ -1,6 +1,7 @@
 extends ColorRect
 
 ## 菜单与确认都只在当前页上显示。只有确认按钮能发出离开请求。
+signal assets_requested
 signal dismissed
 signal confirmed
 
@@ -73,6 +74,11 @@ func setup(model: Dictionary, signing := false) -> void:
 	state.add_child(Style.label(_words["city.day"].format(model),20,Palette.muted()))
 	var resume := _button(list,"ResumeSandbox","city.resume",dismiss,true)
 	Style.line_icon(resume,Play,24)
+	if model.has("district") and model.has("estate"):
+		var assets := _button(list,"ManageEstate","estate.menu",func():
+			dismiss()
+			assets_requested.emit())
+		Style.line_icon(assets,preload("res://generated/starcity/art/icons/store.svg"),24)
 	var leave := _button(list,"ReturnMain","city.return",_ask.bind(false))
 	Style.line_icon(leave,Exit,24)
 	resume.grab_focus()

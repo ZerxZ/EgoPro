@@ -82,7 +82,8 @@ public sealed class PackRetail(BoosterCatalog catalog)
                     Quantity = offer.Quantity - 1, Price = offer.Quantity == 1 ? 0 : offer.Price,
                     Sold = offer.Sold + 1, Revenue = offer.Revenue + offer.Price, LastSaleDay = player.Day
                 };
-                if (next.Quantity == 0 && stock.Sealed == 0) stock = stock with { Specification = null };
+                if (next.Quantity == 0 && stock.Sealed == 0 && player.Warehouse.PackCount(id) == 0)
+                    stock = stock with { Specification = null };
                 break;
             default:
                 throw new CampaignException("error.intent");

@@ -260,7 +260,9 @@ public partial class BackendBridge : Node
             {
                 "register" => Field("name"),
                 "resume" or "talk" or "reply" or "district_move" or "district_meet" or "home_room" or "home_do" or "home_walk" or
-                "invite_book" or "district_inquiry" => Field("id"),
+                "home_chat" or "home_invite" or "home_farewell" or "district_inquiry" => Field("id"),
+                "invite_book" => Field("rival") == "" ? Field("id") : Field("rival") + "|" + Field("id"),
+                "invite_decline" or "invite_go" or "invite_join" or "invite_table" => Field("rival"),
                 "cast" => Field("ids"),
                 "choose" or "edit" or "select_product" => Field("deck_id"),
                 "select_pack" or "shop_pack" or "shop_box" or "browse_box" or "shop_single" => Preference("product_id", ""),
@@ -271,7 +273,13 @@ public partial class BackendBridge : Node
             };
             var source = action == "local_trial" ? _trialSetup.Take(_desk) : null;
             int? selectedRoom = null;
-            if (action is "housing_invite" or "housing_end" or "housing_renew" or "housing_move")
+            bool warehouse = action.StartsWith("warehouse_", StringComparison.Ordinal);
+            if (action == "register")
+                _desk.Act(revision, action, value, Field("gender"), EstatePresenter.Read(data));
+            else if (warehouse || action is "estate_pay" or "estate_rename")
+                _desk.ManageEstate(revision, action, Field("id"), Field("shop"),
+                    action is "warehouse_open" or "estate_rename" ? 0 : EstatePresenter.Number(data, "count"));
+            else if (action.StartsWith("housing_", StringComparison.Ordinal))
                 selectedRoom = HousingPresenter.Change(_desk, revision, action, data);
             else if (action == "home_decorate") RoomDesignPresenter.Save(_desk, revision, data);
             else if (action == "edit_client") _loadout.Open(_desk, revision, Field("deck_id"));
@@ -306,9 +314,22 @@ public partial class BackendBridge : Node
             var next = action == "cast" && _desk.Area == Area.Home
                 ? LobbyPresenter.CastUpdate(_desk)
                 : LobbyPresenter.Build(_desk, _files);
+            if (warehouse)
+            {
+                next["warehouse"] = WarehousePresenter.Show(_desk.Story, _desk.ProtectStoryCards);
+                next["basement_restore"] = data;
+                next["dp"] = _desk.Story.Current!.Dp;
+            }
+            if (action is "estate_rename" or "estate_pay") next["estate_reply"] = action;
+            if (action is "housing_collect" or "housing_waive")
+                next["rent_reply"] = new Map { ["key"] = action, ["amount"] = data["amount"] };
             if (selectedRoom is int suite)
                 next["district"].AsGodotDictionary()["housing"].AsGodotDictionary()["selected"] = suite;
-            if (action is "invite_book" or "invite_decline") next["invite_reply"] = true;
+            if (action is "invite_book" or "invite_decline")
+            {
+                next["invite_reply"] = true;
+                next["invite_actor"] = Field("rival");
+            }
             if (action == "district_wait") next["period_changed"] = true;
             if ((selectedRoom.HasValue || action is "district_move" or "district_wait") &&
                 _desk.Area == Area.Story && _desk.Story.Screen == Page.City && _desk.Story.Current?.Clock.Place != "home")

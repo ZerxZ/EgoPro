@@ -24,7 +24,7 @@ public sealed class ShopRestock(StoryPack pack, BoosterCatalog catalog, DeckReta
             {
                 Merchandise.Pack => RefillPack(player, entry, budget),
                 Merchandise.Box => RefillBox(player, entry, budget),
-                Merchandise.Single => RefillSingle(player, entry, protectDraft),
+                Merchandise.Single => RefillSingle(player, entry, budget, protectDraft),
                 Merchandise.Built => RefillBuild(player, entry, protectDraft),
                 _ => (player, RefillStatus.Unavailable, 0)
             };
@@ -42,6 +42,12 @@ public sealed class ShopRestock(StoryPack pack, BoosterCatalog catalog, DeckReta
         int quantity = player.PackShelf.FirstOrDefault(line => line.Id == id)?.Quantity ?? 0;
         if (quantity >= entry.Target) return (player, RefillStatus.Filled, 0);
         if (catalog.Current(id) is not { } current) return (player, RefillStatus.Unavailable, 0);
+        if (player.Warehouse.PackCount(id) > 0)
+        {
+            var moved = WarehouseTransfers.Pack(player, catalog, goods.Packs, id, "warehouse_list", 1);
+            if (quantity == 0 && entry.Premium) moved = goods.Packs.Trade(moved, id, "premium");
+            return (moved, RefillStatus.FromWarehouse, 0);
+        }
         int cost = (catalog.Stock(player, id).Specification ?? current).Price;
         if (cost > budget) return (player, RefillStatus.Budget, 0);
 
@@ -59,6 +65,12 @@ public sealed class ShopRestock(StoryPack pack, BoosterCatalog catalog, DeckReta
         if (line.Quantity > 0 && line.Price == 0) return (player, RefillStatus.Canceled, 0);
         if (line.Quantity >= entry.Target) return (player, RefillStatus.Filled, 0);
         if (!_boxes.TryGetValue(id, out var current)) return (player, RefillStatus.Unavailable, 0);
+        if (player.Warehouse.Box(id) is { } box)
+        {
+            var moved = WarehouseTransfers.Box(player, box.Batch, "warehouse_list", 1);
+            if (line.Quantity == 0 && entry.Premium) moved = retail.Trade(moved, id, RetailAction.Premium);
+            return (moved, RefillStatus.FromWarehouse, 0);
+        }
         int cost = (line.Batch ?? current).Cost;
         if (cost > budget) return (player, RefillStatus.Budget, 0);
         var listed = retail.Trade(player, id, RetailAction.Restock);
@@ -67,11 +79,12 @@ public sealed class ShopRestock(StoryPack pack, BoosterCatalog catalog, DeckReta
         return (listed, RefillStatus.Done, cost);
     }
 
-    private (Duelist, RefillStatus, int) RefillSingle(Duelist player, ShopEntry entry, bool protectDraft)
+    private (Duelist, RefillStatus, int) RefillSingle(Duelist player, ShopEntry entry, int budget, bool protectDraft)
     {
         var slots = player.Showcase.Slots;
         if (slots.Count(s => s.Code == entry.Code) >= entry.Target) return (player, RefillStatus.Filled, 0);
-        if (protectDraft) return (player, RefillStatus.Draft, 0);
+        bool fromStock = player.Warehouse.SingleCount(entry.Code) > 0;
+        if (!fromStock && protectDraft) return (player, RefillStatus.Draft, 0);
         if (!singles.IsOriginal(entry.Code) || slots.Length == Showcase.Capacity)
             return (player, RefillStatus.Unavailable, 0);
         int slot = entry.Slot;
@@ -80,7 +93,18 @@ public sealed class ShopRestock(StoryPack pack, BoosterCatalog catalog, DeckReta
             var occupied = slots.Select(s => s.Slot).ToHashSet();
             slot = Enumerable.Range(1, Showcase.Capacity).First(n => !occupied.Contains(n));
         }
-        return (display.List(player, slot, entry.Code, entry.Tier), RefillStatus.Done, 0);
+        int cost = 0;
+        if (fromStock)
+            player = WarehouseTransfers.AdjustSingle(player, entry.Code, -1);
+        else if (singles.Availability(player, entry.Code).Available == 0)
+        {
+            if (budget == 0) return (player, RefillStatus.Missing, 0);
+            cost = singles.MarketPrice(entry.Code);
+            if (cost > budget) return (player, RefillStatus.Budget, 0);
+            player = singles.Confirm(player, singles.Quote(player, SingleAction.Buy, entry.Code, 1, ""));
+        }
+        return (display.List(player, slot, entry.Code, entry.Tier),
+            fromStock ? RefillStatus.FromWarehouse : RefillStatus.Done, cost);
     }
 
     private (Duelist, RefillStatus, int) RefillBuild(Duelist player, ShopEntry entry, bool protectDraft)

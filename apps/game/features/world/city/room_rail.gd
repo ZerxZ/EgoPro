@@ -31,8 +31,8 @@ func action(key: String, title: String, icon: String, activate: Callable) -> But
 	button.tooltip_text = title if title.length() > 8 else ""
 	return button
 
-func room(id: String, title: String, current: bool, activate: Callable, design := {}) -> void:
-	var button := _button(_right,"Move_"+id,title,activate,current)
+func room(id: String, title: String, current: bool, activate: Callable, design := {}, locked := false, note := "") -> void:
+	var button := _button(_right,"Move_"+id,note if locked and note else title,activate,current,false,locked)
 	var row := Style.row(button,13)
 	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -45,20 +45,31 @@ func room(id: String, title: String, current: bool, activate: Callable, design :
 	photo.custom_minimum_size.x = 94
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if locked: photo.modulate = Color(.68,.75,.84,.82)
 	row.add_child(photo)
 	View.decorate(photo,design)
-	if title.length() > 4: button.tooltip_text = title
-	if id.begins_with("bedroom") and design.get("title",""):
+	if locked and note: button.tooltip_text = note
+	elif title.length() > 4: button.tooltip_text = title
+	if not locked and id.begins_with("bedroom") and design.get("title",""):
 		var number := id.trim_prefix("bedroom")
 		var marker := Style.label(number if number else "1",17,Color.WHITE)
 		marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		marker.custom_minimum_size = Vector2(26,26)
 		marker.add_theme_stylebox_override("normal",Style.panel(Color(Palette.night(),.82),4))
 		photo.add_child(marker)
-	var label := Style.label(title,23,Palette.on_gold() if current else Palette.ink())
+	var ink := Palette.on_gold() if current else (Color.WHITE if locked else Palette.ink())
+	var label := Style.label(title,21 if locked and title.length() > 5 else 23,ink)
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	Style.fill(label)
 	row.add_child(label)
+	if locked:
+		var badge := TextureRect.new()
+		badge.texture = load(ICONS+"shield.svg")
+		badge.custom_minimum_size = Vector2(19,19)
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.modulate = Palette.glow()
+		row.add_child(badge)
 
 func outside(title: String, activate: Callable) -> void:
 	var button := _button(_right,"ExploreDistrict",title,activate,false,true)
@@ -68,25 +79,26 @@ func outside(title: String, activate: Callable) -> void:
 	button.text = title
 	button.add_theme_font_size_override("font_size",27)
 
-static func _button(parent: Control, key: String, title: String, activate: Callable, current := false, exit := false) -> Button:
+static func _button(parent: Control, key: String, title: String, activate: Callable, current := false, exit := false, locked := false) -> Button:
 	var item := Button.new()
 	item.name = key
 	item.custom_minimum_size.y = 76 if exit else 71
 	item.accessibility_name = title
-	item.disabled = current
-	if not current:
+	var inactive := current or locked
+	item.disabled = inactive
+	if not inactive:
 		item.pressed.connect(activate)
 		item.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	parent.add_child(item)
-	style_button(item,current,exit)
+	style_button(item,current,exit,locked)
 	return item
 
-static func style_button(item: Button, current := false, exit := false) -> void:
+static func style_button(item: Button, current := false, exit := false, locked := false) -> void:
 	item.add_theme_font_override("font",item.get_tree().root.get_meta("card_emphasis"))
-	var ink := Palette.on_gold() if current else (Palette.on_primary() if exit else Palette.ink())
+	var ink := Palette.on_gold() if current else (Palette.on_primary() if exit else (Color.WHITE if locked else Palette.ink()))
 	for state: String in ["normal","hover","pressed","disabled","focus"]:
-		var base := Palette.gold() if current else (Palette.primary() if exit else Palette.paper())
-		var color := Color(base,.95)
+		var base := Palette.gold() if current else (Palette.primary() if exit else (Palette.deep() if locked else Palette.paper()))
+		var color := Color(base,.92 if locked else .95)
 		if state == "hover": color = base.lerp(Palette.glow(),.17)
 		if state == "pressed": color = base.lerp(Palette.accent(),.22)
 		var face := Style.panel(color,8)
@@ -95,7 +107,7 @@ static func style_button(item: Button, current := false, exit := false) -> void:
 		face.shadow_color = Color(Palette.night(),.27)
 		face.shadow_offset.y = 4
 		face.border_width_left = 5
-		face.border_color = Palette.on_gold() if current else Palette.primary()
+		face.border_color = Palette.on_gold() if current else (Palette.glow() if locked else Palette.primary())
 		face.content_margin_left = 20
 		face.content_margin_right = 15
 		if state == "focus":
@@ -118,4 +130,5 @@ func _layout() -> void:
 		var y := (size.y-side.size.y)*.5+30.0
 		# 右上角留出第六扇门的门牌，外出键也不能越过安全区。
 		if side == _right: y = minf(maxf(y,184.0),size.y-side.size.y-22.0)
+		else: y = minf(maxf(y,108.0),maxf(108.0,size.y-side.size.y-22.0))
 		side.position = Vector2(margin if side==_left else size.x-margin-side.size.x,roundf(y))

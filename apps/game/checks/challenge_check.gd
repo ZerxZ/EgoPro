@@ -13,7 +13,14 @@ func _observe(model: Dictionary) -> void:
 
 func run(flow: Node) -> void:
 	flow.app.get_node("BackendBridge").Changed.connect(_observe)
-	for id in ["New","Skip","Continue","Skip","Choice_1","ConfirmDeck","Skip","StreetChallenge"]:
+	var meeting: bool = "27-hayate" in flow.shot_names
+	var opening := ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip"]
+	if meeting:
+		opening.append_array(["PracticeInvite","InviteActor_hayate","InviteSlot_840","InviteGo",
+			"DistrictWait","Meet_hayate","InviteJoin"])
+	else:
+		opening.append_array(["Move_cards","Action_Table"])
+	for id in opening:
 		await flow._press(id)
 	await flow._page("challenge","27-challenge")
 	if flow.failed: return
@@ -62,7 +69,10 @@ func run(flow: Node) -> void:
 	if not saved.finished or saved.turns<=0 or not saved.outcome or saved.earned!=earned or _dp!=before+earned:
 		flow._fail("inconsistent receipt on the practice table")
 		return
-	for id in ["Back","Back","Reload","Resume","StreetChallenge"]:
+	var reopen := ["Back","SandboxMenu","ReturnMain","ConfirmReturn","Profiles","Slot_0"]
+	if meeting: reopen.append_array(["PracticeInvite","InviteActor_hayate","InviteTable"])
+	else: reopen.append("Action_Table")
+	for id in reopen:
 		await flow._press(id)
 	await flow._page("challenge")
 	if flow.failed: return
@@ -70,6 +80,10 @@ func run(flow: Node) -> void:
 			_task.won!=saved.won or _task.opponent!=saved.opponent or _dp!=before+earned):
 		flow._fail("reopening the practice table changed the saved receipt")
 		return
+	if meeting:
+		await flow._press("TableNote")
+		await flow._page("letter","27-hayate")
+		if flow.failed: return
 	print("PLAYER OK / challenge / cancel / %s / turns=%d / award=%d / reload" % [saved.outcome,saved.turns,earned])
 	if "29-personal" in flow.shot_names:
 		await _personal(flow)
@@ -144,7 +158,7 @@ func _personal(flow: Node) -> void:
 	if not _task.personal or not _task.finished or _dp!=expected or _sealed!=packs or _task.opponent!=rival:
 		flow._fail("personal route changed the loan reward or rival")
 		return
-	for key in ["Back","Back","Reload","Resume","StreetChallenge","StoryEditor"]:
+	for key in ["Back","SandboxMenu","ReturnMain","ConfirmReturn","Profiles","Slot_0","Action_Table","StoryEditor"]:
 		await flow._press(key)
 	await flow._page("workshop")
 	if flow.failed: return

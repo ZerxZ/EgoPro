@@ -1,6 +1,7 @@
 extends Control
 
 signal inquiry(id: String)
+signal rent_offer(source: Button, id: String)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
@@ -51,23 +52,31 @@ func setup(person: Dictionary, words: Dictionary, on_site: bool, meet: Callable)
 	badge.offset_bottom = -18
 	badge.offset_top = -126
 	if on_site and person.get("inquiry",false):
-		var ask := Skylight.button(words["inquiry.talk"],true)
-		ask.name = "Ask_"+person.id
-		ask.add_theme_font_size_override("font_size",21)
-		ask.accessibility_name = person.name+"  "+ask.text
+		var ask_key := "inquiry.arrived_talk" if person.get("inquiry_arrived",false) else ("inquiry.note_talk" if person.get("inquiry_recorded",false) else "inquiry.talk")
+		var ask := _topic(person,"Ask_",words[ask_key])
 		ask.pressed.connect(inquiry.emit.bind(person.id))
-		add_child(ask)
-		ask.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-		ask.offset_top = -201
-		ask.offset_bottom = -140
-		ask.offset_right = -12
-		ask.offset_left = -192
+	if on_site and person.get("rent_offer",false):
+		var offer := _topic(person,"RentOffer_",words["rent_accounts.offer"],person.get("inquiry",false))
+		offer.pressed.connect(rent_offer.emit.bind(offer,person.id))
 	resized.connect(func():
 		# 统一脚线，以免竖屏和三人同场时立绘悬空。
 		var height := minf(size.y,size.x*1.72)
 		portrait.size = Vector2(height*832.0/1216.0,height)
 		portrait.position = Vector2((size.x-portrait.size.x)/2.0,size.y-height)
 	)
+
+func _topic(person: Dictionary, prefix: String, caption: String, stacked := false) -> Button:
+	var btn := Skylight.button(caption,true)
+	btn.name = prefix+person.id
+	btn.add_theme_font_size_override("font_size",21)
+	btn.accessibility_name = person.name+"  "+caption
+	add_child(btn)
+	btn.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	btn.offset_bottom = -216 if stacked else -140
+	btn.offset_top = btn.offset_bottom-62
+	btn.offset_right = -12
+	btn.offset_left = -192
+	return btn
 
 static func activity_text(person: Dictionary, words: Dictionary) -> String:
 	var info: String = person.event if person.event else words["district.browse"]

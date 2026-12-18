@@ -7,6 +7,58 @@ namespace EgoPro.Journey.Tests;
 public sealed class PracticeInviteTests : StarCityCase
 {
     [Fact]
+    public void TwoRivalsShareOneCalendarButKeepTheirOwnDeckAndAttendance()
+    {
+        var game = StartDay();
+        Do(game, "invite_book", "shiori|840");
+        Reject(game, "intent", "invite_book", "hayate|840");
+        Do(game, "invite_book", "hayate|1080");
+        Reject(game, "intent", "invite_book", "shiori|1080");
+        var saved = game.Current!;
+        game = NewGame();
+        Do(game, "resume", saved.Id.ToString("N"));
+        Assert.Equal(2, game.Current!.Appointments.Count());
+        Do(game, "invite_go", "shiori");
+        Do(game, "district_wait");
+        Reject(game, "intent", "invite_join", "hayate");
+        Do(game, "invite_join", "shiori");
+        Assert.Equal("shiori", game.Table!.Rival.Id);
+        Do(game, "back");
+        Do(game, "district_wait");
+        Reject(game, "intent", "invite_table", "shiori");
+        Do(game, "invite_join", "hayate");
+        Assert.Equal(saved.RivalDecks["hayate"], game.Table!.Opponent.Id);
+        game.Table.Borrow();
+        game.Table.Active!.Finish(Guid.NewGuid().ToString("N"), ChallengeOutcome.Loss, 3);
+        Assert.Equal("hayate", game.Current!.Challenge!.RivalId);
+        Assert.All(game.Current.Appointments, b => Assert.Equal(PracticeState.Attended, b.State));
+        var next = new Campaign(Pack, ProfileRoot);
+        next.Resume(saved.Id);
+        Assert.Equal(2, next.NextDay().Previous.Count());
+    }
+
+    [Fact]
+    public void BothCanMoveToTomorrowButCannotOccupyTheSameTimeOrOverrideAChange()
+    {
+        var game = StartDay();
+        Do(game, "invite_book", "shiori|840");
+        Do(game, "invite_book", "hayate|1080");
+        Do(game, "invite_book", "hayate|next_840");
+        Reject(game, "intent", "invite_book", "shiori|next_840");
+        Do(game, "invite_book", "shiori|next_1080");
+        Do(game, "rest");
+        Do(game, "confirm");
+        Assert.Empty(game.Current!.Previous);
+        Assert.Equal("hayate", game.Neighborhood!.Invite!.RivalId);
+        Do(game, "invite_decline", "hayate");
+        Assert.Equal("shiori", game.Neighborhood!.Invite!.RivalId);
+        Do(game, "rest");
+        Do(game, "confirm");
+        Assert.Contains(game.Current!.Previous, b => b.RivalId == "shiori" && b.State == PracticeState.Missed);
+        Assert.Contains(game.Current.Previous, b => b.RivalId == "hayate" && b.State == PracticeState.Declined);
+    }
+
+    [Fact]
     public void MissedPracticeCanBeRebookedWithoutChangingTodaysRecordOrInventingAResult()
     {
         var game = StartDay();

@@ -3,10 +3,21 @@ using EgoPro.Domain;
 namespace EgoPro.Economy;
 
 /// <summary>按已结算的现金解释余额变化。转仓、上架和打开库存本身不产生收支。</summary>
-public sealed record ShopStatement(int Opening, int Closing, long Register, long Wholesale, long Cards, long Rent)
+public sealed record ShopStatement(int Opening, int Closing, long Register, long Wholesale, long Cards, long Rent, long DebtPaid = 0,
+    long Improvements = 0)
 {
     public long Change => (long)Closing - Opening;
-    public long Other => Change - Register + Wholesale - Cards - Rent;
+    public long Other => Change - Register + Wholesale - Cards - Rent + DebtPaid + Improvements;
+
+    public static Duelist PayForImprovement(Duelist player, int price)
+    {
+        if (price <= 0 || player.Journal.Funds is not { } funds) throw new CampaignException("error.intent");
+        return player with
+        {
+            Dp = new Balance(player.Dp, -price).Settle(),
+            Journal = player.Journal with { Funds = funds with { Improvements = checked(funds.Improvements + price) } }
+        };
+    }
 
     // 只在柜台外的实际购销提交时调用。自动补货已经有分笔 Cost，不能在这里重复入账。
     public static Duelist RecordTrade(Duelist before, Duelist after, bool wholesale = false)
@@ -26,8 +37,8 @@ public sealed record ShopStatement(int Opening, int Closing, long Register, long
         var rows = yesterday ? journal.Yesterday : journal.Today;
         var shifts = yesterday ? journal.Staff.Yesterday : journal.Staff.Today;
         long register = rows.Sum(row => (long)row.Price - row.Cost) - shifts.Sum(s => (long)s.Paid);
-        long rent = yesterday ? player.Tenancy.Yesterday.Sum(r => (long)r.Rent) : 0;
+        long rent = funds.RentRecovered + (yesterday ? player.Tenancy.Yesterday.Sum(r => (long)r.Paid) : 0);
         return new(funds.Opening, yesterday ? journal.Funds.Opening : player.Dp, register,
-            funds.Wholesale, funds.Cards, rent);
+            funds.Wholesale, funds.Cards, rent, funds.DebtPaid, funds.Improvements);
     }
 }

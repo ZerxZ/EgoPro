@@ -3,3 +3,5 @@
     inquiry.ask: 想找一张「{card}」，方便帮我看看展柜吗？
     inquiry.practice: 上次那手牌，我想换个开局。你这儿还有「{card}」吗？
     inquiry.thanks: 就是这张。谢谢你还记得我问过它！
+    inquiry.arrived_line: 听说「{card}」到货了？太好了，方便现在看看吗？
+    inquiry.waiting: 上次问过的「{card}」，如果到货了记得留个信。

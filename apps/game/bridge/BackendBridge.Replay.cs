@@ -49,11 +49,14 @@ public partial class BackendBridge
             },
             ["win_type"] = ""
         };
+        var rivalId = last.RivalId == "" ? story.Pack.Challenge!.RivalId : last.RivalId;
+        var rival = story.Pack.Rivals.Single(r => r.Id == rivalId);
+        var opponent = story.Pack.Decks.Single(d => d.Id == player.RivalDecks[rivalId]);
         view["seats"] = new Items
         {
             new Map { ["id"] = "player", ["seat"] = 0, ["name"] = player.Name, ["portrait"] = "", ["deck"] = last.Personal ? story.Pack.Texts["personal.active"] : table.Loan.Name },
-            new Map { ["id"] = table.Rival.Id, ["seat"] = 1, ["name"] = table.Rival.Name,
-                ["portrait"] = _files!.SceneArt(table.Rival.Portrait) ?? "", ["deck"] = table.Opponent.Name }
+            new Map { ["id"] = rival.Id, ["seat"] = 1, ["name"] = rival.Name,
+                ["portrait"] = _files!.SceneArt(rival.Portrait) ?? "", ["deck"] = opponent.Name }
         };
     }
 

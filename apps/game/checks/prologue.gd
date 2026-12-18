@@ -28,7 +28,17 @@ func _exercise() -> void:
 	if "30-staff" in shot_names:
 		await preload("staff_check.gd").run(self)
 		return
-	if "30-housing" in shot_names:
+	var estate_shots := ["30-sign","30-estate","30-basement","30-warehouse","30-direct","30-purchase"]
+	if estate_shots.any(func(key): return key in shot_names):
+		await preload("estate_check.gd").run(self)
+		return
+	if "30-arrival" in shot_names:
+		await preload("arrival_check.gd").run(self)
+		return
+	if "30-expansion" in shot_names:
+		await preload("expansion_check.gd").run(self)
+		return
+	if "30-housing" in shot_names or "30-free-rent" in shot_names or "30-accounts" in shot_names:
 		await preload("housing_check.gd").run(self)
 		return
 	if "30-auto" in shot_names:
@@ -42,6 +52,15 @@ func _exercise() -> void:
 		return
 	if "30-district" in shot_names:
 		await preload("district_check.gd").run(self)
+		return
+	if Array(shot_names).any(func(key): return key.begins_with("30-housemate")):
+		await preload("housemate_check.gd").run(self)
+		return
+	if "30-friday" in shot_names:
+		await preload("district_check.gd").friday(self)
+		return
+	if "30-friends" in shot_names:
+		await preload("district_check.gd").friends(self)
 		return
 	if "30-makeup" in shot_names:
 		await preload("district_check.gd").makeup(self)

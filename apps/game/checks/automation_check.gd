@@ -48,13 +48,14 @@ static func run(flow: Node) -> void:
 		flow._fail("new-day shop settings or budget lost")
 		return
 	var funds: Dictionary = closed.funds
-	if funds.opening != 600 or funds.wholesale != -300 or funds.cards != -80 or funds.register != 100 or funds.other != 0:
+	if funds.opening != 10_000 or funds.wholesale != -300 or funds.cards != -80 or funds.register != 100 or funds.other != 0:
 		flow._fail("manual and automatic purchases must be charged once")
 		return
 	await flow._press("JournalFunds")
 	await flow._page("city","30-funds")
 	await flow._press("JournalToday")
-	if journal.today.funds.opening != 320 or journal.today.funds.change or app.current._model.dp != 320:
+	var closing := 10_000 - 300 - 80 + 100
+	if journal.today.funds.opening != closing or journal.today.funds.change or app.current._model.dp != closing:
 		flow._fail("switching reports altered the balance")
 		return
 	await flow._press("JournalFunds")

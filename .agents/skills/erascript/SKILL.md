@@ -10,7 +10,7 @@ description: >
 
 ## EgoPro 工程约定
 
-- [街区日程](../../../modules/content/README.md#街区日程)按 `data/schedules/<人物 ID>.erc` 声明 `district_route`。工作日与周末各填三个时段，`set_activity` 与 `set_scene` 任选其一或省略。 散卡顾客须成对设置 `set_budget` 与 `set_preference`，`deck` 偏好只用于宿敌。
+- [街区日程](../../../modules/content/README.md#街区日程)按 `data/schedules/<人物 ID>.erc` 声明 `district_route`。工作日与周末各填三个时段，`set_activity` 与 `set_scene` 任选其一或省略。 散卡顾客须成对设置 `set_budget` 与 `set_preference`，`deck` 偏好只用于宿敌。`set_wallet_dp` 指定首次现金，省略取消费预算。`set_daily_income` 指定夜租结算后的次晨店外收入，省略为零。周末收入和每日支出分别用 `set_weekend_income`、`set_living_cost`，各项限 0 至 999999 的整数 DP。室友的 `set_indoor` 只填三个公共房间。每周约练的 `set_pair_partner`、`set_pair_weekday` 和 `set_pair_scene` 由发起人一起声明，双方须在场景里发言。
 
 修改配置绑定后按[工作台导出说明](../../../apps/workbench/README.md#编辑器配置目录)刷新 `content/erascript.schema.json`。`[EraRegistry]` 在 [PackSchema](../../../modules/content/Schema/PackSchema.cs) 自动收集内容声明，工作台合并卡片描述符。用[同步测试](../../../tests/EgoPro.Workbench.Tests/SchemaTests.cs)检查。VS Code 扩展 0.4.7 起需打开包含该文件的目录才能看到字段类型。
 

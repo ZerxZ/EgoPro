@@ -1,3 +1,7 @@
 story_pack("starcity")
-    set_starting_dp(600)
+    set_starting_dp(10000)
+    set_business_dp(100000)
+    set_venture_dp(1000000)
+    set_contract_debt(200000000)
+    set_property_arrears(3000)
     set_welcome("welcome_tushan")

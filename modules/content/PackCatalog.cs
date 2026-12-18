@@ -108,7 +108,7 @@ internal sealed class PackCatalog
                     throw new InvalidDataException($"{path} 请把 set_{field.Key} 移到个人会话 .erk 的 @TEXT {field.Key}");
                 if (cfg.Kind == "reply" && field.Key == "title")
                     throw new InvalidDataException($"{path} 请把 set_title 移到回信结局 .erk 的 @TEXT reply");
-                if (field.Key is not ("starting_dp" or "dp_change" or "reward_dp" or "personal_reward_dp" or "cover" or "element" or "stars" or "focus_x" or "period" or "monster")
+                if (field.Key is not ("starting_dp" or "business_dp" or "venture_dp" or "contract_debt" or "property_arrears" or "dp_change" or "reward_dp" or "personal_reward_dp" or "cover" or "element" or "stars" or "focus_x" or "period" or "monster")
                     && !(cfg.Kind == "booster" && field.Key is "price" or "size" or "rare_rate" or "super_rate" or "ultra_rate")) continue;
                 if (!EraConfigAstReader.TryReadLong(field.Value, out long value) ||
                     value is < int.MinValue or > int.MaxValue)
@@ -133,6 +133,11 @@ internal sealed class PackCatalog
                 Pack = PackConfig.FromConfigDecl(cfg, null);
                 if (Pack.Welcome != "" && !ContentIds.Valid(Pack.Welcome))
                     throw new InvalidDataException($"{path} 迎接场景 ID {Pack.Welcome} 无效");
+                if ((Pack.BusinessDp != 0 || Pack.VentureDp != 0) &&
+                    (Pack.BusinessDp <= Pack.StartingDp || Pack.VentureDp <= Pack.BusinessDp))
+                    throw new InvalidDataException($"{path} 三档开局资金必须递增");
+                if (Pack.PropertyArrears < 0 || Pack.PropertyArrears > Pack.ContractDebt)
+                    throw new InvalidDataException($"{path} 历史物业欠费须在契约总额以内");
                 if (Pack.StartingDp < 0) throw new InvalidDataException($"{path} 初始 DP 不能为负");
                 break;
             case "deck":
@@ -327,8 +332,19 @@ internal sealed class PackCatalog
                 throw new InvalidDataException($"{path} 回信场景 {reply.Scene} 已被占用");
             replies.Add(new Reply(reply.Key, scene.RequireText("reply"), reply.Scene));
         }
+        var practiceDays = new HashSet<int>();
         foreach (var route in Routes)
         {
+            if (route.PracticeWith is { } pair)
+            {
+                string[] partners = [route.Id, pair.Partner];
+                if (!practiceDays.Add(pair.Weekday) || !reserved.Add(pair.Scene) ||
+                    !scenes.TryGetValue(pair.Scene, out var conversation) ||
+                    partners.Any(person => !Cast.Rivals.Any(r => r.Id == person) ||
+                        !Routes.Any(r => r.Id == person) ||
+                        !conversation.Lines.Any(line => line.SpeakerIds.Contains(person))))
+                    throw new InvalidDataException($"data/schedules/{route.Id}.erc 约练需两名有行程且均发言的宿敌，日期和场景不可重复");
+            }
             if (route.Scene is not { } id) continue;
             if (!scenes.TryGetValue(id, out var meeting) || !reserved.Add(id)
                 || !meeting.Lines.Any(line => line.SpeakerIds.Contains(route.Id)))
@@ -348,14 +364,17 @@ internal sealed class PackCatalog
             throw new InvalidDataException("data/ 开局需要三副预组和两名宿敌");
         if (!Activities.Any(a => a.DpChange > 0))
             throw new InvalidDataException("data/ 请至少配置一项能获得 DP 的活动");
+        if (Apartments.Any(u => ApartmentUnit.FloorOf(u.Suite) > ApartmentUnit.BaseFloor) &&
+            !Apartments.Any(u => ApartmentUnit.FloorOf(u.Suite) == ApartmentUnit.BaseFloor))
+            throw new InvalidDataException($"data/apartments/ 声明高楼层房源前须先提供 {ApartmentUnit.BaseFloor} 楼基础房源");
         foreach (var route in Routes)
         {
             if (route.Id != "harbor_collector" && !Cast.Speakers.Any(r => r.Id == route.Id))
                 throw new InvalidDataException($"data/schedules/{route.Id}.erc 未找到对应的角色");
             if (route.Preference == "deck" && !Cast.Rivals.Any(r => r.Id == route.Id))
                 throw new InvalidDataException($"data/schedules/{route.Id}.erc 只有获得开局配组的宿敌可用 deck 偏好");
-            if (route.ApplicantAge > 0 && !Cast.Rivals.Any(r => r.Id == route.Id))
-                throw new InvalidDataException($"data/schedules/{route.Id}.erc 只有已登记的成年宿敌可提出入住申请");
+            if (route.ApplicantAge > 0 && !Cast.Speakers.Any(r => r.Id == route.Id))
+                throw new InvalidDataException($"data/schedules/{route.Id}.erc 只有已登记的成年角色可提出入住申请");
             if (route.Activity != null && !Activities.Any(a => a.Id == route.Activity))
                 throw new InvalidDataException($"data/schedules/{route.Id}.erc 未找到活动 {route.Activity}");
             if (route.Activity != null && Activities.Any(a => a.Id == route.Activity && a.Place != ""))

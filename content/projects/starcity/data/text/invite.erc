@@ -1,5 +1,7 @@
 ui_text("invite.title")
     set_text("试牌邀约")
+ui_text("invite.listen")
+    set_text("旁听试牌")
 ui_text("invite.meet")
     set_text("赴约试牌")
 ui_text("invite.booked")

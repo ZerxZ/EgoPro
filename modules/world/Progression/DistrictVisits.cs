@@ -5,12 +5,23 @@ using EgoPro.Simulation;
 
 namespace EgoPro.World;
 
-public sealed record StreetVisitor(string Id, string Place, string? Activity, string? Scene, bool OnDuty = false);
+public sealed record StreetVisitor(string Id, string Place, string? Activity, string? Scene, bool OnDuty = false, bool Practicing = false);
 public sealed record HousingApplicant(string Id, int Age, int HomeWeekday, int HomeMinute, bool Returning);
 public sealed record NeighborhoodView(string Place, int Minute, int? NextMinute, int Weekday, ImmutableArray<StreetVisitor> Visitors)
 {
     public ImmutableArray<HousingApplicant> Applicants { get; init; } = [];
-    public PracticeInvitation? Invite { get; init; }
+    public ImmutableArray<PracticeInvitation> Invitations { get; init; } = [];
+    public PracticeInvitation? Invite => Invitations.FirstOrDefault();
+
+    public bool CanMeetForRent(Duelist player, string id)
+    {
+        // 退租后不再返家，让住户在下一次自然相遇时提出补交。试牌到点时先赴约。
+        if (Place != "apartment" && (Place is not ("shop" or "street") ||
+            !player.Tenancy.Arrears.ContainsKey(id) || player.Tenancy.Leases.Any(l => l.Tenant == id) ||
+            Invite?.RivalId == id && Invite.Due(player.Clock) || RentAccounts.Payable(player, id) == 0))
+            return false;
+        return Visitors.Any(v => v.Id == id && v.Place == Place && !v.OnDuty && !v.Practicing);
+    }
 }
 
 /// <summary>按本档租约选取居民的基础房间。有公开行程时由日历决定实际位置。</summary>
@@ -27,12 +38,16 @@ internal sealed partial class DistrictVisits
     {
         _routes = routes.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _partner = practiceRival == null ? null : _routes.GetValueOrDefault(practiceRival);
-        _applicants = apartments ? routes.Where(r => r.ApplicantAge is >= 18 and <= 120).ToArray() : [];
+        _applicants = apartments ? routes.Where(r => r.ApplicantAge is >= 18 and <= 120 &&
+            r.Id != "harbor_collector" && (r.Activity != null || r.Scene != null)).ToArray() : [];
         _plan = new DistrictPlan(0, [.. routes.Select(r =>
             new Simulation.Resident(r.Id, "away"))], [], [.. routes.SelectMany(Expand)]);
     }
 
-    public bool CanVisitApartments(Duelist player) => _applicants.Any(r => player.RivalDecks.ContainsKey(r.Id));
+    private static bool CanApply(Duelist player, DistrictRoute route) =>
+        route.Preference != "deck" || player.RivalDecks.ContainsKey(route.Id);
+
+    public bool CanVisitApartments(Duelist player) => _applicants.Any(r => CanApply(player, r));
 
     // 只缓存当前租约对应的日历。多人入住不需要为每一种房间组合创建日历。
     private District Project(ImmutableArray<ApartmentLease> leases)
@@ -107,12 +122,14 @@ internal sealed partial class DistrictVisits
         for (int offset = 0; offset <= 7 && offset <= int.MaxValue - player.Day; offset++)
         {
             int day = player.Day + offset;
+            var table = WeeklyTable(player, day);
             var places = (day - 1) % 7 >= 5 ? route.Weekends : route.Weekdays;
-            var booking = offset switch { 0 => player.Practice, 1 => player.TomorrowPractice, _ => null };
+            var booking = offset switch { 0 => player.Appointments.FirstOrDefault(b => b.RivalId == id), 1 => player.Upcoming.FirstOrDefault(b => b.RivalId == id), _ => null };
             for (int slot = 0; slot < Times.Length; slot++)
             {
                 int minute = Times[slot];
-                if (places[slot] != "shop" || booking?.Reserves(id, minute) == true) continue;
+                if (places[slot] != "shop" || booking?.Reserves(id, minute) == true ||
+                    table?.Minute == minute && table.Includes(id)) continue;
                 if (offset == 0 && (minute < player.Clock.Minute || player.Journal.Today.Any(
                     row => row.Buyer == id && row.Minute == minute))) continue;
                 return (day, minute);
@@ -127,6 +144,7 @@ internal sealed partial class DistrictVisits
         var moment = new WorldMoment(player.Day, clock.Minute);
         var view = Project(player.Tenancy.Leases).At(moment);
         string worker = ShopRoster.Attending(player);
+        var table = WeeklyTable(player, player.Day);
         var visitors = ImmutableArray.CreateBuilder<StreetVisitor>();
         foreach (var position in view.Positions)
         {
@@ -134,16 +152,20 @@ internal sealed partial class DistrictVisits
             // 只有实际到岗才取代空档或在家状态。公开预约不会变成值班。
             if (worker == id && position.ScheduleId == null)
                 visitors.Add(new(id, "shop", null, null, OnDuty: true));
-            else if (position.ScheduleId == null && player.Practice is { } appointment && appointment.Reserves(id, clock.Minute))
+            else if (position.ScheduleId == null && player.Appointments.FirstOrDefault(b => b.Reserves(id, clock.Minute)) is { } appointment)
                 visitors.Add(new(id, appointment.Place, _routes[id].Activity, _routes[id].Scene));
+            else if (table?.Minute == clock.Minute && table.Includes(id))
+                visitors.Add(new(id, "shop", null, table.Plan.Scene, Practicing: true));
+            else if (position.Room == "away" && player.Housemates.ContainsKey(id))
+                visitors.Add(new(id, "home", null, null));
             else if (position.Room != "away")
                 visitors.Add(new(id, position.Room, _routes[id].Activity, _routes[id].Scene));
         }
         return new NeighborhoodView(clock.Place, clock.Minute, Next(clock.Minute), moment.Weekday,
             visitors.ToImmutable())
         {
-            Invite = Invitation(player),
-            Applicants = [.. _applicants.Where(r => player.RivalDecks.ContainsKey(r.Id))
+            Invitations = InvitationsFor(player),
+            Applicants = [.. _applicants.Where(r => CanApply(player, r) && !player.Housemates.ContainsKey(r.Id))
                 .Select(r => HomeVisit(r, moment, player, worker))]
         };
     }
@@ -158,14 +180,14 @@ internal sealed partial class DistrictVisits
             int slot = step % Times.Length;
             if ((weekday >= 6 ? route.Weekends : route.Weekdays)[slot] != "away") continue;
             if (step == start && worker == route.Id) continue;
-            if (step < Times.Length && player.Practice?.Reserves(route.Id, Times[slot]) == true) continue;
-            if (step / Times.Length == 1 && player.TomorrowPractice?.Reserves(route.Id, Times[slot]) == true) continue;
+            if (step < Times.Length && player.Reserved(route.Id, Times[slot])) continue;
+            if (step / Times.Length == 1 && player.Upcoming.Any(b => b.Reserves(route.Id, Times[slot]))) continue;
             if (step > start && step < Times.Length && player.Journal.Staff.Today.Any(shift =>
                 shift.Minute == Times[slot] && shift.Worker == route.Id && shift.Status == ShiftStatus.Pending))
                 continue;
             var lease = player.Tenancy.Leases.FirstOrDefault(l => l.Tenant == route.Id);
             return new(route.Id, route.ApplicantAge, weekday, Times[slot],
-                lease == null || step / Times.Length < lease.EndDay - player.Day);
+                lease == null || lease.IsFree || step / Times.Length < lease.EndDay - player.Day);
         }
         throw new CampaignException("error.pack");
     }

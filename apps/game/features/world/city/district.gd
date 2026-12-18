@@ -15,6 +15,7 @@ const Choice := preload("place_choice.gd")
 const RoomView := preload("room_view.gd")
 const Visitor := preload("street_visitor.gd")
 const Housing := preload("housing_panel.gd")
+const AccountsPanel := preload("rent_accounts.gd")
 const LeaseDialog := preload("lease_dialog.gd")
 const ICONS := {
 	"home":preload("res://generated/starcity/art/icons/home.svg"),
@@ -38,6 +39,8 @@ var _address: Label
 var _funds: Label
 var _fader: Tween
 var _lease: LeaseDialog
+var _accounts: AccountsPanel
+var _origin: Button
 var _model: Dictionary
 var _work := HBoxContainer.new()
 var _rest: Button
@@ -182,12 +185,15 @@ func _preview(place: Dictionary) -> void:
 			var visitor := Visitor.new()
 			$People.add_child(visitor)
 			visitor.setup(person,_words,here,_meet)
+			visitor.rent_offer.connect(_open_accounts)
 			visitor.inquiry.connect(func(id: String): intent.emit("district_inquiry",{"id":id}))
 	_title.text = _words["district.here" if here else "district.preview"]+"    /    "+place.name
 	_note.text = _words["district."+place.id+"_note"]
 	if here and place.id=="shop" and _model.day==1: _note.text = _words["district.first"]
 	_offer_actions(here,place)
-	if here and district.till.revenue:
+	if here and _model.has("rent_reply"):
+		_note.text = _words["rent_accounts."+_model.rent_reply.key].format(_model.rent_reply)
+	elif here and district.till.revenue:
 		_note.text = _words["shop_journal.daily"].format(district.till)
 	elif here and district.time=="09:00" and district.till.last:
 		_note.text = _words["shop_journal.last"].format(district.till)
@@ -226,6 +232,30 @@ func _offer_actions(here: bool, place: Dictionary) -> void:
 		_work.remove_child(button)
 		button.queue_free()
 	if not here: return
+	if place.id in ["apartment","shop"]:
+		var basement := Skylight.button(_words["estate.deck"])
+		basement.name = "OpenBasement"
+		basement.add_theme_font_size_override("font_size",22)
+		basement.pressed.connect(func(): intent.emit("warehouse_open",{}))
+		_work.add_child(basement)
+	var arrivals: Dictionary = district.get("arrivals",{})
+	if place.id == "shop" and int(arrivals.get("recorded",0)) > 0:
+		var arrived_count: int = int(arrivals.get("arrived",0))
+		var caption: String = _words["inquiry.arrived_count"].format({"count":arrived_count}) if arrived_count > 0 else _words["inquiry.note_count"].format({"count":int(arrivals.get("recorded",0))})
+		var notes := Skylight.button(caption,arrived_count > 0)
+		notes.name = "ShopArrivals"
+		notes.add_theme_font_size_override("font_size",22)
+		notes.pressed.connect(func(): intent.emit("district_inquiry",{"id":""}))
+		_work.add_child(notes)
+	if place.id == "apartment" and not district.housing.accounts.is_empty():
+		var caption: String = _words["rent_accounts.open"]
+		if district.housing.arrears:
+			caption += "  ·  "+_words["rent_accounts.balance"].format({"due":district.housing.arrears})
+		var accounts := Skylight.button(caption,district.housing.arrears > 0)
+		accounts.name = "RentAccountsOpen"
+		accounts.add_theme_font_size_override("font_size",22)
+		accounts.pressed.connect(_open_accounts.bind(accounts))
+		_work.add_child(accounts)
 	for lead: Dictionary in _model.activities:
 		if lead.resident or lead.done or (lead.place and lead.place != place.id): continue
 		var text: String = _words["district.activity"].format({"title":lead.title,"amount":"%+d" % lead.change})
@@ -252,10 +282,28 @@ func _meet(id: String) -> void:
 		return
 	intent.emit("district_meet",{"id":id})
 
-func _review_lease(operation: String, terms: Dictionary, source: Button) -> void:
-	if _lease: return
+func _begin_dialog(source: Button) -> bool:
+	if _lease or _accounts: return false
+	_origin = source
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	return true
+
+func _open_accounts(source: Button, resident := "") -> void:
+	var book: Dictionary = district.housing
+	if resident:
+		var matches: Array = book.accounts.filter(func(a): return a.id == resident and a.reunion)
+		if matches.is_empty(): return
+		book = {"accounts":matches,"arrears":matches[0].due}
+	if not _begin_dialog(source): return
+	_accounts = AccountsPanel.new()
+	get_parent().add_child(_accounts)
+	_accounts.setup(_words,book)
+	_accounts.dismissed.connect(_close_dialog)
+	_accounts.confirmed.connect(intent.emit)
+
+func _review_lease(operation: String, terms: Dictionary, source: Button) -> void:
+	if not _begin_dialog(source): return
 	_lease = LeaseDialog.new()
 	get_parent().add_child(_lease)
 	_lease.setup(_words,operation,terms,source)
@@ -263,14 +311,21 @@ func _review_lease(operation: String, terms: Dictionary, source: Button) -> void
 	_lease.confirm.connect(intent.emit)
 
 func close_lease() -> bool:
-	if not _lease: return false
+	if not _lease and not _accounts: return false
+	if _accounts and _accounts.cancel(): return true
+	_close_dialog()
+	return true
+
+func _close_dialog() -> void:
+	var modal: Control = _accounts if _accounts else _lease
+	modal.hide()
+	modal.queue_free()
+	_accounts = null
+	_lease = null
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
-	_lease.hide()
-	_lease.source.grab_focus()
-	_lease.queue_free()
-	_lease = null
-	return true
+	_origin.grab_focus()
+	_origin = null
 
 func _arrange() -> void:
 	var tall := size.y > size.x*1.05
@@ -291,16 +346,18 @@ func _arrange() -> void:
 	$Footer.size = Vector2(size.x,122)
 	$Footer.position = Vector2(0,size.y-122)
 	$Places.vertical = not tall
+	# 4:3 横屏为房态与住户留出并排宽度，邀请操作无需滚到页脚下方。
+	var rail := clampf(size.x-1160.0,280.0,352.0) if _selected.id=="apartment" else 352.0
 	if tall:
 		$Places.position = Vector2(24,128)
 		$Places.size = Vector2(size.x-48,178)
 	else:
 		var height := minf(588,size.y-270)
-		$Places.position = Vector2(size.x-394,(size.y-height)/2.0-10)
-		$Places.size = Vector2(352,height)
+		$Places.position = Vector2(size.x-rail-42,(size.y-height)/2.0-10)
+		$Places.size = Vector2(rail,height)
 	var left := 32.0 if tall else 42.0
 	var top := 334.0 if tall else 120.0
-	var available := size.x-left-(32.0 if tall else 425.0)
+	var available := size.x-left-(32.0 if tall else rail+73.0)
 	var width := minf(available,1280 if _selected.id=="apartment" else maxf(490,$People.get_child_count()*466))
 	$People.position = Vector2(left+(available-width)*0.5,top)
 	$People.size = Vector2(width,size.y-top-122)

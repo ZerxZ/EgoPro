@@ -2,6 +2,7 @@ extends ColorRect
 
 ## 住宅与街区共用的试牌邀约小窗。只展示公开邀约投影与显式决策，不推进时钟或代答。
 signal closed
+signal switched(id: String)
 signal chosen(action: String, payload: Dictionary)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
@@ -30,9 +31,17 @@ var _press_origin := Vector2.ZERO
 var _window: Window
 var _tween: Tween
 
-func setup(model: Dictionary) -> void:
+var _actor: String
+var _can_return: bool
+
+func setup(model: Dictionary, actor: String = "") -> void:
 	_words = model.text
 	var invite: Dictionary = model.district.invite
+	var invites: Array = model.district.get("invites",[])
+	for item in invites:
+		if item.id == actor: invite = item
+	_actor = invite.id
+	_can_return = invite.can_return
 	var status: String = invite.status
 	var portrait_path: String = invite.portrait
 	name = "InvitePanel"
@@ -77,6 +86,21 @@ func setup(model: Dictionary) -> void:
 	_folio = Skylight.column(_folio_pad, 15)
 	Skylight.fill(_folio)
 	Skylight.fill(_folio, true)
+
+	if invites.size() > 1:
+		var tabs := Skylight.row(_folio,10)
+		for item in invites:
+			var caption: String = item.name
+			if item.when:
+				caption += "   " + (_t("invite.booked_tomorrow",item) if item.status == "tomorrow" else item.when)
+			var tab := Skylight.button(caption,item.id == _actor)
+			tab.name = "InviteActor_" + item.id
+			tab.custom_minimum_size.y = 52
+			tab.add_theme_font_size_override("font_size",20)
+			Skylight.fill(tab)
+			tabs.add_child(tab)
+			if item.id != _actor: tab.pressed.connect(switched.emit.bind(item.id))
+			else: tab.focus_mode = Control.FOCUS_NONE
 
 	var note := Note.new()
 	_folio.add_child(note)
@@ -167,13 +191,13 @@ func _build_footer(status: String, place: String, here: bool) -> void:
 		Skylight.line_icon(cta, GO, 22)
 		cta.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cta.pressed.connect(_choose.bind("invite_go", {}))
-	elif status == "attended":
+	elif status == "attended" and _can_return:
 		cta = Skylight.button(_t("invite_panel.challenge"), true)
 		cta.name = "InviteTable"
 		cta.custom_minimum_size = Vector2(172, 56)
 		cta.add_theme_font_size_override("font_size", 20)
 		Skylight.line_icon(cta, SWORDS, 22)
-		cta.pressed.connect(_choose.bind("challenge", {}))
+		cta.pressed.connect(_choose.bind("invite_table", {}))
 
 	if cta:
 		var em := _font("card_emphasis")
@@ -271,6 +295,7 @@ func _choose(action: String, payload: Dictionary) -> void:
 	if _settled:
 		return
 	_settled = true
+	payload.rival = _actor
 	chosen.emit(action, payload)
 
 func _close() -> void:

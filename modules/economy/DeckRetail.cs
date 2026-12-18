@@ -15,8 +15,10 @@ public sealed class DeckRetail
                 throw new CampaignException("error.pack");
     }
 
-    private static bool ValidPrices(RetailProduct product) =>
+    internal static bool ValidPrices(RetailProduct product) =>
         product.Cost > 0 && product.Standard > product.Cost && product.Premium > product.Standard;
+
+    internal RetailProduct? Current(string deckId) => _products.GetValueOrDefault(deckId);
 
     public static int Budget(RetailProduct product, int day)
     {
@@ -37,7 +39,8 @@ public sealed class DeckRetail
         // 供货商停售后仍可撤回个人盒，不能借冻结价格给停售款进货或销售。
         if (!_products.TryGetValue(deckId, out var current) &&
             (action != RetailAction.Unlist || line.Consigned == 0)) throw new CampaignException("error.intent");
-        var product = line.Batch ?? current ?? throw new CampaignException("error.intent");
+        var stored = player.Warehouse.Box(deckId);
+        var product = line.Batch ?? stored?.Batch ?? current ?? throw new CampaignException("error.intent");
         if (action is not (RetailAction.Restock or RetailAction.Consign) && line.Quantity == 0)
             throw new CampaignException("error.intent");
         var box = player.Boxes.FirstOrDefault(b => b.DeckId == deckId);
@@ -93,7 +96,8 @@ public sealed class DeckRetail
             long sealedCount = box.Sealed + (action == RetailAction.Unlist ? (long)line.Consigned :
                 action == RetailAction.Consign ? -1 : 0);
             if (sealedCount > int.MaxValue) throw new CampaignException("error.limit");
-            boxes = sealedCount == 0 && box.Opened == 0 && updated.Consigned == 0 ? boxes.Remove(box)
+            boxes = sealedCount == 0 && box.Opened == 0 && updated.Consigned == 0 && stored is not { Personal: > 0 }
+                ? boxes.Remove(box)
                 : boxes.Replace(box, box with { Sealed = (int)sealedCount });
         }
         return player with { Dp = balance, Boxes = boxes, Retail = new RetailStock(lines, stock.Revenue + received, profit) };

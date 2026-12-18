@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using EgoPro.Decks;
 using EgoPro.Domain;
@@ -18,10 +19,22 @@ public sealed class SingleCounter
     public int Target { get; }
     public bool FromVisitor { get; internal init; }
     public bool OpenInquiry { get; internal init; }
+    public string SelectedInquiry { get; internal set; } = "";
     public SingleQuote? Pending { get; private set; }
     public SingleQuote? Completed { get; private set; }
     public DisplayCounter Display { get; }
-    public InquiryView? Inquiry => _campaign.Inquiry();
+    public ImmutableArray<InquiryView> Inquiries => _campaign.Inquiries(SpareFor);
+    public ImmutableArray<InquiryView> Arrivals => [.. Inquiries.Where(v => v.Arrived)];
+    public InquiryView? Inquiry
+    {
+        get
+        {
+            var all = Inquiries;
+            if (SelectedInquiry.Length > 0 && all.FirstOrDefault(v => v.Item.Buyer == SelectedInquiry) is { } chosen)
+                return chosen;
+            return all.FirstOrDefault();
+        }
+    }
     public bool HasPending => Pending != null || Display.Pending != null;
 
     internal SingleCounter(Campaign campaign, StoryPack pack, string target)
@@ -78,6 +91,12 @@ public sealed class SingleCounter
 
     private int Reserved(int code, SingleAvailability stock) =>
         Math.Min(stock.Owned, Math.Max(stock.Reserved, _planned.GetValueOrDefault(code)));
+
+    private int SpareFor(int code)
+    {
+        var stock = _campaign.SingleAvailability(code);
+        return stock.Owned - Reserved(code, stock);
+    }
 
     private void RequireSpare(int code, int count)
     {
@@ -142,6 +161,13 @@ public sealed class SingleCounter
         if (verb == "single_inquiry")
         {
             _campaign.RememberInquiry(key, count);
+            SelectedInquiry = key;
+        }
+        else if (verb == "single_inquiry_abandon")
+        {
+            if (count != 0) throw new CampaignException("error.intent");
+            _campaign.ForgetInquiry(key);
+            if (SelectedInquiry == key) SelectedInquiry = "";
         }
         else if (verb == "single_list")
         {
@@ -152,7 +178,11 @@ public sealed class SingleCounter
             _campaign.ListSingle(count, listed, DisplayTier.Market);
             return count;
         }
-        else if (verb is "single_low" or "single_market" or "single_premium" or "single_unlist" or "single_checkout")
+        else if (verb == "single_checkout")
+        {
+            Display.Act(verb, count, key);
+        }
+        else if (verb is "single_low" or "single_market" or "single_premium" or "single_unlist")
         {
             if (key.Length != 0) throw new CampaignException("error.intent");
             Display.Act(verb, count);

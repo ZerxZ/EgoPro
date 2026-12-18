@@ -26,13 +26,16 @@ func _mount(view: ColorRect) -> void:
 	_canvas.add_child(view)
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-func show() -> void:
+func show(actor: String = "") -> void:
 	if _overlay or not _model.district.get("invite",{}): return
 	var sheet := PanelView.new()
 	_mount(sheet)
 	sheet.closed.connect(close)
 	sheet.chosen.connect(_submit)
-	sheet.setup(_model)
+	sheet.switched.connect(func(id: String):
+		close()
+		show(id))
+	sheet.setup(_model,actor)
 
 func close() -> bool:
 	if not _overlay: return false

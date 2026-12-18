@@ -86,7 +86,10 @@ public sealed partial class PackReaderTests
     public void ProjectWithoutResidentsAndWelcomeStillLoads()
     {
         var files = Sample().Where(p => !p.Key.StartsWith("data/residents/", StringComparison.Ordinal)
+            && !p.Key.StartsWith("data/schedules/tushan_", StringComparison.Ordinal)
+            && !(p.Key.StartsWith("scripts/scenes/district_", StringComparison.Ordinal) && p.Value.Contains("tushan_", StringComparison.Ordinal))
             && !p.Key.Contains("_tushan", StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
+        files["scripts/scenes/shop.erk"] = files["scripts/scenes/shop.erk"].Replace("tushan_qingzhi.", "hayate.");
         files["data/pack.erc"] = "story_pack(\"port\")\n    set_starting_dp(600)";
         var pack = PackReader.Load(files);
         Assert.Empty(pack.Residents);

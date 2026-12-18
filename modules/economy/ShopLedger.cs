@@ -34,8 +34,9 @@ public static class ShopLedger
             journal.Automation.Daily && !journal.Open || journal.Today.IsDefault || journal.Yesterday.IsDefault ||
             journal.Collection.IsDefault || player.Day == 1 && !journal.Yesterday.IsEmpty) return false;
 
-        if (journal.Funds is { Opening: < 0 } or { Wholesale: < 0 } ||
-            journal.YesterdayFunds is { Opening: < 0 } or { Wholesale: < 0 } ||
+        static bool Invalid(DailyFunds? f) => f is { Opening: < 0 } or { Wholesale: < 0 } or { RentRecovered: < 0 }
+            or { DebtPaid: < 0 or > int.MaxValue } or { Improvements: < 0 or > int.MaxValue };
+        if (Invalid(journal.Funds) || Invalid(journal.YesterdayFunds) ||
             journal.YesterdayFunds != null && (player.Day == 1 || journal.Funds == null)) return false;
 
         var sales = player.Showcase.Sales.ToDictionary(s => s.Code);

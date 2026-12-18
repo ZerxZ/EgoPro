@@ -12,7 +12,7 @@ internal sealed class CampaignRules
     private readonly Dictionary<string, Activity> _activities = new(StringComparer.Ordinal);
     private readonly HashSet<string> _replies = new(StringComparer.Ordinal);
     private readonly string _packId;
-    private readonly int _startingDp;
+    private readonly StoryPack _pack;
     private readonly StreetChallenge? _challenge;
     public BoosterCatalog Shop { get; }
     public string? DefaultBooster { get; }
@@ -21,8 +21,10 @@ internal sealed class CampaignRules
     public CardShowcase Display { get; }
     public ShopCustomers Customers { get; }
     public ShopRoster Roster { get; }
+    public WarehouseService Warehouse { get; }
     public ShopGoods Goods { get; }
     public ShopSupplies Supplies { get; }
+    public ResidentWallet Wallet { get; }
     public ApartmentRent Rent { get; }
     public DistrictVisits? District { get; }
     public DeckRetail Retail { get; }
@@ -33,7 +35,7 @@ internal sealed class CampaignRules
         if (string.IsNullOrWhiteSpace(pack.Id) || pack.StartingDp < 0 || pack.Activities is null || pack.Replies is null)
             throw new CampaignException("error.pack");
         _packId = pack.Id;
-        _startingDp = pack.StartingDp;
+        _pack = pack;
         _challenge = pack.Challenge;
         Shop = new BoosterCatalog(pack);
         DefaultBooster = pack.Booster?.Id;
@@ -47,10 +49,12 @@ internal sealed class CampaignRules
         Singles = new SingleMarket(pack);
         Display = new CardShowcase(Singles);
         Goods = new ShopGoods(pack, Shop, Retail);
+        Warehouse = new WarehouseService(pack, Shop, Retail, Goods, Singles, Display);
         Supplies = new ShopSupplies(new ShopRestock(pack, Shop, Retail, Goods, Singles, Display));
-        Customers = new ShopCustomers(pack, Goods);
+        Wallet = new ResidentWallet(pack);
+        Customers = new ShopCustomers(pack, Goods, Wallet);
         Roster = new ShopRoster(pack);
-        Rent = new ApartmentRent(pack);
+        Rent = new ApartmentRent(pack, Wallet);
         District = pack.DistrictRoutes.Length == 0 ? null : new DistrictVisits(pack.DistrictRoutes,
             pack.Apartments.Length > 0, _challenge?.RivalId);
         foreach (var activity in pack.Activities)
@@ -61,15 +65,18 @@ internal sealed class CampaignRules
                 throw new CampaignException("error.pack");
     }
 
-    public Duelist Create(string name, EraGender gender, string deckId)
+    public Duelist Create(string name, EraGender gender, string deckId, Registration? registration)
     {
         string normalized = DuelistName.Normalize(name) ?? throw new CampaignException("error.name");
         if (!Enum.IsDefined(gender)) throw new CampaignException("error.gender");
         if (deckId is null || !_deals.TryGetValue(deckId, out var deal))
             throw new CampaignException("error.deck");
-        return new Duelist(Guid.NewGuid(), normalized, gender, deckId, deal.RivalDecks, 1, _startingDp, [])
+        var start = EstateRules.Register(_pack, registration);
+        return new Duelist(Guid.NewGuid(), normalized, gender, deckId, deal.RivalDecks, 1, start.Cash, [])
         {
-            Journal = ShopJournal.Empty with { Funds = new(_startingDp) }
+            Wallets = Wallet.Initial,
+            Estate = EstateRules.Inherit(_pack, start),
+            Journal = ShopJournal.Empty with { Funds = new(start.Cash) }
         };
     }
 
@@ -115,18 +122,19 @@ internal sealed class CampaignRules
     }
 
     public Duelist RecordChallenge(Duelist profile, string challengeId, string session, ChallengeOutcome outcome,
-        int turns, bool personal, bool local)
+        int turns, bool personal, bool local, string? rival)
     {
         bool borrowedWon = profile.Challenge?.Won == true;
         bool personalWon = profile.Challenge?.PersonalWon == true;
         bool victory = outcome == ChallengeOutcome.Win;
         var record = new ChallengeRecord(challengeId, session, outcome, turns, borrowedWon || (!personal && victory))
         {
+            RivalId = rival ?? _challenge?.RivalId ?? "",
             Personal = personal,
             Local = local,
             PersonalWon = personalWon || (personal && victory)
         };
-        if (_challenge == null || !ValidChallenge(record)) throw new CampaignException("error.intent");
+        if (_challenge == null || !ValidChallenge(record) || !profile.RivalDecks.ContainsKey(record.RivalId)) throw new CampaignException("error.intent");
         if (string.Equals(profile.Challenge?.Session, session, StringComparison.OrdinalIgnoreCase))
             throw new CampaignException("error.stale");
         bool firstWin = victory && !(personal ? personalWon : borrowedWon);
@@ -141,6 +149,7 @@ internal sealed class CampaignRules
 
     private bool ValidChallenge(ChallengeRecord record) =>
         _challenge != null && record.ChallengeId == _challenge.Id && record.Turns > 0 &&
+        record.RivalId != null && (record.RivalId == "" || _pack.Rivals.Any(r => r.Id == record.RivalId)) &&
         (!record.Local || record.Personal) &&
         Enum.IsDefined(record.Outcome) && (record.Outcome != ChallengeOutcome.Win ||
                                           (record.Personal ? record.PersonalWon : record.Won)) &&
@@ -155,7 +164,11 @@ internal sealed class CampaignRules
             p.Day < 1 || p.Dp < 0 || p.DeckId is null || !_deals.TryGetValue(p.DeckId, out var deal) ||
             !deal.Matches(p.RivalDecks, save.Cards) || !ValidProgress(p))
             throw new CampaignException("error.profile");
-        return p with { RivalDecks = deal.RivalDecks };
+        return Wallet.Open(p) with
+        {
+            RivalDecks = deal.RivalDecks,
+            Estate = p.Estate ?? EstateRules.Inherit(_pack, EstateRules.Register(_pack, null))
+        };
     }
 
     public RoomDesign? NormalizeRoom(Duelist player, string room, RoomDesign? design) =>
@@ -164,21 +177,24 @@ internal sealed class CampaignRules
     private bool ValidProgress(Duelist profile)
     {
         if (!DistrictVisits.Valid(profile.Clock) || !Rent.Valid(profile) || profile.Home is not { Valid: true }) return false;
+        if (!Household.Valid(profile, _pack.DistrictRoutes)) return false;
         if (profile.RoomDesigns is null || profile.RoomDesigns.Count > HomeDay.Positions.Length) return false;
         foreach (var (room, design) in profile.RoomDesigns)
             if (design == null || NormalizeRoom(profile, room, design) != design || design.IsDefault()) return false;
         if (profile.Clock.Place == "apartment" && District?.CanVisitApartments(profile) != true) return false;
         if (profile.Inventory == null || !DeckRetail.Valid(profile.Retail, profile.Day) ||
             profile.Retail.Lines.Any(line => !Boxes.HasRecipe(line.DeckId))) return false;
+        if (!Wallet.Valid(profile) || !EstateRules.Valid(profile.Estate) || !Warehouse.Valid(profile)) return false;
         if (!Shop.Valid(profile) || !Goods.Packs.Valid(profile) || !Boxes.Valid(profile)
             || !Singles.Valid(profile) || !Display.Valid(profile) || !Goods.Builds.Valid(profile)) return false;
         if (StoryCards != null && profile.BuiltDecks.Any(item => !StoryStock.ValidBox(item.Recipe, StoryCards))) return false;
         if (!ShopLedger.Valid(profile, DistrictVisits.ValidMinute) || !Roster.Valid(profile)) return false;
-        if (!Customers.ValidInquiry(profile) || profile.Journal.Inquiry is { } note &&
-            !DistrictVisits.ValidMinute(note.Minute)) return false;
-        if ((profile.Practice != null || profile.YesterdayPractice != null || profile.TomorrowPractice != null) &&
+        if (!Customers.ValidInquiry(profile, DistrictVisits.ValidMinute)) return false;
+        if (profile.MorePractice.IsDefault || profile.MoreYesterday.IsDefault || profile.MoreTomorrow.IsDefault) return false;
+        if ((profile.Appointments.Any() || profile.Previous.Any() || profile.Upcoming.Any()) &&
             District?.ValidPractice(profile) != true)
             return false;
+        if (profile.LastPracticeScene is { } memory && District?.ValidMemory(profile, memory) != true) return false;
         try { _ = profile.LooseCards(); }
         catch (CampaignException) { return false; }
         if (profile.StoryDeck is { } deck && (StoryCards == null ||

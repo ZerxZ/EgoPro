@@ -2,19 +2,31 @@
 
 [PackReader.Load](PackReader.cs) 接收区分大小写的包内相对路径和 UTF-8 源码。Godot 的资源读取、独立的卡片目录和档案写入各由对应项目处理。加载器按路径序号组装一份 [StoryPack](../contracts/StoryPack.cs)。同一类声明的 ID 必须唯一，重读时从完整的新输入构建，失败不会修改旧快照。
 
+## 开局资产
+
+[星辉城配置](../../content/projects/starcity/data/pack.erc)的 `set_starting_dp` 给出默认现金。另两档用 `set_business_dp`、`set_venture_dp` 一起提供，三档严格递增。`set_contract_debt` 是初始总债，`set_property_arrears` 是其中的历史物业欠费，不得为负或超过总额。改档位不重置已建角色的钱包和欠款。
+
+公寓和卡店缺省名称取自 `district.apartment`、`district.shop`。需要显示本档名称的界面文案和署名使用 `{apartment_name}`、`{shop_name}`，日程仍按地点 ID 编写。
+
 ## 街区日程
 
 星辉城按人物 ID 在 [data/schedules](../../content/projects/starcity/data/schedules/) 各写一份 `district_route`。工作日 `set_weekdays` 和周末 `set_weekends` 各含三项，对应 09:00、14:00 和 18:00。`shop` 表示店内，`street` 表示滨海街区，`away` 表示无公开行程，租户空闲时回家，有排班且当班工资足够时到店值班，其他角色不在地图显示。
 
 练习桌对手同时有街区日程时，加载器会检查[邀约对白](../../content/projects/starcity/scripts/text/practice_invite.erk)。预约沿用公开行程的店内或街区地点，空档可以另约在卡店，排班会占用对应时段。见[约练规则](../../docs/P3.md#白栞的试牌邀约)。
 
-让已登记的宿敌申请公寓，可在自己的行程文件里加入 `set_applicant_age(24)`，见[白栞](../../content/projects/starcity/data/schedules/shiori.erc)。省略时不申请。填写时限 18 至 120 的整数岁，须声明活动或相遇场景，工作日和周末合计至少一个 `away` 时段。年龄不会自动签约。排班另用 `set_shift_wage(12)`，每班工资为 1 至 9999 的整数 DP，要求有可相遇的活动或场景和至少一个空闲时段。
+让已登记的成年宿敌或住民申请公寓或成为 201 室友，可在自己的行程文件里加入 `set_applicant_age(24)`，见[白栞](../../content/projects/starcity/data/schedules/shiori.erc)。省略时不申请。填写时限 18 至 120 的整数岁，须声明活动或相遇场景，工作日和周末合计至少一个 `away` 时段。年龄不会自动签约。排班另用 `set_shift_wage(12)`，每班工资为 1 至 9999 的整数 DP，要求有可相遇的活动或场景和至少一个空闲时段。
 
-房源在 [data/apartments](../../content/projects/starcity/data/apartments/) 逐间声明。以 [204.erc](../../content/projects/starcity/data/apartments/204.erc) 为例，`apartment_unit("204")` 下的 `set_rent(15)` 指每晚 15 DP，`set_nights(7)` 指一期七晚。房号与文件名一致，仅接受 202 至 208，201 留给店长。两个字段都必填，租金为 1 至 999999 的整数，晚数为 1 至 365 的整数。可省略整个目录。换房和续租均保留签约租金，续租按当前房源的一期晚数追加。
+同住者空闲时按 `set_indoor(["kitchen", "cards", "lounge"])` 的早午晚三个公共房间移动。另可选 `entry`、`corridor`，私密房间不能配置为公共活动点。
+
+[林飒](../../content/projects/starcity/data/schedules/hayate.erc)用 `set_pair_partner("shiori")`、`set_pair_weekday(5)`、`set_pair_scene("friday_duo")` 一组字段声明每周双人练牌。星期为 1 至 7，每天最多一组。两位宿敌都要有行程且在独立场景里发言。次日邀约台词用 `invite.<人物>.<场景>.seen` 和 `.heard`，缺省沿用常规邀约。战果台词可按 `note.<挑战>.<宿敌>.<字段>` 覆盖共用便签。
+
+房源在 [data/apartments](../../content/projects/starcity/data/apartments/) 逐间声明。以 [204.erc](../../content/projects/starcity/data/apartments/204.erc) 为例，`apartment_unit("204")` 下的 `set_rent(15)` 指每晚 15 DP，`set_nights(7)` 指一期七晚。房号与文件名一致，接受 202 至 208 与 301 至 308，201 留给店长。声明三楼须先有二楼房源，玩家完成扩建后才可出租。两个字段都必填，租金为 1 至 999999 的整数，晚数为 1 至 365 的整数。可省略整个目录。换房保留原租约，续租按当前房源的一期晚数追加并应用约好的新价格。玩家可在游戏中设置默认租金或逐户免租，不改变 ERC 房源。
 
 用 [林飒](../../content/projects/starcity/data/schedules/hayate.erc) 的 `set_activity` 复用已有活动和当日限制，或像[涂山清芷](../../content/projects/starcity/data/schedules/tushan_qingzhi.erc) 一样用 `set_scene` 指向含本人发言、未被占用的 ERK。两项互斥，也可都省略。集卡客到店时由柜台处理交易。该声明当前用于主工程，不会自动为住民 Mod 注册行程。
 
-让在场人物参与[到店选购](../../docs/P3.md#自动营业与展柜流水)时，在同一行程中同时设置 `set_budget` 和 `set_preference`。预算为 1 至 999999 的整数 DP，按天重置。顾客按预算依次选购自组、预组、密封包，再按偏好挑选散卡。偏好填 `"N"`、`"R"`、`"SR"` 或 `"UR"`，宿敌还可填 `"deck"` 取当前角色档为其分配的卡组。两项都省略则只在场，不自动买卡。
+[居民钱包](../../docs/P3.md#居民钱包与租金对账)按行程人物 ID 保存。可选的 `set_wallet_dp` 是初次建立钱包时的现金，省略取 `set_budget` 的值，两者均省略则为 0。`set_daily_income` 指当日店外收入，省略为 0。`set_weekend_income` 省略沿用平日金额。`set_living_cost` 为每日支出，省略为 0。换日收租后结算刚度过的一天，余额最低为零。上述金额都接受 0 至 999999 的整数 DP。显式 0 和省略不同。行程新增居民只初始化新 ID，读档不补满其他人的钱包。例见[白栞](../../content/projects/starcity/data/schedules/shiori.erc)。
+
+让在场人物参与[到店选购](../../docs/P3.md#自动营业与展柜流水)时，在同一行程中同时设置 `set_budget` 和 `set_preference`。预算为 1 至 999999 的整数 DP，按天重置。购买时先预留房租和未付旧账，实际支出不超过可用现金。顾客按预算依次选购自组、预组、密封包，再按偏好挑选散卡。偏好填 `"N"`、`"R"`、`"SR"` 或 `"UR"`，宿敌还可填 `"deck"` 取当前角色档为其分配的卡组。两项都省略则只在场，不自动买卡。
 
 ## 界面主题
 

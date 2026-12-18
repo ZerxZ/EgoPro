@@ -32,9 +32,9 @@ public sealed partial class Campaign
         _pendingSingle = null;
     }
 
-    public Duelist Create(string name, EraGender gender, string deckId)
+    public Duelist Create(string name, EraGender gender, string deckId, Registration? registration = null)
     {
-        var duelist = _rules.Create(name, gender, deckId);
+        var duelist = _rules.Create(name, gender, deckId, registration);
         return Select(_store.Write(duelist, previous: null));
     }
 
@@ -166,12 +166,15 @@ public sealed partial class Campaign
         return ShopSupplies.Withdraw(next, Merchandise.Single, code: code);
     });
 
-    public Duelist SellDisplayed(int slot) => ChangeDisplay(player =>
+    public Duelist SellDisplayed(int slot, string buyer = "") => ChangeDisplay(player =>
     {
-        if (player.Journal.Inquiry is { } note &&
-            player.Showcase.Slots.FirstOrDefault(c => c.Slot == slot) is { } card && note.Code == card.Code &&
-            Inquiry() is { Active: true } view)
-            return _rules.Customers.Deliver(player, card, view);
+        if (player.Showcase.Slots.FirstOrDefault(c => c.Slot == slot) is { } card)
+        {
+            if (ActiveInquiryFor(player, card, buyer) is { } view)
+                return _rules.Customers.Deliver(player, card, view);
+            if (buyer.Length > 0) throw new CampaignException("error.stale");
+        }
+        else if (buyer.Length > 0) throw new CampaignException("error.stale");
         return _rules.Display.Sell(player, slot);
     });
 
@@ -234,11 +237,11 @@ public sealed partial class Campaign
     }
 
     public Duelist RecordChallenge(Guid profileId, string challengeId, string session, ChallengeOutcome outcome,
-        int turns, bool personal = false, bool local = false)
+        int turns, bool personal = false, bool local = false, string? rival = null)
     {
         var before = RequireCurrent();
         if (before.Profile.Id != profileId) throw new CampaignException("error.stale");
-        var next = _rules.RecordChallenge(before.Profile, challengeId, session, outcome, turns, personal, local);
+        var next = _rules.RecordChallenge(before.Profile, challengeId, session, outcome, turns, personal, local, rival);
         return Select(_store.Write(next, before));
     }
 
@@ -248,12 +251,11 @@ public sealed partial class Campaign
         var profile = before.Profile;
         if (profile.Day == int.MaxValue) throw new CampaignException("error.limit");
         var closed = CloseForNight(profile, protectDraft);
-        var settled = _rules.Rent.CloseNight(closed);
-        var next = settled with
+        var settled = _rules.Wallet.NextMorning(_rules.Rent.CloseNight(closed));
+        var next = settled.AdvancePracticeDay() with
         {
             Day = profile.Day + 1, CompletedToday = [], Clock = new(), Home = profile.Home.NextMorning(),
             Journal = settled.Journal with { YesterdayFunds = profile.Journal.Funds, Funds = new(settled.Dp) },
-            YesterdayPractice = closed.Practice?.Close(), Practice = closed.TomorrowPractice, TomorrowPractice = null
         };
         return Select(_store.Write(next, before));
     }

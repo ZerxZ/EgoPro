@@ -1,24 +1,25 @@
 extends RefCounted
 
 static func run(flow: Node) -> void:
-	for key in ["New","Skip","Continue","Skip","Choice_1","ConfirmDeck","Advance","Advance","Advance"]:
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
+			"ExploreDistrict","Location_shop","DistrictGo"]:
 		await flow._press(key)
 	await flow._page("city")
 	if flow.failed: return
-	await flow._press("CardShop")
+	await flow._press("DistrictGo")
 	await flow._press("Pack_starter_pack")
 	await flow._press("BuyPack")
 	await flow._press("Pack5")
 	await flow._page("booster")
 	if flow.failed: return
 	var app: Node = flow.app
-	if app.current._quantity.count != 5 or app.current._store.quote.options.size() != 7:
-		flow._fail("expected 5 packs selected, 7 affordable")
+	if app.current._quantity.count != 5 or app.current._store.quote.options.size() != 10:
+		flow._fail("expected 5 packs selected, full 10-pack batch affordable")
 		return
 	await flow._press("Back")
 	await flow._page("booster")
 	if flow.failed: return
-	if app.current._store.dp != 600 or app.current._store.sealed_count != 0:
+	if app.current._store.dp != 10_000 or app.current._store.sealed_count != 0:
 		flow._fail("cancelled batch modified stock")
 		return
 	if "28-retail" in flow.shot_names or "28-shop" in flow.shot_names:
@@ -28,9 +29,11 @@ static func run(flow: Node) -> void:
 	await flow._press("Back")
 	await flow._page("city")
 	if "28-shop" in flow.shot_names:
-		await flow._press("StreetChallenge")
+		for key in ["Location_street","DistrictGo","DistrictGo"]:
+			await flow._press(key)
 		await preload("booster_check.gd").run(flow)
-		await flow._press("Back")
+		for key in ["Back","Location_shop","DistrictGo"]:
+			await flow._press(key)
 	if "28-batch" in flow.shot_names and not flow.failed:
 		await _batch(flow)
 	if not flow.failed:
@@ -44,7 +47,7 @@ static func _trade(flow: Node) -> void:
 	for key in ["SKU_chrono_dragon","Contents","Card_0","CloseCardZoom","Back","SKU_astral_mecha","Restock","CancelTrade"]:
 		await flow._press(key)
 	if flow.failed: return
-	if app.current._store.dp != 600 or app.current._store.quantity:
+	if app.current._store.dp != 10_000 or app.current._store.quantity:
 		flow._fail("cancelled box order charged DP")
 		return
 	for key in ["Restock","ConfirmTrade","ListPremium"]:
@@ -61,7 +64,7 @@ static func _trade(flow: Node) -> void:
 	await flow._page("retail","28-sold" if flow.get_window().size.x == 1440 else "")
 	if flow.failed: return
 	var ledger: Dictionary = app.current._store
-	if ledger.revenue != 380 or ledger.profit != 80 or ledger.dp != 680 or ledger.quantity or ledger.status != "fulfilled":
+	if ledger.revenue != 380 or ledger.profit != 80 or ledger.dp != 10_080 or ledger.quantity or ledger.status != "fulfilled":
 		flow._fail("retail totals or quota")
 		return
 	await flow._press("Back")
@@ -70,7 +73,9 @@ static func _trade(flow: Node) -> void:
 
 static func _batch(flow: Node) -> void:
 	var app: Node = flow.app
-	for key in ["Visit_shop","Advance","Advance","Advance","CardShop","Pack_starter_pack"]:
+	await flow._press("Visit_shop")
+	await preload("district_check.gd")._read(flow)
+	for key in ["DistrictGo","Pack_starter_pack"]:
 		await flow._press(key)
 	await flow._page("booster")
 	if flow.failed: return

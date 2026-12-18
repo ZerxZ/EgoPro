@@ -20,9 +20,9 @@ public sealed partial class ApartmentUnitConfig
     internal static ApartmentUnit Read(string path, ConfigDecl source)
     {
         if (!int.TryParse(source.Key, NumberStyles.None, CultureInfo.InvariantCulture, out int suite)
-            || suite is < ApartmentUnit.MinSuite or > ApartmentUnit.MaxSuite
+            || !ApartmentUnit.IsValidSuite(suite)
             || source.Key != suite.ToString(CultureInfo.InvariantCulture))
-            throw new InvalidDataException($"{path} 201 为店主自住，出租房号须为 {ApartmentUnit.MinSuite} 至 {ApartmentUnit.MaxSuite}");
+            throw new InvalidDataException($"{path} 201 为店主自住，出租房号须为每层 1 至 {ApartmentUnit.RoomsPerFloor} 号（{ApartmentUnit.BaseFloor} 至 {ApartmentUnit.MaxFloor} 楼）");
         if (path != $"data/apartments/{source.Key}.erc")
             throw new InvalidDataException($"{path} 房源须放在 data/apartments/{source.Key}.erc");
 

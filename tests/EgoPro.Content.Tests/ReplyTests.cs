@@ -39,6 +39,7 @@ public sealed partial class PackReaderTests
         var files = Sample().Where(entry => !entry.Key.StartsWith("data/replies/", StringComparison.Ordinal)
                                             && !entry.Key.StartsWith("scripts/scenes/reply_", StringComparison.Ordinal))
             .ToDictionary(StringComparer.Ordinal);
+        files[ChallengePath] = files[ChallengePath].Replace("set_clue_activity(\"shiori\")", "");
         var pack = PackReader.Load(files);
         Assert.Empty(pack.Replies);
         Assert.DoesNotContain(pack.Scenes.Keys, id => id.StartsWith("reply_", StringComparison.Ordinal));

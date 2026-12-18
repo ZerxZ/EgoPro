@@ -8,10 +8,10 @@ namespace EgoPro.Journey.Tests;
 public sealed class HousingTests : StarCityCase
 {
     [Fact]
-    public void OnlyAdultRivalsWithAFreePeriodCanApplyThroughTheirOwnRoute()
+    public void OnlyRegisteredAdultsWithAFreePeriodCanApplyThroughTheirOwnRoute()
     {
         const string key = "data/schedules/shiori.erc";
-        const string resident = "data/schedules/tushan_qingzhi.erc";
+        const string guest = "data/schedules/harbor_collector.erc";
         var files = new Dictionary<string, string>(Files);
         foreach (var invalid in new[] { "0", "17", "121", "18.5", "4294967314", "\"24\"" })
         {
@@ -21,11 +21,14 @@ public sealed class HousingTests : StarCityCase
         files[key] = Files[key].Replace("\"away\"", "\"street\"");
         Assert.Contains(key, Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
         files[key] = Files[key].Replace("set_applicant_age(24)", "");
-        var routes = PackReader.Load(files).DistrictRoutes;
-        Assert.Equal(0, routes.Single(r => r.Id == "shiori").ApplicantAge);
-        Assert.Equal(23, routes.Single(r => r.Id == "hayate").ApplicantAge);
-        files[resident] += "\n    set_applicant_age(24)";
-        Assert.Contains(resident, Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
+        var routes = PackReader.Load(files).DistrictRoutes.ToDictionary(r => r.Id);
+        Assert.Equal(0, routes["shiori"].ApplicantAge);
+        Assert.Equal(23, routes["hayate"].ApplicantAge);
+        Assert.Equal(26, routes["tushan_qingzhi"].ApplicantAge);
+        Assert.Equal(22, routes["tushan_feiying"].ApplicantAge);
+        Assert.Equal(0, routes["tushan_ruotao"].ApplicantAge);
+        files[guest] += "\n    set_applicant_age(24)";
+        Assert.Contains(guest, Assert.Throws<InvalidDataException>(() => PackReader.Load(files)).Message);
     }
 
     [Fact]

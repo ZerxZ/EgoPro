@@ -32,13 +32,11 @@ internal static class SinglePresenter
         var cards = new Map();
         var rows = new Items();
         var grades = new Dictionary<int, string>();
-        var inquiry = counter.Inquiry;
-        result["inquiry"] = new Map();
+        var buyOffers = new Dictionary<int, SingleOffer>();
         foreach (var offer in counter.Offers())
         {
             int id = offer.Code;
-            if (inquiry?.Item.Code == id && offer.Action == SingleAction.Buy)
-                result["inquiry"] = InquiryPresenter.Show(story, files, inquiry, offer, player);
+            if (offer.Action == SingleAction.Buy) buyOffers[id] = offer;
             if (offer.Rarity.Length > 0) grades[id] = offer.Rarity;
             if (!refresh && !cards.ContainsKey(id)) cards[id] = CardPreview.Show(story, id);
             rows.Add(new Map
@@ -50,6 +48,21 @@ internal static class SinglePresenter
                 ["day"] = offer.Day, ["remaining"] = offer.Remaining, ["disabled"] = offer.Limit == 0
             });
         }
+        var inquiries = counter.Inquiries;
+        var primary = counter.Inquiry;
+        var inquiryList = new Items();
+        var primaryMap = new Map();
+        foreach (var view in inquiries)
+        {
+            if (!buyOffers.TryGetValue(view.Item.Code, out var offer)) continue;
+            var mapped = InquiryPresenter.Show(story, files, view, offer, player);
+            inquiryList.Add(mapped);
+            if (primary != null && view.Item.Buyer == primary.Item.Buyer) primaryMap = mapped;
+        }
+        result["inquiry"] = primaryMap;
+        result["inquiries"] = inquiryList;
+        result["selected_inquiry"] = counter.SelectedInquiry;
+        result["arrivals"] = InquiryPresenter.Summary(inquiries);
         var slots = new Items();
         foreach (var (card, offer, canSell) in counter.Display.Shelf(player))
         {
@@ -60,6 +73,7 @@ internal static class SinglePresenter
                 ["rarity"] = grades.GetValueOrDefault(card.Code, ""),
                 ["low"] = offer.Low, ["market"] = offer.Market, ["premium"] = offer.Premium,
                 ["budget"] = offer.Budget, ["served"] = offer.Served, ["can_sell"] = canSell,
+                ["fits"] = DisplayCounter.Fits(player, card.Price),
                 ["tier"] = card.Tier.ToString().ToLowerInvariant()
             });
         }
@@ -83,7 +97,7 @@ internal static class SinglePresenter
         {
             ["mode"] = "checkout", ["code"] = q.Code, ["name"] = story.Cards[q.Code].Name,
             ["count"] = 1, ["price"] = q.UnitPrice, ["total"] = q.UnitPrice,
-            ["before"] = q.Before, ["after"] = q.After, ["slot"] = q.Slot,
+            ["before"] = q.Before, ["after"] = q.After, ["slot"] = q.Slot, ["buyer_id"] = q.Buyer,
             ["buyer"] = q.Buyer.Length == 0 ? "" : ShopJournalPresenter.Customer(story, files, q.Buyer)["name"].AsString()
         };
     }

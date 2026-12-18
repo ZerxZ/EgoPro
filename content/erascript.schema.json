@@ -53,6 +53,132 @@
           "mapValueType": null,
           "literalReader": null
         },
+        "clue": {
+          "name": "clue",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 clue。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "repeat_description": {
+          "name": "repeat_description",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 repeat_description。",
+          "localized": true,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "repeat_scene": {
+          "name": "repeat_scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 repeat_scene。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "place": {
+          "name": "place",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 place。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "duration": {
+          "name": "duration",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 duration。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "accepts": {
+          "name": "accepts",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 accepts。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
         "scene": {
           "name": "scene",
           "valueType": "string",
@@ -148,6 +274,102 @@
           "snippet": "set_description(\"${1:description}\")"
         },
         {
+          "name": "set_clue",
+          "signature": {
+            "parameters": [
+              {
+                "name": "clue",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 clue。",
+          "documentation": "【.erc activity】设置 clue。",
+          "snippet": "set_clue(\"${1:clue}\")"
+        },
+        {
+          "name": "set_repeat_description",
+          "signature": {
+            "parameters": [
+              {
+                "name": "repeat_description",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 repeat_description。",
+          "documentation": "【.erc activity】设置 repeat_description。",
+          "snippet": "set_repeat_description(\"${1:repeat_description}\")"
+        },
+        {
+          "name": "set_repeat_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "repeat_scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 repeat_scene。",
+          "documentation": "【.erc activity】设置 repeat_scene。",
+          "snippet": "set_repeat_scene(\"${1:repeat_scene}\")"
+        },
+        {
+          "name": "set_place",
+          "signature": {
+            "parameters": [
+              {
+                "name": "place",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 place。",
+          "documentation": "【.erc activity】设置 place。",
+          "snippet": "set_place(\"${1:place}\")"
+        },
+        {
+          "name": "set_duration",
+          "signature": {
+            "parameters": [
+              {
+                "name": "duration",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 duration。",
+          "documentation": "【.erc activity】设置 duration。",
+          "snippet": "set_duration(\"${1:duration}\")"
+        },
+        {
+          "name": "set_accepts",
+          "signature": {
+            "parameters": [
+              {
+                "name": "accepts",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 accepts。",
+          "documentation": "【.erc activity】设置 accepts。",
+          "snippet": "set_accepts(\"${1:accepts}\")"
+        },
+        {
           "name": "set_scene",
           "signature": {
             "parameters": [
@@ -188,6 +410,128 @@
           "detail": "显式结束当前 activity 作用域",
           "documentation": "【.erc】显式闭合当前 `activity(...)` 作用域块。",
           "snippet": "activity_end()"
+        }
+      ]
+    },
+    {
+      "kind": "apartment_unit",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "涂山公寓出租房源，每间一份文件，ID 为房号，201 为店主自住",
+      "topLevelSnippet": "apartment_unit(\"${1:apartment_unit_key}\")\n    $0",
+      "fields": {
+        "rent": {
+          "name": "rent",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每晚租金（DP）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "nights": {
+          "name": "nights",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "一期租约的晚数",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 365
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_rent",
+          "signature": {
+            "parameters": [
+              {
+                "name": "rent",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每晚租金（DP）",
+          "documentation": "【.erc apartment_unit】每晚租金（DP） 范围 [1, 999999]",
+          "snippet": "set_rent(${1:0})"
+        },
+        {
+          "name": "set_nights",
+          "signature": {
+            "parameters": [
+              {
+                "name": "nights",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "一期租约的晚数",
+          "documentation": "【.erc apartment_unit】一期租约的晚数 范围 [1, 365]",
+          "snippet": "set_nights(${1:0})"
+        },
+        {
+          "name": "apartment_unit_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 apartment_unit 作用域",
+          "documentation": "【.erc】显式闭合当前 `apartment_unit(...)` 作用域块。",
+          "snippet": "apartment_unit_end()"
         }
       ]
     },
@@ -2257,6 +2601,189 @@
           "mapValueType": null,
           "literalReader": null
         },
+        "pair_partner": {
+          "name": "pair_partner",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每周约练的另一名宿敌 ID，仅由发起人配置",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "pair_scene": {
+          "name": "pair_scene",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "双方在店练牌时的独立 ERK 场景",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "pair_weekday": {
+          "name": "pair_weekday",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每周约练日，1 至 7 对应周一至周日",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 7
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "wallet_dp": {
+          "name": "wallet_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "首次建立住户钱包时的现金（DP），省略时取每日消费上限",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 0,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "daily_income": {
+          "name": "daily_income",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每天清晨到账的店外收入（DP），省略为 0",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 0,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "weekend_income": {
+          "name": "weekend_income",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "周末店外收入，省略沿用平日收入",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 0,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "living_cost": {
+          "name": "living_cost",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每晚结算后扣除的生活支出，最多扣至余额为零",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 0,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "indoor": {
+          "name": "indoor",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "同住者空闲时早午晚所在的公共房间",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
         "budget": {
           "name": "budget",
           "valueType": "int",
@@ -2265,7 +2792,7 @@
           "isSymbolic": false,
           "recurseSymbolicObject": false,
           "allowRemoveVerb": false,
-          "description": "每日散卡消费上限（DP），与 preference 同时设置或省略",
+          "description": "每日店内消费上限（DP），与 preference 同时设置或省略",
           "localized": null,
           "required": false,
           "range": {
@@ -2307,6 +2834,54 @@
           "keyReference": null,
           "mapValueType": null,
           "literalReader": "TryReadString"
+        },
+        "applicant_age": {
+          "name": "applicant_age",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "申请入住公寓的居民年龄。仅限成年申请人，未申请时省略",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 18,
+            "item2": 120
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "shift_wage": {
+          "name": "shift_wage",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "空闲时可在卡店值班，每班工资（DP）。不接班时省略",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 9999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
         },
         "weekdays": {
           "name": "weekdays",
@@ -2403,6 +2978,150 @@
           "snippet": "set_scene(\"${1:scene}\")"
         },
         {
+          "name": "set_pair_partner",
+          "signature": {
+            "parameters": [
+              {
+                "name": "pair_partner",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每周约练的另一名宿敌 ID，仅由发起人配置",
+          "documentation": "【.erc district_route】每周约练的另一名宿敌 ID，仅由发起人配置",
+          "snippet": "set_pair_partner(\"${1:pair_partner}\")"
+        },
+        {
+          "name": "set_pair_scene",
+          "signature": {
+            "parameters": [
+              {
+                "name": "pair_scene",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "双方在店练牌时的独立 ERK 场景",
+          "documentation": "【.erc district_route】双方在店练牌时的独立 ERK 场景",
+          "snippet": "set_pair_scene(\"${1:pair_scene}\")"
+        },
+        {
+          "name": "set_pair_weekday",
+          "signature": {
+            "parameters": [
+              {
+                "name": "pair_weekday",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每周约练日，1 至 7 对应周一至周日",
+          "documentation": "【.erc district_route】每周约练日，1 至 7 对应周一至周日 范围 [1, 7]",
+          "snippet": "set_pair_weekday(${1:0})"
+        },
+        {
+          "name": "set_wallet_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "wallet_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "首次建立住户钱包时的现金（DP），省略时取每日消费上限",
+          "documentation": "【.erc district_route】首次建立住户钱包时的现金（DP），省略时取每日消费上限 范围 [0, 999999]",
+          "snippet": "set_wallet_dp(${1:0})"
+        },
+        {
+          "name": "set_daily_income",
+          "signature": {
+            "parameters": [
+              {
+                "name": "daily_income",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每天清晨到账的店外收入（DP），省略为 0",
+          "documentation": "【.erc district_route】每天清晨到账的店外收入（DP），省略为 0 范围 [0, 999999]",
+          "snippet": "set_daily_income(${1:0})"
+        },
+        {
+          "name": "set_weekend_income",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekend_income",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "周末店外收入，省略沿用平日收入",
+          "documentation": "【.erc district_route】周末店外收入，省略沿用平日收入 范围 [0, 999999]",
+          "snippet": "set_weekend_income(${1:0})"
+        },
+        {
+          "name": "set_living_cost",
+          "signature": {
+            "parameters": [
+              {
+                "name": "living_cost",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每晚结算后扣除的生活支出，最多扣至余额为零",
+          "documentation": "【.erc district_route】每晚结算后扣除的生活支出，最多扣至余额为零 范围 [0, 999999]",
+          "snippet": "set_living_cost(${1:0})"
+        },
+        {
+          "name": "set_indoor",
+          "signature": {
+            "parameters": [
+              {
+                "name": "indoor",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "同住者空闲时早午晚所在的公共房间",
+          "documentation": "【.erc district_route】同住者空闲时早午晚所在的公共房间",
+          "snippet": "set_indoor(\"${1:item}\")"
+        },
+        {
+          "name": "add_indoor",
+          "signature": {
+            "parameters": [
+              {
+                "name": "indoor",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 indoor 列表项",
+          "documentation": "【.erc district_route】追加 indoor 列表项",
+          "snippet": "add_indoor(\"${1:item}\")"
+        },
+        {
           "name": "set_budget",
           "signature": {
             "parameters": [
@@ -2414,8 +3133,8 @@
             ],
             "variadic": null
           },
-          "detail": "每日散卡消费上限（DP），与 preference 同时设置或省略",
-          "documentation": "【.erc district_route】每日散卡消费上限（DP），与 preference 同时设置或省略 范围 [1, 999999]",
+          "detail": "每日店内消费上限（DP），与 preference 同时设置或省略",
+          "documentation": "【.erc district_route】每日店内消费上限（DP），与 preference 同时设置或省略 范围 [1, 999999]",
           "snippet": "set_budget(${1:0})"
         },
         {
@@ -2433,6 +3152,38 @@
           "detail": "可负担的散卡中优先选此稀有度。宿敌可填 deck，优先自己本档卡组中的卡",
           "documentation": "【.erc district_route】可负担的散卡中优先选此稀有度。宿敌可填 deck，优先自己本档卡组中的卡 允许 N / R / SR / UR / deck",
           "snippet": "set_preference(\"${1|N,R,SR,UR,deck|}\")"
+        },
+        {
+          "name": "set_applicant_age",
+          "signature": {
+            "parameters": [
+              {
+                "name": "applicant_age",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "申请入住公寓的居民年龄。仅限成年申请人，未申请时省略",
+          "documentation": "【.erc district_route】申请入住公寓的居民年龄。仅限成年申请人，未申请时省略 范围 [18, 120]",
+          "snippet": "set_applicant_age(${1:0})"
+        },
+        {
+          "name": "set_shift_wage",
+          "signature": {
+            "parameters": [
+              {
+                "name": "shift_wage",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "空闲时可在卡店值班，每班工资（DP）。不接班时省略",
+          "documentation": "【.erc district_route】空闲时可在卡店值班，每班工资（DP）。不接班时省略 范围 [1, 9999]",
+          "snippet": "set_shift_wage(${1:0})"
         },
         {
           "name": "set_weekdays",
@@ -3692,6 +4443,90 @@
           "mapValueType": null,
           "literalReader": null
         },
+        "business_dp": {
+          "name": "business_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 business_dp。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "venture_dp": {
+          "name": "venture_dp",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 venture_dp。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "contract_debt": {
+          "name": "contract_debt",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 contract_debt。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "property_arrears": {
+          "name": "property_arrears",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 property_arrears。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
         "starting_dp": {
           "name": "starting_dp",
           "valueType": "int",
@@ -3748,6 +4583,70 @@
           "detail": "设置 welcome。",
           "documentation": "【.erc story_pack】设置 welcome。",
           "snippet": "set_welcome(\"${1:welcome}\")"
+        },
+        {
+          "name": "set_business_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "business_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 business_dp。",
+          "documentation": "【.erc story_pack】设置 business_dp。",
+          "snippet": "set_business_dp(${1:0})"
+        },
+        {
+          "name": "set_venture_dp",
+          "signature": {
+            "parameters": [
+              {
+                "name": "venture_dp",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 venture_dp。",
+          "documentation": "【.erc story_pack】设置 venture_dp。",
+          "snippet": "set_venture_dp(${1:0})"
+        },
+        {
+          "name": "set_contract_debt",
+          "signature": {
+            "parameters": [
+              {
+                "name": "contract_debt",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 contract_debt。",
+          "documentation": "【.erc story_pack】设置 contract_debt。",
+          "snippet": "set_contract_debt(${1:0})"
+        },
+        {
+          "name": "set_property_arrears",
+          "signature": {
+            "parameters": [
+              {
+                "name": "property_arrears",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 property_arrears。",
+          "documentation": "【.erc story_pack】设置 property_arrears。",
+          "snippet": "set_property_arrears(${1:0})"
         },
         {
           "name": "set_starting_dp",
@@ -3817,6 +4716,27 @@
           "recurseSymbolicObject": false,
           "allowRemoveVerb": false,
           "description": "设置 deck。",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": null
+        },
+        "clue_activity": {
+          "name": "clue_activity",
+          "valueType": "string",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "设置 clue_activity。",
           "localized": null,
           "required": false,
           "range": null,
@@ -3922,6 +4842,22 @@
           "detail": "设置 deck。",
           "documentation": "【.erc street_challenge】设置 deck。",
           "snippet": "set_deck(\"${1:deck}\")"
+        },
+        {
+          "name": "set_clue_activity",
+          "signature": {
+            "parameters": [
+              {
+                "name": "clue_activity",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "设置 clue_activity。",
+          "documentation": "【.erc street_challenge】设置 clue_activity。",
+          "snippet": "set_clue_activity(\"${1:clue_activity}\")"
         },
         {
           "name": "set_reward_dp",

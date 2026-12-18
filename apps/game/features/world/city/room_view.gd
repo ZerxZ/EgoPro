@@ -3,6 +3,7 @@ extends Control
 ## 横屏使用同一张原画和同一套热点坐标，两侧的导航按安全区分开布局。
 const Decor := preload("room_decor.gd")
 const Hotspot := preload("room_hotspot.gd")
+const Stage := preload("housemate_stage.gd")
 const ROOMS := {
 	"common":["kitchen","lounge","cards","bath"],
 	"east":["corridor","entry","bedroom","bedroom2"],
@@ -13,6 +14,7 @@ var _panorama := false
 var _corridor := false
 var _matte := ColorRect.new()
 var _scene := TextureRect.new()
+var _stage: Stage
 
 static func layout(room: String, design: Dictionary) -> String:
 	var replacement: String = design.get("layout","")
@@ -84,13 +86,28 @@ func show_actor(path: String) -> void:
 	actor.anchor_top = .06
 	actor.anchor_bottom = 1.24
 
+func show_housemates(mates: Array, words: Dictionary, on_pick: Callable, rails_shown := true) -> void:
+	if _stage:
+		_stage.hide()
+		_stage.queue_free()
+		_stage = null
+	if mates.is_empty(): return
+	_stage = Stage.new()
+	add_child(_stage)
+	_stage.setup(mates,words,on_pick,rails_shown)
+
+func focus_housemate(active_id: String) -> void:
+	if _stage: _stage.highlight(active_id)
+
 func hints(enabled: bool) -> void:
 	for child in _scene.get_children():
 		if child is Hotspot: child.visible = enabled
+	if _stage: _stage.set_tags_visible(enabled)
 
 func panorama(enabled: bool) -> void:
 	_panorama = enabled
 	_arrange()
+	if _stage: _stage.set_rails_visible(not enabled)
 
 func _arrange() -> void:
 	if not _scene.texture or size.y <= 0: return

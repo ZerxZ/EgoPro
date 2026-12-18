@@ -1,6 +1,6 @@
 @EVENT("welcome_tushan")
 @KOJO keys_on_the_contract
-    tushan_qingzhi.normal: 我是涂山清芷。签下这份契约，公寓楼下那间遗产卡店就归你照看。每月的账，我们一起核。
+    tushan_qingzhi.normal: 我是涂山清芷。签了这份继承契约，整栋公寓、楼下的卡店，还有地下室就都归你了。前店主留下的账，我陪你一起核。
     tushan_ruotao.smile: 我叫若桃，二〇一收拾好啦！铜钥匙开店，银钥匙回家，别学二姐拿反了。
     tushan_feiying.normal: 咳，我是绯樱，管实战。林飒和白栞一大早就来了。平时抢着跟你决斗，今天倒好，三副牌都放在柜台下，谁也不肯先拆。
     tushan_qingzhi.smile: 门缝里还塞了封盖着旧港邮戳的信。先在这里签个名吧，我好核对收件人。

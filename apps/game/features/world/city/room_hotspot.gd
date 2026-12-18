@@ -11,6 +11,7 @@ var _point: Vector2
 var _motion: Tween
 var _door_number := 0
 var _own := false
+var _locked := false
 
 func setup(title: String, icon_id: String, zone: Rect2, point: Vector2, activate: Callable) -> void:
 	accessibility_name = title
@@ -40,9 +41,10 @@ func setup(title: String, icon_id: String, zone: Rect2, point: Vector2, activate
 		event.connect(_paint)
 	_paint()
 
-func number_door(number: int, own: bool) -> void:
+func number_door(number: int, own: bool, locked := false) -> void:
 	_door_number = number
 	_own = own
+	_locked = locked
 	_caption.custom_minimum_size.x = 23
 	_caption.add_theme_font_override("font", get_tree().root.get_meta("card_emphasis"))
 	_paint()
@@ -60,16 +62,18 @@ func _paint() -> void:
 	_tag.visible = active or plate
 	if not _tag.visible: return
 	if plate: _caption.text = accessibility_name if active else "%02d" % _door_number
-	_icon.visible = not plate
+	_icon.visible = (not plate) or (_locked and active)
 	var own_plate := _own and not active
-	var face := Skylight.panel(Palette.gold() if own_plate else Color(Palette.paper(),.94),22 if plate else 6)
+	var fill := Palette.gold() if own_plate else (Color(Palette.deep(),.95) if _locked else Color(Palette.paper(),.94))
+	var face := Skylight.panel(fill,22 if plate else 6)
 	face.border_width_bottom = 2
-	face.border_color = Palette.primary()
+	face.border_color = Palette.glow() if _locked else Palette.primary()
 	face.shadow_size = 5
 	face.shadow_color = Color(Palette.night(),.19)
 	_tag.add_theme_stylebox_override("panel",face)
-	_caption.add_theme_color_override("font_color",Palette.on_gold() if own_plate else Palette.ink())
-	_icon.modulate = Palette.ink()
+	var ink := Palette.on_gold() if own_plate else ((Color.WHITE if active else Palette.glow()) if _locked else Palette.ink())
+	_caption.add_theme_color_override("font_color",ink)
+	_icon.modulate = Palette.glow() if _locked else Palette.ink()
 	_tag.reset_size()
 	_place()
 	if get_tree().root.get_meta("reduce_motion",false): return

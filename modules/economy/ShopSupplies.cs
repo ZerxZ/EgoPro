@@ -51,9 +51,11 @@ public sealed class ShopSupplies(ShopRestock restock)
         if (row.Target == 0)
             return row.Refill == RefillStatus.None && row.Cost == 0 && row.Slot == 0 && !row.Premium;
         if (row.Outcome is not (ShopOutcome.Manual or ShopOutcome.Auto)) return false;
+        if (row.Refill == RefillStatus.FromWarehouse && row.Kind == Merchandise.Built) return false;
         if (row.Kind == Merchandise.Single)
         {
             if (row.Target > Showcase.Capacity || row.Slot is < 1 or > Showcase.Capacity || row.Premium) return false;
+            if (row.Refill == RefillStatus.Done) return true; // 闲置副本零支出，缺货时才按预算购入。
         }
         else if (row.Slot != 0 || row.Tier != default) return false;
         bool purchased = row.Refill == RefillStatus.Done && row.Kind is Merchandise.Pack or Merchandise.Box;

@@ -74,6 +74,8 @@ func _build_header() -> void:
 	_inquiry.setup(words,_body)
 	_inquiry.remember.connect(func(buyer: String, code: int):
 		intent.emit("single_inquiry",{"key":buyer,"count":str(code)}))
+	_inquiry.abandon.connect(func(buyer: String):
+		intent.emit("single_inquiry_abandon",{"key":buyer,"count":"0"}))
 	_inquiry.locate.connect(_locate)
 	_inquiry.inspect.connect(_inspect)
 	_inquiry.dismissed.connect(func():
@@ -82,11 +84,11 @@ func _build_header() -> void:
 	_funds = Skylight.label("",27,Palette.gold())
 	strip.add_child(_funds)
 
-func _locate(action_name: String, code: int, slot: int) -> void:
+func _locate(action_name: String, code: int, slot: int, buyer := "") -> void:
 	_at_door = false
 	if action_name == "show":
 		_switch("display")
-		_window.show_slot(slot)
+		_window.show_slot(slot, buyer)
 	elif action_name == _mode:
 		_directory.show_code(code)
 	else:
@@ -134,9 +136,9 @@ func _order(key: String, count: int) -> void:
 	if _bill or _zoom: return
 	intent.emit("single_"+_mode,{"key":key,"count":str(count)})
 
-func _rack_action(verb: String) -> void:
+func _rack_action(verb: String, buyer := "") -> void:
 	if not _bill and not _zoom:
-		intent.emit("single_"+verb,{"count":str(_window.slot)})
+		intent.emit("single_"+verb,{"count":str(_window.slot),"key":buyer})
 
 func refresh(model: Dictionary) -> void:
 	if model.has("journal"):
@@ -146,15 +148,21 @@ func refresh(model: Dictionary) -> void:
 			_window.present(store)
 		_window.journal.present(model.journal)
 		return
+	var prev_arrived := {}
+	var prev_ready := {}
+	for entry: Dictionary in store.get("inquiries",[]):
+		if entry.get("recorded",false):
+			prev_arrived[str(entry.id)] = bool(entry.get("arrived",false))
+			prev_ready[str(entry.id)] = bool(entry.get("ready",false))
 	var delta: Dictionary = model.store
-	var recorded: bool = store.inquiry.get("action","") == "ask" and delta.inquiry.get("active",false)
 	store.erase("done")
 	store.erase("pending")
 	store.merge(delta,true)
 	_inquiry.present(store)
-	if recorded:
+	if _inquiry.consume_reopen():
 		_window.present(store)
-		_inquiry.open(false)
+		if _inquiry.visible: _inquiry.open(false)
+		elif not get_viewport().gui_get_focus_owner(): _window.focus_slot()
 		return
 	_funds.text = words["challenge.balance"].format(store)
 	if store.has("pending"):
@@ -177,7 +185,22 @@ func refresh(model: Dictionary) -> void:
 	else:
 		_directory.present(_mode,store,false)
 		if not get_viewport().gui_get_focus_owner(): _tabs[_mode].grab_focus()
-	if store.has("done"): _show_change(store.done)
+	var arrival_note := _new_arrival_note(prev_arrived, prev_ready)
+	if store.has("done"):
+		_show_change(store.done, arrival_note)
+	elif not arrival_note.is_empty():
+		_show_banner(arrival_note)
+
+func _new_arrival_note(prev_arrived: Dictionary, prev_ready: Dictionary) -> String:
+	for entry: Dictionary in store.get("inquiries",[]):
+		if not entry.get("recorded",false): continue
+		var id := str(entry.id)
+		var card_name := str(store.cards[entry.code].name)
+		if bool(entry.get("ready",false)) and not prev_ready.get(id,false):
+			return words["inquiry.toast_ready"].format({"buyer":entry.buyer,"card":card_name})
+		if bool(entry.get("arrived",false)) and not prev_arrived.get(id,false):
+			return words["inquiry.toast_arrived"].format({"buyer":entry.buyer,"card":card_name})
+	return ""
 
 func _show_bill(receipt: Dictionary) -> void:
 	_toast.hide()
@@ -194,13 +217,14 @@ func _show_bill(receipt: Dictionary) -> void:
 func _decide(confirmed: bool) -> void:
 	if _bill and not _zoom: intent.emit("single_confirm" if confirmed else "single_cancel",{})
 
-func _show_change(result: Dictionary) -> void:
+func _show_change(result: Dictionary, suffix := "") -> void:
 	GameSfx.play(self,&"purchase")
 	var caption := result.duplicate()
 	caption.action = words["counter.checkout" if result.mode=="checkout" else "singles."+result.mode]
 	caption.delta = "%+d" % (result.after-result.before)
 	_toast.text = words["singles.done"].format(caption)
 	if result.get("buyer",""): _toast.text = words["inquiry.sale"].format(caption)
+	if not suffix.is_empty(): _toast.text += "   ·   " + suffix
 	_toast.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_toast.reset_size()
 	if result.mode=="checkout":
@@ -210,6 +234,18 @@ func _show_change(result: Dictionary) -> void:
 		if _toast.get_parent() != canvas: _toast.reparent(canvas,false)
 		_toast.set_anchors_preset(PRESET_TOP_LEFT)
 		_toast.position = Vector2((canvas.size.x-_toast.size.x)*0.5,118)
+	_present_toast()
+
+func _show_banner(message: String) -> void:
+	_toast.text = message
+	_toast.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_toast.reset_size()
+	if _toast.get_parent() != canvas: _toast.reparent(canvas,false)
+	_toast.set_anchors_preset(PRESET_TOP_LEFT)
+	_toast.position = Vector2((canvas.size.x-_toast.size.x)*0.5,118)
+	_present_toast()
+
+func _present_toast() -> void:
 	_toast.show()
 	_toast.modulate.a = 1.0
 	if _fade: _fade.kill()

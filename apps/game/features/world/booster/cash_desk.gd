@@ -1,7 +1,8 @@
 extends PanelContainer
-## 顾客与正被询价的卡并排展示。报价、预算和收款资格来自同一张挂牌。
+## 顾客与正被询价的卡并排展示。报价、预算和收款资格来自同一张挂牌，多位在店顾客求购同卡时可切换交货对象。
 
-signal request(verb: String)
+signal request(verb: String, buyer: String)
+signal buyer_selected(buyer: String)
 signal inspect(card: Dictionary)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
@@ -16,9 +17,12 @@ var _portraits: Dictionary
 var _picture := Control.new()
 var _front := Face.new()
 var _card := {}
+var _listing := {}
+var _active_guest := {}
 var _dialogue: Label
 var _guest_name: Label
 var _budget: Label
+var _buyers := HBoxContainer.new()
 var _name: Label
 var _hint: Label
 var _prices: HBoxContainer
@@ -48,6 +52,9 @@ func setup(words: Dictionary, portraits: Dictionary) -> void:
 	_dialogue = Skylight.label("",24,Palette.ink())
 	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(_dialogue)
+	_buyers.add_theme_constant_override("separation",8)
+	_buyers.hide()
+	body.add_child(_buyers)
 	_name = Skylight.label("",26,Color.WHITE)
 	_hint = Skylight.label("",19,Palette.glow())
 	for label in [_name,_hint]:
@@ -55,16 +62,19 @@ func setup(words: Dictionary, portraits: Dictionary) -> void:
 		body.add_child(label)
 	_prices = Skylight.row(body,8)
 	for tier in ["low","market","premium"]:
-		var button := Style.button(_prices,"Display"+tier.capitalize(),"",request.emit.bind(tier))
+		var button := Style.button(_prices,"Display"+tier.capitalize(),"",request.emit.bind(tier,""))
 		_tiers[tier] = button
 		button.clip_text = true
 		Skylight.fill(button)
 	_trade = Skylight.row(body,12)
 	Style.button(_trade,"DisplayInspect",words["singles.enlarge"],func(): inspect.emit(_card))
-	Style.button(_trade,"DisplayRemove",words["counter.unlist"],request.emit.bind("unlist"))
-	_checkout = Style.button(_trade,"DisplayCheckout","",request.emit.bind("checkout"))
+	Style.button(_trade,"DisplayRemove",words["counter.unlist"],request.emit.bind("unlist",""))
+	_checkout = Style.button(_trade,"DisplayCheckout","",_submit_checkout)
 	Skylight.fill(_checkout)
 	Style.paint(_checkout,false,true)
+
+func _submit_checkout() -> void:
+	request.emit("checkout",str(_active_guest.get("id","")))
 
 func _stage(body: VBoxContainer) -> void:
 	body.add_child(_picture)
@@ -105,11 +115,14 @@ func _fit() -> void:
 	guest.position = Vector2(area.x*(0.745 if _front.visible else 0.50)-guest.size.x*0.5,4)
 
 func present(listing: Dictionary, source: String, sold: bool) -> void:
+	_listing = listing
 	var busy := not listing.is_empty()
 	_front.visible = busy
 	_prices.visible = busy
 	_trade.visible = busy
 	_budget.visible = busy and not listing.served
+	_active_guest = listing.get("guest",{}) if busy else {}
+	_rebuild_buyers(listing.get("guests",[]) if busy else [])
 	var voice := "welcome"
 	if busy:
 		var changed: bool = _card.get("id",0) != listing.code
@@ -123,39 +136,74 @@ func present(listing: Dictionary, source: String, sold: bool) -> void:
 				_motion.tween_property(_front,"scale",Vector2.ONE,0.19)
 		_name.text = _card.name
 		_hint.text = _words["counter.limit"].format(listing)
-		_budget.text = _words["counter.budget"].format(listing)
 		for tier: String in _tiers:
 			var button: Button = _tiers[tier]
 			button.text = _words["counter."+tier].format(listing)
 			button.tooltip_text = button.text
 			Style.paint(button,tier==listing.tier)
-		var status := "collect"
-		voice = "agree"
-		if listing.served:
-			voice = "next"
-			status = "served"
-		elif listing.price > listing.budget:
-			voice = "haggle"
-			status = "over"
-		elif not listing.can_sell: status = "closed"
-		_checkout.text = _words["counter."+status].format(listing)
-		_checkout.disabled = not listing.can_sell
+		voice = _apply_guest_offer(listing, sold)
 	else:
 		_card = {}
 		_name.text = _words["singles.empty" if source.is_empty() else "counter.intro"]
 		_hint.text = _words["single_catalog.reset" if source.is_empty() else "counter.need" if source=="buy" else "counter.help"]
 		if source=="list": voice = "empty"
+		if sold: voice = "sold"
+		_dialogue.text = _words["counter."+voice]
+		var faces := {"agree":"surprised" if listing.get("tier")=="low" else "happy",
+				"next":"proud","empty":"shy","sold":"smile","haggle":"serious"}
+		_guest_name.text = _words["counter.remote" if _portraits.remote else "counter.guest"]
+		var picture: String = _portraits[faces.get(voice,"normal")]
+		guest.texture = load(picture) if not picture.is_empty() else null
+	_fit()
+
+func _apply_guest_offer(listing: Dictionary, sold: bool) -> String:
+	var person := _active_guest
+	var budget := int(person.get("budget", listing.budget))
+	var fits := bool(listing.get("fits", true))
+	var can_sell: bool = not listing.served and fits and listing.price <= budget if not person.is_empty() else bool(listing.can_sell)
+	_budget.text = _words["counter.budget"].format({"budget": budget})
+	var status := "collect"
+	var voice := "agree"
+	if listing.served:
+		voice = "next"
+		status = "served"
+	elif listing.price > budget:
+		voice = "haggle"
+		status = "over"
+	elif not can_sell: status = "closed"
+	_checkout.text = _words["counter."+status].format(listing)
+	_checkout.disabled = not can_sell
 	if sold: voice = "sold"
 	_dialogue.text = _words["counter."+voice]
 	var faces := {"agree":"surprised" if listing.get("tier")=="low" else "happy",
 			"next":"proud","empty":"shy","sold":"smile","haggle":"serious"}
-	var person: Dictionary = listing.get("guest",{})
-	_guest_name.text = person.get("buyer",_words["counter.remote" if _portraits.remote else "counter.guest"])
-	var picture: String = person.get("portrait",_portraits[faces.get(voice,"normal")])
+	_guest_name.text = str(person.get("buyer",_words["counter.remote" if _portraits.remote else "counter.guest"]))
+	var picture: String = str(person.get("portrait",_portraits[faces.get(voice,"normal")]))
 	guest.texture = load(picture) if not picture.is_empty() else null
+	return voice
+
+func _rebuild_buyers(guests: Array) -> void:
+	for child in _buyers.get_children():
+		_buyers.remove_child(child)
+		child.queue_free()
+	_buyers.visible = guests.size() > 1
+	if not _buyers.visible: return
+	for entry: Dictionary in guests:
+		var id := str(entry.get("id",""))
+		var btn := Style.button(_buyers,"DisplayBuyer_"+id,str(entry.get("buyer","")),_pick_buyer.bind(entry))
+		btn.custom_minimum_size = Vector2(0,42)
+		btn.add_theme_font_size_override("font_size",18)
+		Style.paint(btn,id == str(_active_guest.get("id","")))
+
+func _pick_buyer(entry: Dictionary) -> void:
+	_active_guest = entry
+	buyer_selected.emit(str(entry.get("id","")))
+	_rebuild_buyers(_listing.get("guests",[]))
+	_apply_guest_offer(_listing, false)
 	_fit()
 
 func thank(person: Dictionary) -> void:
+	if person.is_empty(): return
 	_guest_name.text = person.buyer
 	_dialogue.text = person.message
 	_budget.hide()

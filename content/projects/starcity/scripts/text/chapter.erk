@@ -6,4 +6,4 @@
     letter.envelope: 信封背面那行小字，还沾着一点海盐。
     letter.inscription: 「要找我，就去旧港。记得把表拨慢三分钟。」
     letter.unsolved: 顺着线索查下去。记在信封上的发现，明天还在。
-    letter.sign: —— {name}，星辉卡店
+    letter.sign: —— {name}，{shop_name}

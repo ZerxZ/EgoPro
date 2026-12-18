@@ -7,13 +7,16 @@ public sealed record ShopCustomer(string Id, string Preference, int Budget, int 
     bool Remote = false);
 
 /// <summary>日历决定谁来店。每次轮到一位顾客时，按刚刚成交后的余货和当日余款重新挑选。</summary>
-public sealed partial class ShopCustomers(StoryPack pack, ShopGoods? goods = null)
+public sealed partial class ShopCustomers(StoryPack pack, ShopGoods? goods = null, ResidentWallet? wallet = null)
 {
+    internal ResidentWallet Wallet { get; } = wallet ?? new(pack);
     private readonly Dictionary<string, DistrictRoute> _customers = pack.DistrictRoutes
         .Where(route => route.Budget > 0).ToDictionary(route => route.Id, StringComparer.Ordinal);
     private readonly Dictionary<int, SinglePrice> _prices = pack.SinglePrices.ToDictionary(item => item.Code);
     private readonly Dictionary<string, HashSet<int>> _decks = pack.Decks.ToDictionary(
         d => d.Id, d => d.Main.Concat(d.Extra).ToHashSet(), StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<int, int>> _initial = pack.Decks.ToDictionary(
+        d => d.Id, d => d.Main.Concat(d.Extra).CountBy(c => c).ToDictionary(), StringComparer.Ordinal);
 
     public bool Enabled => _customers.Count != 0;
 
@@ -24,7 +27,8 @@ public sealed partial class ShopCustomers(StoryPack pack, ShopGoods? goods = nul
             if (!_customers.TryGetValue(id, out var route)) continue;
             if (player.Journal.Today.Any(r => r.Buyer == id && r.Minute == player.Clock.Minute)) continue;
             long spent = player.Journal.Today.Where(r => r.Buyer == id).Sum(r => (long)r.Price);
-            yield return new ShopCustomer(id, route.Preference, route.Budget, (int)Math.Max(0, route.Budget - spent));
+            long remaining = Math.Min(ResidentWallet.ShoppingCash(player, route), Math.Max(0, route.Budget - spent));
+            yield return new ShopCustomer(id, route.Preference, route.Budget, (int)remaining);
         }
     }
 
@@ -45,10 +49,13 @@ public sealed partial class ShopCustomers(StoryPack pack, ShopGoods? goods = nul
 
     internal Duelist Evaluate(Duelist player, IEnumerable<string> present, List<ShopCustomer>? choices)
     {
-        var inquiry = player.Journal.Inquiry;
-        foreach (var visitor in Visitors(player, present).OrderByDescending(v => v.Id == inquiry?.Buyer))
+        player = Wallet.Open(player);
+        var requests = PendingRequests(player);
+        foreach (var visitor in Visitors(player, present)
+                     .OrderBy(v => requests.TryGetValue(v.Id, out var req) ? req.Order : int.MaxValue))
         {
-            if (inquiry?.Buyer == visitor.Id && FindRequested(player, visitor, inquiry.Code) is { } requested)
+            if (requests.TryGetValue(visitor.Id, out var req) &&
+                FindRequested(player, visitor, req.Item.Code) is { } requested)
             {
                 choices?.Add(visitor with { Choice = requested, Status = ShopOutcome.Auto });
                 player = CardShowcase.Checkout(player, requested, visitor.Id);

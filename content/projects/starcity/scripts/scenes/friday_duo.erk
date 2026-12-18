@@ -1,0 +1,10 @@
+@EVENT("friday_duo")
+@KOJO bottle_cap
+    @SCENE card_shop
+    @SHOW shiori normal left
+    @SHOW hayate proud right
+    hayate.proud: 这枚汽水瓶盖放在这里，就当是你盖住的那张卡。轮到我了，对吧？
+    shiori.normal: 嗯。你刚才一看见盖卡，就把手里最后一张牌打出去了。
+    hayate.normal: ……等等。我先用场上的怪兽攻击。你要是现在就翻，我还有后手。
+    shiori.smile: 那我不翻。
+    hayate.smile: 好啊白栞！我对着个空瓶盖想了十分钟，你居然连个陷阱都没盖！

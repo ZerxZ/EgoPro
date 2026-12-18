@@ -2,7 +2,8 @@ extends RefCounted
 
 static func run(flow: Node) -> void:
 	var app: Node = flow.app
-	for key in ["New","Skip","Continue","Skip","Choice_1","ConfirmDeck","Advance","Advance","Advance","CardShop"]:
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
+			"ExploreDistrict","Location_shop","DistrictGo","DistrictGo"]:
 		await flow._press(key)
 	await flow._page("booster","28-catalog")
 	if flow.failed: return
@@ -34,7 +35,8 @@ static func run(flow: Node) -> void:
 	for key in ["BuyPack","StorePack","PackPrev"]:
 		await flow._press(key)
 	if flow.failed: return
-	if app.current._store.dp != 480 or app.current._store.can_unseal:
+	var after_pack := 10_000 - 120
+	if app.current._store.dp != after_pack or app.current._store.can_unseal:
 		flow._fail("sealed theme pack must not fund another pack")
 		return
 	for key in ["PackDirectory","PackStock","Pack_astral_pack","Unseal","OpenPack"]:
@@ -44,7 +46,7 @@ static func run(flow: Node) -> void:
 	if app.current._receipt.paid or app.current._receipt.total != 4 or app.current._receipt.pulls[-1].rarity == "N":
 		flow._fail("theme pack guarantee or duplicate charge")
 		return
-	for key in ["ShowAll","Back","Retail","PersonalBoxes","Contents","Card_0","CloseCardZoom","Back","BuyBox","CancelTrade","Back","Back","Back","StreetChallenge","PersonalRoute","StoryEditor"]:
+	for key in ["ShowAll","Back","Retail","PersonalBoxes","Contents","Card_0","CloseCardZoom","Back","BuyBox","CancelTrade","Back","Back","Back","Location_street","DistrictGo","DistrictGo","PersonalRoute","StoryEditor"]:
 		await flow._press(key)
 	await flow._page("workshop")
 	if flow.failed: return
@@ -91,7 +93,7 @@ static func run(flow: Node) -> void:
 	await flow._press("Source_pack_"+pack+"_"+str(planned))
 	await flow._page("booster")
 	if flow.failed: return
-	if app.current._store.id != pack or app.current._store.dp != 480:
+	if app.current._store.id != pack or app.current._store.dp != after_pack:
 		flow._fail("wrong booster from shortage list or cancelled box charged")
 		return
 	await flow._press("Back")
@@ -117,7 +119,7 @@ static func run(flow: Node) -> void:
 	await flow._page("retail","28-unbox")
 	if flow.failed: return
 	var result: Dictionary = app.current._store
-	if result.done.cards != 44 or result.quantity or result.dp != 480-product.price:
+	if result.done.cards != 44 or result.quantity or result.dp != after_pack-product.price:
 		flow._fail("unboxing did not consume exactly one personal box")
 		return
 	await flow._press("Back")
@@ -160,7 +162,8 @@ static func _catalog(flow: Node) -> void:
 		await flow._page("booster","28-funds")
 		await flow._press("ConfirmFunds")
 		if flow.failed: return
-		if app.current._store.dp != 1000099:
+		var after_grant := 10_000 - 120 - 380 + 999_999
+		if app.current._store.dp != after_grant:
 			flow._fail("debug grant or cancellation incorrect")
 			return
 		await flow._press("BuyBatch")
@@ -170,7 +173,7 @@ static func _catalog(flow: Node) -> void:
 			flow._fail("ten-pack shortcut did not select ten")
 			return
 		await flow._press("Back")
-		if app.current._store.dp != 1000099:
+		if app.current._store.dp != after_grant:
 			flow._fail("cancelled ten-pack quote charged DP")
 			return
 	else: return

@@ -24,8 +24,8 @@ func setup(model: Dictionary) -> void:
 	var column := Skylight.column(Skylight.pad(box,42,38),22)
 	column.add_child(Skylight.label(words["rest.title"],38,Palette.ink()))
 	column.add_child(line(words["rest.note"],25,Palette.muted()))
-	if model.has("pending_invite"):
-		column.add_child(line(words["invite.rest"].format(model.pending_invite),23,Palette.accent()))
+	for pending in model.get("pending_invites",[]):
+		column.add_child(line(words["invite.rest"].format(pending),23,Palette.accent()))
 	if model.unsent:
 		var hint := "letter.ready" if model.clues == model.total else "letter.saved"
 		column.add_child(line(words[hint].format(model),22,Palette.accent()))

@@ -46,7 +46,10 @@ public sealed class RetailCounter
         return Personal ? listed.Union(player.Boxes.Select(b => b.DeckId)) : listed;
     }
 
-    public int Budget(Duelist player) => DeckRetail.Budget(player.Retail.Offer(Product), player.Day);
+    // 同一批盒装在架上或 B1 尚有余货时，进价与售价都按原批次预览。
+    public RetailProduct Offer(Duelist player) => player.Retail.Offer(player.Warehouse.Box(SelectedId)?.Batch ?? Product);
+
+    public int Budget(Duelist player) => DeckRetail.Budget(Offer(player), player.Day);
 
     public string SaleStatus(Duelist player)
     {
@@ -63,7 +66,7 @@ public sealed class RetailCounter
         var before = _campaign.Current ?? throw new CampaignException("error.no_profile");
         var id = Product.DeckId;
         var line = before.Retail.For(id);
-        var product = before.Retail.Offer(Product);
+        var product = Offer(before);
         var after = _market.Trade(before, id, action);
         bool selling = action == RetailAction.Sell;
         return new RetailQuote(action, id, before.Dp, after.Dp, line.Quantity, after.Retail.For(id).Quantity,

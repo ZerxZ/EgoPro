@@ -1,5 +1,5 @@
 ui_text("counter.title")
-    set_text("星辉卡店")
+    set_text("{shop_name}")
 ui_text("counter.display")
     set_text("展柜")
 ui_text("counter.list")

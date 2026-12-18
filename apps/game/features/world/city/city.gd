@@ -3,6 +3,7 @@ extends "res://generated/egogui/page.gd"
 const MapView := preload("district.tscn")
 const Residence := preload("residence.gd")
 const SandboxMenu := preload("res://generated/egogui/sandbox_menu.gd")
+var _estate := preload("estate_overlay.gd").new()
 var _menu: SandboxMenu
 var _model: Dictionary
 var _district: Control
@@ -27,7 +28,10 @@ func setup(model: Dictionary) -> void:
 	else:
 		_open_district()
 		if model.get("return_guest",""): _resume_guest(model.return_guest)
-	if model.get("invite_reply",false): _invites.show()
+	_estate.chosen.connect(intent.emit)
+	if model.has("warehouse") or model.has("estate_reply"):
+		_estate.show(canvas,model)
+	if model.get("invite_reply",false): _invites.show(model.get("invite_actor",""))
 	if model.has("journal"):
 		var stage: Control = _residence if _residence else _district
 		if stage.journal: stage.journal.present(model.journal)
@@ -123,10 +127,11 @@ func _open_menu() -> void:
 	canvas.add_child(_menu)
 	_menu.dismissed.connect(func(): _menu = null)
 	_menu.confirmed.connect(func(): intent.emit("back",{}))
+	_menu.assets_requested.connect(_estate.show.bind(canvas,_model))
 	_menu.setup(_model)
 
 func close_modal() -> bool:
-	if _invites.close(): return true
+	if _estate.cancel() or _invites.close(): return true
 	if _menu:
 		_menu.dismiss()
 		return true

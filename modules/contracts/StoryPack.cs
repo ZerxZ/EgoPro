@@ -11,6 +11,12 @@ public sealed record StoryPack(
     IReadOnlyDictionary<string, string> Texts,
     IReadOnlyDictionary<string, StoryLine[]> Scenes)
 {
+    public int ContractDebt { get; init; }
+    public int PropertyArrears { get; init; }
+    public int BusinessDp { get; init; }
+    public int VentureDp { get; init; }
+    public int[] CashChoices => BusinessDp > 0 ? [StartingDp, BusinessDp, VentureDp] : [StartingDp];
+
     public Deck[] FreeDecks { get; init; } = [];
     // 只允许内容加载时核过来源与卡表的配方，停售后仍可识别已购整盒。
     public FrozenSet<Deck> BaseFreeDecks { get; init; } = FrozenSet<Deck>.Empty;

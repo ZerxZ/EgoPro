@@ -11,6 +11,8 @@ const Activity := preload("room_activity.gd")
 const View := preload("room_view.gd")
 const Visitor := preload("street_visitor.gd")
 const Journal := preload("../booster/journal_button.gd")
+const Housemates := preload("housemate_panel.gd")
+const HousemateTalk := preload("housemate_talk.gd")
 
 var journal: Button
 var _hud := preload("room_hud.gd").new()
@@ -52,11 +54,16 @@ func _show(room: String) -> void:
 		_view.queue_free()
 		_rail.hide()
 		_rail.queue_free()
+	if _unit.is_empty() and not _bedroom_owner(room).is_empty():
+		room = _home.bedroom
 	_room = room
 	_view = View.new()
 	add_child(_view)
 	move_child(_view,0)
 	_view.setup(room,_model.district.next.is_empty(),_design(room))
+	var present := _room_housemates(room)
+	if not present.is_empty():
+		_view.show_housemates(present,_words,_open_talk,_hud.rails_visible)
 	_rail = Rail.new()
 	add_child(_rail)
 	_rail.setup()
@@ -86,9 +93,10 @@ func _show(room: String) -> void:
 		_:
 			_door("corridor",.944,.51,.11)
 			_bedroom()
-	if _unit.is_empty():
+	if _unit.is_empty() and _bedroom_owner(room).is_empty():
 		_rail.action("Decorate",_words["decor.edit"],"layers",_open.bind("design"))
 		if _changed("designs"): _hud.say(_words["decor.saved"])
+	if _unit.is_empty(): _announce_housemate_change()
 	if not _unit.is_empty() and _host.is_empty() and _words.has("flat.tour_"+room):
 		_hud.say(_words["flat.tour_"+room])
 	_focus_navigation.call_deferred()
@@ -101,9 +109,16 @@ func _focus_navigation() -> void:
 		target.grab_focus()
 
 func _design(id: String) -> Dictionary:
-	return _home.designs.get(id,{}) if _unit.is_empty() else {}
+	if _unit.is_empty(): return _home.designs.get(id,{})
+	var style: String = _unit.get("style","")
+	if style.is_empty(): return {}
+	var decor: Dictionary = preload("suite_preview.gd").style_design(style)
+	if id.begins_with("bedroom"): return decor
+	return {"light":decor.light,"items":decor.items if id == "lounge" else []}
 
 func _title(id: String, fallback := "") -> String:
+	var owner := _bedroom_owner(id)
+	if not owner.is_empty(): return _mate_text("bedroom_of",owner)
 	var title: String = _design(id).get("title","")
 	if not title.is_empty(): return title
 	return _words["flat."+id] if fallback.is_empty() else fallback
@@ -121,7 +136,11 @@ func _navigation() -> void:
 	var bed: String = _home.bedroom if own else _home.bedrooms[0]
 	if _room == "corridor" or (_room in _home.bedrooms and _room != bed):
 		for id: String in _home.bedrooms:
-			_rail.room(id,_title(id),id==_room,_walk.bind(id),_design(id))
+			var owner := _bedroom_owner(id)
+			if not owner.is_empty():
+				_rail.room(id,_title(id),false,Callable(),{},true,_mate_text("private_door",owner))
+			else:
+				_rail.room(id,_title(id),id==_room,_walk.bind(id),_design(id))
 		_rail.room("entry",_title("entry",_words["flat.sharedwing"]),false,_walk.bind("entry"),_design("entry"))
 	else:
 		for id: String in [bed,"lounge","kitchen","bath","cards","entry","corridor"]:
@@ -129,10 +148,17 @@ func _navigation() -> void:
 			_rail.room(id,_title(id,label),id==_room,_walk.bind(id),_design(id))
 	if _room == "entry" and own:
 		_rail.action("Down",_words["district.downstairs"],"store",_send.bind("district_move","shop"))
+	if _room in ["entry","corridor"] and own:
+		_rail.action("OpenBasement",_words["estate.deck"],"package",func(): intent.emit("warehouse_open",{}))
 	if own: _rail.outside(_words["room.out"],browse.emit)
 
 func _walk(id: String) -> void:
-	if _unit.is_empty(): _send("home_walk",id)
+	if _unit.is_empty():
+		var owner := _bedroom_owner(id)
+		if not owner.is_empty():
+			_hud.say(_mate_text("private_door",owner))
+			return
+		_send("home_walk",id)
 	else: _enter(id)
 
 func _action(key: String, title: String, icon: String, area: Rect2, point: Vector2, activate: Callable) -> void:
@@ -141,8 +167,12 @@ func _action(key: String, title: String, icon: String, area: Rect2, point: Vecto
 
 func _open(key: String) -> void:
 	if _activity: return
+	if key == "design" and (not _unit.is_empty() or not _bedroom_owner(_room).is_empty()): return
+	if key == "housemates" and (not _unit.is_empty() or not _home.has("housemates")): return
 	_source = get_viewport().gui_get_focus_owner()
-	_activity = preload("room_designer.tscn").instantiate() if key == "design" else Activity.new()
+	if key == "design": _activity = preload("room_designer.tscn").instantiate()
+	elif key == "housemates": _activity = Housemates.new()
+	else: _activity = Activity.new()
 	add_child(_activity)
 	for control: Control in [_hud,_rail,_view]:
 		control.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
@@ -153,12 +183,35 @@ func _open(key: String) -> void:
 	if _activity is Design:
 		_activity.apply_design.connect(func(data: Dictionary): intent.emit("home_decorate",data))
 		_activity.setup(_model)
+	elif _activity is Housemates:
+		_activity.chosen.connect(_send)
+		_activity.setup(_model)
 	else:
 		_activity.chosen.connect(_send)
 		_activity.setup(key,_model)
 
+func _open_talk(mate_id: String) -> void:
+	if _activity or not _unit.is_empty(): return
+	var present := _room_housemates(_room)
+	if present.is_empty(): return
+	_source = get_viewport().gui_get_focus_owner()
+	_activity = HousemateTalk.new()
+	add_child(_activity)
+	for control: Control in [_hud,_rail,_view]:
+		control.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_hud.hide()
+	_rail.hide()
+	_view.hints(false)
+	_view.focus_housemate(mate_id)
+	_activity.closed.connect(close_activity)
+	_activity.speaker_changed.connect(_view.focus_housemate)
+	_activity.chat_completed.connect(func(id: String): _send("home_chat",id))
+	_activity.setup(present,mate_id,_words)
+
 func close_activity() -> bool:
 	if not _activity: return false
+	if _activity.has_method("cancel") and _activity.cancel(): return true
+	_view.focus_housemate("")
 	_activity.hide()
 	_activity.queue_free()
 	_activity = null
@@ -171,15 +224,20 @@ func close_activity() -> bool:
 	return true
 
 func _enter(id: String) -> void:
-	if _unit.is_empty(): intent.emit("home_room",{"id":id})
+	if _unit.is_empty():
+		var owner := _bedroom_owner(id)
+		if not owner.is_empty():
+			_hud.say(_mate_text("private_door",owner))
+			return
+		intent.emit("home_room",{"id":id})
 	elif _host.is_empty() or id in ["entry","lounge"]: _show(id)
 	else: _hud.say(_words["flat.private_door"])
 
 func _door(id: String, x: float, y: float, width: float, label := "") -> View.Hotspot:
 	var title := _title(id,label)
-	var visiting := not _host.is_empty() and id not in ["entry","lounge"]
+	var blocked := (not _host.is_empty() and id not in ["entry","lounge"]) or (_unit.is_empty() and not _bedroom_owner(id).is_empty())
 	var area := Rect2(x-width/2,.18,width,.61)
-	return _view.mark("Door_"+id,title,"shield" if visiting else "chevron-right",area,Vector2(x,y),_enter.bind(id))
+	return _view.mark("Door_"+id,title,"shield" if blocked else "chevron-right",area,Vector2(x,y),_enter.bind(id))
 
 func _corridor() -> void:
 	# 远处的门更窄，交错放置门牌，避免遮住相邻把手。
@@ -188,9 +246,10 @@ func _corridor() -> void:
 	var y := [.133,.48,.46,.46,.48,.133]
 	for i in _home.bedrooms.size():
 		var id: String = _home.bedrooms[i]
-		var title: String = _words["flat.my_bed"] if _unit.is_empty() and id==_home.bedroom else _words["flat."+id]
+		var owner := _bedroom_owner(id)
+		var title: String = _mate_text("bedroom_of",owner) if not owner.is_empty() else (_words["flat.my_bed"] if _unit.is_empty() and id==_home.bedroom else _words["flat."+id])
 		var door := _door(id,x[i],y[i],widths[i],title)
-		door.number_door(i+1,_unit.is_empty() and id==_home.bedroom)
+		door.number_door(i+1,_unit.is_empty() and id==_home.bedroom,not owner.is_empty())
 	_door("entry",.5,.765,.14,_words["flat.sharedwing"])
 
 func _common() -> void:
@@ -205,6 +264,7 @@ func _common() -> void:
 			Vector2(.65,.9),_send.bind("district_move","shop"))
 
 func _bedroom() -> void:
+	if _unit.is_empty() and not _bedroom_owner(_room).is_empty(): return
 	var scene := View.layout(_room,_design(_room))
 	var mine: bool = _home.bedroom == _room
 	if _unit.is_empty():
@@ -270,6 +330,10 @@ func _lounge() -> void:
 		_action("Sofa",_words["room.sit"].format(_model.district),"fast-forward",Rect2(0,.54,.37,.45),
 			Vector2(.2,.72),_send.bind("district_wait",""))
 	else: _rail.action("Sleep",_words["flat.turnin"],"home",_send.bind("rest",""))
+	if _unit.is_empty() and _home.has("housemates"):
+		var button := _rail.action("Housemates",_mate_text("entry"),"users",_open.bind("housemates"))
+		var living := _housemates().filter(func(mate): return not str(mate.get("bedroom","")).is_empty()).size()
+		if living > 0: button.tooltip_text = _mate_text("entry_tip",{"count":living})
 	if not _model.has("pack_name"): return
 	journal = Journal.new()
 	add_child(journal)
@@ -290,6 +354,53 @@ func _greet() -> void:
 
 func _letter() -> void:
 	_send("letter" if _model.letter or _model.sent else "notes","")
+
+func _housemates() -> Array:
+	if not _unit.is_empty(): return []
+	return _home.get("housemates",[])
+
+func _bedroom_owner(room_id: String) -> Dictionary:
+	if not _unit.is_empty() or room_id.is_empty(): return {}
+	for mate: Dictionary in _housemates():
+		if str(mate.get("bedroom","")) == room_id: return mate
+	return {}
+
+func _room_housemates(room_id: String) -> Array:
+	if not _unit.is_empty(): return []
+	var result: Array = []
+	for mate: Dictionary in _housemates():
+		if not str(mate.get("bedroom","")).is_empty() and str(mate.get("room","")) == room_id:
+			result.append(mate)
+	return result
+
+func _announce_housemate_change() -> void:
+	var prior: Dictionary = _model.get("previous_home",{})
+	if not prior.has("housemates") or not _home.has("housemates"): return
+	var before := {}
+	for item: Dictionary in prior.get("housemates",[]):
+		var bed := str(item.get("bedroom",""))
+		if not bed.is_empty(): before[str(item.get("id",""))] = item
+	var after := {}
+	for item: Dictionary in _home.get("housemates",[]):
+		var bed := str(item.get("bedroom",""))
+		if not bed.is_empty(): after[str(item.get("id",""))] = item
+	for id: String in after:
+		if not before.has(id):
+			var mate: Dictionary = after[id]
+			_hud.say(_mate_text("invited_toast",{
+				"name":str(mate.get("name","")),
+				"room":str(_words.get("flat."+str(mate.get("bedroom","")),""))
+			}))
+			return
+	for id: String in before:
+		if not after.has(id):
+			var old_mate: Dictionary = before[id]
+			_hud.say(_mate_text("farewell_toast",{"name":str(old_mate.get("name",""))}))
+			return
+
+func _mate_text(key: String, params := {}) -> String:
+	var raw := str(_words.get("housemates."+key,""))
+	return raw if params.is_empty() else raw.format(params)
 
 func _send(action: String, id: String) -> void:
 	intent.emit(action,{"id":id} if id else {})

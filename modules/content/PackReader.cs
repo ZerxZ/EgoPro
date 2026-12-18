@@ -99,6 +99,9 @@ public static class PackReader
         var pack = new StoryPack(config.Pack!.Key, config.Pack.StartingDp, decks, [.. config.Cast.Rivals],
             [.. config.Activities], config.Texts, lines)
         {
+            BusinessDp = config.Pack.BusinessDp, VentureDp = config.Pack.VentureDp,
+            ContractDebt = config.Pack.ContractDebt,
+            PropertyArrears = config.Pack.PropertyArrears,
             FreeDecks = [.. config.FreeDecks],
             BaseFreeDecks = baseFreeDecks.ToFrozenSet(),
             Backdrops = backdrops,

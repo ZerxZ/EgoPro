@@ -18,7 +18,7 @@ public sealed partial class PackReaderTests
     {
         var pack = PackReader.Load(Sample());
         Assert.Equal("starcity", pack.Id);
-        Assert.Equal(600, pack.StartingDp);
+        Assert.Equal(10_000, pack.StartingDp);
         Assert.Equal("你好", pack.Texts["test.greeting"]);
         Assert.Equal(["林飒", "白栞"], pack.Rivals.Select(r => r.Name));
         Assert.Equal([90000305, 90000317, 90000329], pack.Decks.Select(d => d.Cover));
@@ -80,9 +80,11 @@ public sealed partial class PackReaderTests
     [InlineData("data/decks/01_astral_mecha.erc", "#38BDF8", "blue")]
     [InlineData("data/text/probe.erc", "你好", "")]
     [InlineData("data/decks/01_astral_mecha.erc", "90000106", "4384967402")]
-    [InlineData("data/pack.erc", "600", "25)\n    set_starting_dp(30")]
-    [InlineData("data/pack.erc", "600", "-1")]
-    [InlineData("data/pack.erc", "600", "4294967296")]
+    [InlineData("data/pack.erc", "set_starting_dp(10000)", "set_starting_dp(25)\n    set_starting_dp(30)")]
+    [InlineData("data/pack.erc", "set_starting_dp(10000)", "set_starting_dp(-1)")]
+    [InlineData("data/pack.erc", "set_business_dp(100000)", "set_business_dp(10000)")]
+    [InlineData("data/pack.erc", "set_contract_debt(200000000)", "set_contract_debt(2999)")]
+    [InlineData("data/pack.erc", "set_starting_dp(10000)", "set_starting_dp(4294967296)")]
     [InlineData("data/activities/03_shop.erc", "200", "4294967297")]
     public void RejectsInvalidPackageWithSourceLocation(string path, string old, string bad)
     {

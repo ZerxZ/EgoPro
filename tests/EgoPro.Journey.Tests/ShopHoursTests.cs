@@ -79,6 +79,8 @@ public sealed class ShopHoursTests : StarCityCase
         world.WaitUntilNextPeriod();
         var after = world.Resume(original.Id);
         Assert.Equal(original.Dp + 228, after.Dp);
+        Assert.Equal(original.Wallets["harbor_collector"] - 180, after.Wallets["harbor_collector"]);
+        Assert.Equal(original.Wallets["tushan_qingzhi"] - 48, after.Wallets["tushan_qingzhi"]);
         Assert.Equal(2, after.Showcase.Slots.Length);
         Assert.Contains(after.Journal.Today, e => e is { Buyer: "harbor_collector", Code: 90000305, Price: 180 });
         Assert.Contains(after.Journal.Today, e => e is { Buyer: "tushan_qingzhi", Code: 90000304, Price: 48 });

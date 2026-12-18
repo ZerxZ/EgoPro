@@ -37,7 +37,7 @@ public sealed class PersonalBoxes
         else
         {
             if (!_prices.TryGetValue(id, out price)) throw new CampaignException("error.intent");
-            if ((long)quantity + player.Retail.For(id).Consigned + count > int.MaxValue ||
+            if ((long)quantity + player.Retail.For(id).Consigned + (player.Warehouse.Box(id)?.Personal ?? 0) + count > int.MaxValue ||
                 price > int.MaxValue / count) throw new CampaignException("error.limit");
             price *= count;
         }
@@ -77,11 +77,12 @@ public sealed class PersonalBoxes
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var box in player.Boxes)
         {
+            int stored = player.Warehouse.Box(box?.DeckId ?? "")?.Personal ?? 0;
             if (box?.DeckId == null || !seen.Add(box.DeckId) ||
                 !_recipes.TryGetValue(box.DeckId, out var recipe) || box.Cards.IsDefault ||
                 !box.Cards.SequenceEqual(recipe) || box.Sealed < 0 || box.Opened < 0 ||
-                box.Sealed > int.MaxValue - player.Retail.For(box.DeckId).Consigned ||
-                box.Sealed == 0 && box.Opened == 0 && player.Retail.For(box.DeckId).Consigned == 0) return false;
+                (long)box.Sealed + stored + player.Retail.For(box.DeckId).Consigned > int.MaxValue ||
+                box.Sealed == 0 && box.Opened == 0 && stored == 0 && player.Retail.For(box.DeckId).Consigned == 0) return false;
         }
         if (player.Retail.Lines.Any(line => line.Consigned > 0 && !seen.Contains(line.DeckId))) return false;
         if (player.RecentBox != "" && !player.Boxes.Any(b => b.DeckId == player.RecentBox && b.Opened > 0)) return false;

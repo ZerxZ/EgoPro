@@ -56,26 +56,25 @@ public sealed partial class Campaign
     {
         var visitors = _rules.District?.At(player).Visitors ?? [];
         // 赴约者占用这个时段，不因到场再生成一笔店内或远程消费。
-        return visitors.Where(v => !v.OnDuty && v.Place == place &&
-            player.Practice?.Reserves(v.Id, player.Clock.Minute) != true).Select(v => v.Id);
+        return visitors.Where(v => !v.OnDuty && !v.Practicing && v.Place == place &&
+            !player.Reserved(v.Id, player.Clock.Minute)).Select(v => v.Id);
     }
 
     private ShopShift Shift(Duelist player) =>
         new(_rules.Customers, CustomersAt(player, "shop"), CustomersAt(player, "street"));
 
-    public InquiryView? Inquiry()
-    {
-        var player = RequireCurrent().Profile;
-        return _rules.Customers.Inquiry(player, CustomersAt(player, "shop"));
-    }
+    public InquiryView? Inquiry() => Inquiry(null);
 
     public void RememberInquiry(string buyer, int code)
     {
         var before = RequireCurrent();
-        if (Inquiry() is not { Recorded: false, Present: true } view ||
+        if (Inquiry(buyer) is not { Recorded: false, Present: true } view ||
             view.Item.Buyer != buyer || view.Item.Code != code) throw new CampaignException("error.stale");
         var profile = before.Profile;
-        Select(_store.Write(profile with { Journal = profile.Journal with { Inquiry = view.Item } }, before));
+        Select(_store.Write(profile with
+        {
+            Journal = profile.Journal with { Inquiries = profile.Journal.Inquiries.Add(view.Item) }
+        }, before));
     }
 
     public bool CanOpenDisplay => _rules.Customers.Enabled;
@@ -110,8 +109,8 @@ public sealed partial class Campaign
     {
         if (player.Journal.Open || !player.Journal.Staff.Today.IsEmpty)
             player = Shift(player).Close(player);
-        if (player.Practice is { State: PracticeState.Booked } booking && booking.Minute == player.Clock.Minute)
-            player = player with { Practice = booking.Close() };
+        player = _rules.District?.RememberTable(player) ?? player;
+        player = player.ClosePracticePeriod();
         return _rules.Supplies.Finish(player, protectDraft);
     }
 
@@ -119,16 +118,14 @@ public sealed partial class Campaign
     {
         // 直接休息也处理今天余下的营业时段，和换日一起提交，不把中间时刻写进角色档。
         player = FinishPeriod(player, protectDraft);
-        if (player.Journal.Open || !player.Journal.Staff.Today.IsEmpty)
-        {
-            while (DistrictVisits.Next(player.Clock.Minute) is { } next)
-                player = FinishPeriod(player with { Clock = player.Clock with { Minute = next } }, protectDraft);
-        }
+        while (DistrictVisits.Next(player.Clock.Minute) is { } next)
+            player = FinishPeriod(player with { Clock = player.Clock with { Minute = next } }, protectDraft);
         var journal = player.Journal;
         var staff = journal.Staff with { Yesterday = journal.Staff.Today, Today = [] };
+        var carried = _rules.Customers.CarryOverInquiries(player);
         return player with { Journal = journal with
         {
-            Open = journal.Automation.Daily, Yesterday = journal.Today, Today = [], Staff = staff, Inquiry = null
+            Open = journal.Automation.Daily, Yesterday = journal.Today, Today = [], Staff = staff, Inquiries = carried
         } };
     }
 }

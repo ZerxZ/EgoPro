@@ -21,7 +21,9 @@ public sealed class ShopShift(ShopCustomers customers, IEnumerable<string> inSto
         var shift = today.FirstOrDefault(s => s.Minute == player.Clock.Minute && s.Status == ShiftStatus.Pending);
         string worker = ShopRoster.Attending(player);
         bool assigned = worker.Length != 0;
-        if (assigned) player = player with { Dp = player.Dp - shift!.Wage };
+        if (assigned)
+            player = ResidentWallet.Transfer(customers.Wallet.Open(player), worker, shift!.Wage)
+                with { Dp = player.Dp - shift.Wage };
         // 手动模式仍展示潜在买家。有人值班时只在该时段代售，不改写店主的营业模式。
         if (assigned || journal.Open || preview != null)
             player = customers.Evaluate(player, inStore, preview);

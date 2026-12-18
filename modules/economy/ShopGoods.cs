@@ -56,6 +56,7 @@ public sealed class ShopGoods(StoryPack pack, BoosterCatalog catalog, DeckRetail
             Merchandise.Box => retail.Trade(player, id, RetailAction.Sell, automatic),
             _ => throw new CampaignException("error.intent")
         };
+        if (automatic) next = ResidentWallet.Transfer(next, buyer, -sale.Price);
         var row = new ShopEntry(player.Clock.Minute, buyer, automatic ? ShopOutcome.Auto : ShopOutcome.Manual,
             Price: sale.Price) { Kind = kind, Product = id, Target = sale.Quantity, Premium = sale.Premium };
         return next with { Journal = player.Journal with { Today = player.Journal.Today.Add(row) } };

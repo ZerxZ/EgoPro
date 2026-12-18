@@ -135,12 +135,14 @@ func _render(page: int) -> void:
 
 func _focus_selection() -> void:
 	if not is_visible_in_tree() or _locked: return
+	var target: Control = _list.get_child(0) if _list.get_child_count() else _bar.stock
 	for tile in _list.get_children():
 		if tile.name == "SKU_"+_store.id:
-			tile.grab_focus()
-			return
-	if _list.get_child_count(): _list.get_child(0).grab_focus()
-	else: _bar.stock.grab_focus()
+			target = tile
+			break
+	# 仓库仍在前景时，延迟执行的目录初始化不得抢走弹窗焦点。
+	if target.get_focus_mode_with_override() != Control.FOCUS_NONE:
+		target.grab_focus()
 
 
 func layout(height: float) -> void:

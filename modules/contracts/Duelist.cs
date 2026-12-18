@@ -4,7 +4,7 @@ namespace EgoPro.Domain;
 
 public enum EraGender { Male, Female, Futanari, Genderless }
 
-public sealed record Duelist(
+public sealed partial record Duelist(
     Guid Id,
     string Name,
     EraGender Gender,
@@ -20,7 +20,12 @@ public sealed record Duelist(
     public PracticeBooking? YesterdayPractice { get; init; }
     // 明天的预约与今天的缺席可同时存在。换日时才接管现场时段。
     public PracticeBooking? TomorrowPractice { get; init; }
+    public ImmutableDictionary<string, long> Wallets { get; init; } = ImmutableDictionary<string, long>.Empty;
+    public Estate? Estate { get; init; }
+    public WarehouseStock Warehouse { get; init; } = WarehouseStock.Empty;
     public HomeDay Home { get; init; } = new();
+    public ImmutableDictionary<string, string> Housemates { get; init; } = ImmutableDictionary<string, string>.Empty;
+    public ImmutableDictionary<string, HomeMemory> HomeMemories { get; init; } = ImmutableDictionary<string, HomeMemory>.Empty;
     // 住宅布置按房间保存，和每天更新的起居状态、主卧选择分开。
     public ImmutableDictionary<string, RoomDesign> RoomDesigns { get; init; } = ImmutableDictionary<string, RoomDesign>.Empty;
     // 角色档的 Tenancy 允许空值，领域内始终用空账簿表示尚未出租。

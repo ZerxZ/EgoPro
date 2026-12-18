@@ -2,7 +2,7 @@ extends BoxContainer
 ## 按实际挂牌滚动浏览。柜台只在选中实物后报价，空柜时推荐库存或供货目录。
 
 signal browse(mode: String)
-signal request(verb: String)
+signal request(verb: String, buyer: String)
 signal inspect(card: Dictionary)
 
 const Skylight := preload("res://generated/egogui/skin.gd")
@@ -15,6 +15,7 @@ const Counter := preload("cash_desk.gd")
 var slot := 0
 var suggested := 0
 var journal := preload("journal_button.gd").new()
+var _buyer := ""
 var _words: Dictionary
 var _store: Dictionary
 var _items: Array = []
@@ -67,6 +68,7 @@ func setup(words: Dictionary, portraits: Dictionary) -> void:
 	add_child(_desk)
 	_desk.setup(words,portraits)
 	_desk.request.connect(request.emit)
+	_desk.buyer_selected.connect(func(id: String): _buyer = id)
 	_desk.inspect.connect(inspect.emit)
 	resized.connect(_arrange)
 	_arrange()
@@ -108,7 +110,20 @@ func present(store: Dictionary, initial := false, sold := false) -> void:
 
 func _append(row: Dictionary, key: int) -> void:
 	var item := row.duplicate()
-	if _store.inquiry.get("active",false) and item.code == _store.inquiry.code:
+	var guests: Array = []
+	for q: Dictionary in _store.get("inquiries",[]):
+		if q.get("active",false) and q.code == item.code:
+			guests.append(q)
+	if not guests.is_empty():
+		item.guests = guests
+		var chosen: Dictionary = guests[0]
+		if not _buyer.is_empty():
+			for g: Dictionary in guests:
+				if str(g.id) == _buyer:
+					chosen = g
+					break
+		item.guest = chosen
+	elif _store.inquiry.get("active",false) and item.code == _store.inquiry.code:
 		item.guest = _store.inquiry
 	item.key = str(key)
 	item.card = _store.cards[item.code]
@@ -132,7 +147,14 @@ func _filter(reset: bool, sold := false) -> void:
 	var delivered: bool = sold and _store.done.get("buyer","") != ""
 	_desk.present(current,_source,sold and not delivered)
 	if delivered and current.is_empty():
-		_desk.thank(_store.inquiry)
+		_desk.thank(_fulfilled_guest())
+
+func _fulfilled_guest() -> Dictionary:
+	var buyer_id := str(_store.done.get("buyer_id",""))
+	if not buyer_id.is_empty():
+		for q: Dictionary in _store.get("inquiries",[]):
+			if str(q.id) == buyer_id: return q
+	return _store.get("inquiry",{})
 
 func _pick(key: String) -> void:
 	if not _source.is_empty():
@@ -149,7 +171,16 @@ func _open_catalog() -> void:
 	suggested = 0
 	browse.emit("buy" if _source=="buy" else "list")
 
-func show_slot(key: int) -> void:
+func show_slot(key: int, buyer := "") -> void:
+	_buyer = buyer
+	if not _store.is_empty():
+		for item: Dictionary in _items:
+			var guests: Array = item.get("guests",[])
+			if guests.is_empty(): continue
+			for g: Dictionary in guests:
+				if str(g.id) == _buyer:
+					item.guest = g
+					break
 	slot = key
 	_search.reset()
 	focus_slot()

@@ -3,8 +3,8 @@ extends RefCounted
 ## 一班只交一次账。手动营业下代售一包和一盒，验证店内与街区顾客共用的真实余额。
 static func run(flow: Node) -> void:
 	var app: Node = flow.app
-	for key in ["New","Skip","Continue","Skip","Choice_0","ConfirmDeck","Advance","Advance","Advance",
-			"CardShop","Pack_starter_pack","BuyPack","StorePack","Retail","ShelfPacks",
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_0","ConfirmDeck","Menu","Skip",
+			"ExploreDistrict","Location_shop","DistrictGo","DistrictGo","Pack_starter_pack","BuyPack","StorePack","Retail","ShelfPacks",
 			"GoodsItem_starter_pack","GoodsList","GoodsConfirm","ShopBoxes","SKU_astral_mecha",
 			"Restock","ConfirmTrade","ListStandard","OpenJournal","JournalStaff","StaffHire_shiori",
 			"StaffSlot_0_shiori","StaffCancel"]:
@@ -13,7 +13,7 @@ static func run(flow: Node) -> void:
 	if app.current._journal._book._journal.staff.people.any(func(p): return p.hired):
 		flow._fail("roster changed on cancel")
 		return
-	for key in ["JournalClose","Back","Back","Back","ExploreDistrict","OpenJournal",
+	for key in ["JournalClose","Back","Back","Back","OpenJournal",
 			"JournalStaff","StaffHire_shiori","StaffSlot_0_shiori"]:
 		await flow._press(key)
 	await flow._page("city","30-staff")
@@ -31,7 +31,8 @@ static func run(flow: Node) -> void:
 		await flow._press(key)
 	await flow._page("city","30-duty")
 	if flow.failed: return
-	if not app.current.find_child("Meet_shiori",true,false) or not app.current.find_child("Visit_shiori",true,false).disabled:
+	var visit := app.current.find_child("Visit_shiori",true,false) as Button
+	if not app.current.find_child("Meet_shiori",true,false) or (visit and not visit.disabled):
 		flow._fail("on-duty worker missing from shop or still available on agenda")
 		return
 	for key in ["DistrictWait","OpenJournal"]:
@@ -43,15 +44,16 @@ static func run(flow: Node) -> void:
 	if report.shifts.size() != 1 or report.sold != 2 or report.shifts[0].sold != 2 or report.revenue != 480:
 		flow._fail("shift sales differ from actual receipts")
 		return
-	if report.net != 468 or report.wages != 12 or app.current._model.dp != 688 or journal.staff.active:
+	var closing := 10_000 - 300 - 80 + 468
+	if report.net != 468 or report.wages != 12 or app.current._model.dp != closing or journal.staff.active:
 		flow._fail("daily wage or balance mismatch")
 		return
-	for key in ["JournalClose","CloseDistrict","Back","Profiles","Slot_0","ExploreDistrict",
+	for key in ["JournalClose","SandboxMenu","ReturnMain","ConfirmReturn","Profiles","Slot_0",
 			"DistrictWait","DistrictWait","Confirm","ExploreDistrict","OpenJournal","JournalYesterday"]:
 		await flow._press(key)
 	if flow.failed: return
 	journal = app.current._district.journal._book._journal
-	if journal.yesterday.wages != 12 or journal.today.wages != 0 or app.current._model.dp != 688:
+	if journal.yesterday.wages != 12 or journal.today.wages != 0 or app.current._model.dp != closing:
 		flow._fail("payroll repeated or lost after reload and sleep")
 		return
 	if not journal.staff.people.any(func(p): return p.hired) or journal.staff.slots.any(func(s): return s.worker):

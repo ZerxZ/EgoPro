@@ -1,3 +1,5 @@
+ui_text("restock.fromwarehouse")
+    set_text("仓库调入 1 件")
 ui_text("restock.done")
     set_text("已补 1 件")
 ui_text("restock.budget")

@@ -1,0 +1,2 @@
+ui_text("error.occupied_room")
+    set_text("这间卧室已有主人。同住与租房只能选一种。")

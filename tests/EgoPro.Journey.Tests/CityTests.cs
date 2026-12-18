@@ -16,6 +16,7 @@ public sealed class CityTests : StarCityCase
         Assert.Equal(EraGender.Genderless, start.Gender);
         Assert.Equal(600, start.Dp);
         Reject(game, "activity", "visit", "unknown");
+        Arrive(game, activity);
         Do(game, "visit", activity);
         Assert.Equal(activity, game.Dialogue.Activity?.Id);
         Reject(game, "intent", "skip");
@@ -57,6 +58,7 @@ public sealed class CityTests : StarCityCase
         Assert.Equal(2, restored.Current.Day);
         Assert.Empty(restored.Current.CompletedToday);
         Assert.Equal(start.Dp + delta, restored.Current.Dp);
+        Arrive(restored, activity);
         Do(restored, "visit", activity);
         Assert.Equal(Page.Dialogue, restored.Screen);
     }
@@ -69,16 +71,27 @@ public sealed class CityTests : StarCityCase
         int days = game.Current!.Dp / -ticket.DpChange;
         for (int day = 0; day < days; day++)
         {
+            Arrive(game, ticket.Id);
             Do(game, "visit", ticket.Id);
-            for (int i = 0; i < Pack.Scenes[ticket.Scene].Length; i++) Do(game, "advance");
+            while (game.Screen == Page.Dialogue) Do(game, "advance");
             Do(game, "rest");
             Do(game, "confirm");
         }
+        Arrive(game, ticket.Id);
         Reject(game, "dp", "visit", ticket.Id);
         Assert.Equal(Page.City, game.Screen);
+        Arrive(game, "shop");
         Do(game, "visit", "shop");
-        for (int i = 0; i < Pack.Scenes["shop"].Length; i++) Do(game, "advance");
+        while (game.Screen == Page.Dialogue) Do(game, "advance");
+        Arrive(game, ticket.Id);
         Do(game, "visit", ticket.Id);
         Assert.Equal(Page.Dialogue, game.Screen);
+    }
+
+    private static void Arrive(Prologue game, string id)
+    {
+        var where = game.Locate(Pack.Activities.Single(a => a.Id == id))!;
+        while (game.Current!.Clock.Minute < where.Minute) Do(game, "district_wait");
+        if (game.Current.Clock.Place != where.Place) Do(game, "district_move", where.Place);
     }
 }

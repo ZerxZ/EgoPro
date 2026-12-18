@@ -66,14 +66,17 @@ internal static class RetailPresenter
         var product = run.Pack.Retail.FirstOrDefault(p => p.DeckId == counter.SelectedId);
         var box = player.Boxes.FirstOrDefault(b => b.DeckId == counter.SelectedId);
         var line = player.Retail.For(counter.SelectedId);
+        var stored = player.Warehouse.Box(counter.SelectedId);
         var view = new Map
         {
             ["quantity"] = box?.Sealed ?? 0, ["opened"] = box?.Opened ?? 0,
             ["available"] = product != null, ["standard"] = product?.Standard ?? 0,
-            ["can_order"] = product != null && player.Dp >= product.Standard && (box?.Sealed ?? 0) < int.MaxValue - line.Consigned,
+            ["can_order"] = product != null && player.Dp >= product.Standard &&
+                (long)(box?.Sealed ?? 0) + line.Consigned + (stored?.Personal ?? 0) < int.MaxValue,
             ["can_consign"] = product != null && box?.Sealed > 0 && line.Quantity < int.MaxValue,
             ["can_return"] = product == null && line.Consigned > 0,
-            ["consign_price"] = line.Price > 0 ? line.Price : line.Batch?.Standard ?? product?.Standard ?? 0,
+            ["consign_price"] = line.Price > 0 ? line.Price :
+                line.Batch?.Standard ?? stored?.Batch.Standard ?? product?.Standard ?? 0,
             ["can_open"] = box is { Sealed: > 0, Opened: < int.MaxValue }
         };
         if (counter.BoxPending is { } pending) view["quote"] = ShowQuote(pending);
@@ -84,7 +87,7 @@ internal static class RetailPresenter
     private static Map Shop(Duelist player, RetailCounter counter)
     {
         var stock = player.Retail;
-        var chosen = stock.Offer(counter.Product);
+        var chosen = counter.Offer(player);
         var line = stock.For(chosen.DeckId);
         int cost = line.Consigned > 0 ? chosen.Standard : chosen.Cost;
         var view = new Map

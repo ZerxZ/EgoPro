@@ -106,13 +106,17 @@ EgoPro/
 
 [散卡店](../modules/story/SingleCounter.cs)保护已存构筑和进店草稿，供应商交易与展柜收款共用一个确认入口。[个人账](../modules/economy/SingleLedger.cs)按卡号汇总，按原价部分回购后换发余量票据。[展柜](../modules/economy/CardShowcase.cs)按卡号冻结陈列参考价，按日和卡号确定预算与成交资格。确认时复核报价，销售额与销量随余额一起写档，原拆封记录不变。 批量上架按卡号和张数整单复核，依次填入空格，一次写档。前端按格号区分同名实物，只创建可见行及相邻行的卡面。
 
-[询价](../modules/economy/ShopInquiries.cs)由世界传入剔除值班和赴约者的现场名单。便签只保存当天顾客 ID、卡号和时段。查看不写档，确认收款复核报价、在场者和实物格。营业簿用买家与卡号判断交货，具名手动成交扣除本人预算、更新收藏且不计店员业绩。
+[询价](../modules/economy/ShopInquiries.cs)由世界传入剔除值班和赴约者的现场名单。每位顾客各保留一张未结便签，记录顾客 ID、卡号、日期和时段。换日从当日真实成交中剔除已交货需求。到货按可用副本、B1 和展柜实时投影，顾客离店时不允许交付。查看不写档，确认收款复核报价、在场者和实物格。营业簿用买家与卡号判断交货，具名手动成交扣除本人预算、更新收藏且不计店员业绩。
 
-[试牌约定](../modules/world/Progression/DistrictPractice.cs)由世界按日期、排班和日程产生可选时段。前端只回传时段 ID，不能指定地点或结果。角色档用 `TomorrowPractice` 单列明日预约，允许与当天缺席并存。换日时与昨日记录一起更新。顾客下次公开到店和租客预计回家都避开已约时段。
+[试牌约定](../modules/world/Progression/DistrictPractice.cs)由世界按日期、排班和日程产生可选时段。前端提交宿敌 ID 和时段 ID，不能指定地点或结果。[按人分开的日历](../modules/contracts/PracticeCalendar.cs)保留昨天、今天及明天的约定，同一时段不能约两人。补约允许与当天缺席并存。换日时与昨日记录一起更新。顾客下次公开到店和租客预计回家都避开已约时段。
 
 [街区营业](P3.md)按当前在场名单和角色档计算。营业簿预览仅试算，时间推进才由世界重新调用[顾客挑选](../modules/economy/ShopCustomers.cs)。手动与自动成交共用各自商品的库存与每日限额。库存、余额、居民收藏、流水及时间同次写档。营业簿保留今日和昨日的收款及未成交原因，长期仅汇总销量、营业额和每人的收藏数量。
 
-[每日收支](../modules/economy/ShopStatement.cs)只额外记录晨起余额、手动进货和个人购销净额。柜台流水、实付工资和实收租金沿用原记录。换日结清营业和租金后，以次晨余额封存上一天的结余。其余收支由差额汇总，缺少晨起记录时不推算。
+[签约登记](../modules/story/Prologue.Estate.cs)在选组前保留临时选择。[产权规则](../modules/world/Progression/EstateRules.cs)校验名称和资金档，建档时同步设置钱包与营业簿。公寓和店铺显示名按角色投影，地点 ID 仍是 `apartment` 和 `shop`。欠费与其余本金分开存储，总额只求和。[还款](../modules/world/Campaign.Estate.cs)与现金、当日支出同时落盘。
+
+[地下室](../modules/world/Campaign.Warehouse.cs)校验到场位置。[库存](../modules/contracts/WarehouseStock.cs)按品类与货号堆叠，寄存预组另记可取回数量。[仓储](../modules/economy/WarehouseService.cs)复验余量、预算、可用副本和草稿保护，整批提交。上架和撤回保留同一批次。自动补货先调仓，只有真实采购消耗预算。
+
+[每日收支](../modules/economy/ShopStatement.cs)额外记录晨起余额、手动进货、个人购销净额和契约还款。柜台流水、实付工资和实收租金沿用原记录。换日结清营业和租金后，以次晨余额封存上一天的结余。其余收支由差额汇总，缺少晨起记录时不推算。
 
 [经营设置](../modules/contracts/ShopJournal.cs)按角色档保存。出售模式和补货开关独立。[时段结算](../modules/world/Campaign.District.cs)先处理顾客，再交给[补货](../modules/economy/ShopSupplies.cs)按成交顺序分配剩余额度。流水保留成交前在售数量、价档和补货结果。当天已采购金额从流水汇总。手动撤柜取消该笔补货。大厅只传递本档是否有未保存的故事构筑，前端不分配库存。
 
@@ -120,13 +124,19 @@ EgoPro/
 
 [自宅](../apps/game/features/world/city/residence.gd)保持第一人称场景。201 的 [HomeDay](../modules/contracts/HomeDay.cs) 区分六间卧室、四间公共房间与走廊的两个朝向。`home_room` 按相邻门校验，`home_walk` 在自宅内按目的地直接移动，`home_do` 在对应房间写入饮食、洗浴和主卧选择。空房看房与客人视图没有 201 的移动权限。电视和日记只读当前已知信息。
 
+[同住安排](../modules/world/Progression/Household.cs)用人物 ID 关联 201 卧室。室友不能兼任租户，已分配卧室禁止走入、布置和改为主卧。室内位置从空闲时段与公共房间配置推算，聊天只保留累计次数和最后一次时地。室友离开后记忆仍保留。
+
+[周约练](../modules/world/Progression/WeeklyTable.cs)从两人的公开行程、当日排班和玩家预约计算。时段结算保留最近一次实际发生的场景。读完末句才记旁听，直接休息也处理后续时段。场景不发战果。真实对局以记录中的宿敌 ID 还原对手、回放席位与战果便签。
+
 [房间视图](../apps/game/features/world/city/room_view.gd)从三张 WebP 图集取画面和右侧缩图，交互区跟随画面坐标。收起侧栏后显示整幅，当前室内移动沿用该阅读状态，不写入角色档。[房间活动](../apps/game/features/world/city/room_activity.gd)在前台打开时暂停家具输入，关闭后还原焦点。屏幕预设由[显示设置](../apps/game/features/lobby/home/display_options.gd)处理，选定的预设和实际窗口大小分开处理，启动参数可覆盖本次窗口大小。
 
 [房间编辑器](../apps/game/features/world/city/room_designer.tscn)维护隔离草稿，[摆件层](../apps/game/features/world/city/room_decor.gd)按整幅原画的相对坐标和图高复原位置及大小。保存时只传房间标识、名字、布景、采光和有序物件。宿主[投影卡画](../apps/game/bridge/RoomDesignPresenter.cs)时根据本档初始牌组取图，输入路径不进入领域。世界校验当前地点和房号、[布置数据](../modules/contracts/RoomDesign.cs)及卡号归属。每个角色的 `RoomDesigns` 与 `HomeDay` 分开，默认房间不占条目。
 
-[公寓](../modules/world/Campaign.Housing.cs)只在现场受理当前版本的租约操作，按人物和实体房号核对。[房源](../content/projects/starcity/data/apartments/)决定租金和一期晚数。角色档的 `Tenancy` 保存[租金账簿](../modules/contracts/ApartmentLease.cs)，包括有效租约、腾房日、昨夜收据与累计实收。201 自住，不进入出租集合。[街区日历](../modules/world/Progression/DistrictVisits.cs)只缓存当前租约对应的居民与房号，公开行程和实际到岗优先。返家预告限租期内。
+[公寓](../modules/world/Campaign.Housing.cs)只在现场受理当前版本的租约操作，按人物和实体房号核对。[房源](../content/projects/starcity/data/apartments/)提供租金和一期晚数。单户报价优先于整栋默认价，已有租约独立。长期免租以零租金、零到期日表示，恢复收费复验住户在家且没有值班。角色档的 `Tenancy` 保存[租金账簿](../modules/contracts/ApartmentLease.cs)，包括有效租约、腾房日、昨夜收据与累计实收。201 自住，不进入出租集合。三楼解锁、初始空置日和扣费同时写入。装修只影响空房后续默认价。楼层、装修与仓库扩容的支出记在当日 `DailyFunds.Improvements`。[街区日历](../modules/world/Progression/DistrictVisits.cs)只缓存当前租约对应的居民与房号，公开行程和实际到岗优先。返家预告限租期内。
 
-[换日](../modules/world/Campaign.cs)先关闭当日营业，再由[租金规则](../modules/economy/ApartmentRent.cs)逐户计入最后一晚并腾出到期房间。账簿、DP、营业流水、次日时间和地点一次提交。预览、重载、取消和等待至下一时段都不触发收租。
+[居民钱包](../modules/economy/ResidentWallet.cs)在角色档内按稳定居民 ID 保存余额。消费预览和正式成交使用相同余款上限，预览丢弃试算快照。实名成交同时记买家支出和店主收入，工资反向入账。前端只接收消费额度、应收与可补交金额。
+
+[换日](../modules/world/Campaign.cs)先关闭当日营业，再由[租金规则](../modules/economy/ApartmentRent.cs)按住户现金收取当晚租金，记录差额并腾出到期房间，最后按当日工作日或周末的收入扣除生活开支。余额、欠租、营业流水、次日时间和地点一次提交。[补交与免除](../modules/economy/RentAccounts.cs)须复验当前住户、地点、修订号和金额，补交单列在当天资金记录，保留原始收据。预览、重载、取消和等待至下一时段都不触发收租。
 
 [大厅卡组库](../modules/lobby/FreeDecks.cs)按预组或本地 ID 管理编辑器。自由选组与故事三选一使用独立场景。大厅、配方窗口、客户端目录和 YGOPro2 观战共享[牌盒网格](../modules/egogui/godot/decks/recipe_grid.gd)，只为屏幕附近的卡组创建封面节点。筛选后仍以配方 ID 或客户端原目录序号打开。进入大厅卡组页自动恢复已确认的卡库。[牌组目录](../apps/game/bridge/LoadoutCatalog.cs)后台按客户端与文件区分普通和 WindBot 牌组。前端只持有不透明 ID 和摘要，打开时复核页面和卡库。离页取消任务并释放快照。Mod 来源由预组声明文件映射到已挂载清单。页面与草稿各有版本号。每次编辑先校验快照，再提交历史。[文件存储](../modules/profiles/Storage/RecipeFiles.cs)在档案根的 `decks/` 下写入 YDK 和检索偏好。覆盖时先检查读取时的文件内容，冲突时保留磁盘和内存两份。热载前检查全部未保存草稿。
 

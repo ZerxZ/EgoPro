@@ -23,6 +23,12 @@ public static class PersonalCollection
         // 陈列先占用，成交后由售出账代替这一格。原始卡源和个人回购票据不变。
         foreach (var sale in player.Showcase.Sales) Add(sale.Code, -sale.Count);
         foreach (var slot in player.Showcase.Slots) Add(slot.Code, -1);
+        if (player.Warehouse == null || player.Warehouse.Singles.IsDefault) throw new CampaignException("error.profile");
+        foreach (var item in player.Warehouse.Singles)
+        {
+            if (item is not { Count: > 0 }) throw new CampaignException("error.profile");
+            Add(item.Code, -item.Count);
+        }
         // 每份自组商品占用一整副实物牌。成交只把在架量转成售出量，撤柜才归还未售部分。
         if (player.BuiltDecks.IsDefault) throw new CampaignException("error.profile");
         foreach (var deck in player.BuiltDecks)

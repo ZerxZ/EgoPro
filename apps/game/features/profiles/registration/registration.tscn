@@ -53,18 +53,18 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/margin_left = 48
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_top = 44
-theme_override_constants/margin_bottom = 44
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_bottom = 24
 
 [node name="Fields" type="VBoxContainer" parent="Frame/Body/Center/Pass/Layout/Inset"]
 unique_name_in_owner = true
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 18
+theme_override_constants/separation = 11
 
 [node name="NameField" type="LineEdit" parent="Frame/Body/Center/Pass/Layout/Inset/Fields"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 76)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 clear_button_enabled = true

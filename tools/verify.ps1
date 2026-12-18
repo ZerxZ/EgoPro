@@ -123,7 +123,7 @@ function Invoke-GameEditor {
     if ($Label.StartsWith('flow') -and '30-auto' -cin $Shots) {
         if (!($lines -match '^GAME FLOW OK / shop automation ')) { throw "Missing shop automation check. See $log" }
     }
-    if ($Label.StartsWith('flow') -and '30-housing' -cin $Shots) {
+    if ($Label.StartsWith('flow') -and ('30-housing' -cin $Shots -or '30-accounts' -cin $Shots)) {
         if (!($lines -match '^GAME FLOW OK / housing ')) { throw "Missing housing check. See $log" }
     }
     if ($Label.StartsWith('flow') -and '30-goods' -cin $Shots) {

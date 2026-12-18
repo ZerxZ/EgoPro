@@ -25,7 +25,7 @@ public sealed class ShopRoster(StoryPack pack)
     }
 
     public static bool Available(DistrictRoute route, Duelist player, int minute) =>
-        Free(route, player.Day, minute) && player.Practice?.Reserves(route.Id, minute) != true;
+        Free(route, player.Day, minute) && !player.Reserved(route.Id, minute);
 
     public Duelist Schedule(Duelist player, IReadOnlyList<string> hired, IReadOnlyList<string> slots)
     {
@@ -45,7 +45,7 @@ public sealed class ShopRoster(StoryPack pack)
             if (worker == null || minute < player.Clock.Minute && worker != (old?.Worker ?? ""))
                 throw new CampaignException("error.intent");
             if (worker == "") continue;
-            if (player.Practice?.Reserves(worker, minute) == true) throw new CampaignException("error.invite_busy");
+            if (player.Reserved(worker, minute)) throw new CampaignException("error.invite_busy");
             if (old?.Worker == worker) shifts.Add(old);
             else if (_routes.TryGetValue(worker, out var route)) shifts.Add(new(minute, worker, route.ShiftWage));
             else throw new CampaignException("error.intent");

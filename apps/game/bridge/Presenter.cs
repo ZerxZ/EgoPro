@@ -14,7 +14,7 @@ internal static class Presenter
     {
         var player = run.Current;
         var ui = new Map();
-        foreach (var (key, text) in run.Pack.Texts) ui[key] = text;
+        EstatePresenter.Labels(ui, run.Pack, player);
         var result = new Map
         {
             ["revision"] = run.Revision,
@@ -24,6 +24,8 @@ internal static class Presenter
             ["deck_id"] = player?.DeckId ?? "",
             ["background"] = Background(run)
         };
+        if (run.Screen is Page.Registration or Page.City)
+            result["estate"] = EstatePresenter.Show(run);
         if (run.Screen is Page.City or Page.Challenge && run.Pack.Booster is { } product)
         {
             result["pack_name"] = product.Name;
@@ -66,12 +68,14 @@ internal static class Presenter
                 if (run.HasMatchNote && player!.Challenge is { } match)
                 {
                     var prefix = $"note.{match.ChallengeId}.";
+                    string Line(string key) => run.Pack.Texts.TryGetValue(prefix + match.RivalId + "." + key, out var line)
+                        ? line : run.Pack.Texts[prefix + key];
                     result["match_note"] = new Map
                     {
-                        ["title"] = run.Pack.Texts[prefix + "title"],
+                        ["title"] = Line("title"),
                         ["activity"] = run.Pack.Challenge!.ClueActivity,
-                        ["message"] = run.Pack.Texts[prefix + match.Outcome.ToString().ToLowerInvariant()],
-                        ["evidence"] = run.Pack.Texts[prefix + "evidence"],
+                        ["message"] = Line(match.Outcome.ToString().ToLowerInvariant()),
+                        ["evidence"] = Line("evidence"),
                         ["turns"] = match.Turns
                     };
                 }
@@ -94,9 +98,9 @@ internal static class Presenter
                 }
                 break;
             case Page.Rest:
-                if (player!.Practice is { State: PracticeState.Booked } pending)
-                    result["pending_invite"] = PracticePresenter.Appointment(run.Pack,
-                        run.Pack.Rivals.First(r => r.Id == pending.RivalId), pending);
+                result["pending_invites"] = ArrayOf(player!.Appointments.Where(b => b.State == PracticeState.Booked),
+                    pending => PracticePresenter.Appointment(run.Pack, player!,
+                        run.Pack.Rivals.First(r => r.Id == pending.RivalId), pending));
                 result["rent"] = HousingPresenter.Summary(player!);
                 result["clues"] = player!.Discovered.Length;
                 result["total"] = run.Pack.Activities.Length;
@@ -119,6 +123,7 @@ internal static class Presenter
                 result["visitor"] = SinglePresenter.Visitor(files, run);
                 break;
             case Page.Retail:
+                result["warehouse_available"] = player!.Clock.Place is "home" or "shop" or "apartment";
                 result["store"] = RetailPresenter.Show(run, player!);
                 break;
             case Page.Reveal:
@@ -138,7 +143,8 @@ internal static class Presenter
         var last = player.Challenge;
         var personal = run.PersonalRoute;
         var route = run.PracticeDeck;
-        var sameRoute = last != null && last.Personal == personal;
+        var sameRoute = last != null && last.Personal == personal &&
+            (last.RivalId == "" ? run.Pack.Challenge!.RivalId : last.RivalId) == table.Rival.Id;
         bool atShop = player.Clock.Place == "shop";
         var cards = new DeckViews(run, route, local);
         var result = new Map

@@ -17,7 +17,7 @@ public sealed class ChallengeSettlementTests : StarCityCase
         var player = world.Create("晴", EraGender.Female, Pack.Decks[0].Id);
         var loss = Session();
         var lost = world.RecordChallenge(player.Id, rules.Id, loss, ChallengeOutcome.Loss, 3);
-        Assert.Equal(new ChallengeRecord(rules.Id, loss, ChallengeOutcome.Loss, 3, false), lost.Challenge);
+        Assert.Equal(new ChallengeRecord(rules.Id, loss, ChallengeOutcome.Loss, 3, false) { RivalId = rules.RivalId }, lost.Challenge);
         Assert.Equal(0, lost.Dp);
         Assert.Equal("error.stale", Assert.Throws<CampaignException>(() =>
             world.RecordChallenge(player.Id, rules.Id, loss, ChallengeOutcome.Win, 3)).Key);
@@ -32,7 +32,7 @@ public sealed class ChallengeSettlementTests : StarCityCase
         world.NextDay();
 
         var restored = new Campaign(Pack, ProfileRoot);
-        Assert.Equal(new ChallengeRecord(rules.Id, draw, ChallengeOutcome.Draw, 6, true),
+        Assert.Equal(new ChallengeRecord(rules.Id, draw, ChallengeOutcome.Draw, 6, true) { RivalId = rules.RivalId },
             restored.Resume(player.Id).Challenge);
         var again = restored.RecordChallenge(player.Id, rules.Id, Session(), ChallengeOutcome.Win, 4);
         Assert.Equal(rules.RewardDp, again.Dp);

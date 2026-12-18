@@ -98,6 +98,68 @@ public sealed class DistrictJourneyTests : StarCityCase
         Reject(NewGame(), "profile", "resume", id);
     }
 
+    [Theory]
+    [InlineData("advance", true)]
+    [InlineData("skip", false)]
+    [InlineData("sleep", false)]
+    public void FridayTableHappensIndependentlyAndOnlyCompletedDialogueCountsAsWitnessed(string mode, bool witnessed)
+    {
+        var game = Friday();
+        if (mode != "sleep")
+        {
+            Do(game, "district_move", "shop");
+            Do(game, "district_wait");
+            var visitors = game.Neighborhood!.Visitors.Where(v => v.Practicing).ToArray();
+            Assert.Equal(2, visitors.Length);
+            Assert.All(visitors, v =>
+            {
+                Assert.Equal("shop", v.Place);
+                Assert.False(game.CanInquire(v.Id));
+            });
+            Do(game, "district_meet", "hayate");
+            Assert.Equal("friday_duo", game.Dialogue.Scene);
+            for (int step = 0; step < 8 && game.Screen == Page.Dialogue; step++) Do(game, mode);
+            Assert.Equal(witnessed, game.Current!.LastPracticeScene != null);
+        }
+        Do(game, "rest");
+        Do(game, "confirm");
+        var next = NewGame();
+        Do(next, "resume", game.Current!.Id.ToString("N"));
+        Assert.Equal(new PracticeMemory(5, 840, "friday_duo", witnessed), next.Current!.LastPracticeScene);
+        Assert.Empty(next.Current.Previous);
+        Assert.Null(next.Current.Challenge);
+        Assert.Equal(Pack.StartingDp, next.Current.Dp);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FridayTableDefersToBothPlayerAppointments(bool eveningTaken)
+    {
+        var game = Friday();
+        Do(game, "invite_book", "shiori|840");
+        if (eveningTaken) Do(game, "invite_book", "hayate|1080");
+        Do(game, "district_wait");
+        Assert.DoesNotContain(game.Neighborhood!.Visitors, v => v.Practicing);
+        Do(game, "district_wait");
+        Assert.Equal(eveningTaken ? 0 : 2, game.Neighborhood!.Visitors.Count(v => v.Practicing));
+        Do(game, "rest");
+        Do(game, "confirm");
+        Assert.Equal(eveningTaken ? null : new PracticeMemory(5, 1080, "friday_duo", false),
+            game.Current!.LastPracticeScene);
+    }
+
+    private Prologue Friday()
+    {
+        var game = StartDay();
+        for (int day = 1; day < 5; day++)
+        {
+            Do(game, "rest");
+            Do(game, "confirm");
+        }
+        return game;
+    }
+
     [Fact]
     public void InvalidRouteCannotReplaceTheActiveSchedule()
     {
@@ -110,6 +172,13 @@ public sealed class DistrictJourneyTests : StarCityCase
             Files[key].Replace("set_activity(\"hayate\")", "set_activity(\"missing\")"),
             Files[key].Replace("set_activity(\"hayate\")", "set_scene(\"district_price_tags\")"),
             Files[key] + "\n    set_scene(\"district_price_tags\")",
+            Files[key].Replace("set_wallet_dp(1100)", "set_wallet_dp(-1)"),
+            Files[key].Replace("set_wallet_dp(1100)", "set_wallet_dp(4294967297)"),
+            Files[key].Replace("set_daily_income(90)", "set_daily_income(1.5)"),
+            Files[key].Replace("set_daily_income(90)", "set_daily_income(1000000)"),
+            Files[key].Replace("set_pair_partner(\"shiori\")", "set_pair_partner(\"hayate\")"),
+            Files[key].Replace("set_pair_weekday(5)", "set_pair_weekday(8)"),
+            Files[key].Replace("set_pair_scene(\"friday_duo\")", "set_pair_scene(\"arrival\")"),
             Files[key].Replace("set_budget(780)", ""),
             Files[key].Replace("set_preference(\"deck\")", ""),
             Files[key].Replace("set_budget(780)", "set_budget(0)"),
@@ -139,5 +208,12 @@ public sealed class DistrictJourneyTests : StarCityCase
         Assert.Equal((0, ""), (guest.Budget, guest.Preference));
         var original = Pack.DistrictRoutes.Single(r => r.Id == guest.Id);
         Assert.Equal((240, "UR"), (original.Budget, original.Preference));
+
+        files[key] = Files[key].Replace("set_wallet_dp(720)", "").Replace("set_daily_income(150)", "");
+        var omitted = PackReader.Load(files).DistrictRoutes.Single(r => r.Id == guest.Id);
+        Assert.Equal((240, 0), (omitted.WalletDp, omitted.DailyIncome));
+        files[key] = Files[key].Replace("set_wallet_dp(720)", "set_wallet_dp(0)");
+        var empty = PackReader.Load(files).DistrictRoutes.Single(r => r.Id == guest.Id);
+        Assert.Equal((0, 150), (empty.WalletDp, empty.DailyIncome));
     }
 }

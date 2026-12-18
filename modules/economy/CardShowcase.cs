@@ -120,6 +120,7 @@ public sealed class CardShowcase(SingleMarket singles)
             throw new CampaignException("error.intent");
         if (cabinet.Sold == long.MaxValue || cabinet.Revenue > long.MaxValue - card.Price)
             throw new CampaignException("error.limit");
+        if (buyer.Length > 0) player = ResidentWallet.Transfer(player, buyer, -card.Price);
         var sale = new DisplaySale(card.Code, (previous?.Count ?? 0) + 1,
             (previous?.Revenue ?? 0) + card.Price, player.Day);
         var sales = previous == null ? cabinet.Sales.Add(sale) : cabinet.Sales.Replace(previous, sale);

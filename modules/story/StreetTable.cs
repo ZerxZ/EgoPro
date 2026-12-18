@@ -126,7 +126,7 @@ public sealed class StreetTable
             var campaign = _table._campaign;
             var player = campaign.Current ?? throw new CampaignException("error.no_profile");
             var saved = campaign.RecordChallenge(_table._profile, _table.Task.Id,
-                result.Session, result.Outcome, result.Turns, Personal, Local);
+                result.Session, result.Outcome, result.Turns, Personal, Local, _table.Rival.Id);
             _table.Earned = saved.Dp - player.Dp;
         }
     }

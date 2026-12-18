@@ -40,7 +40,8 @@ public sealed partial class Reading(StoryPack pack, string? directory = null, bo
             return pack.Texts[duelist.Home.CanShare(drink) ? "flat.gift_line" : "flat.cafe_line"];
         if (key == "postmatch" && pack.Challenge is { ClueActivity.Length: > 0 } table && Activity?.Id == table.ClueActivity)
         {
-            string tag = duelist?.Challenge is { } last && last.ChallengeId == table.Id
+            string tag = duelist?.Challenge is { } last && last.ChallengeId == table.Id &&
+                (last.RivalId == "" || last.RivalId == table.RivalId)
                 ? last.Outcome.ToString().ToLowerInvariant() : "first";
             return pack.Texts[$"note.{table.Id}.chat_{tag}"];
         }

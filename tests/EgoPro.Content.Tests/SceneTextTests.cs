@@ -11,7 +11,8 @@ public sealed partial class PackReaderTests
         var files = Sample();
         var original = PackReader.Load(files);
         Assert.Equal("大家怎么称呼你？", original.Texts["register.greeting"]);
-        Assert.StartsWith("您寄来的三副牌", original.Texts["letter.note"]);
+        Assert.StartsWith("你留的三副牌", original.Texts["letter.note"]);
+        Assert.Contains("{shop_name}", original.Texts["letter.sign"]);
         Assert.Contains("失踪的店主", original.Texts["chapter.intro"]);
         Assert.DoesNotContain("letter.note", original.Scenes.Keys);
         files[path] = files[path].Replace("大家怎么称呼你？", "怎么称呼你呢？");

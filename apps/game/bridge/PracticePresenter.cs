@@ -13,7 +13,8 @@ internal static class PracticePresenter
         var rival = pack.Rivals.First(r => r.Id == invite.RivalId);
         var booking = invite.Tomorrow ?? invite.Booking;
         bool here = invite.Tomorrow == null && booking?.Place == player.Clock.Place;
-        bool makeup = (invite.Tomorrow == null ? player.YesterdayPractice : invite.Booking)?.State == PracticeState.Missed;
+        var yesterday = player.Previous.FirstOrDefault(b => b.RivalId == rival.Id);
+        bool makeup = (invite.Tomorrow == null ? yesterday : invite.Booking)?.State == PracticeState.Missed;
         string status = invite.Tomorrow != null ? "tomorrow" : booking?.State switch
         {
             PracticeState.Booked => invite.Due(player.Clock) ? "due" : "accepted",
@@ -25,7 +26,10 @@ internal static class PracticePresenter
         string message = status switch
         {
             "offer" when makeup => "yesterday",
-            "offer" when player.YesterdayPractice?.State == PracticeState.Attended => "reunion",
+            "offer" when yesterday?.State == PracticeState.Attended => "reunion",
+            "offer" when player.LastPracticeScene is { } recent && recent.Day == player.Day - 1 &&
+                pack.Texts.ContainsKey($"invite.{rival.Id}.{recent.Scene}.{(recent.Witnessed ? "seen" : "heard")}") =>
+                recent.Scene + (recent.Witnessed ? ".seen" : ".heard"),
             "tomorrow" when makeup => "makeup",
             "accepted" when makeup => "saved_seat",
             "due" when makeup && here => "welcome_back",
@@ -38,9 +42,9 @@ internal static class PracticePresenter
             options.Add(new Map
             {
                 ["id"] = slot.Id, ["tomorrow"] = slot.Tomorrow,
-                ["when"] = DistrictPresenter.Clock(slot.Minute), ["place"] = pack.Texts["district." + slot.Place]
+                ["when"] = DistrictPresenter.Clock(slot.Minute), ["place"] = EstatePresenter.Place(pack, player, slot.Place)
             });
-        var result = Appointment(pack, rival, booking);
+        var result = Appointment(pack, player, rival, booking);
         result["id"] = rival.Id;
         result["status"] = status;
         result["makeup"] = makeup;
@@ -52,14 +56,16 @@ internal static class PracticePresenter
             "missed" => "sad",
             _ => "normal"
         });
-        result["message"] = pack.Texts["invite." + message];
+        result["can_return"] = here && booking?.Minute == player.Clock.Minute;
+        result["message"] = pack.Texts.TryGetValue($"invite.{rival.Id}.{message}", out var line)
+            ? line : pack.Texts["invite." + message];
         return result;
     }
 
-    internal static Map Appointment(StoryPack pack, Rival rival, PracticeBooking? booking) => new()
+    internal static Map Appointment(StoryPack pack, Duelist player, Rival rival, PracticeBooking? booking) => new()
     {
         ["name"] = rival.Name,
         ["when"] = booking is { Minute: > 0 } ? DistrictPresenter.Clock(booking.Minute) : "",
-        ["place"] = booking is { Place.Length: > 0 } ? pack.Texts["district." + booking.Place] : ""
+        ["place"] = booking is { Place.Length: > 0 } ? EstatePresenter.Place(pack, player, booking.Place) : ""
     };
 }
