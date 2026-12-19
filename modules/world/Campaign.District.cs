@@ -14,7 +14,7 @@ public sealed partial class Campaign
 
     public bool OnSite(Activity activity) => _rules.District?.OnSite(RequireCurrent().Profile, activity) ?? true;
 
-    public void MoveTo(string place) => Travel(RequireCurrent().Profile.Clock with { Place = place });
+    public void MoveTo(string place) => Travel(RequireCurrent().Profile.Clock with { Place = place, Building = 0 });
 
     public void WaitUntilNextPeriod() => WaitUntilNextPeriod(false);
 
@@ -58,23 +58,27 @@ public sealed partial class Campaign
         if (scheduled != before.Profile) Select(_store.Write(scheduled, before));
     }
 
-    private IEnumerable<string> CustomersAt(Duelist player, string place)
-    {
-        var visitors = _rules.District?.At(player).Visitors ?? [];
-        // 赴约者占用这个时段，不因到场再生成一笔店内或远程消费。
-        return visitors.Where(v => !v.OnDuty && !v.Practicing && v.Place == place &&
-            !player.Reserved(v.Id, player.Clock.Minute)).Select(v => v.Id);
-    }
+    private IEnumerable<string> CustomersAt(Duelist player, string place) =>
+        CustomersAt(player, _rules.District?.At(player).Visitors ?? [], place);
 
-    private ShopShift Shift(Duelist player) =>
-        new(_rules.Customers, CustomersAt(player, "shop"), CustomersAt(player, "street"));
+    private static IEnumerable<string> CustomersAt(Duelist player, System.Collections.Immutable.ImmutableArray<StreetVisitor> visitors, string place, string? occupied = null) =>
+        // 赴约者与耗时活动同行者占用这个时段，不因到场再生成一笔店内或远程消费。
+        visitors.Where(v => v.Id != occupied && !v.OnDuty && !v.Practicing && v.Place == place &&
+            !player.Reserved(v.Id, player.Clock.Minute)).Select(v => v.Id);
+
+    private ShopShift Shift(Duelist player, string? occupied = null)
+    {
+        var visitors = _rules.District?.At(player, occupied).Visitors ?? [];
+        return new(_rules.Customers, CustomersAt(player, visitors, "shop", occupied),
+            CustomersAt(player, visitors, "street", occupied), occupied);
+    }
 
     public InquiryView? Inquiry() => Inquiry(null);
 
-    public void RememberInquiry(string buyer, int code)
+    public void RememberInquiry(string buyer, int code, Func<int, int>? spareOverride = null)
     {
         var before = RequireCurrent();
-        if (Inquiry(buyer) is not { Recorded: false, Present: true } view ||
+        if (Inquiry(buyer, spareOverride) is not { Recorded: false, Present: true } view ||
             view.Item.Buyer != buyer || view.Item.Code != code) throw new CampaignException("error.stale");
         var profile = before.Profile;
         Select(_store.Write(profile with
@@ -111,12 +115,12 @@ public sealed partial class Campaign
         if (journal != player.Journal) Select(_store.Write(player with { Journal = journal }, before));
     }
 
-    private Duelist FinishPeriod(Duelist player, bool protectDraft)
+    private Duelist FinishPeriod(Duelist player, bool protectDraft, string? occupied = null)
     {
         if (player.Journal.Open || !player.Journal.Staff.Today.IsEmpty)
-            player = Shift(player).Close(player);
+            player = Shift(player, occupied).Close(player);
         player = _rules.District?.RememberTable(player) ?? player;
-        player = player.ClosePracticePeriod();
+        player = FamilyStory.ClosePeriod(player.ClosePracticePeriod());
         return _rules.Supplies.Finish(player, protectDraft);
     }
 

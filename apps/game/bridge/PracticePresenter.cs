@@ -14,11 +14,12 @@ internal static class PracticePresenter
         var booking = invite.Tomorrow ?? invite.Booking;
         bool here = invite.Tomorrow == null && booking?.Place == player.Clock.Place;
         var yesterday = player.Previous.FirstOrDefault(b => b.RivalId == rival.Id);
-        var recent = player.OutingMemories.Values.Append(player.LastPracticeScene).OfType<PracticeMemory>()
-            .Where(m => m.Day == player.Day - 1 && (pack.Outings.Any(e => e.Scene == m.Scene &&
+        var memories = player.OutingMemories.Values.Append(player.LastPracticeScene).OfType<PracticeMemory>()
+            .Where(m => pack.Outings.Any(e => e.Scene == m.Scene &&
                 e.Members.Contains(rival.Id)) || pack.DistrictRoutes.Any(r => r.PracticeWith?.Scene == m.Scene &&
-                (r.Id == rival.Id || r.PracticeWith.Partner == rival.Id))))
-            .OrderByDescending(m => m.Minute).FirstOrDefault();
+                (r.Id == rival.Id || r.PracticeWith.Partner == rival.Id)))
+            .OrderByDescending(m => m.Day).ThenByDescending(m => m.Minute).ToArray();
+        var recent = memories.FirstOrDefault(m => m.Day == player.Day - 1);
         bool makeup = (invite.Tomorrow == null ? yesterday : invite.Booking)?.State == PracticeState.Missed;
         string status = invite.Tomorrow != null ? "tomorrow" : booking?.State switch
         {
@@ -52,6 +53,16 @@ internal static class PracticePresenter
         var result = Appointment(pack, player, rival, booking);
         result["id"] = rival.Id;
         result["status"] = status;
+        result["lives_with"] = player.Housemates.ContainsKey(rival.Id);
+        result["last_chat_day"] = player.HomeMemories.GetValueOrDefault(rival.Id)?.Day ?? 0;
+        if (memories.FirstOrDefault() is { } last && pack.Texts.TryGetValue("out_event." + last.Scene, out string? title))
+            result["outing"] = new Map { ["day"] = last.Day, ["title"] = title, ["witnessed"] = last.Witnessed };
+        if (yesterday != null)
+        {
+            var history = Appointment(pack, player, rival, yesterday);
+            history["state"] = yesterday.State.ToString().ToLowerInvariant();
+            result["previous"] = history;
+        }
         result["makeup"] = makeup;
         result["here"] = here;
         result["options"] = options;

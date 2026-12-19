@@ -260,7 +260,7 @@ public partial class BackendBridge : Node
             {
                 "register" => Field("name"),
                 "resume" or "talk" or "reply" or "district_move" or "district_meet" or "home_room" or "home_do" or "home_walk" or
-                "home_chat" or "home_invite" or "home_farewell" or "district_inquiry" => Field("id"),
+                "home_chat" or "home_invite" or "home_farewell" or "district_inquiry" or "family_act" => Field("id"),
                 "invite_book" => Field("rival") == "" ? Field("id") : Field("rival") + "|" + Field("id"),
                 "invite_decline" or "invite_go" or "invite_join" or "invite_table" => Field("rival"),
                 "cast" => Field("ids"),
@@ -331,6 +331,11 @@ public partial class BackendBridge : Node
                 next["invite_actor"] = Field("rival");
             }
             if (action == "district_wait") next["period_changed"] = true;
+            if (action == "family_act")
+            {
+                next["family_reply"] = true;
+                next["family_action"] = value.Split('|', 2)[0];
+            }
             if ((selectedRoom.HasValue || action is "district_move" or "district_wait") &&
                 _desk.Area == Area.Story && _desk.Story.Screen == Page.City && _desk.Story.Current?.Clock.Place != "home")
                 next["open_district"] = true;
@@ -369,5 +374,10 @@ public partial class BackendBridge : Node
         StopDuel();
         _arena?.Dispose();
         _watchSource.Close();
+
+        // 仅在应用根节点退出、出帧停止后清理临时帧包装。须在 Godot 仍可用时
+        // 等待终结器完成，避免它们与引擎关闭时的字典回收重叠。
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 }

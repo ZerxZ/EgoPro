@@ -13,6 +13,7 @@ internal static class HousingPresenter
 {
     private static (string Name, string Portrait) Person(StoryPack pack, string id)
     {
+        if (pack.Neighbors.TryGetValue(id, out var neighbor)) return (neighbor.Name, "");
         if (pack.Rivals.FirstOrDefault(r => r.Id == id) is { } rival) return (rival.Name, rival.Portrait);
         var resident = pack.Residents.First(r => r.Id == id);
         return (resident.Name, resident.Portrait);
@@ -23,7 +24,7 @@ internal static class HousingPresenter
         int Room(string key)
         {
             if (data.TryGetValue(key, out var value) && value.VariantType == Variant.Type.Int &&
-                ApartmentUnit.IsValidSuite(value.AsInt64())) return value.AsInt32();
+                (ApartmentUnit.IsValidSuite(value.AsInt64()) || ResidentialAnnex.Contains(value.AsInt64()))) return value.AsInt32();
             throw new CampaignException("error.intent");
         }
         int Price(string key, int min)
@@ -31,6 +32,22 @@ internal static class HousingPresenter
             if (data.TryGetValue(key, out var value) && value.VariantType == Variant.Type.Int &&
                 value.AsInt64() is long amount && amount >= min && amount <= ApartmentUnit.MaxRent) return (int)amount;
             throw new CampaignException("error.intent");
+        }
+        if (action is "housing_enter" or "housing_annex" or "housing_relocate")
+        {
+            int destination = Price("building", 0);
+            if (destination > ResidentialAnnex.Limit) throw new CampaignException("error.intent");
+            if (action == "housing_relocate")
+            {
+                if (!data.TryGetValue("id", out var who) || who.VariantType != Variant.Type.String)
+                    throw new CampaignException("error.intent");
+                int room = Room("target");
+                desk.ChangeLease(revision, action, who.AsString(), Room("suite"), room, destination);
+                return room;
+            }
+            desk.ChangeLease(revision, action, "", 0, action == "housing_annex" ? Price("cost", 1) : 0, destination);
+            return desk.Story.Current!.Tenancy.Leases.FirstOrDefault(l => l.Building == destination)?.Suite
+                ?? (destination == 0 ? desk.Story.Pack.Apartments.First().Suite : ApartmentUnit.OwnerSuite);
         }
         if (action == "housing_default")
         {
@@ -64,13 +81,19 @@ internal static class HousingPresenter
         }
         if (!data.TryGetValue("id", out var id) || id.VariantType != Variant.Type.String)
             throw new CampaignException("error.intent");
+        if (action == "housing_venue")
+        {
+            desk.ChangeLease(revision, action, id.AsString(), 0, Price("cost", 1));
+            return desk.Story.Current!.Clock.Building == 0 ? ApartmentUnit.MinSuite : ApartmentUnit.OwnerSuite;
+        }
         if (action is "housing_collect" or "housing_waive")
         {
             if (!data.TryGetValue("amount", out var amount) || amount.VariantType != Variant.Type.Int ||
                 amount.AsInt64() <= 0) throw new CampaignException("error.intent");
             desk.ChangeLease(revision, action, id.AsString(), 0, amount.AsInt64());
-            return desk.Story.Current!.Tenancy.Leases.FirstOrDefault(l => l.Tenant == id.AsString())?.Suite
-                ?? desk.Story.Pack.Apartments.First().Suite;
+            var current = desk.Story.Current!;
+            return current.Tenancy.Leases.FirstOrDefault(l => l.Building == current.Clock.Building && l.Tenant == id.AsString())?.Suite
+                ?? ApartmentRent.Units(desk.Story.Pack, current.Tenancy, current.Clock.Building).First().Suite;
         }
         int suite = Room("suite");
         int target = action switch
@@ -86,9 +109,11 @@ internal static class HousingPresenter
         return action == "housing_move" ? target : suite;
     }
 
-    internal static Map Summary(Duelist player)
+    internal static Map Summary(StoryPack pack, Duelist player)
     {
         var book = player.Tenancy;
+        var leaving = book.Leases.Where(l => !l.IsFree && l.EndDay - player.Day == 1)
+            .OrderBy(l => l.Building).ThenBy(l => l.Suite).ToArray();
         return new Map
         {
             ["occupied"] = book.Leases.Length,
@@ -96,8 +121,8 @@ internal static class HousingPresenter
             ["free_count"] = book.Leases.Count(l => l.IsFree),
             ["tonight"] = book.Leases.Sum(l => l.Rent),
             ["expiring"] = book.Leases.Count(l => !l.IsFree && l.EndDay - player.Day <= 2),
-            ["departing"] = string.Join("、", book.Leases.Where(l => !l.IsFree && l.EndDay - player.Day == 1)
-                .Select(l => l.Suite).Order()),
+            ["departure_count"] = leaving.Length,
+            ["departing"] = BuildingPresenter.Departures(pack, book, leaving),
             ["yesterday"] = book.Yesterday.Sum(r => r.Paid),
             ["arrears"] = book.Arrears.Values.Sum(),
             ["collected"] = book.Collected
@@ -107,13 +132,13 @@ internal static class HousingPresenter
     internal static Map Show(Prologue run, Duelist player, NeighborhoodView district, PackFiles files)
     {
         var book = player.Tenancy;
-        int unlockedFloor = ApartmentUnit.BaseFloor + book.ExpandedFloors;
-        var availableUnits = run.Pack.Apartments
-            .Where(u => ApartmentUnit.FloorOf(u.Suite) <= unlockedFloor).ToArray();
+        int building = player.Clock.Building;
+        int unlockedFloor = ApartmentUnit.BaseFloor + (building == 0 ? book.ExpandedFloors : 0);
+        var availableUnits = ApartmentRent.Units(run.Pack, book, building).ToArray();
         var nextFloorUnits = run.Pack.Apartments
-            .Where(u => ApartmentUnit.FloorOf(u.Suite) == unlockedFloor + 1).ToArray();
+            .Where(u => building == 0 && ApartmentUnit.FloorOf(u.Suite) == unlockedFloor + 1).ToArray();
         int baseRent = availableUnits.FirstOrDefault()?.Rent ?? 0;
-        int defaultRent = book.DefaultRent ?? baseRent;
+        int defaultRent = book.Rate(building) ?? baseRent;
         var residents = new Items();
         var accounts = new Items();
         foreach (var applicant in district.Applicants)
@@ -121,7 +146,8 @@ internal static class HousingPresenter
             var (name, portraitId) = Person(run.Pack, applicant.Id);
             var visitor = district.Visitors.FirstOrDefault(v => v.Id == applicant.Id);
             var agreement = book.Leases.FirstOrDefault(l => l.Tenant == applicant.Id);
-            var portrait = files.Portrait(portraitId, "normal");
+            var neighbor = run.Pack.Neighbors.GetValueOrDefault(applicant.Id);
+            var portrait = neighbor == null ? files.Portrait(portraitId, "normal") : "";
             long due = book.Arrears.GetValueOrDefault(applicant.Id);
             if (agreement != null || due > 0)
             {
@@ -130,18 +156,22 @@ internal static class HousingPresenter
                 accounts.Add(new Map
                 {
                     ["id"] = applicant.Id, ["name"] = name, ["portrait"] = portrait,
+                    ["address"] = agreement == null ? "" : BuildingPresenter.Address(run.Pack, book, agreement.Building, agreement.Suite),
                     ["suite"] = agreement?.Suite ?? 0, ["free"] = agreement?.IsFree ?? false,
                     ["rent"] = agreement?.Rent ?? 0, ["due"] = due, ["here"] = here,
                     ["payable"] = here ? RentAccounts.Payable(player, applicant.Id) : 0,
-                    ["reunion"] = here && district.Place != "apartment",
+                    ["local"] = neighbor != null, ["reunion"] = here && district.Place != "apartment",
                     ["yesterday_due"] = last?.Rent ?? 0, ["yesterday_paid"] = last?.Paid ?? 0,
                     ["has_receipt"] = last != null
                 });
             }
+            if (neighbor != null && (agreement != null && agreement.Building != building || agreement == null && due > 0))
+                continue;
             residents.Add(new Map
             {
                 ["id"] = applicant.Id, ["name"] = name, ["portrait"] = portrait,
                 ["suite"] = agreement?.Suite ?? 0,
+                ["local"] = neighbor != null, ["job"] = neighbor?.Job ?? "", ["present"] = visitor?.Place == "apartment",
                 ["place"] = visitor?.Place ?? "", ["age"] = applicant.Age, ["on_duty"] = visitor?.OnDuty ?? false,
                 ["weekday"] = applicant.HomeWeekday == 0 ? "" : run.Pack.Texts[$"district.weekday_{applicant.HomeWeekday}"],
                 ["time"] = applicant.HomeMinute == 0 ? "" : DistrictPresenter.Clock(applicant.HomeMinute),
@@ -158,15 +188,17 @@ internal static class HousingPresenter
                 ["style"] = "", ["bonus"] = 0
             }
         };
+        if (building != 0) rooms.Clear();
         foreach (var unit in availableUnits)
         {
-            var lease = book.Leases.FirstOrDefault(l => l.Suite == unit.Suite);
-            int since = book.Vacancies.FirstOrDefault(v => v.Suite == unit.Suite)?.Since ?? 1;
-            string style = ApartmentRent.StyleOf(book, unit.Suite);
+            var lease = book.Leases.FirstOrDefault(l => l.Building == building && l.Suite == unit.Suite);
+            int since = book.Vacancies.FirstOrDefault(v => v.Building == building && v.Suite == unit.Suite)?.Since ?? 1;
+            string style = ApartmentRent.StyleOf(book, unit.Suite, building);
             int bonus = SuiteRenovation.Bonus(style);
-            int effectiveDefault = ApartmentRent.EffectiveDefaultRent(book, unit);
+            int effectiveDefault = ApartmentRent.EffectiveDefaultRent(book, unit, building);
             rooms.Add(new Map
             {
+                ["address"] = BuildingPresenter.Address(run.Pack, book, building, unit.Suite),
                 ["suite"] = unit.Suite, ["floor"] = ApartmentUnit.FloorOf(unit.Suite),
                 ["owner"] = false, ["tenant"] = lease?.Tenant ?? "",
                 ["rent"] = lease?.Rent ?? effectiveDefault, ["base_rent"] = unit.Rent,
@@ -183,7 +215,7 @@ internal static class HousingPresenter
         }
         var receipts = new Items();
         var freeReceipts = new Items();
-        foreach (var row in book.Yesterday)
+        foreach (var row in book.Yesterday.Where(r => r.Building == building))
         {
             var entry = new Map
             {
@@ -228,10 +260,20 @@ internal static class HousingPresenter
             expansion["nights"] = nextFloorUnits[0].Nights;
             expansion["affordable"] = player.Dp >= ApartmentUnit.ExpandFloorCost;
         }
-        var result = Summary(player);
+        var result = Summary(run.Pack, player);
+        BuildingPresenter.Write(result, run.Pack, player);
+        var local = book.Leases.Where(l => l.Building == building).ToArray();
+        result["occupied"] = local.Length;
+        result["paid_count"] = local.Count(l => !l.IsFree);
+        result["free_count"] = local.Count(l => l.IsFree);
+        result["tonight"] = local.Sum(l => l.Rent);
+        result["all_expiring"] = result["expiring"];
+        result["expiring"] = local.Count(l => !l.IsFree && l.EndDay - player.Day <= 2);
+        result["all_yesterday"] = result["yesterday"];
+        result["yesterday"] = book.Yesterday.Where(r => r.Building == building).Sum(r => r.Paid);
         result["default_rent"] = defaultRent;
-        result["default_custom"] = book.DefaultRent.HasValue;
-        result["default_is_free"] = book.DefaultRent == 0;
+        result["default_custom"] = book.Rate(building).HasValue;
+        result["default_is_free"] = book.Rate(building) == 0;
         result["max_rent"] = ApartmentUnit.MaxRent;
         result["day"] = player.Day;
         result["dp"] = player.Dp;
@@ -245,7 +287,7 @@ internal static class HousingPresenter
         result["receipts"] = receipts;
         result["free_receipts"] = freeReceipts;
         result["capacity"] = availableUnits.Length;
-        result["selected"] = book.Leases.OrderBy(l => l.IsFree ? int.MaxValue : l.EndDay).ThenBy(l => l.Suite)
+        result["selected"] = local.OrderBy(l => l.IsFree ? int.MaxValue : l.EndDay).ThenBy(l => l.Suite)
             .FirstOrDefault()?.Suite
             ?? availableUnits.FirstOrDefault(u => u.Suite == 204)?.Suite
             ?? availableUnits.FirstOrDefault()?.Suite ?? 0;

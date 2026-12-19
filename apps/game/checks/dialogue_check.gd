@@ -39,12 +39,13 @@ static func run(test: Node) -> void:
 		test._fail("expected the listener's complete confident portrait")
 		return
 	await test.capture_frame("03-pair")
+	await test._press("Menu")
 	await test._press("History")
 	var history := current.find_child("HistoryLines",true,false)
 	if not history or history.get_child_count() != 1 or second.is_visible_in_tree():
 		test._fail("history must cover playback and show only completed lines")
 		return
-	if not history.get_child(0).get_child(1).text.begins_with(initial):
+	if not history.get_child(0).find_children("*","Label",true,false).back().text.begins_with(initial):
 		test._fail("expected the first greeting in history")
 		return
 	var paused := second.text
@@ -53,7 +54,7 @@ static func run(test: Node) -> void:
 		test._fail("opening history advanced the scene")
 		return
 	await test._press("CloseHistory")
-	if not second.is_visible_in_tree() or not current.find_child("History",true,false).has_focus():
+	if not second.is_visible_in_tree() or not current.find_child("Menu",true,false).has_focus():
 		test._fail("closing history must restore the same line and focus")
 		return
 	await test.get_tree().create_timer(0.55).timeout
@@ -70,12 +71,15 @@ static func run(test: Node) -> void:
 		test._fail("expected automatic reading to turn on")
 		return
 	await test._press("AutoPlay")
+	await test._press("Menu")
 	await test._press("Back")
 	await test._press("Continue")
+	await test._press("Menu")
 	await test._press("SkipRead")
 	if not test.app.current.find_child("History",true,false) or test.app.current.find_child("SkipRead",true,false):
 		test._fail("read skip must stop on the first unread sentence")
 		return
+	await test._press("Menu")
 	await test._press("History")
 	await test._press("Rewind0")
 	var replay := test.app.current.find_child("Speech",true,false) as Label
@@ -85,6 +89,7 @@ static func run(test: Node) -> void:
 	if (test.app.current.find_child("AutoPlay",true,false) as Button).button_pressed:
 		test._fail("rewind must disable automatic reading")
 		return
+	await test._press("Menu")
 	await test._press("SkipRead")
 	if not test.app.current.find_child("History",true,false) or test.app.current.find_child("SkipRead",true,false):
 		test._fail("rewind lost the previous read boundary")

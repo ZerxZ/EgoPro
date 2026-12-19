@@ -1,0 +1,45 @@
+@TEXT
+    link.story.off: 办完领养手续那天，她攥着你的衣角问：「变回龙的时候，我也能回家吗？」如今，女儿把画册摊在你面前。红纸船靠了岸，旁边两把椅子，一高一矮。「周五，给你留个座。」
+    link.story.waiting: {address}，下周一早上别急着出门。我想借你十分钟。彩笔都削好了，这回我一定收好尾巴，不把它们扫到地上。
+    link.story.breakfast: {address}，你第一次坐在牌桌前，最怕记错什么呀？ 我想给楼下的新手桌画张小抄。可是一写字，船就放不下了。
+    link.choice.draw: 这边画个箭头……啊，船头指着下一步，船尾就是刚才做过的！{address}，最后一颗星让我自己画。
+    link.choice.demo: 等一下，刚才你把手放回桌面，我才知道轮到我。我要把这只手也画进去。
+    link.choice.listen: 我想让他们知道，紧张的时候可以先坐下看一局。所以画了两把椅子。你坐哪把？
+    link.story.preparing: 小抄我又改了一次。周三去楼下问问，有没有人愿意跟我一起摆桌。
+    link.story.invitation: {address}，我和同伴把新手桌借到了！周五傍晚六点，你能来一趟卡店吗？ 不用带卡组。这次，你坐观众席。
+    link.story.booked: 我记好时间啦。靠窗第二排，椅背上有一颗歪歪的星星。看见了就坐下吧。
+    link.story.declined: 嗯，知道啦。我把那把椅子让给第一次来的人。等我回来，换你当我的新手。
+    link.story.attended: 刚刚往台下看了一眼，你居然真坐在星星后面。先别翻过来，背面还有几个字没写完。
+    link.story.missed: 散场的时候我一个人把两把椅子都叠好了。 {address}，下次来不了，能不能早点告诉我？
+    link.story.repair: 这回不用摆那么多椅子了。你带两杯水，我带画。
+    link.story.repaired: 我在画的背面又加了一行。旧的那行先别擦，我想两行都留着。
+    link.story.memory: {address}，画夹好啦。翻过来看看吧，这次我没把字写在船帆上。
+    link.memory.witnessed: {address}，我说「还有谁不懂」的时候，你也举手了。你明明会的呀！不过，从那一刻起，后面那个孩子也敢问我了。
+    link.memory.spectate: 我们俩都没站上去。隔壁桌翻开最后一张牌的时候，我们一起从椅子上弹了起来。原来坐在台下也这么忙。
+    link.memory.hearsay: 我回来讲给你听呀。有人把纸船指向自己，说这样就知道轮到谁了。后来整桌人都在传那只船。
+    link.memory.missed: 散场前我还把那把椅子往外拉了拉。这样你推门进来的时候，坐下就行了。
+    link.memory.repaired: 后来你真的来了。这次我没留椅子，你自己搬了一把，挨着我坐。
+    link.story.spectate: {address}，你看，我们画的那两把椅子，正好够我们坐。刚才你也差点喊出那张盖卡的名字吧？
+    link.story.ignored: 还没来得及等到你的回复，活动就开始了。我把最有意思的一件事写在了画背面。
+    link.story.rebooked: 我跟同伴换好时间了。星星还贴在原来那把椅子上，找得到吧？
+    link.scene.draw.line1: {address}，先别告诉他们答案。看我画的船头……对，沿着箭头往前。
+    link.scene.draw.line2: 有人问，走到一半忘记轮到谁怎么办？我把纸船推过去，让他把船头转向自己。
+    link.scene.draw.line3: 你刚刚也举手了。你故意的吧？……谢谢你，第一个举手真的好难。
+    link.scene.demo.line1: {address}，我学你那天的样子，先慢慢打完一个回合。怎么大家都盯着我看呀。
+    link.scene.demo.line2: 啊，我知道了。得把手从卡上拿开，像你在早餐桌上那样。
+    link.scene.demo.line3: 你看，刚才一直缩在后面的那个人，也把自己的牌放到桌上了。
+    link.scene.listen.line1: 那天你没催着我讲完。今天，我也想给他们一点时间。
+    link.scene.listen.line2: 我把一把椅子推给刚才站在门口的人，跟他说，坐在这里看就可以。
+    link.scene.listen.line3: 后来我问谁想试试，你们两个一起举了手。{address}，你可得排在他后面。
+    link.scene.spectate.line1: {address}，今天我有点想坐下来。你能陪我一会儿吗？
+    link.scene.spectate.line2: 那一桌已经把船头转了三回了。每回猜错，我旁边的人都跟着紧张。
+    link.scene.spectate.line3: 你以为我说的是谁呀？你的手都把椅子边攥热了。
+    link.scene.hearsay.line1: {address}，回来啦。等一下，我拿两把勺子当椅子，摆给你看。
+    link.scene.hearsay.line2: 这边是我。那边……有个新来的人，坐下以后一直在转那只小纸船。
+    link.scene.hearsay.line3: 最后他把船推给了下一个人，说，该你啦。我想，明天再折几只吧。
+    link.scene.missed.line1: {address}，那把椅子我一直空着。有人来问，我就说，一会儿就有人坐了。
+    link.scene.missed.line2: 散场以后我才发现，门口每响一次，我都往那边看。
+    link.scene.missed.line3: 下次来不了，先和我说一声好吗？我就不用一直猜了。
+    link.scene.repaired.line1: {address}，这次你自己挑一把椅子吧。我想把这张画摊开给你看。
+    link.scene.repaired.line2: 那天我把纸折得好用力，怎么抹都抹不平。你看，这条线刚好穿过海面。
+    link.scene.repaired.line3: 就把它画成船走过的浪吧。你帮我扶着纸，我把这最后一笔画完。

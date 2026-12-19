@@ -1,11 +1,12 @@
 """仅显式联网命令加载已安装的 NovelAI 客户端。"""
+from base64 import b64encode
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 
-from .presets import MIN_ENERGY, MODEL, SCALE, STEPS
+from .presets import MIN_ENERGY, MODEL, PRESETS, SCALE, STEPS
 
 
 def use_client_python():
@@ -33,7 +34,7 @@ def allow(data):
         raise ValueError(f"小图权限不可用或能量 ≤ {MIN_ENERGY}%，停止生成。")
 
 
-async def request(job=None, local=None):
+async def request(job=None, local=None, *, reference=None):
     from novelai_image_mcp.nai.client import NovelAIClient
     from novelai_image_mcp.nai.auth import NovelAICredentials
     from novelai_image_mcp.nai.constants import Action, Model
@@ -54,6 +55,12 @@ async def request(job=None, local=None):
         if words["character"]:
             chars = (CharacterPrompt(words["character"], words["character_negative"]),)
         options = dict(model=Model.V5_INPAINT, action=Action.INPAINT, **local) if local else dict(model=Model.V5)
+        if reference is not None:
+            if local or cfg not in (PRESETS["portrait"], PRESETS["cg"]):
+                raise ValueError("整图参考仅用于立绘或事件插画。")
+            image, strength = reference
+            options.update(action=Action.IMG2IMG, image=b64encode(image).decode("ascii"),
+                           strength=strength, noise=0.0, add_original_image=False)
         spec = GenerationRequest(**options, width=cfg.width, height=cfg.height, steps=STEPS, scale=SCALE,
                                  sampler="k_euler_ancestral", noise_schedule="karras", cfg_rescale=0.0,
                                  prompt=words["prompt"], negative_prompt=words["negative_prompt"],

@@ -45,17 +45,7 @@ func suspend(paused: bool) -> void:
 		else: tween.play()
 
 func blend_portrait(actor: TextureRect, previous: Texture2D) -> void:
-	if get_tree().root.get_meta("reduce_motion", false): return
-	var overlay := TextureRect.new()
-	overlay.texture = previous
-	overlay.expand_mode = actor.expand_mode
-	overlay.stretch_mode = actor.stretch_mode
-	overlay.mouse_filter = MOUSE_FILTER_IGNORE
-	actor.add_child(overlay)
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_portrait_fade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_portrait_fade.tween_property(overlay,"modulate:a",0.0,0.16)
-	_portrait_fade.tween_callback(overlay.queue_free)
+	_portrait_fade = preload("portrait_blend.gd").show(actor,previous)
 
 func present(groups: Array) -> void:
 	if _animation and _animation.is_valid(): _animation.kill()

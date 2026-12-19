@@ -3,7 +3,8 @@ using EgoPro.Domain;
 namespace EgoPro.Economy;
 
 /// <summary>固定一班的在场者。预览和交班按同一顺序试算工资、店内和街区订单。</summary>
-public sealed class ShopShift(ShopCustomers customers, IEnumerable<string> inStore, IEnumerable<string> street)
+public sealed class ShopShift(ShopCustomers customers, IEnumerable<string> inStore, IEnumerable<string> street,
+    string? occupied = null)
 {
     public ShopCustomer[] Preview(Duelist player)
     {
@@ -19,7 +20,7 @@ public sealed class ShopShift(ShopCustomers customers, IEnumerable<string> inSto
         var journal = player.Journal;
         var today = journal.Staff.Today;
         var shift = today.FirstOrDefault(s => s.Minute == player.Clock.Minute && s.Status == ShiftStatus.Pending);
-        string worker = ShopRoster.Attending(player);
+        string worker = ShopRoster.Attending(player, occupied);
         bool assigned = worker.Length != 0;
         if (assigned)
             player = ResidentWallet.Transfer(customers.Wallet.Open(player), worker, shift!.Wage)

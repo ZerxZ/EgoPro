@@ -3,6 +3,7 @@ extends Control
 signal leave
 signal mail
 signal invite_requested
+signal link_requested
 signal rails_changed(shown: bool)
 var rails_visible := true
 const Skylight := preload("res://generated/egogui/skin.gd")
@@ -56,6 +57,7 @@ func setup(model: Dictionary, own: bool) -> void:
 	if own:
 		if model.district.get("invite",{}):
 			_header.add_child(Tools.invitation(model,invite_requested.emit))
+		if model.has("family"): _header.add_child(Tools.star_link(model,link_requested.emit))
 		if model.can_reply: _header.add_child(Tools.mailbox(model,"Mail",mail.emit))
 		_navigation = SandboxMenu.trigger(words["city.menu"],leave.emit)
 		_header.add_child(_navigation)

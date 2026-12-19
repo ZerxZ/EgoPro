@@ -3,6 +3,7 @@ extends TextureRect
 const Palette := preload("res://generated/egogui/palette.gd")
 
 func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sky := material as ShaderMaterial
 	sky.set_shader_parameter("paper",Palette.paper())
 	sky.set_shader_parameter("accent",Palette.primary())

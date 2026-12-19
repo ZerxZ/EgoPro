@@ -28,6 +28,10 @@
 
 房源在 [data/apartments](../../content/projects/starcity/data/apartments/) 逐间声明。以 [204.erc](../../content/projects/starcity/data/apartments/204.erc) 为例，`apartment_unit("204")` 下的 `set_rent(15)` 指每晚 15 DP，`set_nights(7)` 指一期七晚。房号与文件名一致，接受 202 至 208 与 301 至 308，201 留给店长。声明三楼须先有二楼房源，玩家完成扩建后才可出租。两个字段都必填，租金为 1 至 999999 的整数，晚数为 1 至 365 的整数。可省略整个目录。换房保留原租约，续租按当前房源的一期晚数追加并应用约好的新价格。玩家可在游戏中设置默认租金或逐户免租，不改变 ERC 房源。
 
+[街坊分组](../../content/projects/starcity/data/neighbors/bakery.erc)用 `rental_group`，文件名与组 ID 相同。`set_members` 中的唯一 ID 必须以 `local_` 开头。组名和人名从 `neighbor.<ID>` 取词。工作日和周末返家时间用 `set_home`、`set_weekend`，只接受 9、14、18。首次签约现金、工作日收入和每日支出分别用 `set_cash`、`set_income`、`set_expense`，各为 1 至 999999 DP。周末无工作收入。普通街坊不注册为剧情说话人。
+
+[公寓商铺](../../content/projects/starcity/data/venues/venue_cafe.erc)每店一份 `public_venue`，文件名与 ID 相同。`set_cost` 为一次开设费，`set_income` 为每晚基础净收，`set_bonus` 为每户增收，各为 1 至 999999 DP。店名和介绍取 `estate.<ID>` 与 `estate.<ID>_detail`。设计和结算上限见[楼栋与商铺](../../docs/P3.md#楼栋街坊与一楼商铺)。
+
 用 [林飒](../../content/projects/starcity/data/schedules/hayate.erc) 的 `set_activity` 复用已有活动和当日限制，或像[涂山清芷](../../content/projects/starcity/data/schedules/tushan_qingzhi.erc) 一样用 `set_scene` 指向含本人发言、未被占用的 ERK。两项互斥，也可都省略。集卡客到店时由柜台处理交易。该声明当前用于主工程，不会自动为住民 Mod 注册行程。
 
 [居民钱包](../../docs/P3.md#居民钱包与租金对账)按行程人物 ID 保存。可选的 `set_wallet_dp` 是初次建立钱包时的现金，省略取 `set_budget` 的值，两者均省略则为 0。`set_daily_income` 指当日店外收入，省略为 0。`set_weekend_income` 省略沿用平日金额。`set_living_cost` 为每日支出，省略为 0。换日收租后结算刚度过的一天，余额最低为零。上述金额都接受 0 至 999999 的整数 DP。显式 0 和省略不同。行程新增居民只初始化新 ID，读档不补满其他人的钱包。例见[白栞](../../content/projects/starcity/data/schedules/shiori.erc)。
@@ -129,7 +133,9 @@ ID 以小写英文字母开头，只含小写英文字母、数字和下划线�
 
 #### 剧情表情
 
-两位宿敌和六名住民的默认造型各有 16 种表情。散卡店的集卡客也有同一套素材，按柜台状态选用。对白用 `hayate.proud:` 等发言人标记。让听者在别人讲话时反应，可在句中插入 `[@FACE hayate normal 0.18]`。角色须已登场。
+两位宿敌、六名住民、散卡店的集卡客和家庭线女儿各有 16 种通用表情。集卡客按柜台状态换图，家庭线按台词段落换图。对白用 `hayate.proud:` 等发言人标记。让听者在别人讲话时反应，可在句中插入 `[@FACE hayate normal 0.18]`。角色须已登场。
+
+[龙宫三姐妹](../../content/mods/ryugu_sisters/README.md#全身立绘)另外使用青璃的 `brick_panic`、青音的 `yandere` 和青夜的 `stream_caught`。青夜的 `stream` 外观有自己的一套 16 种通用表情，捂嘴的 `stream_caught` 也只在这套外观下出现。
 
 | 语气 | ERK 表情键 |
 |---|---|

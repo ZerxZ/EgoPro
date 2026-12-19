@@ -1,0 +1,7 @@
+rental_group("design")
+    set_members(["local_01_design", "local_02_design", "local_03_design", "local_04_design", "local_05_design", "local_06_design", "local_07_design", "local_08_design", "local_09_design", "local_10_design", "local_11_design", "local_12_design", "local_13_design", "local_14_design", "local_15_design"])
+    set_home(18)
+    set_weekend(9)
+    set_cash(560)
+    set_income(136)
+    set_expense(49)

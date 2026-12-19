@@ -114,22 +114,22 @@ func _append(row: Dictionary, key: int) -> void:
 	for q: Dictionary in _store.get("inquiries",[]):
 		if q.get("active",false) and q.code == item.code:
 			guests.append(q)
-	if not guests.is_empty():
+	if not guests.is_empty() and item.has("counter_budget"):
+		guests.append({"id":"@counter","buyer":_words["counter.walk_in"],"budget":item.counter_budget})
 		item.guests = guests
-		var chosen: Dictionary = guests[0]
-		if not _buyer.is_empty():
-			for g: Dictionary in guests:
-				if str(g.id) == _buyer:
-					chosen = g
-					break
-		item.guest = chosen
-	elif _store.inquiry.get("active",false) and item.code == _store.inquiry.code:
-		item.guest = _store.inquiry
+		_choose_guest(item)
 	item.key = str(key)
 	item.card = _store.cards[item.code]
 	item.name = item.card.name
 	item.class_text = item.card.class_text
 	_items.append(item)
+
+func _choose_guest(item: Dictionary) -> void:
+	var guests: Array = item.get("guests",[])
+	if guests.is_empty(): return
+	var index := guests.find_custom(func(g): return g.id == _buyer)
+	if index < 0: index = guests.find_custom(func(g): return g.id == item.default_buyer)
+	item.guest = guests[index] if index >= 0 else guests.back()
 
 func _filter(reset: bool, sold := false) -> void:
 	_matches = _search.matching(_items,"can_sell",["name","code","class_text","rarity","key"])
@@ -165,6 +165,7 @@ func _pick(key: String) -> void:
 	var index := _matches.find_custom(func(row): return row.key == key)
 	if index < 0: return
 	_grid.highlight(key)
+	_choose_guest(_matches[index])
 	_desk.present(_matches[index],_source,false)
 
 func _open_catalog() -> void:
@@ -173,14 +174,8 @@ func _open_catalog() -> void:
 
 func show_slot(key: int, buyer := "") -> void:
 	_buyer = buyer
-	if not _store.is_empty():
-		for item: Dictionary in _items:
-			var guests: Array = item.get("guests",[])
-			if guests.is_empty(): continue
-			for g: Dictionary in guests:
-				if str(g.id) == _buyer:
-					item.guest = g
-					break
+	for item: Dictionary in _items:
+		_choose_guest(item)
 	slot = key
 	_search.reset()
 	focus_slot()

@@ -80,7 +80,16 @@ public sealed class PublicRecording
     }
 
     private static bool Valid(SpectatorSide? side) =>
-        side is { HandCount: >= 0 and <= 200, ExtraCount: >= 0 and <= 200, DeckCount: >= 0 and <= 200 } &&
+        side is
+        {
+            Lp: >= 0,
+            HandCount: >= 0 and <= 200,
+            DeckCount: >= -1 and <= 200,
+            ExtraCount: >= -1 and <= 200,
+            GraveCount: >= -1 and <= 200,
+            BanishedCount: >= 0 and <= 200
+        } &&
+        (side.DeckCount == -1) == (side.ExtraCount == -1) &&
         Row(side.Monsters, 7) && Row(side.Spells, 8);
 
     private static bool Row(ImmutableArray<SpectatorCard> cards, int size) =>

@@ -103,5 +103,13 @@ func _import() -> void:
 	var result: Dictionary = _edit.call(_revision,"import",0,"",_text.text)
 	if result.has("error"):
 		_message(result.error,true)
+		var line := int(result.get("line",0))
+		if line > 0 and line <= _text.get_line_count():
+			_note.text = _words["workshop.ydk_line"].format({"line":line})
+			if result.error != "error.draft_ydk": _note.text += " " + _words[result.error]
+			_text.grab_focus()
+			_text.set_caret_line(line-1)
+			_text.select(line-1,0,line-1,_text.get_line(line-1).length())
+			_text.center_viewport_to_caret()
 		return
 	applied.emit(result)

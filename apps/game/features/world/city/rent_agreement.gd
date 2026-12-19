@@ -38,12 +38,14 @@ func _offer() -> void:
 		var mood := "full" if full else "partial" if can_collect else "later"
 		var key := "lease_talk.%s_%s" % [_account.id,mood]
 		note = _words.get(key,_words["lease_talk.default_"+mood]).format(_account)
+	elif _account.local and not _account.suite:
+		note = _words["neighbor.due"]
 	else:
 		note = _text("note_away" if _account.suite else "note_departed")
 	_message(note)
 	var row := Skylight.row(self,16)
 	_button(row,"WaiveRent",_text("waive")).pressed.connect(_ask.bind(true))
-	if _account.suite or _account.reunion:
+	if _account.suite or _account.here:
 		var caption := _text("collect_full" if full else "collect_partial") if can_collect else _text("collect_need_here" if not _account.here else "collect_unavailable")
 		var collect := _button(row,"CollectRent",caption,can_collect)
 		collect.disabled = not can_collect

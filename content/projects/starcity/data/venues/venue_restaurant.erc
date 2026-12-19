@@ -1,0 +1,4 @@
+public_venue("venue_restaurant")
+    set_cost(500)
+    set_income(18)
+    set_bonus(3)

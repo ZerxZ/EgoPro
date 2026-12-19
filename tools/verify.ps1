@@ -65,11 +65,21 @@ function Invoke-GameEditor {
         & $editor --path $game --log-file $log @Arguments | Out-Null
         $code = $LASTEXITCODE
     }
-    if ($code -ne 0 -or !(Test-Path -LiteralPath $log)) { throw "$Label failed" }
+    if ($code -ne 0 -or !(Test-Path -LiteralPath $log)) { throw "$Label failed (exit $code). See $log" }
     $lines = Get-Content -LiteralPath $log -Encoding utf8
     if ($lines -match '^(SCRIPT |SHADER )?ERROR:') { throw "Editor reported errors. See $log" }
     if ($Label -eq 'locale' -and !($lines -match '^LOCALE OK')) { throw "Incomplete locale check. See $log" }
+    if ($Label -eq 'partner-cost' -or ($Label -eq 'player' -and '26-cost' -cin $Shots)) {
+        if (!($lines -match '^GUARD OK / .* / LP 4000-0$') -or !($lines -match '^PLAYER OK / native partner guard /')) {
+            throw "Incomplete partner payment or return to preparation. See $log"
+        }
+    }
     if ($Label.StartsWith('flow') -and !($lines -match '^GAME FLOW OK')) { throw "Incomplete run. See $log" }
+    if ($Label -eq 'flow-release') {
+        if (!($lines -match '^GAME FLOW OK / \(.* / revision ')) { throw "Incomplete release story. See $log" }
+        Write-Output "OK $Label"
+        return
+    }
     if ($Label.StartsWith('flow') -and '35-lineup' -cin $Shots -and !(Select-String -LiteralPath $log -Pattern '^LINEUP OK')) {
         throw "Free duel lineup check incomplete. See $log"
     }
@@ -183,8 +193,22 @@ try {
         if ($LASTEXITCODE) { throw 'Local catalog fixture failed' }
     }
     Invoke-GameEditor 'import' @('--headless','--import')
-    $flowFrames = if ('01e-cdb-order' -cin $Shots) { '2700' } elseif ($fixtureCatalog) { '2300' } else { '1800' }
+    if ($FullTests -and $ExportWindows) {
+        # The exercise deck only exists in the editor. Keep the two checks independent of export shots.
+        $env:EGOPRO_SHOT_NAMES = $null
+        $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'release-story'
+        Invoke-GameEditor 'flow-release' @('--headless','--fixed-fps','30','--quit-after','2400','res://checks/prologue.tscn')
+        $env:EGOPRO_TEST_ARENA = 'player'
+        $env:EGOPRO_SHOT_NAMES = '26-cost,26-number,26-cost-low'
+        $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'release-partner'
+        Invoke-GameEditor 'partner-cost' @('--headless','--max-fps','60','--quit-after','7800','res://checks/prologue.tscn')
+        $env:EGOPRO_TEST_ARENA = $null
+        $env:EGOPRO_SHOT_NAMES = $Shots -join ','
+        $env:EGOPRO_GAME_SLOTS = Join-Path $scratch 'profiles'
+    }
+    $flowFrames = if ('01e-cdb-order' -cin $Shots) { '2700' } else { '2400' }
     if ('01e-library-live' -cin $Shots) { $flowFrames = '3000' }
+    if ('30-full-house' -cin $Shots) { $flowFrames = '7200' }
     if ('28-shop' -cin $Shots) { $flowFrames = [string]([int]$flowFrames + 520) }
     if ('01e-pad' -cin $Shots) { $flowFrames = [string]([int]$flowFrames + 120) }
     if ($Rendered) {
@@ -217,6 +241,7 @@ try {
             $timing = @('--fixed-fps','30','--max-fps','40')
         }
         $frameLimit = if ('26-handoff' -cin $Shots -or '26-cost' -cin $Shots) { '7800' } elseif ('25-step' -cin $Shots) { '6600' } else { '4200' }
+        if ('26-finale' -cin $Shots) { $frameLimit = '13000' }
         if ('29-personal' -cin $Shots) { $frameLimit = if ('27-challenge' -cin $Shots) { '8500' } else { '4700' } }
         if ('30-local' -cin $Shots) { $frameLimit = '7100' }
         if ('30-story' -cin $Shots) { $frameLimit = '2600' }
@@ -289,7 +314,7 @@ try {
         }
         python -X utf8 (Join-Path $PSScriptRoot 'check_release.py') --windows $target
         if ($LASTEXITCODE) { throw 'Windows package check failed' }
-        & (Join-Path $PSScriptRoot 'check_player.ps1') -Player $target -WatchAi:$WatchAi -Shots $Shots -KeepLogs:$KeepLogs
+        & (Join-Path $PSScriptRoot 'check_player.ps1') -Player $target -WatchAi:$WatchAi -PlayDuel:$PlayDuel -CheckTagEnd:$FullTests -Shots $Shots -KeepLogs:$KeepLogs
         Write-Output "Windows player $target"
     }
     $passed = $true

@@ -43,14 +43,17 @@ public sealed partial class Campaign
     public Duelist Visit(string activityId, bool protectDraft = false)
     {
         var before = RequireCurrent();
-        var after = _rules.Visit(before.Profile, activityId, out bool usesPeriod);
+        var prior = before.Profile;
+        var after = _rules.Visit(prior, activityId, out var activity);
         // 活动与营业、雇员结算只写一次。最晚一档留给玩家自己决定何时休息。
-        if (usesPeriod && _rules.District != null && DistrictVisits.Next(after.Clock.Minute) is int next)
+        if (activity.UsesPeriod && _rules.District != null && DistrictVisits.Next(prior.Clock.Minute) is int next)
         {
-            string? focused = _rules.District.At(before.Profile).Visitors.FirstOrDefault(v =>
-                v.Place == before.Profile.Clock.Place && v.Activity == activityId)?.Id;
+            string? companion = _rules.District.Companion(prior, activityId);
+            int delta = prior.Home.Price(activity);
+            var settled = FinishPeriod(delta < 0 ? after : after with { Dp = prior.Dp }, protectDraft, companion);
+            if (delta > 0) settled = settled with { Dp = new Balance(settled.Dp, delta).Settle() };
             after = _rules.District.AdvanceLeisure(
-                FinishPeriod(after, protectDraft) with { Clock = after.Clock with { Minute = next } }, focused);
+                settled with { Clock = settled.Clock with { Minute = next } }, companion);
         }
         return Select(_store.Write(after, before));
     }
@@ -171,15 +174,20 @@ public sealed partial class Campaign
         return ShopSupplies.Withdraw(next, Merchandise.Single, code: code);
     });
 
+    public const string CounterBuyer = "@counter";
+
     public Duelist SellDisplayed(int slot, string buyer = "") => ChangeDisplay(player =>
     {
         if (player.Showcase.Slots.FirstOrDefault(c => c.Slot == slot) is { } card)
         {
-            if (ActiveInquiryFor(player, card, buyer) is { } view)
-                return _rules.Customers.Deliver(player, card, view);
-            if (buyer.Length > 0) throw new CampaignException("error.stale");
+            if (buyer != CounterBuyer)
+            {
+                if (ActiveInquiryFor(player, card, buyer) is { } view)
+                    return _rules.Customers.Deliver(player, card, view);
+                if (buyer.Length > 0) throw new CampaignException("error.stale");
+            }
         }
-        else if (buyer.Length > 0) throw new CampaignException("error.stale");
+        else if (buyer.Length > 0 && buyer != CounterBuyer) throw new CampaignException("error.stale");
         return _rules.Display.Sell(player, slot);
     });
 
@@ -257,11 +265,11 @@ public sealed partial class Campaign
         if (profile.Day == int.MaxValue) throw new CampaignException("error.limit");
         var closed = CloseForNight(profile, protectDraft);
         var settled = _rules.Wallet.NextMorning(_rules.Rent.CloseNight(closed));
-        var next = settled.AdvancePracticeDay() with
+        var next = FamilyStory.NextDay(settled.AdvancePracticeDay() with
         {
             Day = profile.Day + 1, CompletedToday = [], Clock = new(), Home = profile.Home.NextMorning(),
             Journal = settled.Journal with { YesterdayFunds = profile.Journal.Funds, Funds = new(settled.Dp) },
-        };
+        });
         if (_rules.District != null) next = _rules.District.AdvanceLeisure(next);
         return Select(_store.Write(next, before));
     }

@@ -85,7 +85,8 @@ func _navigate(model: Dictionary) -> void:
 			model.open_district = true
 			model.preview_place = current.destination
 		if model.screen == "city" and model.has("district"):
-			if screen == "city" and (model.get("invite_reply",false) or model.get("period_changed",false)):
+			if screen == "city" and (model.get("invite_reply",false) or model.get("period_changed",false)
+					or model.get("family_reply",false) or model.has("journal")):
 				var preview: String = current.district_preview()
 				if preview:
 					model.open_district = true
@@ -208,7 +209,7 @@ func _navigate(model: Dictionary) -> void:
 	if previous != "" and previous != screen and screen not in ["dialogue","reveal","practice"]:
 		GameSfx.play(self, &"page")
 	var place_changed := screen == "city" and model.has("district") and previous in ["city","rest","letter","home"]
-	if not place_changed and _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft","letter"]:
+	if not place_changed and _return_focus.has(screen) and previous != "dialogue" and screen not in ["registration","draft","letter","rest"]:
 		var old := current.find_child(_return_focus[screen], true, false) as BaseButton
 		if old and not model.get("auto_challenge",false):
 			_restore_button.call_deferred(old)

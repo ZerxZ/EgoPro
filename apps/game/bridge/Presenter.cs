@@ -43,6 +43,9 @@ internal static class Presenter
             case Page.Dialogue:
                 Reading line = run.Dialogue;
                 DialoguePresenter.Write(result, line, run.Name, player, files);
+                if (line.Activity == null && run.Neighborhood is { } location &&
+                    location.Visitors.Any(v => v.Practicing && v.Place == location.Place && v.Scene == line.Scene))
+                    result["public_outing"] = true;
                 result["activity"] = line.Activity?.Title ?? "";
                 result["change"] = line.Activity is { } current ? player!.Home.Price(current) : 0;
                 result["gift"] = line.Activity is { } meeting && player!.Home.CanShare(meeting);
@@ -53,6 +56,12 @@ internal static class Presenter
                     run.Neighborhood is { NextMinute: int end } area)
                 {
                     result["until"] = DistrictPresenter.Clock(end);
+                    if (player!.Family is { } familySlot && familySlot.Due(player.Day, player.Clock.Minute))
+                        result["miss_family"] = new Map
+                        {
+                            ["name"] = familySlot.Name, ["when"] = DistrictPresenter.Clock(familySlot.MeetingMinute),
+                            ["until"] = DistrictPresenter.Clock(end), ["shop"] = EstatePresenter.Place(run.Pack, player, "shop")
+                        };
                     if (area.Invite?.Due(player!.Clock) == true)
                         result["miss_partner"] = run.Pack.Rivals.First(r => r.Id == area.Invite.RivalId).Name;
                 }
@@ -98,10 +107,13 @@ internal static class Presenter
                 }
                 break;
             case Page.Rest:
+                if (player!.Family is { Outcome: "" or "repair", MeetingDay: > 0 } slot &&
+                    slot.MeetingDay == player.Day && run.Pack.Texts.ContainsKey("link.rest"))
+                    result["family_today"] = new Map { ["name"] = slot.Name, ["when"] = DistrictPresenter.Clock(slot.MeetingMinute) };
                 result["pending_invites"] = ArrayOf(player!.Appointments.Where(b => b.State == PracticeState.Booked),
                     pending => PracticePresenter.Appointment(run.Pack, player!,
                         run.Pack.Rivals.First(r => r.Id == pending.RivalId), pending));
-                result["rent"] = HousingPresenter.Summary(player!);
+                result["rent"] = HousingPresenter.Summary(run.Pack, player!);
                 result["clues"] = player!.Discovered.Length;
                 result["total"] = run.Pack.Activities.Length;
                 result["unsent"] = run.Pack.Replies.Length > 0 && player.ReplyId.Length == 0;
@@ -290,6 +302,8 @@ internal static class Presenter
             {
                 var appointment = run.Locate(a);
                 lead["destination"] = appointment?.Place ?? "";
+                if (appointment is { Place: "apartment" })
+                    lead["destination_name"] = BuildingPresenter.Name(run.Pack, player, appointment.Building);
                 lead["here"] = appointment == player.Clock;
                 lead["when"] = appointment != null && appointment.Minute != player.Clock.Minute
                     ? DistrictPresenter.Clock(appointment.Minute) : "";

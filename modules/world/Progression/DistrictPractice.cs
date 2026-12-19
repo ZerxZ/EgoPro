@@ -55,12 +55,15 @@ internal sealed partial class DistrictVisits
         if (tomorrow == null && (booking == null || booking.State == PracticeState.Booked))
             foreach (int minute in Times)
                 if (minute > player.Clock.Minute && !player.Appointments.Any(b => b.Minute == minute) &&
+                    !FamilyStory.Reserves(player, player.Day, minute) &&
                     Slot(player, partner, player.Day, minute) is { } slot)
                     options.Add(slot);
         if (player.Day < int.MaxValue &&
             (tomorrow != null || booking?.State is PracticeState.Booked or PracticeState.Missed))
             foreach (int minute in Times)
-                if (!player.Upcoming.Any(b => b.Minute == minute) && Slot(player, partner, player.Day + 1, minute) is { } slot)
+                if (!player.Upcoming.Any(b => b.Minute == minute) &&
+                    !FamilyStory.Reserves(player, player.Day + 1, minute) &&
+                    Slot(player, partner, player.Day + 1, minute) is { } slot)
                     options.Add(slot with { Tomorrow = true });
         return new(partner.Id, booking, options.ToImmutable()) { Tomorrow = tomorrow };
     }

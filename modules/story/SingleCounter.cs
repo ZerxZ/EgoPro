@@ -50,13 +50,20 @@ public sealed class SingleCounter
         }
     }
 
+    internal static Dictionary<int, int> PlannedLoose(Deck starter, DeckDraft draft)
+    {
+        var planned = new Dictionary<int, int>();
+        var initial = starter.Main.Concat(starter.Extra).CountBy(c => c).ToDictionary();
+        foreach (var (code, count) in draft.Main.Concat(draft.Extra).Concat(draft.Side).CountBy(c => c))
+            planned[code] = Math.Max(0, count - initial.GetValueOrDefault(code));
+        return planned;
+    }
+
     public void ProtectDraft(Deck starter, DeckDraft draft)
     {
         if (draft.Source.Id != StoryStock.DeckId(_campaign.Current!.Id)) throw new CampaignException("error.stale");
         _planned.Clear();
-        var initial = starter.Main.Concat(starter.Extra).CountBy(c => c).ToDictionary();
-        foreach (var (code, count) in draft.Main.Concat(draft.Extra).Concat(draft.Side).CountBy(c => c))
-            _planned[code] = Math.Max(0, count - initial.GetValueOrDefault(code));
+        foreach (var (code, count) in PlannedLoose(starter, draft)) _planned[code] = count;
     }
 
     public IEnumerable<SingleOffer> Offers()
@@ -160,7 +167,7 @@ public sealed class SingleCounter
         string key = value[(separator + 1)..];
         if (verb == "single_inquiry")
         {
-            _campaign.RememberInquiry(key, count);
+            _campaign.RememberInquiry(key, count, SpareFor);
             SelectedInquiry = key;
         }
         else if (verb == "single_inquiry_abandon")

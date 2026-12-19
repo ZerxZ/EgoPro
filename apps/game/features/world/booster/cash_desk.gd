@@ -22,7 +22,7 @@ var _active_guest := {}
 var _dialogue: Label
 var _guest_name: Label
 var _budget: Label
-var _buyers := HBoxContainer.new()
+var _buyers := HFlowContainer.new()
 var _name: Label
 var _hint: Label
 var _prices: HBoxContainer
@@ -52,7 +52,7 @@ func setup(words: Dictionary, portraits: Dictionary) -> void:
 	_dialogue = Skylight.label("",24,Palette.ink())
 	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(_dialogue)
-	_buyers.add_theme_constant_override("separation",8)
+	_buyers.add_theme_constant_override("h_separation",8)
 	_buyers.hide()
 	body.add_child(_buyers)
 	_name = Skylight.label("",26,Color.WHITE)
@@ -190,15 +190,18 @@ func _rebuild_buyers(guests: Array) -> void:
 	if not _buyers.visible: return
 	for entry: Dictionary in guests:
 		var id := str(entry.get("id",""))
-		var btn := Style.button(_buyers,"DisplayBuyer_"+id,str(entry.get("buyer","")),_pick_buyer.bind(entry))
+		var key := "Counter" if id == "@counter" else id
+		var btn := Style.button(_buyers,"DisplayBuyer_"+key,str(entry.get("buyer","")),_pick_buyer.bind(entry))
 		btn.custom_minimum_size = Vector2(0,42)
 		btn.add_theme_font_size_override("font_size",18)
 		Style.paint(btn,id == str(_active_guest.get("id","")))
 
 func _pick_buyer(entry: Dictionary) -> void:
 	_active_guest = entry
+	_listing.guest = entry
 	buyer_selected.emit(str(entry.get("id","")))
-	_rebuild_buyers(_listing.get("guests",[]))
+	for i in _buyers.get_child_count():
+		Style.paint(_buyers.get_child(i),_listing.guests[i].id == entry.id)
 	_apply_guest_offer(_listing, false)
 	_fit()
 

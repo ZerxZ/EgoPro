@@ -1,0 +1,7 @@
+rental_group("press")
+    set_members(["local_01_press", "local_02_press", "local_03_press", "local_04_press", "local_05_press", "local_06_press", "local_07_press", "local_08_press", "local_09_press", "local_10_press", "local_11_press", "local_12_press", "local_13_press", "local_14_press", "local_15_press"])
+    set_home(18)
+    set_weekend(9)
+    set_cash(570)
+    set_income(118)
+    set_expense(35)

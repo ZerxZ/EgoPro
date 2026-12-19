@@ -135,7 +135,17 @@ func _build_accounts(parent: Control) -> void:
 	var tabs := HFlowContainer.new()
 	tabs.add_theme_constant_override("h_separation", 14)
 	tabs.add_theme_constant_override("v_separation", 8)
-	parent.add_child(tabs)
+	if _accounts.size() > 6:
+		var list := ScrollContainer.new()
+		list.custom_minimum_size.y = 126
+		list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		list.follow_focus = true
+		list.scroll_deadzone = 14
+		parent.add_child(list)
+		Skylight.fill(tabs)
+		list.add_child(tabs)
+	else:
+		parent.add_child(tabs)
 	tabs.visible = _accounts.size() > 1
 	var group := ButtonGroup.new()
 	for account: Dictionary in _accounts:
@@ -184,7 +194,6 @@ func _show_account(account: Dictionary) -> void:
 		_portrait.queue_free()
 		_portrait = null
 	_terms = null
-	var suite: int = account.suite
 	var is_free: bool = account.free
 	var rent: int = account.rent
 	var due: int = account.due
@@ -213,7 +222,7 @@ func _show_account(account: Dictionary) -> void:
 	Skylight.pad(badge,12,4).add_child(Skylight.label(_t(presence),
 		18,Palette.glow() if here else Color.WHITE))
 	name_row.add_child(badge)
-	var lease_text := _lease_summary(suite, is_free, rent, due)
+	var lease_text := _lease_summary(account.address, is_free, rent, due)
 	var lease_lbl := Skylight.label(lease_text, 19, Palette.muted())
 	lease_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	who.add_child(lease_lbl)
@@ -253,8 +262,8 @@ func _ledger_row(parent: Control, label_text: String, value_text: String, value_
 	value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	block.add_child(value)
 
-func _lease_summary(suite: int, is_free: bool, rent: int, due: int) -> String:
-	if suite <= 0:
+func _lease_summary(suite: String, is_free: bool, rent: int, due: int) -> String:
+	if suite.is_empty():
 		return _t("moved_out_due") if due > 0 else _t("moved_out_settled")
 	if is_free:
 		return _t("suite_free", {"suite": suite})

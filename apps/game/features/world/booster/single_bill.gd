@@ -37,7 +37,8 @@ func setup(words: Dictionary, q: Dictionary, card: Dictionary) -> void:
 	var title := Skylight.label(words["counter.till"],31,Palette.ink())
 	Skylight.fill(title)
 	heading.add_child(title)
-	var caption: String = words["inquiry.buyer"].format(q) if q.get("buyer","") else words["counter.title"]
+	var caption: String = words["counter.walk_in" if q.mode == "checkout" else "counter.title"]
+	if q.get("buyer",""): caption = words["inquiry.buyer"].format(q)
 	heading.add_child(Skylight.label(caption,21,Palette.muted()))
 	var order := Skylight.row(body,26)
 	_artwork(order,words,card)

@@ -94,7 +94,8 @@ func describe(cue: Dictionary) -> String:
 		if cue.destination_side and cue.destination_side!=cue.side:
 			owner = words["duel.you" if cue.destination_side=="A" else "duel.enemy"]
 		dest = "  →  "+owner+words.get("zone."+cue.destination,cue.destination)
-	if cue.kind=="attack" and cue.target_slot<0: action = words["duel.cue.direct"]
+	if cue.kind in ["attack","strike"] and cue.target_slot<0:
+		action = words["duel.cue.direct" if cue.kind=="attack" else "duel.cue.direct_hit"]
 	if cue.kind in ["attack","strike"] and cue.target_slot>=0:
 		dest = "  →  "+(cue.defender if cue.defender else words["inspect.hidden"])
 	return link+subject+"   "+action+dest

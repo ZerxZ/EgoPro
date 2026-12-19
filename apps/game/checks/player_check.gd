@@ -58,6 +58,9 @@ static func run(flow: Node) -> void:
 		flow._fail("saved deck lost on reload")
 		return
 	var prep: Control = game._screen
+	if not prep.get_node("Sky/Daylight").size.is_equal_approx(prep.get_node("Sky").size):
+		flow._fail("preparation background did not cover the arena")
+		return
 	var picked: Array = prep._selected.duplicate()
 	await flow._press("Rival")
 	var actor := "ryugu_aone" if prep.find_child("Pick_ryugu_aone",true,false) else "shiori"
@@ -71,6 +74,10 @@ static func run(flow: Node) -> void:
 	if not table or table.get_script() == null:
 		flow._fail("missing player seat")
 		return
+	for modal in [table.get_node("OpeningPrompt"), table.get_node("CenterPrompt")]:
+		if not modal.get_rect().is_equal_approx(Rect2(Vector2.ZERO,table.size)):
+			flow._fail("duel prompt outside the arena: " + str(modal.name))
+			return
 	var info: Control = table.get_node("Info")
 	if not info.visible or table.get_node("Cover").visible:
 		flow._fail("landscape should open the inspector without a modal")

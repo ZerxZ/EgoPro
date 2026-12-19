@@ -1,6 +1,7 @@
 extends ScrollContainer
 
 ## 房间浏览不改变地点或租约。相遇按钮只来自本次地图投影中的真实访客。
+signal relocate(source: Button, resident: Dictionary)
 signal inspect(unit: Dictionary, host: Dictionary, source: BaseButton)
 signal review(operation: String, terms: Dictionary, source: Button)
 
@@ -17,6 +18,7 @@ var _residents := {}
 var _visitors := {}
 var _meet: Callable
 var _here: bool
+var _show_neighbors := false
 var _layout := BoxContainer.new()
 var _detail := VBoxContainer.new()
 
@@ -161,6 +163,18 @@ func _select(room: Dictionary) -> void:
 		peek.custom_minimum_size.y = 48
 		peek.pressed.connect(func(): inspect.emit(room,_visitors.get(room.tenant,{}),peek))
 		header.add_child(peek)
+	var has_locals: bool = _housing.residents.any(func(p): return p.local and not p.suite)
+	var has_friends: bool = _housing.residents.any(func(p): return not p.local and not p.suite)
+	if not has_friends or not has_locals:
+		_show_neighbors = has_locals
+	if not room.tenant and has_friends and has_locals:
+		var switch := _compact(Skylight.button(_words["neighbor.story" if _show_neighbors else "neighbor.open"]))
+		switch.name = "LocalApplicants"
+		switch.pressed.connect(func():
+			_show_neighbors = not _show_neighbors
+			_select(room)
+			_detail.find_child("LocalApplicants",true,false).grab_focus())
+		header.add_child(switch)
 	if room.tenant == "": _vacancy(room)
 	else: _tenant(room,_residents[room.tenant],is_free,next_rent)
 	if not _here: _line(_detail,_words["housing.remote"],Palette.glow())
@@ -212,24 +226,24 @@ func _vacancy(room: Dictionary) -> void:
 	Skylight.fill(grid,true)
 	_detail.add_child(grid)
 	for person: Dictionary in _housing.residents:
-		if person.suite: continue
+		if person.suite or person.local != _show_neighbors: continue
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel",Skylight.panel(Palette.paper(),10))
 		Skylight.fill(card)
 		grid.add_child(card)
 		var body := Skylight.row(Skylight.pad(card,12,5),12)
-		body.add_child(Board.photo(person.portrait,56))
+		if person.portrait: body.add_child(Board.photo(person.portrait,56))
 		var nameplate := Skylight.column(body,1)
 		Skylight.fill(nameplate)
 		nameplate.alignment = BoxContainer.ALIGNMENT_CENTER
 		var name_lbl := Skylight.label(person.name,21,Palette.ink())
 		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nameplate.add_child(name_lbl)
-		var detail: String = _words.get("housing."+person.id,_words["housing.age"]).format(person)
+		var detail: String = person.job if person.local else _words.get("housing."+person.id,_words["housing.age"]).format(person)
 		var role_lbl := Skylight.label(detail,17,Palette.accent())
 		role_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nameplate.add_child(role_lbl)
-		var free_lbl := Skylight.label(_words["housing.free"].format(person),17,Palette.muted())
+		var free_lbl := Skylight.label(_words["neighbor.home" if person.local else "housing.free"].format(person),17,Palette.muted())
 		free_lbl.custom_minimum_size.x = 158
 		free_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		body.add_child(free_lbl)
@@ -255,7 +269,8 @@ func _tenant(room: Dictionary, person: Dictionary, is_free: bool, next_rent: int
 	body.custom_minimum_size.y = 248
 	Skylight.fill(body,true)
 	var portrait := TextureButton.new()
-	portrait.texture_normal = load(person.portrait)
+	portrait.visible = not person.local
+	if person.portrait: portrait.texture_normal = load(person.portrait)
 	portrait.ignore_texture_size = true
 	portrait.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.focus_mode = FOCUS_NONE
@@ -271,11 +286,12 @@ func _tenant(room: Dictionary, person: Dictionary, is_free: bool, next_rent: int
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	Skylight.fill(info)
 	info.add_child(Skylight.label(person.name,30,Color.WHITE))
-	var present := _visitors.has(person.id) and not bool(person.get("on_duty",false))
-	if _visitors.has(person.id):
+	var present := bool(person.present) and not bool(person.get("on_duty",false))
+	if person.local: _line(info,person.job,Palette.glow())
+	if present:
 		_line(info,_words["housing.here"],Palette.glow())
 	else:
-		var place: String = _words.get("district."+person.place,_words["title.city"])
+		var place: String = _words["neighbor.offsite"] if person.local else _words.get("district."+person.place,_words["title.city"])
 		var status := "housing.duty" if person.on_duty else "housing.away"
 		_line(info,_words[status].format({"place":place}),Palette.glow())
 		var return_key := "housing.return" if person.returning else "housing.no_return"
@@ -320,6 +336,13 @@ func _tenant(room: Dictionary, person: Dictionary, is_free: bool, next_rent: int
 		actions.add_child(resume)
 	else:
 		actions.add_child(_compact(_lease_button("rate","AdjustRent",room,person,false)))
+	if _housing.buildings.size() > 1:
+		var relocate_btn := _compact(Skylight.button(_words["buildings_panel.move"]))
+		relocate_btn.name = "OpenRelocation"
+		relocate_btn.pressed.connect(relocate.emit.bind(relocate_btn,{
+			"id":person.id,"name":person.name,"suite":room.suite,"rent":room.rent,"free":is_free
+		}))
+		actions.add_child(relocate_btn)
 	actions.add_child(_compact(_action("end","EndLease",room,person)))
 	var targets := HFlowContainer.new()
 	targets.add_theme_constant_override("h_separation",8)

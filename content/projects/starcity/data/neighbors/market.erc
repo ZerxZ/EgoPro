@@ -1,0 +1,7 @@
+rental_group("market")
+    set_members(["local_01_market", "local_02_market", "local_03_market", "local_04_market", "local_05_market", "local_06_market", "local_07_market", "local_08_market", "local_09_market", "local_10_market", "local_11_market", "local_12_market", "local_13_market", "local_14_market", "local_15_market"])
+    set_home(14)
+    set_weekend(18)
+    set_cash(490)
+    set_income(124)
+    set_expense(39)

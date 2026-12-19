@@ -113,6 +113,8 @@ public static class PackReader
             SinglePrices = singles,
             DistrictRoutes = [.. config.Routes],
             Outings = [.. config.Outings],
+            Neighbors = config.Neighbors.ToFrozenDictionary(StringComparer.Ordinal),
+            Venues = [.. config.Venues.OrderBy(v => v.Cost).ThenBy(v => v.Id, StringComparer.Ordinal)],
             Apartments = [.. config.Apartments.OrderBy(unit => unit.Suite)],
             DuelLines = await DuelDialogueCompiler.ReadAsync(files, config.Cast, texts),
             Replies = replies,

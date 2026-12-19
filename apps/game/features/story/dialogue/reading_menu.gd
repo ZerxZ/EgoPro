@@ -65,6 +65,12 @@ func setup(words: Dictionary, final: bool, playing: bool) -> void:
 	_items = Style.column(Style.pad(_panel,10,8),3)
 	_panel.hide()
 
+func note(text: String) -> void:
+	var hint := Style.label(text,19,Palette.glow())
+	hint.name = "ListeningNote"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_items.add_child(hint)
+
 func option(key: String, label: String, icon: Texture2D, verb: String) -> void:
 	_trigger.show()
 	var button := Button.new()

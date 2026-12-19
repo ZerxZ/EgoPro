@@ -1,5 +1,6 @@
 using EgoPro.Domain;
 using EgoPro.Decks;
+using EgoPro.Economy;
 using EgoPro.Journey;
 
 namespace EgoPro.Lobby;
@@ -30,6 +31,7 @@ public sealed class FrontDesk
     {
         this.story = story;
         Workshop = new(story, directory, () => Area == Area.Workshop);
+        story.BindStoryDraft(Workshop.StoryDraft);
         Selection = new(story.Pack, directory, Workshop);
         Reception = new(story.Pack, directory);
         Arena = new(story.Pack, Workshop);
@@ -58,10 +60,10 @@ public sealed class FrontDesk
         Revision++;
     }
 
-    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0)
+    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0, int building = 0)
     {
         if (revision != Revision || Area != Area.Story) throw new CampaignException("error.stale");
-        story.ChangeLease(story.Revision, action, tenant, suite, target);
+        story.ChangeLease(story.Revision, action, tenant, suite, target, building);
         Revision++;
     }
 
@@ -73,6 +75,7 @@ public sealed class FrontDesk
     }
 
     public bool ProtectStoryCards => story.Current is { } player && Workshop.HasStoryDraft(player.Id);
+    public IReadOnlyList<InquiryView> ShopInquiries => story.ShopInquiries;
 
     public void ManageEstate(long revision, string action, string id, string shop, int count)
     {

@@ -38,6 +38,17 @@ static func invitation(model: Dictionary, activate: Callable) -> Button:
 	button.pressed.connect(activate)
 	return button
 
+static func star_link(model: Dictionary, activate: Callable) -> Button:
+	var family: Dictionary = model.family
+	var pending: bool = family.stage == "invitation" or family.due
+	var button := Style.button(model.text["link.title"],pending)
+	button.name = "StarLink"
+	button.tooltip_text = model.text["link.shortcut"]
+	button.accessibility_name = model.text["link.title"]
+	Style.line_icon(button,preload("res://generated/starcity/art/icons/star.svg"),26)
+	button.pressed.connect(activate)
+	return button
+
 static func mailbox(model: Dictionary, key: String, activate: Callable) -> Button:
 	var words: Dictionary = model.text
 	var caption: String = words["flat.mail"]

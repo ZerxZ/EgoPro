@@ -26,6 +26,9 @@ internal sealed class PackCatalog
     public List<Activity> Activities { get; } = [];
     public List<DistrictRoute> Routes { get; } = [];
     public List<DistrictEvent> Outings { get; } = [];
+    private readonly List<RentalGroupConfig> _groups = [];
+    public Dictionary<string, LocalApplicant> Neighbors { get; } = new(StringComparer.Ordinal);
+    public List<PublicVenue> Venues { get; } = [];
     public List<ApartmentUnit> Apartments { get; } = [];
     public List<UiTheme> Themes { get; } = [];
     public Dictionary<string, string> Texts { get; } = new(StringComparer.Ordinal);
@@ -89,6 +92,12 @@ internal sealed class PackCatalog
         if (path.StartsWith("data/outings/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "district_event" }])
             throw new InvalidDataException($"{path} 需声明一项 district_event");
+        if (path.StartsWith("data/neighbors/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "rental_group" }])
+            throw new InvalidDataException($"{path} 需声明一项 rental_group");
+        if (path.StartsWith("data/venues/", StringComparison.Ordinal)
+            && file.Declarations is not [ConfigDecl { Kind: "public_venue" }])
+            throw new InvalidDataException($"{path} 需声明一项 public_venue");
         if (path.StartsWith("data/apartments/", StringComparison.Ordinal)
             && file.Declarations is not [ConfigDecl { Kind: "apartment_unit" }])
             throw new InvalidDataException($"{path} 需声明一项 apartment_unit");
@@ -191,6 +200,14 @@ internal sealed class PackCatalog
                 break;
             case "district_route":
                 Routes.Add(DistrictRouteConfig.Read(path, cfg));
+                break;
+            case "rental_group":
+                _groups.Add(RentalGroupConfig.Read(path, cfg));
+                break;
+            case "public_venue":
+                if (cfg.Key == null || !ContentIds.Valid(cfg.Key) || Venues.Any(v => v.Id == cfg.Key))
+                    throw new InvalidDataException($"{path} 商铺 ID 无效或重复");
+                Venues.Add(PublicVenueConfig.Read(path, cfg));
                 break;
             case "apartment_unit":
                 Apartments.Add(ApartmentUnitConfig.Read(path, cfg));
@@ -384,6 +401,13 @@ internal sealed class PackCatalog
             throw new InvalidDataException("data/ 开局需要三副预组和两名宿敌");
         if (!Activities.Any(a => a.DpChange > 0))
             throw new InvalidDataException("data/ 请至少配置一项能获得 DP 的活动");
+        foreach (var group in _groups) group.Register(Neighbors, Texts);
+        if (Routes.Any(r => Neighbors.ContainsKey(r.Id)) || Cast.Speakers.Any(r => Neighbors.ContainsKey(r.Id)))
+            throw new InvalidDataException("data/neighbors/ 街坊 ID 不能与剧情角色或独立日程重名");
+        foreach (var venue in Venues)
+            foreach (string key in new[] { $"estate.{venue.Id}", $"estate.{venue.Id}_detail", "estate.venue_rate" })
+                if (string.IsNullOrWhiteSpace(Texts.GetValueOrDefault(key)))
+                    throw new InvalidDataException($"data/venues/{venue.Id}.erc 缺少界面文字 {key}");
         if (Apartments.Any(u => ApartmentUnit.FloorOf(u.Suite) > ApartmentUnit.BaseFloor) &&
             !Apartments.Any(u => ApartmentUnit.FloorOf(u.Suite) == ApartmentUnit.BaseFloor))
             throw new InvalidDataException($"data/apartments/ 声明高楼层房源前须先提供 {ApartmentUnit.BaseFloor} 楼基础房源");

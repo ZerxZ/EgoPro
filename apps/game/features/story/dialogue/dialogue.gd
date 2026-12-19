@@ -82,6 +82,12 @@ func setup(model: Dictionary) -> void:
 	if final and model.has("miss_partner"): status = words["invite.conflict"].format(model)
 	if not model.saved: status = words["dialogue.unsaved"]
 	_card.setup(model.speaker,caption,confirm,status,not model.saved or model.has("miss_partner"))
+	var at_risk := final and model.has("miss_family")
+	if at_risk:
+		var warning := Skylight.label(words["link.activity_warning"].format(model.miss_family),25,Palette.gold())
+		warning.name = "FamilyConflict"
+		warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_card.add_postscript(warning)
 	_body = _card.body
 	var playback := Playback.new()
 	add_child(playback)
@@ -96,7 +102,8 @@ func setup(model: Dictionary) -> void:
 	)
 	playback.start(_body,_card.advance,model.beats,model.speed,words["dialogue.advance"] if confirm else "",
 		0.0 if final else model.get("auto_seconds",0.0),model.auto_play and not final,model.get("beat",0),model.resumed)
-	_card.advance.grab_focus.call_deferred()
+	var focus := _card.alternative.get_node("Back") as Button if at_risk else _card.advance
+	focus.grab_focus.call_deferred()
 	adapt()
 
 func _setup_tools(model: Dictionary, playback: Playback, final: bool) -> void:
@@ -118,6 +125,7 @@ func _setup_tools(model: Dictionary, playback: Playback, final: bool) -> void:
 			_menu.option("SkipRead",words["dialogue.skip_read"],Actions.Fast,"skip_read")
 		if model.activity.is_empty():
 			_menu.option("Skip",words["dialogue.skip"],Actions.Skip,"skip")
+			if model.get("public_outing",false): _menu.note(words["dialogue.listen_note"])
 	# 同一去向只给一个入口。涉及收支的末句始终明示撤回。
 	if model.activity:
 		if final: Actions.decorate(action(_card.alternative,"Back","dialogue.cancel","back"),Actions.Back)

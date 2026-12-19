@@ -17,11 +17,11 @@ func setup(model: Dictionary) -> void:
 	var title := Skylight.label(words["city.heading"],33,Palette.ink())
 	Skylight.fill(title)
 	top.add_child(title)
-	if model.has("district") and model.district.housing.yesterday > 0:
+	if model.has("district") and (model.district.housing.all_yesterday > 0 or model.district.housing.all_expiring > 0):
 		var book: Dictionary = model.district.housing
-		var message: String = words["housing.statement"].format(book)
-		if book.expiring: message += words["housing.warning"].format(book)
-		var receipt := Skylight.button(message,book.expiring > 0)
+		var message: String = words["housing.statement"].format({"yesterday":book.all_yesterday})
+		if book.all_expiring: message += words["housing.warning"].format({"expiring":book.all_expiring})
+		var receipt := Skylight.button(message,book.all_expiring > 0)
 		receipt.name = "RentStatement"
 		Skylight.line_icon(receipt,preload("res://generated/starcity/art/icons/home.svg"),27)
 		receipt.pressed.connect(review_rent.emit)

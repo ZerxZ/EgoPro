@@ -7,7 +7,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CORES = ROOT.parent / "YGOProSharp/YGOProSharp.Native/lib"
+CORES = ROOT.parent / "YGOProSharp/legacy/YGOProSharp.Native/lib"
 NOTICES = [ROOT / f for f in ("LICENSE", "COPYING", "THIRD_PARTY_NOTICES.md")]
 NOTICES += sorted((ROOT / "notices").glob("*.txt"))
 

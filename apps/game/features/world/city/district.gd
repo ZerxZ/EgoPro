@@ -14,6 +14,8 @@ const Tools := preload("city_tools.gd")
 const Choice := preload("place_choice.gd")
 const RoomView := preload("room_view.gd")
 const Visitor := preload("street_visitor.gd")
+const BuildingsPanel := preload("buildings_panel.gd")
+const VenuePanel := preload("venue_panel.gd")
 const Housing := preload("housing_panel.gd")
 const AccountsPanel := preload("rent_accounts.gd")
 const LeaseDialog := preload("lease_dialog.gd")
@@ -50,6 +52,7 @@ var _visit_sheet: Control
 var _origin: Button
 var _model: Dictionary
 var _work := HBoxContainer.new()
+var _seat: Button
 var _rest: Button
 var _day: Label
 var _header_row: HBoxContainer
@@ -107,7 +110,7 @@ func _setup_header(model: Dictionary) -> void:
 	bar.add_child(clock)
 	_day = Skylight.label(_words["city.day"].format(model)+"   "+district.weekday,22,Palette.glow())
 	bar.add_child(_day)
-	_address = Skylight.label(_words["district."+district.place],23,Color.WHITE)
+	_address = Skylight.label(district.housing.building_name if district.place == "apartment" else _words["district."+district.place],23,Color.WHITE)
 	bar.add_child(_address)
 	_funds = Skylight.label("%d DP" % model.dp,25,Palette.gold())
 	bar.add_child(_funds)
@@ -129,6 +132,8 @@ func _setup_header(model: Dictionary) -> void:
 	bar.add_child(spacer)
 	if district.get("invite",{}):
 		bar.add_child(Tools.invitation(model,invite_requested.emit))
+	if model.has("family"):
+		bar.add_child(Tools.star_link(model,func(): intent.emit("star_link",{})))
 	if model.can_reply:
 		bar.add_child(Tools.mailbox(model,"Letter",func():
 			intent.emit("letter" if model.letter or model.sent else "notes",{})))
@@ -150,6 +155,13 @@ func _setup_footer() -> void:
 	for line in [_title,_note]:
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		column.add_child(line)
+	_seat = Skylight.button("",true)
+	_seat.name = "FamilySeat"
+	_seat.custom_minimum_size = Vector2(192,80)
+	Skylight.line_icon(_seat,preload("res://generated/starcity/art/icons/heart.svg"),25)
+	_seat.pressed.connect(func(): intent.emit("star_link",{"id":"family"}))
+	column.add_child(_seat)
+	_seat.hide()
 	_work.add_theme_constant_override("separation",10)
 	bar.add_child(_work)
 	bar.add_child(journal)
@@ -163,15 +175,19 @@ func _setup_footer() -> void:
 	_route.name = "DistrictGo"
 	_route.add_theme_constant_override("icon_max_width",28)
 	_route.add_theme_font_size_override("font_size",26)
-	for state in ["normal","hover","pressed","hover_pressed"]:
-		var face := _route.get_theme_stylebox(state) as StyleBoxFlat
-		face.bg_color = Palette.gold().lerp(Palette.on_gold(),0.07 if state != "normal" else 0.0)
-		_route.add_theme_color_override("font_"+state+"_color" if state != "normal" else "font_color",Palette.on_gold())
-		_route.add_theme_color_override("icon_"+state+"_color",Palette.on_gold())
-	_route.add_theme_color_override("font_focus_color",Palette.on_gold())
-	_route.add_theme_color_override("icon_focus_color",Palette.on_gold())
+	_emphasize(_seat,true)
 	_route.pressed.connect(_travel)
 	bar.add_child(_route)
+
+func _emphasize(button: Button, main: bool) -> void:
+	var surface := Palette.gold() if main else Palette.primary()
+	var ink := Palette.on_gold() if main else Palette.on_primary()
+	for state in ["normal","hover","pressed","hover_pressed","focus"]:
+		if state != "focus":
+			var face := button.get_theme_stylebox(state) as StyleBoxFlat
+			face.bg_color = surface.lerp(ink,0.07 if state != "normal" else 0.0)
+		button.add_theme_color_override("font_"+state+"_color" if state != "normal" else "font_color",ink)
+		button.add_theme_color_override("icon_"+state+"_color",ink)
 
 func _design(place: Dictionary) -> Dictionary:
 	if place.id != "home": return {}
@@ -197,6 +213,7 @@ func _preview(place: Dictionary) -> void:
 		$People.add_child(panel)
 		panel.setup(_words,district.housing,here,place.people,_meet)
 		panel.review.connect(_review_lease)
+		panel.relocate.connect(_open_buildings)
 		panel.inspect.connect(inspect.emit)
 	else:
 		for person: Dictionary in place.people:
@@ -304,8 +321,30 @@ func _offer_actions(here: bool, place: Dictionary) -> void:
 	for button in _work.get_children():
 		_work.remove_child(button)
 		button.queue_free()
+	_seat.visible = here and place.id == "shop" and _model.has("family") and _model.family.due
+	_route.custom_minimum_size.x = 178 if _seat.visible else 288
+	_emphasize(_route,not _seat.visible)
+	_title.visible = not _seat.visible
+	_note.visible = not _seat.visible
 	if not here: return
+	if _seat.visible:
+		var title: String = _words["link.repair" if "repair" in _model.family.actions else "link.seat"]
+		_seat.text = title
+		_seat.accessibility_name = title+"   ·   "+_model.family.name
+		_seat.tooltip_text = _seat.accessibility_name
+	if place.id == "apartment":
+		var towers := Skylight.button(_words["buildings_panel.open"])
+		towers.name = "OpenBuildings"
+		towers.add_theme_font_size_override("font_size",22)
+		towers.pressed.connect(_open_buildings.bind(towers))
+		_work.add_child(towers)
 	if place.id in ["apartment","shop"]:
+		if not district.housing.venues.items.is_empty():
+			var shops := Skylight.button(_words["venue_panel.open"])
+			shops.name = "OpenVenues"
+			shops.add_theme_font_size_override("font_size",22)
+			shops.pressed.connect(_open_venues.bind(shops))
+			_work.add_child(shops)
 		var basement := Skylight.button(_words["estate.deck"])
 		basement.name = "OpenBasement"
 		basement.add_theme_font_size_override("font_size",22)
@@ -366,6 +405,24 @@ func _begin_dialog(source: Button) -> bool:
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	return true
 
+func _open_buildings(source: Button, resident: Dictionary = {}) -> void:
+	if not _begin_dialog(source): return
+	var sheet := BuildingsPanel.new()
+	_visit_sheet = sheet
+	get_parent().add_child(sheet)
+	sheet.setup(_words,district.housing,resident)
+	sheet.dismissed.connect(_close_dialog)
+	sheet.confirmed.connect(intent.emit)
+
+func _open_venues(source: Button) -> void:
+	if not _begin_dialog(source): return
+	var sheet := VenuePanel.new()
+	_visit_sheet = sheet
+	get_parent().add_child(sheet)
+	sheet.setup(_words,district.housing.venues)
+	sheet.dismissed.connect(_close_dialog)
+	sheet.confirmed.connect(intent.emit)
+
 func _open_accounts(source: Button, resident := "") -> void:
 	var book: Dictionary = district.housing
 	if resident:
@@ -390,6 +447,7 @@ func _review_lease(operation: String, terms: Dictionary, source: Button) -> void
 func close_lease() -> bool:
 	if not _lease and not _accounts and not _visit_sheet: return false
 	if _accounts and _accounts.cancel(): return true
+	if _visit_sheet and _visit_sheet.has_method("cancel") and _visit_sheet.call("cancel"): return true
 	_close_dialog()
 	return true
 
@@ -412,14 +470,24 @@ func _arrange() -> void:
 	_address.visible = not tall
 	_rest.visible = not tall or district.next.is_empty()
 	_day.visible = not tall
+	_day.text = _words["city.day"].format(_model)+"   "+district.weekday
+	var mail := _header_row.get_node_or_null("Letter") as Button
+	if mail:
+		mail.custom_minimum_size.x = 168
+		mail.text = mail.accessibility_name
+		mail.tooltip_text = ""
 	_header_row.add_theme_constant_override("separation",12 if tall else 20)
 	# 较长的天数或余额优先占用空隙，始终保留右侧的菜单热区。
 	if _header_row.get_combined_minimum_size().x > size.x-52:
 		_header_row.add_theme_constant_override("separation",12)
 		if _header_row.get_combined_minimum_size().x > size.x-52: _address.hide()
-		if _header_row.get_combined_minimum_size().x > size.x-52: _day.hide()
-	_footer_row.get_child(0).visible = not tall or not _work.get_child_count()
-	_footer_row.add_theme_constant_override("separation",10 if tall else 26)
+		if _header_row.get_combined_minimum_size().x > size.x-52 and mail:
+			mail.custom_minimum_size.x = 72
+			mail.text = ""
+			mail.tooltip_text = mail.accessibility_name
+		if _header_row.get_combined_minimum_size().x > size.x-52: _day.text = district.weekday
+	_footer_row.get_child(0).visible = _seat.visible or not tall or not _work.get_child_count()
+	_footer_row.add_theme_constant_override("separation",10 if tall or _seat.visible else 26)
 	_funds.visible = not tall or size.x > 930
 	# 容器要等子控件隐藏后才会缩回最小宽度，避免右上菜单留在屏外。
 	$Header.set_deferred("size",Vector2(size.x,100))

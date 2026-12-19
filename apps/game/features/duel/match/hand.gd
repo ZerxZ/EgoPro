@@ -212,11 +212,16 @@ func _layout() -> void:
 	if _tiles.is_empty() or size.x <= 0 or size.y <= EDGE_PAD + 12: return
 	var browsing := _tiles.size()>WINDOW
 	var available := size.y-12 if browsing else size.y
-	# 为整扇牌预留弧高和两端的牌角。抽牌或出牌时保持卡片尺寸不变。
+	# 两侧牌堆之间先留出抬牌宽度。常规起手尽量铺开，超量手牌保留可点击的下限。
 	var h := minf(198,available*0.84 if _flat else (available-EDGE_PAD)/1.25)
 	var zoom := 1.74 if _flat else 1.33
 	var shown := mini(_tiles.size(),WINDOW)
-	_stride = clampf((size.x-zoom*h*0.73)/maxi(1,shown-1),46,h*(0.77 if _flat else 0.75))
+	if not _flat and shown > 1:
+		# 全画幅卡名和攻守在 90 宽处启用，保持 5:7 画心宽度大于该阈值。
+		var ideal := size.x/(0.12+zoom*0.72+0.84*(shown-1))
+		h = minf(h,maxf(128,ideal))
+	var reserved := h*(zoom*0.73 if _flat else zoom*0.72+0.12)
+	_stride = clampf((size.x-reserved)/maxi(1,shown-1),46,h*(0.77 if _flat else 0.84))
 	var half_span := _stride*(shown-1)*0.5
 	# 横坐标等距，便于横滑和选牌。各牌中心在同一圆弧上，牌顶与圆弧相切。
 	var radius := maxf(h*6.6,half_span/sin(MAX_TILT))
@@ -226,6 +231,11 @@ func _layout() -> void:
 	var lower := h*(0.36*sin(edge)+0.5*cos(edge))
 	var center_y := available-EDGE_PAD-lower-half_span*tan(edge*0.5)
 	_scroll = clampf(_scroll,0,maxi(0,_tiles.size()-WINDOW))
+	# 抬牌增加的宽度由两侧分别让出。以实际边界为限，手牌多时保持最外侧可点。
+	var spread := 0.0
+	if not _flat and not _folded and _lift >= 0 and not dragging():
+		var margin := maxf(0.0,size.x*0.5-half_span-h*0.42)
+		spread = minf(margin,h*0.36*(zoom-1.0))*_progress
 	for i in _tiles.size():
 		var tile := _tiles[i]
 		var shift := _stride*(i-_scroll)-half_span
@@ -236,6 +246,7 @@ func _layout() -> void:
 		tile.rotation = 0.0 if _flat else asin(shift/radius)
 		var sag := shift*tan(tile.rotation*0.5)
 		tile.position = Vector2(size.x/2+shift,center_y+sag)-tile.pivot_offset
+		tile.position.x += signi(i-_lift)*spread
 		tile.z_index = 0
 		tile.scale = Vector2.ONE
 		tile.modulate = Color.WHITE

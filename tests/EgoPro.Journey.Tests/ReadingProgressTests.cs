@@ -7,6 +7,13 @@ namespace EgoPro.Journey.Tests;
 
 public sealed class ReadingProgressTests : StarCityCase
 {
+    private Prologue StartAtShop()
+    {
+        var story = StartDay();
+        Do(story, "district_move", "shop");
+        return story;
+    }
+
     [Fact]
     public void ResumeInsideFirstLineRestoresOnlyTheSceneAndDoesNotAdvanceTheReadBoundary()
     {
@@ -109,7 +116,7 @@ public sealed class ReadingProgressTests : StarCityCase
     [Fact]
     public void RewindPersistsTheFirstLineWithoutDroppingReadProgressOrSettlingTwice()
     {
-        var story = StartDay();
+        var story = StartAtShop();
         var visitor = story.Current!;
         Do(story, "visit", "shop");
         Reject(story, "intent", "rewind", "0");
@@ -139,7 +146,7 @@ public sealed class ReadingProgressTests : StarCityCase
     [Fact]
     public void RestartResumesAtNextLineAndNeverAutoSettlesAnActivity()
     {
-        var story = StartDay();
+        var story = StartAtShop();
         var visitor = story.Current!;
         Do(story, "visit", "shop");
         Reject(story, "intent", "skip_read");
@@ -172,7 +179,7 @@ public sealed class ReadingProgressTests : StarCityCase
     [Fact]
     public void BackClearsPositionButReadSkipStopsAtNewTextAndAtSettlement()
     {
-        var run = StartDay();
+        var run = StartAtShop();
         Do(run, "visit", "shop");
         Do(run, "advance");
         Do(run, "back");
@@ -187,8 +194,11 @@ public sealed class ReadingProgressTests : StarCityCase
         Do(restored, "advance");
         Do(restored, "rest");
         Do(restored, "confirm");
+        Do(restored, "district_move", "shop");
         Do(restored, "visit", "shop");
-        Do(restored, "skip_read");
+        Assert.Equal("shop_round", restored.Dialogue.Scene);
+        Reject(restored, "intent", "skip_read");
+        Do(restored, "advance");
         Assert.True(restored.Dialogue.RequiresSettlement);
         Assert.Empty(restored.Current!.CompletedToday);
     }
@@ -221,10 +231,10 @@ public sealed class ReadingProgressTests : StarCityCase
     [Fact]
     public void StaleContentCorruptFilesAndOtherProfilesCannotRestoreProgress()
     {
-        var first = StartDay();
+        var first = StartAtShop();
         Do(first, "visit", "shop");
         Do(first, "advance");
-        var second = StartDay();
+        var second = StartAtShop();
         Do(second, "visit", "shop");
         Assert.False(second.Dialogue.CanSkipRead);
         Assert.False(second.Dialogue.Resumed);

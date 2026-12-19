@@ -1,3 +1,5 @@
+using EgoPro.Domain;
+
 namespace EgoPro.Duel;
 
 /// <summary>仅解析公共 bot.conf 中的展示名称及 Deck 字段，不解释或执行命令行。</summary>
@@ -52,25 +54,8 @@ internal static class WindBotDecks
 
     internal static LocalRecipe Read(string text)
     {
-        using var reader = new StringReader(text);
-        List<int>[] zones = [[], [], []];
-        int zone = -1;
-        while (reader.ReadLine() is { } raw)
-        {
-            string line = raw.Trim();
-            if (line.Length == 0) continue;
-            if (line == "#main" && zone == -1) zone = 0;
-            else if (line == "#extra" && zone == 0) zone = 1;
-            else if (line == "!side" && zone is 0 or 1) zone = 2;
-            else if (line.StartsWith('#') && line is not ("#main" or "#extra")) continue;
-            else
-            {
-                if (zone < 0 || zones[zone].Count >= (zone == 0 ? 60 : 15) ||
-                    !LocalClientFiles.Number(line, out int id)) throw new InvalidDataException();
-                zones[zone].Add(id);
-            }
-        }
-        if (zones[0].Count == 0) throw new InvalidDataException();
-        return new([.. zones[0]], [.. zones[1]], [.. zones[2]]);
+        if (YdkText.Read(text, out var main, out var extra, out var side, out var pickups, out _) != null || main.Length == 0)
+            throw new InvalidDataException();
+        return new(main, extra, side) { Pickups = pickups };
     }
 }

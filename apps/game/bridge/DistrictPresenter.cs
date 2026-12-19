@@ -9,13 +9,19 @@ namespace EgoPro.Game;
 /// <summary>同一次日历投影同时驱动地点预览和现场人物。预览不移动角色。</summary>
 internal static class DistrictPresenter
 {
+    private static readonly string[] DaughterExpressions =
+    [
+        "smile", "happy", "excited", "serious", "confident", "proud", "smirk", "blush",
+        "shy", "flustered", "surprised", "shocked", "sad", "annoyed", "angry"
+    ];
+
     internal static void Write(Map result, Prologue run, PackFiles files)
     {
         if (run.Neighborhood is not { } district || run.Current is not { } player) return;
         var places = new Items();
         var shopInquiries = run.ShopInquiries;
         var inquiriesByBuyer = shopInquiries.ToDictionary(v => v.Item.Buyer, StringComparer.Ordinal);
-        List<string> placesInOrder = district.Applicants.IsEmpty && player.Housemates.IsEmpty
+        List<string> placesInOrder = district.Applicants.IsEmpty && player.Housemates.IsEmpty && run.Pack.Neighbors.Count == 0
             ? ["home", "shop", "street"] : ["home", "apartment", "shop", "street"];
         foreach (var extra in new[] { "harbor", "cafe" })
             if (run.Pack.Outings.Any(e => e.Place == extra)) placesInOrder.Add(extra);
@@ -25,6 +31,8 @@ internal static class DistrictPresenter
             var people = new Items();
             foreach (var visitor in district.Visitors.Where(v => v.Place == id))
             {
+                // 普通租户从房门和对账页联系，不借用剧情角色的立绘或动作。
+                if (run.Pack.Neighbors.ContainsKey(visitor.Id)) continue;
                 var rival = run.Pack.Rivals.FirstOrDefault(r => r.Id == visitor.Id);
                 var resident = run.Pack.Residents.FirstOrDefault(r => r.Id == visitor.Id);
                 var activity = run.Pack.Activities.FirstOrDefault(a => a.Id == visitor.Activity);
@@ -65,7 +73,8 @@ internal static class DistrictPresenter
             }
             places.Add(new Map
             {
-                ["id"] = id, ["name"] = EstatePresenter.Place(run.Pack, player, id), ["people"] = people,
+                ["id"] = id, ["name"] = id == "apartment" ? BuildingPresenter.Name(run.Pack, player, player.Clock.Building)
+                    : EstatePresenter.Place(run.Pack, player, id), ["people"] = people,
                 ["background"] = Background(files, id)
             });
         }
@@ -73,6 +82,43 @@ internal static class DistrictPresenter
         var invitations = new Items();
         foreach (var invitation in district.Invitations)
             invitations.Add(PracticePresenter.Show(invitation, player, run.Pack, files));
+        if (run.Family is { } family && run.Pack.Texts.ContainsKey("link.title"))
+        {
+            var household = new Map
+            {
+                ["name"] = family.Name, ["address"] = family.Address, ["stage"] = family.Stage,
+                ["portrait"] = files.Portrait("family_daughter", "normal"),
+                ["choice"] = family.Choice, ["reply"] = family.Reply, ["meeting"] = family.Meeting,
+                ["outcome"] = family.Outcome, ["memory"] = family.Memory, ["start_day"] = family.StartDay,
+                ["meeting_day"] = player.Family?.MeetingDay ?? 0,
+                ["weekday"] = player.Family is { MeetingDay: > 0 } plan
+                    ? run.Pack.Texts[$"district.weekday_{(plan.MeetingDay - 1) % 7 + 1}"] : "",
+                ["when"] = player.Family is { MeetingMinute: > 0 } slot ? Clock(slot.MeetingMinute) : "",
+                ["due"] = player.Family?.Due(player.Day, player.Clock.Minute) == true,
+                ["actions"] = new Godot.Collections.Array<string>(family.Actions)
+            };
+            if (family.Stage != "off")
+            {
+                var portraits = new Map();
+                foreach (var expression in DaughterExpressions)
+                    portraits[expression] = files.Portrait("family_daughter", expression);
+                household["portraits"] = portraits;
+            }
+            if (family.Life is { } life)
+            {
+                household["life"] = new Map
+                {
+                    ["week"] = life.Week, ["location"] = life.Location, ["here"] = life.Here,
+                    ["next_location"] = life.NextLocation, ["next_day"] = life.NextDay,
+                    ["next_time"] = Clock(life.NextMinute), ["topic"] = life.Topic,
+                    ["joined"] = life.Joined, ["interest"] = life.Interest,
+                    ["season"] = life.Season, ["art"] = life.Art, ["play"] = life.Play, ["voice"] = life.Voice,
+                    ["previous_season"] = life.PreviousSeason, ["previous_art"] = life.PreviousArt,
+                    ["previous_play"] = life.PreviousPlay, ["previous_voice"] = life.PreviousVoice
+                };
+            }
+            result["family"] = household;
+        }
         result["district"] = new Map
         {
             ["outings"] = Outings(run.Pack, player, files, upcoming),

@@ -1,0 +1,7 @@
+rental_group("ferry")
+    set_members(["local_01_ferry", "local_02_ferry", "local_03_ferry", "local_04_ferry", "local_05_ferry", "local_06_ferry", "local_07_ferry", "local_08_ferry", "local_09_ferry", "local_10_ferry", "local_11_ferry", "local_12_ferry", "local_13_ferry", "local_14_ferry", "local_15_ferry"])
+    set_home(14)
+    set_weekend(14)
+    set_cash(420)
+    set_income(112)
+    set_expense(36)

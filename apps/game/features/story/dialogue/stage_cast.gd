@@ -1,5 +1,7 @@
 extends RefCounted
 
+const PortraitBlend := preload("portrait_blend.gd")
+
 ## 每条记录保存换位前后的归一化横坐标。窗口重排时只需按当前视口重新取景。
 const SLOTS := {"left":0.0, "center":0.5, "right":1.0}
 
@@ -20,7 +22,6 @@ func arrange(actors: Array) -> void:
 		var fading: bool = blend > 0.0 and old != texture and previous.get("illustration") == actor.illustration
 		next[actor.id] = {
 			"texture":texture, "illustration":actor.illustration,
-			"same_pose":previous.get("appearance") == actor.appearance,
 			"previous":old if fading else null,
 			"blend":blend, "mix":0.0,
 			"expression":actor.expression, "appearance":actor.appearance,
@@ -55,10 +56,9 @@ func _paint_actor(surface: Control, member: Dictionary, camera: Vector2, offset:
 	var scale := lerpf(1.0, camera.y, focus)
 	var tint := Color.WHITE if speaking else Color("b1c9df")
 	if member.previous:
-		# 同姿势只叠入新表情，避免两层同时半透明导致身体短暂透出背景。
-		var old_alpha: float = 1.0 if member.illustration or member.same_pose else 1.0 - member.mix
+		var old_alpha := 1.0 if member.illustration else PortraitBlend.opacity(1.0 - member.mix)
 		_paint_image(surface, member.previous, member, offset, speaking, center, width, scale, Color(tint, old_alpha))
-		tint.a = member.mix
+		tint.a = member.mix if member.illustration else PortraitBlend.opacity(member.mix)
 	_paint_image(surface, member.texture, member, offset, speaking, center, width, scale, tint)
 
 func _paint_image(surface: Control, image: Texture2D, member: Dictionary, offset: Vector2, speaking: bool,

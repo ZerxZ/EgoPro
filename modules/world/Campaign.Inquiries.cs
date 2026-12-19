@@ -12,10 +12,10 @@ public sealed partial class Campaign
         return _rules.Customers.Inquiries(player, CustomersAt(player, "shop"), spareOverride);
     }
 
-    public InquiryView? Inquiry(string? buyer)
+    public InquiryView? Inquiry(string? buyer, Func<int, int>? spareOverride = null)
     {
         var player = RequireCurrent().Profile;
-        return _rules.Customers.Inquiry(player, CustomersAt(player, "shop"), buyer);
+        return _rules.Customers.Inquiry(player, CustomersAt(player, "shop"), buyer, spareOverride);
     }
 
     public ImmutableArray<InquiryView> ArrivedInquiries(Func<int, int>? spareOverride = null) =>
@@ -36,11 +36,10 @@ public sealed partial class Campaign
 
     private InquiryView? ActiveInquiryFor(Duelist player, DisplaySlot card, string buyer)
     {
+        if (buyer == CounterBuyer) return null;
         var views = _rules.Customers.Inquiries(player, CustomersAt(player, "shop"));
         if (buyer.Length > 0)
             return views.FirstOrDefault(v => v.Active && v.Item.Buyer == buyer && v.Item.Code == card.Code);
-        var matches = views.Where(v => v.Active && v.Item.Code == card.Code).ToArray();
-        if (matches.Length == 0) return null;
-        return matches.FirstOrDefault(v => card.Price <= v.Budget) ?? matches[0];
+        return views.FirstOrDefault(v => v.Active && v.Item.Code == card.Code && card.Price <= v.Budget);
     }
 }

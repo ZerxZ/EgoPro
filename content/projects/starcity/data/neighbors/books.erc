@@ -1,0 +1,7 @@
+rental_group("books")
+    set_members(["local_01_books", "local_02_books", "local_03_books", "local_04_books", "local_05_books", "local_06_books", "local_07_books", "local_08_books", "local_09_books", "local_10_books", "local_11_books", "local_12_books", "local_13_books", "local_14_books", "local_15_books"])
+    set_home(18)
+    set_weekend(14)
+    set_cash(450)
+    set_income(98)
+    set_expense(28)

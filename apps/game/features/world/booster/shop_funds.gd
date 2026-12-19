@@ -50,7 +50,7 @@ func present(funds: Dictionary) -> void:
 		_lines.remove_child(child)
 		child.queue_free()
 	_line("opening",funds.opening)
-	for key in ["register","wholesale","cards","rent","improvements","debt","other"]:
+	for key in ["register","wholesale","cards","rent","venues","improvements","debt","other"]:
 		if key == "register" or funds[key] != 0:
 			_line(key,funds[key],true)
 	_lines.add_child(HSeparator.new())

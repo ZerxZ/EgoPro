@@ -3897,6 +3897,463 @@
       ]
     },
     {
+      "kind": "public_venue",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "公寓一楼商铺，每间一份文件",
+      "topLevelSnippet": "public_venue(\"${1:public_venue_key}\")\n    $0",
+      "fields": {
+        "cost": {
+          "name": "cost",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "一次性开设费用（DP）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "income": {
+          "name": "income",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每晚基础净收入（DP）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "bonus": {
+          "name": "bonus",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "每户带来的额外净收入（DP）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_cost",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cost",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "一次性开设费用（DP）",
+          "documentation": "【.erc public_venue】一次性开设费用（DP） 范围 [1, 999999]",
+          "snippet": "set_cost(${1:0})"
+        },
+        {
+          "name": "set_income",
+          "signature": {
+            "parameters": [
+              {
+                "name": "income",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每晚基础净收入（DP）",
+          "documentation": "【.erc public_venue】每晚基础净收入（DP） 范围 [1, 999999]",
+          "snippet": "set_income(${1:0})"
+        },
+        {
+          "name": "set_bonus",
+          "signature": {
+            "parameters": [
+              {
+                "name": "bonus",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "每户带来的额外净收入（DP）",
+          "documentation": "【.erc public_venue】每户带来的额外净收入（DP） 范围 [1, 999999]",
+          "snippet": "set_bonus(${1:0})"
+        },
+        {
+          "name": "public_venue_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 public_venue 作用域",
+          "documentation": "【.erc】显式闭合当前 `public_venue(...)` 作用域块。",
+          "snippet": "public_venue_end()"
+        }
+      ]
+    },
+    {
+      "kind": "rental_group",
+      "aliases": [],
+      "registryName": null,
+      "isBuiltIn": false,
+      "keyOptional": false,
+      "allowExtends": true,
+      "description": "普通街坊的职业作息。成员使用稳定 ID，姓名与职业由界面文字表提供。",
+      "topLevelSnippet": "rental_group(\"${1:rental_group_key}\")\n    $0",
+      "fields": {
+        "members": {
+          "name": "members",
+          "valueType": "string",
+          "isArray": true,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "申请人 ID 列表",
+          "localized": null,
+          "required": false,
+          "range": null,
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadString"
+        },
+        "home": {
+          "name": "home",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "工作日返家时刻（小时）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 9,
+            "item2": 18
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "weekend": {
+          "name": "weekend",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "周末返家时刻（小时）",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 9,
+            "item2": 18
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "cash": {
+          "name": "cash",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "首次签约时个人现金",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "income": {
+          "name": "income",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "工作日收入",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        },
+        "expense": {
+          "name": "expense",
+          "valueType": "int",
+          "isArray": false,
+          "isMap": false,
+          "isSymbolic": false,
+          "recurseSymbolicObject": false,
+          "allowRemoveVerb": false,
+          "description": "生活费",
+          "localized": null,
+          "required": false,
+          "range": {
+            "item1": 1,
+            "item2": 999999
+          },
+          "elementRange": null,
+          "length": null,
+          "allowedValues": [],
+          "ignoreCase": false,
+          "valueReference": null,
+          "keyReference": null,
+          "mapValueType": null,
+          "literalReader": "TryReadInt"
+        }
+      },
+      "compositeVerbs": {},
+      "mapEntryVerbs": {},
+      "verbs": [
+        {
+          "name": "extends",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base_key",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "继承同类型基类实体配置",
+          "documentation": "【.erc】继承同类型基类实体的全部字段与集合（如 `extends(\"base_key\")`），当前块可通过 `set_*` / `add_*` / `remove_*` 增量覆写。",
+          "snippet": "extends(\"${1:base_key}\")"
+        },
+        {
+          "name": "set_members",
+          "signature": {
+            "parameters": [
+              {
+                "name": "members",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "申请人 ID 列表",
+          "documentation": "【.erc rental_group】申请人 ID 列表",
+          "snippet": "set_members(\"${1:item}\")"
+        },
+        {
+          "name": "add_members",
+          "signature": {
+            "parameters": [
+              {
+                "name": "members",
+                "type": "string",
+                "optional": false
+              }
+            ],
+            "variadic": "string"
+          },
+          "detail": "追加 members 列表项",
+          "documentation": "【.erc rental_group】追加 members 列表项",
+          "snippet": "add_members(\"${1:item}\")"
+        },
+        {
+          "name": "set_home",
+          "signature": {
+            "parameters": [
+              {
+                "name": "home",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "工作日返家时刻（小时）",
+          "documentation": "【.erc rental_group】工作日返家时刻（小时） 范围 [9, 18]",
+          "snippet": "set_home(${1:0})"
+        },
+        {
+          "name": "set_weekend",
+          "signature": {
+            "parameters": [
+              {
+                "name": "weekend",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "周末返家时刻（小时）",
+          "documentation": "【.erc rental_group】周末返家时刻（小时） 范围 [9, 18]",
+          "snippet": "set_weekend(${1:0})"
+        },
+        {
+          "name": "set_cash",
+          "signature": {
+            "parameters": [
+              {
+                "name": "cash",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "首次签约时个人现金",
+          "documentation": "【.erc rental_group】首次签约时个人现金 范围 [1, 999999]",
+          "snippet": "set_cash(${1:0})"
+        },
+        {
+          "name": "set_income",
+          "signature": {
+            "parameters": [
+              {
+                "name": "income",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "工作日收入",
+          "documentation": "【.erc rental_group】工作日收入 范围 [1, 999999]",
+          "snippet": "set_income(${1:0})"
+        },
+        {
+          "name": "set_expense",
+          "signature": {
+            "parameters": [
+              {
+                "name": "expense",
+                "type": "int",
+                "optional": false
+              }
+            ],
+            "variadic": null
+          },
+          "detail": "生活费",
+          "documentation": "【.erc rental_group】生活费 范围 [1, 999999]",
+          "snippet": "set_expense(${1:0})"
+        },
+        {
+          "name": "rental_group_end",
+          "signature": {
+            "parameters": [],
+            "variadic": null
+          },
+          "detail": "显式结束当前 rental_group 作用域",
+          "documentation": "【.erc】显式闭合当前 `rental_group(...)` 作用域块。",
+          "snippet": "rental_group_end()"
+        }
+      ]
+    },
+    {
       "kind": "reply",
       "aliases": [],
       "registryName": null,

@@ -36,9 +36,10 @@ static func run(flow: Node) -> void:
 	if flow.app.current != page:
 		flow._fail("a counter transaction replaced the singles page")
 		return
+	await flow.capture_frame("28-thanks")
 	print("SINGLES OK / two purchased, one bought back / display +180 / ",page.store.dp," DP")
 	print("GAME FLOW OK / single-card shop")
-	flow.get_tree().quit(0)
+	await flow.finish_with_sfx()
 
 static func _counter(flow: Node) -> void:
 	await flow._press("SingleBuy")

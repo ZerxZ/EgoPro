@@ -6,6 +6,7 @@ var probe: Node
 var game: Control
 var _launch: Callable
 var _accepted := false
+var _completed := false
 
 func run(check: Node, spectator: bool) -> void:
 	flow = check
@@ -20,6 +21,9 @@ func run(check: Node, spectator: bool) -> void:
 	game = flow.app.current
 	if spectator: await _watch()
 	else: await _play()
+	if not flow.failed and not _completed:
+		flow._fail("disconnect exercise did not finish the rematch and return")
+		return
 	if not flow.failed:
 		print(("AI WATCH OK" if spectator else "PLAYER OK")+" / disconnect + public board + rematch")
 		flow.get_tree().quit(0)
@@ -45,8 +49,8 @@ func _watch() -> void:
 	await flow._press("Tag")
 	await flow._press("OpenHands")
 	var watch: Callable = game._watch
-	game._watch = func(people, decks, open):
-		_launch = watch.bind(people,decks,open)
+	game._watch = func(people, decks, open, confirmed_directory):
+		_launch = watch.bind(people,decks,open,confirmed_directory)
 		probe.StartOnce(Callable(self,"launch_once"))
 		return _accepted
 	await flow._press("Start")
@@ -84,6 +88,7 @@ func _watch() -> void:
 		" / LP ",result.result.a_lp,"-",result.result.b_lp)
 	await flow._press("Modes")
 	if game._mode.button_pressed or _node("Lineup").seats()!=lineup: flow._fail("adjust lineup retained open authorization")
+	_completed = true
 
 func _play() -> void:
 	await flow._press("PlayTag")
@@ -92,9 +97,13 @@ func _play() -> void:
 	game._start = func(decks,mode):
 		_launch = start.bind(decks,mode)
 		probe.StartOnce(Callable(self,"launch_once"))
+		return _accepted
 	await flow._press("StartTag")
 	game._start = start
 	var table: Control = game._screen
+	if not _accepted or not table.has_method("resolving"):
+		flow._fail("disconnect exercise did not reach a player table")
+		return
 	if not await _reach_partner(table): return
 	var session: String = table._frame.session
 	var ticket: int = table._decision.question.id
@@ -123,6 +132,7 @@ func _play() -> void:
 	await flow._press("Leave")
 	await flow._press("Accept")
 	if not _node("StartTag"): flow._fail("did not return to partner preparation")
+	_completed = true
 
 func _reach_partner(table: Control) -> bool:
 	var deadline := Time.get_ticks_msec()+55000

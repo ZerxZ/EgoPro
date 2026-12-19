@@ -1,0 +1,7 @@
+rental_group("museum")
+    set_members(["local_01_museum", "local_02_museum", "local_03_museum", "local_04_museum", "local_05_museum", "local_06_museum", "local_07_museum", "local_08_museum", "local_09_museum", "local_10_museum", "local_11_museum", "local_12_museum", "local_13_museum", "local_14_museum", "local_15_museum"])
+    set_home(9)
+    set_weekend(18)
+    set_cash(400)
+    set_income(102)
+    set_expense(35)

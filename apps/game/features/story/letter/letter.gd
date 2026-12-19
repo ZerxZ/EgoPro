@@ -94,7 +94,7 @@ func _notebook(notes: VBoxContainer, model: Dictionary) -> void:
 			if not lead.destination:
 				info.add_child(line(words["flat.elsewhere"],19,Palette.gold()))
 				continue
-			var target: String = words["district."+lead.destination]
+			var target: String = lead.get("destination_name", words["district."+lead.destination])
 			if lead.when: target = words["flat.when"].format({"when":lead.when,"location":target})
 			var locate := Skylight.button(target,true)
 			locate.add_theme_font_size_override("font_size",19)

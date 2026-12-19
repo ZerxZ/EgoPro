@@ -39,6 +39,7 @@ func setup(model: Dictionary, unit := {}, host := {}) -> void:
 	_hud.leave.connect(dismiss.emit)
 	_hud.mail.connect(_letter)
 	_hud.invite_requested.connect(invite_requested.emit)
+	_hud.link_requested.connect(_send.bind("star_link",""))
 	_hud.rails_changed.connect(_display_rails)
 	_show(_home.room if unit.is_empty() else ("entry" if host.is_empty() else "lounge"))
 
@@ -62,6 +63,7 @@ func _show(room: String) -> void:
 	move_child(_view,0)
 	_view.setup(room,_model.district.next.is_empty(),_design(room))
 	var present := _room_housemates(room)
+	_add_daughter(present,room)
 	if not present.is_empty():
 		_view.show_housemates(present,_words,_open_talk,_hud.rails_visible)
 	_rail = Rail.new()
@@ -71,8 +73,12 @@ func _show(room: String) -> void:
 	_display_rails(_hud.rails_visible)
 	var address: String = _words["flat.my_home"]
 	if not _unit.is_empty():
-		address = _words["flat.layout"].format(_unit) if _host.is_empty() else _words["flat.guest"].format({"suite":_unit.suite,"host":_host.name})
+		address = _words["flat.layout"].format({"suite":_unit.address}) if _host.is_empty() else _words["flat.guest"].format({"suite":_unit.address,"host":_host.name})
 	_hud.location(address+"   /   "+_title(room))
+	var life: Dictionary = _model.get("family",{}).get("life",{})
+	if _unit.is_empty() and life.get("here",false) and life.location == room:
+		var family_label: String = _words["life.visit."+life.topic] if not life.joined else _words["life.visit.done"]
+		_rail.action("FamilyTogether",family_label,"heart",_send.bind("star_link","week"))
 	match room:
 		"corridor": _corridor()
 		"entry": _common()
@@ -100,6 +106,25 @@ func _show(room: String) -> void:
 	if not _unit.is_empty() and _host.is_empty() and _words.has("flat.tour_"+room):
 		_hud.say(_words["flat.tour_"+room])
 	_focus_navigation.call_deferred()
+
+func _add_daughter(present: Array, room: String) -> void:
+	# 与室友共用站位，不进入室友名册或交谈记录。
+	if not _unit.is_empty() or not _model.has("family"): return
+	var family: Dictionary = _model.family
+	var life: Dictionary = family.get("life",{})
+	var breakfast: bool = room == "kitchen" and "draw" in family.actions
+	if not breakfast and not (life.get("here",false) and life.location == room): return
+	var face := "normal"
+	if not breakfast:
+		if family.stage == "missed" and _model.day == family.start_day+7: face = "sad"
+		elif life.joined: face = "smile"
+		elif room == "cards": face = "excited"
+		elif room == "lounge": face = "smile"
+	present.append({
+		"id":"@daughter", "name":family.name, "portrait":family.portraits.get(face,family.portrait),
+		"hint":_words["link.meet"].format(family), "role":_words["link.child"],
+		"open":_send.bind("star_link","family" if breakfast else "week")
+	})
 
 func _focus_navigation() -> void:
 	# 首醒和换房后给手柄一个不耗时的落点，不抢对话、邀约或营业簿的焦点。
@@ -293,7 +318,9 @@ func _wake() -> void:
 	if district.time == "09:00":
 		if _model.get("new_mail",false): lines.append(_words["letter.delivered"])
 		if _model.day==1: lines.append(_words["flat.first"])
-		if district.housing.yesterday: lines.append(_words["flat.rent"].format(district.housing))
+		if district.housing.all_yesterday: lines.append(_words["flat.rent"].format({"yesterday":district.housing.all_yesterday}))
+		var income: int = district.housing.venues.yesterday
+		if income: lines.append(_words["neighbor.income"].format({"income":income}))
 		if district.till.last: lines.append(_words["flat.till"].format(district.till))
 	if not lines.is_empty(): _hud.say("   ·   ".join(lines))
 
@@ -305,6 +332,8 @@ func _bath() -> void:
 	if _changed("washed") or _changed("bathed"): _hud.say(_words["flat.bathed" if _home.bathed else "flat.washed"])
 
 func _kitchen() -> void:
+	if _model.has("family") and _model.family.stage == "breakfast":
+		_rail.action("FamilyBreakfast",_words["link.breakfast"],"heart",_send.bind("star_link","family"))
 	var meal: String = _home.meal
 	var label: String = _words["room."+meal] if meal else _words["room.cook"]
 	_action("Plate",label,"room_cook",Rect2(.125,.67,.35,.32),Vector2(.26,.79),
@@ -325,6 +354,9 @@ func _cards() -> void:
 		Vector2(.216,.89),_send.bind("practice",""))
 
 func _lounge() -> void:
+	if _model.has("family"):
+		var title: String = _words["link.album" if _model.family.memory else "link.home"]
+		_rail.action("FamilyDesk",title,"book-open",_send.bind("star_link","album"))
 	_action("TV",_words["room.tv"],"room_television",Rect2(.71,.232,.17,.415),Vector2(.802,.44),_open.bind("tv"))
 	if _model.district.next:
 		_action("Sofa",_words["room.sit"].format(_model.district),"fast-forward",Rect2(0,.54,.37,.45),

@@ -26,13 +26,15 @@
 
 ## 全身立绘
 
-沿用[上版美术档案](../../../legacy/egopro/mods/ryugu_sisters/ART_PROMPTS.md)的日常衣装、发型、冰蓝挑染、线稿、阴影与采样参数。单人的全身图用完整站姿，卡框与纪念卡继续采用近景。三张全身图由 NAI 5 生成，随包使用透明 WebP。每人 16 种剧情表情均为独立立绘。人物框、共用画风、尺寸和出图步骤见[制图工具](../../../tools/nai/README.md)。
+沿用[上版美术档案](../../../legacy/egopro/mods/ryugu_sisters/ART_PROMPTS.md)的日常衣装、冰蓝挑染、线稿、阴影与采样参数。青璃以中分露额的银白长发为主，近景、全身、纪念卡和初遇合影都用这一版。单人的全身图用完整站姿，卡框与纪念卡继续采用近景。三张全身图由 NAI 5 生成，随包使用透明 WebP。日常和青夜的直播造型各有 16 张完整立绘。另有青璃卡手、青音续茶、青夜发现没关麦的专属反应。人物框、共用画风、尺寸和出图步骤见[制图工具](../../../tools/nai/README.md)。
 
 | 素材 | 日常造型 | 全身图种子 |
 |---|---|---|
-| [青璃](art/scenes/ryugu_aori_full.webp) | 银丝眼镜、低盘发、白色高领与冰蓝西装 | 1123152694 |
-| [青音](art/scenes/ryugu_aone_full.webp) | 波浪发、蓝宝石领结、开衫与白色长裙 | 2332368620 |
-| [青夜](art/scenes/ryugu_aoya_full.webp) | 遮眼直发、水手领、格纹长裙与精装书 | 1846800017 |
+| [青璃](art/scenes/ryugu_aori_full.webp) | 银丝眼镜、中分露额、长发披肩、白色高领与冰蓝西装 | 1123152694 |
+| [青音](art/scenes/ryugu_aone_full.webp) | 长卷发、蓝宝石领结、开衫与白色长裙 | 2332368627 |
+| [青夜](art/scenes/ryugu_aoya_full.webp) | 遮眼直发、水手领、格纹长裙与精装书 | 1846800019 |
+
+青璃卡手后扶住眼镜强作镇定（`brick_panic`），青音在客人要离开时收住眼神却仍保持微笑（`yandere`）。[青夜的交谈](scripts/scenes/talk_ryugu_aoya.erk)穿插一段深夜直播回放。用 `@LOOK ryugu_aoya stream` 切到露出双眼的高马尾、龙角、翼尾和耳麦，镜头回到卡店时恢复 `default`。两种造型各有 16 种独立表情。[主播造型](art/actors/ryugu_aoya/stream/)另有忘记关麦时捂嘴的 `stream_caught`。
 
 ## 给 Mod 作者
 

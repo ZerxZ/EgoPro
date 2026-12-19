@@ -1,0 +1,7 @@
+rental_group("radio")
+    set_members(["local_01_radio", "local_02_radio", "local_03_radio", "local_04_radio", "local_05_radio", "local_06_radio", "local_07_radio", "local_08_radio", "local_09_radio", "local_10_radio", "local_11_radio", "local_12_radio", "local_13_radio", "local_14_radio", "local_15_radio"])
+    set_home(14)
+    set_weekend(9)
+    set_cash(680)
+    set_income(148)
+    set_expense(63)

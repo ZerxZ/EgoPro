@@ -32,6 +32,7 @@ func setup(model: Dictionary) -> void:
 	if model.has("warehouse") or model.has("estate_reply"):
 		_estate.show(canvas,model)
 	if model.get("invite_reply",false): _invites.show(model.get("invite_actor",""))
+	if model.get("family_reply",false): _invites.messages("family",true)
 	if model.has("journal"):
 		var stage: Control = _residence if _residence else _district
 		if stage.journal: stage.journal.present(model.journal)
@@ -129,6 +130,18 @@ func _open_menu() -> void:
 	_menu.confirmed.connect(func(): intent.emit("back",{}))
 	_menu.assets_requested.connect(_estate.show.bind(canvas,_model))
 	_menu.setup(_model)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y):
+		return
+	var source := find_child("StarLink",true,false) as Button
+	var focused := get_viewport().gui_get_focus_owner()
+	if not source or not source.is_visible_in_tree() or source.get_focus_mode_with_override() == Control.FOCUS_NONE:
+		return
+	if _menu or focused is LineEdit or focused is TextEdit: return
+	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed: return
+	get_viewport().set_input_as_handled()
+	_invites.messages()
 
 func close_modal() -> bool:
 	if _estate.cancel() or _invites.close(): return true

@@ -94,6 +94,29 @@ public sealed class LocalDeckLibraryTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Fact]
+    public void ClientLibraryAcceptsMdproExtensionsAndEmptyPickupsWhileRejectingMalformedTags()
+    {
+        Place("md/Data/locales/zh-CN/cards.cdb", "fixture");
+        Place("md/Deck/Extended.ydk",
+            "#created by MDPro3\n#main\n1\n2\n#extra\n3\n!side\n4\n#pickup\n#2\n#0\n#0\n#case\n#1080001\n##1080001\n###user1\n");
+        Place("md/Deck/EmptyCover.ydk",
+            "#created by MDPro3\n#main\n1\n2\n#extra\n3\n!side\n#pickup\n#0\n#0\n#0\n#protector\n#1070001\n");
+        Place("md/Deck/BadPickup.ydk", "#main\n1\n2\n!side\n4\n#pickup\n#4\n");
+        Place("md/Deck/BadTag.ydk", "#main\n1\n2\n#unknown\n#1\n");
+
+        CardData[] cards = [new() { Id = 1 }, new() { Id = 2 }, new() { Id = 3 }, new() { Id = 4 }];
+        var decks = LocalDeckLibrary.LoadForLibrary([("mdpro", Path.Combine(_root, "md"))], cards)
+            .ToDictionary(d => d.Title);
+        Assert.Equal("invalid", decks["BadPickup"].Error);
+        Assert.Equal("invalid", decks["BadTag"].Error);
+        Assert.Equal("", decks["Extended"].Error);
+        Assert.Equal(new[] { 2 }, decks["Extended"].CoverIds);
+        Assert.Equal("#main\n1\n2\n#extra\n3\n!side\n4\n#pickup\n#2\n", decks["Extended"].Ydk);
+        Assert.Equal("", decks["EmptyCover"].Error);
+        Assert.Equal(new[] { 1, 3, 2 }, decks["EmptyCover"].CoverIds);
+    }
+
+    [Fact]
     public void IncompleteOrMalformedBotRecipesNeverReturnPartialDecks()
     {
         Place("cards.cdb", "fixture");

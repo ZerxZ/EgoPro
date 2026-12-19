@@ -123,7 +123,7 @@ internal static class ShopJournalPresenter
                 {
                     ["opening"] = cash.Opening, ["closing"] = cash.Closing, ["change"] = cash.Change,
                     ["register"] = cash.Register, ["wholesale"] = -cash.Wholesale, ["cards"] = cash.Cards,
-                    ["rent"] = cash.Rent, ["improvements"] = -cash.Improvements, ["debt"] = -cash.DebtPaid, ["other"] = cash.Other
+                    ["rent"] = cash.Rent, ["venues"] = cash.Venues, ["improvements"] = -cash.Improvements, ["debt"] = -cash.DebtPaid, ["other"] = cash.Other
                 },
                 ["shifts"] = StaffPresenter.Handover(shifts, Person), ["wages"] = wages,
                 ["revenue"] = revenue, ["expense"] = expense, ["net"] = revenue - expense - wages,

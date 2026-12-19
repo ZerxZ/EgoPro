@@ -59,10 +59,11 @@ func _build_slot(mate: Dictionary, on_pick: Callable) -> Dictionary:
 	var id := str(mate.get("id", ""))
 	var person_name := str(mate.get("name", ""))
 	var chatted := bool(mate.get("chatted", false))
-	var hint_text := _t("actor_reread" if chatted else "actor_hint", {"name": person_name})
+	var family := mate.has("open")
+	var hint_text: String = mate.hint if family else _t("actor_reread" if chatted else "actor_hint", {"name": person_name})
 
 	var button := Button.new()
-	button.name = "HousemateActor_" + id
+	button.name = "FamilyActor" if family else "HousemateActor_" + id
 	button.clip_contents = false
 	button.accessibility_name = hint_text
 	button.tooltip_text = hint_text
@@ -103,6 +104,7 @@ func _build_slot(mate: Dictionary, on_pick: Callable) -> Dictionary:
 	var slot := {
 		"id": id,
 		"name": person_name,
+		"role": mate.get("role",""),
 		"chatted": chatted,
 		"button": button,
 		"portrait": portrait,
@@ -110,7 +112,7 @@ func _build_slot(mate: Dictionary, on_pick: Callable) -> Dictionary:
 		"name_lbl": name_lbl,
 		"sub_lbl": sub_lbl
 	}
-	button.pressed.connect(on_pick.bind(id))
+	button.pressed.connect(mate.open if family else on_pick.bind(id))
 	for sig: Signal in [button.mouse_entered, button.mouse_exited, button.focus_entered, button.focus_exited]:
 		sig.connect(_paint_slot.bind(slot))
 	tag.resized.connect(_place_tag.bind(slot))
@@ -135,11 +137,11 @@ func _paint_slot(slot: Dictionary) -> void:
 
 	name_lbl.add_theme_color_override("font_color", Palette.ink() if active else Color.WHITE)
 	if active:
-		sub_lbl.text = _t("actor_reread" if chatted else "actor_hint", {"name": slot.name})
+		sub_lbl.text = slot.role if slot.role else button.accessibility_name
 		sub_lbl.add_theme_color_override("font_color", Palette.accent())
 		sub_lbl.visible = true
-	elif chatted:
-		sub_lbl.text = _t("talk_reread")
+	elif chatted or slot.role:
+		sub_lbl.text = slot.role if slot.role else _t("talk_reread")
 		sub_lbl.add_theme_color_override("font_color", Palette.glow())
 		sub_lbl.visible = true
 	else:
@@ -173,20 +175,20 @@ func _arrange() -> void:
 	var portrait_w := portrait_h * ratio
 	var slot_w := minf(step - 16.0, clampf(portrait_w * 0.74, 190.0, 340.0))
 	var slot_h := minf(avail_h - 8.0, portrait_h * 0.88)
-	var slot_y := size.y - slot_h
 
 	for i in count:
 		var slot: Dictionary = _slots[i]
 		var button: Button = slot.button
 		var portrait: TextureRect = slot.portrait
 		var center_x := left + step * (float(i) + 0.5)
-		button.size = Vector2(roundf(slot_w), roundf(slot_h))
-		button.position = Vector2(roundf(center_x - button.size.x * 0.5), roundf(slot_y))
+		var factor := .84 if slot.role else 1.0
+		button.size = Vector2(roundf(slot_w * factor), roundf(slot_h * factor))
+		button.position = Vector2(roundf(center_x - button.size.x * 0.5), size.y - button.size.y)
 
-		portrait.size = Vector2(roundf(portrait_w), roundf(portrait_h))
+		portrait.size = Vector2(roundf(portrait_w * factor), roundf(portrait_h * factor))
 		portrait.position = Vector2(
 			roundf((button.size.x - portrait.size.x) * 0.5),
-			roundf(button.size.y - portrait.size.y + portrait_h * (0.26 if reading and count == 1 else 0.13))
+			roundf(button.size.y - portrait.size.y + portrait.size.y * (0.26 if reading and count == 1 else 0.13))
 		)
 		_place_tag(slot)
 	_refresh_tags()

@@ -4,10 +4,10 @@ namespace EgoPro.Economy;
 
 /// <summary>按已结算的现金解释余额变化。转仓、上架和打开库存本身不产生收支。</summary>
 public sealed record ShopStatement(int Opening, int Closing, long Register, long Wholesale, long Cards, long Rent, long DebtPaid = 0,
-    long Improvements = 0)
+    long Improvements = 0, long Venues = 0)
 {
     public long Change => (long)Closing - Opening;
-    public long Other => Change - Register + Wholesale - Cards - Rent + DebtPaid + Improvements;
+    public long Other => Change - Register + Wholesale - Cards - Rent - Venues + DebtPaid + Improvements;
 
     public static Duelist PayForImprovement(Duelist player, int price)
     {
@@ -39,6 +39,7 @@ public sealed record ShopStatement(int Opening, int Closing, long Register, long
         long register = rows.Sum(row => (long)row.Price - row.Cost) - shifts.Sum(s => (long)s.Paid);
         long rent = funds.RentRecovered + (yesterday ? player.Tenancy.Yesterday.Sum(r => (long)r.Paid) : 0);
         return new(funds.Opening, yesterday ? journal.Funds.Opening : player.Dp, register,
-            funds.Wholesale, funds.Cards, rent, funds.DebtPaid, funds.Improvements);
+            funds.Wholesale, funds.Cards, rent, funds.DebtPaid, funds.Improvements,
+            yesterday ? player.Tenancy.Venues.Sum(v => (long)v.Yesterday) : 0);
     }
 }

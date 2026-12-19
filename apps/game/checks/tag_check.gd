@@ -3,6 +3,65 @@ extends RefCounted
 const Grid := preload("res://features/duel/match/geometry.gd")
 const ALTERNATIVES := ["to_end_phase","to_m2","pass_chain","no","cancel"]
 
+# 与提前离场的换手检查分开跑。使用默认双打阵容，走完原生终场、返回备战和大厅，再退出进程。
+static func finale(flow: Node) -> void:
+	for action in ["Duel","PlayTag","PartnerMode2","StartTag"]:
+		await flow._press(action)
+		if flow.failed: return
+	var table: Control = flow.app.current._screen
+	if not table.has_method("resolving"):
+		flow._fail("tag match did not start")
+		return
+	var speed: Button = table.get_node("DuelSpeed")
+	if speed.tempo.rate==1.0: speed.toggle_speed()
+	var limit := Time.get_ticks_msec()+162000
+	var ticket := 0
+	while not flow.failed and Time.get_ticks_msec()<limit:
+		await flow.get_tree().process_frame
+		if table.resolving():
+			table.skip_cue()
+			continue
+		var frame: Dictionary = table._frame
+		if frame.is_empty(): continue
+		if not table.is_processing():
+			if not table.find_child("Resume",true,false) or (frame.a.lp>0 and frame.b.lp>0) or not ticket:
+				flow._fail("expected native tag settlement")
+				return
+			await flow._page("duel","26-finale")
+			await flow._press("Resume")
+			await flow._page("duel")
+			if flow.failed: return
+			if not flow.app.current.find_child("StartTag",true,false):
+				flow._fail("missing tag preparation after settlement")
+				return
+			await flow._press("Back")
+			await flow._page("home","26-home")
+			if flow.failed: return
+			print("PLAYER OK / tag settlement / preparation / home / turn ",frame.turn," / LP ",frame.a.lp,"-",frame.b.lp)
+			flow.get_tree().quit(0)
+			return
+		var q: Dictionary = table._decision.question
+		if q.is_empty() or table._decision.submitted: continue
+		if q.id<=ticket or q.choices.is_empty() or frame.invalid:
+			flow._fail("invalid tag settlement ticket")
+			return
+		ticket = q.id
+		var choice: Dictionary = q.choices.front()
+		for kind in ALTERNATIVES + ["finish"]:
+			var index: int = q.choices.find_custom(func(c): return c.kind==kind)
+			if index>=0:
+				choice = q.choices[index]
+				break
+		await _respond(flow,table,choice)
+	if not flow.failed: flow._fail("tag settlement timed out")
+
+static func _respond(flow: Node, table: Control, choice: Dictionary) -> void:
+	table._pick(choice)
+	if table.get_node("Overlays").visible:
+		await flow._press("Accept")
+	elif not table._decision.submitted and table._decision.valid_count():
+		table._submit()
+
 # 同一存档从单打返回，保留玩家卡组，实际轮到搭档后才做交接断言。
 static func run(flow: Node) -> void:
 	await flow._press("PlayTag")
@@ -218,11 +277,7 @@ static func _roundtrip(flow: Node, table: Control) -> void:
 				if option.kind=="set_monster" and option.card.get("level",0) in [1,2,3,4]:
 					choice = option
 					break
-		table._pick(choice)
-		if table.get_node("Overlays").visible:
-			await flow._press("Accept")
-		elif not table._decision.submitted and table._decision.valid_count():
-			table._submit()
+		await _respond(flow,table,choice)
 	if fast: speed.toggle_speed()
 	if not reached:
 		flow._fail("missing A1 / A2 / A1 rotation")

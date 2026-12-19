@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Buffers.Binary;
 using System.Text;
+using EgoPro.Domain;
 
 namespace EgoPro.Decks;
 
@@ -27,43 +28,16 @@ internal static class DraftYdk
         }
     }
 
-    public static string? Read(string text, out DraftRecipe recipe)
+    public static string? Read(string text, out DraftRecipe recipe, out int errorLine)
     {
         recipe = default;
+        errorLine = 0;
         if (text.Length > 65536) return "error.draft_ydk";
-        text = text.TrimStart('\uFEFF').Trim();
-        if (text.StartsWith("ydke://", StringComparison.OrdinalIgnoreCase)) return Decode(text[7..], out recipe);
-        var main = new List<int>();
-        var extra = new List<int>();
-        var side = new List<int>();
-        var picks = new List<int>(3);
-        List<int>? zone = null;
-        foreach (var raw in text.AsSpan().TrimStart('\uFEFF').EnumerateLines())
-        {
-            var line = raw.Trim();
-            if (line.IsEmpty || line.StartsWith("#created by ", StringComparison.OrdinalIgnoreCase)) continue;
-            if (zone == null && line.Equals("#main", StringComparison.OrdinalIgnoreCase)) zone = main;
-            else if (zone == main && line.Equals("#extra", StringComparison.OrdinalIgnoreCase)) zone = extra;
-            else if ((zone == main || zone == extra) && line.Equals("!side", StringComparison.OrdinalIgnoreCase)) zone = side;
-            else if (zone == side && line.Equals("#pickup", StringComparison.OrdinalIgnoreCase)) zone = picks;
-            else if (zone == picks)
-            {
-                if (picks.Count == 3 || line[0] != '#' ||
-                    !int.TryParse(line[1..], NumberStyles.None, CultureInfo.InvariantCulture, out int pick) ||
-                    (!main.Contains(pick) && !extra.Contains(pick)) || picks.Contains(pick)) return "error.draft_ydk";
-                picks.Add(pick);
-            }
-            else
-            {
-                if (zone == null || !int.TryParse(line, NumberStyles.None, CultureInfo.InvariantCulture, out int id) ||
-                    id <= 0) return "error.draft_ydk";
-                zone.Add(id);
-                if (main.Count > DraftRecipe.MainLimit || extra.Count > DraftRecipe.ExtraLimit ||
-                    side.Count > DraftRecipe.SideLimit) return "error.draft_full";
-            }
-        }
-        if (main.Count + extra.Count + side.Count == 0) return "error.draft_ydk";
-        recipe = new([.. main], [.. extra], [.. side]) { Pickups = [.. picks] };
+        var trimmed = text.TrimStart('\uFEFF').Trim();
+        if (trimmed.StartsWith("ydke://", StringComparison.OrdinalIgnoreCase)) return Decode(trimmed[7..], out recipe);
+        if (YdkText.Read(text, out var main, out var extra, out var side, out var pickups, out errorLine) is { } error)
+            return error;
+        recipe = new([.. main], [.. extra], [.. side]) { Pickups = [.. pickups] };
         return null;
     }
 

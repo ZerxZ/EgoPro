@@ -27,15 +27,23 @@ public sealed partial class ReviewTests
     [Fact]
     public void RoleAndActivityLeadToTheCompleteScene()
     {
-        var result = Run("--rival", "shiori", "--activity", "shop", "--preview");
+        var result = Run("--rival", "shiori", "--activity", "shiori", "--preview");
         Assert.Equal(0, result.Code);
-        Assert.Contains("活动 [shop]", result.Output);
-        Assert.Contains("场景 [shop]", result.Output);
-        Assert.Contains("林飒 [hayate]", result.Output);
+        Assert.Contains("活动 [shiori]", result.Output);
+        Assert.Contains("场景 [shiori]", result.Output);
         Assert.Contains("白栞 [shiori]", result.Output);
-        Assert.Contains("{name}", result.Output);
+        Assert.Contains("渡轮票根", result.Output);
+        Assert.Contains("喝杯可可", result.Output);
         Assert.DoesNotContain("场景 [intro]", result.Output);
         Assert.DoesNotContain("回信 [sail]", result.Output);
+    }
+
+    [Fact]
+    public void ShopCommissionDoesNotIncludeTheRival()
+    {
+        var result = Run("--rival", "shiori", "--activity", "shop", "--preview");
+        Assert.Equal(1, result.Code);
+        Assert.Contains("筛选条件没有共同场景", result.Error);
     }
 
     [Fact]

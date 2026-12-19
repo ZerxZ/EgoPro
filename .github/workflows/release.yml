@@ -33,11 +33,15 @@ permissions:
 env:
   GODOT_TAG: '4.7.2-stable'
   DOTNET_VERSION: '10.0.203'
+  ERASCRIPT_SHA: 'e655f052ea3cef36d5ad6034696ed804c3915261'
+  YGOPROSHARP_SHA: '316dc2957780ae86b4503ef53ff2131e8d1bb6a2'
+  ANDROID_BUILD_TOOLS: '36.1.0'
   OCG_NATIVE_CORES: 'YGOProSharp.Native:ocgcore'
   # 规避 Godot 4 Windows *_console.exe Job Object 等待 Roslyn/MSBuild 常驻编译服务导致导出后永久挂起（godotengine/godot#110101）
   UseSharedCompilation: 'false'
   MSBUILDDISABLENODEREUSE: '1'
   DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+  DOTNET_CLI_USE_MSBUILD_SERVER: '0'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   WINDOWS: EgoPro-Windows-x64.zip
   UNSIGNED: EgoPro-Android-arm64.unsigned.apk
@@ -69,8 +73,16 @@ jobs:
           OVERRIDE: ${{ inputs.version_override }}
         run: |
           set -euo pipefail
+          [[ "$DESKTOP" == true || "$ANDROID" == true ]] || {
+            echo '::error::Choose at least one target platform (Windows or Android).'
+            exit 1
+          }
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             RV="$GITHUB_REF_NAME"
+            [[ "$RV" =~ ^v[0-9] ]] || {
+              echo "::error::Release tag must start with v followed by digits: $RV"
+              exit 1
+            }
           elif [[ -n "$OVERRIDE" ]]; then
             RV="$OVERRIDE"
           else
@@ -85,10 +97,14 @@ jobs:
           MIN="${BASH_REMATCH[2]}"
           PAT="${BASH_REMATCH[3]}"
           VC=$(( 10#$MAJ * 1000000 + 10#$MIN * 10000 + 10#$PAT * 100 + ($GITHUB_RUN_NUMBER % 100) ))
-          (( VC > 0 && VC <= 2100000000 ))
+          (( VC > 0 && VC <= 2100000000 )) || {
+            echo "::error::Computed Android versionCode ($VC) is out of range (1..2100000000)."
+            exit 1
+          }
           echo "RELEASE_VERSION=$RV" >> "$GITHUB_OUTPUT"
           echo "ANDROID_VERSION_CODE=$VC" >> "$GITHUB_OUTPUT"
           echo "Version=$RV | Android versionCode=$VC"
+
       - name: Choose source build or pinned local exports
         id: source
         shell: bash
@@ -96,7 +112,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$DESKTOP" == true || "$ANDROID" == true ]] || { echo 'Choose at least one platform.'; exit 1; }
           [[ "$GITHUB_EVENT_NAME" == push ]] || exit 0
           base="repos/$GITHUB_REPOSITORY"
           ref=$(gh api "$base/git/ref/tags/$GITHUB_REF_NAME" --jq .object)
@@ -111,19 +126,25 @@ jobs:
                    (.object.sha == env.GITHUB_SHA or .sha == env.GITHUB_SHA)) | .message')
           # A locally exercised pair is bound to this annotated preview tag by both hashes.
           grep -Eq '^(release-id|apk-sha256|zip-sha256):' <<< "$note" || exit 0
-          [[ "$GITHUB_REF_NAME" == *-preview.* ]]
+          [[ "$GITHUB_REF_NAME" == *-preview.* ]] || {
+            echo '::error::Pinned draft reuse is restricted to *-preview.* annotated tags.'
+            exit 1
+          }
           draft=$(sed -nE 's/^release-id: ([0-9]+)\r?$/\1/p' <<< "$note")
           apk=$(sed -nE 's/^apk-sha256: ([0-9a-f]{64})\r?$/\1/p' <<< "$note")
           zip=$(sed -nE 's/^zip-sha256: ([0-9a-f]{64})\r?$/\1/p' <<< "$note")
           [[ "$draft" =~ ^[1-9][0-9]*$ && "$apk" =~ ^[0-9a-f]{64}$ && "$zip" =~ ^[0-9a-f]{64}$ ]]
           printf 'draft=%s\napk=%s\nzip=%s\n' "$draft" "$apk" "$zip" >> "$GITHUB_OUTPUT"
 
-  # 复用一次 Godot 导入及原生依赖构建，平台选择由手动参数控制。
+  # 复用一次 Godot 导入、全量测试及原生依赖构建，平台选择由参数或标签控制。
   build:
+    name: 🖥️ Export & Exercise (Windows / Android)
     needs: version-and-test
     if: needs.version-and-test.outputs.draft == ''
     runs-on: windows-2025
-    timeout-minutes: 50
+    timeout-minutes: 60
+    env:
+      GRADLE_OPTS: '-Xmx4096m -Dorg.gradle.daemon=false'
     steps:
       - name: Checkout EgoPro
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -138,30 +159,41 @@ jobs:
             tools
             tests
             labs
+
       - name: Checkout EraScript
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ZerxZ/EraScript
-          ref: 896b03982af0797dddf84778b0d3852a5d56c24d
+          ref: ${{ env.ERASCRIPT_SHA }}
           path: EraScript
           persist-credentials: false
+
       - name: Checkout YGOProSharp
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ZerxZ/YGOProSharp
-          ref: b8d136f1a72f761cdfe5d8b9e79dcab3c77ad5eb
+          ref: ${{ env.YGOPROSHARP_SHA }}
           path: YGOProSharp
           persist-credentials: false
+
       - name: Setup .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         if: env.ANDROID == 'true'
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Cache Godot ${{ env.GODOT_TAG }} .NET Archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/godot-archives
+          key: godot-archives-${{ runner.os }}-${{ env.GODOT_TAG }}
+
       - name: Cache Gradle Dependencies
         if: env.ANDROID == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -172,6 +204,7 @@ jobs:
           key: gradle-android-${{ runner.os }}-${{ env.GODOT_TAG }}-${{ hashFiles('EgoPro/apps/game/export_presets.cfg') }}
           restore-keys: |
             gradle-android-${{ runner.os }}-${{ env.GODOT_TAG }}-
+
       - name: Patch project and platform versions in the runner checkout
         shell: bash
         env:
@@ -182,23 +215,74 @@ jobs:
           python - <<'PY'
           import os, re
           from pathlib import Path
-          version = os.environ['REL_VER'].removeprefix('v')
-          path = Path('EgoPro/apps/game/export_presets.cfg')
-          text = path.read_text(encoding="utf-8")
-          text = re.sub(r'^version/code=\d+$', f'version/code={os.environ["VER_CODE"]}', text, flags=re.M)
-          text = re.sub(r'^version/name="[^"]*"$', f'version/name="{version}"', text, flags=re.M)
-          win = version.split("-")[0] + "." + str(int(os.environ["VER_CODE"]) % 100)
-          text = re.sub(r'^application/(file|product)_version="[^"]*"$', rf'application/\1_version="{win}"', text, flags=re.M)
-          path.write_text(text, encoding="utf-8")
-          project = path.with_name("project.godot")
-          text = re.sub(r'^config/version="[^"]*"$', f'config/version="{version}"', project.read_text(encoding="utf-8"), flags=re.M)
-          project.write_text(text, encoding="utf-8")
+
+          version = os.environ["REL_VER"].removeprefix("v")
+          ver_code = int(os.environ["VER_CODE"])
+          win_ver = f"{version.split('-')[0]}.{ver_code % 100}"
+
+          presets_path = Path("EgoPro/apps/game/export_presets.cfg")
+          sections = re.split(r"(?m)^(?=\[preset\.\d+(?:\.options)?\]\s*$)", presets_path.read_text(encoding="utf-8"))
+          preset_ids = {}
+          for block in sections:
+              m_hdr = re.match(r"^\[preset\.(\d+)\]\s*$", block.splitlines()[0] if block.strip() else "")
+              m_name = re.search(r'^name="([^"]+)"\s*$', block, flags=re.M)
+              if m_hdr and m_name:
+                  preset_ids[m_name.group(1)] = m_hdr.group(1)
+
+          win_id = preset_ids.get("EgoPro Windows")
+          and_id = preset_ids.get("EgoPro Android")
+          if win_id is None or and_id is None:
+              raise SystemExit("Missing 'EgoPro Windows' or 'EgoPro Android' preset in export_presets.cfg")
+
+          patched_win = patched_and = False
+          out_sections = []
+          for block in sections:
+              first = block.splitlines()[0].strip() if block.strip() else ""
+              if first == f"[preset.{win_id}.options]":
+                  block, n1 = re.subn(r'^application/file_version="[^"]*"$', f'application/file_version="{win_ver}"', block, flags=re.M)
+                  block, n2 = re.subn(r'^application/product_version="[^"]*"$', f'application/product_version="{win_ver}"', block, flags=re.M)
+                  patched_win = (n1 == 1 and n2 == 1)
+              elif first == f"[preset.{and_id}.options]":
+                  if not re.search(r'^package/unique_name="org\.egopro\.next"$', block, flags=re.M):
+                      raise SystemExit("Unexpected Android package/unique_name in EgoPro Android preset")
+                  if not re.search(r"^package/signed=false$", block, flags=re.M):
+                      raise SystemExit("EgoPro Android preset must keep package/signed=false for isolated release signing")
+                  block, n1 = re.subn(r"^version/code=\d+$", f"version/code={ver_code}", block, flags=re.M)
+                  block, n2 = re.subn(r'^version/name="[^"]*"$', f'version/name="{version}"', block, flags=re.M)
+                  patched_and = (n1 == 1 and n2 == 1)
+              out_sections.append(block)
+
+          if not (patched_win and patched_and):
+              raise SystemExit("Failed to patch Windows or Android version fields in export_presets.cfg")
+          presets_path.write_text("".join(out_sections), encoding="utf-8", newline="\n")
+
+          project_path = presets_path.with_name("project.godot")
+          proj_text, n_proj = re.subn(r'^config/version="[^"]*"$', f'config/version="{version}"', project_path.read_text(encoding="utf-8"), flags=re.M)
+          if n_proj != 1:
+              raise SystemExit("Failed to patch config/version in project.godot")
+          project_path.write_text(proj_text, encoding="utf-8", newline="\n")
+          print(f"Patched version={version}, androidCode={ver_code}, windowsVersion={win_ver}")
           PY
+
       - name: Export and exercise the game
         shell: pwsh
         working-directory: EgoPro
+        env:
+          EraScriptRepoRoot: ${{ github.workspace }}\EraScript
+          EGOPRO_GODOT_CACHE: ${{ runner.temp }}\godot-archives
         run: ./tools/ci_export.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+
+      - name: Upload targeted check logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: EgoPro-check-logs
+          path: EgoPro/build/ci-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload verified unsigned exports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: export-inputs
           path: EgoPro/dist/ci/*
@@ -220,6 +304,8 @@ jobs:
       run:
         shell: bash
     env:
+      REL_VER: ${{ needs.version-and-test.outputs.release_version }}
+      EXPECTED_VC: ${{ needs.version-and-test.outputs.android_version_code }}
       DRAFT: ${{ needs.version-and-test.outputs.draft }}
       TAG_SHA: ${{ needs.version-and-test.outputs.tag }}
       APK_HASH: ${{ needs.version-and-test.outputs.apk }}
@@ -232,6 +318,7 @@ jobs:
         if: env.DRAFT == ''
         with:
           name: export-inputs
+
       - name: Check both existing draft assets and download the unsigned APK
         if: env.DRAFT != ''
         env:
@@ -248,23 +335,163 @@ jobs:
           gh api -H 'Accept: application/octet-stream' "$base/releases/assets/$asset" > "$UNSIGNED"
           printf '%s  %s\n' "$APK_HASH" "$UNSIGNED" | sha256sum --check
           echo "INPUT_ID=$asset" >> "$GITHUB_ENV"
+
+      - name: Audit Windows x64 ZIP layout and notices
+        if: env.DESKTOP == 'true' && env.DRAFT == ''
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, sys, zipfile
+
+          zip_path = os.environ["WINDOWS"]
+          errors = []
+          blocked_dirs = {"legacy", "saves", "profiles", "checks", "external_data", "byod_pack", "runtimes", ".external"}
+          blocked_suffixes = (
+              ".cdb", ".ydk", ".ypk", ".pdb", ".jks", ".keystore", ".pfx", ".key", ".pem", ".log",
+              "export_credentials.cfg", "override.cfg",
+          )
+          with zipfile.ZipFile(zip_path, "r") as z:
+              infos = [i for i in z.infolist() if not i.is_dir()]
+              sizes = {i.filename.replace("\\", "/"): i.file_size for i in infos}
+              if not sizes:
+                  errors.append("Windows archive is empty")
+              prefix = "EgoPro/" if sizes and all(n.startswith("EgoPro/") for n in sizes) else ""
+              allowed_top = {
+                  "EgoPro.Game.exe", "EgoPro.Game.pck", "LICENSE", "COPYING", "THIRD_PARTY_NOTICES.md",
+                  "data_EgoPro.Game_windows_x86_64", "notices",
+              }
+              for norm in sizes:
+                  if norm.startswith("/") or ".." in norm.split("/"):
+                      errors.append(f"Invalid archive path: {norm}")
+                      continue
+                  rel = norm[len(prefix):]
+                  top = rel.split("/", 1)[0]
+                  if top not in allowed_top:
+                      errors.append(f"Unexpected top-level entry in Windows archive: {norm}")
+                  lower_parts = [p.lower() for p in rel.split("/")[:-1]]
+                  if blocked_dirs.intersection(lower_parts) or rel.lower().endswith(blocked_suffixes):
+                      errors.append(f"Excluded file leaked into Windows archive: {norm}")
+              for req in (
+                  f"{prefix}EgoPro.Game.exe",
+                  f"{prefix}EgoPro.Game.pck",
+                  f"{prefix}LICENSE",
+                  f"{prefix}COPYING",
+                  f"{prefix}THIRD_PARTY_NOTICES.md",
+                  f"{prefix}data_EgoPro.Game_windows_x86_64/ocgcore.dll",
+                  f"{prefix}data_EgoPro.Game_windows_x86_64/EgoPro.Game.dll",
+                  f"{prefix}data_EgoPro.Game_windows_x86_64/YGOProSharp.WindBot.dll",
+                  f"{prefix}data_EgoPro.Game_windows_x86_64/e_sqlite3.dll",
+                  f"{prefix}data_EgoPro.Game_windows_x86_64/coreclr.dll",
+              ):
+                  if sizes.get(req, 0) <= 0:
+                      errors.append(f"Missing or empty required Windows entry: {req}")
+              if not any(k.startswith(f"{prefix}notices/") and k.endswith(".txt") and v > 0 for k, v in sizes.items()):
+                  errors.append(f"Missing third-party notice texts under {prefix}notices/")
+
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print(f"[PASS] Windows archive {zip_path} layout, runtime and legal notices verified.")
+          PY
+
       - name: Audit Android APK Native ELF ABI (arm64-v8a Bionic Gate)
         if: env.ANDROID == 'true'
-        shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import os, struct, sys, zipfile
 
-          apk_path = os.environ['UNSIGNED']
+          apk_path = os.environ["UNSIGNED"]
           errors = []
+
+          def read_cstr(buf, off):
+              if off < 0 or off >= len(buf):
+                  return ""
+              end = buf.find(b"\0", off)
+              return buf[off:(len(buf) if end < 0 else end)].decode("utf-8", "replace")
+
+          def parse_elf_needed_and_align(buf):
+              e_phoff, e_shoff = struct.unpack_from("<QQ", buf, 32)
+              e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHHHH", buf, 54)
+              load_segments = []
+              dyn_off = dyn_size = 0
+              if e_phoff and e_phnum and e_phentsize >= 56 and e_phoff + e_phnum * e_phentsize <= len(buf):
+                  for i in range(e_phnum):
+                      p_type, _, p_offset, p_vaddr, _, p_filesz, _, p_align = struct.unpack_from(
+                          "<IIQQQQQQ", buf, e_phoff + i * e_phentsize
+                      )
+                      if p_type == 1:  # PT_LOAD
+                          load_segments.append((p_vaddr, p_offset, p_filesz, p_align))
+                      elif p_type == 2:  # PT_DYNAMIC
+                          dyn_off, dyn_size = p_offset, p_filesz
+
+              needed = []
+              if e_shoff and e_shnum and e_shentsize >= 64 and e_shstrndx < e_shnum and e_shoff + e_shnum * e_shentsize <= len(buf):
+                  secs = [struct.unpack_from("<IIQQQQIIQQ", buf, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+                  shstr_off = secs[e_shstrndx][4]
+                  dyn = next((s for s in secs if read_cstr(buf, shstr_off + s[0]) == ".dynamic"), None)
+                  dynstr = next((s for s in secs if read_cstr(buf, shstr_off + s[0]) == ".dynstr"), None)
+                  if dyn and dynstr and dyn[4] + dyn[5] <= len(buf):
+                      pos, end = dyn[4], dyn[4] + dyn[5]
+                      while pos + 16 <= end:
+                          tag, val = struct.unpack_from("<qQ", buf, pos)
+                          pos += 16
+                          if tag == 0:
+                              break
+                          if tag == 1:
+                              needed.append(read_cstr(buf, dynstr[4] + val))
+              elif dyn_off and dyn_size and dyn_off + dyn_size <= len(buf):
+                  entries = []
+                  strtab_vaddr = None
+                  pos, end = dyn_off, dyn_off + dyn_size
+                  while pos + 16 <= end:
+                      tag, val = struct.unpack_from("<qQ", buf, pos)
+                      pos += 16
+                      if tag == 0:
+                          break
+                      if tag == 5:  # DT_STRTAB
+                          strtab_vaddr = val
+                      elif tag == 1:  # DT_NEEDED
+                          entries.append(val)
+                  if strtab_vaddr is not None:
+                      for vaddr, off, filesz, _ in load_segments:
+                          if vaddr <= strtab_vaddr < vaddr + filesz:
+                              base = off + (strtab_vaddr - vaddr)
+                              needed = [read_cstr(buf, base + v) for v in entries]
+                              break
+              return needed, [seg[3] for seg in load_segments]
+
           with zipfile.ZipFile(apk_path, "r") as z:
-              names = z.namelist()
+              entries = [i for i in z.infolist() if not i.is_dir()]
+              names = [i.filename for i in entries]
+              infos = {i.filename: i.file_size for i in entries}
+              if len(infos) != len(names):
+                  errors.append("Duplicate APK entries")
+              if any(n.startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC")) for n in names):
+                  errors.append("Unsigned APK unexpectedly contains pre-existing META-INF signature block")
+
+              for req_asset in (
+                  "assets/project.binary",
+                  "assets/generated/mods/ryugu_sisters/mod.ers",
+                  "assets/generated/legal/LICENSE",
+                  "assets/generated/legal/COPYING",
+                  "assets/generated/legal/THIRD_PARTY_NOTICES.md",
+              ):
+                  if infos.get(req_asset, 0) <= 0:
+                      errors.append(f"Missing or empty required APK asset: {req_asset}")
+              if not any(n.startswith("assets/generated/legal/") and n.endswith(".txt") and infos[n] > 0 for n in names):
+                  errors.append("Missing bundled third-party notice texts under assets/generated/legal/")
+              for managed in ("EgoPro.Game.dll", "YGOProSharp.WindBot.dll"):
+                  if not any(n.endswith("/" + managed) and infos[n] > 0 for n in names):
+                      errors.append(f"Missing managed assembly in APK: {managed}")
+
               arm64_sos = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
               print(f"Found {len(arm64_sos)} arm64-v8a native libraries:")
               cores = [pair.split(":")[1] for pair in os.environ["OCG_NATIVE_CORES"].split()]
+              core_sos = {f"lib/arm64-v8a/lib{core}.so" for core in cores}
               for req in (
-                  *(f"lib/arm64-v8a/lib{core}.so" for core in cores),
+                  *sorted(core_sos),
                   "lib/arm64-v8a/libe_sqlite3.so",
                   "lib/arm64-v8a/libgodot_android.so",
                   "lib/arm64-v8a/libmonosgen-2.0.so",
@@ -283,49 +510,85 @@ jobs:
                   if ei_class != 2 or e_machine != 183:
                       errors.append(f"{so}: expected ELF64 aarch64 (class=2, machine=183), got class={ei_class}, machine={e_machine}")
                       continue
-                  e_shoff = struct.unpack_from("<Q", data, 40)[0]
-                  e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 58)
-                  needed = []
-                  if e_shoff and e_shnum:
-                      secs = [struct.unpack_from("<IIQQQQIIQQ", data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
-                      shstr_off = secs[e_shstrndx][4]
-                      cstr = lambda o: data[o:data.find(b"\0", o)].decode("utf-8", "replace")
-                      dyn = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynamic"), None)
-                      dynstr = next((s for s in secs if cstr(shstr_off + s[0]) == ".dynstr"), None)
-                      if dyn and dynstr:
-                          pos, end = dyn[4], dyn[4] + dyn[5]
-                          while pos < end:
-                              tag, val = struct.unpack_from("<qQ", data, pos)
-                              pos += 16
-                              if tag == 0:
-                                  break
-                              if tag == 1:
-                                  needed.append(cstr(dynstr[4] + val))
+                  needed, load_aligns = parse_elf_needed_and_align(data)
                   bad_deps = [d for d in needed if d in ("libc.so.6", "libstdc++.so.6", "libgcc_s.so.1", "libm.so.6") or d.startswith("ld-linux")]
                   if bad_deps:
                       errors.append(f"{so}: linked against desktop Linux glibc ({bad_deps}) instead of Android Bionic!")
+                  if so in core_sos and (not load_aligns or any(a < 0x4000 for a in load_aligns)):
+                      errors.append(f"{so}: PT_LOAD segment alignment {load_aligns} is below 16 KiB (0x4000)")
                   print(f"  [OK] {so} ({len(data)} B, aarch64, needed={needed})")
 
-              leaked = [n for n in names if (n.startswith("lib/") and n.endswith(".so") and not n.startswith("lib/arm64-v8a/"))
-                        or ("runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64", "android-x64", "android-arm", "android-x86")))]
+              blocked_suffixes = (
+                  ".cdb", ".ydk", ".ypk", ".pdb", ".jks", ".keystore", ".pfx", ".key", ".pem",
+              "export_credentials.cfg", "override.cfg",
+              )
+              leaked = [
+                  n for n in names
+                  if (n.startswith("lib/") and n.endswith(".so") and not n.startswith("lib/arm64-v8a/"))
+                  or ("runtimes/" in n and any(f"runtimes/{rid}/" in n for rid in (
+                      "linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-x64", "osx-arm64",
+                      "android-x64", "android-arm", "android-x86"
+                  )))
+                  or any(seg in {"checks", "saves", "external_data", "byod_pack", "legacy"} for seg in n.lower().split("/"))
+              # SQLitePCLRaw.provider.e_sqlite3.dll is a managed Android dependency.
+              or n.rsplit("/", 1)[-1].lower() in {"ocgcore.dll", "e_sqlite3.dll"}
+                  or n.lower().endswith(blocked_suffixes)
+              ]
               if leaked:
-                  errors.append(f"Foreign desktop/x64 runtime binaries leaked into Android APK: {leaked[:8]}")
+                  errors.append(f"Forbidden or foreign binaries/files leaked into Android APK: {leaked[:8]}")
 
           if errors:
               for e in errors:
                   print(f"::error::{e}")
               sys.exit(1)
-          print("[PASS] Android APK native ELF64 aarch64 / Bionic ABI audit passed!")
+          print("[PASS] Android APK native ELF64 aarch64 / Bionic ABI & notice audit passed!")
           PY
+
       - name: Check application and align native libraries
         if: env.ANDROID == 'true'
         run: |
           set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/36.0.0"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          tools="$sdk/build-tools/$ANDROID_BUILD_TOOLS"
+          if [[ ! -x "$tools/zipalign" || ! -x "$tools/apksigner" ]]; then
+            tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [[ -z "$tools" || ! -x "$tools/zipalign" || ! -x "$tools/apksigner" ]]; then
+            sdkmgr=$(find "$sdk/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+            [[ -n "$sdkmgr" ]] || { echo "::error::Missing Android sdkmanager under $sdk"; exit 1; }
+            yes | "$sdkmgr" --sdk_root="$sdk" --licenses >/dev/null || true
+            "$sdkmgr" --sdk_root="$sdk" "build-tools;$ANDROID_BUILD_TOOLS"
+            tools="$sdk/build-tools/$ANDROID_BUILD_TOOLS"
+          fi
           echo "$tools" >> "$GITHUB_PATH"
-          package=$("$tools/aapt" dump badging "$UNSIGNED" | sed -nE "s/^package: name='([^']+)'.*/\1/p")
-          [[ "$package" == org.egopro.next ]]
-          "$tools/zipalign" -P 16 4 "$UNSIGNED" aligned.apk
+          dumper="$tools/aapt2"
+          [[ -x "$dumper" ]] || dumper="$tools/aapt"
+          badging=$("$dumper" dump badging "$UNSIGNED" | sed -n '1p')
+          package=$(sed -nE "s/^package:[[:space:]]+name='([^']+)'.*/\1/p" <<< "$badging")
+          actual_vc=$(sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" <<< "$badging")
+          actual_vn=$(sed -nE "s/.*versionName='([^']+)'.*/\1/p" <<< "$badging")
+          expected_vn="${REL_VER#v}"
+          [[ "$package" == org.egopro.next ]] || {
+            echo "::error::Unexpected APK package name '$package' (expected org.egopro.next)."
+            exit 1
+          }
+          [[ "$actual_vn" == "$expected_vn" ]] || {
+            echo "::error::APK versionName '$actual_vn' does not match expected '$expected_vn'."
+            exit 1
+          }
+          [[ "$actual_vc" =~ ^[1-9][0-9]*$ ]] && (( 10#$actual_vc <= 2100000000 )) || {
+            echo "::error::Invalid APK versionCode '$actual_vc'."
+            exit 1
+          }
+          if [[ -z "$DRAFT" ]]; then
+            [[ "$actual_vc" == "$EXPECTED_VC" ]] || {
+              echo "::error::APK versionCode '$actual_vc' does not match computed '$EXPECTED_VC'."
+              exit 1
+            }
+          fi
+          echo "ACTUAL_VC=$actual_vc" >> "$GITHUB_ENV"
+          "$tools/zipalign" -f -P 16 4 "$UNSIGNED" aligned.apk
+
       - name: Sign with the Android release key
         if: env.ANDROID == 'true'
         env:
@@ -336,50 +599,83 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" ]]
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" ]]; then
+            echo '::error::Missing required ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD secret. Debug signing fallback is forbidden.'
+            exit 1
+          fi
           store=$(mktemp "$RUNNER_TEMP/egopro.XXXXXXXX")
           trap 'rm -f -- "$store"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$store"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$store"
           unset ANDROID_KEYSTORE_BASE64
+          test -s "$store" || {
+            echo '::error::Decoded Android keystore is empty.'
+            exit 1
+          }
           export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
           apksigner sign --ks "$store" --ks-key-alias "${ANDROID_KEY_ALIAS:-egopro}" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
             --v4-signing-enabled false --out "$SIGNED" aligned.apk >/dev/null 2>&1 || {
               echo '::error::Android release signing failed.'
               exit 1
             }
+          rm -f -- "$store" aligned.apk
+          unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS
 
       - name: Verify release signer and alignment
         if: env.ANDROID == 'true'
         run: |
           set -euo pipefail
-          cert=$(apksigner verify --print-certs "$SIGNED" |
-            sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p')
-          [[ "${cert,,}" == "$CERT_SHA256" ]]
+          verified=$(apksigner verify --print-certs "$SIGNED")
+          mapfile -t certs < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$verified")
+          [[ "${#certs[@]}" -eq 1 && "${certs[0],,}" == "$CERT_SHA256" ]] || {
+            echo '::error::Signed APK certificate SHA-256 digest does not match the pinned EgoPro release certificate.'
+            exit 1
+          }
           zipalign -c -P 16 4 "$SIGNED"
 
       - name: Generate SHA256SUMS & Release Notes
-        shell: bash
         env:
-          REL_VER: ${{ needs.version-and-test.outputs.release_version }}
-          VC: ${{ needs.version-and-test.outputs.android_version_code }}
           CERT_SHA: ${{ env.CERT_SHA256 }}
         run: |
           set -euo pipefail
-          mkdir release_assets
-          if [[ "$DESKTOP" == true && -z "$DRAFT" ]]; then mv "$WINDOWS" release_assets/; fi
-          if [[ "$ANDROID" == true ]]; then mv "$SIGNED" release_assets/; fi
-          cd release_assets
-          sha256sum * > SHA256SUMS.txt
-          if [[ -n "$DRAFT" ]]; then
-            printf '%s  %s\n' "$ZIP_HASH" "$WINDOWS" >> SHA256SUMS.txt
+          mkdir -p release_assets
+          files=()
+          if [[ "$ANDROID" == true ]]; then
+            mv "$SIGNED" release_assets/
+            files+=("$SIGNED")
           fi
-          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
-          cat > ../release_notes.md <<EOF
+          if [[ "$DESKTOP" == true && -z "$DRAFT" ]]; then
+            mv "$WINDOWS" release_assets/
+            files+=("$WINDOWS")
+          fi
+          (
+            cd release_assets
+            : > SHA256SUMS.txt
+            if (( ${#files[@]} > 0 )); then
+              sha256sum -- "${files[@]}" >> SHA256SUMS.txt
+              sha256sum --check SHA256SUMS.txt
+            fi
+            if [[ -n "$DRAFT" ]]; then
+              printf '%s  %s\n' "$ZIP_HASH" "$WINDOWS" >> SHA256SUMS.txt
+            fi
+            [[ -s SHA256SUMS.txt ]]
+            cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          )
+
+          vc_display="${ACTUAL_VC:-$EXPECTED_VC}"
+          cat > release_notes.md <<EOF
           ## EgoPro ${REL_VER}
 
           EgoPro 自有代码采用 [AGPL-3.0-or-later](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/COPYING)。
           [本次构建的项目源码](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}) · [授权范围](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/LICENSE) · [第三方声明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/THIRD_PARTY_NOTICES.md)
+          EOF
+          if [[ -z "$DRAFT" ]]; then
+            cat >> release_notes.md <<EOF
+          同级依赖锁定源码：[EraScript @ \`${ERASCRIPT_SHA:0:12}\`](${GITHUB_SERVER_URL}/ZerxZ/EraScript/tree/${ERASCRIPT_SHA}) · [YGOProSharp @ \`${YGOPROSHARP_SHA:0:12}\`](${GITHUB_SERVER_URL}/ZerxZ/YGOProSharp/tree/${YGOPROSHARP_SHA})。
+          EOF
+          fi
+          cat >> release_notes.md <<EOF
 
           [构建说明及依赖源码](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/TESTING.md#发布预览版)。两端均含许可及第三方声明。
 
@@ -388,18 +684,19 @@ jobs:
           以本次附件为准。用同一发布页的 \`SHA256SUMS.txt\` 核对下载文件。
           EOF
           if [[ "$DESKTOP" == true ]]; then
-            echo '- Windows x64 请完整解压后运行 `EgoPro.Game.exe`。' >> ../release_notes.md
+            echo '- Windows x64 请完整解压后运行 `EgoPro.Game.exe`。' >> release_notes.md
           fi
           if [[ "$ANDROID" == true ]]; then
-            cat >> ../release_notes.md <<EOF
+            cat >> release_notes.md <<EOF
 
           ### Android arm64-v8a
 
-          - \`versionCode=${VC}\`
+          - \`versionCode=${vc_display}\`
           - 固定证书签名，包名 \`org.egopro.next\`
           - 证书 SHA-256 \`${CERT_SHA:-N/A}\`
           EOF
           fi
+
       - name: Keep manual builds in Actions
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -409,6 +706,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
       - name: Verify the tag and return locally prepared previews to their draft
         if: github.event_name == 'push'
         env:
@@ -431,6 +729,7 @@ jobs:
                 jq -e --arg name "$name" '.state == "uploaded" and .name == $name' > /dev/null
             done
           fi
+
       - name: Create or Update Versioned GitHub Release
         if: env.DRAFT == '' && (github.ref_type == 'tag' || inputs.publish_prerelease)
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
@@ -439,6 +738,7 @@ jobs:
           name: ${{ github.ref_type == 'tag' && format('EgoPro {0}', needs.version-and-test.outputs.release_version) || format('EgoPro Pre-Release {0}', needs.version-and-test.outputs.release_version) }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.ref_type != 'tag' || contains(github.ref_name, '-') }}
+          make_latest: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
           overwrite_files: false
           fail_on_unmatched_files: true
           body_path: release_notes.md

@@ -7,6 +7,9 @@ static func run(flow: Node) -> void:
 		await flow._press(key)
 	await flow._page("city")
 	if flow.failed: return
+	if "30-reserved" in flow.shot_names:
+		await _draft_reservation(flow)
+		return
 	if not flow.app.current.find_child("Ask_harbor_collector",true,false) or not flow.app.current.find_child("Ask_tushan_qingzhi",true,false):
 		flow._fail("expected both morning shop customers to offer inquiries")
 		return
@@ -67,9 +70,20 @@ static func run(flow: Node) -> void:
 	await flow.capture_frame("30-arrival")
 
 	# 定位到展柜，先取消再确认交付，验证仅完成清芷的需求而保留另一位顾客。
-	for key in ["InquiryAction","DisplayCheckout","SingleCancel"]:
+	for key in ["InquiryAction","DisplayBuyer_Counter","DisplayCheckout"]:
 		await flow._press(key)
 	if flow.failed: return
+	if not page.store.has("pending") or not page.store.pending.buyer.is_empty():
+		flow._fail("ordinary counter unexpectedly charged the named customer")
+		return
+	await flow.capture_frame("30-counter")
+	for key in ["SingleCancel","DisplayBuyer_tushan_qingzhi","DisplayCheckout"]:
+		await flow._press(key)
+	if flow.failed: return
+	if not page.store.has("pending") or page.store.pending.buyer_id != "tushan_qingzhi":
+		flow._fail("switching back did not quote the selected buyer")
+		return
+	await flow._press("SingleCancel")
 	qingzhi = _find_inquiry(page.store,"tushan_qingzhi")
 	if qingzhi.get("fulfilled",false):
 		flow._fail("cancelling checkout should not fulfill inquiry")
@@ -85,6 +99,42 @@ static func run(flow: Node) -> void:
 
 	print("ARRIVAL OK / multi-inquiry / cross-day / real arrival / deliver")
 	print("GAME FLOW OK / inquiry arrival")
+	flow.get_tree().quit(0)
+
+static func _draft_reservation(flow: Node) -> void:
+	for key in ["Ask_tushan_qingzhi","InquiryAction","InquiryAction","SingleOrder","SingleConfirm"]:
+		await flow._press(key)
+	if flow.failed: return
+	var store: Dictionary = flow.app.current.store
+	var code: int = _find_inquiry(store,"tushan_qingzhi").code
+	if store.arrivals.arrived != 1:
+		flow._fail("the new single should be available before editing")
+		return
+	await flow._press("Back")
+	for reserved in [true,false]:
+		for key in ["Location_street","DistrictGo","DistrictGo","PersonalRoute","StoryEditor"]:
+			await flow._press(key)
+		await flow._page("workshop")
+		if flow.failed: return
+		var editor: Control = flow.app.current
+		if reserved: editor._submit("add",code,"side")
+		else: editor._submit("remove",code,"side",str(editor.draft.side.rfind(code)))
+		await flow._settle()
+		for key in ["Back","Back","Location_shop","DistrictGo"]:
+			await flow._press(key)
+		await flow._page("city","30-reserved" if reserved else "30-restored")
+		if flow.failed: return
+		var expected := 0 if reserved else 1
+		var summary: Dictionary = flow.app.current._model.district.arrivals
+		await flow._press("ShopArrivals")
+		await flow._page("singles")
+		if flow.failed: return
+		var inside: Dictionary = flow.app.current.store
+		if summary.arrived != expected or inside.arrivals.arrived != expected or inside.dp != store.dp:
+			flow._fail("arrival badge ignored the draft or changed cash")
+			return
+		await flow._press("CloseInquiry")
+	print("GAME FLOW OK / inquiry / unsaved side reservation and release")
 	flow.get_tree().quit(0)
 
 static func _find_inquiry(store: Dictionary, id: String) -> Dictionary:

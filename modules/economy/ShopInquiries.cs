@@ -125,9 +125,10 @@ public sealed partial class ShopCustomers
         }
     }
 
-    public InquiryView? Inquiry(Duelist player, IEnumerable<string> present, string? buyer = null)
+    public InquiryView? Inquiry(Duelist player, IEnumerable<string> present, string? buyer = null,
+        Func<int, int>? spareOverride = null)
     {
-        var all = Inquiries(player, present);
+        var all = Inquiries(player, present, spareOverride);
         return string.IsNullOrEmpty(buyer) ? all.FirstOrDefault() : all.FirstOrDefault(v => v.Item.Buyer == buyer);
     }
 

@@ -31,7 +31,7 @@ func setup(words: Dictionary, housing: Dictionary, residents: Dictionary) -> voi
 	icon.modulate = Palette.glow()
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	title.add_child(icon)
-	var place := Skylight.label(words["district.apartment"],30,Color.WHITE)
+	var place := Skylight.label(housing.building_name,30,Color.WHITE)
 	place.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	place.tooltip_text = place.text
 	Skylight.fill(place)
@@ -166,9 +166,10 @@ func _tile(words: Dictionary, room: Dictionary, person: Dictionary) -> Button:
 	if occupied:
 		caption = person.name
 		if room.can_renew: caption += words["housing.soon"].format(room)
-		var face := photo(person.portrait,54)
-		face.name = "TenantPhoto"
-		row.add_child(face)
+		if person.portrait:
+			var face := photo(person.portrait,54)
+			face.name = "TenantPhoto"
+			row.add_child(face)
 	elif styled:
 		caption = words.get("renovate."+str(room.style)+"_name",caption)
 	var status := Skylight.label(caption,18,tone)

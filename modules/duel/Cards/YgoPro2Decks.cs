@@ -51,7 +51,7 @@ public sealed class YgoPro2Decks
                     // 单局无换副。仅保留实际入场的主卡和额外，原始分区及副本数不变。
                     var deck = new Deck($"ygopro2:{batch}:{_recipes.Count}",
                         bot ? WindBotDecks.Title(labels, stem) : stem, bot ? stem : "", "",
-                        "69a5d3", recipe.Main[0], recipe.Main, recipe.Extra, []);
+                        "69a5d3", recipe.Pickups.FirstOrDefault(recipe.Main[0]), recipe.Main, recipe.Extra, []);
                     _book.ValidateDeck(deck);
                     _recipes.Add(deck.Id, deck);
                 }

@@ -21,6 +21,18 @@ func _exercise() -> void:
 	await _page("title","01-title")
 	await _press("Enter")
 	await _page("home","01a-home")
+	if OS.get_environment("EGOPRO_TEST_ARENA")=="player" and "26-finale" in shot_names:
+		await preload("tag_check.gd").finale(self)
+		return
+	if "40-history" in shot_names:
+		await preload("outing_check.gd").run(self)
+		return
+	if Array(shot_names).any(func(key): return key.begins_with("41-")):
+		await preload("family_life_check.gd").run(self)
+		return
+	if Array(shot_names).any(func(key): return key.begins_with("40-")):
+		await preload("family_check.gd").run(self)
+		return
 	if shot_names.size()==1 and "17-ending" in shot_names:
 		await preload("district_check.gd").reach_mailbox(self)
 		if not failed: await _check_letter()
@@ -28,12 +40,30 @@ func _exercise() -> void:
 	if "30-staff" in shot_names:
 		await preload("staff_check.gd").run(self)
 		return
+	if "30-unfunded" in shot_names:
+		await preload("staff_check.gd").unfunded(self)
+		return
 	var estate_shots := ["30-sign","30-estate","30-basement","30-warehouse","30-direct","30-purchase"]
 	if estate_shots.any(func(key): return key in shot_names):
 		await preload("estate_check.gd").run(self)
 		return
-	if "30-arrival" in shot_names:
+	if "30-arrival" in shot_names or "30-reserved" in shot_names or "30-counter" in shot_names:
 		await preload("arrival_check.gd").run(self)
+		return
+	if "30-full-house" in shot_names:
+		await preload("full_house_check.gd").run(self)
+		return
+	if "30-rent-desk" in shot_names or "30-rent-partial" in shot_names:
+		await preload("building_check.gd").rent_desk(self)
+		return
+	if "30-expiry" in shot_names:
+		await preload("building_check.gd").expiry(self)
+		return
+	if "30-neighbors" in shot_names or "30-neighbor-return" in shot_names:
+		await preload("building_check.gd").neighbors(self)
+		return
+	if Array(shot_names).any(func(key): return key in ["30-buildings","30-venues","30-relocate","30-annex","30-venue-income"]):
+		await preload("building_check.gd").run(self)
 		return
 	if "30-expansion" in shot_names:
 		await preload("expansion_check.gd").run(self)
@@ -68,11 +98,12 @@ func _exercise() -> void:
 	if "30-makeup" in shot_names:
 		await preload("district_check.gd").makeup(self)
 		return
-	var cast_check := "03-cast" in shot_names or "03-ryugu" in shot_names or "03-hayate" in shot_names
+	var cast_check := preload("expression_check.gd").SHOTS.values().any(
+		func(key): return key in shot_names and key not in ["03-expression","03-smile"]) or "03-pair" in shot_names
 	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and (cast_check or "03-expression" in shot_names or "03-smile" in shot_names):
 		await preload("expression_check.gd").run(self,cast_check)
 		return
-	var shop_check := ["28-singles","28-display","28-buy","28-haggle","28-sale","28-rack","28-list","28-full"].any(func(key): return key in shot_names)
+	var shop_check := ["28-singles","28-display","28-buy","28-haggle","28-sale","28-thanks","28-rack","28-list","28-full"].any(func(key): return key in shot_names)
 	if OS.get_environment("EGOPRO_TEST_ARENA").is_empty() and shop_check:
 		await preload("singles_check.gd").run(self)
 		return
@@ -208,6 +239,7 @@ func _exercise() -> void:
 		await _page("home","01c-ryugu")
 		await _press("Greet")
 		await _page("dialogue","01d-ryugu")
+		await _press("Menu")
 		await _press("Skip")
 		await _press("Swap")
 		await _press("ClearCast")
@@ -215,13 +247,16 @@ func _exercise() -> void:
 		await _press("ConfirmCast")
 		await _press("Greet")
 		await _page("dialogue","01d-single")
-		await _press("Back")
+		await preload("district_check.gd")._read(self)
+		await _page("home")
+		if failed: return
 		await _press("Swap")
 		await _press("ClearCast")
 		await _press("Resident_0")
 		await _press("Resident_3")
 		await _press("ConfirmCast")
 		await _page("home","01d-mixed")
+		if failed: return
 		await _check_swipe()
 		if failed: return
 		await _press("Swap")
@@ -248,6 +283,7 @@ func _exercise() -> void:
 	await _press("Back")
 	await _press("New")
 	await _page("dialogue","01f-tushan")
+	await _press("Menu")
 	await _press("Skip")
 	await _page("registration","02-registration")
 	if failed: return
@@ -269,27 +305,32 @@ func _exercise() -> void:
 	await _page("dialogue","03-intro")
 	await preload("dialogue_check.gd").run(self)
 	if failed: return
+	await _press("Menu")
 	await _press("Skip")
 	await _page("draft","04-draft")
 	await _press("Choice_1")
 	await _press("ConfirmDeck")
-	for i in 3:
-		await _page("dialogue","05-letters" if i==1 else "")
-		await _press("Advance")
+	await _page("dialogue")
+	await _press("Advance")
+	await _page("dialogue","05-letters")
+	await preload("district_check.gd")._read(self)
 	await _page("city","06-city")
-	await _press("StreetChallenge")
+	if failed: return
+	await _press("Move_cards")
+	await _press("Action_Table")
 	await _page("challenge","06-table")
 	if "28-shop" in shot_names:
 		await preload("booster_check.gd").run(self)
 		if failed: return
 	await _press("Back")
 	await _page("city")
-	await _press("Practice")
+	await _press("Action_Deck")
 	await _page("practice","07-hand")
 	await _press("Redraw")
 	await _press("MainTab")
 	await _press("Card_2")
 	await _page("practice","08-cards")
+	if failed: return
 	await _check_rd()
 	if failed: return
 	await _press("ExtraTab")
@@ -297,21 +338,21 @@ func _exercise() -> void:
 	await _page("practice","09-extra")
 	await _press("Back")
 	await _page("city")
-	await _press("Visit_hayate")
-	await _press("Back")
-	await _press("Visit_hayate")
-	for i in 3:
-		await _page("dialogue")
-		await _press("Advance")
+	for key in ["ExploreDistrict","Location_street","DistrictGo","Meet_hayate","Menu","Back","Meet_hayate"]:
+		await _press(key)
+	await _page("dialogue")
+	await preload("district_check.gd")._read(self)
 	await _page("city","10-visit")
-	if not failed and not app.current.find_child("Visit_hayate",true,false).disabled:
-		_fail("missing activity receipt")
+	if not preload("district_check.gd")._at(self,"street","14:00"): return
+	if preload("district_check.gd")._can_meet(self,"hayate"):
+		_fail("completed meeting can still be started")
+		return
 	await _press("Rest")
 	await _page("rest","11-rest")
 	await _press("Back")
 	await _press("Rest")
 	await _press("Confirm")
-	await _press("Back")
+	for key in ["SandboxMenu","ReturnMain","ConfirmReturn"]: await _press(key)
 	await _page("home","12-resume")
 	await _press("Chapter")
 	await _page("home","12a-journal")
@@ -321,10 +362,16 @@ func _exercise() -> void:
 	await _press("Slot_0")
 	await _page("city","14-next")
 	if failed: return
-	if app.current.find_child("Visit_hayate",true,false).disabled: _fail("new day")
-	for visit in ["Visit_shiori","Visit_shop"]:
-		await _press(visit)
-		for index in 3: await _press("Advance")
+	for key in ["ExploreDistrict","Location_street","DistrictGo"]: await _press(key)
+	if failed: return
+	if not preload("district_check.gd")._can_meet(self,"hayate"):
+		_fail("the morning meeting did not reopen")
+		return
+	for key in ["Location_shop","DistrictGo","Visit_shop"]: await _press(key)
+	await preload("district_check.gd")._read(self)
+	if not preload("district_check.gd")._at(self,"shop","14:00"): return
+	await _press("Meet_shiori")
+	await preload("district_check.gd")._read(self)
 	await _page("city","15-clues")
 	await _check_letter()
 
@@ -359,8 +406,16 @@ func _check_letter() -> void:
 	await preload("district_check.gd")._read(self)
 	await _page("city")
 	if not failed:
-		print("GAME FLOW OK / ", get_tree().root.size, " / revision ", app.revision)
-		get_tree().quit(0)
+		print("GAME FLOW OK / ", get_tree().root.size, " / revision ", app.revision, " / frames ", Engine.get_process_frames())
+		await finish_with_sfx()
+
+func finish_with_sfx() -> void:
+	# 固定帧率的演练可能比混音线程更快。等最后的翻页或交易音效播完再退出。
+	var deadline := Time.get_ticks_msec()+1000
+	var sounds := get_node("/root/GameSfx").get_children()
+	while Time.get_ticks_msec()<deadline and sounds.any(func(node): return node is AudioStreamPlayer and node.playing):
+		await get_tree().process_frame
+	get_tree().quit(0)
 
 func _check_rd() -> void:
 	var inspector: Control = app.current.get_node("%Inspector")
@@ -436,7 +491,7 @@ func _press(id: String) -> void:
 		return
 	var point := target.get_global_transform_with_canvas() * (target.size * 0.5)
 	if not Rect2(Vector2.ZERO,app.size).has_point(point):
-		_fail("outside viewport: " + id + " " + str(point))
+		_fail("outside viewport: %s %s / %s / %s" % [id,point,target.get_path(),app.size])
 		return
 	await _click(point)
 

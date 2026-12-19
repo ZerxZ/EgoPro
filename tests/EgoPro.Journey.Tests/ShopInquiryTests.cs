@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using EgoPro.Domain;
 using EgoPro.Economy;
+using EgoPro.Lobby;
 using EgoPro.World;
 using Xunit;
 
@@ -334,5 +335,140 @@ public sealed class ShopInquiryTests : StarCityCase
         future["Profile"]!["Journal"]!["Inquiries"]![0]!["Day"] = player.Day + 1;
         File.WriteAllText(file, future.ToJsonString());
         Assert.Equal("error.profile", Assert.Throws<CampaignException>(() => world.Resume(player.Id)).Key);
+    }
+
+    [Fact]
+    public void UnspecifiedCheckoutPrefersAffordableInquirerFallsBackToCounterAndSupportsExplicitCounter()
+    {
+        // 1) 询价人在场但钱包被房租占用买不起时，显式指定该买家仍拒绝，未指定买家允许按原始柜台匿名价成交。
+        var game = StartDay();
+        Do(game, "district_wait");
+        Do(game, "district_move", "shop");
+        Do(game, "district_inquiry", "shiori");
+        int code = game.Singles!.Inquiries.Single(v => v.Item.Buyer == "shiori").Item.Code;
+        Do(game, "single_inquiry", $"{code}:shiori");
+        Do(game, "single_buy", $"1:{code}");
+        Do(game, "single_confirm", "0:");
+        Do(game, "single_list", $"1:{code}");
+        Do(game, "back");
+
+        Do(game, "district_move", "apartment");
+        game.ChangeLease(game.Revision, "housing_invite", "shiori", 202, 1190);
+        Do(game, "district_move", "shop");
+        Do(game, "shop");
+        Do(game, "singles");
+
+        var shelfEntry = Assert.Single(game.Singles!.Display.ShelfFor(game.Current!));
+        Assert.True(shelfEntry.CanSell);
+        Assert.Equal("", shelfEntry.Buyer);
+        Assert.False(Assert.Single(game.Singles.Display.Shelf(game.Current!, "shiori")).CanSell);
+        Reject(game, "intent", "single_checkout", "1:shiori");
+
+        long shioriWallet = game.Current!.Wallets["shiori"];
+        Do(game, "single_checkout", "1:");
+        Assert.Equal("", game.Singles.Display.Pending!.Buyer);
+        Do(game, "single_confirm");
+        Assert.Equal(shioriWallet, game.Current!.Wallets["shiori"]);
+        Assert.Equal("", Assert.Single(game.Current.Journal.Today).Buyer);
+        Assert.False(game.Singles.Inquiries.Single(v => v.Item.Buyer == "shiori").Fulfilled);
+
+        // 2) 询价人买得起时：未指定买家优先成交买得起的询价人；显式传 @counter 则按原始 DisplayOffer 匿名展示与结算。
+        var counterDir = Path.Combine(ProfileRoot, "counter");
+        Directory.CreateDirectory(counterDir);
+        var counterGame = new Prologue(Pack, Cards, counterDir);
+        Do(counterGame, "new");
+        Do(counterGame, "register", "店主", "genderless");
+        Do(counterGame, "skip");
+        Do(counterGame, "choose", Pack.Decks[0].Id);
+        Do(counterGame, "skip");
+        Do(counterGame, "district_move", "shop");
+        Do(counterGame, "district_inquiry", "tushan_qingzhi");
+        int qingzhiCode = counterGame.Singles!.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Item.Code;
+        Do(counterGame, "single_inquiry", $"{qingzhiCode}:tushan_qingzhi");
+        Do(counterGame, "single_buy", $"1:{qingzhiCode}");
+        Do(counterGame, "single_confirm", "0:");
+        Do(counterGame, "single_list", $"1:{qingzhiCode}");
+
+        // 默认无买家时匹配涂山清芷；若当日匿名柜台预算仅为市价，调为溢价后 @counter 按原始 DisplayOffer 不可售而清芷可售。
+        var defaultSlot = Assert.Single(counterGame.Singles.Display.ShelfFor(counterGame.Current!));
+        Assert.Equal("tushan_qingzhi", defaultSlot.Buyer);
+        var rawOffer = CardShowcase.ListedOffers(counterGame.Current!)[qingzhiCode];
+        if (rawOffer.Budget == rawOffer.Market)
+        {
+            Do(counterGame, "single_premium", "1:");
+            Assert.True(Assert.Single(counterGame.Singles.Display.Shelf(counterGame.Current!)).CanSell);
+            Assert.False(Assert.Single(counterGame.Singles.Display.Shelf(counterGame.Current!, DisplayCounter.CounterBuyer)).CanSell);
+            Reject(counterGame, "intent", "single_checkout", $"1:{DisplayCounter.CounterBuyer}");
+            Do(counterGame, "single_market", "1:");
+        }
+        long qingzhiWallet = counterGame.Current!.Wallets["tushan_qingzhi"];
+        Assert.True(Assert.Single(counterGame.Singles.Display.Shelf(counterGame.Current!, DisplayCounter.CounterBuyer)).CanSell);
+        Do(counterGame, "single_checkout", $"1:{DisplayCounter.CounterBuyer}");
+        Assert.Equal("", counterGame.Singles.Display.Pending!.Buyer);
+        Do(counterGame, "single_confirm");
+        Assert.Equal(qingzhiWallet, counterGame.Current!.Wallets["tushan_qingzhi"]);
+        Assert.Equal("", Assert.Single(counterGame.Current.Journal.Today).Buyer);
+        Assert.False(counterGame.Singles.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Fulfilled);
+    }
+
+    [Fact]
+    public void OuterShopInquiriesDeductUnsavedStoryDraftAndRecoverAfterUndo()
+    {
+        var lobby = NewLobby();
+        lobby.Act(lobby.Revision, "enter");
+        lobby.Act(lobby.Revision, "new");
+        while (lobby.Area == Area.Conversation) lobby.Act(lobby.Revision, "advance");
+        lobby.Act(lobby.Revision, "register", "店主", "genderless");
+        lobby.Act(lobby.Revision, "skip");
+        lobby.Act(lobby.Revision, "choose", Pack.Decks[0].Id);
+        lobby.Act(lobby.Revision, "skip");
+
+        lobby.Act(lobby.Revision, "district_move", "shop");
+        lobby.Act(lobby.Revision, "district_inquiry", "tushan_qingzhi");
+        int qingzhiCode = lobby.Story.Singles!.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Item.Code;
+        int collectorCode = lobby.Story.Singles.Inquiries.Single(v => v.Item.Buyer == "harbor_collector").Item.Code;
+        lobby.Act(lobby.Revision, "single_inquiry", $"{qingzhiCode}:tushan_qingzhi");
+        lobby.Act(lobby.Revision, "single_inquiry", $"{collectorCode}:harbor_collector");
+        lobby.Act(lobby.Revision, "single_buy", $"1:{qingzhiCode}");
+        lobby.Act(lobby.Revision, "single_confirm", "0:");
+        lobby.Act(lobby.Revision, "single_buy", $"1:{collectorCode}");
+        lobby.Act(lobby.Revision, "single_confirm", "0:");
+        lobby.Act(lobby.Revision, "back");
+
+        Assert.Equal(2, lobby.ShopInquiries.Count(v => v.Arrived));
+        Assert.Equal(2, lobby.Story.ShopInquiries.Count(v => v.Arrived));
+
+        // 唯一副本放入未保存副卡组草稿后，外层 FrontDesk / Prologue 与店内的可用量和到货状态一致归零。
+        lobby.Act(lobby.Revision, "challenge");
+        lobby.Act(lobby.Revision, "personal_route");
+        lobby.Act(lobby.Revision, "edit_story");
+        var draft = lobby.Workshop.Current!;
+        Assert.Null(lobby.Workshop.Edit(draft.Revision, "add", qingzhiCode, "side", ""));
+        lobby.Act(lobby.Revision, "back");
+        lobby.Act(lobby.Revision, "back");
+
+        var outer = lobby.ShopInquiries.Single(v => v.Item.Buyer == "tushan_qingzhi");
+        Assert.Equal((0, false), (outer.Available, outer.Arrived));
+        Assert.Equal((0, false), (lobby.Story.ShopInquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Available,
+            lobby.Story.ShopInquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Arrived));
+        Assert.Equal("harbor_collector", Assert.Single(lobby.Story.ArrivedInquiries).Item.Buyer);
+
+        lobby.Act(lobby.Revision, "district_inquiry", "");
+        Assert.Equal("harbor_collector", lobby.Story.Singles!.SelectedInquiry);
+        var inner = lobby.Story.Singles.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi");
+        Assert.Equal((0, false), (inner.Available, inner.Arrived));
+        lobby.Act(lobby.Revision, "back");
+
+        // 撤销副卡组草稿改动后，到货提醒立即恢复。
+        lobby.Act(lobby.Revision, "challenge");
+        lobby.Act(lobby.Revision, "personal_route");
+        lobby.Act(lobby.Revision, "edit_story");
+        Assert.Null(lobby.Workshop.Edit(draft.Revision, "undo", 0, "", ""));
+        lobby.Act(lobby.Revision, "back");
+        lobby.Act(lobby.Revision, "back");
+
+        var restored = lobby.ShopInquiries.Single(v => v.Item.Buyer == "tushan_qingzhi");
+        Assert.Equal((1, true), (restored.Available, restored.Arrived));
+        Assert.Equal(2, lobby.Story.ArrivedInquiries.Length);
     }
 }

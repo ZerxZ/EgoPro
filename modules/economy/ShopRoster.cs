@@ -17,11 +17,11 @@ public sealed class ShopRoster(StoryPack pack)
         return !plan.IsDefault && plan.Length == DistrictClock.Periods.Length && plan[index] == "away";
     }
 
-    public static string Attending(Duelist player)
+    public static string Attending(Duelist player, string? occupied = null)
     {
         var shift = player.Journal.Staff.Today.FirstOrDefault(s =>
             s.Minute == player.Clock.Minute && s.Status == ShiftStatus.Pending);
-        return shift != null && player.Dp >= shift.Wage ? shift.Worker : "";
+        return shift != null && shift.Worker != occupied && player.Dp >= shift.Wage ? shift.Worker : "";
     }
 
     public static bool Available(DistrictRoute route, Duelist player, int minute) =>

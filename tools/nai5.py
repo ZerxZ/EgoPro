@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 from nai import provider
 from nai.presets import PRESETS, MODEL, SCALE, STEPS, compose
-from nai.ryugu import CAST
+from nai.ryugu import CAST, compose_actor
 from nai.inspect_png import inspect_png
 
 OUTPUT = Path(__file__).resolve().parents[1] / "build" / "nai5"
@@ -30,9 +30,12 @@ def arguments():
     group.add_argument("--actor", choices=CAST, help="复用人物框和默认种子")
     group.add_argument("--prompt", help="直接指定主体描述")
     group.add_argument("--file", type=Path, help="从 UTF-8 纯文本读取主体描述")
+    make.add_argument("--reaction", help="只替换 --actor 的表情描述，保留身份和衣装")
     make.add_argument("--avoid", default="", help="追加负面词")
     make.add_argument("--seed", type=int)
-    make.add_argument("--portrait", type=Path, help="用指定的透明近景立绘生成同姿势的表情差分")
+    make.add_argument("--reference", type=Path, help="以同规格 PNG 为整图参考，生成独立透明立绘或事件插画")
+    make.add_argument("--strength", type=float, help="整图参考的重绘强度，默认 0.62")
+    make.add_argument("--portrait", type=Path, help="旧版局部重绘输入，与 --reference 互斥")
     make.add_argument("--region", type=int, nargs=4, action="append", help="表情椭圆的中心 X Y 和半宽半高，可多次使用")
     make.add_argument("--generate", action="store_true", help="检查小图能量后生成一张，不覆盖已有文件")
     return parser.parse_args()
@@ -44,11 +47,17 @@ def plan(args):
     actor = CAST.get(args.actor)
     if actor and args.kind not in ("full", "portrait", "cg", "card"):
         raise ValueError("人物框仅供立绘、事件或卡图使用。")
-    subject = actor.prompt() if actor else args.prompt or (args.file.read_text("utf-8-sig") if args.file else "")
+    if args.reaction is not None and (not actor or not args.reaction.strip()):
+        raise ValueError("--reaction 需要选择 --actor，并填写表情描述。")
+    if actor:
+        subject = actor.prompt(args.reaction, full=args.kind == "full")
+    else:
+        subject = args.prompt or (args.file.read_text("utf-8-sig") if args.file else "")
     if not subject.strip():
         raise ValueError("主体描述不能为空。")
     negative = ", ".join(filter(None, (actor.avoid if actor else "", args.avoid)))
-    words = compose(args.kind, subject.strip(), negative, bool(actor) or args.kind in ("full", "portrait"), ryugu=bool(actor))
+    words = (compose_actor(args.kind, subject.strip(), negative) if actor else
+             compose(args.kind, subject.strip(), negative, args.kind in ("full", "portrait")))
     seed = args.seed if args.seed is not None else (actor.seed if actor else secrets.randbelow(4294967294) + 1)
     if not 1 <= seed <= 4294967295:
         raise ValueError("种子必须在 1 至 4294967295 之间。")
@@ -72,6 +81,16 @@ def main():
     if args.generate:
         provider.use_client_python()
     cfg, seed, words = plan(args)
+    reference = None
+    if args.reference:
+        strength = 0.62 if args.strength is None else args.strength
+        if args.portrait or args.region or args.kind not in ("portrait", "cg") or not 0.01 <= strength <= 0.99:
+            raise ValueError("整图参考仅用于 portrait 和 cg，强度范围为 0.01 至 0.99，不能同时使用局部重绘。")
+        if args.reference.name.endswith(".face.png") or not inspect_png(args.reference, args.kind):
+            raise ValueError("请选择同规格完整 PNG。")
+        reference = args.reference.read_bytes(), strength
+    elif args.strength is not None:
+        raise ValueError("--strength 需要配合 --reference 使用。")
     local = {}
     if args.portrait or args.region:
         from nai.expression import prepare
@@ -86,6 +105,8 @@ def main():
               "\n".join(f"{key} = {value}" for key, value in words.items() if value) + "\n")
     if local:
         record += f"infill = {args.portrait.name}  regions = {args.region}  strength = {local['strength']}\n"
+    if reference:
+        record += f"reference = {args.reference.name}  strength = {strength}\n"
     print(record, path, flush=True)
     if not args.generate:
         print("离线预览。加 --generate 才提交。")
@@ -96,7 +117,9 @@ def main():
     # 独占同一输出文件，避免双击或并发重试重复扣量。
     with path.open("xb") as dest:
         try:
-            image = asyncio.run(provider.request((cfg, seed, words), local))
+            from nai.pacing import generation_slot
+            with generation_slot(OUTPUT):
+                image = asyncio.run(provider.request((cfg, seed, words), local, reference=reference))
         except BaseException:
             dest.close()
             path.unlink()

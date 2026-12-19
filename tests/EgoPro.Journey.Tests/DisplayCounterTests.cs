@@ -1,3 +1,4 @@
+using EgoPro.Domain;
 using EgoPro.Economy;
 using Xunit;
 
@@ -134,5 +135,68 @@ public sealed class DisplayCounterTests : StarCityCase
         Assert.Empty(next.Current!.Showcase.Slots);
         Do(next, "back");
         Reject(next, "intent", "singles");
+    }
+
+    [Fact]
+    public void MultipleActiveInquirersSkipUnfundedFirstBuyerAndRespectCounterPinning()
+    {
+        // 构造两位同时在店且偏好同稀有度的顾客：首名询价人签约后买不起，次名询价人买得起。
+        var customPack = Pack with
+        {
+            DistrictRoutes =
+            [
+                .. Pack.DistrictRoutes.Select(r => r.Id switch
+                {
+                    "shiori" => r with { Preference = "R", Weekdays = ["shop", "shop", "away"] },
+                    "tushan_qingzhi" => r with { Preference = "R", Weekdays = ["shop", "shop", "away"] },
+                    _ => r
+                })
+            ]
+        };
+        var dir = Path.Combine(ProfileRoot, "multi");
+        Directory.CreateDirectory(dir);
+        var story = new Prologue(customPack, Cards, dir);
+        Do(story, "new");
+        Do(story, "register", "店主", "genderless");
+        Do(story, "skip");
+        Do(story, "choose", customPack.Decks[0].Id);
+        Do(story, "skip");
+
+        Do(story, "district_move", "shop");
+        Do(story, "district_inquiry", "shiori");
+        int code = story.Singles!.Inquiries.Single(v => v.Item.Buyer == "shiori").Item.Code;
+        Assert.Equal(code, story.Singles.Inquiries.Single(v => v.Item.Buyer == "tushan_qingzhi").Item.Code);
+        Do(story, "single_inquiry", $"{code}:shiori");
+        Do(story, "single_inquiry", $"{code}:tushan_qingzhi");
+        Do(story, "single_buy", $"2:{code}");
+        Do(story, "single_confirm", "0:");
+        Do(story, "single_list", $"1:{code}");
+        Do(story, "back");
+
+        // 让首名询价人白栞签约后仅剩 10 DP，次名涂山清芷仍买得起。
+        Do(story, "district_move", "apartment");
+        story.ChangeLease(story.Revision, "housing_invite", "shiori", 202, 1190);
+        Do(story, "district_move", "shop");
+        Do(story, "shop");
+        Do(story, "singles");
+
+        var matched = Assert.Single(story.Singles!.Display.ShelfFor(story.Current!));
+        Assert.Equal("tushan_qingzhi", matched.Buyer);
+        Assert.True(matched.CanSell);
+
+        // 指定买不起的白栞严格拒绝；显式 @counter 走匿名结算且不扣涂山清芷余额；取消后无指定买家则自动命中买得起的涂山清芷。
+        Reject(story, "intent", "single_checkout", "1:shiori");
+        Reject(story, "stale", "single_checkout", "1:unknown_guest");
+        Do(story, "single_checkout", $"1:{DisplayCounter.CounterBuyer}");
+        Assert.Equal("", story.Singles.Display.Pending!.Buyer);
+        Do(story, "single_cancel");
+
+        long qingzhiBefore = story.Current!.Wallets["tushan_qingzhi"];
+        Do(story, "single_checkout", "1:");
+        Assert.Equal("tushan_qingzhi", story.Singles.Display.Pending!.Buyer);
+        int price = story.Singles.Display.Pending.UnitPrice;
+        Do(story, "single_confirm");
+        Assert.Equal(qingzhiBefore - price, story.Current!.Wallets["tushan_qingzhi"]);
+        Assert.Equal("tushan_qingzhi", Assert.Single(story.Current.Journal.Today).Buyer);
     }
 }

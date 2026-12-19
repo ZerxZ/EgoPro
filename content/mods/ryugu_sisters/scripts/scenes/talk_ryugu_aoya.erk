@@ -7,7 +7,18 @@
 
 @EVENT("talk_ryugu_aoya")
 @KOJO the_missing_chapter
+    @SCENE card_shop
     ryugu_aoya.serious: ……{sibling}，别念书脊上的字。借书证还夹在里面。
     ryugu_aone.smirk: 《怎样让你的第一次仪式召唤像奇迹一样》。昨晚直播的开场白就出自这里吧？
-    ryugu_aori.normal: 我记得你刚喊完「看好了，绝对神抽」，画面就切到了书架。后来抽到什么了？
-    ryugu_aoya.shy: ……又一本。我的意思是，又一张仪式魔法。{sibling}，这一段，可不许剪进集锦。
+    ryugu_aori.normal: 你刚说完「绝对神抽」，镜头就转去拍书架了。我往回倒十秒，喏。
+    @SCENE ryugu_studio wipe_left 0.18
+    @SHOW ryugu_aoya smirk center
+    @LOOK ryugu_aoya stream 0.16
+    ryugu_aoya.smirk: 弹幕里说我抽不到的那位，先别跑。看好了，今晚这张仪式怪兽，我点名叫它来！ [AS: "青夜 · 直播回放"]
+    @FACE ryugu_aoya flustered 0.12
+    ryugu_aoya.flustered: ……谁发的「念错词也很可爱」？你、你等一下！我刚抽到哪儿了？ [AS: "青夜 · 直播回放"]
+    @FACE ryugu_aoya stream_caught 0.12
+    ryugu_aoya.stream_caught: 二姐，茶放门口就好，我关麦了。……等等，弹幕怎么也在谢二姐？！ [AS: "青夜 · 直播回放"]
+    @SCENE card_shop fade 0.16
+    @LOOK ryugu_aoya default 0.16
+    ryugu_aoya.shy: ……又一张仪式魔法。{sibling}，这一段别剪进集锦。那条弹幕……能单独发给我吗？

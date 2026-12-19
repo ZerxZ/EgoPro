@@ -163,4 +163,58 @@ public sealed class DeckDraftTests : StarCityCase
 
     private static DeckDraft Empty(IEnumerable<DraftCard> pool) =>
         new(new Deck("draft", "试组", "", "", "", 0, [], [], []), pool);
+
+    [Fact]
+    public void ExtendedYdkWithEmptyPickupsAndCosmeticsImportsWithoutRelaxingLegality()
+    {
+        var starter = Pack.Decks[0];
+        string body = "#created by MDPro3\n#main\n" + string.Join("\n", starter.Main) +
+            "\n#extra\n" + string.Join("\n", starter.Extra) + "\n!side\n";
+        string full = body +
+            $"#pickup\n#{starter.Main[0]}\n#0\n#0\n" +
+            "#case\n#1080001\n#protector\n#1070001\n#field\n#1090001\n" +
+            "#grave\n#1100001\n#stand\n#1110001\n#mate\n#1000001\n##1080001\n###user_01\n";
+
+        string decksDir = Path.Combine(ProfileRoot, "decks");
+        Directory.CreateDirectory(decksDir);
+        File.WriteAllText(Path.Combine(decksDir, "Sample.ydk"), full);
+        var lobby = NewLobby();
+        Assert.Equal(0, lobby.Workshop.Unavailable);
+        var saved = Assert.Single(lobby.Workshop.Recipes, r => r.Local);
+        Assert.Equal([starter.Main[0]], saved.Pickups);
+
+        var draft = Open(starter);
+        Assert.Null(draft.ImportYdk(full));
+        Assert.Equal([starter.Main[0]], draft.Pickups);
+        Assert.Null(draft.ImportYdk(body + "#pickup\n#0\n#0\n#0\n#case\n#0\n##\n###\n"));
+        Assert.Empty(draft.Pickups);
+        Assert.Null(draft.ImportYdk(body + $"#pickup\n#\n#{starter.Extra[0]}\n#0\n#case\n"));
+        Assert.Equal([starter.Extra[0]], draft.Pickups);
+
+        string malformed = $"\uFEFF#main\r\n\r\n{starter.Main[0]}\r\n!side\r\n#pickup\r\n#-1\r\n";
+        Assert.Equal("error.draft_ydk", draft.ImportYdk(malformed, out int line));
+        Assert.Equal(6, line);
+        Assert.Equal([starter.Extra[0]], draft.Pickups);
+        Assert.Equal("error.draft_ydk", draft.ImportYdk("ydke://?", out line));
+        Assert.Equal(0, line);
+
+        int sideOnly = Pack.Decks[1].Main.First(c => !starter.Main.Contains(c) && !starter.Extra.Contains(c));
+        foreach (string bad in new[]
+        {
+            body + $"#pickup\n#{starter.Main[0]}\n#0\n#0\n#0\n",
+            body + $"#pickup\n#{starter.Main[0]}\n#{starter.Main[0]}\n",
+            $"#main\n{starter.Main[0]}\n!side\n{sideOnly}\n#pickup\n#{sideOnly}\n",
+            body + "#pickup\n#-1\n",
+            body + "#pickup\n#00\n",
+            body + "#case\n#1080001\n#1080002\n",
+            body + "#case\n1080001\n",
+            body + "#case\n#-1\n",
+            body + "#case\n#1080001\n#case\n#1080001\n",
+            body + "#unknown\n#1\n",
+            body + "####1080001\n",
+            body + "##1080001\n#1080001\n",
+            "#main\n0\n"
+        })
+            Assert.Equal("error.draft_ydk", draft.ImportYdk(bad));
+    }
 }

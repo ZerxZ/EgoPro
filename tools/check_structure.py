@@ -46,7 +46,7 @@ def upstream(owner):
         names = ERA | ({"EraScript.Runtime"} if owner == "modules/content" else set())
         return {ROOT.parent / "EraScript/src" / n / f"{n}.csproj" for n in names}
     if owner == "modules/duel":
-        return {ROOT.parent / "YGOProSharp" / f"YGOProSharp.{n}" / f"YGOProSharp.{n}.csproj" for n in YGO}
+        return {ROOT.parent / "YGOProSharp/legacy" / f"YGOProSharp.{n}" / f"YGOProSharp.{n}.csproj" for n in YGO}
     return set()
 
 

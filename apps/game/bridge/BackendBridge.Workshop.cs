@@ -96,8 +96,11 @@ public partial class BackendBridge
                 case "draw": return draft.CanDraw ? new Map { ["hand"] = library.Draw().ToArray() }
                         : Error("error.draft_size");
                 default:
-                    var error = library.Edit(revision, action, code, zone, text);
-                    return error == null ? WorkshopPresenter.Snapshot(library, action is "open" or "new") : Error(error);
+                    var error = library.Edit(revision, action, code, zone, text, out var line);
+                    if (error == null) return WorkshopPresenter.Snapshot(library, action is "open" or "new");
+                    var rejection = Error(error);
+                    if (line > 0) rejection["line"] = line;
+                    return rejection;
             }
         }
         catch (CampaignException ex) { return Error(ex.Key); }

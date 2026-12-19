@@ -104,7 +104,16 @@ static func run(flow: Node) -> void:
 	if editor.draft.main != original or not is_instance_valid(exchange):
 		flow._fail("invalid import changed the deck")
 		return
-	exchange.text = "#main\n%d\n#extra\n!side\n" % original[0]
+	var extended := "#main\n%d\n#extra\n!side\n#pickup\n#0\n#0\n#0\n#case\n" % original[0]
+	exchange.text = extended + "#-1\n"
+	await flow._settle()
+	await flow._press("ImportYdk")
+	if flow.failed: return
+	if not is_instance_valid(exchange) or exchange.get_selected_text() != "#-1" or editor.draft.main != original:
+		flow._fail("invalid cosmetic line was not selected or replaced the draft")
+		return
+	await flow.capture_frame("01e-ydk-line")
+	exchange.text = extended + "#1080001\n##1080001\n"
 	await flow._settle()
 	await flow._press("ImportYdk")
 	if editor.draft.main != PackedInt32Array([original[0]]) or is_instance_valid(exchange):

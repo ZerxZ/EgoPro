@@ -57,7 +57,7 @@
     <PropertyGroup>
       <_CoreName Condition="'$(RuntimeIdentifier)' == 'win-x64'">ocgcore.dll</_CoreName>
       <_CoreName Condition="'$(_CoreName)' == ''">libocgcore.so</_CoreName>
-      <_CoreFile>$(MSBuildProjectDirectory)/../../../YGOProSharp/YGOProSharp.Native/lib/$(RuntimeIdentifier)/$(_CoreName)</_CoreFile>
+      <_CoreFile>$(MSBuildProjectDirectory)/../../../YGOProSharp/legacy/YGOProSharp.Native/lib/$(RuntimeIdentifier)/$(_CoreName)</_CoreFile>
     </PropertyGroup>
     <Error Condition="!Exists('$(_CoreFile)')" Text="Missing OCGCore for $(RuntimeIdentifier)" />
     <ItemGroup>

@@ -103,4 +103,95 @@ public sealed class ShiftSalesTests : StarCityCase
         Do(game, "visit", "shiori");
         Assert.Equal(Page.Dialogue, game.Screen);
     }
+
+    [Fact]
+    public void PeriodActivityUsesPreActivityFundsAndExcludesCompanionFromShiftAndOrders()
+    {
+        // 1) 周六 14:00 余额不足未到岗的租户同行跑旧港时，不得用活动报酬追溯当班或扣薪，读档一致。
+        var satDir = Path.Combine(ProfileRoot, "sat");
+        Directory.CreateDirectory(satDir);
+        var sat = new Campaign(Pack, satDir);
+        var satPlayer = sat.Create("店主", EraGender.Genderless, Box);
+        for (int d = 1; d < 6; d++) sat.NextDay();
+        sat.MoveTo("apartment");
+        sat.ChangeLease("housing_invite_free", "hayate", 202);
+        sat.ScheduleStaff(["hayate"], ["", "hayate", ""]);
+        sat.WaitUntilNextPeriod();
+        sat.PayContract("principal", sat.Current!.Dp - 5);
+        Assert.Contains(sat.Neighborhood!.Visitors, v => v is { Id: "hayate", Place: "apartment", OnDuty: false });
+        using (File.Open(Path.Combine(satDir, $"{satPlayer.Id:N}.json.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => sat.Visit("hayate"));
+        Assert.Equal(5, sat.Current!.Dp);
+        Assert.Equal(840, sat.Current.Clock.Minute);
+
+        sat.Visit("hayate");
+        var satReloaded = sat.Resume(satPlayer.Id);
+        var hayateShift = Assert.Single(satReloaded.Journal.Staff.Today);
+        Assert.Equal((ShiftStatus.Unfunded, 0, 125, 1080),
+            (hayateShift.Status, hayateShift.Paid, satReloaded.Dp, satReloaded.Clock.Minute));
+        Assert.Equal(["hayate"], satReloaded.CompletedToday);
+
+        // 2) 周一 09:00 余额不足留在家中的室友，不得借店内耗时委托报酬追溯当班或远程下单。
+        var homeDir = Path.Combine(ProfileRoot, "home");
+        Directory.CreateDirectory(homeDir);
+        var home = new Campaign(Pack, homeDir);
+        var homePlayer = home.Create("店主", EraGender.Genderless, Box);
+        home.AtHome("home_walk", "entry");
+        home.AtHome("home_walk", "lounge");
+        home.AtHome("home_invite", "shiori|bedroom2");
+        home.ScheduleStaff(["shiori"], ["shiori", "", ""]);
+        home.PayContract("principal", homePlayer.Dp - 5);
+        home.AtHome("home_walk", "kitchen");
+        home.AtHome("home_chat", "shiori");
+        home.MoveTo("shop");
+        var afterCommission = home.Visit("shop");
+        var shioriUnfunded = Assert.Single(afterCommission.Journal.Staff.Today);
+        Assert.Equal((ShiftStatus.Unfunded, 0, 205), (shioriUnfunded.Status, shioriUnfunded.Paid, afterCommission.Dp));
+        Assert.DoesNotContain(afterCommission.Journal.Today, r => r.Clerk == "shiori");
+        Assert.Equal(205, home.Resume(homePlayer.Id).Dp);
+
+        // 3) 活动前工资刚好够 (12 DP) 时正常发薪代售；同行者本班既不远程下单也不在店内自动消费。
+        var exactDir = Path.Combine(ProfileRoot, "exact");
+        Directory.CreateDirectory(exactDir);
+        var exact = new Campaign(Pack, exactDir);
+        var exactPlayer = exact.Create("店主", EraGender.Genderless, Box);
+        exact.TradeDeck(Box, RetailAction.Restock);
+        exact.TradeDeck(Box, RetailAction.Standard);
+        exact.ScheduleStaff(["shiori"], ["shiori", "", ""]);
+        exact.PayContract("principal", exact.Current!.Dp - 12);
+        exact.MoveTo("street");
+        var afterErrand = exact.Visit("hayate");
+        var shioriWorked = Assert.Single(afterErrand.Journal.Staff.Today);
+        Assert.Equal((ShiftStatus.Worked, 12, 120), (shioriWorked.Status, shioriWorked.Paid, afterErrand.Dp));
+        Assert.DoesNotContain(afterErrand.Journal.Today, r => r.Buyer == "hayate");
+        Assert.Equal(120, exact.Resume(exactPlayer.Id).Dp);
+
+        // 4) 周六 09:00 林飒在店内时带去旧港，本班自动营业也不得再记林飒店内消费；耗时扣费活动先扣费再结班。
+        var inStoreDir = Path.Combine(ProfileRoot, "instore");
+        Directory.CreateDirectory(inStoreDir);
+        var inStore = new Campaign(Pack, inStoreDir);
+        inStore.Create("店主", EraGender.Genderless, Box);
+        for (int d = 1; d < 6; d++) inStore.NextDay();
+        inStore.BuySealedBooster();
+        inStore.TradeGoods(Merchandise.Pack, Pack.Booster!.Id, "list");
+        inStore.SetDisplayOpen(true);
+        inStore.MoveTo("shop");
+        var afterSatMorning = inStore.Visit("hayate");
+        Assert.DoesNotContain(afterSatMorning.Journal.Today, r => r.Buyer == "hayate");
+
+        var feePack = Pack with
+        {
+            Activities = [.. Pack.Activities, new Activity("fee_tour", "旧港观光", "", "shop", -50) { Place = "shop", UsesPeriod = true }]
+        };
+        var feeDir = Path.Combine(ProfileRoot, "fee");
+        Directory.CreateDirectory(feeDir);
+        var feeWorld = new Campaign(feePack, feeDir);
+        var feePlayer = feeWorld.Create("店主", EraGender.Genderless, Box);
+        feeWorld.ScheduleStaff(["shiori"], ["shiori", "", ""]);
+        feeWorld.PayContract("principal", feePlayer.Dp - 55);
+        feeWorld.MoveTo("shop");
+        var unfundedAfterFee = feeWorld.Visit("fee_tour");
+        Assert.Equal((5, ShiftStatus.Unfunded), (unfundedAfterFee.Dp, Assert.Single(unfundedAfterFee.Journal.Staff.Today).Status));
+        Assert.Equal(5, feeWorld.Resume(feePlayer.Id).Dp);
+    }
 }

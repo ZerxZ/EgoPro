@@ -64,7 +64,8 @@ internal static class SinglePresenter
         result["selected_inquiry"] = counter.SelectedInquiry;
         result["arrivals"] = InquiryPresenter.Summary(inquiries);
         var slots = new Items();
-        foreach (var (card, offer, canSell) in counter.Display.Shelf(player))
+        var counterOffers = inquiries.Any(v => v.Active) ? CardShowcase.ListedOffers(player) : null;
+        foreach (var (card, offer, canSell, buyer) in counter.Display.ShelfFor(player))
         {
             if (!refresh && !cards.ContainsKey(card.Code)) cards[card.Code] = CardPreview.Show(story, card.Code);
             slots.Add(new Map
@@ -73,6 +74,8 @@ internal static class SinglePresenter
                 ["rarity"] = grades.GetValueOrDefault(card.Code, ""),
                 ["low"] = offer.Low, ["market"] = offer.Market, ["premium"] = offer.Premium,
                 ["budget"] = offer.Budget, ["served"] = offer.Served, ["can_sell"] = canSell,
+                ["default_buyer"] = buyer.Length > 0 ? buyer : DisplayCounter.CounterBuyer,
+                ["counter_budget"] = counterOffers?[card.Code].Budget ?? offer.Budget,
                 ["fits"] = DisplayCounter.Fits(player, card.Price),
                 ["tier"] = card.Tier.ToString().ToLowerInvariant()
             });

@@ -1,0 +1,7 @@
+rental_group("studio")
+    set_members(["local_01_studio", "local_02_studio", "local_03_studio", "local_04_studio", "local_05_studio", "local_06_studio", "local_07_studio", "local_08_studio", "local_09_studio", "local_10_studio", "local_11_studio", "local_12_studio", "local_13_studio", "local_14_studio", "local_15_studio"])
+    set_home(9)
+    set_weekend(14)
+    set_cash(540)
+    set_income(121)
+    set_expense(43)

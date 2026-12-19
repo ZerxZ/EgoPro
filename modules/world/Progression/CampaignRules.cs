@@ -56,7 +56,7 @@ internal sealed class CampaignRules
         Roster = new ShopRoster(pack);
         Rent = new ApartmentRent(pack, Wallet);
         District = pack.DistrictRoutes.Length == 0 ? null : new DistrictVisits(pack.DistrictRoutes,
-            pack.Apartments.Length > 0, _challenge?.RivalId, pack.Outings);
+            pack.Apartments.Length > 0, _challenge?.RivalId, pack.Outings, pack.Neighbors);
         foreach (var activity in pack.Activities)
             if (string.IsNullOrWhiteSpace(activity?.Id) || !_activities.TryAdd(activity.Id, activity))
                 throw new CampaignException("error.pack");
@@ -80,15 +80,15 @@ internal sealed class CampaignRules
         };
     }
 
-    public Duelist Visit(Duelist profile, string activityId, out bool usesPeriod)
+    public Duelist Visit(Duelist profile, string activityId, out Activity activity)
     {
-        if (activityId is null || !_activities.TryGetValue(activityId, out var activity))
+        if (activityId is null || !_activities.TryGetValue(activityId, out var resolved))
             throw new CampaignException("error.activity");
+        activity = resolved;
         if (profile.CompletedToday.Contains(activityId)) throw new CampaignException("error.completed");
         if (District?.Busy(profile, activityId) == true) throw new CampaignException("error.staff_busy");
         if (District != null && !District.OnSite(profile, activity))
             throw new CampaignException("error.not_here");
-        usesPeriod = activity.UsesPeriod;
         return profile with
         {
             Dp = new Balance(profile.Dp, profile.Home.Price(activity)).Settle(),
@@ -179,6 +179,7 @@ internal sealed class CampaignRules
         if (!DistrictVisits.Valid(profile.Clock) || !Rent.Valid(profile) || profile.Home is not { Valid: true }) return false;
         if (profile.Clock.Place is "harbor" or "cafe" && District?.OpenToVisitors(profile.Clock.Place) != true) return false;
         if (!Household.Valid(profile, _pack.DistrictRoutes)) return false;
+        if (!FamilyStory.Valid(profile, _pack.DistrictRoutes.Length > 0)) return false;
         if (profile.RoomDesigns is null || profile.RoomDesigns.Count > HomeDay.Positions.Length) return false;
         foreach (var (room, design) in profile.RoomDesigns)
             if (design == null || NormalizeRoom(profile, room, design) != design || design.IsDefault()) return false;

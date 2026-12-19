@@ -13,13 +13,13 @@ public sealed class ResidentWallet(StoryPack pack)
     {
         // 每天最多三班店内工资，一次外部收入。上界不依赖读档时的具体工资配置。
         long limit = (long)player.Day * (999999 + 3 * 9999);
-        return player.Wallets != null && player.Wallets.Count <= Initial.Count &&
-            player.Wallets.All(w => Initial.ContainsKey(w.Key) && w.Value >= 0 && w.Value <= limit);
+        return player.Wallets != null && player.Wallets.Count <= Initial.Count + pack.Neighbors.Count &&
+            player.Wallets.All(w => (Initial.ContainsKey(w.Key) || pack.Neighbors.ContainsKey(w.Key)) && w.Value >= 0 && w.Value <= limit);
     }
 
     public Duelist Open(Duelist player)
     {
-        if (player.Wallets.Count == Initial.Count) return player;
+        if (Initial.Keys.All(player.Wallets.ContainsKey)) return player;
         // 扩展包新增行程时只为新居民开户，原居民即使余额为零也沿用存档。
         return player with { Wallets = Initial.SetItems(player.Wallets) };
     }
@@ -28,7 +28,8 @@ public sealed class ResidentWallet(StoryPack pack)
     {
         var balances = Open(player).Wallets.ToBuilder();
         bool weekend = (player.Day - 1) % 7 >= 5;
-        foreach (var route in pack.DistrictRoutes)
+        var locals = player.Wallets.Keys.Where(pack.Neighbors.ContainsKey).Select(id => pack.Neighbors[id].Route);
+        foreach (var route in pack.DistrictRoutes.Concat(locals))
         {
             int income = weekend ? route.WeekendIncome ?? route.DailyIncome : route.DailyIncome;
             balances[route.Id] = Math.Max(0, balances[route.Id] + income - route.LivingCost);

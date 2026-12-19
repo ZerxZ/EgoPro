@@ -113,7 +113,8 @@ func _card_row(row: HBoxContainer, event: Dictionary, words: Dictionary, tint: C
 	details.alignment = BoxContainer.ALIGNMENT_CENTER
 	var head := UI.Style.row(details,5)
 	var action: String = words["duel.live_activate" if kind=="activate" else "duel.cue."+kind]
-	if kind=="attack" and event.get("direct",false): action = words["duel.cue.direct"]
+	if event.get("direct",false):
+		action = words["duel.cue.direct" if kind=="attack" else "duel.cue.direct_hit"]
 	var color := UI.GOLD if kind=="activate" else tint
 	icon(head,MARKS[kind],color,16)
 	_label(head,action,15,color,true)

@@ -49,16 +49,19 @@ public sealed partial class Campaign
 
     public bool CanRenew(ApartmentLease lease) => _rules.Rent.CanRenew(RequireCurrent().Profile, lease);
 
-    public void ChangeLease(string action, string tenant, int suite, long target = 0)
+    public void ChangeLease(string action, string tenant, int suite, long target = 0, int building = 0)
     {
         var before = RequireCurrent();
         if (action is "housing_invite" or "housing_invite_free" && before.Profile.Housemates.ContainsKey(tenant))
             throw new CampaignException("error.occupied_room");
         bool atOffice = before.Profile.Clock.Place == "apartment";
         bool settlement = action is "housing_collect" or "housing_waive";
-        if (_rules.District == null || !atOffice && !settlement)
+        bool atStore = action == "housing_venue" && before.Profile.Clock.Place == "shop";
+        if (building != 0 && action is not ("housing_enter" or "housing_annex" or "housing_relocate"))
             throw new CampaignException("error.intent");
-        if ((!atOffice || action is "housing_resume" or "housing_collect") &&
+        if (_rules.District == null || !atOffice && !settlement && !atStore)
+            throw new CampaignException("error.intent");
+        if ((!atOffice && !atStore || action is "housing_resume" or "housing_collect") &&
             !_rules.District.At(before.Profile).CanMeetForRent(before.Profile, tenant))
             throw new CampaignException("error.not_here");
         var updated = action switch
@@ -66,7 +69,7 @@ public sealed partial class Campaign
             "housing_collect" or "housing_waive" when suite == 0 =>
                 RentAccounts.Settle(before.Profile, tenant, target, action == "housing_waive"),
             _ when target is >= 0 and <= int.MaxValue =>
-                _rules.Rent.Change(before.Profile, action, tenant, suite, (int)target),
+                _rules.Rent.Change(before.Profile, action, tenant, suite, (int)target, building),
             _ => throw new CampaignException("error.intent")
         };
         Select(_store.Write(updated, before));

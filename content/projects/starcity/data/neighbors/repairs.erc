@@ -1,0 +1,7 @@
+rental_group("repairs")
+    set_members(["local_01_repairs", "local_02_repairs", "local_03_repairs", "local_04_repairs", "local_05_repairs", "local_06_repairs", "local_07_repairs", "local_08_repairs", "local_09_repairs", "local_10_repairs", "local_11_repairs", "local_12_repairs", "local_13_repairs", "local_14_repairs", "local_15_repairs"])
+    set_home(18)
+    set_weekend(18)
+    set_cash(630)
+    set_income(115)
+    set_expense(41)

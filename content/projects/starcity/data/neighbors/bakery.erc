@@ -1,0 +1,7 @@
+rental_group("bakery")
+    set_members(["local_01_bakery", "local_02_bakery", "local_03_bakery", "local_04_bakery", "local_05_bakery", "local_06_bakery", "local_07_bakery", "local_08_bakery", "local_09_bakery", "local_10_bakery", "local_11_bakery", "local_12_bakery", "local_13_bakery", "local_14_bakery", "local_15_bakery"])
+    set_home(14)
+    set_weekend(18)
+    set_cash(360)
+    set_income(104)
+    set_expense(30)

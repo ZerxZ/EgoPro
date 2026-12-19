@@ -160,6 +160,7 @@ public static class LocalDeckLibrary
 
 internal sealed record LocalRecipe(int[] Main, int[] Extra, int[] Side)
 {
+    public int[] Pickups { get; init; } = [];
     internal int[][] Zones => [Main, Extra, Side];
     internal string Signature() => string.Join('|', Zones.Select(z => string.Join(',', z.Order())));
 
@@ -174,11 +175,20 @@ internal sealed record LocalRecipe(int[] Main, int[] Extra, int[] Side)
                 ydk.Append(header).Append('\n');
                 foreach (int id in cards) ydk.Append(id).Append('\n');
             }
+            if (Pickups.Length > 0)
+            {
+                ydk.Append("#pickup\n");
+                foreach (int id in Pickups) ydk.Append('#').Append(id).Append('\n');
+            }
         }
         // 封面仅用于辨认牌组，不改变分区和原始排法。
         return new(title, client, ydk.ToString(), Main.Length, Extra.Length, Side.Length, missing, error)
         {
-            CoverIds = error == "" ? [.. Main.Take(1).Concat(Extra.Take(1)).Concat(Main).Distinct().Take(3)] : []
+            CoverIds = error == ""
+                ? Pickups.Length > 0
+                    ? [.. Pickups.Take(3)]
+                    : [.. Main.Take(1).Concat(Extra.Take(1)).Concat(Main).Distinct().Take(3)]
+                : []
         };
     }
 }

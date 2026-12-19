@@ -16,6 +16,7 @@ public sealed partial class Prologue(StoryPack pack, CardBook cards, string dire
     private string _name = pack.Texts["profile.default"];
     private EraGender _gender = EraGender.Genderless;
     private readonly Reading _reading = new(pack, directory);
+    private Func<Guid, DeckDraft?>? _storyDraft;
     private int[] _hand = [];
     public long Revision { get; private set; }
     public Page Screen { get; private set; } = Page.Title;
@@ -25,12 +26,27 @@ public sealed partial class Prologue(StoryPack pack, CardBook cards, string dire
     public bool CanOpenDisplay => _campaign.CanOpenDisplay;
     public ShopCustomer[] Shoppers => _campaign.Shoppers();
     public (int Day, int Minute)? NextShopVisit(string buyer) => _campaign.NextShopVisit(buyer);
-    public InquiryView[] ShopInquiries => Current == null ? [] : [.. _campaign.Inquiries()];
-    public InquiryView[] ArrivedInquiries => Current == null ? [] : [.. _campaign.ArrivedInquiries()];
+    public InquiryView[] ShopInquiries => Current == null ? [] : [.. _campaign.Inquiries(DraftSpareOverride())];
+    public InquiryView[] ArrivedInquiries => Current == null ? [] : [.. _campaign.ArrivedInquiries(DraftSpareOverride())];
     public string? InquiringVisitor => Current?.Clock.Place == "shop" &&
-        _campaign.Inquiry() is { Present: true, Sale: null } view ? view.Item.Buyer : null;
+        _campaign.Inquiry(null, DraftSpareOverride()) is { Present: true, Sale: null } view ? view.Item.Buyer : null;
     public bool CanInquire(string buyer) => Current is { Clock.Place: "shop" } &&
-        _campaign.Inquiry(buyer) is { Present: true, Sale: null };
+        _campaign.Inquiry(buyer, DraftSpareOverride()) is { Present: true, Sale: null };
+    public void BindStoryDraft(Func<Guid, DeckDraft?>? resolver) => _storyDraft = resolver;
+
+    private Func<int, int>? DraftSpareOverride()
+    {
+        if (Current is not { } player || _storyDraft?.Invoke(player.Id) is not { Dirty: true } draft ||
+             draft.Source.Id != StoryStock.DeckId(player.Id)) return null;
+        var planned = SingleCounter.PlannedLoose(ActiveDeck, draft);
+        var stock = _campaign.SingleAvailability();
+        return code =>
+        {
+            if (!stock.TryGetValue(code, out var slots)) return 0;
+            int reserved = Math.Min(slots.Owned, Math.Max(slots.Reserved, planned.GetValueOrDefault(code)));
+            return slots.Owned - reserved;
+        };
+    }
     public Duelist[] Profiles => _campaign.List();
     public StoryPack Pack => pack;
     public CardBook Cards => cards;
@@ -90,6 +106,7 @@ public sealed partial class Prologue(StoryPack pack, CardBook cards, string dire
             (Page.Draft, "choose") => Choose(value),
             (Page.City, "visit") => Preview(value),
             (Page.City, "home_room" or "home_walk" or "home_do" or "home_chat" or "home_invite" or "home_farewell") => AtHome(action, value),
+            (Page.City, "family_act") => FamilyAct(value),
             (Page.City, "deck_room") when pack.Challenge != null && Current?.Clock.Place == "home" &&
                 Current.Home.Room == "cards" => OpenTable(pack.Challenge, personal: true),
             (Page.City, "district_move") when value is { Length: > 0 } => Travel(value, false),
@@ -164,11 +181,11 @@ public sealed partial class Prologue(StoryPack pack, CardBook cards, string dire
 
     public bool CanRenew(ApartmentLease lease) => _campaign.CanRenew(lease);
 
-    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0)
+    public void ChangeLease(long revision, string action, string tenant, int suite, long target = 0, int building = 0)
     {
         if (revision != Revision || Table?.Active != null) throw new CampaignException("error.stale");
         if (Screen != Page.City) throw new CampaignException("error.intent");
-        _campaign.ChangeLease(action, tenant, suite, target);
+        _campaign.ChangeLease(action, tenant, suite, target, building);
         Revision++;
     }
 

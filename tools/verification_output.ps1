@@ -44,7 +44,7 @@ function Close-VerificationOutput {
     Remove-Item -LiteralPath $scratch -Recurse -Force
     if ($Passed -and !$KeepLogs) {
         Get-ChildItem -LiteralPath $resolved -File -Filter '*.log' |
-            Where-Object Name -Match '^(import|export(-android)?|flow(-\d+x\d+)?|play|player|arena)\.log$' |
+            Where-Object Name -Match '^(import|export(-android)?|locale|flow(-release|-\d+x\d+)?|partner-cost|play|story|duel|settlement|player|arena)\.log$' |
             ForEach-Object { Remove-Item -LiteralPath $_.FullName }
     }
     if (!(Get-ChildItem -LiteralPath $resolved -Force)) {

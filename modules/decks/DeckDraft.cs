@@ -222,8 +222,10 @@ public sealed class DeckDraft
     public string? ImportDeck(Deck deck, int[] side, int[] pickups) =>
         Commit(new([.. deck.Main], [.. deck.Extra], [.. side]) { Pickups = [.. pickups] }, importing: true);
 
-    public string? ImportYdk(string text) =>
-        DraftYdk.Read(text, out var parsed) is { } error ? error : Commit(parsed, importing: true);
+    public string? ImportYdk(string text) => ImportYdk(text, out _);
+
+    public string? ImportYdk(string text, out int errorLine) =>
+        DraftYdk.Read(text, out var parsed, out errorLine) is { } error ? error : Commit(parsed, importing: true);
 
     private string? Commit(DraftRecipe next, bool importing = false)
     {

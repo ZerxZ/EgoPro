@@ -3,7 +3,7 @@ extends RefCounted
 ## 隔离故事档。从密封包、个人盒装到保存的三区自组，收款以营业簿为准。
 static func run(flow: Node) -> void:
 	var app: Node = flow.app
-	for key in ["New","Skip","Continue","Skip","Choice_0","ConfirmDeck","Advance","Advance","Advance",
+	for key in ["New","Menu","Skip","Continue","Menu","Skip","Choice_0","ConfirmDeck","Menu","Skip","Move_cards","Action_Table",
 			"CardShop","TestFunds","ConfirmFunds","Pack_starter_pack","BuyPack","Pack5","StorePack",
 			"Retail","ShelfPacks","GoodsItem_starter_pack","GoodsMax","GoodsList","GoodsCancel",
 			"GoodsList","GoodsConfirm","GoodsPremium","GoodsStandard"]:
@@ -23,7 +23,7 @@ static func run(flow: Node) -> void:
 		return
 	for key in ["PersonalBoxes","SKU_astral_mecha","BuyBox","ConfirmTrade","ConsignBox","Unlist",
 			"PersonalBoxes","OpenBox","ConfirmTrade","BuyBox","ConfirmTrade","OpenBox","ConfirmTrade",
-			"Back","Back","Back","StreetChallenge","PersonalRoute","StoryEditor"]:
+			"Back","Back","Back","PersonalRoute","StoryEditor"]:
 		await flow._press(key)
 	await flow._page("workshop")
 	if flow.failed: return

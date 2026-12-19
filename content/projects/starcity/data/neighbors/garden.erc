@@ -1,0 +1,7 @@
+rental_group("garden")
+    set_members(["local_01_garden", "local_02_garden", "local_03_garden", "local_04_garden", "local_05_garden", "local_06_garden", "local_07_garden", "local_08_garden", "local_09_garden", "local_10_garden", "local_11_garden", "local_12_garden", "local_13_garden", "local_14_garden", "local_15_garden"])
+    set_home(14)
+    set_weekend(9)
+    set_cash(380)
+    set_income(114)
+    set_expense(42)

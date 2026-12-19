@@ -76,6 +76,9 @@ func setup(model: Dictionary, read: Callable, answer: Callable, scout: Callable,
 	$Field.add_child(_banner)
 	$Field.add_child(_field_prompt)
 	_field_prompt.picked.connect(_answer_prompt)
+	# 导出后嵌套场景根节点的锚点可能被重置。两种居中询问始终铺满牌桌，选卡条自行定位。
+	for modal in [$OpeningPrompt,$CenterPrompt]:
+		modal.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for prompt in [$OpeningPrompt,$CenterPrompt,$CardChoice]:
 		prompt.setup(_words,sleeve)
 		prompt.picked.connect(_answer_prompt)

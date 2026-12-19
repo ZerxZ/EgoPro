@@ -1,0 +1,7 @@
+rental_group("music")
+    set_members(["local_01_music", "local_02_music", "local_03_music", "local_04_music", "local_05_music", "local_06_music", "local_07_music", "local_08_music", "local_09_music", "local_10_music", "local_11_music", "local_12_music", "local_13_music", "local_14_music", "local_15_music"])
+    set_home(18)
+    set_weekend(14)
+    set_cash(520)
+    set_income(132)
+    set_expense(52)

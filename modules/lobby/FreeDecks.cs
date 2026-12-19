@@ -169,7 +169,9 @@ public sealed class FreeDecks
 
     internal void StartPersonal(StreetTable table) => _personal.Start(table);
 
-    internal bool HasStoryDraft(Guid player) => _personal.DraftFor(player)?.Dirty == true;
+    internal DeckDraft? StoryDraft(Guid player) => _personal.DraftFor(player) is { Dirty: true } draft ? draft : null;
+
+    internal bool HasStoryDraft(Guid player) => StoryDraft(player) != null;
 
     internal void ProtectShopDraft(Prologue story)
     {
@@ -296,8 +298,12 @@ public sealed class FreeDecks
         return null;
     }
 
-    public string? Edit(long revision, string action, int code, string zone, string text)
+    public string? Edit(long revision, string action, int code, string zone, string text) =>
+        Edit(revision, action, code, zone, text, out _);
+
+    public string? Edit(long revision, string action, int code, string zone, string text, out int errorLine)
     {
+        errorLine = 0;
         if (Current is not { } draft || draft.Revision != revision) return "error.stale";
         if (Personal)
         {
@@ -330,7 +336,7 @@ public sealed class FreeDecks
                 var error = Save(draft, text);
                 if (error == null && _drafts.GetValueOrDefault("blank") == draft) _drafts.Remove("blank");
                 return error;
-            case "import": return draft.ImportYdk(text);
+            case "import": return draft.ImportYdk(text, out errorLine);
             case "move":
                 string[] origin = text.Split(':', 2);
                 return origin.Length == 1 ? draft.Move(code, text, zone) :
