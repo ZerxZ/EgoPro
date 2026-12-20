@@ -77,8 +77,15 @@ func _show(room: String) -> void:
 	_hud.location(address+"   /   "+_title(room))
 	var life: Dictionary = _model.get("family",{}).get("life",{})
 	if _unit.is_empty() and life.get("here",false) and life.location == room:
+		if _model.family.get("club",{}).get("can_reply",false):
+			_rail.action("FamilyClub",_words["club.open"],"book-open",_send.bind("star_link","club"))
 		var family_label: String = _words["life.visit."+life.topic] if not life.joined else _words["life.visit.done"]
 		_rail.action("FamilyTogether",family_label,"heart",_send.bind("star_link","week"))
+		if _model.family.get("first_card",{}).get("can_share",false):
+			_rail.action("FamilyCards",_words["first_card.open"],"book-open",_send.bind("star_link","card"))
+		elif _model.family.has("deck"):
+			var key := "family_deck.play" if _model.family.deck.day else "family_deck.open"
+			_rail.action("FamilyDeck",_words[key],"swords",_send.bind("star_link","deck"))
 	match room:
 		"corridor": _corridor()
 		"entry": _common()
@@ -100,6 +107,12 @@ func _show(room: String) -> void:
 			_door("corridor",.944,.51,.11)
 			_bedroom()
 	if _unit.is_empty() and _bedroom_owner(room).is_empty():
+		var items: Array = _design(room).get("items",[])
+		for i in items.size():
+			var item: Dictionary = items[i]
+			if item.has("memory"):
+				var key := "Recall_"+str(item.id).get_slice(".",1)+"_"+str(i)
+				_view.mark_memory(key,_words["decor."+item.id],item,_send.bind("star_link",item.memory.section))
 		_rail.action("Decorate",_words["decor.edit"],"layers",_open.bind("design"))
 		if _changed("designs"): _hud.say(_words["decor.saved"])
 	if _unit.is_empty(): _announce_housemate_change()

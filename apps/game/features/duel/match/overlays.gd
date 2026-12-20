@@ -152,8 +152,15 @@ func settlement(result: Dictionary, rematch: Callable, leave: Callable, retry_sa
 	if result.has("earned"):
 		_challenge(result,leave,retry_save)
 		return
-	_open(words["duel.title"],false,Vector2(770,490) if result.has("partners") else Vector2(630,382))
+	var height := 560 if result.has("family_note") else 490
+	_open(words["duel.title"],false,Vector2(770,height) if result.has("partners") else Vector2(630,382))
 	Readout.result(_body,words,result)
+	if result.has("family_note"):
+		var line := Style.label(result.family_note,21,UI.GOLD)
+		line.name = "FamilyMatchNote"
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_body.add_child(line)
 	var row := Style.row(_body,12)
 	if result.get("local_trial",false):
 		var workshop := UI.button(row,"ReturnWorkshop",words["workshop.return"],_apply.bind(leave),true)

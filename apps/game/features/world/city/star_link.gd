@@ -5,6 +5,8 @@ signal closed
 signal submitted(argument: String)
 signal practice(id: String)
 signal walk(room: String)
+signal travel
+signal start_match
 
 const Style := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
@@ -55,6 +57,7 @@ func setup(model: Dictionary, channel: String) -> void:
 	var subtitle := "link.family"
 	if family.stage == "off": subtitle = "link.unopened"
 	elif family.due: subtitle = "link.arrive"
+	elif family.get("club",{}).get("stage","") == "meeting": subtitle = "club.now"
 	elif family.stage == "invitation": subtitle = "link.invited"
 	elif family.stage in ["missed","repair"]: subtitle = "life.pending"
 	elif family.has("life"): subtitle = "life.where."+family.life.location
@@ -87,7 +90,7 @@ func setup(model: Dictionary, channel: String) -> void:
 	_arrange()
 	if channel.is_empty() and family.stage == "off" and not _channels.is_empty():
 		channel = _keys[1]
-	var section := channel if channel in ["week","album"] else ""
+	var section := channel if channel in ["week","album","card","deck","club","spread"] else ""
 	_select(channel if channel in _keys else "family",section)
 	_close.grab_focus.call_deferred()
 
@@ -156,6 +159,8 @@ func _select(id: String, section := "") -> void:
 		Style.fill(_thread,true)
 		_thread.submit.connect(submitted.emit)
 		_thread.walk.connect(walk.emit)
+		_thread.travel.connect(travel.emit)
+		_thread.start_match.connect(start_match.emit)
 		_thread.replay.connect(read_scene)
 		_thread.setup(_model,section)
 	else:

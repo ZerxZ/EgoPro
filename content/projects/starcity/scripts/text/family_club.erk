@@ -1,0 +1,42 @@
+@TEXT
+    club.pitch.art: {address}，我们班的阿澄也爱画地图！我们决定一人画一页。合起来的时候，两片海能碰到一起吗？
+    club.pitch.play: {address}，我和同桌阿澄办了个纸船社。第一期教新同学打牌，就教两回合。她说，两回合够闹三次笑话啦。
+    club.pitch.voice: {address}，我和阿澄在学校听见窗户唱歌了。我们想把声音印在纸上。你先别笑，她已经做出半页了。
+    club.ask.encourage: 「我想做第一位读者。等你们写好，就把它投进学校的稿箱吧。」
+    club.ask.listen: 你把椅子挪近一点，等她把那句「其实，我还有一个主意」说完。
+    club.ask.attend: 门边有把空椅子。两个孩子在拼最后一页，先坐下来听她们说吧。
+    club.memory.seen: 你在咖啡馆看着她们把散页对齐。第一本装订好，书脊上还带着一枚小小的爪印。
+    club.memory.heard: 她发来一张合刊的照片。装订时的小插曲，照片里看不出来。她说要亲自讲给你听。
+    club.mine.art: 我的灯塔朝右照。这里原本有一条龙，尾巴伸过了中线。我怕碰到你的船，就给它擦掉了。
+    club.theirs.art: 没擦干净。我顺着那条浅浅的线画了一道浪，刚好把船送到你那边。把两页摊平就看得见。
+    club.mine.play: 先选一张你喜欢的牌，再把纸船推过去。纸船停在谁面前，就轮到谁出牌。
+    club.theirs.play: 第二回合，我把船推到桌子中间。对面的小朋友问，能不能先看看我的牌？我们把两手牌都摊开了。
+    club.mine.voice: 左边这一排是风钻过窗缝的声音。读到中间，请停一下，听一听你坐的地方。
+    club.theirs.voice: 我听到了一声很小的「咔」。她的角碰到了玻璃。右边那一串高高低低的，是我们俩的笑声。
+    club.margin.encourage: 刊末小字　·　给那位早早就说要读第一本的人。
+    club.margin.listen: 刊末小字　·　谢谢你等我把最后半句话说完。
+    club.margin.both: 刊末小字　·　这本一人做了一半，订歪了也一人一半。
+    club.reply.encourage.line1: 真的会读？那……你得跟阿澄一起排第一。
+    club.reply.encourage.line2: 我刚刚答应她，第一本给她拿回去，念给她奶奶听。
+    club.reply.encourage.line3: 第二本我来订。给你挑一颗最亮的订书钉！
+    club.reply.listen.line1: 其实，我还有一个主意。翻到最后，藏一行好小好小的字。
+    club.reply.listen.line2: ……你怎么没问我写什么？啊，你还在听呀。
+    club.reply.listen.line3: 那我知道该写给谁了。先保密！
+    club.seen.art.line1: {address}，来这边。捏住书角就行，千万别松手哦。
+    club.seen.art.line2: 看！合起来是两座灯塔，摊平了……咦，那边怎么还有半条尾巴？
+    club.seen.art.line3: 阿澄给我接成浪了。再把书弯一点，对，就这样，海水在动！
+    club.seen.play.line1: {address}，帮我们看着。纸船在我这边，是我先。
+    club.seen.play.line2: 哎，船怎么自己跑过去了？……我没拿尾巴推！是出风口！
+    club.seen.play.line3: 阿澄说干脆给船压一颗糖。现在谁都想快点轮到自己了。
+    club.seen.voice.line1: {address}，请往下读。读到这段空白的时候，闭一下眼睛。
+    club.seen.voice.line2: 听见了吗？那一声长长的，像海港的大船……
+    club.seen.voice.line3: 是咖啡机在打奶泡！阿澄，你记下来，这个得放第二期。
+    club.heard.art.line1: {address}，我们拼海的时候，两座灯塔差一点就撞上了。
+    club.heard.art.line2: 阿澄把她那张纸掉了个头。灯塔救回来了，我擦剩下的半条龙尾巴也露出来了。
+    club.heard.art.line3: 你摸摸这道折痕。她把尾巴画成了浪。是不是有点像我的？
+    club.heard.play.line1: 你猜，那天谁先出的牌？咖啡馆的空调！
+    club.heard.play.line2: 它把纸船吹得满桌跑。阿澄拆了一颗糖，塞进船肚子里当压舱石。
+    club.heard.play.line3: 后来有个小朋友问，打完能吃船吗？我说船不行，船员可以。
+    club.heard.voice.line1: {address}，我们试读的时候，有个人在那段空白里听见了汽笛。
+    club.heard.voice.line2: 我和阿澄趴在窗边找了好久，后来才发现，声音是从柜台后面传来的。
+    club.heard.voice.line3: 是打奶泡的声音。我们说好，下期专门去找那些听起来像别的东西的声音。

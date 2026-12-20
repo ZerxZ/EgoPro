@@ -1,17 +1,17 @@
 extends Control
 
-## 纯表现层。图像地址只来自宿主提供的本档初始牌清单。
+## 卡画与家庭纪念品使用同一套相框。图像地址只来自宿主视图。
 const Style := preload("res://generated/egogui/skin.gd")
+const Memory := preload("room_memory.gd")
 static var _falloff: Dictionary = {}
 var item_id: String
-var _picture := TextureRect.new()
 var _mat: Panel
 var _frame: StyleBoxFlat
 
 func setup(item: Dictionary, texture: Texture2D) -> void:
 	item_id = item.id
 	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-	if item.has("art"):
+	if item.has("art") or item.has("memory"):
 		_mat = Panel.new()
 		_frame = Style.panel(Color("fff3dc"),2)
 		_frame.border_color = Color("51372b")
@@ -23,16 +23,22 @@ func setup(item: Dictionary, texture: Texture2D) -> void:
 	else:
 		_glow(false)
 		if item_id == "lamp": _glow(true)
-	_picture.texture = texture
-	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	add_child(_picture)
-	_picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var picture: Control
+	if item.has("memory"):
+		picture = Memory.create(item.memory)
+	else:
+		var image := TextureRect.new()
+		image.texture = texture
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		picture = image
+	add_child(picture)
+	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	if _mat:
-		_picture.anchor_left = .078
-		_picture.anchor_top = .078
-		_picture.anchor_right = .922
-		_picture.anchor_bottom = .922
+		picture.anchor_left = .078
+		picture.anchor_top = .078
+		picture.anchor_right = .922
+		picture.anchor_bottom = .922
 
 func _resize_mat() -> void:
 	var rim := maxi(1,roundi(size.x*.037))

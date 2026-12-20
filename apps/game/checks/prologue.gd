@@ -27,7 +27,7 @@ func _exercise() -> void:
 	if "40-history" in shot_names:
 		await preload("outing_check.gd").run(self)
 		return
-	if Array(shot_names).any(func(key): return key.begins_with("41-")):
+	if Array(shot_names).any(func(key): return key.left(3) in ["41-","42-","43-","44-"]):
 		await preload("family_life_check.gd").run(self)
 		return
 	if Array(shot_names).any(func(key): return key.begins_with("40-")):

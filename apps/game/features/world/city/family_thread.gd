@@ -4,11 +4,17 @@ extends VBoxContainer
 signal submit(argument: String)
 signal replay(topic: String)
 signal walk(room: String)
+signal travel
+signal start_match
 const Style := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
 const Paper := preload("family_postcard.gd")
 const Portrait := preload("invite_portrait.gd")
 const Journal := preload("family_journal.gd")
+const DeckPage := preload("family_deck.gd")
+var _deck: DeckPage
+const ClubPage := preload("family_club.gd")
+var _club: ClubPage
 var _words: Dictionary
 var _family: Dictionary
 var _model: Dictionary
@@ -35,12 +41,21 @@ func setup(model: Dictionary, section := "") -> void:
 	if _family.has("life"):
 		var tabs := Style.row(self,12)
 		var pending: bool = _family.stage in ["missed","repair"]
-		for key: String in ["week","season","album"]:
+		for key: String in ["week","card","deck","club","season","album"]:
+			if key == "card" and not _family.has("first_card"): continue
+			if key == "deck" and not _family.has("deck"): continue
+			if key == "club" and not _family.has("club"): continue
 			var label := "pending" if pending and key == "album" else key
 			var tab := _button(tabs,"FamilyPage_"+key,_words["life.tab."+label])
 			tab.toggle_mode = true
 			tab.custom_minimum_size.y = 50
-			var selected := Style.panel(Palette.paper().lerp(Palette.primary(),.36),8)
+			# 切页时保持页签尺寸，给最晚开放的六个栏目留足间距。
+			for state in ["normal","hover","pressed","hover_pressed"]:
+				var surface := tab.get_theme_stylebox(state) as StyleBoxFlat
+				surface.content_margin_left = 14
+				surface.content_margin_right = 14
+			var selected := tab.get_theme_stylebox("pressed") as StyleBoxFlat
+			selected.bg_color = Palette.paper().lerp(Palette.primary(),.36)
 			selected.border_width_bottom = 4
 			selected.border_color = Palette.accent()
 			tab.add_theme_stylebox_override("pressed",selected)
@@ -48,7 +63,9 @@ func setup(model: Dictionary, section := "") -> void:
 			Style.fill(tab)
 			tab.pressed.connect(_show_page.bind(key))
 			_sections[key] = tab
-		if section.is_empty(): section = "album" if pending else "week"
+		if section.is_empty():
+			section = "album" if pending else "week"
+			if _family.get("club",{}).get("stage","") == "meeting": section = "club"
 	else:
 		section = "album"
 	_scroll = ScrollContainer.new()
@@ -63,9 +80,9 @@ func setup(model: Dictionary, section := "") -> void:
 	Style.fill(gutter,true)
 	_layout = Style.column(gutter,16)
 	_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	_show_page(section)
+	_show_page("club" if section == "spread" else section,section == "spread")
 
-func _show_page(section: String) -> void:
+func _show_page(section: String, inside := false) -> void:
 	for key: String in _sections:
 		_sections[key].set_pressed_no_signal(section == key)
 	if _section == section: return
@@ -74,9 +91,29 @@ func _show_page(section: String) -> void:
 	_back = false
 	_flip = null
 	_replay = null
+	_deck = null
+	_club = null
 	_clear(_layout)
 	_scroll.scroll_vertical = 0
 	_actions.clear()
+	if section == "club":
+		_club = ClubPage.new()
+		_layout.add_child(_club)
+		_club.submit.connect(submit.emit)
+		_club.walk.connect(walk.emit)
+		_club.travel.connect(travel.emit)
+		_club.replay.connect(replay.emit)
+		_club.setup(_model,inside)
+		return
+	if section == "deck" and (_family.deck.day or _family.deck.here):
+		_deck = DeckPage.new()
+		_layout.add_child(_deck)
+		_deck.advise.connect(submit.emit)
+		_deck.replay.connect(replay.emit.bind("deck_advice"))
+		_deck.start_match.connect(start_match.emit)
+		_deck.setup(_model)
+		_deck.walk.connect(walk.emit)
+		return
 	for id: String in _family.actions:
 		if section == "week" and id.begins_with("join_"): _actions.append(id)
 		elif section == "album" and not id.begins_with("join_"): _actions.append(id)
@@ -87,12 +124,17 @@ func _show_page(section: String) -> void:
 		_layout.add_child(journal)
 		journal.setup(_model,section)
 		if section == "season": return
+		if section == "card" and _family.first_card.can_share:
+			_actions.assign(["first_art","first_play","first_voice"])
 	_controls = Style.column(_layout,10)
 	_options()
 	if section == "week" and _family.life.joined:
 		_replay = _button(_layout,"ReadProject",_words["life.reread"])
 		_replay.pressed.connect(replay.emit.bind(_family.life.joined))
-	elif section == "week" and not _family.life.here and _model.district.place == "home" and _family.life.location in ["kitchen","lounge","cards"]:
+	elif section == "card" and _family.first_card.day:
+		_replay = _button(_layout,"ReadFirstCard",_words["first_card.reread"])
+		_replay.pressed.connect(replay.emit.bind("first_card"))
+	elif section in ["week","card","deck"] and not _family.life.here and _model.district.place == "home" and _family.life.location in ["kitchen","lounge","cards"]:
 		var room: String = _family.life.location
 		var title: String = _model.district.home.designs.get(room,{}).get("title","")
 		if not title: title = _words["flat."+room]
@@ -180,6 +222,13 @@ func _read() -> void:
 		if _family.stage == "repaired":
 			_line(_messages,_t("written"),19,Palette.muted())
 			_line(_messages,_t("memory.repaired"),23,Palette.ink()).name = "AddedLine"
+		var first: Dictionary = _family.get("first_card",{})
+		if first.get("day",0):
+			var caption: String = _words["first_card.inside"].format(first)
+			var open := _button(_messages,"OpenFirstCard",caption)
+			open.pressed.connect(func():
+				_show_page("card")
+				_sections.card.grab_focus.call_deferred())
 		return
 	if _family.meeting and stage in ["booked","repair"]:
 		_line(_messages,_t("date"),23,Palette.accent())
@@ -229,7 +278,9 @@ func _options() -> void:
 		_name_field.editable = true
 		_address_field.editable = true
 	var options: Control = _controls
-	if _actions.size() > 3 or (_section == "week" and _actions.size() > 1):
+	if _section == "card" and not _actions.is_empty():
+		options = Style.row(_controls,12)
+	elif _actions.size() > 3 or (_section == "week" and _actions.size() > 1):
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation",16)
@@ -269,6 +320,8 @@ func _ask(id: String) -> void:
 	keep.grab_focus.call_deferred()
 
 func cancel(restore_focus := true) -> bool:
+	if _deck: return _deck.cancel(restore_focus)
+	if _club: return _club.cancel(restore_focus)
 	if not _pending: return false
 	var id := _pending
 	_pending = ""
@@ -282,5 +335,7 @@ func _confirm() -> void:
 	var argument := _pending
 	if argument == "start":
 		argument += "|"+_name_field.text.strip_edges()+"|"+_address_field.text.strip_edges()
+	elif _section == "card":
+		argument = "first_card|"+str(_family.first_card.code)+"|"+argument.trim_prefix("first_")
 	_pending = ""
 	submit.emit(argument)

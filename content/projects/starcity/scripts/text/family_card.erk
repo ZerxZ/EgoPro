@@ -1,0 +1,17 @@
+@TEXT
+    first_card.away: {address}，下次在家试牌，能让我坐你旁边吗？我保证先把手上的颜料洗干净。
+    first_card.ask.art: {address}，这张叫什么？我用手指把画框挡住，画里的光就好像一直照到桌子上了。
+    first_card.ask.play: 我选这张！刚才你把它往前推了一点点，我就开始替它紧张了。它叫什么呀？
+    first_card.ask.voice: 嘘……这张刚才叫了我一声。我想叫回去。{address}，它叫什么名字？
+    first_card.named.art: 「{card}」……嗯，我想把那道光画到框外面去。
+    first_card.named.play: 原来叫「{card}」。我一直盯着它，连尾巴把椅子推歪了都没发现。
+    first_card.named.voice: 「{card}」。咦，一叫它的名字，耳朵旁边就安静了。
+    first_card.art.line2: 哎，你也要画？那这支金色的给你，剩得不多啦。
+    first_card.art.line3: 等等，别擦！你画歪的那一笔，刚好可以接上我的龙角。
+    first_card.play.line2: 先放这儿……不对，你坐到我这边来，从这里看。
+    first_card.play.line3: 看见了吧？旁边还能放一张。我给你的牌也留了位置。
+    first_card.voice.line2: 再念一遍好不好？这次我小声一点，跟着你念。
+    first_card.voice.line3: 这下记住了。以后哪怕它混进一大摞牌里，我也能把它叫出来。
+    first_card.kept.art: 你递给她彩笔。后来画在卡套上的那对龙角，一边是你画的，一边是她画的。
+    first_card.kept.play: 你铺开牌垫，她在上面描了两个挨着的方框。空着的那个，留给你的牌。
+    first_card.kept.voice: 你轻声念卡名，她把它抄了两遍。第一行是你的声音，第二行的字小一点，是她的。

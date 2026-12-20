@@ -210,6 +210,62 @@ dotnet test tests/EgoPro.Journey.Tests -m:1 --filter "FullyQualifiedName~FamilyT
 | `'40-saturday'` | 改至周六下午，次日读档后核对相册。 |
 | `'40-history','30-outings'` | [旧港旁听](../apps/game/checks/outing_check.gd)后次日看白栞的星讯，核对亲历状态。家庭线保持关闭。 |
 
+### 她挑的第一张牌
+
+[看牌检查](../apps/game/checks/family_card_check.gd)沿用家庭首周的登记与早餐。下列路线各用一份隔离档。前三条分别选择画卡套、摆牌和念卡名，其中摆牌和念卡名刻意选与她兴趣不同的回应。
+
+```powershell
+./tools/verify.ps1 -Godot godot -Rendered -Shots '42-away','42-kitchen','42-hand','42-check','42-card','42-note','42-album','42-reload'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '42-school','42-lounge','42-play','42-note'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '42-room','42-voice','42-note'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '42-repair','42-album','42-reload'
+dotnet test tests/EgoPro.Journey.Tests -m:1 --filter "FullyQualifiedName~FamilyCardTests"
+```
+
+第 8 天在卧室先验证不能隔空看牌。画卡套走寻人去厨房，摆牌先核对上学时段再等到 18:00 在客厅相遇，念卡名则等到第 13 天周六 14:00 去卡牌房。Esc、切页、切换联系人、取消与关窗都不写档。确认一次后核对牌名、三句对白的表情、时间和余额，再做本周创作。第 15 天返回主界面读档，从首周明信片背面翻出原牌。核对原留言、当日选牌理由与回应，点读结束不能再次写档。
+
+第四条路线先失约，第 8 天道歉并陪她看牌，第 13 天赴补约。读档后检查原失约留言、补约追加的一行和夹入的牌是否同时保留。
+
+### 亲子双打
+
+[实机检查](../apps/game/checks/family_deck_check.gd)沿用看牌路线。每行单独跑一次，先在第 8 天挑牌，第 15 天回到卧室读档。到厨房后先检查初稿、预览与撤销，再确认建议，重读不重复写档。检查阵容时须看到她实际保留的版本，默认焦点在「再想想」。
+
+```powershell
+./tools/verify.ps1 -Godot godot -Rendered -Shots '43-deck','43-recipe','43-choice','43-answer','43-lineup','43-table','43-return'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '43-swap','43-scene','43-answer','43-partner','43-finish','43-reload'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '43-hand','43-sample','43-elsewhere','43-school'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '43-listen','43-final','43-finish','43-rematch','43-return'
+```
+
+默认提出换牌建议，她保留初稿。`43-swap` 从示范出牌的早餐开始，她采纳建议。`43-hand` 看五张样牌，回家后另验异室指路和上学时段。`43-listen` 听她自己决定。三种分支开关分开使用。
+
+默认在首个玩家询问时确认离开。`43-finish` 走到原生终场，须看到 A2 持牌期间只显示牌背、结算留言和 `FAMILY TAG OK`。`43-rematch` 从终场再开一局，核对新会话和旧留言清除后离开。所有路线都要回到创作簿，重新读档核对原牌、定稿日、时钟、余额和首周相册。
+
+[组牌测试](../tests/EgoPro.Journey.Tests/FamilyDeckTests.cs)核对解锁日期、禁限、替换张数与坏档。[借组测试](../tests/EgoPro.Journey.Tests/FamilyMatchTests.cs)核对提前或异地开局被拒、预览数组与缓存隔离、练习前后档案文件逐字节一致。
+
+### 纸船社的第一期
+
+每条命令独立开档，从首周厨房走到出刊次日读档。出刊前无需挑纪念牌或组牌。
+
+```powershell
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-club','44-check','44-calendar','44-preview','44-now','44-cafe','44-seat','44-seen','44-issue','44-reload'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-play','44-club','44-issue','44-reread'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-heard','44-club','44-cafe','44-screening','44-issue','44-reload'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-delayed','44-calendar','44-issue'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-conflict','44-restored','44-cafe','44-reload'
+./tools/verify.ps1 -Godot godot -Rendered -Shots '44-room','44-wall','44-home','44-spread'
+```
+
+[纸船社检查](../apps/game/checks/family_club_check.gd)默认走画画、鼓励投稿与现场旁听。`44-play` 切到试牌、听她讲完与旁听，`44-heard` 切到讲述、不回应、到场后取消旁听并直接睡觉。核对第四周才开放、确认默认取消、日历预览不移动、到场不自动亲历、读档后刊末回应与记忆一致。翻页重读不写档，日志含 `GAME FLOW OK / paper club`。
+
+`44-delayed` 在第 21 天晚间先约好第 27 天去卡店补约，再看到纸船社顺延一周。第 34 天按新日期旁听。次日核对首周原画仍记失约、补约已兑现、合刊记亲历。
+
+`44-conflict` 第 26 天把白栞的试牌改到次日下午，星讯暂列第 34 天出刊。一起完成本周作品，再取消试牌，`44-restored` 应恢复为第 27 天。检查合刊选题、共同作品和出刊后的回忆都独立保留。
+
+第 27 天咖啡馆同时有月末赛和纸船社。`44-cafe` 核对两个活动各自的按钮，点女儿立绘也能旁听。`44-screening` 先完整旁听月末赛，确认时间仍为 14:00，月末赛已记亲历，纸船社仍待选择。搭配 `44-heard` 验证两件事分别记录。
+
+附加 `44-room` 后，[相框检查](../apps/game/checks/family_room_check.gd)先确认未挑牌时不能挂这张牌，取消布置，再去厨房挑牌。回卧室摆齐四件，撤销、拖动、保存、重载，再逐个点相框。`44-spread` 在下周一新增牌组页后直达内页，关闭后焦点回到相框，回看不增加修订号。日志应有 `ROOM MEMORY OK`。解锁时机、跨档伪造与库存保护见 [FamilyDecorTests](../tests/EgoPro.Journey.Tests/FamilyDecorTests.cs)。
+
 ### 第二周和成长手记
 
 使用[创作簿检查](../apps/game/checks/family_life_check.gd)，每行从独立档开始。默认检查从 201 登记、早餐到第二周，验证同室才能一起做作品、按 Esc 或切换联系人及页签会撤回确认、提交只写一次、重看不写档、退出再读档、工作日和周末的不同去向，以及第三周的新选项。另用[家庭日程测试](../tests/EgoPro.Journey.Tests/FamilyLifeTests.cs)核对满房同住、周中换季和存档校验。

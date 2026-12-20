@@ -74,6 +74,12 @@ func mark(key: String, title: String, icon: String, rect: Rect2, point: Vector2,
 	spot.setup(title,icon,rect,point,activate)
 	return spot
 
+func mark_memory(key: String, title: String, item: Dictionary, activate: Callable) -> void:
+	var frame := _scene.texture.get_size()
+	var rect := Decor.bounds_on(item,frame)
+	var zone := Rect2(rect.position/frame,rect.size/frame)
+	mark(key,title,"book-open",zone,zone.get_center(),activate)
+
 func show_actor(path: String) -> void:
 	_scene.self_modulate *= Color(.78,.8,.83)
 	var actor := TextureRect.new()

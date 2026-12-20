@@ -221,7 +221,7 @@ static func _make_up(flow: Node) -> void:
 	if _family(flow).stage != "repaired" or _family(flow).memory != "missed" or not flow.app.current.find_child("AddedLine",true,false):
 		flow._fail("making up a meeting must append a line without replacing the old memory")
 
-static func _read_episode(flow: Node, expected: Array = [], empty_chair := false) -> void:
+static func _read_episode(flow: Node, expected: Array = [], empty_chair := false, cards: Array = []) -> void:
 	if flow.failed: return
 	var saved: int = flow.app.revision
 	for step in 3:
@@ -235,6 +235,10 @@ static func _read_episode(flow: Node, expected: Array = [], empty_chair := false
 			flow._fail("unexpected expression in family scene: "+daughter.texture.resource_path)
 			return
 		var line := flow.app.current.find_child("Speech",true,false) as Label
+		if cards and not scene.find_child("Card_"+str(cards[step]),true,false):
+			flow._fail("displayed card disagrees with the daughter's line")
+			return
+		if step == 1 and cards: await flow.capture_frame("43-answer")
 		if not line or line.text.is_empty() or line.text.contains("{address}"):
 			flow._fail("missing scene text or unresolved address")
 			return

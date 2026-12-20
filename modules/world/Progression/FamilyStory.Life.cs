@@ -62,6 +62,7 @@ internal static partial class FamilyStory
     private static string LocationAt(Duelist player, FamilyRecord f, int day, int minute)
     {
         if (HasRepairAt(player, f, day, minute)) return "shop";
+        if (HasClubAt(player, f, day, minute)) return "cafe";
         return minute switch
         {
             Morning => "kitchen",

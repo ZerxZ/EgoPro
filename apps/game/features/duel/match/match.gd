@@ -36,8 +36,11 @@ func setup(model: Dictionary) -> void:
 	# 席位、封面回调只属于本页，不能回填到桥接层持有的视图。
 	_model = model.duplicate()
 	if _catalog and not await _catalog.populate(self,_model): return
-	if model.get("borrowed",false) or model.get("local_trial",false): _battle(model.deck_id,model.opponent_id)
+	if _direct_match(): _battle(model.deck_id,model.opponent_id)
 	else: _prepare()
+
+func _direct_match() -> bool:
+	return _model.get("family_tag",false) or _model.get("borrowed",false) or _model.get("local_trial",false)
 
 func _page(scene: PackedScene) -> void:
 	if is_instance_valid(_screen):
@@ -48,7 +51,7 @@ func _page(scene: PackedScene) -> void:
 	_screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
 func _prepare() -> void:
-	if _model.get("borrowed",false) or _model.get("local_trial",false):
+	if _direct_match():
 		intent.emit("back",{})
 		return
 	_stop.call()

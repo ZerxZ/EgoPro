@@ -26,9 +26,13 @@ internal static class DistrictPresenter
         foreach (var extra in new[] { "harbor", "cafe" })
             if (run.Pack.Outings.Any(e => e.Place == extra)) placesInOrder.Add(extra);
         var upcoming = run.Outings.ToArray();
+        var family = run.Family;
+        var club = placesInOrder.Contains("cafe") && run.Pack.Texts.ContainsKey("life.tab.club") ? family?.Club : null;
         foreach (var id in placesInOrder)
         {
             var people = new Items();
+            if (id == "cafe" && club is { Stage: "meeting" or "witnessed" })
+                people.Add(FamilyClubPresenter.Visitor(run.Pack, files, family!, club));
             foreach (var visitor in district.Visitors.Where(v => v.Place == id))
             {
                 // 普通租户从房门和对账页联系，不借用剧情角色的立绘或动作。
@@ -79,10 +83,12 @@ internal static class DistrictPresenter
             });
         }
         var prints = RoomDesignPresenter.Prints(run);
+        var memories = RoomDesignPresenter.Keepsakes(run, family, club);
         var invitations = new Items();
         foreach (var invitation in district.Invitations)
             invitations.Add(PracticePresenter.Show(invitation, player, run.Pack, files));
-        if (run.Family is { } family && run.Pack.Texts.ContainsKey("link.title"))
+        var outings = Outings(run.Pack, player, files, upcoming);
+        if (family != null && run.Pack.Texts.ContainsKey("link.title"))
         {
             var household = new Map
             {
@@ -116,12 +122,33 @@ internal static class DistrictPresenter
                     ["previous_season"] = life.PreviousSeason, ["previous_art"] = life.PreviousArt,
                     ["previous_play"] = life.PreviousPlay, ["previous_voice"] = life.PreviousVoice
                 };
+                if (family.FirstCard is { } first && run.Pack.Texts.ContainsKey("life.tab.card"))
+                {
+                    var entry = new Map { ["day"] = first.Day, ["can_share"] = first.CanShare };
+                    if (first.CanShare || first.Day > 0)
+                    {
+                        var hand = new Items();
+                        foreach (int code in first.Hand)
+                            hand.Add(CardPreview.Show(run, code));
+                        entry["hand"] = hand;
+                        entry["code"] = first.Code;
+                        entry["title"] = run.Cards[first.Code].Name;
+                        entry["reason"] = first.Reason;
+                        entry["reply"] = first.Reply;
+                        entry["starter"] = first.Starter;
+                    }
+                    household["first_card"] = entry;
+                    if (family.Deck is { } deck && run.Pack.Texts.ContainsKey("life.tab.deck"))
+                        household["deck"] = FamilyDeckPresenter.Notebook(run, deck);
+                }
             }
+            if (club != null)
+                household["club"] = FamilyClubPresenter.Show(run.Pack, player, files, family, club, upcoming, outings);
             result["family"] = household;
         }
         result["district"] = new Map
         {
-            ["outings"] = Outings(run.Pack, player, files, upcoming),
+            ["outings"] = outings,
             ["invites"] = invitations,
             ["invite"] = invitations.Count > 0 ? invitations[0].AsGodotDictionary() : new Map(),
             ["home"] = new Map
@@ -131,7 +158,7 @@ internal static class DistrictPresenter
                 ["meal"] = player.Home.Breakfast ? player.Home.Recipe : "",
                 ["cocoa"] = player.Home.Cocoa, ["bedroom"] = player.Home.Bedroom,
                 ["bedrooms"] = new Godot.Collections.Array<string>(HomeDay.Bedrooms),
-                ["prints"] = prints, ["designs"] = RoomDesignPresenter.Show(player, prints)
+                ["prints"] = prints, ["memories"] = memories, ["designs"] = RoomDesignPresenter.Show(player, prints, memories)
             },
             ["place"] = district.Place, ["places"] = places, ["time"] = Clock(district.Minute),
             ["housing"] = HousingPresenter.Show(run, player, district, files),

@@ -8,7 +8,7 @@ public partial class BackendBridge
 {
     private readonly FreePlaySetup _freePlay = new();
     private LocalDuelSource? _freeSource;
-    private bool FreeDuel => _desk is { Area: Area.Duel, Borrowed: null, TrialDeck: null, LocalTrial: false };
+    private bool FreeDuel => _desk is { Area: Area.Duel, FamilyPractice: null, Borrowed: null, TrialDeck: null, LocalTrial: false };
 
     public Map FreeCatalog(long page)
     {

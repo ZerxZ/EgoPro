@@ -1,0 +1,26 @@
+@TEXT
+    family_deck.away: {address}，我把第一副牌写完了！下次在家碰面，我摊开给你看。
+    family_deck.ask: {address}，你看，四十张，刚刚好。可我一把它们洗乱，就有点不敢抽了。你帮我看看？
+    family_deck.wait: 她拿爪尖在桌上比了条线，把还没讲完的牌一张张推到线的另一边。你把手收回来，等她接着说。
+    family_deck.invite: {address}，这次换我坐你旁边。你出完牌，给我留一点地方就好！
+    family_deck.result.hand: 那天你陪她排了五张起手牌。她又打乱了一次，这回自己挑出了第一张。初稿一张也没动。
+    family_deck.result.listen: 你没插嘴。她一直讲到尾巴尖从桌下绕出来，才在初稿上端端正正地签了名。
+    family_deck.result.keep: 她想了一会儿，还是把「{out}」收回牌套。那张给她留了个盼头。
+    family_deck.result.swap: 她亲手把一张「{out}」换成了「{incoming}」。空出来的旧牌套也没扔。
+    family_deck.hand.line1: 就这五张。先等一下！你别指，我自己先排一遍。
+    family_deck.hand.line2: 咦？要是先放左边这张……我刚才怎么没想到？
+    family_deck.hand.line3: {address}，再陪我抽一次好不好？这回我不偷看你的手指了。
+    family_deck.listen.line1: 唔……你一直不说话，我都忘了自己刚才讲到哪儿了。
+    family_deck.listen.line2: 啊，对！「{card}」。我最先挑的是它，后来每放进一张，我都会问它，挤不挤呀？
+    family_deck.listen.line3: 刚刚它说，不挤了。那就这样！我把名字签在这儿。
+    family_deck.swap.line1: 你想让我换下「{out}」？等一下，我拿空牌套摆摆看。
+    family_deck.swap.line2: 「{incoming}」……嗯！刚才排到这里，我的手老是停一下。现在不会了。
+    family_deck.swap.line3: 就换这一张。旧牌套给我，我要在背面写上咱俩今天试过的办法。
+    family_deck.keep.line1: {address}，我知道你想换进「{incoming}」。可是……能不能先照我的打一次？
+    family_deck.keep.line2: 每次抽到「{out}」，我都会想，下一张要是它的好朋友就好了。
+    family_deck.keep.line3: 我还想再盼一次。就这么定了！输了的话，你也陪我再来一局吧？
+    family_deck.duel.draw: 轮到我了。让我摸摸看……
+    family_deck.duel.activate: 就这张！我练过的。
+    family_deck.duel.chain: 等等，我还接得上！
+    family_deck.seen: {name}：刚才「{card}」在咱们这边亮起来的时候，我的尾巴差点把椅子掀了。你没发现吧？
+    family_deck.after: {name}：你刚才出牌，我一直在心里接下一步。跟我自己练的时候，好不一样。

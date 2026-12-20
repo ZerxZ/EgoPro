@@ -5,9 +5,26 @@ signal finished
 const ReadingBar := preload("../../story/dialogue/reading_bar.gd")
 const Card := preload("family_postcard.gd")
 const Sketch := preload("family_sketch.gd")
+const Hand := preload("family_hand.gd")
+const Issue := preload("paper_issue.gd")
 const Room := preload("room_view.gd")
 # 按台词段落排表情。相册重读与现场使用同一段表演，不依据当前心情重解释旧事。
 const REACTIONS := {
+	"club.reply.encourage":["surprised","shy","proud"],
+	"club.reply.listen":["serious","blush","smirk"],
+	"club.seen.art":["confident","surprised","excited"],
+	"club.seen.play":["confident","flustered","happy"],
+	"club.seen.voice":["serious","surprised","excited"],
+	"club.heard.art":["serious","shy","smile"],
+	"club.heard.play":["smirk","serious","happy"],
+	"club.heard.voice":["excited","serious","proud"],
+	"family_deck.hand":["serious","surprised","happy"],
+	"family_deck.swap":["serious","excited","confident"],
+	"family_deck.keep":["shy","serious","confident"],
+	"family_deck.listen":["flustered","smile","proud"],
+	"first_card.art":["shy","surprised","happy"],
+	"first_card.play":["confident","serious","smirk"],
+	"first_card.voice":["surprised","shy","proud"],
 	"link.scene.draw":["confident","serious","blush"],
 	"link.scene.demo":["shy","surprised","happy"],
 	"link.scene.listen":["serious","smile","smirk"],
@@ -26,10 +43,12 @@ const REACTIONS := {
 }
 var _bar := ReadingBar.new()
 var _card: Control
+var _second_card: Dictionary
 var _daughter: TextureRect
 var _portraits: Array[Texture2D] = []
 var _lines: Array[String] = []
 var _index := 0
+var _show_issue := false
 
 func setup(model: Dictionary, topic := "", live := false) -> void:
 	name = "FamilyScene"
@@ -45,7 +64,12 @@ func setup(model: Dictionary, topic := "", live := false) -> void:
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	if topic:
+	if topic == "club_attend":
+		for place: Dictionary in model.district.places:
+			if place.id == "cafe":
+				backdrop.texture = load(place.background)
+				break
+	elif topic:
 		if live:
 			var room: String = model.district.home.room
 			var design: Dictionary = model.district.home.designs.get(room,{})
@@ -75,7 +99,19 @@ func setup(model: Dictionary, topic := "", live := false) -> void:
 		_daughter.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(_daughter)
 	var key := "link.scene."+scene
-	if topic:
+	if topic.begins_with("club_"):
+		key = "club.reply."+f.club.reply if topic == "club_reply" else "club."+f.club.memory+"."+f.club.topic
+		var issue := Issue.new()
+		_show_issue = topic != "club_reply"
+		issue.setup(model.text,f.club.topic)
+		_card = issue
+	elif topic == "deck_advice":
+		key = "family_deck."+(f.deck.decision if f.deck.advice == "swap" else f.deck.advice)
+		_card = Hand.new()
+	elif topic == "first_card":
+		key = "first_card."+f.first_card.reply
+		_card = Hand.new()
+	elif topic:
 		var sketch := Sketch.new()
 		sketch.setup(topic,f.life.week,false)
 		_card = sketch
@@ -86,13 +122,31 @@ func setup(model: Dictionary, topic := "", live := false) -> void:
 		card.together = f.outcome in ["witnessed","spectate","repaired"]
 		_card = card
 	add_child(_card)
+	if topic == "deck_advice":
+		if f.deck.advice == "swap":
+			# 第一句复述建议，第二句亮出她决定放回牌套的那张。
+			var accepted: bool = f.deck.decision == "swap"
+			var first: Dictionary = f.deck.out_card if accepted else f.deck.in_card
+			_second_card = f.deck.in_card if accepted else f.deck.out_card
+			_card.setup({"hand":[first],"code":first.id})
+		elif f.deck.advice == "hand":
+			_card.setup({"hand":f.deck.hand,"code":f.first_card.code})
+		else:
+			_card.setup(f.first_card)
+	elif _card is Hand: _card.setup(f.first_card)
 	if _daughter:
 		var looks: Dictionary = f.get("portraits",{})
 		for reaction in REACTIONS.get(key,["normal","normal","normal"]):
 			_portraits.append(load(looks.get(reaction,f.portrait)))
 		_daughter.texture = _portraits.front()
-	for i in range(1,4):
-		_lines.append(str(model.text[key+".line"+str(i)]).format(f))
+	if topic == "first_card":
+		var text: String = model.text["first_card.named."+f.first_card.reason]
+		_lines.append(text.format({"card":f.first_card.title}))
+	var tokens: Dictionary = f
+	if topic == "deck_advice":
+		tokens = {"address":f.address,"card":f.first_card.title,"incoming":f.deck.in_card.name,"out":f.deck.out_card.name}
+	for i in range(_lines.size()+1,4):
+		_lines.append(str(model.text[key+".line"+str(i)]).format(tokens))
 	add_child(_bar)
 	_bar.setup(f.name,model.text["dialogue.advance"],false)
 	_bar.body.text = _lines.front()
@@ -115,7 +169,8 @@ func _arrange() -> void:
 		_daughter.position = Vector2(center-span*.52,size.y*.088)
 		height = span*.37
 		center += span*.246
-	_card.size = Vector2(height*1.375,height)
+	_card.size = Vector2(height/1.4 if _card is Hand else height*1.375,height)
+	if _card is Issue: _card.size = Vector2(height*.79,height)
 	_card.pivot_offset = _card.size*.5
 	_card.position = Vector2(center,size.y*.34)-_card.pivot_offset
 
@@ -125,6 +180,8 @@ func _read() -> void:
 		finished.emit()
 		return
 	if _card is Sketch: _card.illustrate(_index)
+	if _show_issue and _index == 1: _card.open_spread()
+	if _index == 1 and _second_card: _card.turn_to(_second_card)
 	if _daughter:
 		var previous := _daughter.texture
 		_daughter.texture = _portraits[_index]

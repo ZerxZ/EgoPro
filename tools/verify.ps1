@@ -209,6 +209,8 @@ try {
     $flowFrames = if ('01e-cdb-order' -cin $Shots) { '2700' } else { '2400' }
     if ('01e-library-live' -cin $Shots) { $flowFrames = '3000' }
     if ('30-full-house' -cin $Shots) { $flowFrames = '7200' }
+    if ($Shots -like '44-*') { $flowFrames = '5400' }
+    if ('43-finish' -cin $Shots -or '43-rematch' -cin $Shots) { $flowFrames = '16000' }
     if ('28-shop' -cin $Shots) { $flowFrames = [string]([int]$flowFrames + 520) }
     if ('01e-pad' -cin $Shots) { $flowFrames = [string]([int]$flowFrames + 120) }
     if ($Rendered) {

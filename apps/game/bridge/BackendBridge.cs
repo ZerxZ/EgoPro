@@ -272,6 +272,7 @@ public partial class BackendBridge : Node
                 _ => ""
             };
             var source = action == "local_trial" ? _trialSetup.Take(_desk) : null;
+            bool fromFamily = _desk.FamilyPractice != null;
             int? selectedRoom = null;
             bool warehouse = action.StartsWith("warehouse_", StringComparison.Ordinal);
             if (action == "register")
@@ -331,6 +332,7 @@ public partial class BackendBridge : Node
                 next["invite_actor"] = Field("rival");
             }
             if (action == "district_wait") next["period_changed"] = true;
+            if (fromFamily && _desk.Area == Area.Story) next["family_return"] = true;
             if (action == "family_act")
             {
                 next["family_reply"] = true;

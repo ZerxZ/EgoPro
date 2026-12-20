@@ -8,12 +8,13 @@ namespace EgoPro.Game;
 public partial class BackendBridge
 {
     private PlayerFeed? _seat;
+    private bool _familyCardSeen;
 
     private bool InDuel(long revision) => _desk?.Area == Area.Duel && _desk.Revision == revision;
 
     public void Play(long revision, string deckId, string opponentId)
     {
-        if (!InDuel(revision) || _files is null || FreeDuel) return;
+        if (!InDuel(revision) || _files is null || FreeDuel || _desk!.FamilyPractice != null) return;
         if (_desk!.Borrowed is { } round && (_seat != null || !round.Matches(deckId, opponentId))) return;
         if (_desk.LocalTrial && _authorizedTrial != revision) return;
         if (_desk.LocalTrial && _desk.Borrowed == null &&
@@ -30,6 +31,8 @@ public partial class BackendBridge
         if (!InDuel(revision) || _files is null || FreeDuel || _desk!.Borrowed != null || _desk.LocalTrial || lineup.Length != 4 ||
             !Enum.IsDefined((PartnerMode)mode)) return;
         var decks = _desk!.DuelDecks;
+        if (_desk.FamilyPractice != null &&
+            (mode != (int)PartnerMode.Independent || !lineup.SequenceEqual(decks.Select(d => d.Id)))) return;
         if (lineup.Any(id => !decks.Any(d => d.Id == id))) return;
         StopDuel();
         _seat = new PlayerFeed(_files.Sources, decks, lineup, (PartnerMode)mode, _matchClock);
@@ -47,6 +50,16 @@ public partial class BackendBridge
         if (_matchClock.Suspended || !InDuel(revision) || _seat?.Read() is not { } next) return new();
         var source = _desk!.LocalTrial ? _trialSource : _freeSource;
         var view = PlayerPresenter.Show(next, _desk.Story, source == null ? null : source.Card);
+        if (_desk.FamilyPractice is { } team)
+        {
+            // 只记我方台面确实亮过的牌。公开场格不足以证明是哪位搭档打出的。
+            if (!_familyCardSeen && next.Frame?.Board.TeamA is { } side)
+                _familyCardSeen = side.Monsters.Concat(side.Spells).Any(c => !c.FaceDown && c.Code == team.Keepsake);
+            if (next.Result != null)
+                view["family_note"] = _desk.Story.Pack.Texts[_familyCardSeen ? "family_deck.seen" : "family_deck.after"]
+                    .Replace("{card}", _desk.Story.Cards[team.Keepsake].Name).Replace("{name}", team.Daughter);
+            return view;
+        }
         if (next.Result is not { } report) return view;
         if (_desk.LocalTrial) view["local_trial"] = true;
         if (_desk.Borrowed is not { } round) return view;
@@ -103,6 +116,7 @@ public partial class BackendBridge
 
     private void StopDuel()
     {
+        _familyCardSeen = false;
         _freePlay.Cancel();
         _freeSource = null;
         _recording = null;

@@ -41,6 +41,7 @@ static func invitation(model: Dictionary, activate: Callable) -> Button:
 static func star_link(model: Dictionary, activate: Callable) -> Button:
 	var family: Dictionary = model.family
 	var pending: bool = family.stage == "invitation" or family.due
+	pending = pending or family.get("club",{}).get("stage","") == "meeting"
 	var button := Style.button(model.text["link.title"],pending)
 	button.name = "StarLink"
 	button.tooltip_text = model.text["link.shortcut"]

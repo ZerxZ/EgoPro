@@ -219,7 +219,7 @@ func _preview(place: Dictionary) -> void:
 		for person: Dictionary in place.people:
 			var visitor := Visitor.new()
 			$People.add_child(visitor)
-			visitor.setup(person,_words,here,_meet)
+			visitor.setup(person,_words,here,_open_club if person.get("club",false) else _meet)
 			visitor.rent_offer.connect(_open_accounts)
 			visitor.inquiry.connect(func(id: String): intent.emit("district_inquiry",{"id":id}))
 	_title.text = _words["district.here" if here else "district.preview"]+"    /    "+place.name
@@ -233,14 +233,19 @@ func _preview(place: Dictionary) -> void:
 	elif here and place.id == "shop" and district.time=="09:00" and district.till.last:
 		_note.text = _words["shop_journal.last"].format(district.till)
 	_listen_to = ""
+	var titles := PackedStringArray()
+	var public_title := ""
 	for event: Dictionary in district.outings:
 		if event.place != place.id: continue
-		if event.now:
-			_note.text = event.title
-			if here and _has_notice(place.id) and not event.witnessed:
-				_listen_to = event.speaker
-		elif place.id in ["cafe","harbor"]: _note.text = _words["out_event.next"].format(event)
-		break
+		if not event.now:
+			if titles.is_empty() and place.id in ["cafe","harbor"]:
+				_note.text = _words["out_event.next"].format(event)
+			break
+		titles.append(event.title)
+		if here and _has_notice(place.id) and event.has("speaker") and not event.witnessed:
+			_listen_to = event.speaker
+			public_title = event.title
+	if not titles.is_empty(): _note.text = "　/　".join(titles)
 	var title: String = _words["district.move"].format({"place":place.name})
 	if here:
 		match place.id:
@@ -258,6 +263,7 @@ func _preview(place: Dictionary) -> void:
 		notice.pressed.connect(_read_notice.bind(notice))
 		_work.add_child(notice)
 		_route.text = _words["out_event.listen"]
+		if titles.size() > 1: _route.text = _words.get("club.listen_other","{title}").format({"title":public_title})
 		_route.icon = ICONS.apartment
 	if here and place.id == "street": _route.icon = preload("res://generated/starcity/art/icons/swords.svg")
 	if here and district.get("invite",{}).get("status") == "due" and district.invite.here:
@@ -327,6 +333,15 @@ func _offer_actions(here: bool, place: Dictionary) -> void:
 	_title.visible = not _seat.visible
 	_note.visible = not _seat.visible
 	if not here: return
+	var club: Dictionary = _model.get("family",{}).get("club",{})
+	if place.id == "cafe" and club.get("here",false):
+		var paper := Skylight.button(_words["club.attend" if club.can_attend else "club.read"],true)
+		paper.name = "CafeClub"
+		Skylight.line_icon(paper,preload("res://generated/starcity/art/icons/heart.svg"),25)
+		_emphasize(paper,club.can_attend)
+		_emphasize(_route,not club.can_attend)
+		paper.pressed.connect(_open_club.bind("family_daughter"))
+		_work.add_child(paper)
 	if _seat.visible:
 		var title: String = _words["link.repair" if "repair" in _model.family.actions else "link.seat"]
 		_seat.text = title
@@ -391,6 +406,9 @@ func _travel() -> void:
 		invite_requested.emit()
 	else:
 		intent.emit("shop" if _selected.id=="shop" else "challenge",{})
+
+func _open_club(_id: String) -> void:
+	intent.emit("star_link",{"id":"club"})
 
 func _meet(id: String) -> void:
 	if district.get("invite",{}).get("status") == "due" and district.invite.id == id:

@@ -16,6 +16,7 @@ var _selection := -1
 var _words: Dictionary
 var _room: String
 var _prints: Dictionary
+var _memories: Dictionary
 var _evening: bool
 var _shelf := Shelf.new()
 var _undo: Button
@@ -36,6 +37,7 @@ func setup(model: Dictionary) -> void:
 	var home: Dictionary = model.district.home
 	_room = home.room
 	_prints = home.prints
+	_memories = home.get("memories",{})
 	_draft = home.designs.get(_room,DEFAULT).duplicate(true)
 	var caption := Style.label(_words["decor.edit"]+"    /    "+_words["flat."+_room],31,Color.WHITE)
 	caption.add_theme_font_override("font",get_tree().root.get_meta("card_emphasis"))
@@ -174,8 +176,30 @@ func _add(id: String) -> void:
 	if _prints.has(id):
 		item.art = _prints[id].art
 		item.y = 264
+	elif _memories.has(id):
+		item.memory = _memories[id]
+		# 默认沿两侧挂放，给窗景和同室人物留出中间的位置。
+		_hang(item)
 	_draft.items.append(item)
 	_refresh()
+
+func _hang(item: Dictionary) -> void:
+	var frame := Vector2(16,9)
+	var best: Dictionary
+	var least := INF
+	for slot in MAX_ITEMS:
+		item["size"] = 175 if slot < 4 else 135
+		item.x = [355,645,355,645,455,545,455,545][slot]
+		item.y = 542 if slot%4 >= 2 else 330
+		var rect := Decor.bounds_on(item,frame)
+		var overlap := 0.0
+		for placed: Dictionary in _draft.items:
+			overlap += rect.intersection(Decor.bounds_on(placed,frame)).get_area()
+		if overlap == 0: return
+		if overlap < least:
+			best = item.duplicate()
+			least = overlap
+	item.merge(best,true)
 
 func _cycle(step: int) -> void:
 	_pick(posmod(_selection+step,_draft.items.size()))
@@ -196,5 +220,7 @@ func _save() -> void:
 	var payload := _draft.duplicate(true)
 	payload.id = _room
 	payload.title = _shelf.title.text
-	for item: Dictionary in payload.items: item.erase("art")
+	for item: Dictionary in payload.items:
+		item.erase("art")
+		item.erase("memory")
 	apply_design.emit(payload)

@@ -35,7 +35,7 @@ internal static class LobbyPresenter
                     ui["challenge.title"] = story.Pack.Texts["challenge.shop"];
                 ui["duel.title"] = ui["challenge.title"];
             }
-            if (desk.Borrowed == null) view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
+            if (desk.Borrowed == null && desk.FamilyPractice == null) view["duelists"] = ArenaPresenter.Duelists(desk.Arena, files);
             var dialogue = new Map();
             foreach (var (id, lines) in story.Pack.DuelLines)
                 dialogue[id] = new Map { ["draw"] = lines.Draw, ["activate"] = lines.Activate, ["chain"] = lines.Chain };
@@ -72,6 +72,11 @@ internal static class LobbyPresenter
             case Area.Duel:
                 view["background"] = PackFiles.Root + "art/scenes/arena.png";
                 view["local_trial"] = desk.LocalTrial;
+                if (desk.FamilyPractice is { } team)
+                {
+                    FamilyDeckPresenter.Match(view, story, team, files);
+                    break;
+                }
                 if (desk.Borrowed is { } round && story.Table is { } table)
                 {
                     view["borrowed"] = true;

@@ -8,7 +8,11 @@ internal static partial class FamilyStory
     private const int Afternoon = 840;
     private const int Evening = 1080;
 
-    public static FamilyView Project(Duelist player)
+    public static FamilyView Project(
+        Duelist player,
+        IReadOnlyList<int> starterMain,
+        Func<int, bool> isPackageMain,
+        Func<int, FamilyDeckPlan?> resolveDeck)
     {
         if (player.Family is not { } f)
             return new("", "", "off", "", "", "", "", "", 0, AtLounge(player) ? ["start"] : []);
@@ -17,11 +21,19 @@ internal static partial class FamilyStory
         string outcome = f.Outcome == "repair" ? "missed" : f.Outcome;
         string memory = MemoryOf(player, f);
         var life = HasLife(player, f) ? ProjectLife(player, f) : null;
+        var firstCard = life != null ? ProjectFirstCard(player, f, life, starterMain, isPackageMain) : null;
+        var deck = life != null ? ProjectDeck(player, f, life, resolveDeck) : null;
+        var club = life != null ? ProjectClub(player, f, life) : null;
         return new(f.Name, f.Address, stage, f.Choice, f.Reply, outcome, f.Meeting, memory, f.StartDay,
-            ActionsFor(player, f, stage, life), life);
+            ActionsFor(player, f, stage, life), life, firstCard, deck, club);
     }
 
-    public static Duelist Act(Duelist player, string input)
+    public static Duelist Act(
+        Duelist player,
+        string input,
+        IReadOnlyList<int> starterMain,
+        Func<int, bool> isPackageMain,
+        Func<int, FamilyDeckPlan?> resolveDeck)
     {
         if (string.IsNullOrEmpty(input)) throw new CampaignException("error.intent");
         if (input == "start" || input.StartsWith("start|", StringComparison.Ordinal))
@@ -29,7 +41,15 @@ internal static partial class FamilyStory
 
         var f = player.Family ?? throw new CampaignException("error.intent");
         if (input is "join_art" or "join_play" or "join_voice")
-            return JoinLife(player, f, input);
+            return JoinLife(player, EnsureClub(player, f), input);
+        if (input == "first_card" || input.StartsWith("first_card|", StringComparison.Ordinal))
+            return ShareFirstCard(player, EnsureClub(player, f), input, starterMain, isPackageMain);
+        if (input == "deck_advice" || input.StartsWith("deck_advice|", StringComparison.Ordinal))
+            return AdviseDeck(player, EnsureClub(player, f), input, resolveDeck);
+        if (input == "club_reply" || input.StartsWith("club_reply|", StringComparison.Ordinal))
+            return ReplyClub(player, f, input);
+        if (input == "club_attend" || input.StartsWith("club_attend|", StringComparison.Ordinal))
+            return AttendClub(player, f, input);
 
         string stage = StageOf(player, f);
         return input switch
@@ -38,8 +58,8 @@ internal static partial class FamilyStory
             "accept" or "reschedule" or "reschedule_sat" => Book(player, f, stage, input),
             "decline" => Decline(player, f, stage),
             "attend" or "spectate" => Attend(player, f, stage, input),
-            "apologize" => Apologize(player, f, stage),
-            "repair" => Repair(player, f, stage),
+            "apologize" => Apologize(player, EnsureClub(player, f), stage),
+            "repair" => Repair(player, EnsureClub(player, f), stage),
             _ => throw new CampaignException("error.intent")
         };
     }
@@ -47,12 +67,13 @@ internal static partial class FamilyStory
     public static Duelist ClosePeriod(Duelist player)
     {
         if (player.Family is not { } f) return player;
+        f = EnsureClub(player, f, closingPeriod: true);
         if (f.Due(player.Day, player.Clock.Minute))
-            return player with { Family = f with { Outcome = "missed" } };
-        if (f.Choice.Length > 0 && f.Reply.Length == 0 && f.Outcome.Length == 0 &&
+            f = f with { Outcome = "missed" };
+        else if (f.Choice.Length > 0 && f.Reply.Length == 0 && f.Outcome.Length == 0 &&
             player.Day == f.StartDay + 4 && player.Clock.Minute == Evening)
-            return player with { Family = f with { Outcome = "ignored" } };
-        return player;
+            f = f with { Outcome = "ignored" };
+        return f == player.Family ? player : player with { Family = f };
     }
 
     public static Duelist NextDay(Duelist player)
@@ -65,6 +86,7 @@ internal static partial class FamilyStory
         else if (f.Outcome is "" or "repair" && f.MeetingDay > 0 && Passed(player, f.MeetingDay, f.MeetingMinute))
             f = f with { Outcome = "missed" };
         f = AdvanceLifeSeason(player, f);
+        f = EnsureClub(player, f);
         return f == player.Family ? player : player with { Family = f };
     }
 
@@ -72,7 +94,12 @@ internal static partial class FamilyStory
         player.Family is { MeetingDay: > 0 } f && f.MeetingDay == day && f.MeetingMinute == minute &&
         f.Outcome is "" or "repair" or "witnessed" or "spectate" or "repaired" or "missed";
 
-    public static bool Valid(Duelist player, bool hasDistrict)
+    public static bool Valid(
+        Duelist player,
+        bool hasDistrict,
+        IReadOnlyList<int> starterMain,
+        Func<int, bool> isPackageMain,
+        Func<int, FamilyDeckPlan?> resolveDeck)
     {
         if (player.Family is not { } f) return true;
         if (!hasDistrict) return false;
@@ -81,11 +108,14 @@ internal static partial class FamilyStory
         if ((long)f.StartDay - player.Day > 6) return false;
 
         if (f.Choice.Length == 0)
-            return DefaultLife(f) && player.Day <= f.StartDay && f.Reply.Length == 0 && f.Meeting.Length == 0 &&
+            return DefaultLife(f) && DefaultFirstCard(f) && DefaultDeck(f) && DefaultClub(f) &&
+                player.Day <= f.StartDay && f.Reply.Length == 0 && f.Meeting.Length == 0 &&
                 f.Outcome.Length == 0 && f.MeetingDay == 0 && f.MeetingMinute == 0;
 
         if (f.Choice is not ("draw" or "demo" or "listen") || player.Day < f.StartDay) return false;
-        if (!ValidLife(player, f)) return false;
+        if (!ValidLife(player, f) || !ValidFirstCard(player, f, starterMain, isPackageMain) ||
+            !ValidDeck(player, f, resolveDeck) || !ValidClub(player, f))
+            return false;
         if (player.Day < f.StartDay + 2)
             return f.Reply.Length == 0 && f.Meeting.Length == 0 && f.Outcome.Length == 0 &&
                 f.MeetingDay == 0 && f.MeetingMinute == 0;
@@ -241,7 +271,7 @@ internal static partial class FamilyStory
     private static Duelist Apologize(Duelist player, FamilyRecord f, string stage)
     {
         if (stage != "missed") throw new CampaignException("error.intent");
-        var (slotId, day, minute) = FindRepairSlot(player, f.StartDay);
+        var (slotId, day, minute) = FindRepairSlot(player, f);
         return player with
         {
             Family = f with
@@ -282,16 +312,18 @@ internal static partial class FamilyStory
 
     private static bool CanScheduleRepair(Duelist player) => player.Day <= int.MaxValue - 14;
 
-    private static (string Id, int Day, int Minute) FindRepairSlot(Duelist player, int startDay)
+    private static (string Id, int Day, int Minute) FindRepairSlot(Duelist player, FamilyRecord f)
     {
-        int firstDay = Math.Max(player.Day, startDay + 5);
+        int clubMeetDay = HasClubWindow(player, f) ? ResolveClubMeetDay(player, f) : 0;
+        int firstDay = Math.Max(player.Day, f.StartDay + 5);
         for (int offset = 0; offset <= 14; offset++)
         {
             if (firstDay > int.MaxValue - offset) break;
             int day = firstDay + offset;
             int weekday = Weekday(day);
             if (weekday is not (6 or 7)) continue;
-            if (Passed(player, day, Afternoon) || HasRivalBooking(player, day, Afternoon)) continue;
+            if (day == clubMeetDay || Passed(player, day, Afternoon) || HasRivalBooking(player, day, Afternoon))
+                continue;
             return (weekday == 6 ? "sat14" : "sun14", day, Afternoon);
         }
         throw new CampaignException("error.limit");

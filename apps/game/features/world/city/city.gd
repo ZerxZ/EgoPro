@@ -33,6 +33,7 @@ func setup(model: Dictionary) -> void:
 		_estate.show(canvas,model)
 	if model.get("invite_reply",false): _invites.show(model.get("invite_actor",""))
 	if model.get("family_reply",false): _invites.messages("family",true)
+	elif model.get("family_return",false): _invites.messages("deck")
 	if model.has("journal"):
 		var stage: Control = _residence if _residence else _district
 		if stage.journal: stage.journal.present(model.journal)

@@ -22,7 +22,9 @@ public sealed class FrontDesk
     public bool AutoChallenge { get; private set; }
     public bool LocalTrial { get; private set; }
     public StreetTable.Round? Borrowed => story.Table?.Active;
-    public Deck[] DuelDecks => Borrowed is { } round ? [round.Player, story.Table!.Opponent] :
+    public FamilyMatch? FamilyPractice { get; private set; }
+    public Deck[] DuelDecks => FamilyPractice is { } family ? [.. family.Seats] :
+        Borrowed is { } round ? [round.Player, story.Table!.Opponent] :
         TrialDeck is { } trial ? [trial, .. Workshop.Playable] : Workshop.Playable;
     private bool _shoppingForDraft;
     private bool _fromCardRoom;
@@ -93,6 +95,7 @@ public sealed class FrontDesk
         {
             Area.Title when action == "enter" => Area.Home,
             Area.Home => Home(action, value),
+            Area.Story when action == "family_tag" => StartFamilyPractice(),
             Area.Story when action == "deck_room" => EditAtHome(),
             Area.Story when action == "edit_story" && story.Screen == Page.Challenge && story.PersonalRoute => Workshop.OpenPersonal(),
             Area.Story when action is "borrow" or "personal" && story.Screen == Page.Challenge &&
@@ -105,6 +108,7 @@ public sealed class FrontDesk
             Area.Workshop when Workshop.Personal => FromPersonal(action, value),
             Area.Workshop when action == "local_trial" => StartTrial(local: true),
             Area.Workshop when action == "duel" => StartTrial(local: false),
+            Area.Duel when FamilyPractice != null && action == "back" => EndFamilyPractice(),
             Area.Duel when Borrowed != null => ReturnToTable(action),
             Area.Duel when action == "back" && TrialDeck != null => EndTrial(),
             Area.Workshop when action == "back" => Workshop.ReturnToLibrary(),
@@ -123,6 +127,18 @@ public sealed class FrontDesk
         Area = Workshop.OpenClient(id, title, ydk);
         AutoChallenge = false;
         Revision++;
+    }
+
+    private Area StartFamilyPractice()
+    {
+        FamilyPractice = FamilyMatch.Start(story);
+        return Area.Duel;
+    }
+
+    private Area EndFamilyPractice()
+    {
+        FamilyPractice = null;
+        return Area.Story;
     }
 
     private Area StartChallenge(StreetTable table)

@@ -5,11 +5,15 @@ const Style := preload("res://generated/egogui/skin.gd")
 const Palette := preload("res://generated/egogui/palette.gd")
 const View := preload("room_view.gd")
 const Decor := preload("room_decor.gd")
+const Memory := preload("room_memory.gd")
 var title := LineEdit.new()
 var count: Label
 var _lights: Dictionary = {}
 var _layouts: Dictionary = {}
 var _items: Array[Button] = []
+var _collection: GridContainer
+var _gallery: VBoxContainer
+var _frames: Array[Button] = []
 var _tabs: Dictionary = {}
 var _prints: Dictionary
 var _turn: Button
@@ -58,26 +62,58 @@ func setup(panel: PanelContainer, words: Dictionary, room: String, home: Diction
 			_picture(option,View.picture(id),true)
 			_layouts[id] = option
 	var head := Style.row(body,8)
-	for id in ["items","prints"]:
+	var memories: Dictionary = home.get("memories",{})
+	for id in ["items","prints","memories"]:
+		if id == "memories" and memories.is_empty(): continue
 		_tabs[id] = _choice(head,words["decor."+id],48,_browse.bind(id))
+		_tabs[id].name = "Shelf_"+id
 		_tabs[id].text = words["decor."+id]
 	_turn = _choice(head,words["decor.page"],48,_next_page)
 	_turn.custom_minimum_size.x = 84
 	_turn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	count = Style.label("",20,Palette.muted())
 	head.add_child(count)
-	var collection := _grid(body)
+	_collection = _grid(body)
 	for i in 6:
-		var action := _choice(collection,"",94,_pick.bind(i))
+		var action := _choice(_collection,"",94,_pick.bind(i))
 		_picture(action,null,false)
 		_items.append(action)
+	if not memories.is_empty(): _make_gallery(body,memories)
 	body.alignment = BoxContainer.ALIGNMENT_CENTER
 	_browse("items")
+
+func _make_gallery(body: Control, memories: Dictionary) -> void:
+	_gallery = Style.column(body,7)
+	var grid := _grid(_gallery)
+	grid.columns = 2
+	for id: String in memories:
+		var title: String = _words["decor."+id]
+		var button := _choice(grid,title,82,_place.bind(id))
+		button.name = "Add_"+id.get_slice(".",1)
+		button.set_meta("id",id)
+		_frames.append(button)
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		button.add_child(row)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var preview := Memory.create(memories[id])
+		preview.custom_minimum_size = Vector2(56,66)
+		row.add_child(preview)
+		row.add_child(Style.label(title,18,Palette.ink()))
+	var hint := Style.label(_words["decor.revisit"],18,Palette.muted())
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gallery.add_child(hint)
 
 func _browse(tab: String) -> void:
 	_kind = tab
 	_page = 0
 	_mark(_tabs,_kind)
+	_collection.visible = tab != "memories"
+	if _gallery: _gallery.visible = tab == "memories"
+	if tab == "memories":
+		_turn.hide()
+		return
 	_show_page()
 
 func _next_page() -> void:
@@ -120,6 +156,7 @@ func refresh(room: String, data: Dictionary, maximum: int) -> void:
 	count.text = "%d / %d" % [data.items.size(),maximum]
 	_limit = data.items.size() >= maximum
 	for button in _items: _enable(button)
+	for button in _frames: _enable(button)
 
 static func _grid(parent: Control) -> GridContainer:
 	var grid := GridContainer.new()

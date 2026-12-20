@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using EgoPro.Domain;
 using EgoPro.Profiles;
 using EgoPro.Decks;
@@ -9,6 +10,8 @@ namespace EgoPro.World;
 internal sealed class CampaignRules
 {
     private readonly Dictionary<string, StarterDeal> _deals;
+    private readonly FrozenSet<int> _packageMainCards;
+    private readonly FamilyDeckCatalog _familyDecks;
     private readonly Dictionary<string, Activity> _activities = new(StringComparer.Ordinal);
     private readonly HashSet<string> _replies = new(StringComparer.Ordinal);
     private readonly string _packId;
@@ -47,6 +50,8 @@ internal sealed class CampaignRules
         _deals = StarterDeal.Build(pack);
         Boxes = new PersonalBoxes(pack);
         Singles = new SingleMarket(pack);
+        _packageMainCards = cards == null ? BuildPackageMainCards(pack) : FrozenSet<int>.Empty;
+        _familyDecks = new FamilyDeckCatalog(pack, cards, _packageMainCards);
         Display = new CardShowcase(Singles);
         Goods = new ShopGoods(pack, Shop, Retail);
         Warehouse = new WarehouseService(pack, Shop, Retail, Goods, Singles, Display);
@@ -171,15 +176,57 @@ internal sealed class CampaignRules
         };
     }
 
-    public RoomDesign? NormalizeRoom(Duelist player, string room, RoomDesign? design) =>
-        design?.NormalizeFor(room, _deals[player.DeckId].Cards[0]);
+    public RoomDesign? NormalizeRoom(Duelist player, string room, RoomDesign? design)
+    {
+        if (design is null) return null;
+        var family = !design.Items.IsDefault && design.Items.Length <= RoomDesign.ItemLimit &&
+            design.Items.Any(item => item?.Id != null && item.Id.StartsWith("memory.", StringComparison.Ordinal))
+            ? ProjectFamily(player)
+            : null;
+        return design.NormalizeFor(room, _deals[player.DeckId].Cards[0], family);
+    }
+
+    private bool IsPackageMainCard(int code) =>
+        code > 0 && (StoryCards?.IsPackageMain(code) ?? _packageMainCards.Contains(code));
+
+    public FamilyView ProjectFamily(Duelist player) =>
+        FamilyStory.Project(player, _deals[player.DeckId].Cards[0].Main, IsPackageMainCard, _familyDecks.Resolve);
+
+    public Duelist ActFamily(Duelist player, string action)
+    {
+        if (District == null) throw new CampaignException("error.intent");
+        return FamilyStory.Act(player, action, _deals[player.DeckId].Cards[0].Main, IsPackageMainCard, _familyDecks.Resolve);
+    }
+
+    private static FrozenSet<int> BuildPackageMainCards(StoryPack pack)
+    {
+        var extra = new HashSet<int>();
+        foreach (var deck in pack.PlayDecks)
+            if (deck?.Extra != null) extra.UnionWith(deck.Extra);
+
+        var main = new HashSet<int>(pack.BaseCardCodes);
+        foreach (var deck in pack.ShopDecks)
+            if (deck?.Main != null) main.UnionWith(deck.Main);
+        foreach (var booster in pack.Boosters)
+        {
+            main.UnionWith(booster.Common);
+            main.UnionWith(booster.Rare);
+            main.UnionWith(booster.Super);
+            main.UnionWith(booster.Ultra);
+        }
+        foreach (var single in pack.SinglePrices)
+            main.Add(single.Code);
+        main.RemoveWhere(code => code <= 0 || extra.Contains(code));
+        return main.ToFrozenSet();
+    }
 
     private bool ValidProgress(Duelist profile)
     {
         if (!DistrictVisits.Valid(profile.Clock) || !Rent.Valid(profile) || profile.Home is not { Valid: true }) return false;
         if (profile.Clock.Place is "harbor" or "cafe" && District?.OpenToVisitors(profile.Clock.Place) != true) return false;
         if (!Household.Valid(profile, _pack.DistrictRoutes)) return false;
-        if (!FamilyStory.Valid(profile, _pack.DistrictRoutes.Length > 0)) return false;
+        if (!FamilyStory.Valid(profile, _pack.DistrictRoutes.Length > 0,
+            _deals[profile.DeckId].Cards[0].Main, IsPackageMainCard, _familyDecks.Resolve)) return false;
         if (profile.RoomDesigns is null || profile.RoomDesigns.Count > HomeDay.Positions.Length) return false;
         foreach (var (room, design) in profile.RoomDesigns)
             if (design == null || NormalizeRoom(profile, room, design) != design || design.IsDefault()) return false;

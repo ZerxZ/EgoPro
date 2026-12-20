@@ -10,6 +10,12 @@ public sealed class DraftPool
     private readonly int _packageCount;
     public bool HasPlaceholders { get; }
 
+    public IEnumerable<DraftCard> PackageCards =>
+        Cards.Values.Where(c => !c.External && !c.Missing);
+
+    public bool IsPackageMain(int code) =>
+        Cards.TryGetValue(code, out var card) && !card.External && !card.Extra;
+
     public DraftPool(IEnumerable<DraftCard> cards)
     {
         Cards = cards.ToDictionary(c => c.Id);

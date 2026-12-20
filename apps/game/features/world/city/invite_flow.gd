@@ -69,15 +69,22 @@ func messages(channel: String = "", after_reply := false) -> void:
 	_mount(sheet,"FamilyTogether" if action.begins_with("join_") else "StarLink")
 	sheet.closed.connect(close)
 	sheet.walk.connect(func(room: String): _submit("home_walk",{"id":room}))
+	sheet.travel.connect(func(): _submit("district_move",{"id":"cafe"}))
 	sheet.submitted.connect(func(id: String): _submit("family_act",{"id":id}))
+	sheet.start_match.connect(func(): _submit("family_tag",{}))
 	sheet.practice.connect(func(id: String):
 		close()
 		show(id))
 	if action.begins_with("join_"): channel = "week"
+	elif action == "first_card": channel = "card"
+	elif action == "deck_advice": channel = "deck"
+	elif action in ["club_reply","club_attend"]: channel = "club"
 	elif after_reply: channel = "album"
 	sheet.setup(_model,channel)
 	if action.begins_with("join_"):
 		sheet.read_scene(_model.family.life.joined,true)
+	elif action in ["first_card","deck_advice","club_reply","club_attend"]:
+		sheet.read_scene(action,true)
 	elif action in ["attend","spectate","repair"]:
 		sheet.read_scene()
 

@@ -6,6 +6,7 @@ const LINE := Color("315575")
 const HONEY := Color("ffc464")
 const CORAL := Color("ef7557")
 var together := false
+var miniature := false
 var choice := ""
 var reverse := false:
 	set(value):
@@ -14,7 +15,7 @@ var reverse := false:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(322,238)
+	if not miniature: custom_minimum_size = Vector2(322,238)
 	resized.connect(queue_redraw)
 
 func _draw() -> void:

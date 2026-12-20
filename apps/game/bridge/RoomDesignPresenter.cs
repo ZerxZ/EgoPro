@@ -25,7 +25,41 @@ internal static class RoomDesignPresenter
         return prints;
     }
 
-    internal static Map Show(Duelist player, Map prints)
+    internal static Map Keepsakes(Prologue run, FamilyView? family, FamilyClubView? club)
+    {
+        var memories = new Map();
+        var words = run.Pack.Texts;
+        if (family is null || !words.ContainsKey("decor.memories") || !words.ContainsKey("link.title"))
+            return memories;
+        if (RoomItem.CanDisplay("memory.postcard", family))
+            memories["memory.postcard"] = new Map
+            {
+                ["section"] = "album", ["choice"] = family.Choice,
+                ["together"] = family.Outcome is "witnessed" or "spectate" or "repaired"
+            };
+        if (RoomItem.CanDisplay("memory.card", family) && words.ContainsKey("life.tab.card"))
+            memories["memory.card"] = new Map
+            {
+                ["section"] = "card", ["art"] = Presenter.CardArt(run.Cards, family.FirstCard!.Code)
+            };
+        if (club != null)
+        {
+            foreach (var id in new[] { "memory.cover", "memory.spread" })
+            {
+                if (!RoomItem.CanDisplay(id, family)) continue;
+                bool inside = id == "memory.spread";
+                memories[id] = new Map
+                {
+                    ["section"] = inside ? "spread" : "club", ["topic"] = club.Topic, ["inside"] = inside,
+                    ["title"] = words[inside ? "club.inside." + club.Topic : "life.tab.club"],
+                    ["caption"] = words[inside ? "club.colophon" : "club.volume"]
+                };
+            }
+        }
+        return memories;
+    }
+
+    internal static Map Show(Duelist player, Map prints, Map memories)
     {
         var designs = new Map();
         foreach (var (room, design) in player.RoomDesigns)
@@ -35,6 +69,7 @@ internal static class RoomDesignPresenter
             {
                 var placement = new Map { ["id"] = item.Id, ["x"] = item.X, ["y"] = item.Y, ["size"] = item.Size };
                 if (prints.TryGetValue(item.Id, out var print)) placement["art"] = print.AsGodotDictionary()["art"];
+                if (memories.TryGetValue(item.Id, out var memory)) placement["memory"] = memory;
                 items.Add(placement);
             }
             designs[room] = new Map

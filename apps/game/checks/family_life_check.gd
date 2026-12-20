@@ -4,8 +4,12 @@ extends RefCounted
 const Week := preload("family_check.gd")
 
 static func run(flow: Node) -> void:
-	var late: bool = "41-repair" in flow.shot_names
+	var late: bool = "41-repair" in flow.shot_names or "42-repair" in flow.shot_names
 	var choice := "demo" if "41-play" in flow.shot_names else ("listen" if "41-voice" in flow.shot_names else "draw")
+	if "42-play" in flow.shot_names: choice = "listen"
+	if "44-heard" in flow.shot_names: choice = "listen"
+	if "44-play" in flow.shot_names: choice = "demo"
+	if "42-voice" in flow.shot_names or "43-swap" in flow.shot_names: choice = "demo"
 	var topic: String = {"demo":"play","listen":"voice","draw":"art"}[choice]
 	await Week._press(flow,["New","Menu","Skip","Continue","Menu","Skip","Choice_1","ConfirmDeck","Menu","Skip",
 		"Move_lounge","FamilyDesk"])
@@ -19,11 +23,14 @@ static func run(flow: Node) -> void:
 	await flow._page("city","41-daughter")
 	if flow.failed: return
 	await Week._press(flow,["FamilyActor","Family_"+choice,"ConfirmFamily","CloseStarLink","Move_bedroom"])
+	if Array(flow.shot_names).any(func(key): return key.begins_with("44-")):
+		await preload("family_club_check.gd").run(flow,topic)
+		return
 	await Week._sleep(flow,2)
 	if late: await Week._press(flow,["StarLink","Family_accept","ConfirmFamily","CloseStarLink"])
 	await Week._sleep(flow,4)
 	if flow.failed: return
-	if Week._family(flow).has("life"):
+	if Week._family(flow).has("life") or Week._family(flow).has("first_card"):
 		flow._fail("weekly project became available during the first week")
 		return
 	await Week._sleep(flow,1)
@@ -38,6 +45,9 @@ static func run(flow: Node) -> void:
 	var initial := _life(flow)
 	if initial.is_empty() or initial.week != 2 or initial.location != "kitchen" or initial.here or initial.topic != topic:
 		flow._fail("the new project did not follow breakfast or the kitchen schedule")
+		return
+	if Array(flow.shot_names).any(func(key): return key.begins_with("42-") or key.begins_with("43-")):
+		await preload("family_card_check.gd").run(flow,_repair if late else Callable())
 		return
 	await flow._page("city","41-away")
 	await flow._press("FindFamily")
@@ -182,7 +192,7 @@ static func _repair(flow: Node) -> void:
 	await Week._press(flow,["Family_repair","ConfirmFamily"])
 	await Week._read_episode(flow,["shy","sad","smile"])
 	await Week._press(flow,["TurnCard"])
-	await flow._page("city","41-repair")
+	await flow._page("city","42-repair" if "42-repair" in flow.shot_names else "41-repair")
 	if flow.failed: return
 	if not flow.app.current.find_child("AddedLine",true,false) or Week._family(flow).memory != "missed":
 		flow._fail("repair erased the original memory")

@@ -32,12 +32,46 @@ func setup(model: Dictionary, section: String) -> void:
 		sheet.add_child(sketch)
 		sketch.setup(topic,_life.week,not _life.joined.is_empty())
 		_week(body,topic)
+	elif section == "card" and (_family.first_card.day or _family.first_card.can_share):
+		var hand := preload("family_hand.gd").new()
+		hand.custom_minimum_size = Vector2(322,286)
+		if _family.first_card.day:
+			var sleeve := Control.new()
+			sleeve.custom_minimum_size = hand.custom_minimum_size
+			sheet.add_child(sleeve)
+			var paper := preload("family_postcard.gd").new()
+			paper.reverse = true
+			paper.together = _family.outcome in ["witnessed","spectate","repaired"]
+			sleeve.add_child(paper)
+			paper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+			sleeve.add_child(hand)
+		else:
+			sheet.add_child(hand)
+		hand.setup(_family.first_card)
+		_first_card(body,_family.first_card)
 	else:
 		var portrait := preload("invite_portrait.gd").new()
 		portrait.custom_minimum_size = Vector2(253,270)
 		sheet.add_child(portrait)
 		portrait.setup(load(_family.portrait),"")
-		_season(body)
+		if section in ["card","deck"]:
+			var prefix := "family_deck." if section == "deck" else "first_card."
+			_line(body,_words[prefix+"title"],27,Palette.accent())
+			_note(body,_words[prefix+"away"].format(_family))
+			_location(body)
+		else:
+			_season(body)
+
+func _first_card(body: Control, entry: Dictionary) -> void:
+	var source := "first_card.starter" if entry.starter else "first_card.deck"
+	var stamp: String = _words["first_card.date"].format(entry) if entry.day else _words["first_card.picked"].format(_family)
+	_line(body,stamp+"   ·   "+_words[source],19,Palette.muted())
+	_line(body,entry.title,27,Palette.accent()).name = "FirstCardTitle"
+	_note(body,_words["first_card.ask."+entry.reason].format(_family))
+	if entry.day:
+		_line(body,_words["first_card.kept."+entry.reply],21,Palette.ink()).name = "FirstCardReply"
+	else:
+		_line(body,_words["first_card.choose"],19,Palette.muted())
 
 func _room_label(id: String) -> String:
 	if id == "shop":
@@ -54,6 +88,13 @@ func _week(body: Control, topic: String) -> void:
 	banner.name = "FamilyWeekTitle"
 	var key := "life.done." if _life.joined else "life.note."
 	_note(body,_words[key+topic+edition].format(_family))
+	_location(body)
+	if not _life.joined and _life.here:
+		_line(body,_words["life.choose"],19,Palette.muted())
+	elif _life.joined:
+		_line(body,_words["life.finished"],19,Palette.muted())
+
+func _location(body: Control) -> void:
 	var where: String = _words["life.here" if _life.here else "life.location"].format({"room":_room_label(_life.location)})
 	var location := _line(body,where,21,Palette.ink())
 	location.name = "FamilyLocation"
@@ -61,10 +102,6 @@ func _week(body: Control, topic: String) -> void:
 		var hint: String = _words["life.next"].format({
 			"day":_life.next_day, "time":_life.next_time, "room":_room_label(_life.next_location)})
 		_line(body,hint,20,Palette.muted()).name = "FamilyNext"
-	if not _life.joined and _life.here:
-		_line(body,_words["life.choose"],19,Palette.muted())
-	elif _life.joined:
-		_line(body,_words["life.finished"],19,Palette.muted())
 
 func _season(body: Control) -> void:
 	_line(body,_words["life.season"].format(_life),27,Palette.accent())
